@@ -19,9 +19,89 @@ function umpBase(): string {
   }
 }
 
+// Dev-only stub Bearer — UMP API's auth gate still requires an
+// Authorization header even when UMP_AUTH_STUB=1 is set on the backend.
+// The signature isn't verified in stub mode but the JWT shape + claims
+// must be present (groups for require_marketeer_group).
+//
+// The entire helper is wrapped in `if (import.meta.env.DEV)` so it is
+// syntactically excluded from production bundles, rather than relying on
+// Vite tree-shaking. Anyone reading the prod bundle source will not see
+// the hardcoded `sub: amara@being.com` claim or the `groups` literal.
+// (Sergio review on PR #486.)
 function authHeaders(): Record<string, string> {
-  const token = getAccessToken();
+  let token: string | null = null;
+  try {
+    token = getAccessToken();
+  } catch {
+    // getAccessToken may throw if no Keycloak instance is wired up; fall through.
+  }
+  if (import.meta.env.DEV) {
+    if (!token && import.meta.env.VITE_AUTH_BYPASS === 'true') {
+      const enc = (s: string) =>
+        btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const header = enc('{"alg":"none","typ":"JWT"}');
+      const payload = enc(
+        JSON.stringify({
+          sub: 'amara@being.com',
+          realm_access: { roles: ['planner'] },
+          groups: ['312826-RIAI-ump-N-marketeer'],
+        }),
+      );
+      token = `${header}.${payload}.sig`;
+    }
+  }
   return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+// Exported for the AG-UI stream hook so it can attach the same Bearer.
+export function umpAuthHeaders(): Record<string, string> {
+  return authHeaders();
+}
+
+// Tenant header — UMP API REST routes 404 silently when this is missing
+// because `_resolve_tenant` falls back to "demo" and the brief is owned
+// by a different tenant.
+//
+// Single source of truth: this module owns the active tenant slug. Both
+// the REST helpers (umpFetch) and the AG-UI stream hook
+// (useBriefStream → umpStreamHeaders) read from here so REST + stream
+// paths can never disagree. Multi-tenant callers (UmpBriefEditPage and
+// any future selector) call `setUmpTenantId(slug)` to switch context.
+//
+// Default is 'being-global' to match the seeded demo data; production
+// callers MUST set this explicitly once tenant selection is real
+// (TODO(RIAI-3656)).
+const DEFAULT_TENANT = 'being-global';
+let activeTenantId: string = DEFAULT_TENANT;
+
+/** Update the tenant slug used by every REST helper + the AG-UI stream. */
+export function setUmpTenantId(tenantId: string): void {
+  if (!tenantId) return;
+  activeTenantId = tenantId;
+}
+
+/** Read the currently active tenant slug. Useful for diagnostics + the
+ *  AG-UI stream hook which needs to send the same `X-Tenant-ID`. */
+export function getUmpTenantId(): string {
+  return activeTenantId;
+}
+
+/** Tenant + auth headers, used by the AG-UI stream subscriber so it
+ *  shares exactly the same headers REST does. */
+export function umpStreamHeaders(): Record<string, string> {
+  return { 'X-Tenant-ID': activeTenantId, ...authHeaders() };
+}
+
+// AG-UI stream emits brief ids as `brief-<32hex no dashes>` (see
+// agui_routes.py snapshot serialization), but REST endpoints lookup by
+// `brief-<uuid with dashes>`. Reformat at the API-client seam so callers
+// don't have to think about it.
+function normaliseBriefId(id: string): string {
+  const m = id.match(/^brief-([0-9a-f]{32})$/i);
+  if (!m) return id;
+  const h = m[1];
+  return `brief-${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 async function umpFetch(path: string, init?: RequestInit): Promise<Response> {
@@ -29,6 +109,7 @@ async function umpFetch(path: string, init?: RequestInit): Promise<Response> {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      'X-Tenant-ID': activeTenantId,
       ...authHeaders(),
       ...(init?.headers ?? {}),
     },
@@ -49,12 +130,12 @@ export async function createBrief(prompt: string, projectId: string): Promise<Br
 }
 
 export async function getBrief(id: string): Promise<Brief> {
-  const res = await umpFetch(`/v1/briefs/${id}`);
+  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}`);
   return res.json() as Promise<Brief>;
 }
 
 export async function patchBrief(id: string, updates: Partial<Brief>): Promise<Brief> {
-  const res = await umpFetch(`/v1/briefs/${id}`, {
+  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}`, {
     method: 'PATCH',
     body: JSON.stringify(updates),
   });
@@ -62,7 +143,8 @@ export async function patchBrief(id: string, updates: Partial<Brief>): Promise<B
 }
 
 export async function submitBrief(id: string): Promise<{ id: string; state: 'InReview' }> {
-  const res = await umpFetch(`/v1/briefs/${id}/submit`, { method: 'POST' });
+  // AIP-136 colon-verb action endpoint.
+  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}:submit`, { method: 'POST' });
   return res.json() as Promise<{ id: string; state: 'InReview' }>;
 }
 
@@ -87,7 +169,7 @@ export async function clarifyBrief(
   answer: string,
   selectedType: Brief['type'],
 ): Promise<Brief> {
-  const res = await umpFetch(`/v1/briefs/${id}:clarify`, {
+  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}:clarify`, {
     method: 'POST',
     body: JSON.stringify({ answer, selectedType }),
   });

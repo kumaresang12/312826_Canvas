@@ -25,6 +25,11 @@ import NotFoundPage from '../pages/NotFoundPage';
 import AgentDetailPage from '../pages/AgentDetailPage';
 import AgentsPage from '../pages/AgentsPage';
 import AgentNewPage from '../pages/AgentNewPage';
+import AppsPage from '../pages/AppsPage';
+import ArchivePage from '../pages/ArchivePage';
+import MemoryPage from '../pages/MemoryPage';
+import SettingsPage from '../pages/SettingsPage';
+import WorkflowPage from '../pages/WorkflowPage';
 import ProjectDetailPage from '../pages/ProjectDetailPage';
 import ProjectsPage from '../pages/ProjectsPage';
 import PromptLibrary from '../pages/PromptLibrary';
@@ -72,7 +77,12 @@ export const routes: RouteObject[] = [
       { path: 'collections', element: <CollectionsPage /> },
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
+      { path: 'archive', element: <ArchivePage /> },
       { path: 'archive/:projectId', element: <ProjectDetailPage /> },
+      { path: 'settings', element: <SettingsPage /> },
+      { path: 'apps', element: <AppsPage /> },
+      { path: 'memory', element: <MemoryPage /> },
+      { path: 'workflow', element: <WorkflowPage /> },
       { path: 'agents', element: <AgentsPage /> },
       { path: 'agents/new', element: <AgentNewPage /> },
       { path: 'agents/:agentId', element: <AgentDetailPage /> },

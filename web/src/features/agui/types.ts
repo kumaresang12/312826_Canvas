@@ -14,6 +14,13 @@ export interface AudienceSegment {
   name: string;
   size?: number;
   description?: string;
+  // RIAI-4741 — optional detail fields. Mirrors web/src/types/brief.ts.
+  // TODO(RIAI-3656): UMP API doesn't surface these yet; they are stubbed
+  // client-side from DEMO_AUDIENCE_DETAIL in UmpBriefEditPage.tsx.
+  imageUrl?: string;
+  ageRange?: string;
+  metrics?: Array<{ label: string; value: string }>;
+  primary?: boolean;
 }
 
 export interface CompetitorRef {
@@ -31,6 +38,25 @@ export interface KpiSuggestion {
   label: string;
 }
 
+/**
+ * A2UI section-status schema (Wave 3b).
+ *
+ * Mirrors `a2ui-section-status-schema.md` — closed-key set for the four
+ * backend-driven sections only. The five manual sections derive their
+ * state from local React + autosave and are intentionally not part of
+ * this wire contract.
+ */
+export type SectionId = 'audience' | 'competitor' | 'channels' | 'kpi';
+export type SectionStatusValue = 'idle' | 'streaming' | 'streamed' | 'error' | 'clarifying';
+
+export interface SectionStatus {
+  status: SectionStatusValue;
+  agentId?: string;
+  lastUpdated: string;
+  errorMessage?: string;
+  clarifyQuestion?: string;
+}
+
 export interface BriefState {
   id?: string;
   projectId?: string;
@@ -40,6 +66,13 @@ export interface BriefState {
   competitorRefs: CompetitorRef[];
   channels: ChannelOption[];
   kpiSuggestions: KpiSuggestion[];
+  /**
+   * A2UI section status — only present for backend-driven sections
+   * (audience, competitor, channels, kpi). Missing entries default to
+   * `idle` (or `streamed` if the field has content, per the migration
+   * note in the schema spec).
+   */
+  sectionStatus?: Partial<Record<SectionId, SectionStatus>>;
 }
 
 export const EMPTY_BRIEF: BriefState = {

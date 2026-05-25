@@ -1,24 +1,186 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LuBell, LuLink, LuX } from 'react-icons/lu';
+import {
+  LuBell,
+  LuChevronDown,
+  LuMenu,
+  LuPanelRight,
+  LuPlus,
+  LuSparkles,
+  LuTrash2,
+  LuX,
+} from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { createBrief, getBrief, patchBrief, submitBrief } from '../api/ump-api';
+import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
+import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
+import CalendarPicker from '../components/brief/CalendarPicker';
+import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
 import ChatPanel from '../components/brief/ChatPanel';
-import SectionLabel from '../components/brief/SectionLabel';
+import { RichTextEditor } from '../components/brief/RichTextEditor';
+import SectionCard, { WaitingForInput } from '../components/brief/SectionCard';
+import { deriveCardState } from '../components/brief/sectionState';
+import UmpSourceModal, { type UmpSourceRow } from '../components/brief/UmpSourceModal';
+import UploadPicker, { type UploadSource } from '../components/brief/UploadPicker';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
-import { formatBudgetAmount, getBrandPack, getBudget, getObjective, getRegions } from '../utils/briefView';
+import { formatBudgetAmount, getBrandPack, getBudget, getObjective } from '../utils/briefView';
+import {
+  CHANNEL_CATALOGUE,
+  KPI_CALCULATIONS,
+  KPI_METRIC_CATALOGUE,
+  REGION_CATALOGUE,
+  type KpiCalculation,
+  type KpiRow,
+} from './briefCatalogues';
 
-// RIAI-4161 — flip to true to drive brief creation via the AG-UI
-// streaming endpoint (POST /v1/briefs:stream) instead of the synchronous
-// POST /v1/briefs. Same Postgres-backed Brief comes back; the difference
-// is the chat panel hydrates from a real STATE_DELTA stream instead of
-// the fake GEN_TIMELINE shimmer.
-const AGUI_BRIEF_ENABLED = import.meta.env.VITE_AGUI_BRIEF === 'true';
-// Seeded by Sheel's seed_being_demo_data Alembic migration.
+// Catalogues moved to ./briefCatalogues (CHANNEL_CATALOGUE,
+// KPI_METRIC_CATALOGUE, KPI_CALCULATIONS, REGION_CATALOGUE + KpiCalculation,
+// KpiRow types) — imported above. (Sergio review on PR #486.)
+
+// Stub Customer Base + Sales stats per selected region, matches Figma frame
+// 22 numbers for UK / US / Asia. Other regions get placeholder TBC values.
+// TODO(RIAI-3656): replace with Canon-sourced regional facts.
+const REGION_STATS: Record<string, { customerBase: string; sales: string }> = {
+  UK: { customerBase: '1.1M', sales: '£2.1M' },
+  US: { customerBase: '0.9M', sales: '£1.8M' },
+  Asia: { customerBase: '5.1M', sales: '£4.2M' },
+  Japan: { customerBase: 'TBC', sales: 'TBC' },
+  China: { customerBase: 'TBC', sales: 'TBC' },
+  Canada: { customerBase: 'TBC', sales: 'TBC' },
+  'North America': { customerBase: 'TBC', sales: 'TBC' },
+};
+
+// Inline UK silhouette SVG. Stylised blob shape — matches the Figma frame 22
+// map graphic which is itself a stylised silhouette, not an OS-grade map.
+// Kept inline (≪100 LOC) per orchestration plan; extract to RegionMap.tsx
+// only if this grows.
+const UK_SILHOUETTE_SVG = (
+  <svg
+    viewBox="0 0 200 260"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-label="UK map"
+    role="img"
+    className="w-full h-auto max-h-48 mx-auto"
+  >
+    <path
+      d="M104 8 C112 12 116 22 114 32 C120 36 126 44 124 54 C130 60 134 70 130 80 C140 84 148 94 144 104 C152 110 156 122 150 132 C158 140 158 154 148 162 C156 172 152 188 140 194 C144 204 136 216 124 218 C124 230 114 240 102 240 C96 250 82 252 74 244 C64 248 52 244 48 234 C36 234 28 224 30 212 C20 208 16 196 22 186 C12 180 10 166 18 158 C10 150 12 134 22 128 C14 118 18 102 30 98 C24 88 30 74 42 72 C40 60 50 48 62 50 C62 38 74 30 86 34 C88 22 96 12 104 8 Z M156 78 C162 76 168 82 166 88 C164 94 156 94 154 88 C152 84 152 80 156 78 Z M52 248 C58 246 64 250 62 256 C60 260 52 260 50 254 C48 252 50 250 52 248 Z"
+      fill="#E5E7EB"
+      stroke="#111827"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+// Stub audience-segment detail keyed by segment name (lowercased). The UMP
+// seed (seed_being_demo_data) returns "Conscious 30s" / "Curl Conscious" /
+// "Soft Ritualists"; we also keep the original Figma-named entries so the
+// lookup is forward-compatible if the seed is later updated to match Figma.
+// Pre-populates the photo / age / metrics table per Figma frame 03 until
+// Canon serves richer audience records.
+// TODO(RIAI-3656): replace with API-sourced fields when the audience
+// ontology extends. Keep ordering deterministic — 5 metric rows per Figma.
+const DEMO_AUDIENCE_DETAIL: Record<
+  string,
+  {
+    ageRange: string;
+    description: string;
+    metrics: Array<{ label: string; value: string }>;
+    primary?: boolean;
+    imageBg?: string;
+  }
+> = {
+  // API-real segment names (seed_being_demo_data)
+  'conscious 30s': {
+    ageRange: '25-34',
+    description:
+      'Young professionals focused on prevention, hydration, and maintaining healthy skin through simple daily routines and accessible products.',
+    primary: true,
+    imageBg: 'linear-gradient(160deg, #e8d5c4 0%, #c9a890 60%, #a07858 100%)',
+    metrics: [
+      { label: 'Monthly Spend', value: '€45' },
+      { label: 'Science-Led', value: '61%' },
+      { label: 'Social Discovery', value: '82%' },
+      { label: 'Sustainable Packaging', value: '58%' },
+      { label: 'Pays for Simplicity', value: '49%' },
+    ],
+  },
+  'curl conscious': {
+    ageRange: '25-35',
+    description:
+      'Consumers prioritising gentle formulations, simplified routines, and reliable products that support long-term skin comfort and balance.',
+    imageBg: 'linear-gradient(160deg, #c9a88c 0%, #8a6248 60%, #5c3d2a 100%)',
+    metrics: [
+      { label: 'Monthly Spend', value: '€58' },
+      { label: 'Science-Led', value: '61%' },
+      { label: 'Social Discovery', value: '82%' },
+      { label: 'Sustainable Packaging', value: '58%' },
+      { label: 'Pays for Simplicity', value: '49%' },
+    ],
+  },
+  'soft ritualists': {
+    ageRange: '30-45',
+    description:
+      'Affluent consumers viewing skincare as part of a broader wellness lifestyle centered around quality, rituals, and self-care.',
+    imageBg: 'linear-gradient(160deg, #c4b8c4 0%, #7a6878 60%, #4a3d50 100%)',
+    metrics: [
+      { label: 'Monthly Spend', value: '€110' },
+      { label: 'Science-Led', value: '61%' },
+      { label: 'Social Discovery', value: '82%' },
+      { label: 'Sustainable Packaging', value: '58%' },
+      { label: 'Pays for Simplicity', value: '49%' },
+    ],
+  },
+  // Figma-named segments (kept for forward-compat if seed updates)
+  'preventative skincare seekers': {
+    ageRange: '20-30',
+    description:
+      'Early-career professionals starting a long-term skincare routine. They follow dermatologist creators on TikTok and Instagram, prefer minimal-ingredient products, and use Being primarily for SPF, retinoids, and barrier-repair serums.',
+    primary: true,
+    imageBg: 'linear-gradient(160deg, #e2cfc4 0%, #b89080 60%, #8a6055 100%)',
+    metrics: [
+      { label: 'Monthly Spend', value: '$45-80' },
+      { label: 'Science-Led', value: 'High' },
+      { label: 'Social Discovery', value: 'Very High' },
+      { label: 'Sustainable Packaging', value: 'Medium' },
+      { label: 'Pays for Simplicity', value: 'High' },
+    ],
+  },
+  'sensitive skin minimalists': {
+    ageRange: '28-42',
+    description:
+      "Reactive-skin consumers who curate a short, fragrance-free routine. They trust dermatology endorsements and clinical claims, avoid trend-driven launches, and reach for Being's barrier-repair and ceramide ranges.",
+    imageBg: 'linear-gradient(160deg, #d4cfc9 0%, #a09890 60%, #6e6560 100%)',
+    metrics: [
+      { label: 'Monthly Spend', value: '$60-110' },
+      { label: 'Science-Led', value: 'Very High' },
+      { label: 'Social Discovery', value: 'Low' },
+      { label: 'Sustainable Packaging', value: 'High' },
+      { label: 'Pays for Simplicity', value: 'Very High' },
+    ],
+  },
+  'premium wellness consumers': {
+    ageRange: '35-55',
+    description:
+      'Affluent buyers who treat skincare as part of a broader wellness routine — pair Being with high-end supplements and treatments. Respond to provenance, sustainability credentials, and clinical efficacy data over price.',
+    imageBg: 'linear-gradient(160deg, #d4b896 0%, #a07840 60%, #6e4e20 100%)',
+    metrics: [
+      { label: 'Monthly Spend', value: '$150-250' },
+      { label: 'Science-Led', value: 'High' },
+      { label: 'Social Discovery', value: 'Medium' },
+      { label: 'Sustainable Packaging', value: 'Very High' },
+      { label: 'Pays for Simplicity', value: 'High' },
+    ],
+  },
+};
+
+// AG-UI streaming is the only brief-creation path. Brief is created and
+// enriched via POST /v1/briefs:stream; per-block shimmer hydrates as
+// STATE_DELTA events arrive from intent_extractor → audience_matcher →
+// competitor_searcher → kpi_recommender. Seeded by the seed_being_demo_data
+// Alembic migration.
 const AGUI_TENANT_SLUG = 'being-global';
-
 
 type Phase =
   | 'generating'
@@ -31,72 +193,32 @@ type Phase =
   | 'complete'
   | 'submitted';
 
-const GEN_TIMELINE: { step: number; delay: number }[] = [
-  { step: 1, delay: 2000 },
-  { step: 2, delay: 3200 },
-  { step: 3, delay: 4400 },
-  { step: 4, delay: 5500 },
-  { step: 5, delay: 7000 },
-];
-
-// Maps genStep → which agents are visible and at what progress.
-// Pipeline order: intent_extractor → audience_matcher → competitor_searcher → kpi_recommender
 const AGENT_DEFS = [
-  { id: 'intent_extractor',   letter: 'I', name: 'Intent Extractor',   color: 'bg-violet-200' },
-  { id: 'audience_matcher',   letter: 'A', name: 'Audience Matcher',   color: 'bg-emerald-200' },
-  { id: 'competitor_searcher',letter: 'C', name: 'Competitor Search',  color: 'bg-rose-200' },
-  { id: 'kpi_recommender',    letter: 'K', name: 'KPI Recommender',    color: 'bg-amber-200' },
+  { id: 'intent_extractor',    letter: 'I', name: 'Intent Extractor',   color: 'bg-violet-200' },
+  { id: 'audience_matcher',    letter: 'A', name: 'Audience Matcher',   color: 'bg-emerald-200' },
+  { id: 'competitor_searcher', letter: 'C', name: 'Competitor Search',  color: 'bg-rose-200' },
+  { id: 'kpi_recommender',     letter: 'K', name: 'KPI Recommender',    color: 'bg-amber-200' },
 ];
 
-function buildAgents(step: number): AgentInfo[] {
-  // step 0: intent running at 20%
-  // step 1 (2s): intent running at 65%
-  // step 2 (3.2s): intent done, audience running 40%
-  // step 3 (4.4s): audience done, competitor running 55%
-  // step 4 (5.5s): competitor done, kpi running 70%
-  // step 5 (7s): all done
-  const states: Record<string, { status: AgentInfo['status']; progress: number; detail: string }> = {
-    intent_extractor:    { status: 'queued', progress: 0,   detail: 'queued' },
-    audience_matcher:    { status: 'queued', progress: 0,   detail: 'queued' },
-    competitor_searcher: { status: 'queued', progress: 0,   detail: 'queued' },
-    kpi_recommender:     { status: 'queued', progress: 0,   detail: 'queued' },
-  };
-  if (step === 0) {
-    states.intent_extractor = { status: 'running', progress: 20, detail: 'extracting intent…' };
-  } else if (step === 1) {
-    states.intent_extractor = { status: 'running', progress: 65, detail: 'calling LLM…' };
-  } else if (step === 2) {
-    states.intent_extractor    = { status: 'done',    progress: 100, detail: 'done' };
-    states.audience_matcher    = { status: 'running', progress: 40,  detail: 'matching segments…' };
-  } else if (step === 3) {
-    states.intent_extractor    = { status: 'done',    progress: 100, detail: 'done' };
-    states.audience_matcher    = { status: 'done',    progress: 100, detail: 'done' };
-    states.competitor_searcher = { status: 'running', progress: 55,  detail: 'searching…' };
-  } else if (step === 4) {
-    states.intent_extractor    = { status: 'done',    progress: 100, detail: 'done' };
-    states.audience_matcher    = { status: 'done',    progress: 100, detail: 'done' };
-    states.competitor_searcher = { status: 'done',    progress: 100, detail: 'done' };
-    states.kpi_recommender     = { status: 'running', progress: 70,  detail: 'ranking KPIs…' };
-  } else {
-    AGENT_DEFS.forEach(a => { states[a.id] = { status: 'done', progress: 100, detail: 'done' }; });
-  }
-  return AGENT_DEFS.map(a => ({ ...a, ...states[a.id] }));
-}
-
-function SkeletonRow({ tall }: { tall?: boolean }) {
-  return (
-    <div className={`grid grid-cols-[140px_1fr] gap-8 ${tall ? 'min-h-[120px]' : ''}`}>
-      <div className="space-y-2 pt-2">
-        <div className="h-2 w-16 shimmer rounded" />
-        <div className="h-2 w-24 shimmer rounded" />
-      </div>
-      <div className="space-y-2 pt-2">
-        <div className="h-3 w-full shimmer rounded" />
-        <div className="h-3 w-3/4 shimmer rounded" />
-        {tall && <div className="h-3 w-1/2 shimmer rounded" />}
-      </div>
-    </div>
-  );
+// Derive agent progress from orchestrationLog rather than a fake clock.
+// While the stream is running, agents without a log entry render as queued.
+function agentsFromBrief(brief: Brief | null, streamRunning: boolean): AgentInfo[] {
+  const log = brief?.orchestrationLog ?? [];
+  return AGENT_DEFS.map((a) => {
+    const entry = log.find((e) => e.step_name === a.id);
+    if (entry?.status === 'completed') {
+      return { ...a, status: 'done' as const, progress: 100, detail: 'done' };
+    }
+    if (entry?.status === 'running') {
+      return { ...a, status: 'running' as const, progress: 60, detail: 'working…' };
+    }
+    return {
+      ...a,
+      status: 'queued' as const,
+      progress: 0,
+      detail: streamRunning ? 'queued' : 'idle',
+    };
+  });
 }
 
 export default function UmpBriefEditPage() {
@@ -106,10 +228,22 @@ export default function UmpBriefEditPage() {
 
   const [brief, setBrief] = useState<Brief | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // RIAI-4755 — which section card is currently focused; drives the Canon
+  // right-rail content. Set by hover or click on a SectionCard.
+  const [focusedBlock, setFocusedBlock] = useState<FocusedBlock>(null);
   const [phase, setPhase] = useState<Phase>('generating');
-  const [genStep, setGenStep] = useState(0);
-  const [animDone, setAnimDone] = useState(false); // animation finished; wait for brief data before transitioning
-  const [selectedAudience, setSelectedAudience] = useState<string | undefined>();
+  // RIAI-3656 (Stream G) — Multi-select audience. Backend currently exposes
+  // a singular `selectedAudience` field; we keep an array in UI state and
+  // fall back to writing the first id when the backend rejects the array.
+  // TODO(RIAI-3656): backend schema change to accept `selectedAudiences`.
+  const [selectedAudiences, setSelectedAudiences] = useState<string[]>([]);
+  // RIAI-3656 (Stream G) — Pre-fill / Do-it-yourself chat choice. `null`
+  // means the bot is still asking; once set we kick off (or have kicked off)
+  // the matching flow. DIY suppresses auto-populated values on the cards.
+  const [prefillChoice, setPrefillChoice] = useState<'prefill' | 'diy' | null>(null);
+  // Draft state for in-progress audience selection — committed on Submit.
+  const [audienceEditing, setAudienceEditing] = useState(false);
+  const [audienceDraft, setAudienceDraft] = useState<string[]>([]);
   const [competitiveContext, setCompetitiveContext] = useState('');
   const [messaging, setMessaging] = useState('');
   const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
@@ -117,64 +251,225 @@ export default function UmpBriefEditPage() {
   const [customKpi, setCustomKpi] = useState('');
   const [customKpiUserMessage, setCustomKpiUserMessage] = useState('');
   const [region, setRegion] = useState<string[]>([]);
-  const [regionDraft, setRegionDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
+  const [editSectionsOpen, setEditSectionsOpen] = useState(false);
+  const [channelsEditing, setChannelsEditing] = useState(false);
+  const [competitorEditing, setCompetitorEditing] = useState(false);
+  const [competitorDraft, setCompetitorDraft] = useState('');
+  const [messagingEditing, setMessagingEditing] = useState(false);
+  const [messagingDraft, setMessagingDraft] = useState('');
+  const [objectiveEditing, setObjectiveEditing] = useState(false);
+  const [objectiveDraft, setObjectiveDraft] = useState('');
+  const [budgetEditing, setBudgetEditing] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState<{ amount: string; currency: string }>({ amount: '', currency: 'GBP' });
+  const [kpiRows, setKpiRows] = useState<KpiRow[]>([]);
+  const [kpiEditing, setKpiEditing] = useState(false);
+  const [kpiAddOpen, setKpiAddOpen] = useState(false);
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  const [approverEmails, setApproverEmails] = useState<string[]>(['lewis@being.com']);
+  const [approverInput, setApproverInput] = useState('');
+  const [submitNotes, setSubmitNotes] = useState('');
+  const [timelineEditing, setTimelineEditing] = useState(false);
+  const [timelinePickerOpen, setTimelinePickerOpen] = useState<null | 'launch' | 'start' | 'end'>(null);
+  const [timelineDraft, setTimelineDraft] = useState<{ launch: string; start: string; end: string }>({
+    launch: '',
+    start: '',
+    end: '',
+  });
+  const [regionEditing, setRegionEditing] = useState(false);
+
+  // RIAI-3656 (Stream D) — Document upload UI. Attachments are persisted
+  // to localStorage per (briefId, blockKey). The UploadPicker is anchored
+  // to whichever block opened it. TODO(RIAI-3656): swap localStorage for
+  // a real attachments API on the brief.
+  type AttachBlock = 'competitiveContext' | 'messaging';
+  const [attachments, setAttachments] = useState<Record<AttachBlock, Attachment[]>>({
+    competitiveContext: [],
+    messaging: [],
+  });
+  const [pickerOpenFor, setPickerOpenFor] = useState<AttachBlock | null>(null);
+  const [sourceModalFor, setSourceModalFor] = useState<AttachBlock | null>(null);
+  const [deviceDropFor, setDeviceDropFor] = useState<AttachBlock | null>(null);
+
+  const attachmentsKey = (block: AttachBlock) =>
+    `ump:attachments:${briefId ?? 'pending'}:${block}`;
+
+  // Hydrate attachments from localStorage when brief id is known.
+  useEffect(() => {
+    if (!briefId || briefId === 'pending') return;
+    const next: Record<AttachBlock, Attachment[]> = {
+      competitiveContext: [],
+      messaging: [],
+    };
+    (['competitiveContext', 'messaging'] as AttachBlock[]).forEach((block) => {
+      try {
+        const raw = localStorage.getItem(attachmentsKey(block));
+        if (raw) next[block] = JSON.parse(raw) as Attachment[];
+      } catch {
+        // ignore malformed entries
+      }
+    });
+    setAttachments(next);
+  }, [briefId]);
+
+  function persistAttachments(block: AttachBlock, next: Attachment[]) {
+    setAttachments((cur) => ({ ...cur, [block]: next }));
+    try {
+      // TODO(RIAI-3656): replace localStorage with attachments API.
+      localStorage.setItem(attachmentsKey(block), JSON.stringify(next));
+    } catch {
+      // quota or disabled storage — UI still reflects state in-memory
+    }
+  }
+
+  function addAttachments(block: AttachBlock, items: Attachment[]) {
+    persistAttachments(block, [...attachments[block], ...items]);
+  }
+
+  function removeAttachment(block: AttachBlock, id: string) {
+    persistAttachments(
+      block,
+      attachments[block].filter((a) => a.id !== id),
+    );
+  }
+
+  function genId() {
+    return `att_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  }
+
+  function handlePickerChoice(block: AttachBlock, choice: UploadSource) {
+    setPickerOpenFor(null);
+    if (choice === 'canon') {
+      setSourceModalFor(block);
+    } else if (choice === 'device') {
+      setDeviceDropFor(block);
+    } else if (choice === 'link') {
+      const url = window.prompt('Paste a URL to attach:');
+      if (url && url.trim().length > 0) {
+        addAttachments(block, [
+          { id: genId(), name: url.trim(), source: 'link' },
+        ]);
+      }
+    }
+  }
+
+  function handleSourceModalAdd(block: AttachBlock, rows: UmpSourceRow[]) {
+    addAttachments(
+      block,
+      rows.map((r) => ({ id: genId(), name: r.name, source: 'canon' as AttachmentSource })),
+    );
+    setSourceModalFor(null);
+  }
+
+  function handleDeviceFiles(block: AttachBlock, files: FileList | null) {
+    if (!files || files.length === 0) return;
+    // TODO(RIAI-3656): actually upload the file payload to the
+    // attachments API. For the demo we only persist the filename.
+    const items: Attachment[] = Array.from(files).map((f) => ({
+      id: genId(),
+      name: f.name,
+      source: 'device',
+    }));
+    addAttachments(block, items);
+    setDeviceDropFor(null);
+  }
+
+  // Seed kpiRows from the AI primaries the first time the KPI block is
+  // touched. We don't pull from `brief.kpiSuggestions` here because the
+  // backend Brief.kpiSuggestions shape is {id, name, target} — a different
+  // model than the table editor expects. TODO(RIAI-3656): once the
+  // backend grows a richer KPI shape, hydrate kpiRows from it instead.
+  function ensureKpiSeed() {
+    if (kpiRows.length > 0) return;
+    setKpiRows(
+      KPI_METRIC_CATALOGUE.filter((m) => m.primary).map((m) => ({
+        metricId: m.id,
+        calculation: 'Percentage',
+        displayAs: m.defaultDisplay,
+      })),
+    );
+  }
+
+  function addKpiRow(metricId: string) {
+    const def = KPI_METRIC_CATALOGUE.find((m) => m.id === metricId);
+    if (!def) return;
+    setKpiRows((rows) => [
+      ...rows,
+      { metricId: def.id, calculation: 'Percentage', displayAs: def.defaultDisplay },
+    ]);
+    setKpiAddOpen(false);
+  }
+
+  function updateKpiRow(idx: number, patch: Partial<KpiRow>) {
+    setKpiRows((rows) => rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  }
+
+  function removeKpiRow(idx: number) {
+    setKpiRows((rows) => rows.filter((_, i) => i !== idx));
+  }
+
+  function commitKpis() {
+    // TODO(RIAI-3656): backend schema for rich KPI rows; for now we
+    // mirror the metricIds into the existing selectedKpis array so
+    // completeness math + sticky progress pill keep working.
+    setSelectedKpis(kpiRows.map((r) => r.metricId));
+    void autoSave({ selectedKpis: kpiRows.map((r) => r.metricId) });
+    setKpiEditing(false);
+  }
+
+  // Persist a field + refresh the auto-save timestamp on success. Soft-fail:
+  // a transient PATCH error keeps the last successful "saved at" so the
+  // status text doesn't regress to "—" between flaky calls.
+  async function autoSave(updates: Record<string, unknown>) {
+    if (!briefId || briefId === 'pending') return;
+    try {
+      await patchBrief(briefId, updates);
+      setAutoSavedAt(new Date());
+    } catch {
+      // intentionally swallowed — the optimistic UI already reflects the change
+    }
+  }
 
   // SC-3: Canon offline — from URL param (forwarded from NewPage) OR API response field
   const canonOffline = searchParams.get('canon') === 'down' || brief?.canonAvailable === false;
 
   const initialPrompt = searchParams.get('prompt') || brief?.prompt || '';
 
-  // AG-UI streaming hook — always instantiated (rules of hooks). Only
-  // engaged when AGUI_BRIEF_ENABLED + briefId === 'pending' (see effect below).
   const briefStream = useBriefStream({
     url: '/v1/briefs:stream',
     projectId: projectId ?? '',
     tenantId: AGUI_TENANT_SLUG,
   });
 
-  // If briefId === 'pending', we arrived from UmpBriefNewPage before the API call was made.
-  // Fire createBrief now so the API call runs during the shimmer — navigation was instant.
+  // If briefId === 'pending' we arrived from UmpBriefNewPage before the API
+  // call was made — start the stream now. Otherwise hydrate from getBrief.
   useEffect(() => {
     if (!projectId) return;
     if (briefId === 'pending') {
       const prompt = searchParams.get('prompt') || '';
-      if (AGUI_BRIEF_ENABLED) {
-        // Streamed creation — sync to local state happens in the effect
-        // that watches briefStream.brief.id below. Fire-and-forget here;
-        // errors surface via briefStream.error.
-        void briefStream.run(prompt);
-        return;
-      }
-      createBrief(prompt, projectId)
-        .then((b) => {
-          setBrief(b);
-          setLoadError(null);
-          // Replace the pending URL with the real brief ID so back/refresh work correctly
-          navigate(
-            `/home/projects/${projectId}/brief/${b.id}?prompt=${encodeURIComponent(prompt)}`,
-            { replace: true },
-          );
-        })
-        .catch((err: unknown) => {
-          setLoadError(err instanceof Error ? err.message : 'Failed to create brief. Is the UMP API running on :8002?');
-        });
+      void briefStream.run(prompt);
       return;
     }
     if (!briefId) return;
-    // When AG-UI streaming has just hydrated brief into local state and
-    // replaced the URL from /pending → /<real-id>, skip the redundant
-    // getBrief — we already have it. (Without this guard the toast
-    // briefly flashes a stale "Couldn't load brief data" message.)
-    if (AGUI_BRIEF_ENABLED && brief && brief.id === briefId) return;
+    // Stream may have already hydrated the brief and navigated /pending → /<id>;
+    // skip the redundant getBrief to avoid a stale "Couldn't load brief" toast.
+    if (brief && brief.id === briefId) return;
     getBrief(briefId)
       .then((b) => {
         setBrief(b);
         setLoadError(null);
-        if (b.selectedAudience) setSelectedAudience(b.selectedAudience);
+        // RIAI-3656 (Stream G) — read singular field until backend ships
+        // a `selectedAudiences` array, then prefer the array if present.
+        const persistedMulti = (b as unknown as { selectedAudiences?: string[] }).selectedAudiences;
+        if (persistedMulti && persistedMulti.length) {
+          setSelectedAudiences(persistedMulti);
+        } else if (b.selectedAudience) {
+          setSelectedAudiences([b.selectedAudience]);
+        }
         if (b.competitiveContext) setCompetitiveContext(b.competitiveContext);
         if (b.messaging) setMessaging(b.messaging);
         if (b.selectedChannels?.length) setSelectedChannels(b.selectedChannels);
@@ -186,84 +481,95 @@ export default function UmpBriefEditPage() {
       });
   }, [briefId]);
 
-  // Staggered reveal during generation — always plays on landing so it
-  // feels like agents are working. Real brief data (loaded fast from the API)
-  // fills each section as genStep increments.
+  // Mirror streamed brief into local state on every STATE_DELTA so per-block
+  // shimmer flips to data as soon as each field lands.
   useEffect(() => {
-    if (phase !== 'generating') return;
-    const timers = GEN_TIMELINE.map(({ step, delay }) => setTimeout(() => setGenStep(step), delay));
-    // Mark animation done at 7.2s — phase transitions only once brief data is also ready
-    const final = setTimeout(() => setAnimDone(true), 7200);
-    return () => { timers.forEach(clearTimeout); clearTimeout(final); };
-  }, [phase]);
-
-  // AG-UI: sync streamed brief into local state on EVERY delta, not just
-  // the first id assignment. Each STATE_DELTA produces a new
-  // briefStream.brief object with one more field populated; mirroring
-  // that into local state is what lets per-block shimmer flip to data
-  // progressively as deltas arrive instead of waiting on GEN_TIMELINE.
-  useEffect(() => {
-    if (!AGUI_BRIEF_ENABLED) return;
     const streamed = briefStream.brief;
     if (!streamed.id) return;
-    // Only mirror when this stream's brief matches what the URL points
-    // to (or we're still on /pending mid-create about to navigate).
     if (briefId !== 'pending' && briefId !== streamed.id) return;
     setBrief(streamed as unknown as Brief);
     setLoadError(null);
   }, [briefStream.brief, briefId]);
 
-  // One-shot navigate from /pending → /<real-id> on first id arrival.
+  // First id from the stream → replace /pending in the URL with the real id.
   useEffect(() => {
-    if (!AGUI_BRIEF_ENABLED) return;
     if (!projectId || briefId !== 'pending') return;
     if (!briefStream.brief.id) return;
     const prompt = searchParams.get('prompt') || '';
     navigate(
-      `/home/projects/${projectId}/brief/${briefStream.brief.id}?prompt=${encodeURIComponent(prompt)}&agui=1`,
+      `/home/projects/${projectId}/brief/${briefStream.brief.id}?prompt=${encodeURIComponent(prompt)}`,
       { replace: true },
     );
   }, [briefStream.brief.id, briefId, projectId]);
-
-  // Stream finish short-circuits the 7.2s GEN_TIMELINE clock so phase
-  // transitions out of 'generating' as soon as the deltas have landed
-  // — no fake wait when the real wait is over.
-  useEffect(() => {
-    if (!AGUI_BRIEF_ENABLED) return;
-    if (briefStream.isRunning) return;
-    if (!briefStream.brief.id) return;
-    setAnimDone(true);
-  }, [briefStream.isRunning, briefStream.brief.id]);
 
   // Bubble streaming errors into the page's existing loadError banner.
   useEffect(() => {
     if (briefStream.error) setLoadError(briefStream.error);
   }, [briefStream.error]);
 
-  // Transition to selectAudience once BOTH the animation has finished AND the API response arrived
+  // Transition out of generating once the stream has finished AND the brief
+  // is in local state. No fake timer — the wait is the real wait.
   useEffect(() => {
-    if (animDone && brief !== null && phase === 'generating') setPhase('selectAudience');
-  }, [animDone, brief, phase]);
+    if (briefStream.isRunning) return;
+    if (brief !== null && phase === 'generating') setPhase('selectAudience');
+  }, [briefStream.isRunning, brief, phase]);
 
   const completeness = useMemo(() => {
     let n = 0;
-    if (selectedAudience) n++;
+    if (selectedAudiences.length >= 1) n++;
     if (competitiveContext.trim().length > 0) n++;
     if (messaging.trim().length > 0) n++;
     if (selectedChannels.length > 0) n++;
     if (selectedKpis.length >= 2) n++;
     if (region.length > 0) n++;
     return Math.round((n / 6) * 100);
-  }, [selectedAudience, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
+  }, [selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
 
   useEffect(() => {
     if (completeness === 100 && phase !== 'complete' && phase !== 'submitted') setPhase('complete');
   }, [completeness, phase]);
 
-  function selectAudience(id: string) {
-    setSelectedAudience(id);
-    if (briefId) void patchBrief(briefId, { selectedAudience: id });
-    setPhase('competitive');
+  // RIAI-3656 (Stream G) — toggle a card in the in-progress draft selection.
+  function toggleAudienceDraft(id: string) {
+    setAudienceDraft((cur) =>
+      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
+    );
+  }
+
+  // RIAI-3656 (Stream G) — autoSave the new array key first; if backend
+  // doesn't yet accept it, fall back to the singular field so the demo
+  // still persists at least one audience id.
+  // TODO(RIAI-3656): drop the fallback once backend ships the array schema.
+  async function autoSaveAudiences(ids: string[]) {
+    if (!briefId || briefId === 'pending') return;
+    try {
+      await patchBrief(briefId, { selectedAudiences: ids } as unknown as Partial<Brief>);
+      setAutoSavedAt(new Date());
+    } catch {
+      try {
+        await patchBrief(briefId, { selectedAudience: ids[0] ?? null } as Partial<Brief>);
+        setAutoSavedAt(new Date());
+      } catch {
+        // both attempts failed — optimistic UI keeps the local change
+      }
+    }
+  }
+
+  function commitAudienceSelection() {
+    setSelectedAudiences(audienceDraft);
+    setAudienceEditing(false);
+    void autoSaveAudiences(audienceDraft);
+    if (phase === 'selectAudience' || phase === 'generating') setPhase('competitive');
+  }
+
+  function cancelAudienceEditing() {
+    setAudienceDraft(selectedAudiences);
+    setAudienceEditing(false);
+  }
+
+  function startAudienceEditing() {
+    setAudienceDraft(selectedAudiences);
+    setAudienceEditing(true);
   }
 
   function toggleChannel(id: string) {
@@ -271,27 +577,18 @@ export default function UmpBriefEditPage() {
       ? selectedChannels.filter((x) => x !== id)
       : [...selectedChannels, id];
     setSelectedChannels(next);
-    if (briefId) void patchBrief(briefId, { selectedChannels: next });
+    void autoSave({ selectedChannels: next });
     if (phase === 'channels') setPhase('kpi');
-  }
-
-  function toggleKpi(id: string) {
-    const next = selectedKpis.includes(id)
-      ? selectedKpis.filter((x) => x !== id)
-      : [...selectedKpis, id];
-    setSelectedKpis(next);
-    if (briefId) void patchBrief(briefId, { selectedKpis: next });
-    if (next.length >= 2 && phase === 'kpi') setPhase('timeline');
   }
 
   function handleChatSubmit(text: string) {
     if (phase === 'competitive') {
       setCompetitiveContext(text);
-      if (briefId) void patchBrief(briefId, { competitiveContext: text });
+      void autoSave({ competitiveContext: text });
       setPhase('messaging');
     } else if (phase === 'messaging') {
       setMessaging(text);
-      if (briefId) void patchBrief(briefId, { messaging: text });
+      void autoSave({ messaging: text });
       setPhase('channels');
     } else if (phase === 'kpi' || phase === 'timeline' || phase === 'complete') {
       const cleaned = text.replace(/^add a kpi[:-]?\s*/i, '').trim();
@@ -300,18 +597,26 @@ export default function UmpBriefEditPage() {
     }
   }
 
-  function commitRegion() {
-    const tag = regionDraft.trim();
-    if (!tag) return;
-    if (!region.includes(tag)) setRegion((r) => [...r, tag]);
-    setRegionDraft('');
+  function addApprover() {
+    const email = approverInput.trim();
+    if (!email || approverEmails.includes(email)) return;
+    setApproverEmails((arr) => [...arr, email]);
+    setApproverInput('');
+  }
+
+  function removeApprover(email: string) {
+    setApproverEmails((arr) => arr.filter((e) => e !== email));
   }
 
   async function handleSubmit() {
-    if (submitting || !briefId) return;
+    if (submitting || !briefId || approverEmails.length === 0) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
+      // TODO(RIAI-3656): backend currently accepts a single approver; the
+      // multi-recipient list is captured locally for the post-submit
+      // Success screen but only the first is persisted upstream until the
+      // backend schema (Brief.approvers) lands.
       await submitBrief(briefId);
       // Mark project brief as In Review so homepage + project page can show the badge
       if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
@@ -319,169 +624,204 @@ export default function UmpBriefEditPage() {
       localStorage.removeItem('ump_draft_brief_id');
       localStorage.removeItem('ump_draft_project_id');
       setPhase('submitted');
-      setTimeout(() => navigate('/home/briefs'), 1500);
+      setSubmitModalOpen(false);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Failed to submit brief.');
+      // Surface the failure instead of leaving the "Sending…" button stuck.
+      setSubmitError(err instanceof Error ? err.message : 'Failed to send for review');
     } finally {
       setSubmitting(false);
     }
   }
 
   const messages: ChatMessage[] = useMemo(() => {
+    // Chat copy aligned with Figma "Delivery V0.1" Flow rows 2-4.
+    // The user's prompt is rendered as the top bubble by ChatPanel directly,
+    // so we don't duplicate it here.
+    //
+    // The flow is intentionally minimal:
+    //   1. Bot asks: Pre-fill or do it yourself?
+    //   2. User picks Pre-fill (today's default — AG-UI auto-populates).
+    //   3. Bot: "Perfect, I'm on it. Give me a second." + live agent progress.
+    //   4. Bot: "Brief generated." once the stream ends.
+    //   5. After that, the chat is reserved for free-form edits via the input.
+    //
+    // TODO(RIAI-3656): expose Pre-fill / Do it myself as live buttons. Today
+    // we always take the Pre-fill path because that's the only one the AG-UI
+    // stream supports; the Do-it-yourself branch (empty waiting cards, no
+    // agents) is a follow-up.
     const m: ChatMessage[] = [];
-    // Show the user's original prompt as a chat bubble (matches prototype UX)
-    if (initialPrompt) m.push({ from: 'user', text: initialPrompt });
-    m.push({ text: 'This looks like a Campaign Brief, right?', action: { label: 'Continue with this Brief', icon: '✓' } });
-
-    if (phase === 'generating') {
-      // Agent progress widget — always visible during generation, updates with genStep
-      m.push({ text: 'Your brief is generating…', agentTask: buildAgents(genStep) });
-      // Progressive text reveals as agents complete (only once brief data is loaded)
-      if (brief) {
-        if (genStep >= 2) {
-          const obj = getObjective(brief);
-          m.push({
-            text: obj
-              ? `Objective extracted: "${obj.slice(0, 100)}${obj.length > 100 ? '…' : ''}"`
-              : 'Objective extracted from your prompt.',
-          });
-        }
-        if (genStep >= 3) {
-          const { amount: amt, currency: cur } = getBudget(brief);
-          m.push({
-            text: amt
-              ? `Budget identified: ${formatBudgetAmount(amt, cur)} — within annual envelope.`
-              : 'Budget identified — within annual envelope.',
-          });
-        }
-        if (genStep >= 4) m.push({ text: 'Analysing audience segments via AI…' });
-        if (genStep >= 5) {
-          const count = brief.audienceOptions?.length ?? 3;
-          const regions = getRegions(brief);
-          const reg = regions.length ? regions[0] : 'UK';
-          m.push({ text: `Found ${count} ${reg} audience segments.` });
-        }
-      } else if (animDone) {
-        // Animation finished but API still running — reassure the user
-        m.push({ text: 'Agents are still working — this may take a few more seconds…' });
-      }
-      return m;
-    }
-
-    // Use real orchestration log steps if available
-    const log = brief?.orchestrationLog ?? [];
-    const objectiveStr = getObjective(brief);
-    const stepLabel: Record<string, string> = {
-      intent_extractor: `Objective extracted from your prompt${objectiveStr ? `: "${objectiveStr.slice(0, 80)}${objectiveStr.length > 80 ? '…' : ''}"` : '.'}`,
-      audience_matcher: `Found ${brief?.audienceOptions?.length ?? 0} audience segments via AI.`,
-      competitor_searcher: `Found ${brief?.competitorRefs?.length ?? 0} relevant competitor campaigns.`,
-      kpi_recommender: `KPI suggestions ready.`,
-    };
-    const completedSteps = log.filter((e) => e.status === 'completed').map((e) => e.step_name);
-    if (completedSteps.length > 0) {
-      completedSteps.forEach((step) => {
-        if (stepLabel[step]) m.push({ text: stepLabel[step] });
+    // RIAI-3656 (Stream G) — bot asks Pre-fill vs Do-it-yourself.
+    if (prefillChoice === null) {
+      m.push({
+        text: 'Would you like me to pre-fill the brief or do it yourself?',
+        actions: [
+          { label: 'Pre-fill', onClick: () => setPrefillChoice('prefill') },
+          { label: 'Do it myself', onClick: () => setPrefillChoice('diy') },
+        ],
       });
     } else {
-      m.push({ text: 'Brief created.' });
+      m.push({ text: 'Would you like me to pre-fill the brief or do it yourself?' });
+      m.push({ from: 'user', text: prefillChoice === 'prefill' ? 'Pre-fill' : 'Do it myself' });
+
+      if (prefillChoice === 'prefill') {
+        if (briefStream.isRunning) {
+          m.push({
+            text: "Perfect, I'm on it. Give me a second.",
+            agentTask: agentsFromBrief(brief, true),
+          });
+        } else if (brief?.id) {
+          m.push({ text: "Perfect, I'm on it. Give me a second." });
+          m.push({ text: 'Brief generated.' });
+        }
+      } else {
+        // DIY — no agent progress shown. Still persist the brief shell.
+        m.push({ text: 'Great — the brief shell is ready. Fill in each section when you are.' });
+      }
     }
 
-    if (phase === 'selectAudience') { m.push({ text: 'Select an audience segment.' }); }
-    else { m.push({ text: 'Select an audience segment.', action: { label: 'Audience segment selected', icon: '✓', done: true } }); }
-
-    if (['competitive','messaging','channels','kpi','timeline','complete','submitted'].includes(phase)) {
-      const compCount = brief?.competitorRefs?.length ?? 2;
-      m.push({ text: `${compCount} relevant competitor campaign${compCount !== 1 ? 's' : ''} were found. What's the competitive context?`, action: phase === 'competitive' ? { label: 'I need some help' } : undefined });
-    }
-    if (['messaging','channels','kpi','timeline','complete','submitted'].includes(phase)) {
-      m.push({ text: 'Describe the messaging architecture for this campaign.' });
-    }
-    if (['channels','kpi','timeline','complete','submitted'].includes(phase)) {
-      m.push({ text: 'Select channels. Below is last year\'s performance data.', referenceCard: { label: 'Channel performance' } });
-    }
-    if (['kpi','timeline','complete','submitted'].includes(phase)) {
-      m.push({ text: 'Pick KPIs that match your objective. Add your own if needed.' });
-    }
+    // Free-form chat-driven edits (e.g. "Add a KPI: ...").
     if (customKpiUserMessage) m.push({ from: 'user', text: customKpiUserMessage });
-    if (customKpi.trim()) m.push({ text: 'Great! KPI added!', kpiChip: { label: customKpi, value: '≥ 2,000,000' } });
-    if (['timeline','complete','submitted'].includes(phase)) {
-      const launch = brief?.timeline?.launch;
-      const launchLabel = launch
-        ? new Date(launch).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-        : 'April 1st, 2026';
-      m.push({ text: `Confirmed that Launch date is ${launchLabel}.`, action: { label: 'Yes, continue with this', icon: '✓' } });
+    if (customKpi.trim()) {
+      m.push({ text: 'Great! KPI added!', kpiChip: { label: customKpi, value: '≥ 2,000,000' } });
     }
-    if (phase === 'complete' || phase === 'submitted') {
-      const inFlight = submitting || phase === 'submitted';
-      m.push({ text: 'Your brief is completed! Do you want to submit it?', action: { label: inFlight ? 'Submitting…' : 'Yes, I want to submit', icon: '▷', onClick: inFlight ? undefined : () => void handleSubmit() } });
-    }
-    if (phase === 'submitted') { m.push({ text: 'Submitted. The approver has been notified.' }); }
+
     return m;
-  }, [phase, genStep, animDone, brief, customKpi, customKpiUserMessage, submitting]);
+  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice]);
 
   const isGenerating = phase === 'generating';
+  const isStreaming = briefStream.isRunning;
   const backUrl = `/home/ump/projects/${projectId ?? ''}`;
 
-  // Per-field readiness — under AGUI_BRIEF_ENABLED each brief panel
-  // block flips from shimmer → data the moment its STATE_DELTA lands
-  // (not at the 7.2s GEN_TIMELINE mark). Under the legacy flow the
-  // existing genStep/phase gates win unchanged.
-  const aguiStreamRunning = AGUI_BRIEF_ENABLED && briefStream.isRunning;
-  const aguiStreamStarted = AGUI_BRIEF_ENABLED && !!briefStream.brief.id;
-  const audienceReady = AGUI_BRIEF_ENABLED
-    ? (brief?.audienceOptions?.length ?? 0) > 0
-    : !isGenerating || genStep >= 5;
-  const audienceShimmer = AGUI_BRIEF_ENABLED
-    ? aguiStreamRunning && !audienceReady
-    : isGenerating && genStep < 5;
-  const competitorReady = AGUI_BRIEF_ENABLED
-    ? (brief?.competitorRefs?.length ?? 0) > 0
-    : !isGenerating && !!selectedAudience;
-  const competitorShimmer = AGUI_BRIEF_ENABLED && aguiStreamRunning && !competitorReady;
-  const channelsReady = AGUI_BRIEF_ENABLED
-    ? (brief?.channels?.length ?? 0) > 0
-    : !isGenerating && messaging.length > 0;
-  const channelsShimmer = AGUI_BRIEF_ENABLED && aguiStreamRunning && !channelsReady;
-  const kpisReady = AGUI_BRIEF_ENABLED
-    ? (brief?.kpiSuggestions?.length ?? 0) > 0
-    : !isGenerating && messaging.length > 0;
-  const kpisShimmer = AGUI_BRIEF_ENABLED && aguiStreamRunning && !kpisReady;
-  // Block-container visibility — block frames appear as soon as the
-  // stream starts (so shimmer has a place to live), or per the legacy
-  // genStep/phase rules when AGUI is off.
-  const showAudienceBlock = AGUI_BRIEF_ENABLED
-    ? aguiStreamStarted
-    : !isGenerating || genStep >= 4;
-  const showCompetitorBlock = AGUI_BRIEF_ENABLED
-    ? aguiStreamStarted
-    : !isGenerating && !!selectedAudience;
-  const showChannelsBlock = AGUI_BRIEF_ENABLED
-    ? aguiStreamStarted
-    : !isGenerating && messaging.length > 0;
-  const showKpisBlock = AGUI_BRIEF_ENABLED
-    ? aguiStreamStarted
-    : !isGenerating && messaging.length > 0;
+  // Display name for the title bar + breadcrumb. Resolution order
+  // (RIAI-5033):
+  //   1. `brief.name` — explicit human-readable field. TODO(RIAI-3656):
+  //      UMP API PR #20 follow-up to emit this; absent today.
+  //   2. `extractedFields.campaign_name` — intent_extractor sometimes
+  //      surfaces a campaign label inline with the other NLP fields.
+  //   3. Fallback — humanise the project slug
+  //      (e.g. "spring-2025" → "Spring 2025"). The streamed brief
+  //      hasn't necessarily landed on first paint, so guard via optional
+  //      chaining.
+  const briefDisplayName = useMemo(() => {
+    if (brief?.name && brief.name.trim().length > 0) return brief.name;
+    const ef = (brief as unknown as {
+      extractedFields?: Record<string, { value?: unknown }>;
+    })?.extractedFields;
+    const campaignName = ef?.campaign_name?.value;
+    if (typeof campaignName === 'string' && campaignName.trim().length > 0) {
+      return campaignName;
+    }
+    const slug = brief?.projectId ?? projectId ?? '';
+    if (!slug) return '…';
+    return slug
+      .split(/[-_]/)
+      .filter(Boolean)
+      .map((w) => w[0]?.toUpperCase() + w.slice(1))
+      .join(' ');
+  }, [brief, projectId]);
+
+  // Section TOC — the dropdown anchored to "Edit Sections" in the sub-toolbar.
+  // Each row mirrors a block on the canvas; status is derived from the same
+  // signals the block headers use (Done = field populated / selection made).
+  // RIAI-3656 (Stream G) — DIY mode suppresses the auto-populated values
+  // on the cards. We only allow auto-fill signals to count as "done" when
+  // the user chose Pre-fill (or hasn't yet chosen, the default path).
+  const autoFillAllowed = prefillChoice !== 'diy';
+  const sectionTOC = useMemo(() => {
+    const items: { id: string; label: string; done: boolean }[] = [
+      { id: 'objective', label: 'Objective', done: autoFillAllowed && !!getObjective(brief) },
+      { id: 'budget', label: 'Budget', done: autoFillAllowed && !!getBudget(brief).amount },
+      { id: 'audience', label: 'Audience', done: selectedAudiences.length >= 1 },
+      { id: 'competitor-context', label: 'Competitor Context', done: competitiveContext.length > 0 },
+      { id: 'messaging', label: 'Messaging Architecture', done: messaging.length > 0 },
+      { id: 'channels', label: 'Channels', done: selectedChannels.length > 0 },
+      { id: 'kpi', label: 'KPI', done: selectedKpis.length >= 2 },
+      { id: 'timeline', label: 'Timeline', done: !!brief?.timeline?.launch },
+      { id: 'region', label: 'Region', done: region.length > 0 },
+    ];
+    return items;
+  }, [brief, selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region, autoFillAllowed]);
+  const sectionsDoneCount = sectionTOC.filter((s) => s.done).length;
+  const sectionsProgressPct = Math.round((sectionsDoneCount / sectionTOC.length) * 100);
+
+  // "Last edited now" matches Figma frame 01. Pre-save we still show "Last
+  // edited now" rather than "—" — design intent is a confidence affordance,
+  // not a precise timestamp.
+  const lastEditedLabel = 'Last edited now';
+  const autoSavedLabel = autoSavedAt
+    ? `Auto-saved on ${autoSavedAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} at ${autoSavedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`
+    : 'Not yet saved';
+
+  // Per-block readiness — flips from shimmer → data the moment the relevant
+  // STATE_DELTA lands. Blocks appear as soon as the brief id exists so
+  // shimmer has a place to live.
+  const hasBriefShell = !!brief?.id;
+  const audienceReady = (brief?.audienceOptions?.length ?? 0) > 0;
+  const competitorReady = (brief?.competitorRefs?.length ?? 0) > 0;
+  const channelsReady = (brief?.channels?.length ?? 0) > 0;
+  const kpisReady = (brief?.kpiSuggestions?.length ?? 0) > 0;
+  const audienceShimmer = isStreaming && !audienceReady;
+  const competitorShimmer = isStreaming && !competitorReady;
+  const channelsShimmer = isStreaming && !channelsReady;
+  const kpisShimmer = isStreaming && !kpisReady;
+
+  if (phase === 'submitted') {
+    return (
+      <SubmittedSuccess
+        briefDisplayName={briefDisplayName}
+        approverEmails={approverEmails}
+        onContinue={() => navigate('/home/briefs')}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-cream-50" style={{ fontFamily: 'Inter, sans-serif' }}>
-      <header className="flex items-center justify-between px-8 py-4 border-b border-ink-200/40 bg-white/40 backdrop-blur-sm">
-        <nav className="flex items-center gap-2 text-xs text-ink-500">
-          <Link to="/home" className="hover:text-ink-900">Home</Link>
-          <span>/</span>
-          <Link to={backUrl} className="hover:text-ink-900">Brief Creation</Link>
-          <span>/</span>
-          <span className="text-ink-900 font-medium">{brief ? `Brief ${briefId?.slice(-6)}` : '…'}</span>
+      <header className="flex items-center justify-between px-8 py-4 border-b border-ink-200/40 bg-white">
+        <nav className="flex items-center gap-2 text-sm">
+          {/* TODO(RIAI-3656): drive tenant label from the active client
+              instead of hard-coding "Being". */}
+          <Link to="/home" className="text-ink-500 hover:text-ink-900 transition">Being</Link>
+          <span className="text-ink-300">/</span>
+          <Link to={backUrl} className="text-ink-500 hover:text-ink-900 transition">Brief Creation</Link>
+          <span className="text-ink-300">/</span>
+          <span className="text-ink-900 font-medium">{briefDisplayName}</span>
         </nav>
-        <Link to={backUrl} className="text-xl text-ink-500 hover:text-ink-900 leading-none">
-          <LuX size={16} />
-        </Link>
+        <div className="flex items-center gap-4 text-ink-500">
+          <button
+            type="button"
+            onClick={() => setChatCollapsed((v) => !v)}
+            className="hover:text-ink-900 transition"
+            aria-label="Toggle chat panel"
+          >
+            <LuPanelRight size={18} strokeWidth={1.5} />
+          </button>
+          <button type="button" className="hover:text-ink-900 transition" aria-label="Notifications">
+            <LuBell size={18} strokeWidth={1.5} />
+          </button>
+          <button type="button" className="hover:text-ink-900 transition" aria-label="Menu">
+            <LuMenu size={18} strokeWidth={1.5} />
+          </button>
+        </div>
       </header>
 
       {loadError && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-rose-600 text-white rounded-full text-xs shadow-lg">
           <span>Couldn&apos;t load brief data.</span>
-          <button onClick={() => { setLoadError(null); if (briefId && briefId !== 'pending') getBrief(briefId).then(setBrief).catch(() => setLoadError('Retry failed.')); }} className="underline underline-offset-2">Retry</button>
-          <button onClick={() => setLoadError(null)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss"><LuX size={14} /></button>
+          <button
+            onClick={() => {
+              setLoadError(null);
+              if (briefId && briefId !== 'pending') {
+                getBrief(briefId).then(setBrief).catch(() => setLoadError('Retry failed.'));
+              }
+            }}
+            className="underline underline-offset-2"
+          >
+            Retry
+          </button>
+          <button onClick={() => setLoadError(null)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss">
+            <LuX size={14} />
+          </button>
         </div>
       )}
 
@@ -503,7 +843,9 @@ export default function UmpBriefEditPage() {
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-ink-900 text-white rounded-full text-xs shadow-lg">
           <LuBell size={14} strokeWidth={1.75} />
           <span>Your brief is completed! You can now submit it.</span>
-          <button onClick={() => setBannerDismissed(true)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss"><LuX size={14} /></button>
+          <button onClick={() => setBannerDismissed(true)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss">
+            <LuX size={14} />
+          </button>
         </div>
       )}
 
@@ -524,95 +866,311 @@ export default function UmpBriefEditPage() {
 
         <div className={`flex-1 overflow-y-auto p-8 ${chatCollapsed ? 'pl-14' : ''}`}>
           <div className="space-y-8 max-w-3xl">
-            {/* Title block */}
-            {!isGenerating || genStep >= 1 ? (
-              <div>
-                <div className="flex items-start justify-between mb-1">
-                  <div className="text-[10px] text-ink-400 font-medium uppercase tracking-wider">v{brief?.version ?? '1.0.0'}</div>
-                  <div className="text-[10px] text-ink-400">Last edited just now</div>
-                </div>
-                <h1 className="text-3xl font-semibold text-ink-900 tracking-tight">
-                  {brief ? `${brief.type} · ${brief.projectId}` : 'Brand 1 Campaign Brief'}
-                </h1>
-                <div className="text-[11px] text-ink-500 mt-1">Brief ID: {briefId}</div>
-                {/* NLP confidence + pre-population bar */}
-                {brief && !isGenerating && (
-                  <div className="flex items-center gap-3 mt-2">
-                    <div className="flex items-center gap-1.5 text-[11px] text-ink-500">
-                      <div className="w-24 h-1 bg-ink-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-violet-400 transition-all"
-                          style={{ width: `${Math.round((brief.typeConfidence ?? 0.87) * 100)}%` }}
-                        />
-                      </div>
-                      <span>{Math.round((brief.typeConfidence ?? 0.87) * 100)}% NLP confidence</span>
-                    </div>
-                    <span className="text-ink-300">·</span>
-                    <span className="text-[11px] text-ink-500">
-                      {brief.orchestrationLog?.filter(e => e.status === 'completed').length ?? 0} of 4 agents completed
-                    </span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="h-3 w-20 shimmer rounded" />
-                <div className="h-9 w-2/3 shimmer rounded-lg" />
-                <div className="h-3 w-40 shimmer rounded" />
+            {/* Initial loading state — STATE_SNAPSHOT hasn't landed yet, so
+                hasBriefShell is false and none of the real cards render.
+                Show the Figma "Delivery V0.1" loading frame: large rounded
+                grey rectangles standing in for the section cards. Replaced
+                in-place by the populated cards on first STATE_DELTA. */}
+            {!hasBriefShell && isStreaming && (
+              <div className="space-y-4">
+                <div className="h-40 bg-ink-100/70 rounded-2xl shimmer" />
+                <div className="h-72 bg-ink-100/70 rounded-2xl shimmer" />
+                <div className="h-40 bg-ink-100/70 rounded-2xl shimmer" />
               </div>
             )}
 
-            {/* Objective */}
-            {(!isGenerating || genStep >= 2) ? (() => {
-              const objective = getObjective(brief);
-              return (
-                <div className="grid grid-cols-[140px_1fr] gap-8">
-                  <SectionLabel label="Objective" status="complete" source="nlp_extracted" />
-                  <p className="text-sm text-ink-700 leading-relaxed">
-                    {objective || <span className="text-ink-400 italic">Objective not yet extracted — refine the prompt or PATCH the brief.</span>}
-                  </p>
-                </div>
-              );
-            })() : isGenerating && genStep >= 1 ? <SkeletonRow /> : null}
-
-            {/* Budget */}
-            {(!isGenerating || genStep >= 3) ? (() => {
-              const { amount, currency, envelope } = getBudget(brief);
-              return (
-                <div className="grid grid-cols-[140px_1fr] gap-8">
-                  <SectionLabel label="Budget" status="complete" source="nlp_extracted" />
-                  <div>
-                    <div className="text-base font-medium text-ink-900">
-                      {formatBudgetAmount(amount, currency)}
-                    </div>
-                    <div className="mt-3">
-                      <div className="text-[11px] text-ink-400 mb-1">
-                        {envelope ? `Envelope ${formatBudgetAmount(envelope, currency)} / year` : 'Annual envelope'}
-                      </div>
-                      <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-ink-900 transition-all duration-700" style={{ width: envelope ? `${Math.min(100, (amount / envelope) * 100)}%` : '22%' }} />
-                      </div>
-                      <div className="text-[11px] text-ink-400 mt-1 text-right">Within envelope</div>
+            {/* Title block — sub-toolbar (version + last-edited / Automated +
+                Edit Sections) above the campaign name + author + auto-save +
+                collaborator avatars row. */}
+            {hasBriefShell && (
+              <div>
+                <div className="flex items-center justify-between text-[11px] text-ink-400 mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium tracking-wide">V{brief?.version ?? '1.0.0'}</span>
+                    <span className="text-ink-300">·</span>
+                    <span>{lastEditedLabel}</span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-ink-500">Automated</span>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setEditSectionsOpen((v) => !v)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 rounded-lg text-[11px] text-ink-700 hover:border-ink-300 transition"
+                      >
+                        <span className="w-3 h-3 rounded-sm border border-ink-400 flex items-center justify-center">
+                          <span className="block w-1.5 h-1.5 bg-ink-400 rounded-[1px]" />
+                        </span>
+                        Edit Sections
+                        <LuChevronDown size={12} />
+                      </button>
+                      {editSectionsOpen && (
+                        <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-ink-200 rounded-lg shadow-lg z-30 py-2">
+                          <div className="px-3 pb-2 border-b border-ink-100 flex items-center gap-2">
+                            <span className="text-[11px] uppercase tracking-wider text-ink-500">Progress</span>
+                            <div className="flex-1 h-1 bg-ink-100 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-ink-900 transition-all duration-500"
+                                style={{ width: `${sectionsProgressPct}%` }}
+                              />
+                            </div>
+                            <span className="text-[11px] text-ink-700 font-medium">{sectionsProgressPct}%</span>
+                          </div>
+                          <ul className="py-1">
+                            {sectionTOC.map((s) => (
+                              <li key={s.id} className="flex items-center justify-between px-3 py-1.5 text-[12px] hover:bg-ink-50 transition cursor-pointer">
+                                <span className="flex items-center gap-2 text-ink-900">
+                                  <span className={`w-1.5 h-1.5 rounded-full ${s.done ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                                  {s.label}
+                                </span>
+                                <span className={`text-[10px] font-medium ${s.done ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                  {s.done ? 'Done' : 'Required'}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
-              );
-            })() : isGenerating && genStep >= 2 ? <SkeletonRow /> : null}
+                <h1 className="font-figma text-figma-4xl leading-[1.1] font-bold text-ink-900 tracking-tight">
+                  {briefDisplayName}
+                </h1>
+                <div className="flex items-center justify-between mt-2">
+                  <div className="text-[12px] text-ink-500">
+                    {/* TODO(RIAI-3656): swap "Amara Osei" for the authenticated user
+                        once Keycloak claims flow into the page. */}
+                    <span className="text-ink-900 font-medium">Amara Osei</span>
+                    <span className="mx-2 text-ink-300">·</span>
+                    <span>{autoSavedLabel}</span>
+                  </div>
+                  {/* Collaborator avatars — stubbed A/S/M from the Figma frame.
+                      TODO(RIAI-3656): drive from a real collaborators list once
+                      the backend exposes one. */}
+                  <div className="flex -space-x-2">
+                    {[
+                      { letter: 'A', bg: 'bg-violet-200', fg: 'text-violet-900' },
+                      { letter: 'S', bg: 'bg-emerald-200', fg: 'text-emerald-900' },
+                      { letter: 'M', bg: 'bg-rose-200', fg: 'text-rose-900' },
+                    ].map((a) => (
+                      <div
+                        key={a.letter}
+                        className={`w-6 h-6 rounded-full ${a.bg} ${a.fg} flex items-center justify-center text-[10px] font-semibold ring-2 ring-white`}
+                      >
+                        {a.letter}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
-            {/* Brand context — Canon-enriched fields (RIAI-4147). Renders only
-                when canonAvailable AND at least one brand-pack field is present. */}
-            {(!isGenerating || genStep >= 3) ? (() => {
+            {/* Objective — NLP-pre-populated from the prompt when intent_extractor
+                writes to brief.objective. Falls back to click-to-edit when the
+                upstream node didn't surface a value (current state for many
+                prompts). Kebab re-enters editing on the done card. */}
+            {hasBriefShell && (() => {
+              // RIAI-3656 (Stream G) — DIY suppresses the AG-UI auto-populated
+              // value so the card sits in Waiting state until the user fills it.
+              const objective = autoFillAllowed ? getObjective(brief) : '';
+              const done = !!objective;
+              const startEdit = () => {
+                setObjectiveDraft(objective);
+                setObjectiveEditing(true);
+              };
+              return (
+                <SectionCard
+                  label="Objective"
+                  state={deriveCardState({
+                    backendStatus: undefined,
+                    isEditing: objectiveEditing,
+                    isSaving: false,
+                    hasContent: autoFillAllowed && !!getObjective(brief),
+                  })}
+                  source="nlp"
+                  meta="Input from Amara O.'s prompt"
+                  saved={done && !objectiveEditing && !!autoSavedAt}
+                  onMenuClick={() => done && startEdit()}
+                >
+                  {objectiveEditing ? (
+                    <div>
+                      <textarea
+                        value={objectiveDraft}
+                        onChange={(e) => setObjectiveDraft(e.target.value)}
+                        rows={4}
+                        autoFocus
+                        placeholder="State the campaign objective — what success looks like…"
+                        className="w-full text-sm text-ink-900 placeholder:text-ink-300 bg-transparent outline-none resize-y leading-relaxed"
+                      />
+                      <div className="flex items-center justify-end gap-3 mt-3">
+                        <button
+                          type="button"
+                          onClick={() => setObjectiveEditing(false)}
+                          className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = objectiveDraft.trim();
+                            setBrief((b) => (b ? { ...b, objective: next } : b));
+                            void autoSave({ objective: next });
+                            setObjectiveEditing(false);
+                          }}
+                          disabled={objectiveDraft.trim().length === 0}
+                          className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : done ? (
+                    <p className="text-sm text-ink-700 leading-relaxed">{objective}</p>
+                  ) : isStreaming ? (
+                    <div className="space-y-2">
+                      <div className="h-3 w-full shimmer rounded" />
+                      <div className="h-3 w-3/4 shimmer rounded" />
+                    </div>
+                  ) : (
+                    <WaitingForInput onClick={startEdit} />
+                  )}
+                </SectionCard>
+              );
+            })()}
+
+            {/* Budget — same pattern as Objective: NLP-pre-populated when
+                intent_extractor surfaces brief.budget.amount, otherwise
+                click-to-edit. Currency dropdown for GBP/USD/EUR. */}
+            {hasBriefShell && (() => {
+              // RIAI-3656 (Stream G) — DIY suppresses the auto-populated budget.
+              const { amount: rawAmount, currency, envelope } = getBudget(brief);
+              const amount = autoFillAllowed ? rawAmount : 0;
+              const done = !!amount;
+              const startEdit = () => {
+                setBudgetDraft({ amount: amount ? String(amount) : '', currency: currency || 'GBP' });
+                setBudgetEditing(true);
+              };
+              return (
+                <SectionCard
+                  label="Budget"
+                  state={deriveCardState({
+                    backendStatus: undefined,
+                    isEditing: budgetEditing,
+                    isSaving: false,
+                    hasContent: autoFillAllowed && !!getBudget(brief).amount,
+                  })}
+                  source="nlp"
+                  meta="Input from Amara O.'s prompt"
+                  saved={done && !budgetEditing && !!autoSavedAt}
+                  onMenuClick={() => done && startEdit()}
+                >
+                  {budgetEditing ? (
+                    <div>
+                      <div className="grid grid-cols-[1fr_120px] gap-3 mb-4">
+                        <div>
+                          <label className="block text-[12px] text-ink-700 mb-1">Amount</label>
+                          <input
+                            // text + inputMode=numeric keeps the soft-keyboard
+                            // numeric on mobile but lets us scrub thousands
+                            // separators (Number("250,000") is NaN under
+                            // type=number too — the locale comma never sticks).
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            value={budgetDraft.amount}
+                            onChange={(e) =>
+                              setBudgetDraft((d) => ({
+                                ...d,
+                                amount: e.target.value.replace(/[^0-9]/g, ''),
+                              }))
+                            }
+                            autoFocus
+                            placeholder="400000"
+                            className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[12px] text-ink-700 mb-1">Currency</label>
+                          <select
+                            value={budgetDraft.currency}
+                            onChange={(e) => setBudgetDraft((d) => ({ ...d, currency: e.target.value }))}
+                            className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                          >
+                            <option value="GBP">GBP</option>
+                            <option value="USD">USD</option>
+                            <option value="EUR">EUR</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setBudgetEditing(false)}
+                          className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const n = Number(budgetDraft.amount);
+                            if (!Number.isFinite(n) || n <= 0) return;
+                            const nextBudget = { amount: n, currency: budgetDraft.currency, envelope: envelope || 0 };
+                            setBrief((b) => (b ? { ...b, budget: nextBudget } : b));
+                            void autoSave({ budget: nextBudget });
+                            setBudgetEditing(false);
+                          }}
+                          disabled={
+                            !budgetDraft.amount ||
+                            !Number.isFinite(Number(budgetDraft.amount)) ||
+                            Number(budgetDraft.amount) <= 0
+                          }
+                          className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : done ? (
+                    <div>
+                      <div className="text-2xl font-semibold text-ink-900">
+                        {currency} £ {amount.toLocaleString()}
+                      </div>
+                      <div className="mt-4">
+                        <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-ink-900 transition-all duration-700"
+                            style={{ width: envelope ? `${Math.min(100, (amount / envelope) * 100)}%` : '22%' }}
+                          />
+                        </div>
+                        <div className="text-[11px] text-ink-400 mt-1 text-right">
+                          {envelope ? `Envelope ${currency} £${envelope.toLocaleString()} / year` : 'Within envelope'}
+                        </div>
+                      </div>
+                    </div>
+                  ) : isStreaming ? (
+                    <div className="space-y-2">
+                      <div className="h-7 w-40 shimmer rounded" />
+                      <div className="h-1.5 w-full shimmer rounded-full" />
+                    </div>
+                  ) : (
+                    <WaitingForInput onClick={startEdit} />
+                  )}
+                </SectionCard>
+              );
+            })()}
+
+            {/* Brand context — Canon-enriched (RIAI-4147). Hidden when Canon is
+                offline or no brand-pack data present; not in the always-on
+                section TOC. */}
+            {hasBriefShell && (() => {
               const pack = getBrandPack(brief);
               const hasAny = pack.keyMessage || pack.toneOfVoice || pack.competitiveContext || pack.campaignInsights;
               if (!hasAny || canonOffline) return null;
               return (
-                <div className="grid grid-cols-[140px_1fr] gap-8">
-                  <SectionLabel
-                    label="Brand context"
-                    status="complete"
-                    source="canon_enriched"
-                    hint="From Canon brand pack"
-                  />
+                <SectionCard label="Brand context" status="done" source="canon" meta="From Canon brand pack">
                   <div className="space-y-3 text-sm text-ink-700">
                     {pack.keyMessage && (
                       <div>
@@ -639,194 +1197,1295 @@ export default function UmpBriefEditPage() {
                       </div>
                     )}
                   </div>
-                </div>
+                </SectionCard>
               );
-            })() : null}
+            })()}
 
-            {/* Audience */}
-            {showAudienceBlock ? (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Audience" status={audienceShimmer ? 'active' : selectedAudience ? 'complete' : 'active'} hint={audienceShimmer ? 'Analysing via AI…' : `${brief?.audienceOptions?.length ?? 3} segments found`} source={canonOffline ? 'nlp_extracted' : 'canon_enriched'} />
-                <div className="space-y-2">
+            {/* Audience — RIAI-3656 (Stream G) — multi-select.
+                Editing mode: clicking cards toggles inclusion in the draft;
+                Submit commits + autoSaves (with array→singular fallback);
+                Cancel discards the draft.
+                Done mode: only selected cards shown (filtered grid). */}
+            {hasBriefShell && (() => {
+              // RIAI-3656 (Stream G) — DIY hides AG-UI segments until user
+              // enters editing; we still let them open the block to pick.
+              const allSegments = (autoFillAllowed ? (brief?.audienceOptions ?? []) : []);
+              const segmentsFound = allSegments.length;
+              const done = selectedAudiences.length >= 1;
+              const inEditing = audienceEditing || (!done && segmentsFound > 0);
+              const activeIds = audienceEditing ? audienceDraft : selectedAudiences;
+              return (
+                <SectionCard
+                  label="Audience"
+                  state={deriveCardState({
+                    backendStatus: brief?.sectionStatus?.audience?.status,
+                    isEditing: audienceEditing,
+                    isSaving: false,
+                    hasContent: selectedAudiences.length >= 1,
+                  })}
+                  source={canonOffline ? 'nlp' : 'canon'}
+                  meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
+                  saved={done && !audienceEditing && !!autoSavedAt}
+                  onMenuClick={() => done && startAudienceEditing()}
+                  onFocus={() => setFocusedBlock('audience')}
+                >
                   {audienceShimmer ? (
-                    <><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /><div className="h-16 shimmer rounded-xl" /></>
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="h-72 shimmer rounded-xl" />
+                      <div className="h-72 shimmer rounded-xl" />
+                      <div className="h-72 shimmer rounded-xl" />
+                    </div>
+                  ) : segmentsFound === 0 ? (
+                    <WaitingForInput />
                   ) : (
-                    <>
-                      <div className="text-xs text-ink-500 mb-2">Select audience(s).</div>
-                      {(brief?.audienceOptions ?? []).map((a) => {
-                        const sel = selectedAudience === a.id;
-                        return (
-                          <div key={a.id} className="flex items-center justify-between bg-cream-50 border border-ink-100 rounded-xl px-4 py-3">
-                            <div>
-                              <div className="text-sm font-medium text-ink-900">{a.name}</div>
-                              <div className="text-[11px] text-ink-500 mt-0.5">Engagement rate {a.engagementRate}% · {a.source}</div>
-                            </div>
-                            <button onClick={() => selectAudience(a.id)} disabled={isGenerating} className={`px-4 py-1.5 rounded-full text-xs font-medium transition ${sel ? 'bg-ink-900 text-white' : 'bg-white text-ink-900 border border-ink-200 hover:bg-ink-100'} disabled:opacity-50`}>
-                              {sel ? 'Selected' : 'Select'}
+                    <div>
+                      <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
+                      <div className={`grid gap-3 ${inEditing ? 'grid-cols-3' : 'grid-cols-1'}`}>
+                        {(inEditing ? allSegments : allSegments.filter((s) => activeIds.includes(s.id))).map((seg) => {
+                          // Merge demo detail keyed by segment name. The UMP
+                          // audience_matcher returns id/name/engagementRate/
+                          // source today; the rest is stubbed here.
+                          // TODO(RIAI-3656): drop the merge once Canon serves
+                          // photo/age/description/metrics on the segment.
+                          const detail = DEMO_AUDIENCE_DETAIL[seg.name.toLowerCase()];
+                          const a = { ...seg, ...detail } as typeof seg & Partial<typeof detail>;
+                          const sel = activeIds.includes(seg.id);
+                          // Truncate long descriptions defensively (Figma
+                          // frame 03 caps at ~3 lines / ~180 chars).
+                          const desc = a.description
+                            ? a.description.length > 180
+                              ? a.description.slice(0, 177).trimEnd() + '…'
+                              : a.description
+                            : null;
+                          return (
+                            <button
+                              key={seg.id}
+                              type="button"
+                              onClick={() => {
+                                if (!inEditing) return;
+                                if (!audienceEditing) startAudienceEditing();
+                                toggleAudienceDraft(seg.id);
+                              }}
+                              disabled={isGenerating || !inEditing}
+                              className={`flex flex-col text-left bg-white border rounded-xl overflow-hidden transition disabled:opacity-50 ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
+                            >
+                              {/* Photo — TODO(RIAI-3656): replace imageBg gradient with
+                                  a.imageUrl once Canon serves audience imagery. */}
+                              {a.imageUrl ? (
+                                <img
+                                  src={a.imageUrl}
+                                  alt=""
+                                  className="h-40 w-full object-cover"
+                                />
+                              ) : (
+                                <div
+                                  className="h-40 w-full"
+                                  style={a.imageBg ? { background: a.imageBg } : undefined}
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <div className="p-3 flex flex-col gap-2 flex-1">
+                                <div>
+                                  <div className="flex items-center gap-1 text-sm font-semibold text-ink-900">
+                                    <span>{seg.name}</span>
+                                    {a.primary && (
+                                      <span
+                                        className="text-violet-600 text-xs"
+                                        aria-label="AI-recommended primary"
+                                        title="AI-recommended primary"
+                                      >
+                                        ✦
+                                      </span>
+                                    )}
+                                  </div>
+                                  {a.ageRange && (
+                                    <div className="text-[11px] text-ink-500 mt-0.5">
+                                      Age: {a.ageRange}
+                                    </div>
+                                  )}
+                                </div>
+                                {desc && (
+                                  <p className="text-[11px] text-ink-600 leading-snug line-clamp-3">
+                                    {desc}
+                                  </p>
+                                )}
+                                {a.metrics && a.metrics.length > 0 && (
+                                  <dl className="mt-auto pt-2 border-t border-ink-100 text-[11px]">
+                                    {a.metrics.map((m, i) => (
+                                      <div
+                                        key={m.label}
+                                        className={`flex justify-between py-1 ${i < (a.metrics?.length ?? 0) - 1 ? 'border-b border-ink-100' : ''}`}
+                                      >
+                                        <dt className="text-ink-500">{m.label}</dt>
+                                        <dd className="text-ink-900 font-medium">{m.value}</dd>
+                                      </div>
+                                    ))}
+                                  </dl>
+                                )}
+                                {!a.metrics && (
+                                  <div className="text-[11px] text-ink-500 mt-0.5">
+                                    Engagement {seg.engagementRate}% · {seg.source}
+                                  </div>
+                                )}
+                              </div>
                             </button>
+                          );
+                        })}
+                      </div>
+                      {/* RIAI-3656 (Stream G) — Submit footer per Figma frame 06:
+                          count badge on the left, Cancel + Submit on the right.
+                          Only shown while editing the selection. */}
+                      {audienceEditing && (
+                        <div className="flex items-center justify-between mt-4 pt-3 border-t border-ink-100">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-cream-100 border border-ink-200 rounded-full text-[11px] text-ink-700">
+                            <span className="w-1.5 h-1.5 rounded-full bg-ink-900" />
+                            {audienceDraft.length} selected
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={cancelAudienceEditing}
+                              className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={commitAudienceSelection}
+                              disabled={audienceDraft.length === 0}
+                              className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                            >
+                              Submit
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </SectionCard>
+              );
+            })()}
+
+            {/* Competitor Context — Figma frame 07. Three states: shimmer
+                during stream → WaitingForInput (click to edit) → inline
+                textarea editor with Save/Cancel → saved paragraph. Kebab
+                re-enters editing. Rich-text toolbar deferred to RIAI-3656. */}
+            {hasBriefShell && (() => {
+              const refsCount = brief?.competitorRefs?.length ?? 0;
+              const done = competitiveContext.length > 0;
+              const startEdit = () => {
+                setCompetitorDraft(competitiveContext);
+                setCompetitorEditing(true);
+              };
+              return (
+                <SectionCard
+                  label="Competitor Context"
+                  status={competitorShimmer || competitorEditing ? 'editing' : done ? 'done' : 'required'}
+                  state={deriveCardState({
+                    backendStatus: brief?.sectionStatus?.competitor?.status,
+                    isEditing: competitorEditing,
+                    isSaving: false,
+                    hasContent: competitiveContext.length > 0,
+                  })}
+                  source="canon"
+                  meta={competitorShimmer ? 'Searching…' : refsCount > 0 ? `${refsCount} Competitor references found` : undefined}
+                  // RIAI-5033 — hardcoded attribution for the demo.
+                  // TODO(RIAI-3656): swap for brief.lastEditedBy once UMP emits it.
+                  attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
+                  saved={done && !competitorEditing && !!autoSavedAt}
+                  onMenuClick={() => done && startEdit()}
+                  onFocus={() => setFocusedBlock('competitor')}
+                >
+                  {competitorShimmer ? (
+                    <div className="space-y-2">
+                      <div className="h-3 w-full shimmer rounded" />
+                      <div className="h-3 w-5/6 shimmer rounded" />
+                    </div>
+                  ) : competitorEditing ? (
+                    <div className="relative">
+                      {/* RIAI-4742 — rich-text editor with floating
+                          toolbar (Tiptap). Stores HTML; persists via
+                          the same `competitiveContext` string field. */}
+                      <RichTextEditor
+                        value={competitorDraft}
+                        onChange={setCompetitorDraft}
+                        placeholder="Describe the competitive context — references, positioning, gaps to attack…"
+                        onAttachClick={() => setPickerOpenFor('competitiveContext')}
+                        autoFocus
+                      />
+                      {/* RIAI-3656 Stream D — UploadPicker anchored under
+                          the editor toolbar for this block. */}
+                      {pickerOpenFor === 'competitiveContext' && (
+                        <UploadPicker
+                          onPick={(choice) => handlePickerChoice('competitiveContext', choice)}
+                          onClose={() => setPickerOpenFor(null)}
+                        />
+                      )}
+                      {deviceDropFor === 'competitiveContext' && (
+                        <DeviceDropZone
+                          onCancel={() => setDeviceDropFor(null)}
+                          onFiles={(files) => handleDeviceFiles('competitiveContext', files)}
+                        />
+                      )}
+                      {attachments.competitiveContext.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-3">
+                          {attachments.competitiveContext.map((a) => (
+                            <AttachmentChip
+                              key={a.id}
+                              attachment={a}
+                              variant="chip"
+                              onRemove={(id) => removeAttachment('competitiveContext', id)}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-end gap-3 mt-3">
+                        <button
+                          type="button"
+                          onClick={() => setCompetitorEditing(false)}
+                          className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = competitorDraft.trim();
+                            setCompetitiveContext(next);
+                            void autoSave({ competitiveContext: next });
+                            setCompetitorEditing(false);
+                          }}
+                          disabled={competitorDraft.replace(/<[^>]+>/g, '').trim().length === 0}
+                          className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : done ? (
+                    /* Tiptap output is sanitised by default (only the
+                       allow-listed marks from StarterKit), so we render
+                       it directly with dangerouslySetInnerHTML. */
+                    <div>
+                      <div
+                        className="tiptap-rendered text-sm text-ink-700 leading-relaxed"
+                        dangerouslySetInnerHTML={{ __html: competitiveContext }}
+                      />
+                      {attachments.competitiveContext.length > 0 && (
+                        <div className="grid grid-cols-2 gap-3 mt-4">
+                          {attachments.competitiveContext.map((a) => (
+                            <AttachmentChip key={a.id} attachment={a} variant="card" />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <WaitingForInput onClick={startEdit} />
+                  )}
+                </SectionCard>
+              );
+            })()}
+
+            {/* Messaging Architecture — Figma frame 10. Inline textarea
+                editor with Save/Cancel. Canon brand-pack right panel
+                deferred to RIAI-3656. */}
+            {hasBriefShell && (() => {
+              const done = messaging.length > 0;
+              const startEdit = () => {
+                setMessagingDraft(messaging);
+                setMessagingEditing(true);
+              };
+              return (
+                <SectionCard
+                  label="Messaging Architecture"
+                  state={deriveCardState({
+                    backendStatus: undefined,
+                    isEditing: messagingEditing,
+                    isSaving: false,
+                    hasContent: messaging.length > 0,
+                  })}
+                  // RIAI-5033 — see Competitor Context for the TODO.
+                  attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
+                  saved={done && !messagingEditing && !!autoSavedAt}
+                  onMenuClick={() => done && startEdit()}
+                  onFocus={() => setFocusedBlock('messaging')}
+                >
+                  {messagingEditing ? (
+                    <div className="relative">
+                      {/* RIAI-4743 — rich-text editor with floating
+                          toolbar (Tiptap). Stores HTML; persists via
+                          the same `messaging` string field. */}
+                      <RichTextEditor
+                        value={messagingDraft}
+                        onChange={setMessagingDraft}
+                        placeholder="Outline the messaging architecture — core message, supporting pillars, proof points…"
+                        onAttachClick={() => setPickerOpenFor('messaging')}
+                        autoFocus
+                      />
+                      {pickerOpenFor === 'messaging' && (
+                        <UploadPicker
+                          onPick={(choice) => handlePickerChoice('messaging', choice)}
+                          onClose={() => setPickerOpenFor(null)}
+                        />
+                      )}
+                      {deviceDropFor === 'messaging' && (
+                        <DeviceDropZone
+                          onCancel={() => setDeviceDropFor(null)}
+                          onFiles={(files) => handleDeviceFiles('messaging', files)}
+                        />
+                      )}
+                      {attachments.messaging.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-3">
+                          {attachments.messaging.map((a) => (
+                            <AttachmentChip
+                              key={a.id}
+                              attachment={a}
+                              variant="chip"
+                              onRemove={(id) => removeAttachment('messaging', id)}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-end gap-3 mt-3">
+                        <button
+                          type="button"
+                          onClick={() => setMessagingEditing(false)}
+                          className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = messagingDraft.trim();
+                            setMessaging(next);
+                            void autoSave({ messaging: next });
+                            setMessagingEditing(false);
+                          }}
+                          disabled={messagingDraft.replace(/<[^>]+>/g, '').trim().length === 0}
+                          className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : done ? (
+                    /* Tiptap output is sanitised by default — render
+                       directly via dangerouslySetInnerHTML. */
+                    <div>
+                      <div
+                        className="tiptap-rendered text-sm text-ink-700 leading-relaxed"
+                        dangerouslySetInnerHTML={{ __html: messaging }}
+                      />
+                      {attachments.messaging.length > 0 && (
+                        <div className="grid grid-cols-2 gap-3 mt-4">
+                          {attachments.messaging.map((a) => (
+                            <AttachmentChip key={a.id} attachment={a} variant="card" />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <WaitingForInput onClick={startEdit} />
+                  )}
+                </SectionCard>
+              );
+            })()}
+
+            {/* Channels — Figma row 8. Two modes:
+                - Editing (default until a selection is made + on re-edit):
+                  3×2 grid of the curated catalogue with a sparkle on the
+                  AI-recommended primaries, Cancel/Submit footer.
+                - Done: condensed vertical list of selected channels only.
+                Single-select / multi-select handled by toggleChannel +
+                autoSave on every click; the explicit Cancel/Submit chrome
+                is presentational for now (TODO RIAI-3656: pending-edits
+                model + Regenerate action). */}
+            {hasBriefShell && (() => {
+              const channelRefs = brief?.channels?.length ?? 0;
+              const done = selectedChannels.length > 0;
+              const showGrid = channelsEditing || !done;
+              const sel = (id: string) => selectedChannels.includes(id);
+              return (
+                <SectionCard
+                  label="Channels"
+                  state={deriveCardState({
+                    backendStatus: brief?.sectionStatus?.channels?.status,
+                    isEditing: channelsEditing,
+                    isSaving: false,
+                    hasContent: selectedChannels.length > 0,
+                  })}
+                  source="canon"
+                  onFocus={() => setFocusedBlock('channels')}
+                  meta={
+                    channelsShimmer
+                      ? 'Ranking…'
+                      : channelRefs > 0
+                        ? `${channelRefs} Channel reference${channelRefs === 1 ? '' : 's'} found`
+                        : undefined
+                  }
+                  saved={done && !channelsEditing && !!autoSavedAt}
+                  onMenuClick={() => done && setChannelsEditing(true)}
+                >
+                  {channelsShimmer ? (
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="h-14 shimmer rounded-xl" />
+                      <div className="h-14 shimmer rounded-xl" />
+                      <div className="h-14 shimmer rounded-xl" />
+                      <div className="h-14 shimmer rounded-xl" />
+                      <div className="h-14 shimmer rounded-xl" />
+                      <div className="h-14 shimmer rounded-xl" />
+                    </div>
+                  ) : showGrid ? (
+                    <>
+                      <p className="text-xs text-ink-500 mb-3">Select channel(s).</p>
+                      <div className="grid grid-cols-3 gap-3">
+                        {CHANNEL_CATALOGUE.map((ch) => {
+                          const isSelected = sel(ch.id);
+                          return (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              onClick={() => toggleChannel(ch.id)}
+                              className={`flex items-center justify-center gap-2 px-4 py-3 bg-white border-2 rounded-xl text-sm font-medium text-ink-900 transition ${isSelected ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
+                            >
+                              <ch.Icon size={16} className="text-ink-900" />
+                              <span>{ch.name}</span>
+                              {ch.primary && (
+                                <LuSparkles size={12} className="text-violet-500" strokeWidth={2} />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="flex items-center justify-between mt-5">
+                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
+                          {selectedChannels.length}
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setChannelsEditing(false)}
+                            className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setChannelsEditing(false)}
+                            disabled={selectedChannels.length === 0}
+                            className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                          >
+                            Submit
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="space-y-2">
+                      {selectedChannels.map((id) => {
+                        const ch = CHANNEL_CATALOGUE.find((c) => c.id === id);
+                        if (!ch) return null;
+                        return (
+                          <div
+                            key={id}
+                            className="flex items-center gap-3 bg-white border border-ink-100 rounded-xl px-4 py-3"
+                          >
+                            <ch.Icon size={16} className="text-ink-900" />
+                            <span className="text-sm font-medium text-ink-900">{ch.name}</span>
                           </div>
                         );
                       })}
-                    </>
+                    </div>
                   )}
-                </div>
-              </div>
-            ) : isGenerating && genStep >= 3 ? <SkeletonRow tall /> : null}
+                </SectionCard>
+              );
+            })()}
 
-            {/* Competitor refs */}
-            {showCompetitorBlock && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Competitor References" status={competitorShimmer ? 'active' : 'complete'} hint={competitorShimmer ? 'Searching…' : undefined} />
-                {competitorShimmer ? (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="h-28 shimmer rounded-xl" />
-                    <div className="h-28 shimmer rounded-xl" />
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    {(brief?.competitorRefs ?? []).map((c) => (
-                      <div key={c.id} className="bg-cream-50 border border-ink-100 rounded-xl p-4 h-28 flex flex-col justify-between">
-                        <div>
-                          <div className="text-sm font-medium text-ink-900">{c.brand}</div>
-                          <div className="text-[11px] text-ink-500">{c.campaign} · {c.year}</div>
-                        </div>
-                        <button className="self-start inline-flex items-center gap-1 px-3 py-1 bg-white border border-ink-200 rounded-full text-[11px] text-ink-700">
-                          View <LuLink size={10} strokeWidth={1.75} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Competitive Context */}
-            {!isGenerating && selectedAudience && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Competitive Context" status={competitiveContext.length > 0 ? 'complete' : 'active'} hint={competitiveContext.length > 0 ? undefined : 'Reply in the chat →'} />
-                {competitiveContext.length > 0 ? (
-                  <p className="text-sm text-ink-700 leading-relaxed">{competitiveContext}</p>
-                ) : (
-                  <div className="text-xs text-ink-400 italic px-4 py-3 bg-cream-50 border border-dashed border-ink-200 rounded-xl">Awaiting your reply in the chat…</div>
-                )}
-              </div>
-            )}
-
-            {/* Messaging */}
-            {!isGenerating && competitiveContext.length > 0 && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Messaging" status={messaging.length > 0 ? 'complete' : 'active'} hint={messaging.length > 0 ? `${brief?.competitorRefs?.length ?? 2} competitor campaigns found` : 'Reply in the chat →'} />
-                {messaging.length > 0 ? (
-                  <p className="text-sm text-ink-700 leading-relaxed">{messaging}</p>
-                ) : (
-                  <div className="text-xs text-ink-400 italic px-4 py-3 bg-cream-50 border border-dashed border-ink-200 rounded-xl">Awaiting your reply in the chat…</div>
-                )}
-              </div>
-            )}
-
-            {/* Channels */}
-            {showChannelsBlock && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Channels" status={channelsShimmer ? 'active' : selectedChannels.length > 0 ? 'complete' : 'active'} hint={channelsShimmer ? 'Ranking…' : undefined} />
-                {channelsShimmer ? (
-                  <div className="space-y-2">
-                    <div className="h-12 shimmer rounded-xl" />
-                    <div className="h-12 shimmer rounded-xl" />
-                    <div className="h-12 shimmer rounded-xl" />
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {(brief?.channels ?? []).map((ch) => {
-                      const sel = selectedChannels.includes(ch.id);
-                      return (
-                        <button key={ch.id} onClick={() => toggleChannel(ch.id)} className={`w-full flex items-center justify-between bg-cream-50 border rounded-xl px-4 py-3 transition text-left ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-200'}`}>
-                          <div>
-                            <div className="text-sm font-medium text-ink-900">{ch.name}</div>
-                            <div className="text-[11px] text-ink-500">Engagement rate {ch.engagementRate}%</div>
-                          </div>
-                          <div className={`w-4 h-4 rounded-full border-2 ${sel ? 'bg-ink-900 border-ink-900' : 'border-ink-300'}`} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* KPIs */}
-            {showKpisBlock && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="KPI" status={kpisShimmer ? 'active' : selectedKpis.length >= 2 ? 'complete' : 'active'} hint={kpisShimmer ? 'Ranking…' : 'Suggested from your stated objective'} source="nlp_extracted" />
-                <div>
+            {/* KPI — Figma row 9. Three modes:
+                - Edit metric(s): table with Metric / Calculation / Display As
+                  + delete; "+" row opens a metric picker for the unselected
+                  members of the catalogue; Cancel / Done footer.
+                - Select metric(s): list of saved rows with an Edit row that
+                  re-enters editing.
+                - Done: bare list, "Last edited by …" meta. */}
+            {hasBriefShell && (() => {
+              const metricRefs = brief?.kpiSuggestions?.length ?? 0;
+              const done = kpiRows.length > 0;
+              const availableForAdd = KPI_METRIC_CATALOGUE.filter(
+                (m) => !kpiRows.some((r) => r.metricId === m.id),
+              );
+              return (
+                <SectionCard
+                  label="KPI"
+                  state={deriveCardState({
+                    backendStatus: brief?.sectionStatus?.kpi?.status,
+                    isEditing: kpiEditing,
+                    isSaving: false,
+                    hasContent: kpiRows.length > 0,
+                  })}
+                  source="canon"
+                  meta={
+                    kpisShimmer
+                      ? 'Ranking…'
+                      : metricRefs > 0
+                        ? `${metricRefs} Metric reference${metricRefs === 1 ? '' : 's'} found`
+                        : undefined
+                  }
+                  // RIAI-5033 — see Competitor Context for the TODO.
+                  attribution={done && !kpiEditing && !kpisShimmer ? 'Last edited by Amara O.' : undefined}
+                  saved={done && !kpiEditing && !!autoSavedAt}
+                  onMenuClick={() => done && setKpiEditing(true)}
+                >
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
-                      <div className="h-20 shimmer rounded-xl" />
-                      <div className="h-20 shimmer rounded-xl" />
-                      <div className="h-20 shimmer rounded-xl" />
+                      <div className="h-12 shimmer rounded-xl" />
+                      <div className="h-12 shimmer rounded-xl" />
+                      <div className="h-12 shimmer rounded-xl" />
+                    </div>
+                  ) : !done && !kpiEditing ? (
+                    <WaitingForInput
+                      onClick={() => {
+                        ensureKpiSeed();
+                        setKpiEditing(true);
+                      }}
+                    />
+                  ) : kpiEditing ? (
+                    <div>
+                      <p className="text-sm text-ink-900 mb-4">Edit metric(s).</p>
+                      <div className="grid grid-cols-[1fr_180px_180px_auto] gap-3 mb-2 text-[10px] uppercase tracking-wider text-ink-400">
+                        <span>Metric</span>
+                        <span>Calculation</span>
+                        <span>Display As</span>
+                        <span />
+                      </div>
+                      <div className="space-y-2">
+                        {kpiRows.map((row, idx) => {
+                          const def = KPI_METRIC_CATALOGUE.find((m) => m.id === row.metricId);
+                          return (
+                            <div
+                              key={`${row.metricId}-${idx}`}
+                              className="grid grid-cols-[1fr_180px_180px_auto] gap-3 items-center"
+                            >
+                              <div className="flex items-center justify-between px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900">
+                                <span className="flex items-center gap-1.5">
+                                  {def?.name ?? row.metricId}
+                                  {def?.primary && <LuSparkles size={12} className="text-violet-500" />}
+                                </span>
+                                <LuChevronDown size={12} className="text-ink-400" />
+                              </div>
+                              <select
+                                value={row.calculation}
+                                onChange={(e) => updateKpiRow(idx, { calculation: e.target.value as KpiCalculation })}
+                                className="appearance-none px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 cursor-pointer"
+                              >
+                                {KPI_CALCULATIONS.map((c) => (
+                                  <option key={c} value={c}>
+                                    {c}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                value={row.displayAs}
+                                onChange={(e) => updateKpiRow(idx, { displayAs: e.target.value })}
+                                className="px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeKpiRow(idx)}
+                                className="p-2 text-ink-400 hover:text-rose-600 transition"
+                                aria-label="Remove metric"
+                              >
+                                <LuTrash2 size={14} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {/* Add row */}
+                      <div className="relative mt-2">
+                        <button
+                          type="button"
+                          onClick={() => setKpiAddOpen((v) => !v)}
+                          disabled={availableForAdd.length === 0}
+                          className="w-full flex items-center justify-center py-3 border border-dashed border-ink-200 rounded-lg text-ink-400 hover:text-ink-700 hover:border-ink-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <LuPlus size={14} />
+                        </button>
+                        {kpiAddOpen && availableForAdd.length > 0 && (
+                          <div className="absolute left-0 right-0 mt-2 bg-white border border-ink-200 rounded-lg shadow-lg z-20 py-1">
+                            {availableForAdd.map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => addKpiRow(m.id)}
+                                className="w-full text-left px-3 py-2 text-sm text-ink-900 hover:bg-ink-50 transition"
+                              >
+                                {m.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between mt-5">
+                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
+                          {kpiRows.length}
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setKpiAddOpen(false);
+                              setKpiEditing(false);
+                            }}
+                            className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setKpiAddOpen(false);
+                              commitKpis();
+                            }}
+                            disabled={kpiRows.length === 0}
+                            className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                          >
+                            Done
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   ) : (
-                  <div className="grid grid-cols-3 gap-3">
-                    {(brief?.kpiSuggestions ?? []).map((k) => {
-                      const sel = selectedKpis.includes(k.id);
-                      return (
-                        <button key={k.id} onClick={() => toggleKpi(k.id)} className={`text-left bg-cream-50 border rounded-xl px-3 py-3 transition ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-200'}`}>
-                          <div className="text-[11px] text-ink-500 mb-0.5">{k.name}</div>
-                          <div className="text-sm font-medium text-ink-900">{k.target}</div>
-                          {sel && <div className="mt-2 text-[10px] text-emerald-600 font-medium">✓ Selected</div>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  )}
-                  {customKpi && (
-                    <div className="mt-3 inline-flex items-center gap-2 px-3 py-2 bg-cream-50 border border-ink-200 rounded-xl text-xs text-ink-900">
-                      <span className="font-medium">{customKpi}</span>
-                      <span className="text-ink-400">≥ 2,000,000</span>
+                    <div className="space-y-2">
+                      {kpiRows.map((row) => {
+                        const def = KPI_METRIC_CATALOGUE.find((m) => m.id === row.metricId);
+                        return (
+                          <div
+                            key={row.metricId}
+                            className="flex items-center justify-between bg-white border border-ink-100 rounded-xl px-4 py-3"
+                          >
+                            <span className="text-sm text-ink-900">{def?.name ?? row.metricId}</span>
+                            {def?.primary && <LuSparkles size={12} className="text-violet-500" />}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
-                </div>
-              </div>
-            )}
+                </SectionCard>
+              );
+            })()}
 
-            {/* Region */}
-            {!isGenerating && selectedKpis.length >= 2 && (
-              <div className="grid grid-cols-[140px_1fr] gap-8">
-                <SectionLabel label="Region" status={region.length > 0 ? 'complete' : 'active'} />
-                <div>
-                  <div className="flex flex-wrap gap-2 mb-3">
-                    {(brief?.region ?? region).map((r) => (
-                      <span key={r} className="px-3 py-1 bg-ink-900 text-white rounded-full text-xs font-medium">{r}</span>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input value={regionDraft} onChange={(e) => setRegionDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitRegion(); } }} placeholder="Add region…" className="px-4 py-2 bg-cream-50 border border-ink-200 rounded-xl text-sm text-ink-900 placeholder:text-ink-400 outline-none focus:border-ink-400 transition" />
-                    <button onClick={commitRegion} className="px-4 py-2 bg-ink-900 text-white rounded-xl text-xs hover:bg-ink-700 transition">Add</button>
-                  </div>
-                </div>
-              </div>
-            )}
+            {/* Timeline — Figma row 10. Editor has three date fields
+                (Launch, Start, End). Native HTML date inputs used for now;
+                TODO(RIAI-3656) custom calendar popover matching the Figma
+                month-grid picker. */}
+            {hasBriefShell && (() => {
+              const launch = brief?.timeline?.launch;
+              const start = brief?.timeline?.start;
+              const end = brief?.timeline?.end;
+              const done = !!(launch || start || end);
+              const fmt = (d: string | undefined) =>
+                d
+                  ? new Date(d).toLocaleDateString('en-GB', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                    })
+                  : '—';
+              return (
+                <SectionCard
+                  label="Timeline"
+                  state={deriveCardState({
+                    backendStatus: undefined,
+                    isEditing: timelineEditing,
+                    isSaving: false,
+                    hasContent: !!(brief?.timeline?.launch || brief?.timeline?.start || brief?.timeline?.end),
+                  })}
+                  source="canon"
+                  meta={done ? '1 Scheduling reference found' : undefined}
+                  // RIAI-5033 — see Competitor Context for the TODO.
+                  attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
+                  saved={done && !timelineEditing && !!autoSavedAt}
+                  onMenuClick={() => done && setTimelineEditing(true)}
+                  onFocus={() => setFocusedBlock('timeline')}
+                >
+                  {timelineEditing ? (
+                    <div>
+                      <div className="mb-4 relative">
+                        <label className="block text-[12px] text-ink-700 mb-1">Launch Date</label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTimelinePickerOpen((p) => (p === 'launch' ? null : 'launch'))
+                          }
+                          className="w-full text-left px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                        >
+                          {timelineDraft.launch ? fmt(timelineDraft.launch) : 'DD/MM/YYYY'}
+                        </button>
+                        {timelinePickerOpen === 'launch' && (
+                          <CalendarPicker
+                            value={timelineDraft.launch}
+                            onChange={(iso) => setTimelineDraft((d) => ({ ...d, launch: iso }))}
+                            onClose={() => setTimelinePickerOpen(null)}
+                          />
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 mb-4">
+                        <div className="relative">
+                          <label className="block text-[12px] text-ink-700 mb-1">Start Date</label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTimelinePickerOpen((p) => (p === 'start' ? null : 'start'))
+                            }
+                            className="w-full text-left px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                          >
+                            {timelineDraft.start ? fmt(timelineDraft.start) : 'DD/MM/YYYY'}
+                          </button>
+                          {timelinePickerOpen === 'start' && (
+                            <CalendarPicker
+                              value={timelineDraft.start}
+                              onChange={(iso) => setTimelineDraft((d) => ({ ...d, start: iso }))}
+                              onClose={() => setTimelinePickerOpen(null)}
+                            />
+                          )}
+                        </div>
+                        <div className="relative">
+                          <label className="block text-[12px] text-ink-700 mb-1">End Date</label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTimelinePickerOpen((p) => (p === 'end' ? null : 'end'))
+                            }
+                            className="w-full text-left px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                          >
+                            {timelineDraft.end ? fmt(timelineDraft.end) : 'DD/MM/YYYY'}
+                          </button>
+                          {timelinePickerOpen === 'end' && (
+                            <CalendarPicker
+                              value={timelineDraft.end}
+                              onChange={(iso) => setTimelineDraft((d) => ({ ...d, end: iso }))}
+                              onClose={() => setTimelinePickerOpen(null)}
+                            />
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
+                          0
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setTimelineEditing(false)}
+                            className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              // Mirror the saved value into local brief state so the
+                              // done view renders immediately; otherwise the block
+                              // re-renders against the stale brief.timeline and
+                              // snaps back to "Waiting for input".
+                              const nextTimeline = {
+                                launch: timelineDraft.launch,
+                                start: timelineDraft.start,
+                                end: timelineDraft.end,
+                              };
+                              setBrief((b) => (b ? { ...b, timeline: nextTimeline } : b));
+                              void autoSave({ timeline: nextTimeline });
+                              setTimelineEditing(false);
+                            }}
+                            disabled={!timelineDraft.launch && !timelineDraft.start && !timelineDraft.end}
+                            className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                          >
+                            Submit
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : done ? (
+                    <div className="space-y-3 text-sm">
+                      <div>
+                        <div className="text-[12px] text-ink-500 mb-0.5">Launch Date</div>
+                        <div className="text-ink-900">{fmt(launch)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[12px] text-ink-500 mb-0.5">Start Date</div>
+                        <div className="text-ink-900">{fmt(start)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[12px] text-ink-500 mb-0.5">End Date</div>
+                        <div className="text-ink-900">{fmt(end)}</div>
+                      </div>
+                    </div>
+                  ) : (
+                    <WaitingForInput
+                      onClick={() => {
+                        setTimelineDraft({
+                          launch: launch?.slice(0, 10) ?? '',
+                          start: start?.slice(0, 10) ?? '',
+                          end: end?.slice(0, 10) ?? '',
+                        });
+                        setTimelineEditing(true);
+                      }}
+                    />
+                  )}
+                </SectionCard>
+              );
+            })()}
 
-            {/* Completeness footer */}
-            {!isGenerating && (
-              <div className="pt-4 pb-8 border-t border-ink-100 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-32 h-1.5 bg-ink-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-ink-900 transition-all duration-500" style={{ width: `${completeness}%` }} />
-                  </div>
-                  <span className="text-xs text-ink-500">{completeness}% complete</span>
-                </div>
-                {phase === 'complete' && (
-                  <button onClick={() => void handleSubmit()} disabled={submitting} className="px-5 py-2 bg-ink-900 text-white rounded-full text-sm font-medium hover:bg-ink-700 disabled:opacity-50 transition">
-                    {submitting ? 'Submitting…' : 'Submit for Review'}
-                  </button>
-                )}
-              </div>
+            {/* Region — Figma row 11. Curated chip selector. */}
+            {hasBriefShell && (() => {
+              // brief.region from the streamed snapshot is an empty array,
+              // so `brief?.region ?? region` falls through to `[]` and masks
+              // the local `region` state. Prefer local state when it has
+              // content; same pattern as Timeline's setBrief mirror.
+              const tags = region.length > 0 ? region : brief?.region ?? region;
+              const done = tags.length > 0;
+              const toggleRegion = (name: string) => {
+                const next = tags.includes(name) ? tags.filter((r) => r !== name) : [...tags, name];
+                setRegion(next);
+                setBrief((b) => (b ? { ...b, region: next } : b));
+                void autoSave({ region: next });
+              };
+              return (
+                <SectionCard
+                  label="Region"
+                  state={deriveCardState({
+                    backendStatus: undefined,
+                    isEditing: regionEditing,
+                    isSaving: false,
+                    hasContent: tags.length > 0,
+                  })}
+                  source="canon"
+                  meta={done ? '1 Regional reference found' : undefined}
+                  // RIAI-5033 — see Competitor Context for the TODO.
+                  attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
+                  saved={done && !regionEditing && !!autoSavedAt}
+                  onMenuClick={() => done && setRegionEditing(true)}
+                  onFocus={() => setFocusedBlock('region')}
+                >
+                  {regionEditing || !done ? (
+                    <div>
+                      <p className="text-sm text-ink-900 mb-4">Select region(s).</p>
+                      {/* Selected pill row — matches the input-like row in Figma */}
+                      <div className="min-h-[40px] px-3 py-2 bg-white border border-ink-200 rounded-lg mb-4 flex flex-wrap items-center gap-2">
+                        {tags.length === 0 ? (
+                          <span className="text-[12px] text-ink-300">No regions selected</span>
+                        ) : (
+                          tags.map((r) => (
+                            <span
+                              key={r}
+                              className="inline-flex items-center gap-1 px-3 py-1 bg-ink-100 rounded-full text-xs text-ink-900"
+                            >
+                              {r}
+                              <button
+                                type="button"
+                                onClick={() => toggleRegion(r)}
+                                className="text-ink-400 hover:text-ink-900 transition"
+                                aria-label={`Remove ${r}`}
+                              >
+                                <LuX size={10} />
+                              </button>
+                            </span>
+                          ))
+                        )}
+                      </div>
+                      {/* Suggestion chips */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {REGION_CATALOGUE.map((r) => {
+                          const sel = tags.includes(r.name);
+                          return (
+                            <button
+                              key={r.id}
+                              type="button"
+                              onClick={() => toggleRegion(r.name)}
+                              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs transition ${
+                                sel
+                                  ? 'bg-ink-900 text-white border-ink-900'
+                                  : 'bg-white text-ink-700 border-ink-200 hover:border-ink-300'
+                              }`}
+                            >
+                              {r.name}
+                              {r.primary && (
+                                <LuSparkles
+                                  size={11}
+                                  className={sel ? 'text-violet-200' : 'text-violet-500'}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          className="px-3 py-1.5 rounded-full border border-ink-200 bg-white text-xs text-ink-500 hover:border-ink-300 transition"
+                        >
+                          See All
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between mt-5">
+                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
+                          {tags.length}
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setRegionEditing(false)}
+                            className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRegionEditing(false)}
+                            disabled={tags.length === 0}
+                            className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+                          >
+                            Submit
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Done — Figma frame 22 shows a UK silhouette map above
+                       per-region Customer Base + Sales stats. Map only renders
+                       when UK is among the selected tags; other regions fall
+                       back to the label-only stats list.
+                       TODO(RIAI-3656): real Canon wiring for stats + map. */
+                    <div className="space-y-4">
+                      {tags.some((r) => r.toUpperCase().includes('UK')) && (
+                        <div className="px-2 py-2 bg-cream-50 rounded-lg flex justify-center">
+                          {UK_SILHOUETTE_SVG}
+                        </div>
+                      )}
+                      {tags.map((r) => {
+                        const stats = REGION_STATS[r];
+                        return (
+                          <div key={r}>
+                            <div className="text-sm font-semibold text-ink-900 mb-1">{r}</div>
+                            {stats ? (
+                              <div className="grid grid-cols-2 gap-3 text-[12px]">
+                                <div>
+                                  <div className="text-ink-300">Customer Base</div>
+                                  <div className="text-ink-500">2025</div>
+                                  <div className="text-ink-900 font-medium">{stats.customerBase}</div>
+                                </div>
+                                <div>
+                                  <div className="text-ink-300">Sales</div>
+                                  <div className="text-ink-500">2025</div>
+                                  <div className="text-ink-900 font-medium">{stats.sales}</div>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="text-[12px] text-ink-500 leading-relaxed">
+                                Customer Base, sales and market context for {r} flow from Canon —
+                                see the side panel for full data.
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </SectionCard>
+              );
+            })()}
+
+            {/* Add Section — Figma row 11/12 footer. Decorative for now;
+                TODO(RIAI-3656): custom user-defined sections beyond the
+                fixed nine-section model. */}
+            {hasBriefShell && (
+              <button
+                type="button"
+                className="w-full py-3 border border-dashed border-ink-200 rounded-xl text-[12px] text-ink-500 hover:text-ink-900 hover:border-ink-300 transition flex items-center justify-center gap-2"
+              >
+                <LuPlus size={14} />
+                Add Section
+              </button>
             )}
           </div>
         </div>
+
+        {/* RIAI-4755 — Canon right-rail panel. Third lane from Figma frames 03,
+            11, 15. Content swaps based on which section card is focused. */}
+        <CanonPanel block={focusedBlock} brief={brief} />
+
+        {/* Bottom indicator — sticky progress pill while incomplete, full-width
+            Complete bar with Submit CTA when all required sections done. */}
+        {hasBriefShell && phase !== 'complete' && (
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-6 z-20">
+            <button
+              type="button"
+              className="flex items-center gap-3 px-4 py-2 bg-white border border-ink-200 rounded-full shadow-md text-[12px]"
+            >
+              <span className="text-ink-500">Progress</span>
+              <div className="w-24 h-1 bg-ink-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-ink-900 transition-all duration-500"
+                  style={{ width: `${sectionsProgressPct}%` }}
+                />
+              </div>
+              <span className="text-ink-900 font-medium">{sectionsProgressPct}%</span>
+              <LuChevronDown size={12} className="text-ink-400" />
+            </button>
+          </div>
+        )}
+        {hasBriefShell && phase === 'complete' && (
+          <div className="absolute left-0 right-0 bottom-4 z-20 px-8">
+            <div className="ml-auto max-w-2xl flex items-center justify-between px-5 py-3 bg-ink-900 text-white rounded-2xl shadow-lg">
+              <span className="flex items-center gap-2 text-[13px]">
+                <span className="w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </span>
+                Complete
+              </span>
+              <button
+                type="button"
+                onClick={() => setSubmitModalOpen(true)}
+                className="px-5 py-1.5 bg-white text-ink-900 rounded-full text-[12px] font-medium hover:bg-ink-100 transition"
+              >
+                Submit
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
+      {/* Send-for-review modal — Figma row 12. Approver email picker + optional
+          notes. Sends via existing submitBrief; multi-recipient capture is
+          local-only until backend Brief.approvers schema lands. */}
+      {submitModalOpen && (
+        <div className="fixed inset-0 z-50 bg-ink-900/40 flex items-center justify-center px-6">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6">
+            <div className="flex items-start justify-between mb-2">
+              <h2 className="text-lg font-semibold text-ink-900">Send for review</h2>
+              <button
+                type="button"
+                onClick={() => setSubmitModalOpen(false)}
+                className="text-ink-400 hover:text-ink-900 transition"
+                aria-label="Close"
+              >
+                <LuX size={16} />
+              </button>
+            </div>
+            <p className="text-[12px] text-ink-500 mb-5">Choose a brief reviewer to evaluate your submission.</p>
+            <label className="block text-[12px] text-ink-900 font-medium mb-2">Approver</label>
+            <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-white border border-ink-200 rounded-lg mb-4">
+              {approverEmails.map((e) => (
+                <span
+                  key={e}
+                  className="inline-flex items-center gap-1.5 px-2 py-1 bg-ink-100 rounded-full text-[12px] text-ink-900"
+                >
+                  <span className="w-4 h-4 rounded-full bg-violet-200 text-violet-900 text-[9px] font-semibold flex items-center justify-center">
+                    {e[0]?.toUpperCase()}
+                  </span>
+                  {e}
+                  <button
+                    type="button"
+                    onClick={() => removeApprover(e)}
+                    className="text-ink-400 hover:text-ink-900 transition"
+                    aria-label={`Remove ${e}`}
+                  >
+                    <LuX size={10} />
+                  </button>
+                </span>
+              ))}
+              <input
+                value={approverInput}
+                onChange={(e) => setApproverInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addApprover();
+                  }
+                }}
+                placeholder={approverEmails.length === 0 ? 'name@being.com' : ''}
+                className="flex-1 min-w-[120px] text-[12px] text-ink-900 placeholder:text-ink-300 bg-transparent outline-none py-1"
+              />
+            </div>
+            <label className="block text-[12px] text-ink-900 font-medium mb-2">
+              Notes <span className="text-ink-400 font-normal">(Optional)</span>
+            </label>
+            <textarea
+              value={submitNotes}
+              onChange={(e) => setSubmitNotes(e.target.value)}
+              placeholder="Add any notes regarding the brief that you would like to have reviewed"
+              className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-[12px] text-ink-900 placeholder:text-ink-300 outline-none focus:border-ink-400 transition min-h-[100px] resize-none mb-5"
+            />
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setSubmitModalOpen(false)}
+                className="px-5 py-2 text-[12px] text-ink-700 hover:text-ink-900 transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSubmit()}
+                disabled={submitting || approverEmails.length === 0}
+                className="px-5 py-2 bg-ink-900 text-white rounded-full text-[12px] font-medium hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
+              >
+                {submitting ? 'Sending…' : 'Send'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* RIAI-3656 Stream D — UMP Source modal (frame 20). Rendered at
+          the page root so it overlays the canvas regardless of which
+          block opened it. */}
+      {sourceModalFor && (
+        <UmpSourceModal
+          onAdd={(rows) => handleSourceModalAdd(sourceModalFor, rows)}
+          onClose={() => setSourceModalFor(null)}
+        />
+      )}
+    </div>
+  );
+}
 
+// RIAI-3656 Stream D — drop-zone surfaced inside the editor when the
+// "From device" choice is picked. Accepts drag-drop OR click-to-pick;
+// the demo persists only the filename. TODO(RIAI-3656): wire to a real
+// upload endpoint.
+function DeviceDropZone({
+  onFiles,
+  onCancel,
+}: {
+  onFiles: (files: FileList | null) => void;
+  onCancel: () => void;
+}) {
+  const [dragging, setDragging] = useState(false);
+  return (
+    <div
+      className={`mt-3 rounded-lg border-2 border-dashed px-4 py-6 text-center transition ${
+        dragging ? 'border-violet-500 bg-violet-50' : 'border-ink-200 bg-ink-50/40'
+      }`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        onFiles(e.dataTransfer.files);
+      }}
+    >
+      <p className="text-[12px] text-ink-700">Drop your files here</p>
+      <p className="text-[11px] text-ink-500 mt-1">or</p>
+      <label className="inline-block mt-2 cursor-pointer text-[12px] font-medium text-violet-700 hover:text-violet-900">
+        Browse files
+        <input
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => onFiles(e.target.files)}
+        />
+      </label>
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="text-[11px] text-ink-500 hover:text-ink-900 transition"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Post-submit Success screen rendered as a sibling component to keep
+// UmpBriefEditPage focused on the editor; UmpBriefEditPage swaps to this
+// when phase === 'submitted'. Matches Figma "Delivery V0.1" Flow row 12
+// final frame.
+function SubmittedSuccess({
+  briefDisplayName,
+  approverEmails,
+  onContinue,
+}: {
+  briefDisplayName: string;
+  approverEmails: string[];
+  onContinue: () => void;
+}) {
+  return (
+    <div className="min-h-screen flex flex-col bg-white" style={{ fontFamily: 'Inter, sans-serif' }}>
+      <header className="flex items-center justify-between px-8 py-4 border-b border-ink-200/40">
+        <nav className="flex items-center gap-2 text-sm">
+          <span className="text-ink-500">Being</span>
+          <span className="text-ink-300">/</span>
+          <span className="text-ink-500">Brief Creation</span>
+          <span className="text-ink-300">/</span>
+          <span className="text-ink-900 font-medium">{briefDisplayName}</span>
+        </nav>
+        <div className="flex items-center gap-4 text-ink-500">
+          <button type="button" className="hover:text-ink-900 transition" aria-label="Notifications">
+            <LuBell size={18} strokeWidth={1.5} />
+          </button>
+          <button type="button" className="hover:text-ink-900 transition" aria-label="Menu">
+            <LuMenu size={18} strokeWidth={1.5} />
+          </button>
+        </div>
+      </header>
+      <main className="flex-1 flex flex-col items-center justify-center px-6 py-16">
+        <div className="w-12 h-12 rounded-full bg-emerald-500 flex items-center justify-center mb-3">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        </div>
+        <p className="text-[12px] text-ink-500 mb-4">Success</p>
+        <h1 className="font-figma text-3xl font-semibold text-ink-900 tracking-tight text-center mb-6 max-w-lg">
+          {briefDisplayName} has been sent to
+        </h1>
+        <div className="flex flex-wrap items-center justify-center gap-2 mb-10">
+          {approverEmails.map((e) => (
+            <span
+              key={e}
+              className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-ink-200 rounded-full text-[12px] text-ink-900"
+            >
+              <span className="w-5 h-5 rounded-full bg-ink-100 text-[10px] font-semibold flex items-center justify-center text-ink-700">
+                {e[0]?.toUpperCase()}
+              </span>
+              {e}
+            </span>
+          ))}
+        </div>
+        <div className="w-full max-w-sm bg-white border border-ink-100 rounded-2xl shadow-sm p-5">
+          <span className="inline-block px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded">
+            Pending Approval
+          </span>
+          <h3 className="text-base font-semibold text-ink-900 mt-2">{briefDisplayName}</h3>
+          <div className="flex -space-x-2 mt-3">
+            {[
+              { letter: 'A', bg: 'bg-violet-200', fg: 'text-violet-900' },
+              { letter: 'S', bg: 'bg-emerald-200', fg: 'text-emerald-900' },
+              { letter: 'M', bg: 'bg-rose-200', fg: 'text-rose-900' },
+            ].map((a) => (
+              <div
+                key={a.letter}
+                className={`w-5 h-5 rounded-full ${a.bg} ${a.fg} flex items-center justify-center text-[9px] font-semibold ring-2 ring-white`}
+              >
+                {a.letter}
+              </div>
+            ))}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onContinue}
+          className="mt-10 text-[12px] text-ink-500 hover:text-ink-900 underline underline-offset-2 transition"
+        >
+          Back to briefs
+        </button>
+      </main>
     </div>
   );
 }

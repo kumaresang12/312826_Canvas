@@ -1,99 +1,108 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import {
+  LuArchive,
+  LuCheck,
+  LuChevronDown,
+  LuChevronRight,
+  LuHouse,
+  LuPaperclip,
+  LuSend,
+  LuSettings,
+  LuX,
+} from 'react-icons/lu';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { clarifyBrief, createBrief } from '../api/ump-api';
-import type { Brief } from '../types/brief';
-
+// Brief intake — RIAI-4963 redesign. Matches "Delivery V0.1" Flow page
+// Row 1 (Hello, Amara welcome screen). This screen is a pure intake
+// surface: type a prompt, hit send, navigate to the brief edit page in
+// /pending state. All classification, pre-fill-vs-DIY choice, and
+// streaming happen inside the chat on the next screen — there is no
+// intermediate classify panel here anymore.
 const SUGGESTIONS = [
-  'Spring Brand1 skincare campaign',
-  'Q3 retainer renewal brief',
-  'Paid social test — new SKU',
-  'Trade event activation',
+  'Q3 campaign brief for Being, targeting 25-34 females',
+  'Channel strategy Brand1 Q2',
+  'Tagline for Brand1, London market',
+  'Mood board, Brand1 spring, earthy minimal',
 ];
 
-// SC-6: localStorage keys for session recovery
+// Stub data for Being-shell quick-access popovers (RIAI-3656 demo).
+// Replaced with real project list + app registry once the Being shell ships.
+const STUB_PROJECTS = [
+  { id: 'brand-1-spring-2025', name: 'Brand 1 — Spring 2025' },
+  { id: 'brand-2-summer-2025', name: 'Brand 2 — Summer 2025' },
+  { id: 'being-q3-2026', name: 'Being — Q3 2026' },
+];
+
+const STUB_APPS = [
+  { name: 'Briefing', path: '/home', current: true },
+  { name: 'Memory', path: '/home/memory', current: false },
+  { name: 'Workflow', path: '/home/workflow', current: false },
+];
+
+// SC-6: draft recovery — survive a tab close/disconnect between intake
+// and the streamed brief completing.
 const DRAFT_BRIEF_KEY = 'ump_draft_brief_id';
 const DRAFT_PROJECT_KEY = 'ump_draft_project_id';
-
-// SC-2: maps the human-readable clarify option → canonical BriefType sent to the API
-const CLARIFY_TYPE_MAP: Record<string, 'Campaign Brief' | 'Creative Brief' | 'Media Brief'> = {
-  'Campaign strategy (full brief)': 'Campaign Brief',
-  'Creative assets only': 'Creative Brief',
-  'Paid media only': 'Media Brief',
-};
-
-type ClassifyState = 'idle' | 'classifying' | 'classified';
 
 export default function UmpBriefNewPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [prompt, setPrompt] = useState('');
-  const [classifyState, setClassifyState] = useState<ClassifyState>('idle');
-  const [brief, setBrief] = useState<Brief | null>(null);
-  const [classifyError, setClassifyError] = useState<string | null>(null);
-  const [clarifyAnswer, setClarifyAnswer] = useState('');
-  // SC-6: draft recovery
   const [draftRecovery, setDraftRecovery] = useState<{ briefId: string; projectId: string } | null>(null);
+  // Being-shell quick-access popover state — only one open at a time.
+  const [openPopover, setOpenPopover] = useState<'profile' | 'projects' | 'apps' | null>(null);
+  const popoverRootRef = useRef<HTMLDivElement | null>(null);
 
-  const resolvedProjectId = projectId ?? searchParams.get('projectId') ?? 'spring-2025';
-
-  // SC-3: Canon offline — honour ?canon=down URL param OR API response flag.
-  // brief.canonAvailable === false detection is pending UMP backend changes (field not
-  // yet returned by any deployed branch). Defaults to true when absent so the
-  // banner stays hidden. Will auto-enable once UMP adds canonAvailable to the Brief model.
-  const canonDownParam = searchParams.get('canon') === 'down';
-  const canonOfflineFromApi = brief?.canonAvailable === false; // false (not undefined) means explicitly offline
-  const canonAvailable = !canonDownParam && !canonOfflineFromApi;
-  const showCanonOfflineBanner = canonDownParam || canonOfflineFromApi;
-
-  const LOW_CONFIDENCE = (brief?.typeConfidence ?? 1) < 0.70;
-
-  async function handleSubmit() {
-    if (!prompt.trim() || classifyState === 'classifying') return;
-    setClassifyState('classifying');
-    setClassifyError(null);
-    try {
-      const result = await createBrief(prompt, resolvedProjectId);
-      setBrief(result);
-      setClassifyState('classified');
-    } catch (err) {
-      setClassifyError(err instanceof Error ? err.message : 'Classification failed');
-      setClassifyState('idle');
+  // Close any open popover on outside click / Escape.
+  useEffect(() => {
+    function onClick(e: MouseEvent) {
+      if (!popoverRootRef.current) return;
+      if (!popoverRootRef.current.contains(e.target as Node)) setOpenPopover(null);
     }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpenPopover(null);
+    }
+    document.addEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  function toggle(name: 'profile' | 'projects' | 'apps') {
+    setOpenPopover((cur) => (cur === name ? null : name));
   }
 
-  async function handleProceed() {
-    if (!brief) return;
+  function handleSignOut() {
+    // TODO(RIAI-3656): wire to real auth flow / logout endpoint.
+    console.warn('TODO RIAI-3656: sign-out');
+    setOpenPopover(null);
+  }
 
-    // SC-2: if low confidence and user picked an answer, persist it via the clarify API
-    if (LOW_CONFIDENCE && clarifyAnswer) {
-      const selectedType = CLARIFY_TYPE_MAP[clarifyAnswer] ?? 'Campaign Brief';
-      try {
-        await clarifyBrief(brief.id, clarifyAnswer, selectedType);
-      } catch (err) {
-        // Non-fatal: POST /v1/briefs/{id}/clarify not yet deployed on any UMP branch.
-        // A 404 here is expected until the UMP follow-up lands. The brief proceeds
-        // with the NLP-classified type (brief.type) — no data loss, no UI crash.
-        console.warn('[SC-2] clarify endpoint unavailable, proceeding with NLP type', err);
-      }
-    }
+  const resolvedProjectId = projectId ?? searchParams.get('projectId') ?? 'spring-2025';
+  const canonDownParam = searchParams.get('canon') === 'down';
 
-    // SC-6: persist draft so a disconnect can be recovered
-    localStorage.setItem(DRAFT_BRIEF_KEY, brief.id);
+  function handleSubmit() {
+    const text = prompt.trim();
+    if (!text) return;
+    // SC-6: stash draft markers — the real brief id arrives via the stream
+    // on the edit page and replaces 'pending' once the first STATE_DELTA lands.
+    localStorage.setItem(DRAFT_BRIEF_KEY, 'pending');
     localStorage.setItem(DRAFT_PROJECT_KEY, resolvedProjectId);
-    // SC-3: forward canon=down to the edit page so it can adjust source tags accordingly
     const canonParam = canonDownParam ? '&canon=down' : '';
     navigate(
-      `/home/projects/${resolvedProjectId}/brief/${brief.id}?prompt=${encodeURIComponent(prompt)}${canonParam}`,
+      `/home/projects/${resolvedProjectId}/brief/pending?prompt=${encodeURIComponent(text)}${canonParam}`,
     );
   }
 
-  // SC-6: on mount, check for an unfinished draft from a previous session
+  // Draft recovery banner on mount — only surfaces a real prior brief,
+  // not the 'pending' marker (which would loop us straight back to streaming).
   useEffect(() => {
     const savedBriefId = localStorage.getItem(DRAFT_BRIEF_KEY);
     const savedProjectId = localStorage.getItem(DRAFT_PROJECT_KEY);
-    if (savedBriefId && savedProjectId) {
+    if (savedBriefId && savedBriefId !== 'pending' && savedProjectId) {
       setDraftRecovery({ briefId: savedBriefId, projectId: savedProjectId });
     }
   }, []);
@@ -118,244 +127,250 @@ export default function UmpBriefNewPage() {
   }, [navigate]);
 
   return (
-    <div
-      className="min-h-screen flex flex-col"
-      style={{ background: 'var(--color-bg-default, #f6f8f9)', fontFamily: 'inherit' }}
-    >
-      {/* Header — breadcrumb matching prototype style */}
-      <div className="flex items-center justify-between px-8 py-5 border-b border-[#e8eaed]">
-        <nav className="flex items-center gap-2 text-[12px] text-[#75787a]">
-          <button
-            type="button"
-            onClick={() => navigate(`/home/ump/projects/${resolvedProjectId}`)}
-            className="hover:text-[#1b203c] transition"
-          >
-            Project
-          </button>
-          <span>/</span>
-          <button
-            type="button"
-            onClick={() => navigate(`/home/ump/projects/${resolvedProjectId}`)}
-            className="hover:text-[#1b203c] transition"
-          >
-            Brief Creation
-          </button>
-          <span>/</span>
-          <span className="text-[#1b203c] font-medium">New Brief</span>
-        </nav>
+    <div ref={popoverRootRef} className="min-h-screen flex bg-white" style={{ fontFamily: 'Inter, sans-serif' }}>
+      {/* Being-app sidebar rail. RIAI-3656: icons wired to stub destinations
+          ahead of the Being shell integration. */}
+      <aside className="w-14 flex flex-col items-center py-5 gap-5 border-r border-ink-100 relative">
         <button
           type="button"
-          onClick={() => navigate(`/home/ump/projects/${resolvedProjectId}`)}
-          className="text-[#75787a] hover:text-[#1b203c] transition"
+          onClick={() => navigate('/home/archive')}
+          className="text-ink-500 hover:text-ink-900 transition"
+          aria-label="Archive"
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <LuArchive size={18} strokeWidth={1.5} />
         </button>
-      </div>
-
-      {/* Main content — left-aligned, vertically centred, matching prototype */}
-      <main className="flex-1 flex items-center justify-center px-6">
-        <div className="w-full max-w-2xl">
-
-          {/* SC-6: Draft recovery banner */}
-          {draftRecovery && (
-            <div className="mb-5 flex items-center justify-between px-4 py-3 bg-violet-50 border border-violet-200 rounded-xl text-[12px]">
-              <div className="flex items-center gap-2 text-violet-800">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                You have an unfinished brief draft from a previous session.
-              </div>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={resumeDraft}
-                  className="font-medium text-violet-700 hover:text-violet-900 underline underline-offset-2 transition"
-                >
-                  Resume draft
-                </button>
-                <button
-                  type="button"
-                  onClick={dismissDraft}
-                  className="text-violet-400 hover:text-violet-700 transition"
-                  aria-label="Dismiss"
-                >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* SC-3: Canon offline banner — shown when ?canon=down URL param is set, or when the
-              UMP API returns canonAvailable: false (pending backend implementation). */}
-          {showCanonOfflineBanner && (
-            <div className="mb-5 flex items-center gap-2 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-[12px] text-amber-800">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              Canon is offline — brief will be initiated with NLP-only pre-population. Canon-sourced fields will be unavailable.
-            </div>
-          )}
-
-          <p className="text-[12px] text-[#75787a] mb-2">Briefing</p>
-          <h1 className="text-[30px] font-semibold text-[#1b203c] tracking-tight mb-3">
-            What are we briefing?
-          </h1>
-          <p className="text-[14px] text-[#75787a] mb-8 max-w-[420px]">
-            Describe the campaign in your own words. The platform will pick the right brief
-            type, draft the first version, and pull what it can from Canon.
-          </p>
-
-          {/* Input card */}
-          <div className="bg-white rounded-2xl border border-[#e1e6ea] shadow-sm overflow-hidden">
-            <textarea
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="e.g. spring campaign for Brand1 skincare, 15% share of voice target, launching 1 April…"
-              className="w-full px-5 pt-4 pb-2 text-[14px] text-[#1b203c] placeholder:text-[#b0b7bf] bg-transparent resize-none outline-none min-h-[110px]"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSubmit();
-                }
-              }}
-              autoFocus
-            />
-            <div className="flex items-center justify-between px-4 py-3 border-t border-[#f0f2f4]">
-              <span className="text-[11px] text-[#b0b7bf]">Press ⏎ to submit · Esc to cancel</span>
-              <div className="flex items-center gap-2">
-                <button type="button" className="text-[#b0b7bf] hover:text-[#75787a] transition">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
-                </button>
-                <button type="button" className="text-[#b0b7bf] hover:text-[#75787a] transition">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 1a3 3 0 013 3v8a3 3 0 01-6 0V4a3 3 0 013-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  disabled={!prompt.trim() || classifyState !== 'idle'}
-                  className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1b203c] text-white text-[12px] font-medium rounded-full hover:bg-[#2d3460] disabled:opacity-30 disabled:cursor-not-allowed transition"
-                >
-                  {classifyState === 'classifying' ? (
-                    <>Classifying…</>
-                  ) : (
-                    <>
-                      Draft Brief
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Error banner */}
-          {classifyError && (
-            <div className="mt-4 px-4 py-3 bg-rose-50 border border-rose-200 rounded-xl text-[12px] text-rose-700">
-              {classifyError}
-            </div>
-          )}
-
-          {/* Classification result panel */}
-          {classifyState === 'classifying' && (
-            <div className="mt-4 px-5 py-4 bg-white border border-[#e1e6ea] rounded-2xl shadow-sm">
-              <div className="flex items-center gap-2 text-[13px] text-[#1b203c]">
-                <svg className="animate-spin w-4 h-4 text-violet-500" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
-                </svg>
-                Classifying brief…
-              </div>
-            </div>
-          )}
-
-          {classifyState === 'classified' && brief && (
-            <div className="mt-4 px-5 py-4 bg-white border border-[#e1e6ea] rounded-2xl shadow-sm space-y-3">
-              {/* Brief type + confidence */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-[12px] font-semibold text-[#1b203c]">{brief.type}</span>
-                  <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-violet-50 text-violet-700 border border-violet-200">
-                    NLP
-                  </span>
-                </div>
-                <span className="text-[11px] text-[#75787a]">
-                  {Math.round((brief.typeConfidence ?? 0.87) * 100)}% confidence
-                </span>
-              </div>
-
-              {/* Confidence bar */}
-              <div className="space-y-1">
-                <div className="h-1.5 bg-[#f0f2f4] rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-700 ${
-                      LOW_CONFIDENCE ? 'bg-amber-400' : 'bg-emerald-500'
-                    }`}
-                    style={{ width: `${Math.round((brief.typeConfidence ?? 0.87) * 100)}%` }}
-                  />
-                </div>
-                {LOW_CONFIDENCE && (
-                  <p className="text-[11px] text-amber-600">
-                    Low confidence — please clarify the brief type below.
-                  </p>
-                )}
-              </div>
-
-              {/* SC-3: Canon status — green when available, amber when offline */}
-              <div className="flex items-center gap-1.5 text-[11px] text-[#75787a]">
-                <div className={`w-1.5 h-1.5 rounded-full ${canonAvailable ? 'bg-emerald-500' : 'bg-amber-400'}`} />
-                {canonAvailable
-                  ? 'Canon available · fields pre-populated'
-                  : 'Canon offline · NLP-only pre-population'}
-              </div>
-
-              {/* Clarifying question (low confidence only) */}
-              {LOW_CONFIDENCE && (
-                <div className="pt-2 border-t border-[#f0f2f4] space-y-2">
-                  <p className="text-[12px] text-[#1b203c] font-medium">
-                    Is this brief primarily about campaign strategy, creative assets, or paid media?
-                  </p>
-                  {['Campaign strategy (full brief)', 'Creative assets only', 'Paid media only'].map((opt) => (
-                    <label key={opt} className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="clarify"
-                        value={opt}
-                        checked={clarifyAnswer === opt}
-                        onChange={() => setClarifyAnswer(opt)}
-                        className="accent-violet-600"
-                      />
-                      <span className="text-[12px] text-[#1b203c]">{opt}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-
-              {/* Proceed button */}
+        <button
+          type="button"
+          onClick={() => navigate('/home/settings')}
+          className="text-ink-500 hover:text-ink-900 transition"
+          aria-label="Settings"
+        >
+          <LuSettings size={18} strokeWidth={1.5} />
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/home')}
+          className="text-ink-500 hover:text-ink-900 transition"
+          aria-label="Home"
+        >
+          <LuHouse size={18} strokeWidth={1.5} />
+        </button>
+        <div className="mt-auto relative">
+          <button
+            type="button"
+            onClick={() => toggle('profile')}
+            className="w-7 h-7 rounded-full bg-ink-100 flex items-center justify-center text-[11px] font-medium text-ink-700 hover:bg-ink-200 transition"
+            aria-label="Profile menu"
+            aria-haspopup="menu"
+            aria-expanded={openPopover === 'profile'}
+          >
+            S
+          </button>
+          {openPopover === 'profile' && (
+            <div
+              role="menu"
+              className="absolute left-10 bottom-0 w-40 bg-white border border-ink-200 rounded-md shadow-lg py-1 text-xs text-ink-700 z-50"
+            >
               <button
                 type="button"
-                onClick={() => void handleProceed()}
-                disabled={LOW_CONFIDENCE && !clarifyAnswer}
-                className="w-full flex items-center justify-center gap-1.5 px-4 py-2 bg-[#1b203c] text-white text-[12px] font-medium rounded-full hover:bg-[#2d3460] disabled:opacity-30 disabled:cursor-not-allowed transition"
+                role="menuitem"
+                onClick={handleSignOut}
+                className="w-full text-left px-3 py-2 hover:bg-ink-50 transition"
               >
-                Continue with this Brief
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                Sign out
               </button>
             </div>
           )}
+        </div>
+      </aside>
 
-          {/* Suggestion chips — hidden once classified */}
-          {classifyState === 'idle' && (
-            <div className="flex flex-wrap gap-2 mt-6">
+      {/* Floating banners — Canon offline + draft recovery */}
+      {canonDownParam && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-amber-50 border border-amber-200 rounded-full text-xs text-amber-800 shadow-sm">
+          Canon offline — brief will be initiated with NLP-only pre-population.
+        </div>
+      )}
+      {draftRecovery && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2 bg-violet-50 border border-violet-200 rounded-full text-xs text-violet-800 shadow-sm">
+          <span>Unfinished brief draft from a previous session.</span>
+          <button onClick={resumeDraft} className="font-medium underline underline-offset-2 hover:text-violet-900">
+            Resume
+          </button>
+          <button onClick={dismissDraft} className="text-violet-400 hover:text-violet-700" aria-label="Dismiss">
+            <LuX size={12} />
+          </button>
+        </div>
+      )}
+
+      {/* Main content column */}
+      <div className="flex-1 flex flex-col">
+        {/* Being brand mark — top-left */}
+        <div className="px-8 py-6">
+          <span className="text-xl font-semibold text-ink-900 tracking-tight">B.</span>
+        </div>
+
+        {/* Hero — centered */}
+        <main className="flex-1 flex flex-col items-center justify-center px-6">
+          <div className="w-full max-w-2xl text-center">
+            <h1 className="text-[44px] leading-[1.15] font-semibold text-ink-900 tracking-tight">
+              Hello, Amara.
+              <br />
+              What can I do for you?
+            </h1>
+
+            {/* Prompt input — pill */}
+            <div className="mt-10 w-full bg-white rounded-2xl border border-ink-200 shadow-sm flex items-center gap-2 px-5 py-3">
+              <input
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSubmit();
+                  }
+                }}
+                className="flex-1 text-sm text-ink-900 placeholder:text-ink-300 bg-transparent outline-none py-2"
+                autoFocus
+              />
+              <button
+                type="button"
+                className="text-ink-400 hover:text-ink-700 transition p-1"
+                aria-label="Attach file"
+              >
+                <LuPaperclip size={16} strokeWidth={1.5} />
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={!prompt.trim()}
+                className="text-ink-900 hover:text-ink-700 disabled:text-ink-300 disabled:cursor-not-allowed transition p-1"
+                aria-label="Send"
+              >
+                <LuSend size={16} strokeWidth={1.5} />
+              </button>
+            </div>
+
+            {/* Suggestion chips */}
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => setPrompt(s)}
-                  className="px-3 py-1.5 bg-white border border-[#e1e6ea] rounded-full text-[12px] text-[#75787a] hover:text-[#1b203c] hover:bg-[#f6f8fa] transition"
+                  className="px-4 py-2 bg-white border border-ink-200 rounded-full text-xs text-ink-700 hover:bg-ink-50 hover:border-ink-300 transition"
                 >
                   {s}
                 </button>
               ))}
             </div>
-          )}
-        </div>
-      </main>
+          </div>
+        </main>
+
+        {/* Bottom strip — Project list (left) + Apps quick access (right).
+            RIAI-3656: chevrons toggle real popovers anchored above. */}
+        <footer className="px-8 pt-4 pb-5 flex items-end justify-between text-xs text-ink-500">
+          {/* Project list — bottom-left */}
+          <div className="relative flex items-center gap-2">
+            <span>Project list</span>
+            <button
+              type="button"
+              onClick={() => toggle('projects')}
+              className="w-6 h-6 rounded-full bg-white border border-ink-200 flex items-center justify-center text-ink-400 hover:text-ink-700 hover:border-ink-300 transition"
+              aria-label="Expand project list"
+              aria-haspopup="menu"
+              aria-expanded={openPopover === 'projects'}
+            >
+              <LuChevronDown size={12} />
+            </button>
+            {openPopover === 'projects' && (
+              <div
+                role="menu"
+                className="absolute left-0 bottom-9 w-64 bg-white border border-ink-200 rounded-md shadow-lg z-50"
+              >
+                <ul className="divide-y divide-ink-100">
+                  {STUB_PROJECTS.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenPopover(null);
+                          navigate(`/home/projects/${p.id}`);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs text-ink-700 hover:bg-ink-50 transition"
+                      >
+                        {p.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="border-t border-ink-100 px-3 py-2 text-right">
+                  <Link
+                    to="/home/projects"
+                    onClick={() => setOpenPopover(null)}
+                    className="text-[11px] text-ink-600 hover:text-ink-900 underline underline-offset-2"
+                  >
+                    See all
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Apps — bottom-right */}
+          <div className="relative flex items-center gap-2">
+            <span>Apps</span>
+            <button
+              type="button"
+              onClick={() => toggle('apps')}
+              className="w-6 h-6 rounded-full bg-white border border-ink-200 flex items-center justify-center text-ink-400 hover:text-ink-700 hover:border-ink-300 transition"
+              aria-label="Open apps launcher"
+              aria-haspopup="menu"
+              aria-expanded={openPopover === 'apps'}
+            >
+              <LuChevronDown size={12} />
+            </button>
+            {openPopover === 'apps' && (
+              <div
+                role="menu"
+                className="absolute right-0 bottom-9 w-64 bg-white border border-ink-200 rounded-md shadow-lg z-50"
+              >
+                <ul className="divide-y divide-ink-100">
+                  {STUB_APPS.map((app) => (
+                    <li key={app.name}>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenPopover(null);
+                          if (!app.current) navigate(app.path);
+                        }}
+                        className="w-full flex items-center justify-between px-3 py-2 text-xs text-ink-700 hover:bg-ink-50 transition"
+                      >
+                        <span>{app.name}</span>
+                        {app.current ? (
+                          <LuCheck size={12} className="text-ink-700" />
+                        ) : (
+                          <LuChevronRight size={12} className="text-ink-400" />
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="border-t border-ink-100 px-3 py-2 text-right">
+                  <Link
+                    to="/home/apps"
+                    onClick={() => setOpenPopover(null)}
+                    className="text-[11px] text-ink-600 hover:text-ink-900 underline underline-offset-2"
+                  >
+                    See all
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }

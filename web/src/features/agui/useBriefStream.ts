@@ -11,6 +11,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { State } from '@ag-ui/client';
 
+import { setUmpTenantId, umpStreamHeaders } from '../../api/ump-api';
+import { applyPatchOps, type JsonPatchOp } from './applyPatchOps';
 import { BriefStreamAgent } from './briefStreamAgent';
 import { EMPTY_BRIEF, type AGUIEventLogEntry, type BriefState } from './types';
 
@@ -65,6 +67,23 @@ function projectState(state: State | undefined): BriefState {
   };
 }
 
+// Narrow shapes for the AG-UI SDK events. The `@ag-ui/client` package
+// doesn't expose `snapshot` / `delta` on its TypeScript event types yet,
+// so we declare the shape we actually receive once here. Lets the
+// subscriber callbacks below use a single cast instead of scattering
+// `as unknown as { ... }` across two callsites. (Sergio review on PR
+// #486.) When the SDK starts typing these fields, delete these aliases
+// and use the SDK types directly.
+interface StateSnapshotRaw {
+  snapshot?: Record<string, unknown>;
+}
+interface StateDeltaRaw {
+  delta?: JsonPatchOp[];
+}
+
+// applyPatchOps + JsonPatchOp moved to ./applyPatchOps so they can be
+// unit-tested without pulling Keycloak/runtime config through this hook.
+
 export function useBriefStream({
   url,
   projectId,
@@ -76,6 +95,14 @@ export function useBriefStream({
   const [error, setError] = useState<string | null>(null);
   const agentRef = useRef<BriefStreamAgent | null>(null);
   const seqRef = useRef(0);
+  // The @ag-ui/client SDK calls subscribers BEFORE applying STATE_SNAPSHOT
+  // (replace `agent.state` with `event.snapshot`) or STATE_DELTA (JSON-Patch
+  // on top of `agent.state`). That means the `state` parameter in our
+  // callbacks is the *previous* state — empty on the very first snapshot —
+  // not what the server just sent. To get the right value into React state
+  // we keep our own rolling snapshot driven by `event.snapshot` /
+  // `event.delta` directly and ignore the SDK's `state` argument.
+  const briefStateRef = useRef<Record<string, unknown>>({});
 
   const appendEvent = useCallback((type: string, payload: unknown) => {
     seqRef.current += 1;
@@ -95,12 +122,20 @@ export function useBriefStream({
     setEvents([]);
     setError(null);
     seqRef.current = 0;
+    briefStateRef.current = {};
   }, []);
 
   const run = useCallback(
     async (prompt: string) => {
       reset();
       setIsRunning(true);
+
+      // Publish this run's tenant slug to the shared ump-api module so
+      // the post-stream REST calls (getBrief, patchBrief, submitBrief)
+      // resolve the same row. Previously the stream sent `tenantId` but
+      // REST helpers hardcoded `being-global` — multi-tenant briefs 404'd
+      // on the first PATCH after streaming completed.
+      setUmpTenantId(tenantId);
 
       // One agent per run — keeps abort + thread state simple. (We can
       // hoist this if we ever do multi-turn brief authoring.)
@@ -109,7 +144,7 @@ export function useBriefStream({
         threadId: projectId,
         projectId,
         prompt,
-        headers: { 'X-Tenant-ID': tenantId },
+        headers: umpStreamHeaders(),
       });
       agentRef.current = agent;
 
@@ -118,13 +153,21 @@ export function useBriefStream({
           { forwardedProps: { prompt } },
           {
             onRunStartedEvent: ({ event }) => appendEvent('RUN_STARTED', event),
-            onStateSnapshotEvent: ({ event, state }) => {
+            onStateSnapshotEvent: ({ event }) => {
               appendEvent('STATE_SNAPSHOT', event);
-              setBrief(projectState(state));
+              const snapshot = (event as unknown as StateSnapshotRaw).snapshot;
+              if (snapshot && typeof snapshot === 'object') {
+                briefStateRef.current = snapshot;
+                setBrief(projectState(snapshot as State));
+              }
             },
-            onStateDeltaEvent: ({ event, state }) => {
+            onStateDeltaEvent: ({ event }) => {
               appendEvent('STATE_DELTA', event);
-              setBrief(projectState(state));
+              const delta = (event as unknown as StateDeltaRaw).delta;
+              if (!Array.isArray(delta)) return;
+              const next = applyPatchOps(briefStateRef.current, delta);
+              briefStateRef.current = next;
+              setBrief(projectState(next as State));
             },
             onRunFinishedEvent: ({ event }) => appendEvent('RUN_FINISHED', event),
             onRunErrorEvent: ({ event }) => {

@@ -19,6 +19,48 @@
 @use "./preview.scss" as *;
 @use "./notification-center.scss" as *;
 
+/* ---------------------------------------------------------------------------
+ * Graphik webfont (RIAI-5038 brief design tokens).
+ * Files served from web/public/fonts/graphik/. Placed after all @use rules
+ * (Sass requirement) but before @tailwind directives so the browser sees the
+ * @font-face declarations before any styled content references them.
+ * ------------------------------------------------------------------------- */
+@font-face {
+  font-family: 'Graphik';
+  src: url('/fonts/graphik/Graphik-Light-Web.woff2') format('woff2');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Graphik';
+  src: url('/fonts/graphik/Graphik-Regular-Web.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Graphik';
+  src: url('/fonts/graphik/Graphik-Medium-Web.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Graphik';
+  src: url('/fonts/graphik/Graphik-Semibold-Web.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Graphik';
+  src: url('/fonts/graphik/Graphik-Bold-Web.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -1229,4 +1271,59 @@ body.login-no-scroll::-webkit-scrollbar {
 
 .toast-enter {
   animation: toastSlideIn 0.3s ease-out;
+}
+
+/* RIAI-4742 / RIAI-4743 — Tiptap rich-text editor styles for the brief
+   Competitor Context + Messaging blocks. Mostly minimal: placeholder
+   behaviour, list reset (so bullets + numbers actually render inside a
+   Tailwind-preflight tree) and a small bottom margin on paragraphs.
+   Shared paragraph/list rules live in `%tiptap-prose` so the editor and
+   the done-state renderer can't drift. (Sergio review on PR #486.) */
+%tiptap-prose {
+  p {
+    margin: 0 0 0.5rem 0;
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+    margin: 0.25rem 0 0.5rem;
+  }
+
+  ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+    margin: 0.25rem 0 0.5rem;
+  }
+}
+
+.tiptap-editor {
+  @extend %tiptap-prose;
+
+  &:focus {
+    outline: none;
+  }
+
+  .ProseMirror,
+  &.ProseMirror {
+    outline: none;
+    min-height: 6rem;
+  }
+
+  p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    color: #c8c8d0;
+    float: left;
+    height: 0;
+    pointer-events: none;
+  }
+}
+
+/* Render Tiptap HTML in done-state via dangerouslySetInnerHTML — same
+   list/paragraph rules apply (extended from %tiptap-prose above). */
+.tiptap-rendered {
+  @extend %tiptap-prose;
 }
