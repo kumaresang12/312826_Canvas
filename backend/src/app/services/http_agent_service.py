@@ -642,6 +642,7 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 from starlette.applications import Starlette
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 from starlette.requests import Request
 from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
@@ -747,10 +748,7 @@ routes = []
 routes.extend(create_agent_card_routes(agent_card))
 routes.extend(create_jsonrpc_routes(request_handler, "/", enable_v0_3_compat=True))
 
-app = Starlette(routes=routes)
 
-
-@app.middleware("http")
 async def validate_token_middleware(request: Request, call_next):
     auth = request.headers.get("authorization", "")
     if not auth.lower().startswith("bearer "):
@@ -763,6 +761,10 @@ async def validate_token_middleware(request: Request, call_next):
     except Exception:
         return JSONResponse({"detail": "Unauthorized"}, status_code=401)
     return await call_next(request)
+
+
+app = Starlette(routes=routes)
+app.add_middleware(BaseHTTPMiddleware, dispatch=validate_token_middleware)
 
 
 handler = Mangum(app, lifespan="off")
