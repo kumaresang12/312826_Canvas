@@ -13,6 +13,7 @@ from app.api.exceptions import DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import Agent, Tenant, User
+from app.helpers.conversation_helpers import ensure_tenant_and_user
 from app.models.agent import AgentCreateRequest, AgentKnowledgeFileMetadata, AgentToolInput
 from app.utils.file_validation import (
     read_upload_file_bytes,
@@ -26,26 +27,6 @@ from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
 
-
-def _ensure_tenant_and_user(session: Session, tenant_id: str, user_id: str) -> None:
-    """Create missing tenant/user records required by agent FK constraints."""
-    tenant = session.exec(select(Tenant).where(Tenant.tenant_id == tenant_id)).first()
-    if tenant is None:
-        session.add(Tenant(tenant_id=tenant_id, name=tenant_id))
-        session.flush()
-
-    user = session.exec(
-        select(User).where(User.tenant_id == tenant_id, User.user_id == user_id)
-    ).first()
-    if user is None:
-        session.add(
-            User(
-                tenant_id=tenant_id,
-                user_id=user_id,
-                email=f"{user_id}@local.invalid",
-            )
-        )
-        session.flush()
 
 def _normalize_optional_text(value: str | None) -> str | None:
     if value is None:
@@ -311,7 +292,7 @@ def create_agent_for_user(
         logger.info("   Status: Saved to Database\n\n")
 
         with Session(engine) as session:
-            _ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
+            ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
             agent = Agent(
                 tenant_id=tenant_id,
                 user_id=user_id,

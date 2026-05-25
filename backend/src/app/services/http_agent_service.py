@@ -19,6 +19,7 @@ from sqlmodel import Session, select
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import Agent, Tenant, User
+from app.helpers.conversation_helpers import ensure_tenant_and_user
 from app.models.agent import AgentBuildRequest
 from app.services.chat_service import get_ih_models
 from app.services.lambda_agent_service import (
@@ -30,27 +31,6 @@ from app.services.lambda_agent_service import (
 from app.utils.keycloak import validate_access_token
 
 logger = logging.getLogger(__name__)
-
-
-def _ensure_tenant_and_user(session: Session, tenant_id: str, user_id: str) -> None:
-    """Create missing tenant/user records required by agent FK constraints."""
-    tenant = session.exec(select(Tenant).where(Tenant.tenant_id == tenant_id)).first()
-    if tenant is None:
-        session.add(Tenant(tenant_id=tenant_id, name=tenant_id))
-        session.flush()
-
-    user = session.exec(
-        select(User).where(User.tenant_id == tenant_id, User.user_id == user_id)
-    ).first()
-    if user is None:
-        session.add(
-            User(
-                tenant_id=tenant_id,
-                user_id=user_id,
-                email=f"{user_id}@local.invalid",
-            )
-        )
-        session.flush()
 
 
 def _validate_forwarded_user_token(access_token: str | None) -> None:
@@ -324,6 +304,7 @@ import warnings
 warnings.filterwarnings("ignore", message="Core Pydantic V1", category=UserWarning)
 warnings.filterwarnings("ignore", message="The default value of `allowed_objects`")
 
+import asyncio
 import os
 import time
 from pathlib import Path
@@ -357,33 +338,45 @@ _AGENT_AUTH_AUDIENCES = [
 _ISSUER = f"{_KEYCLOAK_URL}/realms/{_KEYCLOAK_REALM}" if _KEYCLOAK_URL and _KEYCLOAK_REALM else ""
 _JWKS_URL = f"{_ISSUER}/protocol/openid-connect/certs" if _ISSUER else ""
 _JWKS_CACHE: dict = {"keys": [], "expires_at": 0.0}
+_JWKS_LOCK = asyncio.Lock()
 
 
-def _get_jwks_keys() -> list[dict]:
+async def _get_jwks_keys() -> list[dict]:
     now = time.time()
     if _JWKS_CACHE["keys"] and now < float(_JWKS_CACHE["expires_at"]):
         return list(_JWKS_CACHE["keys"])
     if not _JWKS_URL:
         raise ValueError("Keycloak configuration missing for token validation")
-    resp = httpx.get(_JWKS_URL, timeout=10.0, verify=_KEYCLOAK_VERIFY_SSL)
-    resp.raise_for_status()
-    keys = resp.json().get("keys") or []
-    if not keys:
-        raise ValueError("No JWKS keys available")
-    _JWKS_CACHE["keys"] = keys
-    _JWKS_CACHE["expires_at"] = now + 300
-    return keys
+
+    async with _JWKS_LOCK:
+        now = time.time()
+        if _JWKS_CACHE["keys"] and now < float(_JWKS_CACHE["expires_at"]):
+            return list(_JWKS_CACHE["keys"])
+
+        async with httpx.AsyncClient(timeout=10.0, verify=_KEYCLOAK_VERIFY_SSL) as client:
+            resp = await client.get(_JWKS_URL)
+            resp.raise_for_status()
+
+        keys = resp.json().get("keys") or []
+        if not keys:
+            raise ValueError("No JWKS keys available")
+        _JWKS_CACHE["keys"] = keys
+        _JWKS_CACHE["expires_at"] = now + 300
+        return list(keys)
 
 
-def _validate_token_or_raise(token: str) -> None:
+async def _validate_token_or_raise(token: str) -> None:
     if not token:
         raise ValueError("Missing access token")
+
+    if not _AGENT_AUTH_AUDIENCES:
+        raise ValueError("No allowed audiences configured")
 
     kid = jwt.get_unverified_header(token).get("kid")
     if not kid:
         raise ValueError("Token header missing kid")
 
-    signing_key = next((k for k in _get_jwks_keys() if k.get("kid") == kid), None)
+    signing_key = next((k for k in await _get_jwks_keys() if k.get("kid") == kid), None)
     if not signing_key:
         raise ValueError("Matching signing key not found")
 
@@ -391,7 +384,7 @@ def _validate_token_or_raise(token: str) -> None:
         token,
         signing_key,
         algorithms=["RS256"],
-        options={"verify_iss": False, "verify_aud": False},
+        options={"leeway": 600, "verify_iss": False, "verify_aud": False},
     )
 
     if _ISSUER and (payload.get("iss") or "").rstrip("/") != _ISSUER.rstrip("/"):
@@ -400,7 +393,7 @@ def _validate_token_or_raise(token: str) -> None:
     aud = payload.get("aud")
     azp = (payload.get("azp") or "").strip()
     aud_values = [aud] if isinstance(aud, str) else [a for a in aud if isinstance(a, str)] if isinstance(aud, list) else []
-    if _AGENT_AUTH_AUDIENCES and not set(aud_values).intersection(_AGENT_AUTH_AUDIENCES) and azp not in _AGENT_AUTH_AUDIENCES:
+    if not set(aud_values).intersection(_AGENT_AUTH_AUDIENCES) and azp not in _AGENT_AUTH_AUDIENCES:
         raise ValueError("Invalid audience")
 
 
@@ -430,7 +423,7 @@ async def execute(
 ):
     try:
         token = credentials.credentials if credentials else None
-        _validate_token_or_raise(token or "")
+        await _validate_token_or_raise(token or "")
         history = [{"role": m.role, "content": m.content} for m in (req.history or [])]
         result = await run_agent(query=req.query, session_id=req.session_id, token=token, history=history)
         return AgentResponse(
@@ -635,6 +628,7 @@ import warnings
 warnings.filterwarnings("ignore", message="Core Pydantic V1", category=UserWarning)
 warnings.filterwarnings("ignore", message="The default value of `allowed_objects`")
 
+import asyncio
 import os
 import time
 from pathlib import Path
@@ -672,33 +666,45 @@ _AGENT_AUTH_AUDIENCES = [
 _ISSUER = f"{_KEYCLOAK_URL}/realms/{_KEYCLOAK_REALM}" if _KEYCLOAK_URL and _KEYCLOAK_REALM else ""
 _JWKS_URL = f"{_ISSUER}/protocol/openid-connect/certs" if _ISSUER else ""
 _JWKS_CACHE: dict = {"keys": [], "expires_at": 0.0}
+_JWKS_LOCK = asyncio.Lock()
 
 
-def _get_jwks_keys() -> list[dict]:
+async def _get_jwks_keys() -> list[dict]:
     now = time.time()
     if _JWKS_CACHE["keys"] and now < float(_JWKS_CACHE["expires_at"]):
         return list(_JWKS_CACHE["keys"])
     if not _JWKS_URL:
         raise ValueError("Keycloak configuration missing for token validation")
-    resp = httpx.get(_JWKS_URL, timeout=10.0, verify=_KEYCLOAK_VERIFY_SSL)
-    resp.raise_for_status()
-    keys = resp.json().get("keys") or []
-    if not keys:
-        raise ValueError("No JWKS keys available")
-    _JWKS_CACHE["keys"] = keys
-    _JWKS_CACHE["expires_at"] = now + 300
-    return keys
+
+    async with _JWKS_LOCK:
+        now = time.time()
+        if _JWKS_CACHE["keys"] and now < float(_JWKS_CACHE["expires_at"]):
+            return list(_JWKS_CACHE["keys"])
+
+        async with httpx.AsyncClient(timeout=10.0, verify=_KEYCLOAK_VERIFY_SSL) as client:
+            resp = await client.get(_JWKS_URL)
+            resp.raise_for_status()
+
+        keys = resp.json().get("keys") or []
+        if not keys:
+            raise ValueError("No JWKS keys available")
+        _JWKS_CACHE["keys"] = keys
+        _JWKS_CACHE["expires_at"] = now + 300
+        return list(keys)
 
 
-def _validate_token_or_raise(token: str) -> None:
+async def _validate_token_or_raise(token: str) -> None:
     if not token:
         raise ValueError("Missing access token")
+
+    if not _AGENT_AUTH_AUDIENCES:
+        raise ValueError("No allowed audiences configured")
 
     kid = jwt.get_unverified_header(token).get("kid")
     if not kid:
         raise ValueError("Token header missing kid")
 
-    signing_key = next((k for k in _get_jwks_keys() if k.get("kid") == kid), None)
+    signing_key = next((k for k in await _get_jwks_keys() if k.get("kid") == kid), None)
     if not signing_key:
         raise ValueError("Matching signing key not found")
 
@@ -706,7 +712,7 @@ def _validate_token_or_raise(token: str) -> None:
         token,
         signing_key,
         algorithms=["RS256"],
-        options={"verify_iss": False, "verify_aud": False},
+        options={"leeway": 600, "verify_iss": False, "verify_aud": False},
     )
 
     if _ISSUER and (payload.get("iss") or "").rstrip("/") != _ISSUER.rstrip("/"):
@@ -715,7 +721,7 @@ def _validate_token_or_raise(token: str) -> None:
     aud = payload.get("aud")
     azp = (payload.get("azp") or "").strip()
     aud_values = [aud] if isinstance(aud, str) else [a for a in aud if isinstance(a, str)] if isinstance(aud, list) else []
-    if _AGENT_AUTH_AUDIENCES and not set(aud_values).intersection(_AGENT_AUTH_AUDIENCES) and azp not in _AGENT_AUTH_AUDIENCES:
+    if not set(aud_values).intersection(_AGENT_AUTH_AUDIENCES) and azp not in _AGENT_AUTH_AUDIENCES:
         raise ValueError("Invalid audience")
 
 agent_card = AgentCard(
@@ -755,7 +761,7 @@ async def validate_token_middleware(request: Request, call_next):
         return JSONResponse({"detail": "Missing bearer token"}, status_code=401)
     token = auth.split(" ", 1)[1].strip()
     try:
-        _validate_token_or_raise(token)
+        await _validate_token_or_raise(token)
     except (ValueError, JWTError) as exc:
         return JSONResponse({"detail": f"Unauthorized: {exc}"}, status_code=401)
     except Exception:
@@ -1509,7 +1515,7 @@ def create_agent_http(
     }
 
     with Session(engine) as session:
-        _ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
+        ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
         agent = Agent(
             tenant_id=tenant_id,
             user_id=user_id,
