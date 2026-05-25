@@ -366,7 +366,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const [journeySaveToast, setJourneySaveToast] = useState<{
     title: string;
     message: string;
-    variant: "success" | "error";
+    variant: "success" | "error" | "info" | "warning";
   } | null>(null);
   const activateCanvasMcpTab = useCanvasTabStore((s) => s.activateTab);
   const closeCanvasMcpTab = useCanvasTabStore((s) => s.closeTab);
