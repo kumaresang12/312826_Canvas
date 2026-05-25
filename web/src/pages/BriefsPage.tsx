@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useListProjects } from '../api/session-api';
+// import { useAuth } from '../auth/hooks/useAuth'; // uncomment when Amara persona is retired
 import { ROUTE_PATHS } from '../router/routes';
 
 interface Assignee { initials: string; color: string }
@@ -92,10 +93,18 @@ function ProgressBar({ value }: { value: number }) {
 
 export default function BriefsPage() {
   const navigate = useNavigate();
+  // const { user } = useAuth(); // uncomment when Amara persona is retired
   const listProjects = useListProjects();
   const [rows, setRows] = useState<ProjectRow[]>(DEV_MOCK_PROJECTS);
   const [loading, setLoading] = useState(true);
   const [inReview, setInReview] = useState<Set<string>>(new Set());
+
+  // Demo persona: "Amara" is the documented UMP demo user — keep hardcoded until
+  // the team agrees to switch to the real authenticated user name.
+  // To enable: uncomment the three lines below and replace the h1 content.
+  // const hour = new Date().getHours();
+  // const timeGreeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  // const firstName = user?.name?.split(' ')[0] ?? 'there';
 
   useEffect(() => {
     const fetchProjects = async () => {
@@ -146,11 +155,13 @@ export default function BriefsPage() {
           <div>
             <h1 className="text-[48px] font-semibold tracking-tight text-[#1b203c] leading-tight mb-5">
               Good morning, Amara
+              {/* Switch to dynamic greeting once persona is retired: {timeGreeting}, {firstName} */}
             </h1>
             <button
               type="button"
-              onClick={() => navigate(`${ROUTE_PATHS.HOME}/briefs`)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-white border border-[#d8dce0] rounded-full text-[14px] font-medium text-[#1b203c] hover:bg-[#f0f2f4] transition shadow-sm"
+              disabled={loading}
+              onClick={() => navigate(`${ROUTE_PATHS.HOME}/projects/${rows[0].id}/brief/new`)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-white border border-[#d8dce0] rounded-full text-[14px] font-medium text-[#1b203c] hover:bg-[#f0f2f4] disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm"
             >
               <span className="text-lg leading-none">+</span> Create new brief
             </button>
