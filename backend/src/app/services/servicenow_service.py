@@ -37,13 +37,11 @@ from app.db.engine import engine
 from app.db.models import JourneyChatSession
 from app.models.journey import JourneyStatus
 from app.services.journey_service import (
-    create_journey,
     find_latest_journeys_for_incidents,
     get_or_seed_itsm_template,
     render_itsm_execution_payload,
     update_journey_status,
 )
-from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload
 from app.services.project_service_new import (
     get_project_context_for_ih,
     get_itsm_github_config_for_project,
@@ -327,12 +325,15 @@ def build_remediate_message(
     github_config: dict | None,
     project_context: dict | None,
 ) -> str:
-    """Assemble the IH-bound user message in the canonical Canvas format:
+    """Assemble the IH-bound user message:
 
         <!-- PROJECT_CONTEXT -->
-        <github details json>
-        <!-- PROJECT_CONTEXT_END --><!-- USER_PROMPT_START -->
-        Resolve Incident <id> here is the journey <template-payload-json>
+        <github + project details json>
+        <!-- PROJECT_CONTEXT_END -->
+        <!-- EXECUTION_PAYLOAD ```json
+        <rendered execution payload json>
+        ``` -->
+        Please resolve the ticket <id>
     """
     project_context_obj = {
         "type": "itsm",
@@ -341,13 +342,14 @@ def build_remediate_message(
         "github_token": (github_config or {}).get("github_token", ""),
         **(project_context or {}),
     }
-    template_json = json.dumps(execution_payload, ensure_ascii=False)
+    payload_json = json.dumps(execution_payload, ensure_ascii=False)
 
     return (
         "<!-- PROJECT_CONTEXT -->\n"
         f"{json.dumps(project_context_obj, ensure_ascii=False)}\n"
-        "<!-- PROJECT_CONTEXT_END --><!-- USER_PROMPT_START -->\n"
-        f"Resolve Incident {incident_id} here is the journey {template_json}"
+        "<!-- PROJECT_CONTEXT_END -->\n"
+        f"<!-- EXECUTION_PAYLOAD ```json\n{payload_json}\n``` -->\n"
+        f"Please resolve the ticket {incident_id}"
     )
 
 
@@ -369,8 +371,12 @@ def prepare_remediation(
     project_id = get_user_itsm_project(tenant_id=tenant_id, user_id=user_id)
 
     template = get_or_seed_itsm_template()
+    github_config = get_itsm_github_config_for_project(project_id)
     execution_payload = render_itsm_execution_payload(
-        template.get("execution_payload") or {}, incident_id
+        template.get("execution_payload") or {},
+        incident_id,
+        github_url=(github_config or {}).get("github_url", ""),
+        github_branch=(github_config or {}).get("github_branch", ""),
     )
 
     chat_session = create_chat_session(
@@ -386,7 +392,6 @@ def prepare_remediation(
     except Exception:
         logger.exception("Failed to set remediate chat title for incident=%s", incident_id)
 
-    github_config = get_itsm_github_config_for_project(project_id)
     full_project_context = get_project_context_for_ih(
         project_id=project_id,
         tenant_id=tenant_id,
@@ -404,38 +409,11 @@ def prepare_remediation(
         "sys_id": sys_id,
     }
 
-    _pre_created_journey_id: str | None = None
-    try:
-        try:
-            _initial_flow_json = build_flow_json_from_execution_payload(execution_payload)
-        except Exception:
-            logger.debug("Failed to pre-build flow_json from execution_payload for incident=%s", incident_id, exc_info=True)
-            _initial_flow_json = {}
-        journey_dict = create_journey(
-            chat_id=str(chat_id),
-            flow_json=_initial_flow_json,
-            execution_payload=execution_payload,
-            project_id=str(project_id),
-            tenant_id=tenant_id,
-            external_ref=external_ref,
-        )
-        _pre_created_journey_id = str(journey_dict.get("journey_id") or "")
-        logger.info(
-            "Pre-created Journey %s for incident=%s chat=%s",
-            _pre_created_journey_id, incident_id, chat_id,
-        )
-    except Exception:
-        logger.exception(
-            "Failed to pre-create Journey for incident=%s chat=%s",
-            incident_id, chat_id,
-        )
-
     return {
         "message": message,
         "chat_id": chat_id,
         "project_id": project_id,
         "external_ref": external_ref,
-        "template_id": template.get("template_id"),
         "sys_id": sys_id,
         "chat_title": _chat_title,
     }
@@ -559,22 +537,6 @@ async def run_remediation_background(
     chat_id_str = str(chat_id)
     remediation_events.clear(chat_id_str)
 
-    # Resolve journey_id once up-front so we can update its status at the end.
-    journey_id = await asyncio.to_thread(_get_journey_id_for_chat, chat_id)
-
-    # Announce the pre-created journey immediately so the frontend can hydrate
-    # the step list from the pre-filled draft while IH is processing.
-    if journey_id is not None:
-        _jc_event = json.dumps({
-            "type": "system_generated",
-            "metadata": {
-                "event": "journey_created",
-                "journey_id": str(journey_id),
-                "message": "Journey initialized with remediation steps",
-            },
-        })
-        remediation_events.emit(chat_id_str, "data: " + _jc_event + "\n\n")
-
     _stream_failed = False
     try:
         async for event in start_remediation_stream(
@@ -598,6 +560,8 @@ async def run_remediation_background(
 
         # Persist the terminal status to the Journey row so that the SSE
         # endpoint can determine completion from the DB after a pod restart.
+        # Resolve journey_id now (after the stream) so IH-created journeys are found.
+        journey_id = await asyncio.to_thread(_get_journey_id_for_chat, chat_id)
         if journey_id is not None:
             final_status = (
                 JourneyStatus.EXECUTION_FAILED

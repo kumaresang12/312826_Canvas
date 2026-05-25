@@ -1737,7 +1737,7 @@ def get_or_seed_itsm_template() -> dict:
             template = JourneyTemplate(
                 title=ITSM_TEMPLATE_TITLE,
                 template_prompt=_ITSM_TEMPLATE_PROMPT,
-                mode="agent",
+                mode="itsm",
                 flow_json={"steps": []},
                 execution_payload=_ITSM_DEFAULT_EXECUTION_PAYLOAD,
                 role=[],
@@ -1754,6 +1754,7 @@ def get_or_seed_itsm_template() -> dict:
             # Always sync execution_payload so restarts pick up template changes.
             template.execution_payload = _ITSM_DEFAULT_EXECUTION_PAYLOAD
             template.template_prompt = _ITSM_TEMPLATE_PROMPT
+            template.mode = "itsm"
             session.add(template)
             session.commit()
             session.refresh(template)
@@ -1769,10 +1770,17 @@ def get_or_seed_itsm_template() -> dict:
         }
 
 
-def render_itsm_execution_payload(template_payload: dict, incident_id: str) -> dict:
-    """Replace `{{incident_id}}` placeholders in a template payload."""
+def render_itsm_execution_payload(
+    template_payload: dict,
+    incident_id: str,
+    github_url: str = "",
+    github_branch: str = "",
+) -> dict:
+    """Replace {{incident_id}}, {{github_url}}, {{github_branch}} placeholders."""
     rendered = json.dumps(template_payload, ensure_ascii=False)
     rendered = rendered.replace("{{incident_id}}", incident_id)
+    rendered = rendered.replace("{{github_url}}", github_url)
+    rendered = rendered.replace("{{github_branch}}", github_branch)
     try:
         return json.loads(rendered)
     except json.JSONDecodeError:
@@ -1909,7 +1917,7 @@ def record_hitl_response_by_request_id(
 
 _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
     "strategy": "single-shot-llm-matching",
-    "model": "sonnet-4-5",
+    "model": "bedrock-claude-sonnet-4-5",
     "matches": [
         {
             "phase": "Phase 1: Ticket Discovery",
@@ -1918,17 +1926,17 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "sub_phase_description": "Query ServiceNow for incident metadata, priority, affected systems, work notes, and prior comments together.",
             "stepNumber": "Step: 1",
             "step_name": "Collect Ticket Details & History",
-            "step_description": "Fetch the ITSM incident details and the full work notes, comments, and resolution history from ServiceNow in a single consolidated call. Produce a structured incident summary with impact, affected components, and a timeline of prior actions and partial fixes. Context: incident={{incident_id}}. Repository: https://github.com/apex-corp/itsm-demo | Branch: main.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration", "resolution-summary"],
+            "step_description": "Fetch the ITSM incident details and the full work notes, comments, and resolution history from ServiceNow in a single consolidated call. Produce a structured incident summary with impact, affected components, and a timeline of prior actions and partial fixes. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
             "primaryAgent": {"agentId": "itsm-orchestrator-001"},
-            "primaryScore": 0.98,
+            "primaryScore": 0.95,
             "secondaryAgents": [
-                {"agentId": "master-005", "score": 0.45},
-                {"agentId": "engineer-006", "score": 0.35},
-                {"agentId": "engineer-004", "score": 0.3},
+                {"agentId": "analyst-003", "score": 0.68},
+                {"agentId": "master-005", "score": 0.52},
+                {"agentId": "engineer-004", "score": 0.45},
             ],
         },
         {
@@ -1938,17 +1946,17 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "sub_phase_description": "Synthesize fix patterns from similar resolved tickets and map them to affected code areas.",
             "stepNumber": "Step: 2",
             "step_name": "Identify Fix Patterns",
-            "step_description": "Analyze resolutions from similar prior tickets to identify recurring fix patterns and approaches. Produce a fix strategy document mapping resolution patterns to the affected code areas. Context: incident={{incident_id}}. Repository: https://github.com/apex-corp/itsm-demo | Branch: main.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration", "resolution-summary"],
+            "step_description": "Analyze resolutions from similar prior tickets to identify recurring fix patterns and approaches. Produce a fix strategy document mapping resolution patterns to the affected code areas. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
             "primaryAgent": {"agentId": "itsm-orchestrator-001"},
-            "primaryScore": 0.96,
+            "primaryScore": 0.93,
             "secondaryAgents": [
-                {"agentId": "engineer-004", "score": 0.55},
-                {"agentId": "engineer-006", "score": 0.48},
-                {"agentId": "master-005", "score": 0.4},
+                {"agentId": "engineer-004", "score": 0.72},
+                {"agentId": "analyst-003", "score": 0.58},
+                {"agentId": "engineer-006", "score": 0.54},
             ],
         },
         {
@@ -1958,16 +1966,16 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "sub_phase_description": "Inspect the GitHub repository at the supplied URL and branch and produce a detailed fix plan with file-level changes.",
             "stepNumber": "Step: 3",
             "step_name": "Analyze Repository & Generate Fix Plan",
-            "step_description": "Fetch the GitHub repository at the supplied URL and branch and analyze the relevant source files. Produce a detailed fix plan specifying exact file changes, risk assessment, and rollback strategy. Context: incident={{incident_id}}. Repository: https://github.com/apex-corp/itsm-demo | Branch: main.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration", "resolution-summary"],
+            "step_description": "Fetch the GitHub repository at the supplied URL and branch and analyze the relevant source files. Produce a detailed fix plan specifying exact file changes, risk assessment, and rollback strategy. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
             "primaryAgent": {"agentId": "itsm-orchestrator-001"},
-            "primaryScore": 0.97,
+            "primaryScore": 0.96,
             "secondaryAgents": [
                 {"agentId": "reverseeng-013", "score": 0.85},
-                {"agentId": "engineer-004", "score": 0.72},
+                {"agentId": "engineer-004", "score": 0.78},
                 {"agentId": "codebuilder-009", "score": 0.65},
             ],
         },
@@ -1978,17 +1986,17 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "sub_phase_description": "Present the fix plan to the user and obtain explicit confirmation before executing code changes.",
             "stepNumber": "Step: 4",
             "step_name": "Confirm Fix Execution",
-            "step_description": "Present the fix plan summary to the user and request explicit approval to proceed. Produce a confirmation gate ensuring no code changes occur without user consent. Context: incident={{incident_id}}. Repository: https://github.com/apex-corp/itsm-demo | Branch: main.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration", "resolution-summary"],
+            "step_description": "Present the fix plan summary to the user and request explicit approval to proceed. Produce a confirmation gate ensuring no code changes occur without user consent. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
             "primaryAgent": {"agentId": "itsm-orchestrator-001"},
-            "primaryScore": 0.95,
+            "primaryScore": 0.88,
             "secondaryAgents": [
-                {"agentId": "master-005", "score": 0.5},
-                {"agentId": "engineer-006", "score": 0.45},
-                {"agentId": "engineer-004", "score": 0.4},
+                {"agentId": "master-005", "score": 0.75},
+                {"agentId": "analyst-003", "score": 0.70},
+                {"agentId": "engineer-006", "score": 0.62},
             ],
         },
         {
@@ -1998,17 +2006,17 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "sub_phase_description": "Create a feature branch, apply code modifications, commit changes, and open a pull request.",
             "stepNumber": "Step: 5",
             "step_name": "Implement Fix",
-            "step_description": "Create a branch, apply the approved code changes, commit with ticket reference, and open a pull request. Produce a pull request URL with all changes ready for review and merge. Context: incident={{incident_id}}. Repository: https://github.com/apex-corp/itsm-demo | Branch: main.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration", "resolution-summary"],
+            "step_description": "Create a branch, apply the approved code changes, commit with ticket reference, and open a pull request. Produce a pull request URL with all changes ready for review and merge. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
             "primaryAgent": {"agentId": "itsm-orchestrator-001"},
-            "primaryScore": 0.98,
+            "primaryScore": 0.97,
             "secondaryAgents": [
-                {"agentId": "codebuilder-009", "score": 0.7},
-                {"agentId": "engineer-004", "score": 0.62},
-                {"agentId": "engineer-006", "score": 0.45},
+                {"agentId": "engineer-004", "score": 0.76},
+                {"agentId": "codebuilder-009", "score": 0.68},
+                {"agentId": "architect-002", "score": 0.48},
             ],
         },
         {
@@ -2018,17 +2026,17 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "sub_phase_description": "Confirm with the user, then update the ServiceNow incident with resolution details and transition it to resolved.",
             "stepNumber": "Step: 6",
             "step_name": "Resolve Ticket",
-            "step_description": "Confirm with the user and update the ServiceNow incident with resolution notes and the PR link, then transition it to resolved state. Produce a closed-loop confirmation that the incident is now resolved. Context: incident={{incident_id}}. Repository: https://github.com/apex-corp/itsm-demo | Branch: main.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration", "resolution-summary"],
+            "step_description": "Confirm with the user and update the ServiceNow incident with resolution notes and the PR link, then transition it to resolved state. Produce a closed-loop confirmation that the incident is now resolved. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
             "primaryAgent": {"agentId": "itsm-orchestrator-001"},
-            "primaryScore": 0.99,
+            "primaryScore": 0.94,
             "secondaryAgents": [
-                {"agentId": "master-005", "score": 0.48},
-                {"agentId": "engineer-006", "score": 0.4},
-                {"agentId": "engineer-004", "score": 0.35},
+                {"agentId": "master-005", "score": 0.72},
+                {"agentId": "analyst-003", "score": 0.68},
+                {"agentId": "engineer-006", "score": 0.55},
             ],
         },
         {
@@ -2038,17 +2046,17 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "sub_phase_description": "Synthesize incident, fix plan, PR, and ticket-resolution outputs into a single closure report.",
             "stepNumber": "Step: 7",
             "step_name": "Summarize Resolution",
-            "step_description": "Synthesize the incident details, fix plan, pull request reference, and ServiceNow resolution into a single end-to-end resolution summary. Produce a stakeholder-ready closure report consolidating all prior step outputs for audit. Context: incident={{incident_id}}. Repository: https://github.com/apex-corp/itsm-demo | Branch: main.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration", "resolution-summary"],
+            "step_description": "Synthesize the incident details, fix plan, pull request reference, and ServiceNow resolution into a single end-to-end resolution summary. Produce a stakeholder-ready closure report consolidating all prior step outputs for audit. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
             "primaryAgent": {"agentId": "itsm-orchestrator-001"},
-            "primaryScore": 0.99,
+            "primaryScore": 0.90,
             "secondaryAgents": [
-                {"agentId": "master-005", "score": 0.55},
-                {"agentId": "engineer-006", "score": 0.45},
-                {"agentId": "designer-008", "score": 0.38},
+                {"agentId": "analyst-003", "score": 0.82},
+                {"agentId": "master-005", "score": 0.76},
+                {"agentId": "architect-002", "score": 0.58},
             ],
         },
     ],
