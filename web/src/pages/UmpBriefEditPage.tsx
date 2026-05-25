@@ -1,13 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  FaFacebook,
-  FaInstagram,
-  FaLinkedin,
-  FaPinterest,
-  FaSnapchat,
-  FaTiktok,
-} from 'react-icons/fa';
-import {
   LuBell,
   LuChevronDown,
   LuMenu,
@@ -33,58 +25,18 @@ import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
 import { getBrandPack, getBudget, getObjective } from '../utils/briefView';
+import {
+  CHANNEL_CATALOGUE,
+  KPI_CALCULATIONS,
+  KPI_METRIC_CATALOGUE,
+  REGION_CATALOGUE,
+  type KpiCalculation,
+  type KpiRow,
+} from './briefCatalogues';
 
-// Curated channel catalogue used by the Channels block. Backend may return
-// a subset under `brief.channels`; this mapping pulls brand iconography in
-// + flags the two AI-recommended primaries with the violet sparkle. The
-// order matches Figma "Delivery V0.1" Flow row 8 (Selects channels).
-const CHANNEL_CATALOGUE: {
-  id: string;
-  name: string;
-  Icon: typeof FaInstagram;
-  primary?: boolean;
-}[] = [
-  { id: 'instagram', name: 'Instagram', Icon: FaInstagram, primary: true },
-  { id: 'tiktok', name: 'TikTok', Icon: FaTiktok, primary: true },
-  { id: 'snapchat', name: 'Snapchat', Icon: FaSnapchat },
-  { id: 'facebook', name: 'Facebook', Icon: FaFacebook },
-  { id: 'pinterest', name: 'Pinterest', Icon: FaPinterest },
-  { id: 'linkedin', name: 'LinkedIn', Icon: FaLinkedin },
-];
-
-// KPI metric catalogue — used by the KPI block table editor. Primaries
-// (sparkle ✦) are the AI-recommended starting set; the rest are available
-// via the "+ add row" picker. Matches Figma "Delivery V0.1" Flow row 9.
-const KPI_METRIC_CATALOGUE: { id: string; name: string; defaultDisplay: string; primary?: boolean }[] = [
-  { id: 'sov', name: 'Share of Voice (SOV)', defaultDisplay: 'SoV', primary: true },
-  { id: 'ctr', name: 'Click-Through Rate (CTR)', defaultDisplay: 'CTR', primary: true },
-  { id: 'conversion', name: 'Conversion Rate', defaultDisplay: 'Conversion Rate' },
-  { id: 'cpl', name: 'Cost Per Lead (CPL)', defaultDisplay: 'CPL' },
-  { id: 'cac', name: 'Customer Acquisition Cost (CAC)', defaultDisplay: 'CAC' },
-  { id: 'roi', name: 'Return on Investment (ROI)', defaultDisplay: 'ROI' },
-  { id: 'clv', name: 'Customer Lifetime Value (CLV)', defaultDisplay: 'CLV' },
-];
-
-const KPI_CALCULATIONS = ['Percentage', 'Average', 'Sum', 'Count', 'Median'] as const;
-type KpiCalculation = (typeof KPI_CALCULATIONS)[number];
-
-type KpiRow = {
-  metricId: string;
-  calculation: KpiCalculation;
-  displayAs: string;
-};
-
-// Curated region chips for the Region block. UK is the AI-recommended
-// primary (sparkle). Matches Figma "Delivery V0.1" Flow row 11.
-const REGION_CATALOGUE: { id: string; name: string; primary?: boolean }[] = [
-  { id: 'uk', name: 'UK', primary: true },
-  { id: 'us', name: 'US' },
-  { id: 'asia', name: 'Asia' },
-  { id: 'north-america', name: 'North America' },
-  { id: 'japan', name: 'Japan' },
-  { id: 'china', name: 'China' },
-  { id: 'canada', name: 'Canada' },
-];
+// Catalogues moved to ./briefCatalogues (CHANNEL_CATALOGUE,
+// KPI_METRIC_CATALOGUE, KPI_CALCULATIONS, REGION_CATALOGUE + KpiCalculation,
+// KpiRow types) — imported above. (Sergio review on PR #486.)
 
 // Stub Customer Base + Sales stats per selected region, matches Figma frame
 // 22 numbers for UK / US / Asia. Other regions get placeholder TBC values.

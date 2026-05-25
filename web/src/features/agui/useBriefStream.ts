@@ -12,6 +12,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { State } from '@ag-ui/client';
 
 import { setUmpTenantId, umpStreamHeaders } from '../../api/ump-api';
+import { applyPatchOps, type JsonPatchOp } from './applyPatchOps';
 import { BriefStreamAgent } from './briefStreamAgent';
 import { EMPTY_BRIEF, type AGUIEventLogEntry, type BriefState } from './types';
 
@@ -66,37 +67,22 @@ function projectState(state: State | undefined): BriefState {
   };
 }
 
-// JSON-Patch ops we accept from the server. The UMP API emits only
-// `replace` today (per briefing/agui_routes.py STATE_DELTA emitter),
-// but `add` / `remove` are cheap insurance.
-type JsonPatchOp =
-  | { op: 'replace'; path: string; value: unknown }
-  | { op: 'add'; path: string; value: unknown }
-  | { op: 'remove'; path: string };
-
-/** Apply a minimal JSON-Patch (replace/add/remove) on a cloned object. */
-function applyPatchOps<T extends Record<string, unknown>>(target: T, ops: JsonPatchOp[]): T {
-  const out = (typeof structuredClone === 'function'
-    ? structuredClone(target)
-    : JSON.parse(JSON.stringify(target))) as Record<string, unknown>;
-  for (const op of ops) {
-    const parts = (op.path || '').split('/').filter(Boolean);
-    if (parts.length === 0) continue;
-    let parent: Record<string, unknown> = out;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const key = parts[i];
-      if (typeof parent[key] !== 'object' || parent[key] === null) parent[key] = {};
-      parent = parent[key] as Record<string, unknown>;
-    }
-    const leaf = parts[parts.length - 1];
-    if (op.op === 'remove') {
-      delete parent[leaf];
-    } else {
-      parent[leaf] = op.value;
-    }
-  }
-  return out as T;
+// Narrow shapes for the AG-UI SDK events. The `@ag-ui/client` package
+// doesn't expose `snapshot` / `delta` on its TypeScript event types yet,
+// so we declare the shape we actually receive once here. Lets the
+// subscriber callbacks below use a single cast instead of scattering
+// `as unknown as { ... }` across two callsites. (Sergio review on PR
+// #486.) When the SDK starts typing these fields, delete these aliases
+// and use the SDK types directly.
+interface StateSnapshotRaw {
+  snapshot?: Record<string, unknown>;
 }
+interface StateDeltaRaw {
+  delta?: JsonPatchOp[];
+}
+
+// applyPatchOps + JsonPatchOp moved to ./applyPatchOps so they can be
+// unit-tested without pulling Keycloak/runtime config through this hook.
 
 export function useBriefStream({
   url,
@@ -169,7 +155,7 @@ export function useBriefStream({
             onRunStartedEvent: ({ event }) => appendEvent('RUN_STARTED', event),
             onStateSnapshotEvent: ({ event }) => {
               appendEvent('STATE_SNAPSHOT', event);
-              const snapshot = (event as unknown as { snapshot?: Record<string, unknown> }).snapshot;
+              const snapshot = (event as unknown as StateSnapshotRaw).snapshot;
               if (snapshot && typeof snapshot === 'object') {
                 briefStateRef.current = snapshot;
                 setBrief(projectState(snapshot as State));
@@ -177,7 +163,7 @@ export function useBriefStream({
             },
             onStateDeltaEvent: ({ event }) => {
               appendEvent('STATE_DELTA', event);
-              const delta = (event as unknown as { delta?: JsonPatchOp[] }).delta;
+              const delta = (event as unknown as StateDeltaRaw).delta;
               if (!Array.isArray(delta)) return;
               const next = applyPatchOps(briefStateRef.current, delta);
               briefStateRef.current = next;

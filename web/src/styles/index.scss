@@ -1276,18 +1276,10 @@ body.login-no-scroll::-webkit-scrollbar {
 /* RIAI-4742 / RIAI-4743 — Tiptap rich-text editor styles for the brief
    Competitor Context + Messaging blocks. Mostly minimal: placeholder
    behaviour, list reset (so bullets + numbers actually render inside a
-   Tailwind-preflight tree) and a small bottom margin on paragraphs. */
-.tiptap-editor {
-  &:focus {
-    outline: none;
-  }
-
-  .ProseMirror,
-  &.ProseMirror {
-    outline: none;
-    min-height: 6rem;
-  }
-
+   Tailwind-preflight tree) and a small bottom margin on paragraphs.
+   Shared paragraph/list rules live in `%tiptap-prose` so the editor and
+   the done-state renderer can't drift. (Sergio review on PR #486.) */
+%tiptap-prose {
   p {
     margin: 0 0 0.5rem 0;
     &:last-child {
@@ -1305,6 +1297,20 @@ body.login-no-scroll::-webkit-scrollbar {
     list-style: decimal;
     padding-left: 1.25rem;
     margin: 0.25rem 0 0.5rem;
+  }
+}
+
+.tiptap-editor {
+  @extend %tiptap-prose;
+
+  &:focus {
+    outline: none;
+  }
+
+  .ProseMirror,
+  &.ProseMirror {
+    outline: none;
+    min-height: 6rem;
   }
 
   p.is-editor-empty:first-child::before {
@@ -1317,22 +1323,7 @@ body.login-no-scroll::-webkit-scrollbar {
 }
 
 /* Render Tiptap HTML in done-state via dangerouslySetInnerHTML — same
-   list/paragraph rules apply. */
+   list/paragraph rules apply (extended from %tiptap-prose above). */
 .tiptap-rendered {
-  p {
-    margin: 0 0 0.5rem 0;
-    &:last-child {
-      margin-bottom: 0;
-    }
-  }
-  ul {
-    list-style: disc;
-    padding-left: 1.25rem;
-    margin: 0.25rem 0 0.5rem;
-  }
-  ol {
-    list-style: decimal;
-    padding-left: 1.25rem;
-    margin: 0.25rem 0 0.5rem;
-  }
+  @extend %tiptap-prose;
 }

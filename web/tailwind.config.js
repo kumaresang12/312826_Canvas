@@ -1,4 +1,14 @@
 import sharedTailwindConfig from './library/tailwind.config.js';
+// Single source of truth for Figma design tokens — see
+// `web/src/styles/design-tokens.ts`. Importing here eliminates the
+// previous "keep in sync" hex duplication that drift checks (e.g.
+// commit 34430d5d) had to keep catching. (Sergio review on PR #486.)
+//
+// Note: tailwind.config.js is JS; design-tokens.ts is TS. Vite's
+// configFile loader handles `.ts` extension imports at config-eval
+// time, but if a future tooling change breaks this, the fallback is to
+// rename design-tokens.ts -> .js or copy the literal back here.
+import { tokens } from './src/styles/design-tokens.ts';
 
 /**
  * Tailwind Configuration for Canvas Web Application
@@ -18,28 +28,30 @@ export default {
   ],
   theme: {
     extend: {
-      // keep in sync with design-tokens.ts (Figma file TOPXfvGf5IBw7JRnX5nkx9, Flow page)
+      // Values below are derived from `tokens` (design-tokens.ts) —
+      // single source of truth aligned with Figma file
+      // TOPXfvGf5IBw7JRnX5nkx9, Flow page.
       fontFamily: {
         sans: ['Inter', 'var(--font-family-primary)', 'sans-serif'],
-        figma: ['Graphik', 'Inter', 'sans-serif'],
+        figma: tokens.font.family.split(',').map((s) => s.trim().replace(/^'|'$/g, '')),
       },
       fontSize: {
-        'figma-2xs': '10px',
-        'figma-xs': '12px',
-        'figma-sm': '14px',
-        'figma-base': '16px',
-        'figma-4xl': '40px',
+        'figma-2xs': tokens.font.size['2xs'],
+        'figma-xs': tokens.font.size.xs,
+        'figma-sm': tokens.font.size.sm,
+        'figma-base': tokens.font.size.base,
+        'figma-4xl': tokens.font.size['4xl'],
       },
       letterSpacing: {
-        'figma-tight': '-0.16px',
-        'figma-tighter': '-0.12px',
-        'figma-tightest': '-0.1px',
+        'figma-tight': tokens.font.letterSpacing.tight,
+        'figma-tighter': tokens.font.letterSpacing.tighter,
+        'figma-tightest': tokens.font.letterSpacing.tightest,
       },
       borderRadius: {
-        'figma-sm': '8px',
-        'figma-md': '12px',
-        'figma-lg': '16px',
-        'figma-pill': '9999px',
+        'figma-sm': tokens.radius.sm,
+        'figma-md': tokens.radius.md,
+        'figma-lg': tokens.radius.lg,
+        'figma-pill': tokens.radius.pill,
       },
       // UMP brief authoring pages use the storyboard's warm-cream aesthetic.
       // These tokens are scoped to the brief pages (bypassLayout: true) and
@@ -71,34 +83,19 @@ export default {
           100: '#E8E9EE',
           50: '#F4F5F7',
         },
-        // keep in sync with design-tokens.ts (Figma file TOPXfvGf5IBw7JRnX5nkx9, Flow page)
-        // Namespaced under `figma.*` to avoid collision with Tailwind defaults
-        // and the existing `ink-*` scale. Wave 3a: tokens layer only — no
-        // consumers migrated yet (that lands in Wave 4).
+        // figma.* palette sourced from `tokens.colors` (single source of
+        // truth — design-tokens.ts). Namespaced to avoid collision with
+        // Tailwind defaults and the existing `ink-*` scale. Tailwind
+        // accepts the DEFAULT key (used here to produce `border-figma-border`).
         figma: {
-          surface: {
-            card: '#FFFFFF',
-            muted: '#F4F4F6',
-          },
+          surface: tokens.colors.surface,
           border: {
-            DEFAULT: '#D6D6DA',
-            subtle: '#E5E5E8',
-            strong: '#D4D4D4',
+            DEFAULT: tokens.colors.border.default,
+            subtle: tokens.colors.border.subtle,
+            strong: tokens.colors.border.strong,
           },
-          text: {
-            primary: '#1D1D1F',
-            secondary: '#3A3A3E',
-            tertiary: '#5A5D6E',
-            muted: '#B1B1B7',
-            subtle: '#C0C2CA',
-          },
-          status: {
-            done: '#52C36C',
-            required: '#E57A2A',
-            editing: '#9FA8B8',
-            error: '#D0342C',
-            clarifying: '#E5A82A',
-          },
+          text: tokens.colors.text,
+          status: tokens.colors.status,
         },
       },
     },

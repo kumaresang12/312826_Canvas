@@ -78,6 +78,25 @@ export default function SectionCard({
   children,
   className = '',
 }: SectionCardProps) {
+  // Dev-mode loud warning when a caller still passes the @deprecated
+  // legacy props. JSDoc @deprecated is documentation-only; this surfaces
+  // it in the console so new callers don't silently accumulate. Stripped
+  // from prod bundles by Vite's DEV-block elimination. (Sergio review on
+  // PR #486.) Tracked for removal under RIAI-3656.
+  if (import.meta.env.DEV) {
+    if (status !== undefined) {
+      // eslint-disable-next-line no-console
+      console.error(
+        `[SectionCard:${label}] \`status\` is deprecated; pass \`state\` (CardState) instead.`,
+      );
+    }
+    if (saved !== undefined) {
+      // eslint-disable-next-line no-console
+      console.error(
+        `[SectionCard:${label}] \`saved\` is deprecated; the Saved pill is derived from \`state\`.`,
+      );
+    }
+  }
   const visual: CardStateVisual | undefined = state ? cardStateConfig[state] : undefined;
   const dotClass = visual
     ? STATE_DOT[visual.dot]

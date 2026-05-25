@@ -21,8 +21,10 @@ This is the **Canvas web** repo — the browser-facing surface of the RIAI platf
 
 | Repo | Local path | Role |
 |---|---|---|
-| [`312826_ump`](https://github.com/Accenture-NEU/312826_ump) | `~/code/riai/312826_ump-agui-v2` (active worktree on `feat/RIAI-4161-agui-on-sheel`, PR #20 — AG-UI streaming) | UMP API (FastAPI) — backend that Canvas calls |
-| [`312826_ump-productmanagement`](https://github.com/Accenture-NEU/312826_ump-productmanagement) | `~/code/riai/312826_ump-productmanagement` | Backlog, decisions, design references, planning |
+| [`312826_ump`](https://github.com/Accenture-NEU/312826_ump) | `<workspace>/312826_ump-agui-v2` (active worktree on `feat/RIAI-4161-agui-on-sheel`, PR #20 — AG-UI streaming) | UMP API (FastAPI) — backend that Canvas calls |
+| [`312826_ump-productmanagement`](https://github.com/Accenture-NEU/312826_ump-productmanagement) | `<workspace>/312826_ump-productmanagement` | Backlog, decisions, design references, planning |
+
+> Local paths above use `<workspace>` as a placeholder — substitute the parent directory where you've cloned the RIAI repos (e.g. `~/code/riai`, `~/work/riai`, etc.).
 
 See the UMP API repo's `CLAUDE.md` for API design conventions (AIP-136 colon-verbs, X-Tenant-ID, AG-UI gotchas) — Canvas adheres to them at the client seam.
 
@@ -34,10 +36,10 @@ Bring up bottom-up: Postgres → UMP API → Canvas web.
 
 ```bash
 # 1. Postgres (from the UMP API worktree)
-cd ~/code/riai/312826_ump-agui-v2 && docker-compose up -d   # ump-postgres on :5433
+cd <workspace>/312826_ump-agui-v2 && docker-compose up -d   # ump-postgres on :5433
 
 # 2. UMP API
-cd ~/code/riai/312826_ump-agui-v2 && uv run uvicorn ump_api.app:app --port 8002 --reload
+cd <workspace>/312826_ump-agui-v2 && uv run uvicorn ump_api.app:app --port 8002 --reload
 
 # 3. Canvas web (from this repo)
 pnpm --filter @reinvention-ai/canvas-web dev    # :3000
@@ -120,8 +122,8 @@ Use colon, not slash. Common 404 trap.
 | Resource | Where |
 |---|---|
 | Figma file for RIAI-4963 | `TOPXfvGf5IBw7JRnX5nkx9` → page **Flow** (24 frames) |
-| Local Figma screenshots | `~/code/riai/312826_ump-productmanagement/design-references/RIAI-4963-brief-flow/` (gitignored, re-pasteable from Figma) |
-| Showcase orchestration plan | `~/code/riai/312826_ump-productmanagement/planning/ump-showcase-orchestration-plan.md` (branch `feat/RIAI-4963-showcase-plan`) |
+| Local Figma screenshots | `<workspace>/312826_ump-productmanagement/design-references/RIAI-4963-brief-flow/` (gitignored, re-pasteable from Figma) |
+| Showcase orchestration plan | `<workspace>/312826_ump-productmanagement/planning/ump-showcase-orchestration-plan.md` (branch `feat/RIAI-4963-showcase-plan`) |
 
 ---
 
@@ -151,6 +153,6 @@ Expect noisy false positives (prose, commit SHAs, placeholders) — eyeball each
 
 ## See also
 
-- [`~/code/riai/312826_ump-agui-v2/CLAUDE.md`](../312826_ump-agui-v2/CLAUDE.md) — UMP API conventions, AG-UI streaming gotchas, LiteLLM env, naming standards
-- [`~/code/riai/312826_ump-productmanagement/CLAUDE.md`](../312826_ump-productmanagement/CLAUDE.md) — backlog, decisions, AWS / SSM access
-- [`~/code/riai/CLAUDE.md`](../CLAUDE.md) — workspace-level RIAI context, live env URLs, MCP setup
+- [`<workspace>/312826_ump-agui-v2/CLAUDE.md`](../312826_ump-agui-v2/CLAUDE.md) — UMP API conventions, AG-UI streaming gotchas, LiteLLM env, naming standards
+- [`<workspace>/312826_ump-productmanagement/CLAUDE.md`](../312826_ump-productmanagement/CLAUDE.md) — backlog, decisions, AWS / SSM access
+- [`<workspace>/CLAUDE.md`](../CLAUDE.md) — workspace-level RIAI context, live env URLs, MCP setup

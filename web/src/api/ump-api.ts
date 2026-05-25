@@ -23,20 +23,12 @@ function umpBase(): string {
 // Authorization header even when UMP_AUTH_STUB=1 is set on the backend.
 // The signature isn't verified in stub mode but the JWT shape + claims
 // must be present (groups for require_marketeer_group).
-function devStubToken(): string {
-  const enc = (s: string) =>
-    btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const header = enc('{"alg":"none","typ":"JWT"}');
-  const payload = enc(
-    JSON.stringify({
-      sub: 'amara@being.com',
-      realm_access: { roles: ['planner'] },
-      groups: ['312826-RIAI-ump-N-marketeer'],
-    }),
-  );
-  return `${header}.${payload}.sig`;
-}
-
+//
+// The entire helper is wrapped in `if (import.meta.env.DEV)` so it is
+// syntactically excluded from production bundles, rather than relying on
+// Vite tree-shaking. Anyone reading the prod bundle source will not see
+// the hardcoded `sub: amara@being.com` claim or the `groups` literal.
+// (Sergio review on PR #486.)
 function authHeaders(): Record<string, string> {
   let token: string | null = null;
   try {
@@ -44,8 +36,20 @@ function authHeaders(): Record<string, string> {
   } catch {
     // getAccessToken may throw if no Keycloak instance is wired up; fall through.
   }
-  if (!token && import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === 'true') {
-    token = devStubToken();
+  if (import.meta.env.DEV) {
+    if (!token && import.meta.env.VITE_AUTH_BYPASS === 'true') {
+      const enc = (s: string) =>
+        btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const header = enc('{"alg":"none","typ":"JWT"}');
+      const payload = enc(
+        JSON.stringify({
+          sub: 'amara@being.com',
+          realm_access: { roles: ['planner'] },
+          groups: ['312826-RIAI-ump-N-marketeer'],
+        }),
+      );
+      token = `${header}.${payload}.sig`;
+    }
   }
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
