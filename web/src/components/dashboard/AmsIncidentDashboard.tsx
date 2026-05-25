@@ -965,20 +965,6 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               return;
             }
 
-            // ── ITSM ack: DB row already written — re-hydrate chat to surface it ──
-            if (
-              evt.type === "system_generated" &&
-              meta.event === "remediation_ack_logged" &&
-              remediatedChatSessionIdForFlow
-            ) {
-              requestSessionHydration({
-                chatSessionId: remediatedChatSessionIdForFlow,
-                journeyId: null,
-                projectId: null,
-              });
-              return;
-            }
-
             if (evt.type === "system_generated" && meta.event) {
               const statusMap: Record<string, string> = {
                 journey_run_started: "execution_started",

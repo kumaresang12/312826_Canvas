@@ -475,41 +475,17 @@ async def start_remediation_stream(
                 chat_id,
             )
 
-        # Persist and emit a friendly acknowledgment before the execution IH call.
-        # Pattern mirrors HITL: DB write first, then SSE trigger so the frontend
-        # re-hydrates and shows the persisted message.
-        if _execution_started:
-            _ack_msg = (
-                f"I'm starting the automated resolution process for ticket {incident_id}. "
-                "I'll analyze the issue, generate a fix plan, implement the code changes, "
-                "and close the ticket."
+        else:
+            # Planning phase: immediately surface a concise status message so the
+            # chat panel shows feedback without waiting for the LLM to respond.
+            _ticket_part = f" for ticket {incident_id}" if incident_id else ""
+            _planning_status = (
+                f"Resolving{_ticket_part} — analyzing the issue, "
+                "applying the fix, and closing the ticket."
             )
-            try:
-                log_conversation_message(
-                    chat_id=chat_id,
-                    project_id=project_id,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
-                    message=_ack_msg,
-                    raw_message=_ack_msg,
-                    role="Assistant",
-                    message_type="itsm_status",
-                )
-            except Exception:
-                logger.exception(
-                    "Remediation failed to log ack message for incident=%s chat=%s",
-                    incident_id,
-                    chat_id,
-                )
-            # Emit trigger so the frontend re-hydrates and surfaces the DB row.
-            yield "data: " + json.dumps({
-                "type": "system_generated",
-                "metadata": {
-                    "event": "remediation_ack_logged",
-                    "incident_id": incident_id,
-                    "message": _ack_msg,
-                },
-            }) + "\n\n"
+            yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+            yield "data: " + json.dumps({"type": "content", "content": _planning_status}) + "\n\n"
+            yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
 
         async for event in stream_and_log_chat_completion(
             message=msg,
@@ -522,6 +498,16 @@ async def start_remediation_stream(
             user_message_id=user_message_id,
             itsm_mode=True,
         ):
+            if not _execution_started:
+                # Planning phase: only forward system_generated events (journey_created,
+                # journey_run_started, step events, etc.) for visualization.
+                # The LLM content is not surfaced — the synthetic status above covers it.
+                try:
+                    ev = json.loads(event[6:-2])  # strip "data: " prefix + "\n\n" suffix
+                    if ev.get("type") != "system_generated":
+                        continue
+                except Exception:
+                    continue
             yield event
 
         logger.info(
