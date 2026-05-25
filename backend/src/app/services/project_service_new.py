@@ -1161,21 +1161,40 @@ def get_user_itsm_project(
     tenant_id: str,
     user_id: str,
 ) -> UUID:
-    """Return the user's latest non-deleted ITSM project, or raise
-    NotFoundError. Canvas does not auto-create ITSM projects on Remediate.
+    """Return the latest non-deleted ITSM project accessible to the user.
+
+    Checks both projects owned by the user and projects where the user has
+    been added as a team member, so any project member can trigger remediation.
     """
     with Session(engine) as session:
-        stmt = (
-            select(Project.project_id)
+        # 1. Projects owned by the user.
+        owner_stmt = (
+            select(Project.project_id, Project.created_at)
             .where(Project.tenant_id == tenant_id)
             .where(Project.user_id == user_id)
             .where(func.lower(Project.project_type) == "itsm")
             .where(Project.deleted_at.is_(None))
-            .order_by(Project.created_at.desc())
         )
-        existing = session.exec(stmt).first()
-        if existing:
-            return existing
+
+        # 2. Projects where the user is a team member (but not the owner).
+        member_stmt = (
+            select(Project.project_id, Project.created_at)
+            .join(
+                ProjectTeamMemberRecord,
+                ProjectTeamMemberRecord.project_id == Project.project_id,
+            )
+            .where(Project.tenant_id == tenant_id)
+            .where(ProjectTeamMemberRecord.tenant_id == tenant_id)
+            .where(ProjectTeamMemberRecord.user_id == user_id)
+            .where(func.lower(Project.project_type) == "itsm")
+            .where(Project.deleted_at.is_(None))
+        )
+
+        rows = session.exec(owner_stmt).all() + session.exec(member_stmt).all()
+        if rows:
+            # Return the project_id of the most recently created one.
+            rows.sort(key=lambda r: r[1] or datetime.min, reverse=True)
+            return rows[0][0]
 
     raise NotFoundError(
         message=(
