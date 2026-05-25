@@ -136,6 +136,15 @@ export default function UmpBriefEditPage() {
     tenantId: AGUI_TENANT_SLUG,
   });
 
+  // Clear draft recovery markers as soon as the edit page mounts — if we got
+  // here, the brief was successfully created and recovery is complete. Doing it
+  // here (rather than only on submit) ensures a user who exits without submitting
+  // won't see a stale draft banner on their next visit to UmpBriefNewPage.
+  useEffect(() => {
+    localStorage.removeItem('ump_draft_brief_id');
+    localStorage.removeItem('ump_draft_project_id');
+  }, []);
+
   // If briefId === 'pending', we arrived from UmpBriefNewPage before the API call was made.
   // Fire createBrief now so the API call runs during the shimmer — navigation was instant.
   useEffect(() => {
@@ -313,9 +322,7 @@ export default function UmpBriefEditPage() {
     setSubmitError(null);
     try {
       await submitBrief(briefId);
-      // Mark project brief as In Review so homepage + project page can show the badge
-      if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
-      // SC-6: clear draft recovery markers — brief is no longer a recoverable draft
+      // Draft keys were already cleared on mount; belt-and-suspenders removal here.
       localStorage.removeItem('ump_draft_brief_id');
       localStorage.removeItem('ump_draft_project_id');
       setPhase('submitted');

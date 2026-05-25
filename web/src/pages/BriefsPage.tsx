@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { ListProjectItemWithMetadata } from '../api/session-api';
 import { useListProjects } from '../api/session-api';
 // import { useAuth } from '../auth/hooks/useAuth'; // uncomment when Amara persona is retired
+import { listProjectBriefs } from '../api/ump-api';
 import { ROUTE_PATHS } from '../router/routes';
 
 interface Assignee { initials: string; color: string }
@@ -136,6 +137,7 @@ export default function BriefsPage() {
   const [rows, setRows] = useState<ProjectRow[]>(DEV_MOCK_PROJECTS);
   const [loading, setLoading] = useState(true);
   const [inReview, setInReview] = useState<Set<string>>(new Set());
+  const [statusLoading, setStatusLoading] = useState(false);
 
   // Demo persona: "Amara" is the documented UMP demo user — keep hardcoded until
   // the team agrees to switch to the real authenticated user name.
@@ -160,20 +162,34 @@ export default function BriefsPage() {
     void fetchProjects();
   }, [listProjects]);
 
-  // Pick up brief In Review status written by UmpBriefEditPage on submit
+  // Fetch real brief status from the API for each project.
+  // Runs after the project rows are loaded; silently ignores per-project
+  // failures so a single 404 doesn't blank the whole list.
   useEffect(() => {
-    const ids = new Set<string>();
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith('ump:brief:') && localStorage.getItem(key) === 'InReview') {
-        ids.add(key.replace('ump:brief:', ''));
+    if (loading || rows === DEV_MOCK_PROJECTS) return;
+    const fetchStatuses = async () => {
+      setStatusLoading(true);
+      const results = await Promise.allSettled(
+        rows.map((r) =>
+          listProjectBriefs(r.id).then(
+            (briefs) => [r.id, briefs.some((b) => b.state === 'InReview')] as const,
+          ),
+        ),
+      );
+      const ids = new Set<string>();
+      for (const result of results) {
+        if (result.status === 'fulfilled' && result.value[1]) {
+          ids.add(result.value[0]);
+        }
       }
-    }
-    setInReview(ids);
-  }, []);
+      setInReview(ids);
+      setStatusLoading(false);
+    };
+    void fetchStatuses();
+  }, [loading, rows]);
 
   const displayRows: ProjectRow[] = rows.map((r) =>
-    inReview.has(r.id) ? { ...r, status: 'In Review' } : r,
+    inReview.has(r.id) ? { ...r, status: 'In Review' as const } : r,
   );
 
   return (

@@ -24,6 +24,8 @@ import {
 } from 'react-icons/lu';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { listProjectBriefs } from '../api/ump-api';
+
 // ---------------------------------------------------------------------------
 // Mock data — mirrors BriefsPage.DEV_MOCK_PROJECTS
 // ---------------------------------------------------------------------------
@@ -166,9 +168,10 @@ export default function UmpProjectDetailPage() {
   const meta = (projectId && PROJECT_META[projectId]) ? PROJECT_META[projectId] : DEFAULT_META;
 
   useEffect(() => {
-    if (projectId) {
-      setBriefInReview(localStorage.getItem(`ump:brief:${projectId}`) === 'InReview');
-    }
+    if (!projectId) return;
+    listProjectBriefs(projectId)
+      .then((briefs) => setBriefInReview(briefs.some((b) => b.state === 'InReview')))
+      .catch(() => { /* non-critical — badge stays hidden on error */ });
   }, [projectId]);
 
   function handleBriefCreationClick() {

@@ -60,6 +60,7 @@ import CopyIcon from '../icons/copy.svg';
 import DotsVerticalIcon from '../icons/dots-vertical.svg';
 import EditIcon from '../icons/edit-icon.svg';
 import FolderOpenIcon from '../icons/folder-green.svg';
+import { listProjectBriefs } from '../api/ump-api';
 import { ROUTE_PATHS } from '../router/routes';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
@@ -2726,7 +2727,9 @@ function AiToolsGrid({
   const [briefInReview, setBriefInReview] = useState(false);
 
   useEffect(() => {
-    setBriefInReview(localStorage.getItem(`ump:brief:${projectId}`) === 'InReview');
+    listProjectBriefs(projectId)
+      .then((briefs) => setBriefInReview(briefs.some((b) => b.state === 'InReview')))
+      .catch(() => { /* non-critical — badge stays hidden on error */ });
   }, [projectId]);
 
   return (
