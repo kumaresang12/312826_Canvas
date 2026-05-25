@@ -22,7 +22,7 @@ const JourneyCTA: React.FC<JourneyCTAProps> = ({ className }) => {
             <p className="microsite-journey-kicker">START YOUR JOURNEY</p>
             <h2 className="microsite-journey-title">Let&apos;s Reinvent Together</h2>
           </div>
-          <Link to={ROUTE_PATHS.LOGIN} className="microsite-journey-cta">
+          <Link to={ROUTE_PATHS.CONNECT} className="microsite-journey-cta">
             <span>Connect With Us</span>
             <span className="microsite-journey-cta-arrow" aria-hidden="true">
               &rarr;

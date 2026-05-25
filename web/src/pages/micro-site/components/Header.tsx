@@ -16,6 +16,8 @@ const Header: React.FC<HeaderProps> = ({ isScrolled = false, className }) => {
 
   const isHome = location.pathname === ROUTE_PATHS.MICROSITE;
   const isExplore = location.pathname.startsWith("/explore");
+  const isWhyReinvention =
+    location.pathname === ROUTE_PATHS.WHY_REINVENTION_AI;
 
   const exploreOptions = [
     { label: "Digital Core", path: ROUTE_PATHS.EXPLORE_DIGITAL_CORE },
@@ -87,16 +89,16 @@ const Header: React.FC<HeaderProps> = ({ isScrolled = false, className }) => {
             )}
           </div>
 
-          <a href="#why">
+          <Link to={ROUTE_PATHS.WHY_REINVENTION_AI} className={isWhyReinvention ? "active" : ""}>
             Why Reinvention.ai
-          </a>
-          <a href="#learn">
+          </Link>
+          <Link to={ROUTE_PATHS.LEARN} className={location.pathname === ROUTE_PATHS.LEARN ? "active" : ""}>
             Learn
-          </a>
+          </Link>
         </nav>
         <div className="microsite-header-cta">
           <Link
-            to={ROUTE_PATHS.LOGIN}
+            to={ROUTE_PATHS.CONNECT}
             className="microsite-connect-btn rounded-sm border border-[#46AFB8] text-black font-medium hover:bg-primary hover:text-white transition-colors"
           >
             Let's Connect

@@ -113,6 +113,8 @@ const CapabilityCardsRail: React.FC<CapabilityCardsRailProps> = ({
       ref={railWrapperRef}
       className={[
         "microsite-capabilities-scroll-wrap",
+        isScroll && canScrollLeft ? "has-left-fade" : "",
+        isScroll && canScrollRight ? "has-right-fade" : "",
         layout === "grid" ? "is-grid" : "",
         layout === "grid" && gridOverlap ? "has-grid-overlap" : "",
         className,

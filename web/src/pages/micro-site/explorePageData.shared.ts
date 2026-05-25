@@ -14,6 +14,9 @@ import bgExploreFinance from "./assert/BG_Explore_Finance.svg";
 import bgExploreIndustryEnterprise from "./assert/BG_Explore_IndustryAndEnterprise.svg";
 import bgExploreSupplyChainEngineering from "./assert/BG_Explore_SupplyChainAndEngineering.svg";
 import bgExploreSong from "./assert/BG_Explore_Song.svg";
+import bgWhyReinvention from "./assert/BG_WhyReinvention.svg";
+import bgLearn from "./assert/BG_Learn.svg";
+import bgConnect from "./assert/BG_Connect.svg";
 import homePage2Image from "./assert/home_page_2.png";
 import outcomeVelocityLeaderImage from "./assert/outcome-velocity-leader.png";
 import outcomeModernizationWalkthroughImage from "./assert/outcome-modernization-walkthrough.png";
@@ -35,6 +38,9 @@ export const industryEnterpriseExploreBackgroundImageSrc = bgExploreIndustryEnte
 export const supplyChainEngineeringExploreBackgroundImageSrc =
   bgExploreSupplyChainEngineering;
 export const songExploreBackgroundImageSrc = bgExploreSong;
+export const whyReinventionBackgroundImageSrc = bgWhyReinvention;
+export const learnBackgroundImageSrc = bgLearn;
+export const connectBackgroundImageSrc = bgConnect;
 export const sharedExploreDownArrowImageSrc = downArrowImage;
 export const sharedExploreEngageImageSrc = homePage2Image;
 export const sharedOutcomeVelocityLeaderImageSrc = outcomeVelocityLeaderImage;

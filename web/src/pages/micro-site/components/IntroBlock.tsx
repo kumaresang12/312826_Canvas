@@ -1,8 +1,8 @@
 import React from "react";
 
 interface IntroBlockProps {
-  kicker: React.ReactNode;
-  title: React.ReactNode;
+  kicker?: React.ReactNode;
+  title?: React.ReactNode;
   description?: React.ReactNode;
   align?: "left" | "center" | "right";
   className?: string;
@@ -48,8 +48,8 @@ const IntroBlock: React.FC<IntroBlockProps> = ({
 
   return (
     <div className={wrapperClassName}>
-      <p className={resolvedKickerClassName}>{kicker}</p>
-      <h2 className={resolvedTitleClassName}>{title}</h2>
+      {kicker ? <p className={resolvedKickerClassName}>{kicker}</p> : null}
+      {title ? <h2 className={resolvedTitleClassName}>{title}</h2> : null}
       {description ? <p className={resolvedDescriptionClassName}>{description}</p> : null}
     </div>
   );

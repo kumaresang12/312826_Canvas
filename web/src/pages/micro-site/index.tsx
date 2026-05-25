@@ -32,6 +32,30 @@ const capabilityIcons: Record<string, string> = {
   gear: settingsIcon,
 };
 
+const differenceCards = [
+  {
+    imageSrc: homePage2Image,
+    imageAlt: "Reinvention AI multi-model intelligence",
+    title: "Multi-model intelligence",
+    description:
+      "Reinvention.AI can orchestrate the best models for the work - matching intelligence to outcome instead of locking teams into one path.",
+  },
+  {
+    imageSrc: homePage2Image,
+    imageAlt: "Reinvention AI enterprise memory",
+    title: "Enterprise memory",
+    description:
+      "Context, decisions and prior work stay grounded across teams so agents operate with continuity instead of starting cold every time.",
+  },
+  {
+    imageSrc: homePage2Image,
+    imageAlt: "Reinvention AI agentic execution",
+    title: "Agentic execution",
+    description:
+      "From sensing to action, agents can move work forward with governance, escalation paths and continuous improvement built in.",
+  },
+];
+
 const MicroSitePage: React.FC = () => {
   const [isHeaderScrolled, setIsHeaderScrolled] = React.useState(false);
   const landingCapabilities = useCapabilities();
@@ -282,10 +306,8 @@ const MicroSitePage: React.FC = () => {
             align="center"
           />
           <Home2Card
-            imageSrc={homePage2Image}
-            imageAlt="Reinvention AI multi-model intelligence"
-            title="Multi-model intelligence"
-            description="Reinvention.AI can orchestrate the best models for the work - matching intelligence to outcome instead of locking teams into one path."
+            items={differenceCards}
+            showDots={true}
           />
         </div>
         {/* Section 7 - Domain Cards */}
