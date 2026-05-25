@@ -354,6 +354,7 @@ export function AmsAskAiStepOnlyPreview({
   const getAllVisualizationsByStepIdRef = useRef(getAllVisualizationsByStepId);
   const selectedStepIdRef = useRef<string | null>(null);
   const prevStepStatusesRef = useRef<typeof initialStepStatuses>(undefined);
+  const userHasManuallySelectedRef = useRef(false);
   const visualizationCacheRef = useRef<
     Map<
       string,
@@ -605,22 +606,30 @@ export function AmsAskAiStepOnlyPreview({
     prevStepStatusesRef.current = stepStatuses ?? undefined;
     if (!stepStatuses) return;
 
-    // Keep the currently executing step active in the sidebar title.
+    // Keep the currently executing step highlighted in the sidebar — but only
+    // when the user hasn't manually chosen a step to view. If they have, leave
+    // their selection alone so they can read the output without being jumped away.
     const inProgressSteps = stepStatuses.filter(
       (curr) => toPreviewStepStatus(curr.status) === "in_progress",
     );
     if (inProgressSteps.length > 0) {
-      const executingStep = inProgressSteps.reduce((a, b) =>
-        a.step_index > b.step_index ? a : b,
-      );
-      const executingStepId = String(
-        executingStep.step_uuid ?? executingStep.step_id ?? "",
-      ).trim();
-      if (executingStepId.length > 0) {
-        setSelectedStepId(executingStepId);
+      if (!userHasManuallySelectedRef.current) {
+        const executingStep = inProgressSteps.reduce((a, b) =>
+          a.step_index > b.step_index ? a : b,
+        );
+        const executingStepId = String(
+          executingStep.step_uuid ?? executingStep.step_id ?? "",
+        ).trim();
+        if (executingStepId.length > 0) {
+          setSelectedStepId(executingStepId);
+        }
       }
       return;
     }
+
+    // Journey no longer has any in-progress steps — reset the manual-selection
+    // guard so the next run can auto-navigate normally.
+    userHasManuallySelectedRef.current = false;
 
     if (!prev) return;
 
@@ -660,6 +669,10 @@ export function AmsAskAiStepOnlyPreview({
       const result = await checkAndUpdateStatus(stepStatuses);
       if (result.error) {
         console.warn("Status check error:", result.error);
+      } else if (Array.isArray(result.freshStatuses) && result.freshStatuses.length > 0) {
+        setStepStatuses((prev) =>
+          mergeStepStatusesForRealtimePersistence(prev, result.freshStatuses),
+        );
       }
     };
 
@@ -703,10 +716,16 @@ export function AmsAskAiStepOnlyPreview({
 
   const handleStepClick = async (step: AmsIncidentJourneyStep) => {
     const selectionKey = getStepSelectionKey(step);
+    userHasManuallySelectedRef.current = true;
     setSelectedStepId(selectionKey);
     const statusNorm = toPreviewStepStatus(step.status);
     if (statusNorm === "default" && chatSessionId && stepStatuses) {
-      await checkAndUpdateStatus(stepStatuses);
+      const statusResult = await checkAndUpdateStatus(stepStatuses);
+      if (Array.isArray(statusResult.freshStatuses) && statusResult.freshStatuses.length > 0) {
+        setStepStatuses((prev) =>
+          mergeStepStatusesForRealtimePersistence(prev, statusResult.freshStatuses),
+        );
+      }
       if (journeyId) {
         try {
           await backfillCompletedSteps(journeyId);

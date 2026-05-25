@@ -712,18 +712,29 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                     : rawEventType === "failed" || rawEventType === "blocked"
                       ? "failed"
                       : "in_progress";
-                const stepUuid =
-                  typeof meta.step_uuid === "string" ? meta.step_uuid
-                    : typeof meta.step_UUID === "string" ? meta.step_UUID
-                      : typeof meta.step_id === "string" ? meta.step_id
-                        : "";
-                const stepName =
-                  typeof meta.step_name === "string" ? meta.step_name : `Step ${stepNumber}`;
+                const UUID_REGEX_SSE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                const rawUuid =
+                  typeof meta.step_uuid === "string" ? meta.step_uuid.trim()
+                    : typeof meta.step_UUID === "string" ? meta.step_UUID.trim()
+                      : "";
+                const stepUuid = UUID_REGEX_SSE.test(rawUuid) ? rawUuid : "";
+                const stepIdFromMeta =
+                  typeof meta.step_id === "string" && meta.step_id.trim()
+                    ? meta.step_id.trim()
+                    : `Step: ${stepNumber}`;
                 setIncidentActionStateByKey((prev) => {
                   const existing = prev[streamIncidentKey];
                   if (!existing) return prev;
                   const currentStatuses = existing.journeyStepStatuses ?? [];
-                  const idx = currentStatuses.findIndex((s) => s.step_index === stepNumber);
+                  // Match by step_index, step_id, or step_uuid — stream events never carry
+                  // step_name, so we must not create new placeholder entries here.
+                  // Hydration (API / draft) is the sole source of truth for step names.
+                  const idx = currentStatuses.findIndex(
+                    (s) =>
+                      (s.step_index != null && s.step_index === stepNumber) ||
+                      (stepIdFromMeta && s.step_id === stepIdFromMeta) ||
+                      (stepUuid !== "" && s.step_uuid === stepUuid),
+                  );
                   const updatedStatuses: JourneyStepStatusFromApi[] =
                     idx >= 0
                       ? currentStatuses.map((s, i) =>
@@ -731,22 +742,14 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                             ? {
                                 ...s,
                                 status: newStatus,
-                                // Upgrade step_uuid if we only had a placeholder
+                                // Upgrade step_uuid once the backend resolves it
                                 ...(stepUuid && !s.step_uuid
-                                  ? { step_uuid: stepUuid, step_id: stepUuid }
-                                  : {}),
-                                // Upgrade step_name if IH provides a real name
-                                ...(stepName && stepName !== `Step ${stepNumber}` &&
-                                  (!s.step_name || s.step_name === `Step ${stepNumber}`)
-                                  ? { step_name: stepName }
+                                  ? { step_uuid: stepUuid }
                                   : {}),
                               }
                             : s,
                         )
-                      : [
-                          ...currentStatuses,
-                          { step_index: stepNumber, step_uuid: stepUuid, step_id: stepUuid, step_name: stepName, status: newStatus },
-                        ];
+                      : currentStatuses; // No match → don't add placeholder; hydration will catch up
                   return {
                     ...prev,
                     [streamIncidentKey]: { ...existing, journeyStepStatuses: updatedStatuses },
@@ -1005,24 +1008,28 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       : rawEventType === "failed" || rawEventType === "blocked"
                         ? "failed"
                         : "in_progress";
-                  const stepUuid =
-                    typeof meta.step_uuid === "string"
-                      ? meta.step_uuid
-                      : typeof meta.step_UUID === "string"
-                        ? meta.step_UUID
-                        : typeof meta.step_id === "string"
-                          ? meta.step_id
-                          : "";
-                  const stepName =
-                    typeof meta.step_name === "string"
-                      ? meta.step_name
-                      : `Step ${stepNumber}`;
+                  const UUID_REGEX_SSE2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                  const rawUuid2 =
+                    typeof meta.step_uuid === "string" ? meta.step_uuid.trim()
+                      : typeof meta.step_UUID === "string" ? meta.step_UUID.trim()
+                        : "";
+                  const stepUuid = UUID_REGEX_SSE2.test(rawUuid2) ? rawUuid2 : "";
+                  const stepIdFromMeta2 =
+                    typeof meta.step_id === "string" && meta.step_id.trim()
+                      ? meta.step_id.trim()
+                      : `Step: ${stepNumber}`;
                   setIncidentActionStateByKey((prev) => {
                     const existing = prev[incidentKey];
                     if (!existing) return prev;
                     const currentStatuses = existing.journeyStepStatuses ?? [];
+                    // Match by step_index, step_id, or step_uuid — stream events never carry
+                    // step_name, so we must not create new placeholder entries here.
+                    // Hydration (API / draft) is the sole source of truth for step names.
                     const idx = currentStatuses.findIndex(
-                      (s) => s.step_index === stepNumber,
+                      (s) =>
+                        (s.step_index != null && s.step_index === stepNumber) ||
+                        (stepIdFromMeta2 && s.step_id === stepIdFromMeta2) ||
+                        (stepUuid !== "" && s.step_uuid === stepUuid),
                     );
                     const updatedStatuses: JourneyStepStatusFromApi[] =
                       idx >= 0
@@ -1031,28 +1038,14 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                               ? {
                                   ...s,
                                   status: newStatus,
-                                  // Upgrade step_uuid if we only had a placeholder
+                                  // Upgrade step_uuid once the backend resolves it
                                   ...(stepUuid && !s.step_uuid
-                                    ? { step_uuid: stepUuid, step_id: stepUuid }
-                                    : {}),
-                                  // Upgrade step_name if IH provides a real name
-                                  ...(stepName && stepName !== `Step ${stepNumber}` &&
-                                    (!s.step_name || s.step_name === `Step ${stepNumber}`)
-                                    ? { step_name: stepName }
+                                    ? { step_uuid: stepUuid }
                                     : {}),
                                 }
                               : s,
                           )
-                        : [
-                            ...currentStatuses,
-                            {
-                              step_index: stepNumber,
-                              step_uuid: stepUuid,
-                              step_id: stepUuid,
-                              step_name: stepName,
-                              status: newStatus,
-                            },
-                          ];
+                        : currentStatuses; // No match → don't add placeholder; hydration will catch up
                     return {
                       ...prev,
                       [incidentKey]: {
