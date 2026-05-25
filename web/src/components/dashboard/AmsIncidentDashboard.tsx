@@ -225,6 +225,8 @@ type AmsIncidentDashboardProps = {
   disableDashboardTab?: boolean;
   onSelectChatSession?: (chatSessionId: string) => void;
   onActiveTabChange?: (tab: "dashboard" | "ask-ai") => void;
+  /** Called when remediation starts and the backend returns a chat_id. */
+  onRemediationStarted?: (chatId: string) => void;
 };
 
 export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
@@ -233,6 +235,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   disableDashboardTab: _disableDashboardTab = false,
   onSelectChatSession,
   onActiveTabChange,
+  onRemediationStarted,
 }) => {
   const [activeTab, setActiveTab] = useState<"dashboard" | "ask-ai">(
     forceAskAiTab ? "ask-ai" : "dashboard",
@@ -790,6 +793,24 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
 
               showChat();
               onSelectChatSession?.(remediatedChatSessionId);
+
+              // Immediately open the Ask AI tab with the incident context so the
+              // chat panel is visible before the journey is created.
+              void activateAskAiForIncident(
+                row,
+                index,
+                {
+                  ...(incidentActionStateByKey[incidentKey] ??
+                    createInitialIncidentActionState(row, index)),
+                  chatSessionId: remediatedChatSessionId,
+                  isHydrationEnabled: true,
+                },
+                { switchToAskAiTab: true, subscribeToStream: false },
+              );
+
+              // Notify parent so it can subscribe to the remediation SSE stream
+              // and pipe events directly into the chat panel.
+              onRemediationStarted?.(remediatedChatSessionId);
             }
 
             setRemediateToast({
@@ -944,6 +965,20 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               return;
             }
 
+            // ── ITSM ack: DB row already written — re-hydrate chat to surface it ──
+            if (
+              evt.type === "system_generated" &&
+              meta.event === "remediation_ack_logged" &&
+              remediatedChatSessionIdForFlow
+            ) {
+              requestSessionHydration({
+                chatSessionId: remediatedChatSessionIdForFlow,
+                journeyId: null,
+                projectId: null,
+              });
+              return;
+            }
+
             if (evt.type === "system_generated" && meta.event) {
               const statusMap: Record<string, string> = {
                 journey_run_started: "execution_started",
@@ -1050,10 +1085,12 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     [
       activateAskAiForIncident,
       incidentActionStateByKey,
+      onRemediationStarted,
       onSelectChatSession,
       remediateIncident,
       remediatingIncidents,
       refreshTickets,
+      requestSessionHydration,
       showChat,
     ],
   );

@@ -2069,6 +2069,8 @@ async def stream_and_log_chat_completion(
         "prefer_agentic_metadata": True,
         "draft_update_context": draft_update_context,
         "external_ref": external_ref,
+        "itsm_mode": itsm_mode,
+        "incident_id": (external_ref or {}).get("incident_id", "") if itsm_mode else "",
     }
 
     try:

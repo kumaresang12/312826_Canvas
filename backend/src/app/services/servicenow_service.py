@@ -439,7 +439,7 @@ async def start_remediation_stream(
     incident_id = external_ref.get("incident_id", "")
     messages = [
         message,
-        f"Execute journey to resolve incident {incident_id}",
+        f"Please start resolving ticket {incident_id}",
     ]
 
     _session_meta: dict = {"event": "chat_session_created", "chat_id": str(chat_id)}
@@ -474,6 +474,42 @@ async def start_remediation_stream(
                 incident_id,
                 chat_id,
             )
+
+        # Persist and emit a friendly acknowledgment before the execution IH call.
+        # Pattern mirrors HITL: DB write first, then SSE trigger so the frontend
+        # re-hydrates and shows the persisted message.
+        if _execution_started:
+            _ack_msg = (
+                f"I'm starting the automated resolution process for ticket {incident_id}. "
+                "I'll analyze the issue, generate a fix plan, implement the code changes, "
+                "and close the ticket."
+            )
+            try:
+                log_conversation_message(
+                    chat_id=chat_id,
+                    project_id=project_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    message=_ack_msg,
+                    raw_message=_ack_msg,
+                    role="Assistant",
+                    message_type="itsm_status",
+                )
+            except Exception:
+                logger.exception(
+                    "Remediation failed to log ack message for incident=%s chat=%s",
+                    incident_id,
+                    chat_id,
+                )
+            # Emit trigger so the frontend re-hydrates and surfaces the DB row.
+            yield "data: " + json.dumps({
+                "type": "system_generated",
+                "metadata": {
+                    "event": "remediation_ack_logged",
+                    "incident_id": incident_id,
+                    "message": _ack_msg,
+                },
+            }) + "\n\n"
 
         async for event in stream_and_log_chat_completion(
             message=msg,

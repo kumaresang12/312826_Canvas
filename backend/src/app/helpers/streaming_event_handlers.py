@@ -453,9 +453,22 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
     state["journey_run_started_emitted"] = True
 
     content = event_data.get("message")
+    if context.get("itsm_mode"):
+        incident_id = context.get("incident_id", "")
+        total_steps = event_data.get("total_steps")
+        steps_part = f" — running {total_steps} automated steps" if total_steps else ""
+        ticket_part = f" for ticket {incident_id}" if incident_id else ""
+        display_content = (
+            f"Resolving{ticket_part}{steps_part} to analyze the issue, "
+            "apply the fix, and close the ticket."
+        )
+    else:
+        display_content = (
+            f"{content}.\n\nPlease switch to the Deliverables tab to review the output of each step. \n\n"
+        )
     stream_content_event = {
         "type": "content",
-        "content": f"{content}.\n\nPlease switch to the Deliverables tab to review the output of each step. \n\n",
+        "content": display_content,
     }
     _append_journey_run_content(state, stream_content_event.get("content"))
     events.append(_make_sse(stream_content_event))
@@ -691,6 +704,10 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     state["journey_run_completed_flag"] = True
     content = event_data.get("message")
     completion_message = str(content or "").strip()
+    if context.get("itsm_mode"):
+        incident_id = context.get("incident_id", "")
+        ticket_part = f" {incident_id}" if incident_id else ""
+        completion_message = f"Ticket{ticket_part} has been successfully resolved."
     state["journey_run_completed_message"] = completion_message
     if completion_message:
         _append_chat_response_content(state, completion_message)
@@ -707,7 +724,7 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
         ih_msg = (event_data.get("message") or event_data.get("eventMessage") or "").strip()
         metadata: Dict[str, Any] = {
             "event": "journey_run_completed",
-            "message": ih_msg or "Journey run has completed",
+            "message": completion_message or ih_msg or "Journey run has completed",
         }
         est = event_data.get("eventStatus")
         if est is not None:

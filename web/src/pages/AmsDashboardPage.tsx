@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import ChatPanel from "../components/ChatPanel";
-import { usePostCustomChatMessage } from "../api/session-api";
+import { StepProgressEffects } from "../components/StepProgressEffects";
+import { subscribeRemediationStream, usePostCustomChatMessage } from "../api/session-api";
 import { AmsIncidentDashboard } from "../components/dashboard/AmsIncidentDashboard";
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { useSession } from "../hooks/useSession";
+import type { SSEMessage } from "../hooks/useSSE";
 
 const AmsDashboardPage: React.FC = () => {
   const [activeAmsChatId, setActiveAmsChatId] = useState<string | undefined>(
@@ -18,16 +20,111 @@ const AmsDashboardPage: React.FC = () => {
   const { chatSessionId, isNewRequest } = useAmsHydrationRequest();
   const postCustomChatMessage = usePostCustomChatMessage();
 
-  useEffect(() => {
-    if (!isNewRequest || !chatSessionId) return;
-    setActiveAmsChatId(chatSessionId);
-    setIsSideChatOpen(true);
-  }, [isNewRequest, chatSessionId]);
-
   const session = useSession({
     activeChatId: activeAmsChatId,
     isPrimary: true,
   });
+
+  // Stable ref so the hydration effect always calls the latest resumeSession
+  // without needing it in the dependency array.
+  const resumeSessionRef = useRef(session.resumeSession);
+  resumeSessionRef.current = session.resumeSession;
+
+  // Stable ref so the remediation stream handler always calls the latest
+  // processSSEMessage without being recreated on every render.
+  const processSSERef = useRef<(event: SSEMessage) => void>(session.processSSEMessage);
+  processSSERef.current = session.processSSEMessage;
+
+  // AbortController for the active remediation SSE stream subscription.
+  const remediationAbortRef = useRef<AbortController | null>(null);
+
+  // True from the moment remediation starts until the SSE stream fully completes.
+  // Keeps ChatPanel in a loading/blocked state for the entire remediation run.
+  const [isRemediationStreaming, setIsRemediationStreaming] = useState(false);
+
+  // Chat ID of the active remediation — used to detect when useSession has
+  // loaded the session so we can flush pre-buffered SSE events.
+  const activeRemediationChatIdRef = useRef<string | null>(null);
+
+  // Events that arrive before useSession has loaded the session are held here
+  // and replayed as soon as the session becomes ready.
+  const pendingEventsRef = useRef<SSEMessage[]>([]);
+
+  // Ref so onEvent closures can read the current session ID without capturing.
+  const sessionIdRef = useRef<string | undefined>(session.session?.sessionId);
+  sessionIdRef.current = session.session?.sessionId;
+
+  // Flush buffered events once the session for the active remediation loads.
+  useEffect(() => {
+    const sid = session.session?.sessionId;
+    if (!sid || sid !== activeRemediationChatIdRef.current) return;
+    const buffered = pendingEventsRef.current.splice(0);
+    buffered.forEach((evt) => processSSERef.current(evt));
+  }, [session.session?.sessionId]);
+
+  useEffect(() => {
+    if (!isNewRequest || !chatSessionId) return;
+    setActiveAmsChatId(chatSessionId);
+    setIsSideChatOpen(true);
+    // Re-fetch conversation history from DB so newly persisted messages
+    // (e.g. the ITSM ack row logged on remediation_ack_logged) become visible.
+    void resumeSessionRef.current(chatSessionId);
+  }, [isNewRequest, chatSessionId]);
+
+  // Called by AmsIncidentDashboard the moment the backend returns a chat_id
+  // for a new remediation. Switches to Ask AI tab and opens a dedicated SSE
+  // stream that pipes every event directly into the chat panel in real-time.
+  const handleRemediationStarted = useCallback((chatId: string) => {
+    setActiveAmsChatId(chatId);
+    setIsSideChatOpen(true);
+    setIsRemediationStreaming(true);
+
+    // Reset per-remediation tracking.
+    activeRemediationChatIdRef.current = chatId;
+    pendingEventsRef.current = [];
+
+    // Cancel any previous remediation SSE subscription.
+    remediationAbortRef.current?.abort();
+    const abort = new AbortController();
+    remediationAbortRef.current = abort;
+
+    void subscribeRemediationStream(
+      chatId,
+      { chat_id: chatId },
+      {
+        signal: abort.signal,
+        onEvent: (data) => {
+          let parsed: SSEMessage;
+          try {
+            parsed = JSON.parse(data) as SSEMessage;
+          } catch {
+            return;
+          }
+          if (!parsed || typeof parsed !== "object") return;
+          // Only pipe chat-visible event types.
+          if (
+            parsed.type !== "stream_start" &&
+            parsed.type !== "content" &&
+            parsed.type !== "stream_end" &&
+            parsed.type !== "system_generated"
+          ) {
+            return;
+          }
+          // If the session isn't loaded yet, buffer the event and let the
+          // flush effect replay it once useSession is ready.
+          if (sessionIdRef.current !== chatId) {
+            pendingEventsRef.current.push(parsed);
+            return;
+          }
+          processSSERef.current(parsed);
+        },
+        onComplete: () => {
+          remediationAbortRef.current = null;
+          setIsRemediationStreaming(false);
+        },
+      },
+    );
+  }, []);
 
   const messages = session.session?.messages ?? [];
   const shouldShowSideChat = isSideChatOpen && activeDashboardTab === "ask-ai";
@@ -64,6 +161,7 @@ const AmsDashboardPage: React.FC = () => {
                   setIsSideChatOpen(true);
                 }
               }}
+              onRemediationStarted={handleRemediationStarted}
             />
           </div>
           {shouldShowSideChat ? (
@@ -71,9 +169,9 @@ const AmsDashboardPage: React.FC = () => {
               {activeAmsChatId ? (
                 <ChatPanel
                   messages={messages}
-                  isLoading={session.isLoading}
-                  isStreaming={session.isStreaming}
-                  activeStreams={session.activeStreams}
+                  isLoading={session.isLoading || isRemediationStreaming}
+                  isStreaming={session.isStreaming || isRemediationStreaming}
+                  activeStreams={session.activeStreams + (isRemediationStreaming ? 1 : 0)}
                   onSendMessage={session.sendMessage}
                   onMetadataSubmit={session.handleMetadataSubmit}
                   projectId={session.session?.projectId}
@@ -102,4 +200,10 @@ const AmsDashboardPage: React.FC = () => {
   );
 };
 
-export default AmsDashboardPage;
+const AmsDashboardPageWithEffects: React.FC = () => (
+  <StepProgressEffects>
+    <AmsDashboardPage />
+  </StepProgressEffects>
+);
+
+export default AmsDashboardPageWithEffects;
