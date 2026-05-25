@@ -970,6 +970,9 @@ async def stream_chat_handler(
             conversation_history=conversation_history_text,
             chat_id=str(chat_id),
             context_switch_confirmed=bool(payload.context_switch_confirmed),
+            is_system_message=bool(payload.is_system_message),
+            is_form_submission=bool(payload.is_form_submission),
+            form_free_text=payload.form_free_text or "",
         )
         if rail_decision.block:
             return StreamingResponse(

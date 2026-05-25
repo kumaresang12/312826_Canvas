@@ -13,6 +13,7 @@ from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
 from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.core.config import settings
 from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
 from app.db.models import (
@@ -528,6 +529,7 @@ def _initialize_em_project(
     payload = {
         "project_name": project_name,
         "description": project_description or "",
+        "embedding_dimension": settings.em_embedding_dimension,
     }
 
     # Log outbound EM request details with Authorization token redacted.

@@ -77,6 +77,9 @@ class ChatStreamRequest(BaseModel):
     ask_mode: bool = False
     context_switch_confirmed: bool = False
     reset_context: bool = False
+    is_system_message: bool = False
+    is_form_submission: bool = False
+    form_free_text: str | None = None
 
 
 class ChatStreamEvent(BaseModel):

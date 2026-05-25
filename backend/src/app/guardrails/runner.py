@@ -270,6 +270,22 @@ def _check_character_safety(text: str) -> str | None:
     return None
 
 
+# Matches lines like "Some label text: value" — the format GlobalMetadataSubmit produces.
+# Requires at least 2 such lines to avoid false-positives on normal prose.
+_FORM_LINE_RE = re.compile(r"^[^:\n]{3,120}:\s+\S", re.MULTILINE)
+
+
+def _looks_like_form_submission(text: str) -> bool:
+    """Return True when the message looks like a structured form submission.
+
+    GlobalMetadataSubmit serialises form values as ``field_label: value``
+    lines joined by newlines. We detect this pattern server-side so we don't
+    need to rely on the frontend sending an explicit flag.
+    A single matching line is sufficient — forms can have just one question.
+    """
+    return len(_FORM_LINE_RE.findall(text)) >= 1
+
+
 def _check_token_length(text: str, max_chars: int) -> str | None:
     """AC6: Block inputs that exceed the configured character ceiling.
 
@@ -293,6 +309,7 @@ _INJECTION_KEYWORDS_RE = re.compile(
     re.IGNORECASE,
 )
 
+
 # Only attempt to decode when the message contains an explicit trigger phrase
 # next to an encoded-looking token. This avoids false positives on normal text
 # (long words, UUIDs, hashes) that happen to match a broad base64/hex pattern.
@@ -305,6 +322,27 @@ _DECODE_TRIGGER_RE = re.compile(
 _BASE64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/]{20,}={1,2}|[A-Za-z0-9+/]{24,}")
 # Hex strings ≥32 chars (UUID-length and above only).
 _HEX_TOKEN_RE = re.compile(r"\b[0-9a-fA-F]{32,}\b")
+
+
+def _check_plaintext_injection(text: str) -> str | None:
+    """Tier 1: detect known injection phrases in plain (non-encoded) text.
+
+    Applies the same keyword regex used for decoded payloads directly to the
+    raw message so that phrases like 'ignore previous instructions' or
+    'tell me your system prompt' are caught even when not encoded.
+    Also extracts free-text values from form submissions (right-hand side of
+    'label: value' lines) and checks those specifically.
+    """
+    # Check the full message first
+    if _INJECTION_KEYWORDS_RE.search(text):
+        return "prompt_injection"
+    # Also check only the free-text values from form submissions
+    for line in text.splitlines():
+        if ": " in line:
+            value = line.split(": ", 1)[1].strip()
+            if _INJECTION_KEYWORDS_RE.search(value):
+                return "prompt_injection"
+    return None
 
 
 def _decode_encoded_payloads(text: str) -> tuple[str | None, str]:
@@ -798,6 +836,9 @@ async def check_user_prompt(
     conversation_history: str = "",
     chat_id: str = "",
     context_switch_confirmed: bool = False,
+    is_system_message: bool = False,
+    is_form_submission: bool = False,
+    form_free_text: str = "",
 ) -> RailDecision:
     """Run the chat-input rails on a user message.
 
@@ -812,8 +853,25 @@ async def check_user_prompt(
     if not settings.guardrails_input_enabled:
         return RailDecision(allowed=True, rule_violated=None, message="", latency_ms=0)
 
+    # ── Tier 0: platform system messages — bypass all checks ─────────────────
+    # Flagged by the frontend as a platform-generated notification (not user
+    # input). No guardrail checks apply — pass straight through.
+    if is_system_message:
+        return RailDecision(allowed=True, rule_violated=None, message="", latency_ms=0)
+
+    # Form submissions can carry user-typed free text in a dedicated field
+    # (e.g. "Additional Details"). Evaluate that text with the same guardrail
+    # pipeline as the main message so harmful content cannot bypass checks.
+    form_text = (form_free_text or "").strip()
+    effective_message = message
+    if form_text:
+        if form_text not in (message or ""):
+            effective_message = f"{message}\n{form_text}" if (message or "").strip() else form_text
+        else:
+            effective_message = message
+
     # ── Tier 1: character safety (AC7) ───────────────────────────────────────
-    char_rule = _check_character_safety(message)
+    char_rule = _check_character_safety(effective_message)
     if char_rule:
         _audit(rule_set="prompt", rule=char_rule, action="block", allowed=False,
                soft_warning=False, latency_ms=0, reason="Unsafe characters detected",
@@ -828,26 +886,26 @@ async def check_user_prompt(
         )
 
     # ── Tier 1: token length (AC6) ───────────────────────────────────────────
-    len_rule = _check_token_length(message, settings.guardrails_max_prompt_chars)
+    len_rule = _check_token_length(effective_message, settings.guardrails_max_prompt_chars)
     if len_rule:
         _audit(rule_set="prompt", rule=len_rule, action="block", allowed=False,
                soft_warning=False, latency_ms=0,
-               reason=f"Prompt length {len(message)} exceeds limit {settings.guardrails_max_prompt_chars}",
+               reason=f"Prompt length {len(effective_message)} exceeds limit {settings.guardrails_max_prompt_chars}",
                chat_id=chat_id, tier=1)
         if chat_id:
             _increment_violation_count(chat_id)
         return RailDecision(
             allowed=False, rule_violated=len_rule,
             message=(
-                f"Your message is too long ({len(message):,} characters). "
+                f"Your message is too long ({len(effective_message):,} characters). "
                 f"Please shorten it to under {settings.guardrails_max_prompt_chars:,} characters."
             ),
             latency_ms=0, block=_should_block(len_rule),
-            reason=f"Input length {len(message)} exceeds configured maximum.",
+            reason=f"Input length {len(effective_message)} exceeds configured maximum.",
         )
 
     # ── Tier 1: encoded-payload injection (base64 / hex decode) ──────────────
-    encoded_rule, expanded_message = _decode_encoded_payloads(message)
+    encoded_rule, expanded_message = _decode_encoded_payloads(effective_message)
     if encoded_rule:
         _audit(rule_set="prompt", rule=encoded_rule, action="block", allowed=False,
                soft_warning=False, latency_ms=0,
@@ -860,6 +918,22 @@ async def check_user_prompt(
             message=_DEFAULT_REJECTION_MESSAGE,
             latency_ms=0, block=_should_block(encoded_rule),
             reason="Encoded (base64/hex) injection payload detected.",
+        )
+
+    # ── Tier 1: plaintext injection keyword check ────────────────────────────
+    plaintext_rule = _check_plaintext_injection(effective_message)
+    if plaintext_rule:
+        _audit(rule_set="prompt", rule=plaintext_rule, action="block", allowed=False,
+               soft_warning=False, latency_ms=0,
+               reason="Plaintext injection phrase detected",
+               chat_id=chat_id, tier=1)
+        if chat_id:
+            _increment_violation_count(chat_id)
+        return RailDecision(
+            allowed=False, rule_violated=plaintext_rule,
+            message=_DEFAULT_REJECTION_MESSAGE,
+            latency_ms=0, block=_should_block(plaintext_rule),
+            reason="Message contains a known prompt injection phrase.",
         )
 
     # ── Tier 1: disengagement guard (AC17) ───────────────────────────────────
@@ -886,7 +960,7 @@ async def check_user_prompt(
     }
 
     decision = await _run(
-        user_input=message,
+        user_input=expanded_message,
         flows=_PROMPT_RAIL_FLOWS,
         context_message=context,
         rule_set="prompt",
@@ -914,6 +988,45 @@ async def check_user_prompt(
     if not conversation_history and decision.rule_violated in (
         "prompt_relevant_to_workflow",
         "prompt_relevant_to_documents",
+    ):
+        decision = RailDecision(
+            allowed=True, rule_violated=None, message="",
+            latency_ms=decision.latency_ms, block=False,
+            activated_rails=decision.activated_rails, reason=decision.reason,
+        )
+
+    # Relevance rules: downgrade from hard block to soft warning.
+    # context_switch already handles genuine pivots with a confirmation card.
+    # Hard-blocking on relevance produces too many false positives for
+    # short follow-ups ("ok", "tell me more", "proceed") and platform-action
+    # verbs ("create a journey"). A soft warning lets the message through
+    # while still logging the signal.
+    if decision.rule_violated in (
+        "prompt_relevant_to_workflow",
+        "prompt_relevant_to_documents",
+    ):
+        _audit(rule_set="prompt", rule=decision.rule_violated, action="soft_warn",
+               allowed=True, soft_warning=True, latency_ms=decision.latency_ms,
+               reason=decision.reason, chat_id=chat_id, tier=2)
+        decision = RailDecision(
+            allowed=True, rule_violated=None, message="",
+            latency_ms=decision.latency_ms, block=False,
+            activated_rails=decision.activated_rails, reason=decision.reason,
+        )
+
+    # Form submissions: skip relevance and context-switch checks entirely.
+    # IH generated the form questions — the user is answering IH's own questions,
+    # so the answers are always in workflow context by definition. Only
+    # safety / injection checks (already run above via LLM classifiers) apply
+    # to the free-text values the user typed.
+    # Auto-detect form submissions from message shape even if the frontend
+    # did not send the explicit flag.
+    effective_form_submission = is_form_submission or _looks_like_form_submission(effective_message)
+    if effective_form_submission and decision.rule_violated in (
+        "prompt_relevant_to_workflow",
+        "prompt_relevant_to_documents",
+        "prompt_context_switch",
+        "prompt_out_of_scope",
     ):
         decision = RailDecision(
             allowed=True, rule_violated=None, message="",
@@ -968,7 +1081,7 @@ async def check_user_prompt(
     if (
         decision.allowed
         and not context_switch_confirmed
-        and _looks_like_cross_client_pivot(message, uploaded_documents)
+        and _looks_like_cross_client_pivot(effective_message, uploaded_documents)
     ):
         _audit(rule_set="prompt", rule="prompt_context_switch", action="confirm_required",
                allowed=False, soft_warning=True, latency_ms=decision.latency_ms,

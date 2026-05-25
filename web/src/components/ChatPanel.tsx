@@ -653,6 +653,9 @@ interface ChatPanelProps {
       askMode?: boolean | null;
       contextSwitchConfirmed?: boolean;
       resetContext?: boolean;
+      isSystemMessage?: boolean;
+      isFormSubmission?: boolean;
+      formFreeText?: string;
     },
   ) => Promise<void>;
   onCloseChat?: () => void;
@@ -2510,7 +2513,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                           await onSendMessage(
                             responseText,
                             selectedModel,
-                            streamOptions,
+                            { ...streamOptions, isFormSubmission: true },
                           );
                         } catch (error) {
                           console.error("Failed to send form response:", error);
@@ -2553,14 +2556,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             >
               <GlobalMetadataSubmit
                 allForms={visibleMessageForms}
-                onFormSubmit={async (responseText) => {
+                onFormSubmit={async (responseText, freeTextContent) => {
                   if (isChatMessageSendBlocked) return;
                   if (onSendMessage && responseText.trim()) {
                     try {
                       await onSendMessage(
                         responseText,
                         selectedModel,
-                        streamOptions,
+                        { ...streamOptions, isFormSubmission: true, formFreeText: freeTextContent },
                       );
                       // Mark metadata as submitted
                       if (onMetadataSubmit) {

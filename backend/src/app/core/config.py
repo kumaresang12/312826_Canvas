@@ -235,6 +235,7 @@ class Settings(BaseSettings):
     em_tenant_id: str = Field(default="", description="Enterprise Memory tenant ID")
     em_api_key: str = Field(default="",description="Enterprise Memory API key")
     em_audience: str = Field(default="", description="Audience for Enterprise Memory access tokens")
+    em_embedding_dimension: int = Field(default=1536, description="Embedding dimension for Enterprise Memory project init")
     
     s3_build_bucket: str = Field(default="riai-dev01-builder-agent-artifacts", description="S3 bucket name for CodeBuild agent source zips")
     
