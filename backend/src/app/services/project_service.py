@@ -325,6 +325,7 @@ def _ensure_user_exists(
 
 def _persist_project_team_members(
     session: Session,
+    tenant_id: str,
     project_id: UUID,
     team_members: list[dict],
 ) -> None:
@@ -340,6 +341,7 @@ def _persist_project_team_members(
 
         _ensure_user_exists(
             session,
+            tenant_id=tenant_id,
             user_id=user_id,
             first_name=first_name,
             last_name=last_name,
@@ -359,6 +361,7 @@ def _persist_project_team_members(
 
 def _replace_project_team_members(
     session: Session,
+    tenant_id: str,
     project_id: UUID,
     team_members: list[dict],
 ) -> None:
@@ -369,7 +372,34 @@ def _replace_project_team_members(
         session.delete(existing_member)
 
     session.flush()
-    _persist_project_team_members(session, project_id, team_members)
+    _persist_project_team_members(session, tenant_id, project_id, team_members)
+
+
+def _sync_project_rbac_assignments_from_team_members(
+    session: Session,
+    *,
+    tenant_id: str,
+    project_id: UUID,
+    team_members: list[dict] | None,
+) -> None:
+    """Synchronize project-scoped RBAC assignments to match incoming team members."""
+    incoming_members = team_members if isinstance(team_members, list) else []
+
+    # Local imports avoid introducing module-level circular imports.
+    from app.services.project_service_new import _sync_rbac_assignments
+
+    _sync_rbac_assignments(
+        session,
+        tenant_id=tenant_id,
+        project_id=project_id,
+        incoming_team_members=incoming_members,
+    )
+    _reactivate_project_rbac_assignments_from_team_members(
+        session,
+        tenant_id=tenant_id,
+        project_id=project_id,
+        team_members=incoming_members,
+    )
 
 
 def _set_project_rbac_assignments_active_state(
@@ -1335,6 +1365,14 @@ def create_project(
 
             _persist_project_team_members(
                 session,
+                tenant_id=tenant_id,
+                project_id=project.project_id,
+                team_members=team_members or [],
+            )
+
+            _sync_project_rbac_assignments_from_team_members(
+                session,
+                tenant_id=tenant_id,
                 project_id=project.project_id,
                 team_members=team_members or [],
             )
@@ -1519,9 +1557,17 @@ def update_project(
 
                 _replace_project_team_members(
                     session,
+                    tenant_id=tenant_id,
                     project_id=project.project_id,
                     team_members=team_members,
-                )                
+                )
+
+                _sync_project_rbac_assignments_from_team_members(
+                    session,
+                    tenant_id=tenant_id,
+                    project_id=project.project_id,
+                    team_members=team_members,
+                )
 
             project.updated_at = datetime.now(timezone.utc)
 
