@@ -1205,7 +1205,7 @@ async def handle_step_completed_visualization(
 
                     # --- AMS Ticket Details mcp-ui visualization (no SSE emission) ---
                     _step_name = (event_data.get("stepName") or event_data.get("step_name") or "").strip()
-                    if uuid_step is not None and _step_name.lower() == "collect ticket details":
+                    if uuid_step is not None and _step_name.lower().startswith("collect ticket details"):
                         try:
                             from app.services.ticket_step_ui_service import build_ticket_step_mcp_ui  # noqa: PLC0415
                             await build_ticket_step_mcp_ui(
