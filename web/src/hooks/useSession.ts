@@ -39,7 +39,7 @@ import {
   extractConversationTitleValues,
   buildHitlSubmissionMap,
   extractFlowNameFromHistory,
-  normalizeCanvasTitle,
+  extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
@@ -151,7 +151,7 @@ export interface ChatMessage {
     mode?: string;
     model?: string;
     links?: LinkItem[];
-    eventSource?: string;
+    eventSource?: string | null;
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
@@ -165,8 +165,6 @@ export interface ChatMessage {
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
   askMode?: boolean | null;
-  contextSwitchConfirmed?: boolean;
-  resetContext?: boolean;
   overrideUrl?: string;
   overrideBody?: Record<string, unknown>;
 }
@@ -204,10 +202,7 @@ interface UseSessionReturn {
     onStreamComplete?: () => void,
     options?: SendMessageOptions,
   ) => void;
-  startUploadStream: (options?: {
-    askMode?: boolean | null;
-    model?: string;
-  }) => void;
+  startUploadStream: () => void;
   processSSEMessage: (event: SSEMessage) => void;
   clearUploadStreaming: () => void;
   failUploadStream: () => void;
@@ -1885,7 +1880,7 @@ export const useSession = (
            deepFind(details, ["eventSource", "event_source", "eventName"]);
 
           // Debug: log the raw payload so we can verify the field path.
-           
+          // eslint-disable-next-line no-console
           console.debug("[journey_source] details:", details, {
             mode: finalFlow,
             model: finalModel,
@@ -2199,7 +2194,8 @@ export const useSession = (
             };
             if (parsed.uiKind === "mdRenderer") {
               const md = parsed.data?.markdown ?? "";
-              const title = normalizeCanvasTitle(parsed.title, md);
+              const title =
+                parsed.title || extractMarkdownTitle(md) || "Details";
               const streamingId = streamingMessageIdRef.current;
               if (streamingId) {
                 setSession((prev) => {
@@ -2736,12 +2732,6 @@ export const useSession = (
       pendingTextStreamCompleteCallbackRef.current = onStreamComplete ?? null;
 
       const assistantMessageId = `assistant-${Date.now()}`;
-      const initialMode =
-        options?.askMode === true
-          ? "Ask"
-          : options?.askMode === false
-            ? "Build"
-            : undefined;
       const assistantMessage: ChatMessage = {
         id: assistantMessageId,
         role: "assistant",
@@ -2749,15 +2739,6 @@ export const useSession = (
         parts: [],
         timestamp: new Date(),
         isStreaming: true,
-        reasoningThread: [
-          {
-            subject: "Source",
-            content: "",
-            kind: "journey_source" as const,
-            mode: initialMode,
-            links: [],
-          },
-        ],
       };
 
       streamingBufferRef.current = "";
@@ -2830,25 +2811,12 @@ export const useSession = (
   );
   const {
     addFileUploadMessages,
-    startUploadStream: rawStartUploadStream,
+    startUploadStream,
     clearUploadStreaming,
     uploadFiles,
     failUploadStream,
     appendPPTArtifactMessage,
   } = uploadActions;
-
-  const startUploadStream = useCallback(
-    (options?: { askMode?: boolean | null; model?: string }) => {
-      const mode =
-        options?.askMode === true
-          ? "Ask"
-          : options?.askMode === false
-            ? "Build"
-            : undefined;
-      rawStartUploadStream({ mode, model: options?.model });
-    },
-    [rawStartUploadStream],
-  );
 
   const addUserMessageOnly = useCallback((content: string) => {
     if (!content.trim()) return;
@@ -3058,10 +3026,7 @@ export const useSession = (
       // 2️⃣ Upload API only — single batched request for all files; the
       // backend yields one ingestion_id covering the batch and streams the
       // upload + IH chat completion as a unified SSE response.
-      startUploadStream({
-        askMode: initialAskMode ?? false,
-        model: initialModel,
-      });
+      startUploadStream();
       (async () => {
         try {
           await uploadFiles(
@@ -3074,36 +3039,7 @@ export const useSession = (
           );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
-          const maybeContext = (
-            err as Error & {
-              contextSwitchConfirmation?: {
-                warningMessage: string;
-                originalMessage: string;
-                reason: string;
-                confirmationCode?:
-                  | "context_switch_confirmation_required"
-                  | "confidential_confirmation_required";
-              };
-            }
-          ).contextSwitchConfirmation;
-          if (maybeContext) {
-            window.dispatchEvent(
-              new CustomEvent("llm-system-event", {
-                detail: {
-                  event: "context_switch_warning",
-                  message: maybeContext.warningMessage,
-                  original_message: maybeContext.originalMessage,
-                  reason: maybeContext.reason,
-                  confirmationCode: maybeContext.confirmationCode,
-                  files: filesToUpload,
-                  chatSessionId: session.sessionId,
-                },
-              }),
-            );
-            return;
-          }
-          const errorMessage = err instanceof Error ? err.message : "File upload failed.";
-          failUploadStream(errorMessage);
+          failUploadStream();
         } finally {
           clearUploadStreaming();
         }
@@ -3167,10 +3103,7 @@ export const useSession = (
       const content = "";
       const filesList = files ?? [];
       addFileUploadMessages(filesList, content);
-      startUploadStream({
-        askMode: initialAskMode ?? false,
-        model: initialModel,
-      });
+      startUploadStream();
       (async () => {
         try {
           await uploadFiles(
@@ -3182,36 +3115,7 @@ export const useSession = (
           );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
-          const maybeContext = (
-            err as Error & {
-              contextSwitchConfirmation?: {
-                warningMessage: string;
-                originalMessage: string;
-                reason: string;
-                confirmationCode?:
-                  | "context_switch_confirmation_required"
-                  | "confidential_confirmation_required";
-              };
-            }
-          ).contextSwitchConfirmation;
-          if (maybeContext) {
-            window.dispatchEvent(
-              new CustomEvent("llm-system-event", {
-                detail: {
-                  event: "context_switch_warning",
-                  message: maybeContext.warningMessage,
-                  original_message: maybeContext.originalMessage,
-                  reason: maybeContext.reason,
-                  confirmationCode: maybeContext.confirmationCode,
-                  files: filesList,
-                  chatSessionId: session.sessionId,
-                },
-              }),
-            );
-            return;
-          }
-          const errorMessage = err instanceof Error ? err.message : "File upload failed.";
-          failUploadStream(errorMessage);
+          failUploadStream();
         } finally {
           clearUploadStreaming();
         }
