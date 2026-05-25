@@ -71,7 +71,8 @@ def log_conversation_message(
                     details=f"chat_id={chat_id}"
                 )
 
-            resolved_mode = mode
+            # Keep DB schema stable: persist boolean ask_mode into existing string mode column.
+            resolved_mode = "ask" if ask_mode is True else mode
 
             conversation_message = ConversationHistory(
                 chat_id=chat_id,
@@ -114,7 +115,12 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
             conversation_record = result.first()
 
             if conversation_record:
-                conversation_record.system_event = payload
+                existing_payload = conversation_record.system_event
+                if isinstance(existing_payload, dict):
+                    merged_payload = {**existing_payload, **payload}
+                else:
+                    merged_payload = payload
+                conversation_record.system_event = merged_payload
                 session.add(conversation_record)
                 session.commit()
             else:
@@ -123,7 +129,50 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
         logger.error("Failed to update conversation message with system_event: %s", e, exc_info=True)
 
 
-def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
+def get_latest_context_reset_at(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str | None = None,
+) -> datetime | None:
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.is_deleted == False)
+                .order_by(getattr(ConversationHistory, "created_at"))
+            )
+
+            if user_id is not None:
+                stmt = stmt.where(ConversationHistory.user_id == user_id)
+
+            messages = session.exec(stmt).all()
+            for msg in reversed(messages):
+                system_event = msg.system_event or {}
+                if isinstance(system_event, dict) and system_event.get("context_reset") is True:
+                    return msg.created_at
+            return None
+    except Exception as e:
+        logger.error(
+            "Error retrieving latest context reset marker for chat %s and tenant %s: %s",
+            chat_id,
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve latest context reset marker",
+            details=str(e),
+        ) from e
+
+
+def get_conversation_history(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str | None = None,
+    since: datetime | None = None,
+) -> list[dict]:
     try:
         with Session(engine) as session:
             stmt = (
@@ -135,6 +184,9 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
 
             if user_id is not None:
                 stmt = stmt.where(ConversationHistory.user_id == user_id)
+
+            if since is not None:
+                stmt = stmt.where(ConversationHistory.created_at > since)
 
             stmt = stmt.order_by(getattr(ConversationHistory, "created_at"))
 
@@ -151,38 +203,6 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
     except Exception as e:
         logger.error("Error retrieving conversation history for chat %s and tenant %s: %s", chat_id, tenant_id, e, exc_info=True)
         raise DatabaseError(message="Failed to retrieve conversation history", details=str(e)) from e
-
-
-def get_latest_non_null_mode_for_chat(
-    chat_id: str,
-    tenant_id: str,
-    user_id: str | None = None,
-) -> str | None:
-    """Return the latest non-null mode value for a chat history lane."""
-    try:
-        with Session(engine) as session:
-            statement = (
-                select(ConversationHistory.mode)
-                .where(ConversationHistory.chat_id == UUID(chat_id))
-                .where(ConversationHistory.tenant_id == tenant_id)
-                .where(ConversationHistory.is_deleted == False)
-                .where(ConversationHistory.mode.is_not(None))
-            )
-
-            if user_id is not None:
-                statement = statement.where(ConversationHistory.user_id == user_id)
-
-            statement = statement.order_by(getattr(ConversationHistory, "created_at").desc()).limit(1)
-            return session.exec(statement).first()
-    except Exception as e:
-        logger.error(
-            "Error retrieving latest non-null mode for chat %s and tenant %s: %s",
-            chat_id,
-            tenant_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(message="Failed to retrieve latest mode for conversation history", details=str(e)) from e
 
 
 def get_conversation_history_with_raw_content(

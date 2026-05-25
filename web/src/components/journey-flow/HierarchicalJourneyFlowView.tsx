@@ -58,11 +58,13 @@ import type { SSEMessage } from "../../hooks/useSSE";
 import {
   API_BASE_URL,
   PublishedCodeSource,
+  type JourneyExecutionTimingResponse,
   useGetJourneyDraft,
   useUpdateJourneyDraft,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
 
+import JourneyElapsedTimer from "./JourneyElapsedTimer";
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import "@xyflow/react/dist/style.css";
 
@@ -78,9 +80,9 @@ const SubActivityInput: React.FC<{
   primaryColor = "#0079D3",
   colorWithOpacityFn = colorWithOpacity,
 }) => {
-  const [name, setName] = useState("Capacity Validation Check");
+  const [name, setName] = useState("");
   const [desc, setDesc] = useState(
-    "Ensures tasks or workflows do not exceed available system",
+    "",
   );
 
   return (
@@ -122,11 +124,11 @@ const SubActivityInput: React.FC<{
         />
       </div>
 
-      <div className="absolute bottom-0 right-4 z-40 translate-y-1/2 pointer-events-auto">
+      <div className="absolute right-4 z-40 pointer-events-auto flex items-center gap-2" style={{ bottom: '10px' }}>
         <AppTooltip content="Save Activity">
           <button
             type="button"
-            className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)]"
+            className="inline-flex items-center justify-center w-6 h-6 rounded border bg-[var(--color-bg-white)]"
             style={{ borderColor: primaryColor }}
             onClick={() => onSave?.(name.trim(), desc.trim())}
           >
@@ -147,17 +149,19 @@ const SubActivityInput: React.FC<{
             </svg>
           </button>
         </AppTooltip>
+        <AppTooltip content="Cancel">
+          <button
+            type="button"
+            className="inline-flex items-center justify-center w-6 h-6 rounded border bg-[var(--color-bg-white)]"
+            style={{ borderColor: primaryColor }}
+            onClick={() => onCancel?.()}
+          >
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M1 1L13 13M13 1L1 13" stroke={primaryColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </AppTooltip>
       </div>
-
-      <AppTooltip content="Cancel">
-        <button
-          type="button"
-          className="absolute top-1 right-1 text-xs text-[var(--color-text-muted)]"
-          onClick={() => onCancel?.()}
-        >
-          ✕
-        </button>
-      </AppTooltip>
     </div>
   );
 };
@@ -168,6 +172,8 @@ const SubActivityInput: React.FC<{
 
 interface HierarchicalJourneyFlowViewProps {
   document: StrategyFlowDocumentV3;
+  journeyId?: string;
+  journeyTiming?: JourneyExecutionTimingResponse | null;
   journeyTitle?: string;
   journeyStatus?: string;
   onStepClick?: (
@@ -189,7 +195,7 @@ interface HierarchicalJourneyFlowViewProps {
   onShowNotificationToast?: (payload: {
     title: string;
     message: string;
-    variant: "success" | "error";
+    variant: "success" | "error" | "info" | "warning";
   }) => void;
   onOpenPublishedCode?: (request: {
     source: PublishedCodeSource;
@@ -1640,10 +1646,10 @@ const StepItem: React.FC<StepItemProps> = ({
 
   const handleSaveActivity = useCallback(
     async (title: string, description: string) => {
-      const nextTitle = title || "Capacity Validation Check";
+      const nextTitle = title || "";
       const nextDescription =
         description ||
-        "Ensures tasks or workflows do not exceed available system";
+        "";
 
       if (onAddStep) {
         setShowAddActivityInput(false);
@@ -2280,7 +2286,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
         </div>
 
         {/* Steps List - Expandable */}
-        <div className="flex-1 p-2 pb-5 space-y-2 max-h-[400px]">
+        <div className="flex-1 p-2 space-y-2 max-h-[400px]">
           {subPhase.steps && subPhase.steps.length > 0 ? (
             (() => {
               // Group consecutive selected steps
@@ -2890,9 +2896,9 @@ interface SectionPhaseNodeData {
 const SECTION_DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
 const SECTION_PHASE_NODE_WIDTH = 1200;
 const SECTION_PHASE_NODE_X = 24;
-const SECTION_PHASE_NODE_GAP = 24;
+const SECTION_PHASE_NODE_GAP = 16;
 const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
-const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 390;
+const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 180;
 const SECTION_SUBPHASE_COLUMNS = 3;
 
 function rectanglesIntersect(
@@ -3239,6 +3245,46 @@ const JourneySectionReactFlowView: React.FC<
   }, [document.phases]);
 
   useEffect(() => {
+    const validSubPhaseIds = new Set<string>();
+    const validStepIds = new Set<string>();
+
+    (document.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        validSubPhaseIds.add(subPhase.id);
+        (subPhase.steps ?? []).forEach((step) => {
+          validStepIds.add(step.id);
+        });
+      });
+    });
+
+    setSelectedSubPhaseIds((previous) => {
+      let changed = false;
+      const next = new Set<string>();
+      previous.forEach((subPhaseId) => {
+        if (validSubPhaseIds.has(subPhaseId)) {
+          next.add(subPhaseId);
+          return;
+        }
+        changed = true;
+      });
+      return changed ? next : previous;
+    });
+
+    setSelectedStepIds((previous) => {
+      let changed = false;
+      const next = new Set<string>();
+      previous.forEach((stepId) => {
+        if (validStepIds.has(stepId)) {
+          next.add(stepId);
+          return;
+        }
+        changed = true;
+      });
+      return changed ? next : previous;
+    });
+  }, [document.phases]);
+
+  useEffect(() => {
     onSelectedStepIdsChange?.(Array.from(selectedStepIds));
   }, [onSelectedStepIdsChange, selectedStepIds]);
 
@@ -3252,7 +3298,10 @@ const JourneySectionReactFlowView: React.FC<
         (document.phases ?? []).forEach((phase) => {
           const cardNode = phaseCardRefs.current[phase.id];
           if (!cardNode) return;
-          nextHeights[phase.id] = Math.ceil(cardNode.getBoundingClientRect().height);
+          // Measure the closest ReactFlow node wrapper to capture full height including any expanded inputs
+          const rfNode = cardNode.closest('.react-flow__node-sectionPhase') as HTMLElement | null;
+          const measureTarget = rfNode ?? cardNode;
+          nextHeights[phase.id] = Math.ceil(measureTarget.getBoundingClientRect().height);
         });
 
         const previousKeys = Object.keys(previousHeights);
@@ -3280,6 +3329,11 @@ const JourneySectionReactFlowView: React.FC<
         syncMeasuredHeights();
       });
       resizeObserver.observe(cardNode);
+      // Also observe the ReactFlow node wrapper to catch full height changes (e.g. Add Activity input)
+      const rfNodeWrapper = cardNode.closest('.react-flow__node-sectionPhase') as HTMLElement | null;
+      if (rfNodeWrapper && rfNodeWrapper !== cardNode) {
+        resizeObserver.observe(rfNodeWrapper);
+      }
       observers.push(resizeObserver);
     });
 
@@ -3345,11 +3399,24 @@ const JourneySectionReactFlowView: React.FC<
       const next: Record<string, { x: number; y: number }> = {};
 
       Object.entries(previous).forEach(([nodeId, position]) => {
-        if (validIds.has(nodeId)) {
-          next[nodeId] = position;
-        } else {
+        if (!validIds.has(nodeId)) {
           changed = true;
+          return;
         }
+        // If a node position was overridden by drag but the base position has since changed
+        // (e.g. due to a preceding node growing), clear the drag override so the node
+        // follows the recalculated layout position.
+        const baseNode = baseSectionNodes.find((n) => n.id === nodeId);
+        if (
+          baseNode &&
+          !activelyDraggedNodeIdsRef.current.has(nodeId) &&
+          (Math.abs(position.y - baseNode.position.y) > 1 ||
+            Math.abs(position.x - baseNode.position.x) > 1)
+        ) {
+          changed = true;
+          return;
+        }
+        next[nodeId] = position;
       });
 
       return changed ? next : previous;
@@ -3672,6 +3739,8 @@ const HierarchicalJourneyFlowView: React.FC<
   HierarchicalJourneyFlowViewProps
 > = ({
   document,
+  journeyId: journeyIdProp,
+  journeyTiming,
   journeyTitle,
   journeyStatus,
   onStepClick,
@@ -3686,12 +3755,16 @@ const HierarchicalJourneyFlowView: React.FC<
   onShowNotificationToast,
   onOpenPublishedCode,
 }) => {
-  const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
+  const rawJourneyId = journeyIdProp ?? storeJourneyId;
+  const journeyId: string | undefined =
+    typeof rawJourneyId === "string" && rawJourneyId.trim().length > 0
+      ? rawJourneyId
+      : undefined;
   const getJourneyDraft = useGetJourneyDraft();
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
-  const flowRevision = useStrategyFlowStore((s) => s.flowRevision);
   const [currentDocument, setCurrentDocument] = useState(document);
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
@@ -3808,18 +3881,59 @@ const HierarchicalJourneyFlowView: React.FC<
     currentDocument.phases.forEach((phase) => ids.add(phase.id));
     return ids;
   });
-  const hasHydratedInitialExpandedPhases = useRef(
-    (currentDocument.phases?.length ?? 0) > 0,
+  const isCollapseAllExplicitRef = useRef(false);
+  const knownPhaseIdsRef = useRef<Set<string>>(
+    new Set(currentDocument.phases.map((phase) => phase.id)),
   );
-
   useEffect(() => {
-    if (hasHydratedInitialExpandedPhases.current) return;
-    if ((currentDocument.phases?.length ?? 0) === 0) return;
+    const phaseIds = currentDocument.phases.map((phase) => phase.id);
+    const nextIdSet = new Set(phaseIds);
+    const previouslyKnownIds = knownPhaseIdsRef.current;
+    const isInitialHydration = previouslyKnownIds.size === 0 && phaseIds.length > 0;
+    const isFullIdReplacement =
+      previouslyKnownIds.size > 0 &&
+      phaseIds.length > 0 &&
+      phaseIds.every((phaseId) => !previouslyKnownIds.has(phaseId));
+    const newlyAddedPhaseIds = phaseIds.filter(
+      (phaseId) => !previouslyKnownIds.has(phaseId),
+    );
 
-    const ids = new Set<string>();
-    currentDocument.phases.forEach((phase) => ids.add(phase.id));
-    setExpandedPhases(ids);
-    hasHydratedInitialExpandedPhases.current = true;
+    setExpandedPhases((previous) => {
+      // Keep explicit "collapse all" intact across document refreshes.
+      if (previous.size === 0 && isCollapseAllExplicitRef.current) {
+        return previous;
+      }
+
+      const retained = new Set<string>();
+      previous.forEach((phaseId) => {
+        if (nextIdSet.has(phaseId)) {
+          retained.add(phaseId);
+        }
+      });
+
+      // If IDs were replaced entirely (common during streamed draft refresh),
+      // expand all current phases so the canvas does not appear empty.
+      if (
+        retained.size === 0 &&
+        phaseIds.length > 0 &&
+        (isInitialHydration || isFullIdReplacement)
+      ) {
+        return new Set(phaseIds);
+      }
+
+      if (newlyAddedPhaseIds.length === 0) {
+        return retained.size === previous.size ? previous : retained;
+      }
+
+      const nextExpanded = new Set(retained);
+      newlyAddedPhaseIds.forEach((phaseId) => {
+        nextExpanded.add(phaseId);
+      });
+
+      return nextExpanded;
+    });
+
+    knownPhaseIdsRef.current = nextIdSet;
   }, [currentDocument.phases]);
 
   // Description expand/collapse state
@@ -3924,21 +4038,6 @@ const HierarchicalJourneyFlowView: React.FC<
     return map;
   }, [currentDocument.phases]);
 
-  const selectedGroupedStepNumbers = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          selectedGroupedStepIds
-            .map((stepId) => selectedStepNumberById.get(stepId))
-            .filter(
-              (stepNumber): stepNumber is string =>
-                typeof stepNumber === "string" && stepNumber.trim().length > 0,
-            ),
-        ),
-      ),
-    [selectedGroupedStepIds, selectedStepNumberById],
-  );
-
   // True when journeyStatus prop is already "APPROVED" (e.g. reopening an approved journey)
   const isStaticallyApproved =
     typeof journeyStatus === "string" &&
@@ -3953,7 +4052,6 @@ const HierarchicalJourneyFlowView: React.FC<
   const isRunButtonEnabled =
     isJourneyApproved &&
     isStreamCheckPassed &&
-    selectedGroupedStepNumbers.length > 0 &&
     !isExecutingRun &&
     !!chatSessionId &&
     !!journeyId;
@@ -3971,10 +4069,76 @@ const HierarchicalJourneyFlowView: React.FC<
 
     if (
       isExecutingRun ||
-      selectedGroupedStepNumbers.length === 0 ||
       !isStreamCheckPassed
     ) {
       return;
+    }
+
+    const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
+    if (allExecutableStepIds.length === 0) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "No executable steps were found for this journey.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
+    const hasStepCompleted = (stepId: string) =>
+      liveStatusRecord[stepId] === "completed";
+
+    const isAllStepsAlreadyExecuted = allExecutableStepIds.every(hasStepCompleted);
+    if (isAllStepsAlreadyExecuted) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "All steps are already executed.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const hasManualSelection = selectedGroupedStepIds.length > 0;
+    const candidateStepIds = hasManualSelection
+      ? selectedGroupedStepIds
+      : allExecutableStepIds;
+
+    const pendingStepIds = candidateStepIds.filter(
+      (stepId) => !hasStepCompleted(stepId),
+    );
+    const executedStepIds = candidateStepIds.filter(hasStepCompleted);
+
+    const stepsToExecute = Array.from(
+      new Set(
+        pendingStepIds
+          .map((stepId) => selectedStepNumberById.get(stepId))
+          .filter(
+            (stepNumber): stepNumber is string =>
+              typeof stepNumber === "string" && stepNumber.trim().length > 0,
+          ),
+      ),
+    );
+
+    // All selected (or all) steps already executed
+    if (stepsToExecute.length === 0) {
+      onShowNotificationToast?.({
+        title: hasManualSelection ? "Nothing to run" : "Already executed",
+        message:
+          hasManualSelection
+            ? "Selected step(s) already executed."
+            : "All steps are already executed.",
+        variant: "error",
+      });
+      return;
+    }
+
+    // Some of the manually-selected steps are already executed — skip them and inform the user
+    if (hasManualSelection && executedStepIds.length > 0) {
+      onShowNotificationToast?.({
+        title: "Skipping already executed step(s)",
+        message: `Skipping ${executedStepIds.length} already executed step(s). Running ${stepsToExecute.length} pending step(s).`,
+        variant: "info",
+      });
     }
 
     if (!chatSessionId || !journeyId) {
@@ -4003,7 +4167,7 @@ const HierarchicalJourneyFlowView: React.FC<
           body: JSON.stringify({
             chat_id: chatSessionId,
             journey_id: journeyId,
-            steps: selectedGroupedStepNumbers,
+            steps: stepsToExecute,
           }),
         },
       );
@@ -4065,7 +4229,8 @@ const HierarchicalJourneyFlowView: React.FC<
     isPlanApprovedInSession,
     onShowNotificationToast,
     draftStreamHandlers,
-    selectedGroupedStepNumbers,
+    selectedGroupedStepIds,
+    selectedStepNumberById,
   ]);
 
   const togglePhaseExpand = useCallback((phaseId: string) => {
@@ -4076,6 +4241,7 @@ const HierarchicalJourneyFlowView: React.FC<
       } else {
         next.add(phaseId);
       }
+      isCollapseAllExplicitRef.current = false;
       return next;
     });
   }, []);
@@ -4093,8 +4259,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
     setExpandedPhases((prev) => {
       if (prev.size === 0) {
+        isCollapseAllExplicitRef.current = false;
         return new Set(currentDocument.phases.map((phase) => phase.id));
       }
+      isCollapseAllExplicitRef.current = true;
       return new Set<string>();
     });
   }, [currentDocument.phases, isJourneyModeView]);
@@ -4124,27 +4292,24 @@ const HierarchicalJourneyFlowView: React.FC<
     const phaseSignature = (currentDocument.phases ?? [])
       .map((phase) => {
         const subPhaseSignature = (phase.subPhases ?? [])
-          .map((subPhase) => `${subPhase.id}:${subPhase.steps?.length ?? 0}`)
+          .map(
+            (subPhase) =>
+              `${subPhase.order ?? 0}:${subPhase.steps?.length ?? 0}`,
+          )
           .join(",");
-        return `${phase.id}[${subPhaseSignature}]`;
+        return `${phase.order ?? 0}[${subPhaseSignature}]`;
       })
       .join("|");
 
     return `${currentDocument.phases?.length ?? 0}:${phaseSignature}`;
   }, [currentDocument.phases]);
 
-  const [sectionViewRemountVersion, setSectionViewRemountVersion] = useState(0);
-
-  useEffect(() => {
-    setSectionViewRemountVersion((previous) => previous + 1);
-  }, [currentDocument]);
-
   useEffect(() => {
     if (activeTab !== "Journey" || isJourneyModeView) {
       return;
     }
     setSectionFitViewRequest((previous) => previous + 1);
-  }, [activeTab, isJourneyModeView, flowRevision]);
+  }, [activeTab, isJourneyModeView]);
 
   // Keep dropdown dependency selection in sync with the actual rendered view
   useEffect(() => {
@@ -4299,6 +4464,25 @@ const HierarchicalJourneyFlowView: React.FC<
     liveStatusByStepId.forEach((status, id) => { record[id] = status; });
     useStepProgressStore.getState().setLiveStatusByStepId(record);
   }, [liveStatusByStepId]);
+
+  // Determine if ALL steps in the journey have completed execution
+  const isAllStepsCompleted = useMemo(() => {
+    const stepIds: string[] = [];
+    (currentDocument.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        (subPhase.steps ?? []).forEach((step) => {
+          const subSteps = step.subSteps ?? [];
+          if (step.stepType === "container" && subSteps.length > 0) {
+            subSteps.forEach((ss) => stepIds.push(ss.id));
+          } else {
+            stepIds.push(step.id);
+          }
+        });
+      });
+    });
+    if (stepIds.length === 0) return false;
+    return stepIds.every((id) => liveStatusByStepId.get(id) === "completed");
+  }, [currentDocument.phases, liveStatusByStepId]);
 
   const handleDeleteStep = useCallback(
     async (
@@ -4726,6 +4910,8 @@ const HierarchicalJourneyFlowView: React.FC<
       {activeTab === "Journey" && isJourneyModeView ? (
         <HierarchicalJourneyFlowMode
           document={currentDocument}
+          journeyId={journeyId}
+          journeyTiming={journeyTiming}
           onStepClick={onStepClick}
           onSubStepClick={onSubStepClick}
           onAddStep={handleAddStep}
@@ -4744,7 +4930,7 @@ const HierarchicalJourneyFlowView: React.FC<
         />
       ) : activeTab === "Journey" ? (
         <JourneySectionReactFlowView
-          key={`${sectionViewRefreshKey}:${sectionViewRemountVersion}:${flowRevision}`}
+          key={sectionViewRefreshKey}
           document={currentDocument}
           expandedPhases={expandedPhases}
           focusedPhaseId={focusedPhaseId}
@@ -4881,6 +5067,13 @@ const HierarchicalJourneyFlowView: React.FC<
             />
           </div>
         </>
+      )}
+
+      {/* Journey Elapsed Timer – always visible bottom-right */}
+      {journeyId && (
+        <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
+          <JourneyElapsedTimer journeyId={journeyId} journeyTiming={journeyTiming} isExecutionCompleted={isAllStepsCompleted} />
+        </div>
       )}
     </div>
   );

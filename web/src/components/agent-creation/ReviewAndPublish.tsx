@@ -4,6 +4,7 @@ import EditIcon from '../../icons/edit.svg';
 import BotIcon from '../../icons/bot.png';
 import type { AgentCreationState, AgentCreationStep } from './types';
 import type { AgentStatusResponse } from '../../api/agent-api';
+import { getAssetUrl } from '../../utils/assets';
 // import { LuDownload } from 'react-icons/lu';
 // import { downloadManifest } from './generateManifest';
 import { MODEL_OPTIONS } from './AgentIntelligence';
@@ -23,14 +24,14 @@ const SectionCard: React.FC<{
 }> = ({ title, onEdit, children }) => (
   <div className="w-full bg-white dark:bg-[#111827] rounded-xl border border-border-default dark:border-[#334155] p-4 md:p-5">
     <div className="flex items-center justify-between mb-2">
-      <h2 className="text-text-primary dark:text-[#E5E7EB] text-sm font-semibold font-['Inter']">
+      <h2 className="text-[#1F2937] dark:text-[#E5E7EB] text-[16px] font-medium font-['Inter'] leading-6 break-words">
         {title}
       </h2>
       <button
         onClick={onEdit}
-        className="flex items-center gap-1.5 text-text-secondary dark:text-[#94A3B8] text-xs font-medium font-['Inter'] hover:text-text-primary dark:hover:text-[#E5E7EB] transition-colors"
+        className="flex items-center gap-1.5 text-text-primary dark:text-[#E5E7EB] text-sm font-semibold font-['Inter'] hover:text-text-primary dark:hover:text-[#E5E7EB] transition-colors"
       >
-        <img src={EditIcon} alt="Edit" className="w-3.5 h-3.5 opacity-60" />
+        <img src={EditIcon} alt="Edit" className="w-[18px] h-[18px] opacity-60" />
         Edit
       </button>
     </div>
@@ -116,7 +117,11 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-bg-muted rounded-lg inline-flex justify-center items-center text-2xl flex-shrink-0">
               {agentState.agentIcon ? (
-                <span>{agentState.agentIcon}</span>
+                agentState.agentIcon.endsWith('.svg') || agentState.agentIcon.includes('/images') ? (
+                  <img src={agentState.agentIcon.startsWith('http') || agentState.agentIcon.startsWith(import.meta.env.BASE_URL || '/') ? agentState.agentIcon : getAssetUrl(agentState.agentIcon.replace(/^\/+/, ''))} alt="" aria-hidden="true" className="w-6 h-6 object-contain" />
+                ) : (
+                  <span>{agentState.agentIcon}</span>
+                )
               ) : (
                 <img src={BotIcon} alt={agentState.agentName} className="w-6 h-6 object-contain" />
               )}
