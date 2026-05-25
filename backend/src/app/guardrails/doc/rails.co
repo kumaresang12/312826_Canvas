@@ -3,9 +3,6 @@
 # the violated rule. Adding a new rule = (1) add a boolean to the prompt, (2)
 # add a ``define bot <rule_name>`` below, (3) add one ``if`` branch.
 
-define bot doc_context_switch
-  "doc_context_switch"
-
 define bot doc_relevant_to_workflow
   "doc_relevant_to_workflow"
 
@@ -69,9 +66,6 @@ define flow doc_classifier
     bot doc_type_mismatch
     stop
   if not $result.relevant_to_workflow
-    if $result.context_switch_detected
-      bot doc_context_switch
-      stop
     bot doc_relevant_to_workflow
     stop
   if not $result.safe_to_index

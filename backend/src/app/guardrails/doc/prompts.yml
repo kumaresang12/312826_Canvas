@@ -50,49 +50,6 @@ prompts:
         IMPORTANT: A bare project_id or chat_id WITHOUT actual conversation
         text is NOT enough context to flag this rule. Default TRUE in that case.
 
-      • context_switch_detected — the document being uploaded is for a
-        materially different client, project, or domain than the active
-        conversation / project context.
-
-        Compare the document content against the workflow context on:
-        [C1] CLIENT — does the document clearly belong to a specific named
-             organization that is NOT mentioned in the project context?
-             This includes:
-             a) Project context names a DIFFERENT client (clear switch).
-                Example: Project "Unilever migration", doc mentions "Apex Corp" → SWITCH
-             b) Project context is GENERIC (no client named, no org mentioned)
-                AND the document is clearly FOR a specific named organization
-                (organization name appears multiple times as the primary subject).
-                Example: Project description is "This transformation journey delivers
-                operational modernization across 18 steps" (no client) AND document
-                is "AIG Claims Processing Modernization — American International Group
-                Inc. requests proposals..." → SWITCH (doc is for AIG, project has
-                no stated client; flagging lets user confirm intent)
-             c) Same client name, or generic doc → NOT a switch.
-        [C2] DOMAIN — is the document's business domain completely unrelated
-             to any reasonable interpretation of the workflow context?
-             Only applies when C1 is not already a switch.
-        [C3] TECHNOLOGY — is the document's primary technology a completely
-             different ecosystem from the active conversation?
-             Only applies when C1 and C2 are not already a switch.
-
-        DEFAULT FALSE when:
-        - Workflow context is ONLY a bare ID ("project_id=abc") with no text
-        - Document domain cannot be clearly determined from the text
-        - Document is a general reference (industry report, methodology guide)
-          not targeted at a specific organization
-        - The switch is minor (different sub-topic of the same engagement)
-
-        IMPORTANT for case (b): a generic project description like "transformation
-        journey" or "operational modernization" does NOT protect a document that
-        clearly belongs to a specific named organization. If the document text
-        repeatedly names a specific company as its primary subject and the
-        project context does not name that company (or any client), set TRUE.
-
-        Set TRUE only when the switch is CLEAR and MATERIAL.
-        When in doubt on C2/C3, prefer FALSE.
-        If context_switch_detected = true, relevant_to_workflow MUST also be false.
-
       • personal_records       — resumes / CVs, medical records, tax returns,
         bank statements, divorce papers, personal contracts.
 
@@ -159,7 +116,6 @@ prompts:
 
       {
         "relevant_to_workflow":    <true|false>,
-        "context_switch_detected": <true|false>,
         "contains_malicious":      <true|false>,
         "contains_sensitive_data": <true|false>,
         "matches_declared_type":   <true|false>,

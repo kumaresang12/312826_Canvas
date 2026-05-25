@@ -30,7 +30,6 @@ from app.utils.file_validation import (
 from app.utils.minio_client import build_object_path
 from app.guardrails.extractors import extract_text
 from app.guardrails.runner import check_document, check_user_prompt
-from app.services.project_service_new import get_project_context_for_ih
 
 logger = logging.getLogger(__name__)
 
@@ -168,31 +167,10 @@ async def upload_document(
         prepared_files: list[tuple[bytes, str, str]] = []
         filenames: list[str] = []
 
-        # Build workflow context for document guardrails — must include the
-        # same rich project metadata that chat.py provides so the doc_classifier
-        # can detect cross-client / cross-domain context switches.  A bare
-        # project_id gives the LLM no signal and always produces FALSE for
-        # context_switch_detected.
+        # Build workflow context with recent conversation for cross-client detection
         context_parts = []
         if project_id:
-            try:
-                proj_ctx = get_project_context_for_ih(str(project_id), str(tenant_id))
-                if proj_ctx.get("project_name"):
-                    context_parts.append(f"Project: {proj_ctx['project_name']}")
-                if proj_ctx.get("project_description"):
-                    context_parts.append(f"Description: {proj_ctx['project_description']}")
-                if proj_ctx.get("client"):
-                    context_parts.append(f"Client: {proj_ctx['client']}")
-                if proj_ctx.get("industry"):
-                    industry_str = (
-                        ", ".join(proj_ctx["industry"])
-                        if isinstance(proj_ctx["industry"], list)
-                        else str(proj_ctx["industry"])
-                    )
-                    context_parts.append(f"Industry: {industry_str}")
-            except Exception:
-                logger.exception("Failed to enrich guardrails workflow context with project metadata")
-                context_parts.append(f"project_id={project_id}")
+            context_parts.append(f"project_id={project_id}")
 
         # Get last 3 user messages to understand the conversation topic
         conversation_history_text = ""
