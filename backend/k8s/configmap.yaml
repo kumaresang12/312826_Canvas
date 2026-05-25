@@ -151,3 +151,10 @@ data:
   GUARDRAILS_INPUT_ENABLED: "true"
   GUARDRAILS_DOC_ENABLED: "true"
   GUARDRAILS_ENFORCE: "true"
+
+  # ==========================================================================
+  # ServiceNow ITSM integration settings
+  # ==========================================================================
+  SERVICENOW_INSTANCE_URL: "${SERVICENOW_INSTANCE_URL}"
+  SERVICENOW_USERNAME: "${SERVICENOW_USERNAME}"
+  SERVICENOW_PASSWORD: "${SERVICENOW_PASSWORD}"
