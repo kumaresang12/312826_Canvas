@@ -340,32 +340,22 @@ async def remediate_stream(
 
     async def event_generator():
         # 1. Replay all buffered events so reconnecting clients catch up.
-        for event in remediation_events.get_buffer(chat_id_str):
+        for event in await remediation_events.get_buffer(chat_id_str):
             yield event
 
         # 2. If the stream already finished, close immediately.
-        if remediation_events.is_done(chat_id_str):
+        if await remediation_events.is_done(chat_id_str):
             return
 
-        # 2b. DB fallback: in-memory flag is gone (pod restart / buffer expiry)
-        #     but the journey may already be complete in the database.  If so,
-        #     close without subscribing to a queue that will never receive events.
+        # 2b. DB fallback: no in-memory or Redis state (pod restart / TTL expiry).
+        #     If the journey is already marked complete in the DB, close without
+        #     subscribing to a channel that will never receive events.
         if await asyncio.to_thread(_is_journey_done_in_db, chat_id_str):
             return
 
-        # 3. Subscribe and stream live events.
-        q = remediation_events.subscribe(chat_id_str)
-        try:
-            while True:
-                try:
-                    event = await asyncio.wait_for(q.get(), timeout=25.0)
-                    if event is None:  # sentinel — stream finished
-                        return
-                    yield event
-                except asyncio.TimeoutError:
-                    yield "data: " + json.dumps({"type": "heartbeat"}) + "\n\n"
-        finally:
-            remediation_events.unsubscribe(chat_id_str, q)
+        # 3. Subscribe and stream live events (cross-pod via Redis when available).
+        async for event in remediation_events.subscribe_stream(chat_id_str):
+            yield event
 
     return StreamingResponse(
         event_generator(),

@@ -535,7 +535,7 @@ async def run_remediation_background(
     from app.services import remediation_events
 
     chat_id_str = str(chat_id)
-    remediation_events.clear(chat_id_str)
+    await remediation_events.clear(chat_id_str)
 
     _stream_failed = False
     try:
@@ -549,14 +549,14 @@ async def run_remediation_background(
             external_ref=external_ref,
             chat_title=chat_title,
         ):
-            remediation_events.emit(chat_id_str, event)
+            await remediation_events.emit(chat_id_str, event)
     except Exception:
         _stream_failed = True
         logger.exception(
             "Background remediation stream failed for chat=%s", chat_id
         )
     finally:
-        remediation_events.mark_done(chat_id_str)
+        await remediation_events.mark_done(chat_id_str)
 
         # Persist the terminal status to the Journey row so that the SSE
         # endpoint can determine completion from the DB after a pod restart.

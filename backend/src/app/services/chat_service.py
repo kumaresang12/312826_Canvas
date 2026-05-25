@@ -15,7 +15,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, Tenant, JourneyChatSession, JourneyCollaborator
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, ProjectTeamMember, Tenant, JourneyChatSession, JourneyCollaborator
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
@@ -1224,6 +1224,10 @@ def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
 def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
     """Retrieve a single chat_session by chat_id, tenant_id, and user_id.
 
+    For servicenow_remediate sessions, project team members are also granted
+    read access so that any member of the ITSM project can open a remediation
+    chat started by another user.
+
     Args:
         chat_id: Chat session identifier
         tenant_id: Tenant identifier
@@ -1237,7 +1241,7 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
     """
     try:
         with Session(engine) as session:
-            # Query for specific chat session
+            # Primary check: session owned by this user.
             statement = (
                 select(ChatSession)
                 .where(ChatSession.chat_id == UUID(chat_id))
@@ -1245,9 +1249,28 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
                 .where(ChatSession.user_id == user_id)
                 .where(ChatSession.is_deleted == False)
             )
-            result = session.exec(statement)
-            chat_session = result.first()
-            
+            chat_session = session.exec(statement).first()
+
+            if not chat_session:
+                remediate_stmt = (
+                    select(ChatSession)
+                    .where(ChatSession.chat_id == UUID(chat_id))
+                    .where(ChatSession.tenant_id == tenant_id)
+                    .where(ChatSession.created_from == "servicenow_remediate")
+                    .where(ChatSession.is_deleted == False)
+                )
+                candidate = session.exec(remediate_stmt).first()
+                if candidate and candidate.project_id is not None:
+                    is_member = session.exec(
+                        select(ProjectTeamMember)
+                        .where(ProjectTeamMember.project_id == candidate.project_id)
+                        .where(ProjectTeamMember.tenant_id == tenant_id)
+                        .where(ProjectTeamMember.user_id == user_id)
+                        .limit(1)
+                    ).first()
+                    if is_member:
+                        chat_session = candidate
+
             if not chat_session:
                 return None
 

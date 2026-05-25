@@ -702,7 +702,8 @@ export function AmsAskAiStepOnlyPreview({
   // Only convert JSON to markdown for "Generate Fix Plan" step.
   // For all other steps and content types (plain markdown, raw strings) render as-is.
   const visualizationContentForRender = useMemo(() => {
-    if (selectedStep?.title !== "Generate Fix Plan") {
+    const titleLower = (selectedStep?.title ?? "").toLowerCase();
+    if (!titleLower.includes("analyze repository") && !titleLower.includes("generate fix plan")) {
       return visualizationContent;
     }
     return (

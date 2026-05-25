@@ -1,19 +1,60 @@
-"""
-In-process SSE event bus for remediation stream events.
+"""SSE event bus for remediation stream events.
 
-Keyed by chat_id (str).  All emitted SSE strings are buffered so that a
-client reconnecting after a page refresh receives the full replay before
-continuing to receive live events.
+When ``settings.redis_url`` is configured, events are published via Redis
+Pub/Sub and buffered in a Redis List so that **any pod** can serve any SSE
+client regardless of which pod is running the background IH task.
 
-Multi-pod note: requires sticky sessions on the ingress (nginx ip-hash or
-cookie affinity) so the pod running the IH stream also serves SSE clients.
+When Redis is not configured (local dev / single-pod), the original
+in-process asyncio.Queue approach is used as a fallback — no infrastructure
+change required to run locally.
+
+Redis keys (all with a 1-hour TTL to avoid leaking memory on failed runs):
+  remediation:buffer:{chat_id}   Redis List   — replay buffer (RPUSH / LRANGE)
+  remediation:done:{chat_id}     Redis String — set to "1" when stream finishes
+  Pub/Sub channel: remediation:events:{chat_id}
+  Completion sentinel published to channel: ``\\x00DONE\\x00``
 """
 
 import asyncio
 import logging
 from collections import defaultdict
+from typing import AsyncGenerator
 
 logger = logging.getLogger(__name__)
+
+_SENTINEL = "\x00DONE\x00"
+_TTL = 3600  # seconds — all Redis keys expire after 1 hour
+
+
+# ── Redis client (lazy singleton) ─────────────────────────────────────────────
+
+_redis_client = None
+
+
+def _get_redis():
+    """Return the module-level async Redis client, or None when not configured."""
+    global _redis_client
+    if _redis_client is not None:
+        return _redis_client
+
+    try:
+        from app.core.config import settings
+        url = (settings.redis_url or "").strip()
+        if not url:
+            return None
+        from redis.asyncio import Redis
+        _redis_client = Redis.from_url(
+            url,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_keepalive=True,
+        )
+        return _redis_client
+    except Exception:
+        return None
+
+
+# ── In-memory fallback state ──────────────────────────────────────────────────
 
 # chat_id -> list of asyncio.Queue (one per connected SSE client)
 _queues: dict[str, list[asyncio.Queue]] = defaultdict(list)
@@ -25,79 +66,123 @@ _buffers: dict[str, list[str]] = defaultdict(list)
 _done: dict[str, bool] = {}
 
 
-def subscribe(chat_id: str) -> asyncio.Queue:
-    """Register a new SSE client for a chat's remediation stream."""
-    q: asyncio.Queue = asyncio.Queue(maxsize=512)
-    _queues[chat_id].append(q)
-    return q
+# ── Public async API ──────────────────────────────────────────────────────────
+
+async def emit(chat_id: str, event: str) -> None:
+    """Push a raw SSE string to the replay buffer and all live subscribers."""
+    r = _get_redis()
+    if r:
+        buf_key = f"remediation:buffer:{chat_id}"
+        await r.rpush(buf_key, event)
+        await r.expire(buf_key, _TTL)
+        await r.publish(f"remediation:events:{chat_id}", event)
+    else:
+        _buffers[chat_id].append(event)
+        for q in list(_queues.get(chat_id, [])):
+            try:
+                q.put_nowait(event)
+            except asyncio.QueueFull:
+                logger.warning("Remediation event queue full for chat %s — dropping event", chat_id)
 
 
-def unsubscribe(chat_id: str, q: asyncio.Queue) -> None:
-    """Remove a client queue when the SSE connection closes."""
-    bucket = _queues.get(chat_id)
-    if bucket and q in bucket:
-        bucket.remove(q)
-    if not _queues.get(chat_id):
-        _queues.pop(chat_id, None)
+async def mark_done(chat_id: str) -> None:
+    """Signal that the remediation stream has finished."""
+    r = _get_redis()
+    if r:
+        done_key = f"remediation:done:{chat_id}"
+        await r.set(done_key, "1", ex=_TTL)
+        await r.publish(f"remediation:events:{chat_id}", _SENTINEL)
+    else:
+        _done[chat_id] = True
+        for q in list(_queues.get(chat_id, [])):
+            try:
+                q.put_nowait(None)
+            except asyncio.QueueFull:
+                pass
 
+        async def _delayed_clear() -> None:
+            await asyncio.sleep(300)
+            _buffers.pop(chat_id, None)
+            logger.debug("Remediation buffer cleared for chat %s", chat_id)
 
-def emit(chat_id: str, event: str) -> None:
-    """Push a raw SSE string to all subscribers and append it to the replay buffer."""
-    _buffers[chat_id].append(event)
-    for q in list(_queues.get(chat_id, [])):
         try:
-            q.put_nowait(event)
-        except asyncio.QueueFull:
-            logger.warning(
-                "Remediation event queue full for chat %s — dropping event", chat_id
-            )
-
-
-def mark_done(chat_id: str) -> None:
-    """Signal that the remediation stream has finished.
-
-    Sends a None sentinel to all waiting consumers so they can close cleanly.
-    Schedules the in-memory buffer for cleanup after a short delay so that
-    late-connecting clients can still replay events, but memory is not held
-    indefinitely.
-    """
-    _done[chat_id] = True
-    for q in list(_queues.get(chat_id, [])):
-        try:
-            q.put_nowait(None)
-        except asyncio.QueueFull:
+            asyncio.get_running_loop().create_task(_delayed_clear())
+        except RuntimeError:
             pass
 
-    # Schedule buffer cleanup: keep replay available for 5 minutes after
-    # completion, then release the memory.
-    async def _delayed_clear() -> None:
-        await asyncio.sleep(300)  # 5 minutes
-        _buffers.pop(chat_id, None)
-        # _done is intentionally kept: late-connecting clients (after buffer is
-        # gone) still need is_done() == True so the SSE endpoint closes
-        # immediately instead of waiting on a dead queue.
-        logger.debug("Remediation buffer cleared for chat %s", chat_id)
 
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(_delayed_clear())
-    except RuntimeError:
-        # No running loop (e.g. during tests); skip the cleanup task.
-        pass
-
-
-def is_done(chat_id: str) -> bool:
-    """Return True if the remediation stream for this chat has finished."""
-    return _done.get(chat_id, False)
-
-
-def get_buffer(chat_id: str) -> list[str]:
+async def get_buffer(chat_id: str) -> list[str]:
     """Return a snapshot of all buffered SSE strings for replay."""
+    r = _get_redis()
+    if r:
+        return await r.lrange(f"remediation:buffer:{chat_id}", 0, -1) or []
     return list(_buffers.get(chat_id, []))
 
 
-def clear(chat_id: str) -> None:
+async def is_done(chat_id: str) -> bool:
+    """Return True if the remediation stream for this chat has finished."""
+    r = _get_redis()
+    if r:
+        return bool(await r.exists(f"remediation:done:{chat_id}"))
+    return _done.get(chat_id, False)
+
+
+async def clear(chat_id: str) -> None:
     """Remove all state for a chat — call before starting a new remediation."""
-    _queues.pop(chat_id, None)
-    _buffers.pop(chat_id, None)
-    _done.pop(chat_id, None)
+    r = _get_redis()
+    if r:
+        await r.delete(
+            f"remediation:buffer:{chat_id}",
+            f"remediation:done:{chat_id}",
+        )
+    else:
+        _queues.pop(chat_id, None)
+        _buffers.pop(chat_id, None)
+        _done.pop(chat_id, None)
+
+
+async def subscribe_stream(chat_id: str) -> AsyncGenerator[str, None]:
+    """Async generator that yields live SSE strings after the replay buffer.
+
+    With Redis: subscribes to the Pub/Sub channel so events are received from
+    whichever pod is running the background task.
+    Without Redis: reads from a local asyncio.Queue (single-pod only).
+    In both cases a heartbeat event is yielded every 25 s on silence.
+    """
+    r = _get_redis()
+    if r:
+        async with r.pubsub() as pubsub:
+            await pubsub.subscribe(f"remediation:events:{chat_id}")
+            while True:
+                try:
+                    message = await asyncio.wait_for(
+                        pubsub.get_message(ignore_subscribe_messages=True, timeout=0.05),
+                        timeout=25.0,
+                    )
+                    if message is None:
+                        continue
+                    data = message.get("data", "")
+                    if data == _SENTINEL:
+                        return
+                    yield data
+                except asyncio.TimeoutError:
+                    yield 'data: {"type": "heartbeat"}\n\n'
+    else:
+        q: asyncio.Queue = asyncio.Queue(maxsize=512)
+        _queues[chat_id].append(q)
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(q.get(), timeout=25.0)
+                    if event is None:  # sentinel — stream finished
+                        return
+                    yield event
+                except asyncio.TimeoutError:
+                    yield 'data: {"type": "heartbeat"}\n\n'
+        finally:
+            bucket = _queues.get(chat_id)
+            if bucket and q in bucket:
+                bucket.remove(q)
+            if not _queues.get(chat_id):
+                _queues.pop(chat_id, None)
+
