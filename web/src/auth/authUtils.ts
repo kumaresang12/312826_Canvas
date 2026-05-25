@@ -222,6 +222,22 @@ export function hasAnyGroup(requiredGroups: string[]): boolean {
   return requiredGroups.some((g) => groups.includes(g));
 }
 
+/**
+ * Keycloak groups that grant access to UMP brief-authoring screens.
+ * Mirrors the backend gate in briefing/auth.py.
+ *
+ *   312826-RIAI-ump-N-marketeer       — regular brief authors
+ *   312826-RIAI-ump-N-platform_admin  — platform admins (full access)
+ *
+ * Use as `<ProtectedRoute requiredGroups={UMP_ACCESS_GROUPS}>` on every
+ * UMP route.  Fine-grained role checks (e.g. approve-only for managers)
+ * are a follow-up; roles stay reserved for that.
+ */
+export const UMP_ACCESS_GROUPS = [
+  '312826-RIAI-ump-N-marketeer',
+  '312826-RIAI-ump-N-platform_admin',
+] as const;
+
 export function hasApplicationAccess(): boolean {
   return getUserRoles().length > 0;
 }

@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router-dom';
 
 import { AuthCallback } from '../auth/components/AuthCallback';
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
+import { UMP_ACCESS_GROUPS } from '../auth/authUtils';
 import Layout from '../components/Layout';
 import Loader from '../components/Loader';
 import { ReviewAndPublish } from '../components/agent-creation/ReviewAndPublish';
@@ -141,10 +142,14 @@ export const routes: RouteObject[] = [
   },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
+  // ---- UMP brief-authoring routes ----------------------------------------
+  // SC-4: All UMP screens are gated by UMP_ACCESS_GROUPS (marketeer OR
+  // platform_admin). Mirrors the backend gate in briefing/auth.py.
+  // Fine-grained role checks (e.g. approve-only for managers) are a follow-up.
   {
     path: `${ROUTE_PATHS.HOME}/briefs`,
     element: (
-      <ProtectedRoute>
+      <ProtectedRoute requiredGroups={UMP_ACCESS_GROUPS}>
         <BriefsPage />
       </ProtectedRoute>
     ),
@@ -153,7 +158,7 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/ump/projects/:projectId`,
     element: (
-      <ProtectedRoute>
+      <ProtectedRoute requiredGroups={UMP_ACCESS_GROUPS}>
         <UmpProjectDetailPage />
       </ProtectedRoute>
     ),
@@ -162,10 +167,7 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/new`,
     element: (
-      // SC-4: SPA route guard — coarse-grained Keycloak group check
-      // (RIAI-4147). Fine-grained role mapping is a follow-up; UMP backend
-      // mirrors the same group gate in briefing/auth.py.
-      <ProtectedRoute requiredGroups={['312826-RIAI-ump-N-marketeer']}>
+      <ProtectedRoute requiredGroups={UMP_ACCESS_GROUPS}>
         <UmpBriefNewPage />
       </ProtectedRoute>
     ),
@@ -174,8 +176,7 @@ export const routes: RouteObject[] = [
   {
     path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/:briefId`,
     element: (
-      // SC-4: same group gate on the edit canvas.
-      <ProtectedRoute requiredGroups={['312826-RIAI-ump-N-marketeer']}>
+      <ProtectedRoute requiredGroups={UMP_ACCESS_GROUPS}>
         <UmpBriefEditPage />
       </ProtectedRoute>
     ),
