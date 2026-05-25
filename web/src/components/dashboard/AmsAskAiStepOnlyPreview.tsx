@@ -355,6 +355,11 @@ export function AmsAskAiStepOnlyPreview({
   const selectedStepIdRef = useRef<string | null>(null);
   const prevStepStatusesRef = useRef<typeof initialStepStatuses>(undefined);
   const userHasManuallySelectedRef = useRef(false);
+  // Tracks whether the one-time mount status check has already run for the
+  // current chatSessionId so we never poll in a loop.
+  const mountCheckDoneRef = useRef<string | null>(null);
+  const checkAndUpdateStatusRef = useRef(checkAndUpdateStatus);
+  const stepStatusesRef = useRef(stepStatuses);
   const visualizationCacheRef = useRef<
     Map<
       string,
@@ -403,8 +408,12 @@ export function AmsAskAiStepOnlyPreview({
   }, [orderedSteps, selectedStepId, defaultSelectableStep]);
 
   useEffect(() => {
-    getAllVisualizationsByStepIdRef.current = getAllVisualizationsByStepId;
-  }, [getAllVisualizationsByStepId]);
+    checkAndUpdateStatusRef.current = checkAndUpdateStatus;
+  }, [checkAndUpdateStatus]);
+
+  useEffect(() => {
+    stepStatusesRef.current = stepStatuses;
+  }, [stepStatuses]);
 
   useEffect(() => {
     selectedStepIdRef.current =
@@ -595,10 +604,8 @@ export function AmsAskAiStepOnlyPreview({
   }, [selectedStep?.id, selectedStep?.stepId, selectedStep?.status]);
 
   useEffect(() => {
-    setStepStatuses((prev) =>
-      mergeStepStatusesForRealtimePersistence(prev, initialStepStatuses),
-    );
-  }, [initialStepStatuses]);
+    getAllVisualizationsByStepIdRef.current = getAllVisualizationsByStepId;
+  }, [getAllVisualizationsByStepId]);
 
   // Auto-select and fetch viz when a step transitions to completed in real-time.
   useEffect(() => {
@@ -655,18 +662,27 @@ export function AmsAskAiStepOnlyPreview({
     setSelectedStepId(stepId);
   }, [stepStatuses]);
 
-  // Auto-check journey status on mount when chatSessionId is available
   useEffect(() => {
-    if (!chatSessionId || !stepStatuses) return;
+    setStepStatuses((prev) =>
+      mergeStepStatusesForRealtimePersistence(prev, initialStepStatuses),
+    );
+  }, [initialStepStatuses]);
 
-    // Check if journey is still in progress
-    const hasInProgressSteps = stepStatuses.some(
+  // One-time on-mount status check per chatSessionId. Catches steps that
+  // completed while the component was unmounted. Does NOT re-run when
+  // stepStatuses changes — SSE keeps statuses up-to-date in real-time.
+  useEffect(() => {
+    if (!chatSessionId || mountCheckDoneRef.current === chatSessionId) return;
+    mountCheckDoneRef.current = chatSessionId;
+
+    const currentStatuses = stepStatusesRef.current;
+    const hasInProgressSteps = (currentStatuses ?? []).some(
       (s) => s.status === "in_progress" || s.status === "not_started",
     );
     if (!hasInProgressSteps) return;
 
     const checkStatus = async () => {
-      const result = await checkAndUpdateStatus(stepStatuses);
+      const result = await checkAndUpdateStatusRef.current(currentStatuses);
       if (result.error) {
         console.warn("Status check error:", result.error);
       } else if (Array.isArray(result.freshStatuses) && result.freshStatuses.length > 0) {
@@ -677,7 +693,7 @@ export function AmsAskAiStepOnlyPreview({
     };
 
     void checkStatus();
-  }, [chatSessionId, stepStatuses, checkAndUpdateStatus]);
+  }, [chatSessionId]);
 
   const visualizationContent = useMemo(
     () => getVisualizationContent(selectedVisualization),

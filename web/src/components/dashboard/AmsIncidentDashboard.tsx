@@ -14,7 +14,6 @@ import {
   type JourneyStepStatusFromApi,
   type ServiceNowDashboardTicketItem,
   useGetChatSessionById,
-  useGetJourneyDraft,
   useExecuteJourneyAllSteps,
   subscribeRemediationStream,
   useGetServiceNowIncidentsByPriority,
@@ -243,7 +242,6 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     onActiveTabChange?.(activeTab);
   }, [activeTab, onActiveTabChange]);
   const getChatSessionById = useGetChatSessionById();
-  const getJourneyDraft = useGetJourneyDraft();
   const getServiceNowIncidentsSummary = useGetServiceNowIncidentsSummary();
   const getServiceNowIncidentsMttr = useGetServiceNowIncidentsMttr();
   const getServiceNowIncidentsByPriority =
@@ -491,40 +489,6 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             ? fetchedStepStatuses
             : null;
 
-        // Chat session returns empty steps while the journey is still being
-        // initialised (race between journey_created event and DB write).
-        // Fall back to the journey draft to get all step names up-front so
-        // the Ask AI step list shows proper names immediately.
-        if (!effectiveStepStatuses) {
-          const draftJourneyId = fetchedJourneyId ?? resolvedState.journeyId;
-          if (draftJourneyId) {
-            try {
-              const draft = await getJourneyDraft(draftJourneyId);
-              const draftSteps = Array.isArray(draft.steps) ? draft.steps : [];
-              if (draftSteps.length > 0) {
-                const sorted = [...draftSteps].sort(
-                  (a, b) =>
-                    (typeof a.order === "number" ? a.order : a.stepIndex ?? 0) -
-                    (typeof b.order === "number" ? b.order : b.stepIndex ?? 0),
-                );
-                effectiveStepStatuses = sorted.map((step, idx) => ({
-                  step_uuid: String(step.stepUuid ?? step.id ?? "").trim(),
-                  step_id: String(step["Step No."] ?? `Step: ${idx + 1}`).trim(),
-                  step_index: typeof step.order === "number" ? step.order : (step.stepIndex ?? idx + 1),
-                  step_name: String(step.title ?? step["Step Name"] ?? "").trim(),
-                  status: "pending",
-                })).filter((s) => s.step_uuid.length > 0 || s.step_name.length > 0);
-              }
-            } catch (draftErr) {
-              console.warn(
-                "[AmsIncidentDashboard] Draft fallback failed for journey",
-                draftJourneyId,
-                draftErr,
-              );
-            }
-          }
-        }
-
         resolvedState = {
           ...resolvedState,
           journeyId: fetchedJourneyId,
@@ -551,7 +515,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     }
 
     return resolvedState;
-  }, [getChatSessionById, getJourneyDraft]);
+  }, [getChatSessionById]);
 
   const activateAskAiForIncident = useCallback(async (
     incident: ServiceNowDashboardTicketItem,

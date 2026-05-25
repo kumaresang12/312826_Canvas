@@ -1899,6 +1899,8 @@ async def stream_and_log_chat_completion(
     }
     if itsm_mode:
         payload["itsm_mode"] = True
+        payload["planning_mode"] = True
+        payload["ask_mode"] = False
 
     if documents:
         payload["documents"] = documents

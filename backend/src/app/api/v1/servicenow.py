@@ -304,7 +304,6 @@ async def remediate_incident(
             "project_id": str(prepared["project_id"]) if prepared["project_id"] else None,
             "incident_id": incident_id,
             "chat_title": prepared.get("chat_title"),
-            "template_id": prepared.get("template_id"),
         },
         headers={
             "X-Chat-Id": str(prepared["chat_id"]),
