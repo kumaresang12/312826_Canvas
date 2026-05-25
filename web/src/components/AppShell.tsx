@@ -9,7 +9,6 @@ import { Toast } from '@reinvention-ai/canvas-core';
 import { useLocation } from "react-router-dom";
 
 import {
-  type JourneyStepStatusFromApi,
   useCreateChatSession,
   useGetJourneyDetails,
   usePostCustomChatMessage,

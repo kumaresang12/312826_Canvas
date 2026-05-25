@@ -54,7 +54,6 @@ import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
-import type { SSEMessage } from "../../hooks/useSSE";
 import { useCanvasStore } from "../../stores/useCanvasStore";
 import { useFlowKindStore } from "../../stores/useFlowKindStore";
 import { useHitlStore } from "../../stores/useHitlStore";
@@ -3900,7 +3899,7 @@ const HierarchicalJourneyFlowView: React.FC<
   const DIFF_BRANCH_NAME = "feat/RIAI-7654-new-journey-flow";
 
   // Hardcoded commit responses (JSON-only mode; no API calls)
-  const BASE_COMMIT_RESPONSE: DiffCommitResponse = {
+  const _BASE_COMMIT_RESPONSE: DiffCommitResponse = {
     sha: "45c89b74e28b3f907710b53787c28b2a5507c182",
     html_url:
       "https://github.com/Accenture-NEU/312826_Reinvention.AI/commit/45c89b74e28b3f907710b53787c28b2a5507c182",
@@ -3917,7 +3916,7 @@ const HierarchicalJourneyFlowView: React.FC<
     ],
   };
 
-  const HEAD_COMMIT_RESPONSE: DiffCommitResponse = {
+  const _HEAD_COMMIT_RESPONSE: DiffCommitResponse = {
     sha: "e0a8d6342603f8592e470b0b41fc802ff6680c04",
     html_url:
       "https://github.com/Accenture-NEU/312826_Reinvention.AI/commit/e0a8d6342603f8592e470b0b41fc802ff6680c04",
@@ -4101,7 +4100,7 @@ const HierarchicalJourneyFlowView: React.FC<
     });
   }, []);
 
-  const parsePatchToSideBySide = useCallback((patch: string) => {
+  const _parsePatchToSideBySide = useCallback((patch: string) => {
     const originalLines: string[] = [];
     const modifiedLines: string[] = [];
 
@@ -4139,7 +4138,7 @@ const HierarchicalJourneyFlowView: React.FC<
     };
   }, []);
 
-  const buildMissingContent = useCallback(
+  const _buildMissingContent = useCallback(
     (file: DiffCommitFile | undefined, label: "Base" | "Head") => {
       if (!file) {
         return `// ${label}: file not present in this commit`;

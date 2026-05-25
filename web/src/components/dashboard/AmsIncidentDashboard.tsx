@@ -484,7 +484,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           ? sessionResponse.journey_step_statuses
           : null;
 
-        let effectiveStepStatuses: JourneyStepStatusFromApi[] | null =
+        const effectiveStepStatuses: JourneyStepStatusFromApi[] | null =
           fetchedStepStatuses && fetchedStepStatuses.length > 0
             ? fetchedStepStatuses
             : null;

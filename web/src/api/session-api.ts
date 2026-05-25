@@ -1352,7 +1352,7 @@ export async function remediateServiceNowIncidentStream(
   let responseData: Record<string, unknown>;
   try {
     responseData = await postResponse.json();
-  } catch (err) {
+  } catch {
     const error = new Error("Failed to parse remediation response");
     onError?.(error);
     throw error;

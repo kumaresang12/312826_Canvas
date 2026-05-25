@@ -14,6 +14,7 @@ import {
   useGetProjectModels,
   useGetProjectTypes,
   useUpdateProject,
+  type CreateProjectCreateRequest,
   type GetProjectResponse,
   type ProjectAgentSelectionPolicyOption,
   type ProjectClientOption,
@@ -1305,7 +1306,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
-        const createPayload: any = {
+        const createPayload: CreateProjectCreateRequest = {
           project_name: finalProjectName,
           project_type: formData.projectType ?? "",
           chat_session_id: resolvedChatSessionId,

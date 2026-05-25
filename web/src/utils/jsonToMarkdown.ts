@@ -111,7 +111,7 @@ function looksLikeMarkdown(text: string): boolean {
   return /(^#{1,6}\s|^[-*]\s|^\d+\.\s|\*\*|__)/m.test(text);
 }
 
-function valueToMarkdown(key: string, value: unknown, depth: number): string {
+function _valueToMarkdown(key: string, value: unknown, depth: number): string {
   if (value === null || value === undefined) return '';
 
   if (Array.isArray(value)) {

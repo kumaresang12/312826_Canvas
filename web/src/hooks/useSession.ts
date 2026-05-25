@@ -39,7 +39,6 @@ import {
   extractConversationTitleValues,
   buildHitlSubmissionMap,
   extractFlowNameFromHistory,
-  extractMarkdownTitle,
   normalizeCanvasTitle,
   getConversationTitleFromSessionMessages,
   historyApiMessageToChatMessages,
