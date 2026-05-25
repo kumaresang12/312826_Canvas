@@ -54,6 +54,8 @@ export interface UseCollaborativeDocumentOptions {
   messageId?: string;
   /** Optional callback to provide serialized CRDT state on save */
   getDocState?: () => string | undefined;
+  /** Whether each save should be sent as final_submit=true */
+  finalSubmitOnSave?: boolean;
 }
 
 export interface UseCollaborativeDocumentReturn extends CollaborativeDocumentState {
@@ -80,7 +82,14 @@ export interface UseCollaborativeDocumentReturn extends CollaborativeDocumentSta
 export function useCollaborativeDocument(
   options: UseCollaborativeDocumentOptions
 ): UseCollaborativeDocumentReturn {
-  const { docId, initialContent = '', journeyId, messageId, getDocState } = options;
+  const {
+    docId,
+    initialContent = '',
+    journeyId,
+    messageId,
+    getDocState,
+    finalSubmitOnSave = false,
+  } = options;
   const getMarkdownVisualizationByStepId = useGetMarkdownVisualizationByStepId();
   const saveVisualization = useSaveVisualization();
 
@@ -157,6 +166,7 @@ export function useCollaborativeDocument(
         journey_id: journeyId ?? null,
         message_id: messageId ?? null,
         doc_state: docState ?? null,
+        final_submit: finalSubmitOnSave === true ? true : undefined,
       });
 
       // Update version after successful save
@@ -175,7 +185,16 @@ export function useCollaborativeDocument(
       window.setTimeout(() => setSaveStatus('idle'), 5000);
       return false;
     }
-  }, [content, currentVersion, docId, getDocState, journeyId, messageId, saveVisualization]);
+  }, [
+    content,
+    currentVersion,
+    docId,
+    finalSubmitOnSave,
+    getDocState,
+    journeyId,
+    messageId,
+    saveVisualization,
+  ]);
 
   // ── Simple content update for editor changes ──────────────────────────────
   const setLocalContent = useCallback((newContent: string) => {
