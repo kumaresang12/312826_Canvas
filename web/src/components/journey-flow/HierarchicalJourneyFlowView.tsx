@@ -3245,6 +3245,46 @@ const JourneySectionReactFlowView: React.FC<
   }, [document.phases]);
 
   useEffect(() => {
+    const validSubPhaseIds = new Set<string>();
+    const validStepIds = new Set<string>();
+
+    (document.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        validSubPhaseIds.add(subPhase.id);
+        (subPhase.steps ?? []).forEach((step) => {
+          validStepIds.add(step.id);
+        });
+      });
+    });
+
+    setSelectedSubPhaseIds((previous) => {
+      let changed = false;
+      const next = new Set<string>();
+      previous.forEach((subPhaseId) => {
+        if (validSubPhaseIds.has(subPhaseId)) {
+          next.add(subPhaseId);
+          return;
+        }
+        changed = true;
+      });
+      return changed ? next : previous;
+    });
+
+    setSelectedStepIds((previous) => {
+      let changed = false;
+      const next = new Set<string>();
+      previous.forEach((stepId) => {
+        if (validStepIds.has(stepId)) {
+          next.add(stepId);
+          return;
+        }
+        changed = true;
+      });
+      return changed ? next : previous;
+    });
+  }, [document.phases]);
+
+  useEffect(() => {
     onSelectedStepIdsChange?.(Array.from(selectedStepIds));
   }, [onSelectedStepIdsChange, selectedStepIds]);
 
@@ -3842,9 +3882,21 @@ const HierarchicalJourneyFlowView: React.FC<
     return ids;
   });
   const isCollapseAllExplicitRef = useRef(false);
+  const knownPhaseIdsRef = useRef<Set<string>>(
+    new Set(currentDocument.phases.map((phase) => phase.id)),
+  );
   useEffect(() => {
     const phaseIds = currentDocument.phases.map((phase) => phase.id);
     const nextIdSet = new Set(phaseIds);
+    const previouslyKnownIds = knownPhaseIdsRef.current;
+    const isInitialHydration = previouslyKnownIds.size === 0 && phaseIds.length > 0;
+    const isFullIdReplacement =
+      previouslyKnownIds.size > 0 &&
+      phaseIds.length > 0 &&
+      phaseIds.every((phaseId) => !previouslyKnownIds.has(phaseId));
+    const newlyAddedPhaseIds = phaseIds.filter(
+      (phaseId) => !previouslyKnownIds.has(phaseId),
+    );
 
     setExpandedPhases((previous) => {
       // Keep explicit "collapse all" intact across document refreshes.
@@ -3861,20 +3913,27 @@ const HierarchicalJourneyFlowView: React.FC<
 
       // If IDs were replaced entirely (common during streamed draft refresh),
       // expand all current phases so the canvas does not appear empty.
-      if (retained.size === 0 && phaseIds.length > 0) {
+      if (
+        retained.size === 0 &&
+        phaseIds.length > 0 &&
+        (isInitialHydration || isFullIdReplacement)
+      ) {
         return new Set(phaseIds);
       }
 
-      let changed = retained.size !== previous.size;
-      for (const phaseId of phaseIds) {
-        if (!retained.has(phaseId)) {
-          retained.add(phaseId);
-          changed = true;
-        }
+      if (newlyAddedPhaseIds.length === 0) {
+        return retained.size === previous.size ? previous : retained;
       }
 
-      return changed ? retained : previous;
+      const nextExpanded = new Set(retained);
+      newlyAddedPhaseIds.forEach((phaseId) => {
+        nextExpanded.add(phaseId);
+      });
+
+      return nextExpanded;
     });
+
+    knownPhaseIdsRef.current = nextIdSet;
   }, [currentDocument.phases]);
 
   // Description expand/collapse state
