@@ -177,11 +177,19 @@ async def upload_document(
         prepared_files: list[tuple[bytes, str, str]] = []
         filenames: list[str] = []
 
-        reset_since = get_latest_context_reset_at(
-            str(chat_id),
-            tenant_id,
-            user_id=user_id,
-        )
+        try:
+            reset_since = get_latest_context_reset_at(
+                str(chat_id),
+                tenant_id,
+                user_id=user_id,
+            )
+        except Exception:
+            logger.warning(
+                "Failed to retrieve context reset marker for chat %s; continuing without scoped history",
+                chat_id,
+                exc_info=True,
+            )
+            reset_since = None
 
         # Build workflow context for document guardrails — must include the
         # same rich project metadata that chat.py provides so the doc_classifier

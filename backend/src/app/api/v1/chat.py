@@ -886,11 +886,19 @@ async def stream_chat_handler(
         # Retrieve all ingestion rows previously uploaded under this chat so:
         #   1) IH receives every ingestion_id for retrieval context.
         #   2) Guardrails receives human-meaningful filenames (not IDs).
-        reset_since = get_latest_context_reset_at(
-            str(chat_id),
-            str(tenant_id),
-            user_id=user_id,
-        )
+        try:
+            reset_since = get_latest_context_reset_at(
+                str(chat_id),
+                str(tenant_id),
+                user_id=user_id,
+            )
+        except Exception:
+            logger.warning(
+                "Failed to retrieve context reset marker for chat %s; continuing without scoped history",
+                chat_id,
+                exc_info=True,
+            )
+            reset_since = None
 
         chat_documents = ArtifactService.get_documents_for_chat(
             chat_id,
