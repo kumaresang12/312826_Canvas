@@ -1163,38 +1163,29 @@ def get_user_itsm_project(
 ) -> UUID:
     """Return the latest non-deleted ITSM project accessible to the user.
 
-    Checks both projects owned by the user and projects where the user has
-    been added as a team member, so any project member can trigger remediation.
+    Checks ownership, the team_members JSONB array (primary store), and the
+    ProjectTeamMember relational table so any project member can trigger
+    remediation.
     """
     with Session(engine) as session:
-        # 1. Projects owned by the user.
-        owner_stmt = (
-            select(Project.project_id, Project.created_at)
+        # Fetch all non-deleted ITSM projects for the tenant, then filter
+        # by access in Python — mirrors _project_has_access and handles the
+        # team_members JSONB store that is the primary membership mechanism.
+        all_stmt = (
+            select(Project)
             .where(Project.tenant_id == tenant_id)
-            .where(Project.user_id == user_id)
             .where(func.lower(Project.project_type) == "itsm")
             .where(Project.deleted_at.is_(None))
         )
+        projects = session.exec(all_stmt).all()
 
-        # 2. Projects where the user is a team member (but not the owner).
-        member_stmt = (
-            select(Project.project_id, Project.created_at)
-            .join(
-                ProjectTeamMemberRecord,
-                ProjectTeamMemberRecord.project_id == Project.project_id,
-            )
-            .where(Project.tenant_id == tenant_id)
-            .where(ProjectTeamMemberRecord.tenant_id == tenant_id)
-            .where(ProjectTeamMemberRecord.user_id == user_id)
-            .where(func.lower(Project.project_type) == "itsm")
-            .where(Project.deleted_at.is_(None))
-        )
-
-        rows = session.exec(owner_stmt).all() + session.exec(member_stmt).all()
-        if rows:
-            # Return the project_id of the most recently created one.
-            rows.sort(key=lambda r: r[1] or datetime.min, reverse=True)
-            return rows[0][0]
+        accessible = [
+            p for p in projects
+            if _project_has_access(session, p, tenant_id, user_id)
+        ]
+        if accessible:
+            accessible.sort(key=lambda p: p.created_at or datetime.min, reverse=True)
+            return accessible[0].project_id
 
     raise NotFoundError(
         message=(
