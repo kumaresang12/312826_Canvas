@@ -204,7 +204,7 @@ interface HierarchicalJourneyFlowViewProps {
   onShowNotificationToast?: (payload: {
     title: string;
     message: string;
-    variant: "success" | "error";
+    variant: "success" | "error" | "info" | "warning";
   }) => void;
   onOpenPublishedCode?: (request: {
     source: PublishedCodeSource;
@@ -3316,6 +3316,46 @@ const JourneySectionReactFlowView: React.FC<
   }, [document.phases]);
 
   useEffect(() => {
+    const validSubPhaseIds = new Set<string>();
+    const validStepIds = new Set<string>();
+
+    (document.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        validSubPhaseIds.add(subPhase.id);
+        (subPhase.steps ?? []).forEach((step) => {
+          validStepIds.add(step.id);
+        });
+      });
+    });
+
+    setSelectedSubPhaseIds((previous) => {
+      let changed = false;
+      const next = new Set<string>();
+      previous.forEach((subPhaseId) => {
+        if (validSubPhaseIds.has(subPhaseId)) {
+          next.add(subPhaseId);
+          return;
+        }
+        changed = true;
+      });
+      return changed ? next : previous;
+    });
+
+    setSelectedStepIds((previous) => {
+      let changed = false;
+      const next = new Set<string>();
+      previous.forEach((stepId) => {
+        if (validStepIds.has(stepId)) {
+          next.add(stepId);
+          return;
+        }
+        changed = true;
+      });
+      return changed ? next : previous;
+    });
+  }, [document.phases]);
+
+  useEffect(() => {
     onSelectedStepIdsChange?.(Array.from(selectedStepIds));
   }, [onSelectedStepIdsChange, selectedStepIds]);
 
@@ -3797,7 +3837,6 @@ const HierarchicalJourneyFlowView: React.FC<
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
-  const flowRevision = useStrategyFlowStore((s) => s.flowRevision);
   const [currentDocument, setCurrentDocument] = useState(document);
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
@@ -4436,18 +4475,59 @@ const HierarchicalJourneyFlowView: React.FC<
     currentDocument.phases.forEach((phase) => ids.add(phase.id));
     return ids;
   });
-  const hasHydratedInitialExpandedPhases = useRef(
-    (currentDocument.phases?.length ?? 0) > 0,
+  const isCollapseAllExplicitRef = useRef(false);
+  const knownPhaseIdsRef = useRef<Set<string>>(
+    new Set(currentDocument.phases.map((phase) => phase.id)),
   );
-
   useEffect(() => {
-    if (hasHydratedInitialExpandedPhases.current) return;
-    if ((currentDocument.phases?.length ?? 0) === 0) return;
+    const phaseIds = currentDocument.phases.map((phase) => phase.id);
+    const nextIdSet = new Set(phaseIds);
+    const previouslyKnownIds = knownPhaseIdsRef.current;
+    const isInitialHydration = previouslyKnownIds.size === 0 && phaseIds.length > 0;
+    const isFullIdReplacement =
+      previouslyKnownIds.size > 0 &&
+      phaseIds.length > 0 &&
+      phaseIds.every((phaseId) => !previouslyKnownIds.has(phaseId));
+    const newlyAddedPhaseIds = phaseIds.filter(
+      (phaseId) => !previouslyKnownIds.has(phaseId),
+    );
 
-    const ids = new Set<string>();
-    currentDocument.phases.forEach((phase) => ids.add(phase.id));
-    setExpandedPhases(ids);
-    hasHydratedInitialExpandedPhases.current = true;
+    setExpandedPhases((previous) => {
+      // Keep explicit "collapse all" intact across document refreshes.
+      if (previous.size === 0 && isCollapseAllExplicitRef.current) {
+        return previous;
+      }
+
+      const retained = new Set<string>();
+      previous.forEach((phaseId) => {
+        if (nextIdSet.has(phaseId)) {
+          retained.add(phaseId);
+        }
+      });
+
+      // If IDs were replaced entirely (common during streamed draft refresh),
+      // expand all current phases so the canvas does not appear empty.
+      if (
+        retained.size === 0 &&
+        phaseIds.length > 0 &&
+        (isInitialHydration || isFullIdReplacement)
+      ) {
+        return new Set(phaseIds);
+      }
+
+      if (newlyAddedPhaseIds.length === 0) {
+        return retained.size === previous.size ? previous : retained;
+      }
+
+      const nextExpanded = new Set(retained);
+      newlyAddedPhaseIds.forEach((phaseId) => {
+        nextExpanded.add(phaseId);
+      });
+
+      return nextExpanded;
+    });
+
+    knownPhaseIdsRef.current = nextIdSet;
   }, [currentDocument.phases]);
 
   // Description expand/collapse state
@@ -4552,21 +4632,6 @@ const HierarchicalJourneyFlowView: React.FC<
     return map;
   }, [currentDocument.phases]);
 
-  const selectedGroupedStepNumbers = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          selectedGroupedStepIds
-            .map((stepId) => selectedStepNumberById.get(stepId))
-            .filter(
-              (stepNumber): stepNumber is string =>
-                typeof stepNumber === "string" && stepNumber.trim().length > 0,
-            ),
-        ),
-      ),
-    [selectedGroupedStepIds, selectedStepNumberById],
-  );
-
   // True when journeyStatus prop is already "APPROVED" (e.g. reopening an approved journey)
   const isStaticallyApproved =
     typeof journeyStatus === "string" &&
@@ -4581,7 +4646,6 @@ const HierarchicalJourneyFlowView: React.FC<
   const isRunButtonEnabled =
     isJourneyApproved &&
     isStreamCheckPassed &&
-    selectedGroupedStepNumbers.length > 0 &&
     !isExecutingRun &&
     !!chatSessionId &&
     !!journeyId;
@@ -4599,10 +4663,76 @@ const HierarchicalJourneyFlowView: React.FC<
 
     if (
       isExecutingRun ||
-      stepIds.length === 0 ||
       !isStreamCheckPassed
     ) {
       return;
+    }
+
+    const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
+    if (allExecutableStepIds.length === 0) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "No executable steps were found for this journey.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
+    const hasStepCompleted = (stepId: string) =>
+      liveStatusRecord[stepId] === "completed";
+
+    const isAllStepsAlreadyExecuted = allExecutableStepIds.every(hasStepCompleted);
+    if (isAllStepsAlreadyExecuted) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "All steps are already executed.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const hasManualSelection = stepIds.length > 0;
+    const candidateStepIds = hasManualSelection
+      ? stepIds
+      : allExecutableStepIds;
+
+    const pendingStepIds = candidateStepIds.filter(
+      (stepId) => !hasStepCompleted(stepId),
+    );
+    const executedStepIds = candidateStepIds.filter(hasStepCompleted);
+
+    const stepsToExecute = Array.from(
+      new Set(
+        pendingStepIds
+          .map((stepId) => selectedStepNumberById.get(stepId))
+          .filter(
+            (stepNumber): stepNumber is string =>
+              typeof stepNumber === "string" && stepNumber.trim().length > 0,
+          ),
+      ),
+    );
+
+    // All selected (or all) steps already executed
+    if (stepsToExecute.length === 0) {
+      onShowNotificationToast?.({
+        title: hasManualSelection ? "Nothing to run" : "Already executed",
+        message:
+          hasManualSelection
+            ? "Selected step(s) already executed."
+            : "All steps are already executed.",
+        variant: "error",
+      });
+      return;
+    }
+
+    // Some of the manually-selected steps are already executed — skip them and inform the user
+    if (hasManualSelection && executedStepIds.length > 0) {
+      onShowNotificationToast?.({
+        title: "Skipping already executed step(s)",
+        message: `Skipping ${executedStepIds.length} already executed step(s). Running ${stepsToExecute.length} pending step(s).`,
+        variant: "info",
+      });
     }
 
     if (!chatSessionId || !journeyId) {
@@ -4631,7 +4761,7 @@ const HierarchicalJourneyFlowView: React.FC<
           body: JSON.stringify({
             chat_id: chatSessionId,
             journey_id: journeyId,
-            steps: stepIds,
+            steps: stepsToExecute,
           }),
         },
       );
@@ -4729,6 +4859,7 @@ const HierarchicalJourneyFlowView: React.FC<
     journeyStatus,
     isPlanApprovedInSession,
     onShowNotificationToast,
+    selectedStepNumberById,
     setJourneyInterrupted,
     setPendingHitl,
   ]);
@@ -4760,20 +4891,19 @@ const HierarchicalJourneyFlowView: React.FC<
   const handleRunSelectedSteps = useCallback(async () => {
     if (
       isExecutingRun ||
-      selectedGroupedStepNumbers.length === 0 ||
+      selectedGroupedStepIds.length === 0 ||
       !chatSessionId ||
       !journeyId
     ) {
       return;
     }
-    await executeStepsById(selectedGroupedStepNumbers);
+    await executeStepsById(selectedGroupedStepIds);
   }, [
     chatSessionId,
     executeStepsById,
     isExecutingRun,
     journeyId,
-    draftStreamHandlers,
-    selectedGroupedStepNumbers,
+    selectedGroupedStepIds,
   ]);
 
   const togglePhaseExpand = useCallback((phaseId: string) => {
@@ -4784,6 +4914,7 @@ const HierarchicalJourneyFlowView: React.FC<
       } else {
         next.add(phaseId);
       }
+      isCollapseAllExplicitRef.current = false;
       return next;
     });
   }, []);
@@ -4812,8 +4943,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
     setExpandedPhases((prev) => {
       if (prev.size === 0) {
+        isCollapseAllExplicitRef.current = false;
         return new Set(currentDocument.phases.map((phase) => phase.id));
       }
+      isCollapseAllExplicitRef.current = true;
       return new Set<string>();
     });
   }, [currentDocument.phases, isJourneyModeView]);
@@ -4843,27 +4976,24 @@ const HierarchicalJourneyFlowView: React.FC<
     const phaseSignature = (currentDocument.phases ?? [])
       .map((phase) => {
         const subPhaseSignature = (phase.subPhases ?? [])
-          .map((subPhase) => `${subPhase.id}:${subPhase.steps?.length ?? 0}`)
+          .map(
+            (subPhase) =>
+              `${subPhase.order ?? 0}:${subPhase.steps?.length ?? 0}`,
+          )
           .join(",");
-        return `${phase.id}[${subPhaseSignature}]`;
+        return `${phase.order ?? 0}[${subPhaseSignature}]`;
       })
       .join("|");
 
     return `${currentDocument.phases?.length ?? 0}:${phaseSignature}`;
   }, [currentDocument.phases]);
 
-  const [sectionViewRemountVersion, setSectionViewRemountVersion] = useState(0);
-
-  useEffect(() => {
-    setSectionViewRemountVersion((previous) => previous + 1);
-  }, [currentDocument]);
-
   useEffect(() => {
     if (activeTab !== "Journey" || isJourneyModeView) {
       return;
     }
     setSectionFitViewRequest((previous) => previous + 1);
-  }, [activeTab, isJourneyModeView, flowRevision]);
+  }, [activeTab, isJourneyModeView]);
 
   // Keep dropdown dependency selection in sync with the actual rendered view
   useEffect(() => {
@@ -5654,7 +5784,7 @@ const HierarchicalJourneyFlowView: React.FC<
         />
       ) : activeTab === "Journey" ? (
         <JourneySectionReactFlowView
-          key={`${sectionViewRefreshKey}:${sectionViewRemountVersion}:${flowRevision}`}
+          key={sectionViewRefreshKey}
           document={currentDocument}
           expandedPhases={expandedPhases}
           focusedPhaseId={focusedPhaseId}

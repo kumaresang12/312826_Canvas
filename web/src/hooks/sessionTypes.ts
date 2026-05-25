@@ -143,7 +143,10 @@ export interface UseSessionReturn {
     isInitialCombined?: boolean,
   ) => void;
   startTextStreamOnly: (content: string, onStreamComplete?: () => void) => void;
-  startUploadStream: () => void;
+  startUploadStream: (options?: {
+    askMode?: boolean | null;
+    model?: string;
+  }) => void;
   processSSEMessage: (event: SSEMessage) => void;
   clearUploadStreaming: () => void;
   failUploadStream: () => void;

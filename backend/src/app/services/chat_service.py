@@ -22,6 +22,7 @@ from app.helpers.visualization_helpers import save_visualization_for_step
 from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
     format_conversation_context,
+    get_latest_context_reset_at,
     prune_latest_project_context_replay,
     log_conversation_message,
     reorder_user_document_then_chat_message,
@@ -1828,6 +1829,17 @@ async def stream_and_log_chat_completion(
     if reset_context:
         messages = [{"role": "user", "content": message}]
 
+    history_since = None
+    if not reset_context:
+        try:
+            history_since = get_latest_context_reset_at(
+                str(chat_id),
+                tenant_id,
+                user_id=user_id,
+            )
+        except Exception as e:
+            logger.debug("get_latest_context_reset_at failed: %s", e)
+
     # 1) Prefer raw history for this authenticated user only.
     # This avoids mixing messages from other users in shared chat sessions.
     if not reset_context:
@@ -1836,6 +1848,7 @@ async def stream_and_log_chat_completion(
                 str(chat_id),
                 tenant_id,
                 user_id=user_id,
+                since=history_since,
             )
             if history_records:
                 for msg in history_records:
@@ -1848,7 +1861,7 @@ async def stream_and_log_chat_completion(
             logger.debug("get_conversation_history_with_raw_content failed: %s", e)
 
     # 2) If no messages from raw history, try formatted helper which also appends current message
-    if not messages:
+    if not messages and history_since is None:
         try:
             messages = format_conversation_context(message, chat_id, tenant_id, user_id)
         except Exception as e:
@@ -1862,6 +1875,7 @@ async def stream_and_log_chat_completion(
                 str(chat_id),
                 tenant_id,
                 user_id=user_id,
+                since=history_since,
             )
             if simple_history:
                 for msg in simple_history:
