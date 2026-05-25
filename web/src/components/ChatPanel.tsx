@@ -2946,6 +2946,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                       <button
                         type="button"
                         className="button-group__option active"
+                        disabled={!!(item.data.confirmed || item.data.declined)}
                         onClick={() => {
                           void handleProceedContextSwitch(item.data);
                         }}
@@ -2955,6 +2956,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                       <button
                         type="button"
                         className="button-group__option"
+                        disabled={!!(item.data.confirmed || item.data.declined)}
                         onClick={() => handleDeclineContextSwitch(item.data)}
                       >
                         <div className="button-group__title">No, stay here</div>
