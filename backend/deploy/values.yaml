@@ -27,7 +27,7 @@ values:
   # ---------------------------------------------------------------------------
   
   # Base environment URL (e.g., https://dev.example.com)
-  ENVIRONMENT_URL: "sssm:///${ENVIRONMENT}/riai/environment/base_url"
+  ENVIRONMENT_URL: "ssm:///${ENVIRONMENT}/riai/environment/base_url"
   
   # ---------------------------------------------------------------------------
   # Keycloak Authentication

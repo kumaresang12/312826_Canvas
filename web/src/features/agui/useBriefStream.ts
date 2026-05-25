@@ -184,7 +184,7 @@ export function useBriefStream({
         setIsRunning(false);
       }
     },
-    [appendEvent, projectId, reset, url],
+    [appendEvent, projectId, reset, tenantId, url],
   );
 
   return useMemo(

@@ -24,7 +24,7 @@ import UploadPicker, { type UploadSource } from '../components/brief/UploadPicke
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
-import { getBrandPack, getBudget, getObjective } from '../utils/briefView';
+import { formatBudgetAmount, getBrandPack, getBudget, getObjective } from '../utils/briefView';
 import {
   CHANNEL_CATALOGUE,
   KPI_CALCULATIONS,
@@ -252,6 +252,7 @@ export default function UmpBriefEditPage() {
   const [customKpiUserMessage, setCustomKpiUserMessage] = useState('');
   const [region, setRegion] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
@@ -610,22 +611,23 @@ export default function UmpBriefEditPage() {
   async function handleSubmit() {
     if (submitting || !briefId || approverEmails.length === 0) return;
     setSubmitting(true);
-    setLoadError(null);
+    setSubmitError(null);
     try {
       // TODO(RIAI-3656): backend currently accepts a single approver; the
       // multi-recipient list is captured locally for the post-submit
       // Success screen but only the first is persisted upstream until the
       // backend schema (Brief.approvers) lands.
       await submitBrief(briefId);
+      // Mark project brief as In Review so homepage + project page can show the badge
       if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
-      // SC-6: brief is no longer a recoverable draft
+      // SC-6: clear draft recovery markers — brief is no longer a recoverable draft
       localStorage.removeItem('ump_draft_brief_id');
       localStorage.removeItem('ump_draft_project_id');
       setPhase('submitted');
       setSubmitModalOpen(false);
-    } catch (e) {
+    } catch (err) {
       // Surface the failure instead of leaving the "Sending…" button stuck.
-      setLoadError(e instanceof Error ? e.message : 'Failed to send for review');
+      setSubmitError(err instanceof Error ? err.message : 'Failed to send for review');
     } finally {
       setSubmitting(false);
     }
@@ -823,6 +825,14 @@ export default function UmpBriefEditPage() {
         </div>
       )}
 
+      {submitError && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-rose-600 text-white rounded-full text-xs shadow-lg">
+          <span>{submitError}</span>
+          <button onClick={() => setSubmitError(null)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss"><LuX size={14} /></button>
+        </div>
+      )}
+
+      {/* Canon degraded banner */}
       {brief && brief.typeConfidence < 0.70 && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-amber-100 text-amber-800 rounded-full text-xs border border-amber-300 shadow">
           ⚠ Low confidence ({Math.round(brief.typeConfidence * 100)}%) · NLP-only pre-population

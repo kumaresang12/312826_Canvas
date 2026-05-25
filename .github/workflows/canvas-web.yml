@@ -19,20 +19,20 @@ name: Build Canvas Web
 run-name: Canvas Web Build and Publish | version=${{ github.event.inputs.version-override || 'n/a' }}
 
 on:
-  # push:
-  #   branches: [main, dev]
-  #   tags: ['v*']
-  #   paths:
-  #     - 'web/**'
-  #     - '!web/**.md'
-  #     - '!web/docs/**'
+  push:
+    branches: [main, dev]
+    tags: ['v*']
+    paths:
+      - 'web/**'
+      - '!web/**.md'
+      - '!web/docs/**'
   
-  # pull_request:
-  #   branches: [main, dev]
-  #   paths:
-  #     - 'web/**'
-  #     - '!web/**.md'
-  #     - '!web/docs/**'
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - 'web/**'
+      - '!web/**.md'
+      - '!web/docs/**'
 
   workflow_dispatch:
     inputs:
