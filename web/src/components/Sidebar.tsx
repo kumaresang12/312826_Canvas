@@ -629,7 +629,6 @@ const Sidebar: React.FC<SidebarProps> = ({
   const menuItems = [
     { id: "NewChat", label: "New chat", iconSrc: img("star.svg") },
     { id: "Dashboard", label: "Dashboard", iconSrc: img("home.svg") },
-    { id: "AmsDashboard", label: "AMS Dashboard", iconSrc: img("home.svg") },
     { id: "Worklist", label: "Worklist", iconSrc: img("clipboard.svg") },
     // { id: 'Reinvent', label: 'Reinvent', iconSrc: img('lightbulb.svg') },
     // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
@@ -1540,66 +1539,107 @@ const Sidebar: React.FC<SidebarProps> = ({
           `}
         >
           {menuItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="menuitem"
-              tabIndex={0}
-              aria-current={activeItem === item.id ? "page" : undefined}
-              data-active={activeItem === item.id}
-              className={`
-                group/top-nav sidebar-nav-item grid grid-cols-[var(--size-sidebar-icon-bg)_minmax(0,1fr)] gap-x-[var(--spacing-sm)] gap-y-0 items-center rounded-[var(--radius-md)] cursor-pointer
-                transition-colors duration-[var(--transition-base)] bg-transparent border-none text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
-                min-h-[var(--size-sidebar-item-collapsed)] py-0 px-[var(--size-sidebar-nav-inline-padding)] justify-start
-                ${activeItem === item.id ? "bg-transparent" : "hover:bg-[var(--color-bg-muted)]"}
-              `}
-              onClick={() => handleMenuItemClick(item.id)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleMenuItemClick(item.id);
-                }
-              }}
-            >
-              <div
+            <React.Fragment key={item.id}>
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={0}
+                aria-current={activeItem === item.id ? "page" : undefined}
+                data-active={activeItem === item.id}
                 className={`
-                  flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[var(--spacing-2xs)]
-                  transition-colors duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
-                  ${
-                    activeItem === item.id
-                      ? "rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]"
-                      : "text-[var(--color-icon-default)]"
-                  }
+                  group/top-nav sidebar-nav-item grid grid-cols-[var(--size-sidebar-icon-bg)_minmax(0,1fr)] gap-x-[var(--spacing-sm)] gap-y-0 items-center rounded-[var(--radius-md)] cursor-pointer
+                  transition-colors duration-[var(--transition-base)] bg-transparent border-none text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
+                  min-h-[var(--size-sidebar-item-collapsed)] py-0 px-[var(--size-sidebar-nav-inline-padding)] justify-start
+                  ${activeItem === item.id ? "bg-transparent" : "hover:bg-[var(--color-bg-muted)]"}
                 `}
-              >
-                <img
-                  src={item.iconSrc}
-                  alt=""
-                  className="sidebar-nav-item__icon svg-icon justify-self-center w-[14px] h-[14px]"
-                  style={
-                    activeItem === item.id
-                      ? { filter: "brightness(0) invert(1)" }
-                      : undefined
+                onClick={() => handleMenuItemClick(item.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleMenuItemClick(item.id);
                   }
-                />
-              </div>
-              <span
-                className={`sidebar-nav-item__label
-                  min-w-0 text-[14px] whitespace-nowrap overflow-hidden transition-[max-width,opacity,transform] duration-[var(--transition-base)] ease-in-out
-                  ${
-                    activeItem === item.id
-                      ? "font-medium text-[var(--color-text-primary)]"
-                      : `font-normal ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/top-nav:text-[var(--color-text-primary)]`
-                  }
-                  ${isCollapsed ? "max-w-0 opacity-0 -translate-x-1" : "max-w-[12rem] opacity-100 translate-x-0"}
-                `}
+                }}
               >
-                {item.label}
-              </span>
-              {isCollapsed && (
-                <span className="sidebar-nav-item__tooltip app-uniform-tooltip app-uniform-tooltip--nowrap">{item.label}</span>
+                <div
+                  className={`
+                    flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[var(--spacing-2xs)]
+                    transition-colors duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
+                    ${
+                      activeItem === item.id
+                        ? "rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]"
+                        : "text-[var(--color-icon-default)]"
+                    }
+                  `}
+                >
+                  <img
+                    src={item.iconSrc}
+                    alt=""
+                    className="sidebar-nav-item__icon svg-icon justify-self-center w-[14px] h-[14px]"
+                    style={
+                      activeItem === item.id
+                        ? { filter: "brightness(0) invert(1)" }
+                        : undefined
+                    }
+                  />
+                </div>
+                <span
+                  className={`sidebar-nav-item__label
+                    min-w-0 text-[14px] whitespace-nowrap overflow-hidden transition-[max-width,opacity,transform] duration-[var(--transition-base)] ease-in-out
+                    ${
+                      activeItem === item.id
+                        ? "font-medium text-[var(--color-text-primary)]"
+                        : `font-normal ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/top-nav:text-[var(--color-text-primary)]`
+                    }
+                    ${isCollapsed ? "max-w-0 opacity-0 -translate-x-1" : "max-w-[12rem] opacity-100 translate-x-0"}
+                  `}
+                >
+                  {item.label}
+                </span>
+                {isCollapsed && (
+                  <span className="sidebar-nav-item__tooltip app-uniform-tooltip app-uniform-tooltip--nowrap">{item.label}</span>
+                )}
+              </button>
+              {item.id === "Dashboard" && !isCollapsed && (
+                <ul className="m-0 list-none p-0 pl-[calc(var(--size-sidebar-icon-bg)+var(--spacing-sm))]">
+                  <li>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      tabIndex={0}
+                      aria-current={activeItem === "AmsDashboard" ? "page" : undefined}
+                      data-active={activeItem === "AmsDashboard"}
+                      className={`
+                        flex w-full items-center gap-x-[6px] rounded-[var(--radius-md)] border-none bg-transparent px-[var(--spacing-xs)] py-[5px] text-left text-[13px] cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
+                        transition-colors duration-[var(--transition-base)]
+                        ${
+                          activeItem === "AmsDashboard"
+                            ? "font-medium text-[var(--color-text-primary)] bg-[var(--color-bg-muted)]"
+                            : `font-normal ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]`
+                        }
+                      `}
+                      onClick={() => handleMenuItemClick("AmsDashboard")}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleMenuItemClick("AmsDashboard");
+                        }
+                      }}
+                    >
+                      <span className="flex h-[6px] w-[6px] flex-shrink-0 items-center justify-center">
+                        <span
+                          className={`block h-[5px] w-[5px] rounded-full ${
+                            activeItem === "AmsDashboard"
+                              ? "bg-[var(--color-text-primary)]"
+                              : "bg-[var(--color-text-secondary)]"
+                          }`}
+                        />
+                      </span>
+                      <span className="min-w-0 truncate">AMS Dashboard</span>
+                    </button>
+                  </li>
+                </ul>
               )}
-            </button>
+            </React.Fragment>
           ))}
         </div>
 
