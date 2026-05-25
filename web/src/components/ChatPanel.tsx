@@ -167,29 +167,68 @@ function getArtifactTypeLabel(artifactType: string): string {
   return lower.toUpperCase();
 }
 
+function replaceUntilStable(
+  input: string,
+  pattern: RegExp,
+  replacement: string,
+): string {
+  let prev = input;
+  // Defensive cap avoids accidental infinite loops for pathological patterns.
+  for (let i = 0; i < 8; i += 1) {
+    const next = prev.replace(pattern, replacement);
+    if (next === prev) return next;
+    prev = next;
+  }
+  return prev;
+}
+
 function sanitizeGuardrailReason(reason: string): string {
   if (!reason) return "";
 
   // Remove internal score/confidence fragments that should not be user-facing.
   let sanitized = reason;
-  sanitized = sanitized.replace(/\bC\d+\s*=\s*[-+]?\d*\.?\d+\b/gi, "");
-  sanitized = sanitized.replace(/\bscore\s*(?:=|:|<|>|<=|>=)\s*[-+]?\d*\.?\d+\b/gi, "");
-  sanitized = sanitized.replace(/\bconfidence\s*(?:=|:|<|>|<=|>=)\s*[-+]?\d*\.?\d+\b/gi, "");
+  sanitized = replaceUntilStable(
+    sanitized,
+    /\bC\d+\s*=\s*[-+]?\d*\.?\d+\b/gi,
+    "",
+  );
+  sanitized = replaceUntilStable(
+    sanitized,
+    /\bscore\s*(?:=|:|<|>|<=|>=)\s*[-+]?\d*\.?\d+\b/gi,
+    "",
+  );
+  sanitized = replaceUntilStable(
+    sanitized,
+    /\bconfidence\s*(?:=|:|<|>|<=|>=)\s*[-+]?\d*\.?\d+\b/gi,
+    "",
+  );
 
   // Remove backend implementation/debug details that should not be exposed.
-  sanitized = sanitized.replace(/\bworkflow\s+has\s+only\s+bare\s+chat_id\b\.?/gi, "");
-  sanitized = sanitized.replace(/\b[a-z_]+\s*=\s*(?:true|false|null|none|[-+]?\d*\.?\d+)\b:?/gi, "");
-  sanitized = sanitized.replace(/\bheader\s+reads\b:?/gi, "");
-  sanitized = sanitized.replace(/\btrigger\s+[a-z0-9]+\s*\([^)]*\)/gi, "");
-  sanitized = sanitized.replace(/\btrigger\s+[a-z0-9]+\b\s*:?/gi, "");
+  sanitized = replaceUntilStable(
+    sanitized,
+    /\bworkflow\s+has\s+only\s+bare\s+chat_id\b\.?/gi,
+    "",
+  );
+  sanitized = replaceUntilStable(
+    sanitized,
+    /\b[a-z_]+\s*=\s*(?:true|false|null|none|[-+]?\d*\.?\d+)\b:?/gi,
+    "",
+  );
+  sanitized = replaceUntilStable(sanitized, /\bheader\s+reads\b:?/gi, "");
+  sanitized = replaceUntilStable(
+    sanitized,
+    /\btrigger\s+[a-z0-9]+\s*\([^)]*\)/gi,
+    "",
+  );
+  sanitized = replaceUntilStable(sanitized, /\btrigger\s+[a-z0-9]+\b\s*:?/gi, "");
 
   // Normalize punctuation/spaces after removals.
-  sanitized = sanitized.replace(/\s{2,}/g, " ");
-  sanitized = sanitized.replace(/\s*\+\s*/g, " ");
-  sanitized = sanitized.replace(/\s*[:;]\s*(?=[.,]|$)/g, "");
-  sanitized = sanitized.replace(/\s+,/g, ",");
-  sanitized = sanitized.replace(/\(\s*\)/g, "");
-  sanitized = sanitized.replace(/\s+([.;:])/g, "$1");
+  sanitized = replaceUntilStable(sanitized, /\s{2,}/g, " ");
+  sanitized = replaceUntilStable(sanitized, /\s*\+\s*/g, " ");
+  sanitized = replaceUntilStable(sanitized, /\s*[:;]\s*(?=[.,]|$)/g, "");
+  sanitized = replaceUntilStable(sanitized, /\s+,/g, ",");
+  sanitized = replaceUntilStable(sanitized, /\(\s*\)/g, "");
+  sanitized = replaceUntilStable(sanitized, /\s+([.;:])/g, "$1");
 
   return sanitized.trim();
 }
