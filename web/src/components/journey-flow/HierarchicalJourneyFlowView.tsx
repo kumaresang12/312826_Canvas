@@ -195,7 +195,7 @@ interface HierarchicalJourneyFlowViewProps {
   onShowNotificationToast?: (payload: {
     title: string;
     message: string;
-    variant: "success" | "error";
+    variant: "success" | "error" | "info" | "warning";
   }) => void;
   onOpenPublishedCode?: (request: {
     source: PublishedCodeSource;
@@ -3958,21 +3958,6 @@ const HierarchicalJourneyFlowView: React.FC<
     return map;
   }, [currentDocument.phases]);
 
-  const selectedGroupedStepNumbers = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          selectedGroupedStepIds
-            .map((stepId) => selectedStepNumberById.get(stepId))
-            .filter(
-              (stepNumber): stepNumber is string =>
-                typeof stepNumber === "string" && stepNumber.trim().length > 0,
-            ),
-        ),
-      ),
-    [selectedGroupedStepIds, selectedStepNumberById],
-  );
-
   // True when journeyStatus prop is already "APPROVED" (e.g. reopening an approved journey)
   const isStaticallyApproved =
     typeof journeyStatus === "string" &&
@@ -3987,7 +3972,6 @@ const HierarchicalJourneyFlowView: React.FC<
   const isRunButtonEnabled =
     isJourneyApproved &&
     isStreamCheckPassed &&
-    selectedGroupedStepNumbers.length > 0 &&
     !isExecutingRun &&
     !!chatSessionId &&
     !!journeyId;
@@ -4005,10 +3989,76 @@ const HierarchicalJourneyFlowView: React.FC<
 
     if (
       isExecutingRun ||
-      selectedGroupedStepNumbers.length === 0 ||
       !isStreamCheckPassed
     ) {
       return;
+    }
+
+    const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
+    if (allExecutableStepIds.length === 0) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "No executable steps were found for this journey.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
+    const hasStepCompleted = (stepId: string) =>
+      liveStatusRecord[stepId] === "completed";
+
+    const isAllStepsAlreadyExecuted = allExecutableStepIds.every(hasStepCompleted);
+    if (isAllStepsAlreadyExecuted) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "All steps are already executed.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const hasManualSelection = selectedGroupedStepIds.length > 0;
+    const candidateStepIds = hasManualSelection
+      ? selectedGroupedStepIds
+      : allExecutableStepIds;
+
+    const pendingStepIds = candidateStepIds.filter(
+      (stepId) => !hasStepCompleted(stepId),
+    );
+    const executedStepIds = candidateStepIds.filter(hasStepCompleted);
+
+    const stepsToExecute = Array.from(
+      new Set(
+        pendingStepIds
+          .map((stepId) => selectedStepNumberById.get(stepId))
+          .filter(
+            (stepNumber): stepNumber is string =>
+              typeof stepNumber === "string" && stepNumber.trim().length > 0,
+          ),
+      ),
+    );
+
+    // All selected (or all) steps already executed
+    if (stepsToExecute.length === 0) {
+      onShowNotificationToast?.({
+        title: hasManualSelection ? "Nothing to run" : "Already executed",
+        message:
+          hasManualSelection
+            ? "Selected step(s) already executed."
+            : "All steps are already executed.",
+        variant: "error",
+      });
+      return;
+    }
+
+    // Some of the manually-selected steps are already executed — skip them and inform the user
+    if (hasManualSelection && executedStepIds.length > 0) {
+      onShowNotificationToast?.({
+        title: "Skipping already executed step(s)",
+        message: `Skipping ${executedStepIds.length} already executed step(s). Running ${stepsToExecute.length} pending step(s).`,
+        variant: "info",
+      });
     }
 
     if (!chatSessionId || !journeyId) {
@@ -4037,7 +4087,7 @@ const HierarchicalJourneyFlowView: React.FC<
           body: JSON.stringify({
             chat_id: chatSessionId,
             journey_id: journeyId,
-            steps: selectedGroupedStepNumbers,
+            steps: stepsToExecute,
           }),
         },
       );
@@ -4099,7 +4149,8 @@ const HierarchicalJourneyFlowView: React.FC<
     isPlanApprovedInSession,
     onShowNotificationToast,
     draftStreamHandlers,
-    selectedGroupedStepNumbers,
+    selectedGroupedStepIds,
+    selectedStepNumberById,
   ]);
 
   const togglePhaseExpand = useCallback((phaseId: string) => {
