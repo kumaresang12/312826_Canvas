@@ -11,7 +11,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { State } from '@ag-ui/client';
 
-import { umpAuthHeaders } from '../../api/ump-api';
+import { setUmpTenantId, umpStreamHeaders } from '../../api/ump-api';
 import { BriefStreamAgent } from './briefStreamAgent';
 import { EMPTY_BRIEF, type AGUIEventLogEntry, type BriefState } from './types';
 
@@ -144,6 +144,13 @@ export function useBriefStream({
       reset();
       setIsRunning(true);
 
+      // Publish this run's tenant slug to the shared ump-api module so
+      // the post-stream REST calls (getBrief, patchBrief, submitBrief)
+      // resolve the same row. Previously the stream sent `tenantId` but
+      // REST helpers hardcoded `being-global` — multi-tenant briefs 404'd
+      // on the first PATCH after streaming completed.
+      setUmpTenantId(tenantId);
+
       // One agent per run — keeps abort + thread state simple. (We can
       // hoist this if we ever do multi-turn brief authoring.)
       const agent = new BriefStreamAgent({
@@ -151,7 +158,7 @@ export function useBriefStream({
         threadId: projectId,
         projectId,
         prompt,
-        headers: { 'X-Tenant-ID': tenantId, ...umpAuthHeaders() },
+        headers: umpStreamHeaders(),
       });
       agentRef.current = agent;
 

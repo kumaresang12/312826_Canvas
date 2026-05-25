@@ -57,11 +57,37 @@ export function umpAuthHeaders(): Record<string, string> {
 
 // Tenant header — UMP API REST routes 404 silently when this is missing
 // because `_resolve_tenant` falls back to "demo" and the brief is owned
-// by a different tenant. The AG-UI stream hook already pins this to
-// 'being-global'; mirror that here so getBrief / patchBrief / submitBrief
-// resolve the same row.
-// TODO(RIAI-3656): drive from active client once tenant selection is real.
+// by a different tenant.
+//
+// Single source of truth: this module owns the active tenant slug. Both
+// the REST helpers (umpFetch) and the AG-UI stream hook
+// (useBriefStream → umpStreamHeaders) read from here so REST + stream
+// paths can never disagree. Multi-tenant callers (UmpBriefEditPage and
+// any future selector) call `setUmpTenantId(slug)` to switch context.
+//
+// Default is 'being-global' to match the seeded demo data; production
+// callers MUST set this explicitly once tenant selection is real
+// (TODO(RIAI-3656)).
 const DEFAULT_TENANT = 'being-global';
+let activeTenantId: string = DEFAULT_TENANT;
+
+/** Update the tenant slug used by every REST helper + the AG-UI stream. */
+export function setUmpTenantId(tenantId: string): void {
+  if (!tenantId) return;
+  activeTenantId = tenantId;
+}
+
+/** Read the currently active tenant slug. Useful for diagnostics + the
+ *  AG-UI stream hook which needs to send the same `X-Tenant-ID`. */
+export function getUmpTenantId(): string {
+  return activeTenantId;
+}
+
+/** Tenant + auth headers, used by the AG-UI stream subscriber so it
+ *  shares exactly the same headers REST does. */
+export function umpStreamHeaders(): Record<string, string> {
+  return { 'X-Tenant-ID': activeTenantId, ...authHeaders() };
+}
 
 // AG-UI stream emits brief ids as `brief-<32hex no dashes>` (see
 // agui_routes.py snapshot serialization), but REST endpoints lookup by
@@ -79,7 +105,7 @@ async function umpFetch(path: string, init?: RequestInit): Promise<Response> {
     ...init,
     headers: {
       'Content-Type': 'application/json',
-      'X-Tenant-ID': DEFAULT_TENANT,
+      'X-Tenant-ID': activeTenantId,
       ...authHeaders(),
       ...(init?.headers ?? {}),
     },
