@@ -14,7 +14,7 @@ import { useMetadataFormStore } from './useMetadataFormStore';
 
 interface GlobalMetadataSubmitProps {
   allForms: FormWithId[];
-  onFormSubmit?: (responseText: string) => void;
+  onFormSubmit?: (responseText: string, freeTextContent: string) => void;
   onValidationErrorsChange?: (errors: Record<string, ValidationErrors>) => void;
   onIsSubmittedChange?: (isSubmitted: boolean) => void;
   isSubmitted?: boolean; // Controlled from parent if needed
@@ -118,6 +118,8 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
 
     // Build plain text response in Integration Hub format
     const responseLines: string[] = [];
+    // Free-text lines only (text inputs typed by user, not checkbox/multi-select)
+    const freeTextLines: string[] = [];
 
     // Collect values from each form instance (scoped by instanceId)
     allForms.forEach((form) => {
@@ -137,24 +139,26 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
           const files = value as File[];
           responseLines.push(`${field.id}: ${files.map((f) => f.name).join(', ')}`);
         }
-        // Handle multi-select/checkbox arrays
+        // Handle multi-select/checkbox arrays (predefined options — not free text)
         else if (Array.isArray(value) && value.length > 0) {
           const selected = value as string[];
           responseLines.push(`${field.id}: ${selected.join(', ')}`);
         }
-        // Handle string values
+        // Handle string values — free text typed by the user
         else if (typeof value === 'string' && value.trim()) {
           responseLines.push(`${field.id}: ${value}`);
+          freeTextLines.push(value.trim());
         }
       });
     });
 
     const responseText = responseLines.join('\n');
+    const freeTextContent = freeTextLines.join('\n');
 
     // Send form response directly to API (via onFormSubmit callback)
     // This will send it as a user message to the stream API without displaying in input box
     if (onFormSubmit && responseText.trim()) {
-      onFormSubmit(responseText);
+      onFormSubmit(responseText, freeTextContent);
     }
   }, [allForms, getInstanceValues, onFormSubmit, onValidationErrorsChange]);
 

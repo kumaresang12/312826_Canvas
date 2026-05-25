@@ -19,7 +19,7 @@ import { useMetadataFormStore } from './useMetadataFormStore';
 interface DynamicFormRendererProps {
   formId: string;
   messageId?: string;
-  onFormSubmit?: (responseText: string) => void;
+  onFormSubmit?: (responseText: string, freeTextContent: string) => void;
   /** For Generate PPT Yes: add user message to chat without calling stream API */
   onAddUserMessageOnly?: (text: string) => void;
   validationErrors?: ValidationErrors; // Optional validation errors from parent

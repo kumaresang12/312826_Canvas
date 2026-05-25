@@ -166,6 +166,9 @@ export interface SendMessageOptions {
   resetContext?: boolean;
   overrideUrl?: string;
   overrideBody?: Record<string, unknown>;
+  isSystemMessage?: boolean;
+  isFormSubmission?: boolean;
+  formFreeText?: string;
 }
 
 interface UseSessionOptions {

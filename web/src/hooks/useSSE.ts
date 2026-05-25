@@ -53,6 +53,9 @@ export interface UseSSEReturn {
       askMode?: boolean | null;
       contextSwitchConfirmed?: boolean;
       resetContext?: boolean;
+      isSystemMessage?: boolean;
+      isFormSubmission?: boolean;
+      formFreeText?: string;
       overrideUrl?: string;
       overrideBody?: Record<string, unknown>;
     }
@@ -100,6 +103,9 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
         askMode?: boolean | null;
         contextSwitchConfirmed?: boolean;
         resetContext?: boolean;
+        isSystemMessage?: boolean;
+        isFormSubmission?: boolean;
+        formFreeText?: string;
         overrideUrl?: string;
         overrideBody?: Record<string, unknown>;
       }
@@ -142,6 +148,9 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                 context_switch_confirmed: true,
               }),
               ...(options?.resetContext === true && { reset_context: true }),
+              ...(options?.isSystemMessage === true && { is_system_message: true }),
+              ...(options?.isFormSubmission === true && { is_form_submission: true }),
+              ...(options?.formFreeText !== undefined && { form_free_text: options.formFreeText }),
             });
         const response = await fetch(streamUrl, {
           method: 'POST',
