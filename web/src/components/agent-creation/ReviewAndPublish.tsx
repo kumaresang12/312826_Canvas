@@ -4,6 +4,7 @@ import EditIcon from '../../icons/edit.svg';
 import BotIcon from '../../icons/bot.png';
 import type { AgentCreationState, AgentCreationStep } from './types';
 import type { AgentStatusResponse } from '../../api/agent-api';
+import { getAssetUrl } from '../../utils/assets';
 // import { LuDownload } from 'react-icons/lu';
 // import { downloadManifest } from './generateManifest';
 import { MODEL_OPTIONS } from './AgentIntelligence';
@@ -116,8 +117,8 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-bg-muted rounded-lg inline-flex justify-center items-center text-2xl flex-shrink-0">
               {agentState.agentIcon ? (
-                agentState.agentIcon.endsWith('.svg') || agentState.agentIcon.startsWith('/images') ? (
-                  <img src={agentState.agentIcon} alt={agentState.agentName} className="w-6 h-6 object-contain" />
+                agentState.agentIcon.endsWith('.svg') || agentState.agentIcon.includes('/images') ? (
+                  <img src={agentState.agentIcon.startsWith('http') || agentState.agentIcon.startsWith(import.meta.env.BASE_URL || '/') ? agentState.agentIcon : getAssetUrl(agentState.agentIcon.replace(/^\/+/, ''))} alt="" aria-hidden="true" className="w-6 h-6 object-contain" />
                 ) : (
                   <span>{agentState.agentIcon}</span>
                 )

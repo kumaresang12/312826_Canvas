@@ -125,21 +125,25 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
             Select Agent Icon
           </label>
           <div className="agent-creation-identity__icons">
-            {AGENT_ICONS.map((icon) => (
-              <button
-                key={icon}
-                type="button"
-                className={`agent-creation-identity__icon-btn ${
-                  selectedIcon === icon
-                    ? "agent-creation-identity__icon-btn--selected"
-                    : ""
-                }`}
-                onClick={() => handleIconSelect(icon)}
-                aria-pressed={selectedIcon === icon}
-              >
-                <img src={icon} alt="Agent icon" className="agent-creation-identity__icon-img" />
-              </button>
-            ))}
+            {AGENT_ICONS.map((icon, index) => {
+              const iconName = icon.split("/").pop()?.replace(".svg", "") ?? `icon-${index + 1}`;
+              return (
+                <button
+                  key={icon}
+                  type="button"
+                  className={`agent-creation-identity__icon-btn ${
+                    selectedIcon === icon
+                      ? "agent-creation-identity__icon-btn--selected"
+                      : ""
+                  }`}
+                  onClick={() => handleIconSelect(icon)}
+                  aria-pressed={selectedIcon === icon}
+                  aria-label={`Select ${iconName} icon`}
+                >
+                  <img src={icon} alt="" aria-hidden="true" className="agent-creation-identity__icon-img" />
+                </button>
+              );
+            })}
           </div>
         </div>
 

@@ -62,11 +62,13 @@ export const AGENT_CREATION_STEPS: Record<
   publish: { label: "Publish", order: 7 },
 };
 
+import { img } from "../../utils/assets";
+
 export const AGENT_ICONS = [
-  "/images/robo.svg",
-  "/images/brain.svg",
-  "/images/heart.svg",
-  "/images/thunder.svg",
-  "/images/graph.svg",
-  "/images/rain-cloud.svg",
+  img("robo.svg"),
+  img("brain.svg"),
+  img("heart.svg"),
+  img("thunder.svg"),
+  img("graph.svg"),
+  img("rain-cloud.svg"),
 ];
