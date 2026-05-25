@@ -19,6 +19,7 @@ import HelpSupportPage from '../pages/HelpSupportPage';
 import IconShowcasePage from '../pages/IconShowcasePage';
 import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
+import BriefsPage from '../pages/BriefsPage';
 import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
 import AgentDetailPage from '../pages/AgentDetailPage';
@@ -28,6 +29,9 @@ import ProjectDetailPage from '../pages/ProjectDetailPage';
 import ProjectsPage from '../pages/ProjectsPage';
 import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
+import UmpBriefEditPage from '../pages/UmpBriefEditPage';
+import UmpBriefNewPage from '../pages/UmpBriefNewPage';
+import UmpProjectDetailPage from '../pages/UmpProjectDetailPage';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 import WorklistPage from '../pages/WorklistPage';
 import { ROUTE_PATHS, type RoutePath } from './paths';
@@ -137,5 +141,45 @@ export const routes: RouteObject[] = [
   },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
+  {
+    path: `${ROUTE_PATHS.HOME}/briefs`,
+    element: (
+      <ProtectedRoute>
+        <BriefsPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  {
+    path: `${ROUTE_PATHS.HOME}/ump/projects/:projectId`,
+    element: (
+      <ProtectedRoute>
+        <UmpProjectDetailPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  {
+    path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/new`,
+    element: (
+      // SC-4: SPA route guard — coarse-grained Keycloak group check
+      // (RIAI-4147). Fine-grained role mapping is a follow-up; UMP backend
+      // mirrors the same group gate in briefing/auth.py.
+      <ProtectedRoute requiredGroups={['312826-RIAI-ump-N-marketeer']}>
+        <UmpBriefNewPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  {
+    path: `${ROUTE_PATHS.HOME}/projects/:projectId/brief/:briefId`,
+    element: (
+      // SC-4: same group gate on the edit canvas.
+      <ProtectedRoute requiredGroups={['312826-RIAI-ump-N-marketeer']}>
+        <UmpBriefEditPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
   { path: '*', element: <NotFoundPage /> },
 ];

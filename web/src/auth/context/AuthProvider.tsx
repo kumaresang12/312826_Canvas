@@ -21,12 +21,25 @@ interface AuthProviderProps {
   children: React.ReactNode;
 }
 
+// Dev bypass: set VITE_AUTH_BYPASS=true in .env.local to skip Keycloak (local testing only)
+const DEV_AUTH_BYPASS =
+  import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === 'true';
+
+const DEV_USER = {
+  id: 'dev-user',
+  email: 'dev@local.test',
+  name: 'Dev User',
+  preferred_username: 'dev-user',
+  roles: ['user', 'admin', 'briefing:create'],
+  groups: ['312826-RIAI-ump-N-marketeer'],
+};
+
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-  const [authState, setAuthState] = useState<AuthState>({
-    status: 'loading',
-    user: null,
-    error: null,
-  });
+  const [authState, setAuthState] = useState<AuthState>(
+    DEV_AUTH_BYPASS
+      ? { status: 'authenticated', user: DEV_USER, error: null }
+      : { status: 'loading', user: null, error: null },
+  );
   const didInitializeRef = useRef(false);
 
   // Sync user to notification store for X-User-ID header
@@ -38,6 +51,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * - The browser never sees access or refresh tokens.
    */
   useEffect(() => {
+    if (DEV_AUTH_BYPASS) return; // skip BFF call in dev bypass mode
     // React StrictMode invokes effects twice in development.
     // Guard to avoid duplicate /v1/auth/me calls and long initial loading.
     if (didInitializeRef.current) return;
@@ -82,6 +96,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * Explicit login
    */
   const login = useCallback(() => {
+    if (DEV_AUTH_BYPASS) return; // no-op in dev bypass mode
     // Strip the Vite base path from window.location.pathname so the returnTo value
     // is router-relative (e.g. "/" not "/riai/canvas-web/"). Without this, the
     // backend appends it to frontend_origin (which already includes the base path)

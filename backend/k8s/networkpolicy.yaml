@@ -1,0 +1,76 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: canvas-backend
+  namespace: ump-canvas
+  labels:
+    app.kubernetes.io/name: canvas-backend
+    app.kubernetes.io/component: api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: canvas-backend
+      app.kubernetes.io/component: api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow traffic from ingress controller
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8000
+    # Allow traffic from other canvas namespace pods (e.g., frontend)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ump-canvas
+      ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    # Allow DNS resolution
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+    # Allow HTTPS for external API calls
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+    # Allow traffic to Aurora PostgreSQL (port 5432)
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Allow traffic to MinIO (port 9000)
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 9000
+    # Allow traffic to Integration Hub
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: integration-hub
+      ports:
+        - protocol: TCP
+          port: 8000
+    # Allow traffic to LiteLLM proxy
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 4000

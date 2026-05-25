@@ -2,7 +2,7 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: canvas-backend
-  namespace: canvas
+  namespace: ump-canvas
   labels:
     app.kubernetes.io/name: canvas-backend
     app.kubernetes.io/component: api

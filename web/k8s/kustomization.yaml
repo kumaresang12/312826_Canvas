@@ -1,7 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: canvas
+namespace: ump-canvas
 
 resources:
   - serviceaccount.yaml
@@ -9,15 +9,18 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - networkpolicy.yaml
 
 # Common labels applied to all resources
 commonLabels:
-  app.kubernetes.io/name: canvas-web
-  app.kubernetes.io/part-of: canvas
+  app.kubernetes.io/name: ump-canvas-web
+  app.kubernetes.io/part-of: ump-canvas
   app.kubernetes.io/managed-by: kustomize
 
 # Image configuration - will be updated by CI/CD pipeline
 images:
-  - name: reinvention-ai/canvas-web
-    newName: reinvention-ai/canvas-web
+  - name: reinvention-ai/ump-canvas-web
+    newName: reinvention-ai/ump-canvas-web
     newTag: latest

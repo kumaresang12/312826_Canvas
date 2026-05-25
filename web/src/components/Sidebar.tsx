@@ -29,6 +29,7 @@ import { useProjects } from "../contexts/ProjectsContext";
 import { useProjectDeleteConfirmation } from "../hooks/useProjectDeleteConfirmation";
 import { useProjectRestore } from "../hooks/useProjectRestore";
 import chatIcon from "../icons/chat.svg";
+import fileIcon from "../icons/file.svg";
 import folderCheckIcon from "../icons/folder-check.svg";
 import folderPlusIcon from "../icons/folder-plus.svg";
 import recentChatIcon from "../icons/message-circle-01.svg";
@@ -612,6 +613,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (pathname === ROUTE_PATHS.FAVORITES || pathname.endsWith("/favorites")) {
       setActiveItem("Favorites");
     }
+    if (pathname.includes("/brief")) {
+      setActiveItem("Briefs");
+      return;
+    }
   }, [pathname]);
 
   const menuItems = [
@@ -623,6 +628,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
     { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
     { id: "Projects", label: "Projects", iconSrc: projectsIcon },
+    { id: "Briefs", label: "Briefs", iconSrc: fileIcon },
     { id: "Agents", label: "Agents", iconSrc: agentNavIcon },
     { id: "Favorites", label: "Favorites", iconSrc: bookmarkIcon },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
@@ -938,6 +944,10 @@ const Sidebar: React.FC<SidebarProps> = ({
       } else {
         navigate(`${ROUTE_PATHS.HOME}/favorites`);
       }
+    }
+
+    if (itemId === "Briefs") {
+      navigate(`${ROUTE_PATHS.HOME}/briefs`);
     }
   };
 
