@@ -323,6 +323,7 @@ class Settings(BaseSettings):
 
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
+    marketplace_graphql_url: str = Field(default="", description="Marketplace GraphQL endpoint URL")
     # Marketplace access token generation settings
     marketplace_access_token_generation_url: str = Field(default="", description="Marketplace access token generation URL")
     mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")

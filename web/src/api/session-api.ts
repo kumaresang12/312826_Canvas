@@ -4451,6 +4451,183 @@ export function useGetMarketplaceAgents() {
   }, [user]);
 }
 
+/**
+ * Variables accepted by the marketplace GraphQL `FetchMCPs` query.
+ * All fields are optional and forwarded as query params to
+ * `GET /v1/marketplace/fetch-mcps`.
+ */
+export interface FetchMcpsVariables {
+  lang?: string;
+  page?: number;
+  limit?: number;
+  assetId?: string;
+  assetIds?: string[];
+  catalogId?: number;
+  catalogDataId?: number;
+}
+
+/**
+ * Shape of the marketplace GraphQL `FetchMCPs` response. The wrapper returns
+ * the raw GraphQL body so callers can inspect both `data` and any `errors`.
+ */
+export interface FetchMcpsResponse {
+  data?: {
+    fetchMCPs?: {
+      statusCode?: number;
+      statusMessage?: string;
+      totalCount?: number;
+      data?: unknown;
+      __typename?: string;
+    };
+  };
+  errors?: Array<{
+    message?: string;
+    [key: string]: unknown;
+  }>;
+}
+
+/**
+ * Wrapper for `GET /v1/marketplace/fetch-mcps`, the BFF endpoint that proxies
+ * the marketplace GraphQL `FetchMCPs` query. Returns the raw GraphQL body.
+ */
+export function useFetchMarketplaceMcps() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (variables: FetchMcpsVariables = {}): Promise<FetchMcpsResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const params = new URLSearchParams();
+      if (variables.lang) params.set("lang", variables.lang);
+      if (typeof variables.page === "number") params.set("page", String(variables.page));
+      if (typeof variables.limit === "number") params.set("limit", String(variables.limit));
+      if (variables.assetId) params.set("assetId", variables.assetId);
+      if (typeof variables.catalogId === "number") {
+        params.set("catalogId", String(variables.catalogId));
+      }
+      if (typeof variables.catalogDataId === "number") {
+        params.set("catalogDataId", String(variables.catalogDataId));
+      }
+      // Repeat for list params (assetIds=foo&assetIds=bar).
+      if (variables.assetIds) {
+        for (const id of variables.assetIds) {
+          params.append("assetIds", id);
+        }
+      }
+
+      const queryString = params.toString();
+      const url = `${API_BASE_URL}/v1/marketplace/fetch-mcps${
+        queryString ? `?${queryString}` : ""
+      }`;
+
+      const response = await authFetch(url, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: FetchMcpsResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * One result row returned by the marketplace `catalogSearch` GraphQL query.
+ */
+export interface CatalogSearchResultItem {
+  assetId?: string;
+  name?: string;
+  description?: string;
+  score?: number;
+  __typename?: string;
+}
+
+/**
+ * Shape of the marketplace `catalogSearch` GraphQL response. The wrapper
+ * returns the raw GraphQL body so callers can inspect both `data` and any
+ * `errors`.
+ */
+export interface CatalogSearchResponse {
+  data?: {
+    catalogSearch?: {
+      statusCode?: number;
+      statusMessage?: string;
+      searchResult?: CatalogSearchResultItem[];
+      __typename?: string;
+    };
+  };
+  errors?: Array<{
+    message?: string;
+    [key: string]: unknown;
+  }>;
+}
+
+/**
+ * Wrapper for `GET /v1/marketplace/search-catalog`, the BFF endpoint that
+ * proxies the marketplace GraphQL `catalogSearch` query. `query` is required.
+ */
+export function useSearchMarketplaceCatalog() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (query: string): Promise<CatalogSearchResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const trimmed = query?.trim() ?? "";
+      if (trimmed.length === 0) {
+        throw new Error("`query` is required for catalogSearch");
+      }
+
+      const params = new URLSearchParams({ query: trimmed });
+      const url = `${API_BASE_URL}/v1/marketplace/search-catalog?${params.toString()}`;
+
+      const response = await authFetch(url, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: CatalogSearchResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
 // ============================================================================
 // FAVORITES API
 // ============================================================================

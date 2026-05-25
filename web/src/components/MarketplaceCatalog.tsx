@@ -8,7 +8,13 @@ import {
   IoStar,
 } from 'react-icons/io5';
 
-import { useGetMarketplaceAgents } from '../api/session-api';
+import {
+  useFetchMarketplaceMcps,
+  useGetMarketplaceAgents,
+  useSearchMarketplaceCatalog,
+  type CatalogSearchResponse,
+  type FetchMcpsResponse,
+} from '../api/session-api';
 import {
   useMarketplaceAgentsStore,
   type MarketplaceAgentRecord,
@@ -274,13 +280,36 @@ const toMarketplaceCardAgents = (
     };
   });
 
+type FetchMcpsStatus =
+  | { phase: 'idle' }
+  | { phase: 'loading' }
+  | { phase: 'success'; totalCount: number; statusMessage: string }
+  | { phase: 'error'; message: string };
+
+type CatalogSearchStatus =
+  | { phase: 'idle' }
+  | { phase: 'loading' }
+  | { phase: 'success'; resultCount: number; statusMessage: string }
+  | { phase: 'error'; message: string };
+
+// Hard-coded probe query used only by the on-load verification banner. Pick
+// something likely to match real catalog data so we get a non-empty payload
+// when wiring works end-to-end.
+const CATALOG_SEARCH_PROBE_QUERY = 'agent';
+
 const MarketplaceCatalog: FC = () => {
   const navigate = useNavigate();
   const getMarketplaceAgents = useGetMarketplaceAgents();
+  const fetchMarketplaceMcps = useFetchMarketplaceMcps();
+  const searchMarketplaceCatalog = useSearchMarketplaceCatalog();
   const marketplaceAgentsData = useMarketplaceAgentsStore((state) => state.records);
   const agentsLoading = useMarketplaceAgentsStore((state) => state.loading);
   const agentsError = useMarketplaceAgentsStore((state) => state.error);
   const fetchMarketplaceAgents = useMarketplaceAgentsStore((state) => state.fetchAgents);
+  const [fetchMcpsStatus, setFetchMcpsStatus] = useState<FetchMcpsStatus>({ phase: 'idle' });
+  const [catalogSearchStatus, setCatalogSearchStatus] = useState<CatalogSearchStatus>({
+    phase: 'idle',
+  });
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('latest');
@@ -309,6 +338,90 @@ const MarketplaceCatalog: FC = () => {
 
     void loadMarketplaceAgents();
   }, [fetchMarketplaceAgents, getMarketplaceAgents]);
+
+  // Fire the new GraphQL FetchMCPs proxy on mount so we can verify the
+  // /v1/marketplace/fetch-mcps wrapper end-to-end. Result is logged to the
+  // console and surfaced in a small banner above the catalog.
+  useEffect(() => {
+    let cancelled = false;
+    setFetchMcpsStatus({ phase: 'loading' });
+
+    fetchMarketplaceMcps({ lang: 'en-English' })
+      .then((response: FetchMcpsResponse) => {
+        if (cancelled) return;
+        // eslint-disable-next-line no-console
+        console.log('[fetch-mcps] response', response);
+
+        if (response.errors && response.errors.length > 0) {
+          const message =
+            response.errors.map((err) => err.message ?? 'GraphQL error').join('; ') ||
+            'GraphQL errors returned';
+          setFetchMcpsStatus({ phase: 'error', message });
+          return;
+        }
+
+        const fetchResult = response.data?.fetchMCPs;
+        setFetchMcpsStatus({
+          phase: 'success',
+          totalCount: fetchResult?.totalCount ?? 0,
+          statusMessage: fetchResult?.statusMessage ?? 'OK',
+        });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const message = error instanceof Error ? error.message : 'Failed to call fetch-mcps';
+        // eslint-disable-next-line no-console
+        console.error('[fetch-mcps] failed', error);
+        setFetchMcpsStatus({ phase: 'error', message });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchMarketplaceMcps]);
+
+  // Mirror the fetch-mcps verification flow for /v1/marketplace/search-catalog.
+  // Fires once on mount with a hard-coded probe query, logs to console, and
+  // surfaces a small banner. Replace/remove this once search-catalog gets
+  // wired into a real product surface (e.g. the existing search input).
+  useEffect(() => {
+    let cancelled = false;
+    setCatalogSearchStatus({ phase: 'loading' });
+
+    searchMarketplaceCatalog(CATALOG_SEARCH_PROBE_QUERY)
+      .then((response: CatalogSearchResponse) => {
+        if (cancelled) return;
+        // eslint-disable-next-line no-console
+        console.log('[search-catalog] response', response);
+
+        if (response.errors && response.errors.length > 0) {
+          const message =
+            response.errors.map((err) => err.message ?? 'GraphQL error').join('; ') ||
+            'GraphQL errors returned';
+          setCatalogSearchStatus({ phase: 'error', message });
+          return;
+        }
+
+        const result = response.data?.catalogSearch;
+        setCatalogSearchStatus({
+          phase: 'success',
+          resultCount: result?.searchResult?.length ?? 0,
+          statusMessage: result?.statusMessage ?? 'OK',
+        });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const message =
+          error instanceof Error ? error.message : 'Failed to call search-catalog';
+        // eslint-disable-next-line no-console
+        console.error('[search-catalog] failed', error);
+        setCatalogSearchStatus({ phase: 'error', message });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchMarketplaceCatalog]);
 
   const marketplaceAgents = useMemo(
     () => toMarketplaceCardAgents(marketplaceAgentsData),
@@ -515,6 +628,46 @@ const MarketplaceCatalog: FC = () => {
 
       <h1 className="mb-1 shrink-0 text-[28px] font-normal text-text-primary">Marketplace</h1>
       <div className="h-0.5 w-full bg-gradient-to-r from-teal-400 via-amber-300 to-orange-400 rounded mb-4" />
+
+      {/* Debug banners for /v1/marketplace/fetch-mcps and /v1/marketplace/search-catalog
+          verification. Remove once these endpoints are integrated into real
+          product surfaces. */}
+      {fetchMcpsStatus.phase !== 'idle' ? (
+        <div
+          className={`mb-2 rounded-md border px-3 py-2 text-xs ${
+            fetchMcpsStatus.phase === 'error'
+              ? 'border-red-300 bg-red-50 text-red-800'
+              : fetchMcpsStatus.phase === 'success'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                : 'border-border-default bg-bg-muted text-text-secondary'
+          }`}
+        >
+          {fetchMcpsStatus.phase === 'loading' &&
+            'fetch-mcps: calling /v1/marketplace/fetch-mcps…'}
+          {fetchMcpsStatus.phase === 'success' &&
+            `fetch-mcps: ${fetchMcpsStatus.statusMessage} (totalCount=${fetchMcpsStatus.totalCount}). See console for full response.`}
+          {fetchMcpsStatus.phase === 'error' &&
+            `fetch-mcps failed: ${fetchMcpsStatus.message}. See console for details.`}
+        </div>
+      ) : null}
+      {catalogSearchStatus.phase !== 'idle' ? (
+        <div
+          className={`mb-3 rounded-md border px-3 py-2 text-xs ${
+            catalogSearchStatus.phase === 'error'
+              ? 'border-red-300 bg-red-50 text-red-800'
+              : catalogSearchStatus.phase === 'success'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                : 'border-border-default bg-bg-muted text-text-secondary'
+          }`}
+        >
+          {catalogSearchStatus.phase === 'loading' &&
+            `search-catalog: calling /v1/marketplace/search-catalog?query=${CATALOG_SEARCH_PROBE_QUERY}…`}
+          {catalogSearchStatus.phase === 'success' &&
+            `search-catalog (query="${CATALOG_SEARCH_PROBE_QUERY}"): ${catalogSearchStatus.statusMessage} (results=${catalogSearchStatus.resultCount}). See console for full response.`}
+          {catalogSearchStatus.phase === 'error' &&
+            `search-catalog failed: ${catalogSearchStatus.message}. See console for details.`}
+        </div>
+      ) : null}
 
       <div className="flex flex-1 min-h-0 flex-col gap-4 lg:flex-row">
         <aside

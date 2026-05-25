@@ -14,14 +14,28 @@ logger = logging.getLogger(__name__)
 
 async def get_marketplace_access_token() -> str:
     """Fetch an access token for the marketplace from the token generation endpoint."""
+    # Defensive .strip() — env files commonly land with leading/trailing
+    # whitespace (e.g. "VAR= value"), which Keycloak rejects as invalid creds.
+    token_url = settings.marketplace_access_token_generation_url.strip()
+    grant_type = settings.mp_grant_type.strip()
+    client_id = settings.mp_client_id.strip()
+    client_secret = settings.mp_client_secret.strip()
+    logger.debug(
+        "Marketplace token request: url=%s grant_type=%s client_id=%s "
+        "client_secret_len=%d",
+        token_url,
+        grant_type,
+        client_id,
+        len(client_secret),
+    )
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(
-                settings.marketplace_access_token_generation_url,
+                token_url,
                 data={
-                    "grant_type": settings.mp_grant_type,
-                    "client_id": settings.keycloak_client_id,
-                    "client_secret": settings.keycloak_client_secret,
+                    "grant_type": grant_type,
+                    "client_id": client_id,
+                    "client_secret": client_secret,
                 },
                 headers={
                     "Content-Type": "application/x-www-form-urlencoded",
@@ -296,6 +310,193 @@ async def get_list_tools(
         raise ExternalServiceError(
             service="Marketplace",
             message="Marketplace service is unreachable",
+        ) from exc
+
+
+_FETCH_MCPS_QUERY = """query FetchMCPs($lang: String, $page: Int, $limit: Int, $assetId: String, $assetIds: [String], $catalogId: Int, $catalogDataId: Int) {
+  fetchMCPs(
+    lang: $lang
+    page: $page
+    limit: $limit
+    assetId: $assetId
+    assetIds: $assetIds
+    catalogId: $catalogId
+    catalogDataId: $catalogDataId
+  ) {
+    statusCode
+    statusMessage
+    totalCount
+    data
+    __typename
+  }
+}"""
+
+
+async def fetch_marketplace_mcps_graphql(
+    access_token: str,
+    *,
+    lang: str | None = "en-English",
+    page: int | None = None,
+    limit: int | None = None,
+    asset_id: str | None = None,
+    asset_ids: list[str] | None = None,
+    catalog_id: int | None = None,
+    catalog_data_id: int | None = None,
+) -> dict[str, Any]:
+    """Call the marketplace GraphQL ``FetchMCPs`` query and return its JSON body.
+
+    Mirrors the behaviour of ``get_marketplace_agents`` but talks to the
+    marketplace's GraphQL API (``MARKETPLACE_GRAPHQL_URL``) instead of the MCP
+    endpoint, using the same client-credentials access token for auth.
+    """
+    graphql_url = settings.marketplace_graphql_url.strip()
+    if not graphql_url:
+        raise ExternalServiceError(
+            service="Marketplace",
+            message="MARKETPLACE_GRAPHQL_URL is not configured",
+        )
+
+    payload = {
+        "operationName": "FetchMCPs",
+        "variables": {
+            "lang": lang,
+            "page": page,
+            "limit": limit,
+            "assetId": asset_id,
+            "assetIds": asset_ids,
+            "catalogId": catalog_id,
+            "catalogDataId": catalog_data_id,
+        },
+        "extensions": {
+            "clientLibrary": {"name": "canvas-backend", "version": "1.0.0"},
+        },
+        "query": _FETCH_MCPS_QUERY,
+    }
+
+    headers = {
+        "accept": "application/graphql-response+json,application/json;q=0.9",
+        "content-type": "application/json",
+        "authorization": f"Bearer {access_token}",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(graphql_url, headers=headers, json=payload)
+            response.raise_for_status()
+            body: Any = response.json()
+            if not isinstance(body, dict):
+                return {"data": body}
+            if body.get("errors"):
+                logger.error("Marketplace GraphQL returned errors: %s", body["errors"])
+                raise ExternalServiceError(
+                    service="Marketplace",
+                    message="Marketplace GraphQL responded with errors",
+                )
+            return body
+
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "Marketplace GraphQL returned %d: %s",
+            exc.response.status_code,
+            exc.response.text,
+        )
+        raise ExternalServiceError(
+            service="Marketplace",
+            message=f"Request failed with status code {exc.response.status_code}",
+        ) from exc
+    except httpx.RequestError as exc:
+        logger.error("Marketplace GraphQL request failed: %s", exc)
+        raise ExternalServiceError(
+            service="Marketplace",
+            message="Marketplace GraphQL service is unreachable",
+        ) from exc
+
+
+_CATALOG_SEARCH_QUERY = """query catalogSearch($query: String!) {
+  catalogSearch(query: $query) {
+    statusCode
+    statusMessage
+    searchResult {
+      assetId
+      name
+      description
+      score
+      __typename
+    }
+    __typename
+  }
+}"""
+
+
+async def search_marketplace_catalog_graphql(
+    access_token: str,
+    *,
+    query: str,
+) -> dict[str, Any]:
+    """Call the marketplace GraphQL ``catalogSearch`` query and return its JSON body.
+
+    Mirrors ``fetch_marketplace_mcps_graphql``: posts to the same GraphQL URL
+    using the caller's bearer token. ``query`` is a required ``String!`` in the
+    upstream schema, so we validate before sending to surface a clean 400 from
+    the route layer instead of a confusing GraphQL error.
+    """
+    graphql_url = settings.marketplace_graphql_url.strip()
+    if not graphql_url:
+        raise ExternalServiceError(
+            service="Marketplace",
+            message="MARKETPLACE_GRAPHQL_URL is not configured",
+        )
+
+    if not query or not query.strip():
+        raise ValueError("`query` is required and must be non-empty for catalogSearch")
+
+    payload = {
+        "operationName": "catalogSearch",
+        "variables": {"query": query},
+        "extensions": {
+            "clientLibrary": {"name": "canvas-backend", "version": "1.0.0"},
+        },
+        "query": _CATALOG_SEARCH_QUERY,
+    }
+
+    headers = {
+        "accept": "application/graphql-response+json,application/json;q=0.9",
+        "content-type": "application/json",
+        "authorization": f"Bearer {access_token}",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(graphql_url, headers=headers, json=payload)
+            response.raise_for_status()
+            body: Any = response.json()
+            if not isinstance(body, dict):
+                return {"data": body}
+            if body.get("errors"):
+                logger.error(
+                    "Marketplace catalogSearch returned errors: %s", body["errors"]
+                )
+                raise ExternalServiceError(
+                    service="Marketplace",
+                    message="Marketplace GraphQL responded with errors",
+                )
+            return body
+
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "Marketplace catalogSearch returned %d: %s",
+            exc.response.status_code,
+            exc.response.text,
+        )
+        raise ExternalServiceError(
+            service="Marketplace",
+            message=f"Request failed with status code {exc.response.status_code}",
+        ) from exc
+    except httpx.RequestError as exc:
+        logger.error("Marketplace catalogSearch request failed: %s", exc)
+        raise ExternalServiceError(
+            service="Marketplace",
+            message="Marketplace GraphQL service is unreachable",
         ) from exc
 
 
