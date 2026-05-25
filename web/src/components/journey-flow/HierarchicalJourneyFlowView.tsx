@@ -3725,7 +3725,6 @@ const HierarchicalJourneyFlowView: React.FC<
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
-  const flowRevision = useStrategyFlowStore((s) => s.flowRevision);
   const [currentDocument, setCurrentDocument] = useState(document);
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
@@ -3842,18 +3841,40 @@ const HierarchicalJourneyFlowView: React.FC<
     currentDocument.phases.forEach((phase) => ids.add(phase.id));
     return ids;
   });
-  const hasHydratedInitialExpandedPhases = useRef(
-    (currentDocument.phases?.length ?? 0) > 0,
-  );
-
+  const isCollapseAllExplicitRef = useRef(false);
   useEffect(() => {
-    if (hasHydratedInitialExpandedPhases.current) return;
-    if ((currentDocument.phases?.length ?? 0) === 0) return;
+    const phaseIds = currentDocument.phases.map((phase) => phase.id);
+    const nextIdSet = new Set(phaseIds);
 
-    const ids = new Set<string>();
-    currentDocument.phases.forEach((phase) => ids.add(phase.id));
-    setExpandedPhases(ids);
-    hasHydratedInitialExpandedPhases.current = true;
+    setExpandedPhases((previous) => {
+      // Keep explicit "collapse all" intact across document refreshes.
+      if (previous.size === 0 && isCollapseAllExplicitRef.current) {
+        return previous;
+      }
+
+      const retained = new Set<string>();
+      previous.forEach((phaseId) => {
+        if (nextIdSet.has(phaseId)) {
+          retained.add(phaseId);
+        }
+      });
+
+      // If IDs were replaced entirely (common during streamed draft refresh),
+      // expand all current phases so the canvas does not appear empty.
+      if (retained.size === 0 && phaseIds.length > 0) {
+        return new Set(phaseIds);
+      }
+
+      let changed = retained.size !== previous.size;
+      for (const phaseId of phaseIds) {
+        if (!retained.has(phaseId)) {
+          retained.add(phaseId);
+          changed = true;
+        }
+      }
+
+      return changed ? retained : previous;
+    });
   }, [currentDocument.phases]);
 
   // Description expand/collapse state
@@ -4161,6 +4182,7 @@ const HierarchicalJourneyFlowView: React.FC<
       } else {
         next.add(phaseId);
       }
+      isCollapseAllExplicitRef.current = false;
       return next;
     });
   }, []);
@@ -4178,8 +4200,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
     setExpandedPhases((prev) => {
       if (prev.size === 0) {
+        isCollapseAllExplicitRef.current = false;
         return new Set(currentDocument.phases.map((phase) => phase.id));
       }
+      isCollapseAllExplicitRef.current = true;
       return new Set<string>();
     });
   }, [currentDocument.phases, isJourneyModeView]);
@@ -4209,27 +4233,24 @@ const HierarchicalJourneyFlowView: React.FC<
     const phaseSignature = (currentDocument.phases ?? [])
       .map((phase) => {
         const subPhaseSignature = (phase.subPhases ?? [])
-          .map((subPhase) => `${subPhase.id}:${subPhase.steps?.length ?? 0}`)
+          .map(
+            (subPhase) =>
+              `${subPhase.order ?? 0}:${subPhase.steps?.length ?? 0}`,
+          )
           .join(",");
-        return `${phase.id}[${subPhaseSignature}]`;
+        return `${phase.order ?? 0}[${subPhaseSignature}]`;
       })
       .join("|");
 
     return `${currentDocument.phases?.length ?? 0}:${phaseSignature}`;
   }, [currentDocument.phases]);
 
-  const [sectionViewRemountVersion, setSectionViewRemountVersion] = useState(0);
-
-  useEffect(() => {
-    setSectionViewRemountVersion((previous) => previous + 1);
-  }, [currentDocument]);
-
   useEffect(() => {
     if (activeTab !== "Journey" || isJourneyModeView) {
       return;
     }
     setSectionFitViewRequest((previous) => previous + 1);
-  }, [activeTab, isJourneyModeView, flowRevision]);
+  }, [activeTab, isJourneyModeView]);
 
   // Keep dropdown dependency selection in sync with the actual rendered view
   useEffect(() => {
@@ -4850,7 +4871,7 @@ const HierarchicalJourneyFlowView: React.FC<
         />
       ) : activeTab === "Journey" ? (
         <JourneySectionReactFlowView
-          key={`${sectionViewRefreshKey}:${sectionViewRemountVersion}:${flowRevision}`}
+          key={sectionViewRefreshKey}
           document={currentDocument}
           expandedPhases={expandedPhases}
           focusedPhaseId={focusedPhaseId}
