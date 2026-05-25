@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { AgentCreationStep, AgentCreationState } from "./types";
+import { AGENT_ICONS } from "./types";
 import CreateAgentSidebar from "./CreateAgentSidebar";
 import CreateAgentBottomNav from "./CreateAgentBottomNav";
 import CreateAgentIdentity from "./CreateAgentIdentity";
@@ -81,7 +82,7 @@ function initialStateFromAgent(agent: AgentStatusResponse): AgentCreationState {
 
   return {
     agentName: agent.name,
-    agentIcon: agent.icon ?? "😊",
+    agentIcon: agent.icon ?? AGENT_ICONS[0],
     agentDescription: agent.description ?? "",
     protocol: (agent.protocol as AgentCreationState["protocol"]) ?? "http",
     instructions: agent.instructions,
@@ -139,7 +140,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   const [agentState, setAgentState] = useState<AgentCreationState>(
     initialAgent ? initialStateFromAgent(initialAgent) : {
       agentName: "",
-      agentIcon: "😊",
+      agentIcon: AGENT_ICONS[0],
       agentDescription: "",
       protocol: "http",
     },
@@ -681,7 +682,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     setPublishStatus("idle");
     setCurrentStep("identity");
     setCompletedSteps(new Set());
-    setAgentState({ agentName: "", agentIcon: "😊", agentDescription: "", protocol: "http" });
+    setAgentState({ agentName: "", agentIcon: AGENT_ICONS[0], agentDescription: "", protocol: "http" });
   };
 
   const canProceedFromIdentity =
