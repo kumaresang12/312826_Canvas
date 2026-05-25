@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { clarifyBrief, createBrief } from '../api/ump-api';
 import type { Brief } from '../types/brief';
@@ -36,7 +36,7 @@ export default function UmpBriefNewPage() {
   // SC-6: draft recovery
   const [draftRecovery, setDraftRecovery] = useState<{ briefId: string; projectId: string } | null>(null);
 
-  const resolvedProjectId = projectId ?? searchParams.get('projectId') ?? 'spring-2025';
+  const resolvedProjectId = projectId ?? searchParams.get('projectId');
 
   // SC-3: Canon offline — honour ?canon=down URL param OR API response flag.
   // brief.canonAvailable === false detection is pending UMP backend changes (field not
@@ -116,6 +116,14 @@ export default function UmpBriefNewPage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [navigate]);
+
+  // Guard — projectId is always present when this route matches correctly
+  // (/home/projects/:projectId/brief/new). If somehow missing (stale bookmark,
+  // manual URL entry), redirect rather than silently firing API calls against
+  // a phantom project ID. Placed after all hooks to satisfy Rules of Hooks.
+  if (!resolvedProjectId) {
+    return <Navigate to="/home/briefs" replace />;
+  }
 
   return (
     <div
