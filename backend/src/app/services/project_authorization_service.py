@@ -22,6 +22,9 @@ class ProjectPermission(str, Enum):
     MEMBER_MANAGE = "project.member.manage"
     PROJECT_ARCHIVE = "project.archive"
     PROJECT_DELETE = "project.delete"
+    SESSION_CREATE = "project.session.create"
+    JOURNEY_CREATE = "project.journey.create"
+    JOURNEY_VIEW_ALL = "project.journey.view_all"
 
 
 @dataclass

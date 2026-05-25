@@ -20,6 +20,7 @@ from app.db.models import (
     ConversationHistory,
     Journey,
     JourneyChatSession,
+    JourneyCollaborator,
     Project,
     ProjectContext,
     ProjectTeamMember as ProjectTeamMemberRecord,
@@ -31,6 +32,7 @@ from app.models.project_new import (
     CreateProjectRequest,
     ProjectContextEntityResponse,
     ProjectEntityResponse,
+    ProjectJourneyInfo,
     UpdateProjectRequest,
 )
 from app.services.project_service import (
@@ -421,6 +423,51 @@ def list_project_chat_sessions_for_project(
         reverse=True,
     )
     return items
+
+
+def list_project_journeys_for_project(
+    session: Session,
+    project_id: UUID,
+    *,
+    visible_to_user_id: str | None = None,
+) -> list[ProjectJourneyInfo]:
+    """List journeys for a project.
+
+    When `visible_to_user_id` is None, every journey on the project is returned
+    (AC5 — Project Owner governance view).
+
+    When `visible_to_user_id` is a user id, only journeys the user is explicitly
+    assigned to via `journey_collaborator` are returned (AC6 — Editor/Member
+    visibility is restricted to their assigned journeys).
+    """
+    stmt = select(Journey).where(Journey.project_id == project_id)
+    if visible_to_user_id is not None:
+        assigned_journey_ids = session.exec(
+            select(JourneyCollaborator.journey_id).where(
+                JourneyCollaborator.project_id == project_id,
+                JourneyCollaborator.user_id == visible_to_user_id,
+            )
+        ).all()
+        ids = {jid for jid in assigned_journey_ids if jid is not None}
+        if not ids:
+            return []
+        stmt = stmt.where(Journey.journey_id.in_(ids))
+
+    journeys = list(session.exec(stmt).all())
+    journeys.sort(
+        key=lambda j: (j.updated_at or j.created_at or datetime.min.replace(tzinfo=timezone.utc)),
+        reverse=True,
+    )
+    return [
+        ProjectJourneyInfo(
+            journey_id=j.journey_id,
+            status=j.status,
+            summary=j.summary,
+            created_at=j.created_at,
+            updated_at=j.updated_at,
+        )
+        for j in journeys
+    ]
 
 
 def _build_project_context_entities(session: Session, project: Project) -> list[ProjectContextEntityResponse]:
@@ -857,12 +904,17 @@ def get_project_entity(
     tenant_id: str,
     user_id: str,
     filter_sessions_to_user_id: str | None = None,
+    filter_journeys_to_user_id: str | None = None,
 ) -> ProjectEntityResponse:
     """Return the complete project entity for an authorized user.
 
     `filter_sessions_to_user_id` — when provided (non-owner role), only chat sessions owned by
-    that user are included in the response, enforcing AC6 (journey visibility) and AC7 (session
-    privacy).  Pass None for Project Owners to receive all sessions (AC5 governance view).
+    that user are included in the response, enforcing AC7 (session privacy). Pass None for
+    Project Owners to receive all sessions (AC5 governance view).
+
+    `filter_journeys_to_user_id` — when provided (non-owner role), only journeys the user is
+    explicitly assigned to via `journey_collaborator` are included (AC6). Pass None for
+    Project Owners to receive every journey on the project (AC5).
     """
     try:
         with Session(engine) as session:
@@ -883,7 +935,7 @@ def get_project_entity(
                 linked_chat = session.get(ChatSession, project.chat_session_id)
                 if linked_chat is None or linked_chat.is_deleted:
                     payload["chat_session_id"] = None
-            
+
             # Enrich team members with capabilities
             team_members_raw = payload.get("team_members") or []
             enriched_team_members = _enrich_team_members_with_capabilities(
@@ -893,11 +945,16 @@ def get_project_entity(
                 team_members=team_members_raw,
             )
             payload["team_members"] = enriched_team_members
-            
+
             payload["context"] = _build_project_context_entities(session, project)
             payload["chat_sessions"] = list_project_chat_sessions_for_project(
                 session, project.project_id, tenant_id,
                 filter_to_user_id=filter_sessions_to_user_id,
+            )
+            payload["journeys"] = list_project_journeys_for_project(
+                session,
+                project.project_id,
+                visible_to_user_id=filter_journeys_to_user_id,
             )
             return ProjectEntityResponse.model_validate(payload)
 

@@ -39,6 +39,11 @@ from app.services.chat_service import (
     _format_message_with_project_context,
 )
 from app.services.project_service_new import get_project_context_for_ih
+from app.services.project_authorization_service import (
+    ProjectAuthorizationService,
+    ProjectPermission,
+)
+from app.api.exceptions import ForbiddenError, NotFoundError
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
@@ -272,6 +277,28 @@ async def create_chat_session_handler(
     try:
         # Extract and validate access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        # AC4 + AC7 + AC8: when linking a new session to a project, require an
+        # active project-scope membership that grants session creation. Non-members
+        # receive a 404 so the project's existence is not disclosed.
+        if payload and payload.project_id:
+            try:
+                ProjectAuthorizationService.require_permission(
+                    tenant_id=tenant_id,
+                    project_id=payload.project_id,
+                    user_id=user_id,
+                    permission=ProjectPermission.SESSION_CREATE,
+                )
+            except NotFoundError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Project not found",
+                ) from exc
+            except ForbiddenError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=exc.message,
+                ) from exc
 
         # Create new DB chat_session row with project_id as NULL and default status
         row = create_chat_session(

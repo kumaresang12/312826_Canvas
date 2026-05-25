@@ -134,6 +134,23 @@ class Settings(BaseSettings):
         description="Comma-separated API keys allowed for docs and OpenAPI access",
     )
     
+    # OPA (Open Policy Agent) settings
+    opa_url: str = Field(
+        default="",
+        description=(
+            "Base URL of the OPA server (e.g. http://opa:8181). "
+            "Leave empty to disable OPA and use the in-process fallback policy."
+        ),
+    )
+    opa_project_decision_path: str = Field(
+        default="canvas/authz/project",
+        description="Rego package path evaluated for project-scope decisions.",
+    )
+    opa_request_timeout_seconds: float = Field(
+        default=1.5,
+        description="HTTP timeout when calling OPA for an authorization decision.",
+    )
+
     # MinIO settings
     minio_endpoint: str = Field(
         default="", description="MinIO server endpoint"

@@ -2248,14 +2248,13 @@ async def api_get_project(
             user_id=str(user_id),
         )
         # AC5: Owner sees all sessions/journeys; AC6+AC7: Editor/Member see only their own.
-        filter_sessions_to_user_id = (
-            None
-            if access_context.role == "owner"
-            else str(user_id)
-        )
+        is_owner = access_context.role == "owner"
+        filter_sessions_to_user_id = None if is_owner else str(user_id)
+        filter_journeys_to_user_id = None if is_owner else str(user_id)
         return get_project_entity(
             project_id, tenant_id, str(user_id),
             filter_sessions_to_user_id=filter_sessions_to_user_id,
+            filter_journeys_to_user_id=filter_journeys_to_user_id,
         )
     except ForbiddenError as e:
         raise HTTPException(
