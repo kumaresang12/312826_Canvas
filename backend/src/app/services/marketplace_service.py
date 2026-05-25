@@ -338,3 +338,47 @@ async def get_marketplace_agents(
             service="Marketplace",
             message="Marketplace service is unreachable",
         ) from exc
+
+async def search_marketplace_catalog(
+    query: str,
+    access_token: str | None = None,
+) -> dict[str, Any]:
+    """Search marketplace catalog using a query string."""
+    headers = _build_headers(access_token)
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            session_id = await _initialize_marketplace_session(client, headers)
+            response = await _send_marketplace_mcp_request(
+                client=client,
+                headers=headers,
+                session_id=session_id,
+                request_id="marketplace-search-catalog",
+                method="tools/call",
+                params={
+                    "name": "search_catalog",
+                    "arguments": {
+                        "query": query,
+                    },
+                },
+            )
+            return _parse_marketplace_response(response, normalize_tool_response=True)
+
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "Marketplace service returned %d: %s",
+            exc.response.status_code,
+            exc.response.text,
+        )
+        raise ExternalServiceError(
+            service="Marketplace",
+            message=(
+                f"Request failed with status code {exc.response.status_code}"
+            ),
+        ) from exc
+    except httpx.RequestError as exc:
+        logger.error("Marketplace service request failed: %s", exc)
+        raise ExternalServiceError(
+            service="Marketplace",
+            message="Marketplace service is unreachable",                
+        ) from exc
