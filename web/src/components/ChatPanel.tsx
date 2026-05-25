@@ -930,15 +930,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // `isStreaming` above also includes stale per-message flags which can lag behind.
   const isActivelyStreaming = activeStreamsProp > 0 || isStreamingProp;
 
-  const blockReadOnlyInteraction = useCallback(
-    (e: React.SyntheticEvent) => {
-      if (!isReadOnly) return;
-      e.preventDefault();
-      e.stopPropagation();
-    },
-    [isReadOnly],
-  );
-
   // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
   const conversationTitleDetectedRef = useRef(false);
   useEffect(() => {
