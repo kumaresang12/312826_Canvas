@@ -111,7 +111,7 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                         )}
                         {entry.eventSource && (
                           <div className="thinking-thread__meta-item" style={{ lineHeight: '10px' }}>
-                            <strong>Journey Origin:</strong>{' '}
+                            <strong>Origin:</strong>{' '}
                             {entry.eventSource.trim().toLowerCase() === 'method1'
                               ? 'Method One'
                               : entry.eventSource}
