@@ -14,6 +14,7 @@ import {
   type JourneyStepStatusFromApi,
   type ServiceNowDashboardTicketItem,
   useGetChatSessionById,
+  useGetJourneyDraft,
   useExecuteJourneyAllSteps,
   subscribeRemediationStream,
   useGetServiceNowIncidentsByPriority,
@@ -242,6 +243,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     onActiveTabChange?.(activeTab);
   }, [activeTab, onActiveTabChange]);
   const getChatSessionById = useGetChatSessionById();
+  const getJourneyDraft = useGetJourneyDraft();
   const getServiceNowIncidentsSummary = useGetServiceNowIncidentsSummary();
   const getServiceNowIncidentsMttr = useGetServiceNowIncidentsMttr();
   const getServiceNowIncidentsByPriority =
@@ -484,15 +486,49 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           ? sessionResponse.journey_step_statuses
           : null;
 
-        const effectiveStepStatuses =
+        let effectiveStepStatuses: JourneyStepStatusFromApi[] | null =
           fetchedStepStatuses && fetchedStepStatuses.length > 0
             ? fetchedStepStatuses
-            : resolvedState.journeyStepStatuses;
+            : null;
+
+        // Chat session returns empty steps while the journey is still being
+        // initialised (race between journey_created event and DB write).
+        // Fall back to the journey draft to get all step names up-front so
+        // the Ask AI step list shows proper names immediately.
+        if (!effectiveStepStatuses) {
+          const draftJourneyId = fetchedJourneyId ?? resolvedState.journeyId;
+          if (draftJourneyId) {
+            try {
+              const draft = await getJourneyDraft(draftJourneyId);
+              const draftSteps = Array.isArray(draft.steps) ? draft.steps : [];
+              if (draftSteps.length > 0) {
+                const sorted = [...draftSteps].sort(
+                  (a, b) =>
+                    (typeof a.order === "number" ? a.order : a.stepIndex ?? 0) -
+                    (typeof b.order === "number" ? b.order : b.stepIndex ?? 0),
+                );
+                effectiveStepStatuses = sorted.map((step, idx) => ({
+                  step_uuid: String(step.stepUuid ?? step.id ?? "").trim(),
+                  step_id: String(step["Step No."] ?? `Step: ${idx + 1}`).trim(),
+                  step_index: typeof step.order === "number" ? step.order : (step.stepIndex ?? idx + 1),
+                  step_name: String(step.title ?? step["Step Name"] ?? "").trim(),
+                  status: "pending",
+                })).filter((s) => s.step_uuid.length > 0 || s.step_name.length > 0);
+              }
+            } catch (draftErr) {
+              console.warn(
+                "[AmsIncidentDashboard] Draft fallback failed for journey",
+                draftJourneyId,
+                draftErr,
+              );
+            }
+          }
+        }
 
         resolvedState = {
           ...resolvedState,
           journeyId: fetchedJourneyId,
-          journeyStepStatuses: effectiveStepStatuses,
+          journeyStepStatuses: effectiveStepStatuses ?? resolvedState.journeyStepStatuses,
         };
 
         if (incidentKey) {
@@ -515,7 +551,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     }
 
     return resolvedState;
-  }, [getChatSessionById]);
+  }, [getChatSessionById, getJourneyDraft]);
 
   const activateAskAiForIncident = useCallback(async (
     incident: ServiceNowDashboardTicketItem,
@@ -570,6 +606,21 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     // Skip when the caller already owns an active stream (e.g. handleRemediate)
     // to prevent duplicate HITL dispatches and double event handling.
     if (!subscribeToStream) {
+      return resolvedState;
+    }
+
+    const STREAM_TERMINAL_STATUSES = new Set([
+      "completed", "failed", "error",
+      "execution_completed", "execution_failed",
+      "resolved", "success", "done",
+    ]);
+    const hydratedSteps = resolvedState.journeyStepStatuses ?? [];
+    const isJourneyComplete =
+      hydratedSteps.length > 0 &&
+      hydratedSteps.every((s) =>
+        STREAM_TERMINAL_STATUSES.has(String(s.status ?? "").trim().toLowerCase()),
+      );
+    if (isJourneyComplete) {
       return resolvedState;
     }
 
@@ -897,6 +948,36 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
 
             if (
               evt.type === "system_generated" &&
+              meta.event === "steps_initialized" &&
+              Array.isArray(meta.steps) &&
+              incidentKey
+            ) {
+              const initialSteps = meta.steps as JourneyStepStatusFromApi[];
+              if (initialSteps.length > 0) {
+                setIncidentActionStateByKey((prev) => {
+                  const existing = prev[incidentKey];
+                  if (!existing) return prev;
+                  // Only initialize if no steps are populated yet
+                  if (
+                    existing.journeyStepStatuses &&
+                    existing.journeyStepStatuses.length > 0
+                  ) {
+                    return prev;
+                  }
+                  return {
+                    ...prev,
+                    [incidentKey]: {
+                      ...existing,
+                      journeyStepStatuses: initialSteps,
+                    },
+                  };
+                });
+              }
+              return;
+            }
+
+            if (
+              evt.type === "system_generated" &&
               meta.event === "agent_activity" &&
               meta.eventStatus === "Awaiting Review"
             ) {
@@ -960,7 +1041,16 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                     const updatedStatuses: JourneyStepStatusFromApi[] =
                       idx >= 0
                         ? currentStatuses.map((s, i) =>
-                            i === idx ? { ...s, status: newStatus } : s,
+                            i === idx
+                              ? {
+                                  ...s,
+                                  status: newStatus,
+                                  // Upgrade step_uuid if we only had a placeholder
+                                  ...(stepUuid && !s.step_uuid
+                                    ? { step_uuid: stepUuid, step_id: stepUuid }
+                                    : {}),
+                                }
+                              : s,
                           )
                         : [
                             ...currentStatuses,

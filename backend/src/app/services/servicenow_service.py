@@ -32,11 +32,16 @@ from app.services.chat_service import (
     stream_and_log_chat_completion,
     update_chat_session_title,
 )
+from sqlmodel import Session, select
+from app.db.engine import engine
+from app.db.models import JourneyChatSession
+from app.models.journey import JourneyStatus
 from app.services.journey_service import (
     create_journey,
     find_latest_journeys_for_incidents,
     get_or_seed_itsm_template,
     render_itsm_execution_payload,
+    update_journey_status,
 )
 from app.services.project_service_new import (
     get_project_context_for_ih,
@@ -425,6 +430,7 @@ def prepare_remediation(
         "template_id": template.get("template_id"),
         "sys_id": sys_id,
         "chat_title": _chat_title,
+        "execution_payload": execution_payload,
     }
 
 
@@ -438,6 +444,7 @@ async def start_remediation_stream(
     user_id: str,
     external_ref: dict,
     chat_title: str | None = None,
+    execution_payload: dict | None = None,
 ) -> AsyncGenerator[str, None]:
     """SSE generator for the Remediate action.
 
@@ -459,6 +466,40 @@ async def start_remediation_stream(
     if project_id:
         _session_meta["project_id"] = str(project_id)
     yield "data: " + json.dumps({"type": "system_generated", "metadata": _session_meta}) + "\n\n"
+
+    # Emit the full step list up-front so the frontend can show proper step
+    # names immediately, before IH asynchronously populates flow_json.
+    if execution_payload:
+        _matches = execution_payload.get("matches") or []
+        _steps = []
+        for _i, _m in enumerate(_matches):
+            _raw_step_num = _m.get("stepNumber", f"Step: {_i + 1}")
+            # Extract numeric index from "Step: N" format
+            _step_index = _i + 1
+            if isinstance(_raw_step_num, str):
+                _parts = _raw_step_num.split(":")
+                try:
+                    _step_index = int(_parts[-1].strip())
+                except (ValueError, IndexError):
+                    pass
+            elif isinstance(_raw_step_num, int):
+                _step_index = _raw_step_num
+            _steps.append({
+                "step_index": _step_index,
+                "step_uuid": "",
+                "step_id": _raw_step_num,
+                "step_name": _m.get("step_name", f"Step {_step_index}"),
+                "status": "pending",
+            })
+        if _steps:
+            yield (
+                "data: "
+                + json.dumps({
+                    "type": "system_generated",
+                    "metadata": {"event": "steps_initialized", "steps": _steps},
+                })
+                + "\n\n"
+            )
 
     _execution_started = False
     for idx, msg in enumerate(messages):
@@ -507,6 +548,21 @@ async def start_remediation_stream(
         _execution_started = True
 
 
+def _get_journey_id_for_chat(chat_id: UUID) -> UUID | None:
+    """Look up the journey_id linked to a chat session via JourneyChatSession."""
+    try:
+        with Session(engine) as session:
+            row = session.exec(
+                select(JourneyChatSession.journey_id)
+                .where(JourneyChatSession.chat_id == chat_id)
+                .limit(1)
+            ).first()
+            return row
+    except Exception:
+        logger.debug("Could not resolve journey_id for chat %s", chat_id, exc_info=True)
+        return None
+
+
 async def run_remediation_background(
     *,
     message: str,
@@ -517,17 +573,25 @@ async def run_remediation_background(
     user_id: str,
     external_ref: dict,
     chat_title: str | None = None,
+    execution_payload: dict | None = None,
 ) -> None:
     """Run the remediation stream as a detached background task.
 
     All SSE events are emitted to ``remediation_events`` so that any number of
     SSE clients can subscribe (and reconnect) via the listen endpoint.
+    Updates Journey.status in the DB on completion/failure so the DB-durable
+    stream-done check works correctly across pod restarts.
     """
+    import asyncio
     from app.services import remediation_events
 
     chat_id_str = str(chat_id)
     remediation_events.clear(chat_id_str)
 
+    # Resolve journey_id once up-front so we can update its status at the end.
+    journey_id = await asyncio.to_thread(_get_journey_id_for_chat, chat_id)
+
+    _stream_failed = False
     try:
         async for event in start_remediation_stream(
             message=message,
@@ -538,14 +602,41 @@ async def run_remediation_background(
             user_id=user_id,
             external_ref=external_ref,
             chat_title=chat_title,
+            execution_payload=execution_payload,
         ):
             remediation_events.emit(chat_id_str, event)
     except Exception:
+        _stream_failed = True
         logger.exception(
             "Background remediation stream failed for chat=%s", chat_id
         )
     finally:
         remediation_events.mark_done(chat_id_str)
+
+        # Persist the terminal status to the Journey row so that the SSE
+        # endpoint can determine completion from the DB after a pod restart.
+        if journey_id is not None:
+            final_status = (
+                JourneyStatus.EXECUTION_FAILED
+                if _stream_failed
+                else JourneyStatus.EXECUTION_COMPLETED
+            )
+            try:
+                await asyncio.to_thread(
+                    update_journey_status,
+                    str(journey_id),
+                    tenant_id,
+                    user_id,
+                    final_status,
+                )
+            except Exception:
+                logger.warning(
+                    "Could not update Journey status to %s for chat=%s journey=%s",
+                    final_status,
+                    chat_id,
+                    journey_id,
+                    exc_info=True,
+                )
 
 
 

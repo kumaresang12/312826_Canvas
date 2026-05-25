@@ -57,6 +57,9 @@ def mark_done(chat_id: str) -> None:
     """Signal that the remediation stream has finished.
 
     Sends a None sentinel to all waiting consumers so they can close cleanly.
+    Schedules the in-memory buffer for cleanup after a short delay so that
+    late-connecting clients can still replay events, but memory is not held
+    indefinitely.
     """
     _done[chat_id] = True
     for q in list(_queues.get(chat_id, [])):
@@ -64,6 +67,23 @@ def mark_done(chat_id: str) -> None:
             q.put_nowait(None)
         except asyncio.QueueFull:
             pass
+
+    # Schedule buffer cleanup: keep replay available for 5 minutes after
+    # completion, then release the memory.
+    async def _delayed_clear() -> None:
+        await asyncio.sleep(300)  # 5 minutes
+        _buffers.pop(chat_id, None)
+        # _done is intentionally kept: late-connecting clients (after buffer is
+        # gone) still need is_done() == True so the SSE endpoint closes
+        # immediately instead of waiting on a dead queue.
+        logger.debug("Remediation buffer cleared for chat %s", chat_id)
+
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(_delayed_clear())
+    except RuntimeError:
+        # No running loop (e.g. during tests); skip the cleanup task.
+        pass
 
 
 def is_done(chat_id: str) -> bool:

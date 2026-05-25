@@ -16,9 +16,12 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from uuid import UUID
+from sqlmodel import Session, select
 
 from app.api.exceptions import NotFoundError
 from app.core.security import extract_tenant_user_and_info
+from app.db.engine import engine
+from app.db.models import Journey, JourneyChatSession
 from app.helpers.servicenow_helpers import build_servicenow_client
 from app.services import remediation_events
 from app.services.servicenow_service import (
@@ -35,6 +38,30 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 security = HTTPBearer()
+
+_JOURNEY_TERMINAL_STATUSES = frozenset({"execution_completed", "execution_failed"})
+
+
+def _is_journey_done_in_db(chat_id_str: str) -> bool:
+    """DB-durable check: returns True if the journey linked to this chat_id
+    has reached a terminal status.  Used as a fallback when the in-memory
+    is_done() flag is absent (e.g. after a pod restart).
+    """
+    try:
+        with Session(engine) as session:
+            row = session.exec(
+                select(Journey.status)
+                .join(
+                    JourneyChatSession,
+                    JourneyChatSession.journey_id == Journey.journey_id,  # type: ignore[arg-type]
+                )
+                .where(JourneyChatSession.chat_id == UUID(chat_id_str))
+                .limit(1)
+            ).first()
+            return row in _JOURNEY_TERMINAL_STATUSES
+    except Exception:
+        logger.debug("DB journey-done check failed for chat %s", chat_id_str, exc_info=True)
+        return False
 
 
 def _map_servicenow_errors(exc: Exception, operation: str) -> HTTPException:
@@ -268,6 +295,7 @@ async def remediate_incident(
             user_id=user_id,
             external_ref=prepared["external_ref"],
             chat_title=prepared.get("chat_title"),
+            execution_payload=prepared.get("execution_payload"),
         )
     )
 
@@ -319,6 +347,12 @@ async def remediate_stream(
 
         # 2. If the stream already finished, close immediately.
         if remediation_events.is_done(chat_id_str):
+            return
+
+        # 2b. DB fallback: in-memory flag is gone (pod restart / buffer expiry)
+        #     but the journey may already be complete in the database.  If so,
+        #     close without subscribing to a queue that will never receive events.
+        if await asyncio.to_thread(_is_journey_done_in_db, chat_id_str):
             return
 
         # 3. Subscribe and stream live events.
