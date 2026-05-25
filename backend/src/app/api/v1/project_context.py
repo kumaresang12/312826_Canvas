@@ -17,6 +17,9 @@ from app.models.project_context import (
 	ProjectContextResponse,
 	BatchContextCreateResponse,
 	ProjectContextUpdateResponse,
+	ChatHistoryContextToggleRequest,
+	ChatHistoryContextToggleResponse,
+	ChatHistoryContextRemoveResponse,
 )
 from app.services.project_context_service import (
 	create_project_context,
@@ -25,6 +28,8 @@ from app.services.project_context_service import (
 	list_project_contexts,
 	create_batch_contexts_with_files,
 	update_project_context,
+	add_chat_history_to_project_context,
+	remove_chat_history_from_project_context,
 )
 from app.services.audit_service import emit_audit_event
 from app.utils.file_validation import (
@@ -485,6 +490,126 @@ async def get_context_by_id(
 		raise HTTPException(
 			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
 			detail="Failed to fetch project context",
+		) from e
+
+
+@router.post(
+	"/{project_id}/context/from-chat/{chat_id}/{message_id}",
+	response_model=ChatHistoryContextToggleResponse,
+	status_code=status.HTTP_201_CREATED,
+)
+async def toggle_chat_history_context_boundary(
+	project_id: UUID,
+	chat_id: UUID,
+	message_id: UUID,
+	payload: ChatHistoryContextToggleRequest | None = None,
+	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+	"""Add chat history up to a message boundary into project context."""
+	try:
+		tenant_id, user_id = extract_tenant_and_user(credentials)
+		result = add_chat_history_to_project_context(
+			tenant_id=tenant_id,
+			project_id=project_id,
+			chat_id=chat_id,
+			boundary_message_id=message_id,
+			context_title=(payload.context_title if payload else None),
+		)
+
+		_emit_context_audit(
+			tenant_id=tenant_id,
+			user_id=str(user_id),
+			project_id=project_id,
+			context_id=UUID(result["context_id"]),
+			event_type="project.context.chat_boundary_set",
+			message="Chat history boundary set for project context.",
+			extra={
+				"chat_id": str(chat_id),
+				"boundary_message_id": str(message_id),
+				"messages_included": result["messages_included"],
+			},
+		)
+
+		return ChatHistoryContextToggleResponse(
+			context_id=UUID(result["context_id"]),
+			project_id=project_id,
+			chat_id=chat_id,
+			boundary_message_id=message_id,
+			messages_included=int(result["messages_included"]),
+			is_active=bool(result["is_active"]),
+		)
+	except ValidationError as e:
+		raise HTTPException(
+			status_code=status.HTTP_400_BAD_REQUEST,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else str(e)),
+		) from e
+	except NotFoundError as e:
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else "Not found"),
+		) from e
+	except HTTPException:
+		raise
+	except Exception as e:
+		logger.error("Unexpected error while toggling chat context boundary: %s", e, exc_info=True)
+		raise HTTPException(
+			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+			detail="Failed to add chat history to project context",
+		) from e
+
+
+@router.delete(
+	"/{project_id}/context/from-chat/{chat_id}",
+	response_model=ChatHistoryContextRemoveResponse,
+)
+async def remove_chat_history_context_boundary(
+	project_id: UUID,
+	chat_id: UUID,
+	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+	"""Remove the chat-history boundary context from project context."""
+	try:
+		tenant_id, user_id = extract_tenant_and_user(credentials)
+		result = remove_chat_history_from_project_context(
+			tenant_id=tenant_id,
+			project_id=project_id,
+			chat_id=chat_id,
+		)
+
+		_emit_context_audit(
+			tenant_id=tenant_id,
+			user_id=str(user_id),
+			project_id=project_id,
+			context_id=UUID(result["context_id"]),
+			event_type="project.context.chat_boundary_removed",
+			message="Chat history boundary removed from project context.",
+			extra={"chat_id": str(chat_id)},
+		)
+
+		return ChatHistoryContextRemoveResponse(
+			success=bool(result["success"]),
+			context_id=UUID(result["context_id"]),
+			project_id=project_id,
+			chat_id=chat_id,
+			removed_at=result["removed_at"],
+		)
+	except ValidationError as e:
+		raise HTTPException(
+			status_code=status.HTTP_400_BAD_REQUEST,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else str(e)),
+		) from e
+	except NotFoundError as e:
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else "Not found"),
+		) from e
+	except HTTPException:
+		raise
+	except Exception as e:
+		logger.error("Unexpected error while removing chat context boundary: %s", e, exc_info=True)
+		raise HTTPException(
+			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+			detail="Failed to remove chat history from project context",
 		) from e
 
 @router.put("/context/edit/{context_id}", response_model=ProjectContextUpdateResponse)

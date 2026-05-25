@@ -393,6 +393,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const getCanvasDocument = useTabContentStore(
     (state) => state.getCanvasDocument,
   );
+  const getTabSessionSnapshot = useTabContentStore(
+    (state) => state.getSessionSnapshot,
+  );
   const setCanvasDocument = useTabContentStore(
     (state) => state.setCanvasDocument,
   );
@@ -574,6 +577,25 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         : initialAskMode === false
           ? "Agent"
           : undefined;
+  const effectiveRightPanelProjectId = useMemo(() => {
+    if (session?.projectId) {
+      return session.projectId;
+    }
+    if (sessionProjectId) {
+      return sessionProjectId;
+    }
+    const activeChatId = session?.sessionId ?? currentChatIDState ?? null;
+    if (!activeChatId) {
+      return undefined;
+    }
+    return getTabSessionSnapshot(activeChatId)?.projectId ?? undefined;
+  }, [
+    currentChatIDState,
+    getTabSessionSnapshot,
+    sessionProjectId,
+    session?.projectId,
+    session?.sessionId,
+  ]);
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
   const sendMessage = activeWorkerActions?.sendMessage;
@@ -1261,7 +1283,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onSendMessage: sendMessage,
                       onCloseChat: handleCloseChat,
                       onMetadataSubmit: handleMetadataSubmit,
-                      projectId: session?.projectId,
+                      projectId: effectiveRightPanelProjectId,
                       chatSessionId: session?.sessionId,
                       onAddFileUploadMessages: addFileUploadMessages,
                       startTextStreamOnly,

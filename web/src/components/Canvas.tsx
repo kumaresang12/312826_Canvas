@@ -39,7 +39,7 @@ import {
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import type { TabMetadataStore } from "../stores/useTabMetadataStore";
 import { useTabMetadataStore } from "../stores/useTabMetadataStore";
-import type { ProjectConfigPanelMode } from "../stores/useTabUiStore";
+import { useTabUiStore, type ProjectConfigPanelMode } from "../stores/useTabUiStore";
 import {
   getStepDisplayDescription,
   parseAndValidateStrategyFlow,
@@ -447,6 +447,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const resetActivityLogState = useCanvasSessionStore(
     (s) => s.resetActivityLogState,
   );
+  const getSelectedAgent = useTabUiStore((state) => state.getSelectedAgent);
   const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
   const createJourneyVersion = useCreateJourneyVersion();
@@ -466,6 +467,13 @@ const Canvas: React.FC<CanvasProps> = ({
     chatType?: string;
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
+  const activeSelectedAgent = useMemo(() => {
+    if (!activeChatSessionId) return null;
+    return getSelectedAgent(activeChatSessionId);
+  }, [activeChatSessionId, getSelectedAgent]);
+  const isAskModeSession =
+    activeSelectedAgent === "Ask" ||
+    (activeSelectedAgent == null && askModeItems.length > 0);
   const isCollabChatFromNavigation =
     locationState?.chatType === "collab-chat" &&
     (!locationState?.sessionId || locationState.sessionId === activeChatSessionId);
@@ -2756,6 +2764,16 @@ const Canvas: React.FC<CanvasProps> = ({
                           <div className="app-canvas__ask-mode-panel">
                             <AskModeToolbar
                               isCopied={askModeCopied}
+                              isProjectLinked={Boolean(
+                                effectiveProjectId ?? sessionProjectId,
+                              )}
+                              onOpenProject={() =>
+                                openProjectConfigurationForActiveChat(
+                                  effectiveProjectId ?? sessionProjectId
+                                    ? "view"
+                                    : "save",
+                                )
+                              }
                               onCopy={async () => {
                                 const el = askModePanelBodyRef.current;
                                 if (!el?.innerText?.trim()) {
@@ -2844,6 +2862,8 @@ const Canvas: React.FC<CanvasProps> = ({
                               Loading journey flow...
                             </Typography>
                           </div>
+                        ) : isAskModeSession ? (
+                          <div className="flex min-h-0 flex-1" />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}

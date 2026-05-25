@@ -1377,6 +1377,127 @@ export function useEditProjectContext() {
   );
 }
 
+export interface ChatHistoryContextToggleRequest {
+  contextTitle?: string;
+}
+
+export interface ChatHistoryContextToggleResponse {
+  context_id: string;
+  project_id: string;
+  chat_id: string;
+  boundary_message_id: string;
+  messages_included: number;
+  is_active: boolean;
+}
+
+export interface ChatHistoryContextRemoveResponse {
+  success: boolean;
+  context_id: string;
+  project_id: string;
+  chat_id: string;
+  removed_at: string;
+}
+
+/**
+ * Add chat history up to a message boundary as project context.
+ * POST /v1/projects/{project_id}/context/from-chat/{chat_id}/{message_id}
+ */
+export function useAddChatHistoryProjectContext() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      projectId: string,
+      chatId: string,
+      messageId: string,
+      payload?: ChatHistoryContextToggleRequest,
+    ): Promise<ChatHistoryContextToggleResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/from-chat/${encodeURIComponent(chatId)}/${encodeURIComponent(messageId)}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload ?? {}),
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json();
+    },
+    [user],
+  );
+}
+
+/**
+ * Remove chat-history context for a chat from a project.
+ * DELETE /v1/projects/{project_id}/context/from-chat/{chat_id}
+ */
+export function useRemoveChatHistoryProjectContext() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      projectId: string,
+      chatId: string,
+    ): Promise<ChatHistoryContextRemoveResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/from-chat/${encodeURIComponent(chatId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json();
+    },
+    [user],
+  );
+}
+
 /**
  * Create a new project.
  * POST /v1/projects (multipart/form-data)

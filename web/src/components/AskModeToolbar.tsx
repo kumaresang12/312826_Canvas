@@ -8,6 +8,7 @@ import AppTooltip from "./AppTooltip";
 
 interface AskModeToolbarProps {
   isCopied?: boolean;
+  isProjectLinked?: boolean;
   onCopy?: () => void;
   onHistory?: () => void;
   onOpenProject?: () => void;
@@ -16,25 +17,31 @@ interface AskModeToolbarProps {
 
 type ActionKey = "copy" | "history" | "open-project" | "menu";
 
-const TOOLBAR_ACTIONS: {
-  key: ActionKey;
-  src: string;
-  ariaLabel: string;
-  disabled?: boolean;
-}[] = [
-  { key: "copy", src: copyIcon, ariaLabel: "Copy" },
-  { key: "history", src: timeIcon, ariaLabel: "History", disabled: true },
-  { key: "open-project", src: folderOpenIcon, ariaLabel: "Open Project", disabled: true },
-  { key: "menu", src: menuIcon, ariaLabel: "Menu", disabled: true },
-];
-
 export function AskModeToolbar({
   isCopied = false,
+  isProjectLinked = false,
   onCopy,
   onHistory,
   onOpenProject,
   onMenu,
 }: AskModeToolbarProps) {
+  const toolbarActions: {
+    key: ActionKey;
+    src: string;
+    ariaLabel: string;
+    disabled?: boolean;
+  }[] = [
+    { key: "copy", src: copyIcon, ariaLabel: "Copy" },
+    { key: "history", src: timeIcon, ariaLabel: "History", disabled: true },
+    {
+      key: "open-project",
+      src: folderOpenIcon,
+      ariaLabel: isProjectLinked ? "Open Project" : "Save as Project",
+      disabled: !onOpenProject,
+    },
+    { key: "menu", src: menuIcon, ariaLabel: "Menu", disabled: true },
+  ];
+
   const handleClick = (key: ActionKey) => {
     if (key === "copy") onCopy?.();
     else if (key === "history") onHistory?.();
@@ -45,7 +52,7 @@ export function AskModeToolbar({
   return (
     <div className="app-canvas__content-actions app-canvas__content-actions--ask-mode">
       <div className="app-canvas__ask-mode-icon-group">
-        {TOOLBAR_ACTIONS.map(({ key, src, ariaLabel, disabled }) => (
+        {toolbarActions.map(({ key, src, ariaLabel, disabled }) => (
           <AppTooltip
             key={key}
             content={key === "copy" && isCopied ? "Copied" : ariaLabel}
