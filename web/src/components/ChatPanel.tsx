@@ -2202,7 +2202,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setRestoringVersionId(null);
       }
     },
-    [isReadOnly, journeyId, restoringVersionId, getJourneyVersion, setDocument],
+    [
+      isReadOnly,
+      isChatMessageSendBlocked,
+      journeyId,
+      restoringVersionId,
+      getJourneyVersion,
+      setDocument,
+    ],
   );
 
   const handleToggleVersionHistory = useCallback(async () => {
