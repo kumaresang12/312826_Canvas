@@ -14,11 +14,12 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import Agent
+from app.db.models import Agent, Tenant, User
+from app.helpers.conversation_helpers import ensure_tenant_and_user
 from app.models.agent import AgentBuildRequest
 from app.services.chat_service import get_ih_models
 from app.services.lambda_agent_service import (
@@ -27,8 +28,19 @@ from app.services.lambda_agent_service import (
     _is_aws_credential_error,
     _reset_aws_clients,
 )
+from app.utils.keycloak import validate_access_token
 
 logger = logging.getLogger(__name__)
+
+
+def _validate_forwarded_user_token(access_token: str | None) -> None:
+    """Validate user token before reusing it for downstream exchange/invocation."""
+    if not access_token:
+        return
+    try:
+        validate_access_token(access_token)
+    except ValueError as exc:
+        raise RuntimeError(f"Invalid access token: {exc}") from exc
 
 def _resolve_builds_dir() -> Path:
     """Return a writable builds directory. Falls back to /tmp/builds on read-only filesystems (e.g. EKS pods)."""
@@ -292,12 +304,16 @@ import warnings
 warnings.filterwarnings("ignore", message="Core Pydantic V1", category=UserWarning)
 warnings.filterwarnings("ignore", message="The default value of `allowed_objects`")
 
+import asyncio
 import os
+import time
 from pathlib import Path
+import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from jose import JWTError, jwt
 from mangum import Mangum
 from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any
@@ -311,6 +327,74 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 _bearer = HTTPBearer(auto_error=False)
 handler = Mangum(app, lifespan="off")
+
+_KEYCLOAK_URL = os.environ.get("KEYCLOAK_URL", "").rstrip("/")
+_KEYCLOAK_REALM = os.environ.get("KEYCLOAK_REALM", "")
+_KEYCLOAK_VERIFY_SSL = os.environ.get("KEYCLOAK_VERIFY_SSL", "true").lower() != "false"
+_KEYCLOAK_CLIENT_ID = os.environ.get("KEYCLOAK_CLIENT_ID", "")
+_AGENT_AUTH_AUDIENCES = [
+    item.strip() for item in os.environ.get("AGENT_AUTH_AUDIENCES", _KEYCLOAK_CLIENT_ID).split(",") if item.strip()
+]
+_ISSUER = f"{_KEYCLOAK_URL}/realms/{_KEYCLOAK_REALM}" if _KEYCLOAK_URL and _KEYCLOAK_REALM else ""
+_JWKS_URL = f"{_ISSUER}/protocol/openid-connect/certs" if _ISSUER else ""
+_JWKS_CACHE: dict = {"keys": [], "expires_at": 0.0}
+_JWKS_LOCK = asyncio.Lock()
+
+
+async def _get_jwks_keys() -> list[dict]:
+    now = time.time()
+    if _JWKS_CACHE["keys"] and now < float(_JWKS_CACHE["expires_at"]):
+        return list(_JWKS_CACHE["keys"])
+    if not _JWKS_URL:
+        raise ValueError("Keycloak configuration missing for token validation")
+
+    async with _JWKS_LOCK:
+        now = time.time()
+        if _JWKS_CACHE["keys"] and now < float(_JWKS_CACHE["expires_at"]):
+            return list(_JWKS_CACHE["keys"])
+
+        async with httpx.AsyncClient(timeout=10.0, verify=_KEYCLOAK_VERIFY_SSL) as client:
+            resp = await client.get(_JWKS_URL)
+            resp.raise_for_status()
+
+        keys = resp.json().get("keys") or []
+        if not keys:
+            raise ValueError("No JWKS keys available")
+        _JWKS_CACHE["keys"] = keys
+        _JWKS_CACHE["expires_at"] = now + 300
+        return list(keys)
+
+
+async def _validate_token_or_raise(token: str) -> None:
+    if not token:
+        raise ValueError("Missing access token")
+
+    if not _AGENT_AUTH_AUDIENCES:
+        raise ValueError("No allowed audiences configured")
+
+    kid = jwt.get_unverified_header(token).get("kid")
+    if not kid:
+        raise ValueError("Token header missing kid")
+
+    signing_key = next((k for k in await _get_jwks_keys() if k.get("kid") == kid), None)
+    if not signing_key:
+        raise ValueError("Matching signing key not found")
+
+    payload = jwt.decode(
+        token,
+        signing_key,
+        algorithms=["RS256"],
+        options={"leeway": 600, "verify_iss": False, "verify_aud": False},
+    )
+
+    if _ISSUER and (payload.get("iss") or "").rstrip("/") != _ISSUER.rstrip("/"):
+        raise ValueError("Invalid issuer")
+
+    aud = payload.get("aud")
+    azp = (payload.get("azp") or "").strip()
+    aud_values = [aud] if isinstance(aud, str) else [a for a in aud if isinstance(a, str)] if isinstance(aud, list) else []
+    if not set(aud_values).intersection(_AGENT_AUTH_AUDIENCES) and azp not in _AGENT_AUTH_AUDIENCES:
+        raise ValueError("Invalid audience")
 
 
 class ChatMessage(BaseModel):
@@ -339,6 +423,7 @@ async def execute(
 ):
     try:
         token = credentials.credentials if credentials else None
+        await _validate_token_or_raise(token or "")
         history = [{"role": m.role, "content": m.content} for m in (req.history or [])]
         result = await run_agent(query=req.query, session_id=req.session_id, token=token, history=history)
         return AgentResponse(
@@ -347,6 +432,8 @@ async def execute(
             metadata={"message_count": result.get("message_count", 0)},
             tool_calls=result.get("tool_calls") or [],
         )
+    except (ValueError, JWTError) as exc:
+        raise HTTPException(status_code=401, detail=f"Unauthorized: {exc}") from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
@@ -379,6 +466,7 @@ fastapi>=0.115.0
 uvicorn>=0.34.0
 mangum>=0.17.0
 pydantic>=2.0.0
+python-jose[cryptography]>=3.3.0
 langgraph>=0.2.0
 langchain>=0.3.0
 langchain-core>=0.3.0
@@ -540,11 +628,17 @@ import warnings
 warnings.filterwarnings("ignore", message="Core Pydantic V1", category=UserWarning)
 warnings.filterwarnings("ignore", message="The default value of `allowed_objects`")
 
+import asyncio
 import os
+import time
 from pathlib import Path
 
+import httpx
 from dotenv import load_dotenv
 from starlette.applications import Starlette
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
+from starlette.requests import Request
 from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
 from a2a.server.request_handlers import DefaultRequestHandler
 from a2a.server.tasks import InMemoryTaskStore
@@ -555,12 +649,80 @@ from a2a.types import (
     AgentSkill,
 )
 from mangum import Mangum
+from jose import JWTError, jwt
 
 load_dotenv(Path(__file__).parent / ".env", override=True)
 
 from agent_executor import CanvasAgentExecutor
 
 _AGENT_BASE_URL = os.environ.get("AGENT_BASE_URL", "")
+_KEYCLOAK_URL = os.environ.get("KEYCLOAK_URL", "").rstrip("/")
+_KEYCLOAK_REALM = os.environ.get("KEYCLOAK_REALM", "")
+_KEYCLOAK_VERIFY_SSL = os.environ.get("KEYCLOAK_VERIFY_SSL", "true").lower() != "false"
+_KEYCLOAK_CLIENT_ID = os.environ.get("KEYCLOAK_CLIENT_ID", "")
+_AGENT_AUTH_AUDIENCES = [
+    item.strip() for item in os.environ.get("AGENT_AUTH_AUDIENCES", _KEYCLOAK_CLIENT_ID).split(",") if item.strip()
+]
+_ISSUER = f"{_KEYCLOAK_URL}/realms/{_KEYCLOAK_REALM}" if _KEYCLOAK_URL and _KEYCLOAK_REALM else ""
+_JWKS_URL = f"{_ISSUER}/protocol/openid-connect/certs" if _ISSUER else ""
+_JWKS_CACHE: dict = {"keys": [], "expires_at": 0.0}
+_JWKS_LOCK = asyncio.Lock()
+
+
+async def _get_jwks_keys() -> list[dict]:
+    now = time.time()
+    if _JWKS_CACHE["keys"] and now < float(_JWKS_CACHE["expires_at"]):
+        return list(_JWKS_CACHE["keys"])
+    if not _JWKS_URL:
+        raise ValueError("Keycloak configuration missing for token validation")
+
+    async with _JWKS_LOCK:
+        now = time.time()
+        if _JWKS_CACHE["keys"] and now < float(_JWKS_CACHE["expires_at"]):
+            return list(_JWKS_CACHE["keys"])
+
+        async with httpx.AsyncClient(timeout=10.0, verify=_KEYCLOAK_VERIFY_SSL) as client:
+            resp = await client.get(_JWKS_URL)
+            resp.raise_for_status()
+
+        keys = resp.json().get("keys") or []
+        if not keys:
+            raise ValueError("No JWKS keys available")
+        _JWKS_CACHE["keys"] = keys
+        _JWKS_CACHE["expires_at"] = now + 300
+        return list(keys)
+
+
+async def _validate_token_or_raise(token: str) -> None:
+    if not token:
+        raise ValueError("Missing access token")
+
+    if not _AGENT_AUTH_AUDIENCES:
+        raise ValueError("No allowed audiences configured")
+
+    kid = jwt.get_unverified_header(token).get("kid")
+    if not kid:
+        raise ValueError("Token header missing kid")
+
+    signing_key = next((k for k in await _get_jwks_keys() if k.get("kid") == kid), None)
+    if not signing_key:
+        raise ValueError("Matching signing key not found")
+
+    payload = jwt.decode(
+        token,
+        signing_key,
+        algorithms=["RS256"],
+        options={"leeway": 600, "verify_iss": False, "verify_aud": False},
+    )
+
+    if _ISSUER and (payload.get("iss") or "").rstrip("/") != _ISSUER.rstrip("/"):
+        raise ValueError("Invalid issuer")
+
+    aud = payload.get("aud")
+    azp = (payload.get("azp") or "").strip()
+    aud_values = [aud] if isinstance(aud, str) else [a for a in aud if isinstance(a, str)] if isinstance(aud, list) else []
+    if not set(aud_values).intersection(_AGENT_AUTH_AUDIENCES) and azp not in _AGENT_AUTH_AUDIENCES:
+        raise ValueError("Invalid audience")
 
 agent_card = AgentCard(
     name="__AGENT_NAME__",
@@ -592,7 +754,25 @@ routes = []
 routes.extend(create_agent_card_routes(agent_card))
 routes.extend(create_jsonrpc_routes(request_handler, "/", enable_v0_3_compat=True))
 
+
+async def validate_token_middleware(request: Request, call_next):
+    auth = request.headers.get("authorization", "")
+    if not auth.lower().startswith("bearer "):
+        return JSONResponse({"detail": "Missing bearer token"}, status_code=401)
+    token = auth.split(" ", 1)[1].strip()
+    try:
+        await _validate_token_or_raise(token)
+    except (ValueError, JWTError) as exc:
+        return JSONResponse({"detail": f"Unauthorized: {exc}"}, status_code=401)
+    except Exception:
+        return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+    return await call_next(request)
+
+
 app = Starlette(routes=routes)
+app.add_middleware(BaseHTTPMiddleware, dispatch=validate_token_middleware)
+
+
 handler = Mangum(app, lifespan="off")
 
 if __name__ == "__main__":
@@ -619,6 +799,7 @@ sse-starlette>=2.0.0
 uvicorn>=0.34.0
 mangum>=0.17.0
 pydantic>=2.0.0
+python-jose[cryptography]>=3.3.0
 langgraph>=0.2.0
 langchain>=0.3.0
 langchain-core>=0.3.0
@@ -1215,6 +1396,8 @@ def invoke_a2a_agent_sync(
 
     a2a_context_id = context_id or session_id
 
+    _validate_forwarded_user_token(access_token)
+
     metadata: dict = {}
     if access_token:
         metadata["authorization_token"] = access_token
@@ -1332,6 +1515,7 @@ def create_agent_http(
     }
 
     with Session(engine) as session:
+        ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
         agent = Agent(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -1484,6 +1668,8 @@ def invoke_http_agent_sync(
     Auth and payload logic mirrors POC HttpAdapter.
     """
     start = time.perf_counter()
+
+    _validate_forwarded_user_token(access_token)
 
     url           = http_config.get("url", "")
     method        = http_config.get("http_method", "POST").upper()

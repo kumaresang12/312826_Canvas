@@ -658,6 +658,27 @@ async def deploy_http_agent_to_lambda(
     function_name = f"canvas-{protocol}-agent-{agent_id[:8]}"
     image_name = f"canvas-{protocol}-agent-{agent_name.lower().replace(' ', '-')}"
 
+    keycloak_url = (settings.keycloak_url or "").strip()
+    keycloak_realm = (settings.keycloak_realm or "").strip()
+
+    if not keycloak_url or not keycloak_realm:
+        raise RuntimeError(
+            "Keycloak settings (keycloak_url/keycloak_realm) must be configured to deploy authenticated agent endpoints"
+        )
+
+    auth_audiences = [
+        item for item in {
+            (settings.keycloak_client_id or "").strip(),
+            (settings.keycloak_bff_client_id or "").strip(),
+            (settings.agentcore_qa_client_id or "").strip(),
+        } if item
+    ]
+
+    if not auth_audiences:
+        raise RuntimeError(
+            "No auth audiences configured (keycloak_client_id/keycloak_bff_client_id/agentcore_qa_client_id)"
+        )
+
     env_variables = {
         "LLM_PROXY_URL": settings.llm_proxy_url or "http://localhost:4000",
         "LLM_PROXY_API_KEY": settings.llm_proxy_api_key or "",
@@ -666,6 +687,11 @@ async def deploy_http_agent_to_lambda(
         "AGENT_NAME": agent_name,
         "DEPLOYMENT_TYPE": "lambda",
         "DEPLOYMENT_METHOD": "ecr",
+        "KEYCLOAK_URL": keycloak_url,
+        "KEYCLOAK_REALM": keycloak_realm,
+        "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
+        "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
+        "AGENT_AUTH_AUDIENCES": ",".join(auth_audiences),
     }
 
     if em_config:
@@ -678,11 +704,7 @@ async def deploy_http_agent_to_lambda(
             "EM_CHUNK_LIMIT": str(em_config.get("chunk_limit", 10)),
             "EM_INGESTION_IDS": ",".join(em_config.get("ingestion_ids", [])),
             "EM_TOKEN_AUDIENCE": em_config.get("em_token_audience", "enterprise-memory-backend-core"),
-            "KEYCLOAK_URL": settings.keycloak_url or "",
-            "KEYCLOAK_REALM": settings.keycloak_realm or "",
-            "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
             "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret or "",
-            "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
             "KEYCLOAK_ENABLED": "true",
         })
 
