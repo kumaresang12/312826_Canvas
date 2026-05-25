@@ -348,7 +348,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
             type="button"
             className={`flex w-full justify-between gap-3 rounded-lg border border-border-default bg-bg-white text-left text-[14px] text-text-primary hover:border-accent-teal ${
               selectedModel
-                ? "min-h-14 items-start px-3 py-[10px]"
+                ? "min-h-14 items-start px-3 pt-[18px] pb-[10px]"
                 : "h-14 items-center px-3"
             }`}
             onClick={() => setIsModelMenuOpen((prev) => !prev)}
@@ -459,7 +459,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
         <p className="m-0 inline-flex items-center gap-[6px] text-[12px] font-normal text-text-secondary">
           <span className="text-[12px] font-normal text-text-secondary">Prompt Examples</span>
           <div className="group relative">
-            <img src={infoCircleIcon} alt="" className="h-[14px] w-[14px]" />
+            <img src={infoCircleIcon} alt="" className="h-[18px] w-[18px]" />
             <div className="absolute left-full top-0 ml-2 hidden group-hover:block w-48 bg-white dark:bg-[#1E293B] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-zinc-500 dark:border-[#334155] z-10">
               <div className="w-46 justify-start text-zinc-500 dark:text-[#94A3B8] text-xs font-normal font-['Graphik'] leading-4 pl-2 pt-2 pb-2 pr-2">
                 Test your agent with example prompts.
@@ -508,7 +508,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               onClick={() => handleDeleteExample(example.id)}
               aria-label={`Delete prompt example ${index + 1}`}
             >
-              <img src={trashIcon} alt="" className="h-[14px] w-[14px]" />
+              <img src={trashIcon} alt="" className="h-5 w-5" />
             </button>
           </div>
         ))}
