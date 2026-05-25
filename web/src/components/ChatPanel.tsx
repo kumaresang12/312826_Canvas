@@ -167,6 +167,24 @@ function getArtifactTypeLabel(artifactType: string): string {
   return lower.toUpperCase();
 }
 
+function sanitizeGuardrailReason(reason: string): string {
+  if (!reason) return "";
+
+  // Remove internal score/confidence fragments that should not be user-facing.
+  let sanitized = reason;
+  sanitized = sanitized.replace(/\bC\d+\s*=\s*[-+]?\d*\.?\d+\b/gi, "");
+  sanitized = sanitized.replace(/\bscore\s*(?:=|:|<|>|<=|>=)\s*[-+]?\d*\.?\d+\b/gi, "");
+  sanitized = sanitized.replace(/\bconfidence\s*(?:=|:|<|>|<=|>=)\s*[-+]?\d*\.?\d+\b/gi, "");
+
+  // Normalize punctuation/spaces after removals.
+  sanitized = sanitized.replace(/\s{2,}/g, " ");
+  sanitized = sanitized.replace(/\s+,/g, ",");
+  sanitized = sanitized.replace(/\(\s*\)/g, "");
+  sanitized = sanitized.replace(/\s+([.;:])/g, "$1");
+
+  return sanitized.trim();
+}
+
 function isWordArtifactType(artifactType: string): boolean {
   const lower = artifactType.toLowerCase();
   return ["doc", "docx", "word"].includes(lower);
@@ -607,7 +625,10 @@ interface ChatPanelProps {
       resetContext?: boolean;
     },
   ) => void;
-  onStartUploadStream?: () => void;
+  onStartUploadStream?: (options?: {
+    askMode?: boolean | null;
+    model?: string;
+  }) => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
   clearUploadStreaming?: () => void;
   onFailUploadStream?: (errorMessage?: string) => void;
@@ -751,9 +772,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     warningMessage: string;
     originalMessage: string;
     reason: string;
+    confirmationCode?:
+      | "context_switch_confirmation_required"
+      | "confidential_confirmation_required";
     files?: File[];
     declined?: boolean;
+    confirmed?: boolean;
+    createdAt: number;
   } | null>(null);
+  const [contextSelectionHistory, setContextSelectionHistory] = useState<
+    Array<{ id: string; label: string; timestamp: number }>
+  >([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -1024,6 +1053,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           message?: string;
           original_message?: string;
           reason?: string;
+          confirmationCode?:
+            | "context_switch_confirmation_required"
+            | "confidential_confirmation_required";
+          files?: File[];
         }
       >;
       const d = ev.detail;
@@ -1045,7 +1078,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           ? d.original_message.trim()
           : resolveInputForSend(inputText).trim();
       const reason = typeof d.reason === "string" ? d.reason : "";
-      setPendingContextSwitch({ warningMessage, originalMessage, reason });
+      setPendingContextSwitch({
+        warningMessage,
+        originalMessage,
+        reason,
+        confirmationCode:
+          d.confirmationCode === "confidential_confirmation_required"
+            ? "confidential_confirmation_required"
+            : d.confirmationCode === "context_switch_confirmation_required"
+              ? "context_switch_confirmation_required"
+              : undefined,
+        files: Array.isArray(d.files)
+          ? (d.files as File[])
+          : undefined,
+        createdAt: Date.now(),
+      });
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
@@ -1071,6 +1118,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   useEffect(() => {
     setThinkingLoaderText("Thinking...");
+  }, [chatSessionId]);
+
+  useEffect(() => {
+    setContextSelectionHistory([]);
   }, [chatSessionId]);
 
   // Fix 3: reset version panel when switching tabs
@@ -1159,7 +1210,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     async (
       files: File[],
       message?: string,
-      options?: { contextSwitchConfirmed?: boolean; resetContext?: boolean },
+      options?: {
+        contextSwitchConfirmed?: boolean;
+        confidentialConfirmed?: boolean;
+        resetContext?: boolean;
+      },
     ) => {
       if (files.length === 0) return;
       if (!chatSessionId || !processSSEMessage) {
@@ -1180,6 +1235,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (options?.contextSwitchConfirmed) {
         params.set("context_switch_confirmed", "true");
       }
+      if (options?.confidentialConfirmed) {
+        params.set("confidential_confirmed", "true");
+      }
       if (options?.resetContext) {
         params.set("reset_context", "true");
       }
@@ -1191,14 +1249,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       });
       if (!res.ok) {
         try {
-          const errorData = await res.json();
-          if (errorData.detail?.code === "policy_reject") {
-            const category = errorData.detail.category || "Unknown Policy";
-            const filename = errorData.detail.filename || "uploaded file";
-            const rule = (errorData.detail.rule || "").trim();
-            const reason = (errorData.detail.reason || "").trim();
+          const errorData = (await res.json()) as Record<string, unknown>;
+          const detail =
+            errorData &&
+            typeof errorData.detail === "object" &&
+            errorData.detail !== null
+              ? (errorData.detail as Record<string, unknown>)
+              : errorData;
+          const code =
+            typeof detail.code === "string" ? detail.code : "";
+
+          if (code === "policy_reject") {
+            const category = (detail.category as string) || "Unknown Policy";
+            const filename = (detail.filename as string) || "uploaded file";
+            const rule = ((detail.rule as string) || "").trim();
+            const reason = ((detail.reason as string) || "").trim();
             const baseMessage =
-              errorData.detail.message ||
+              ((detail.message as string) || "") ||
               "Canvas safety policy. Please rephrase or contact your administrator.";
             const hasCategoryInMessage = baseMessage.includes("Blocked Category");
             const hasRuleInMessage = baseMessage.includes("Failed Rule:");
@@ -1216,24 +1283,36 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             throw new Error(`File upload blocked (${filename}):\n\n${composed}`);
           }
           if (
-            errorData.detail?.code === "context_switch_confirmation_required"
+            code === "context_switch_confirmation_required" ||
+            code === "confidential_confirmation_required" ||
+            res.status === 409
           ) {
-            const err = new Error("Context switch confirmation required");
+            const confirmationCode =
+              code === "confidential_confirmation_required"
+                ? "confidential_confirmation_required"
+                : "context_switch_confirmation_required";
+            const err = new Error("Confirmation required");
             (
               err as Error & {
                 contextSwitchConfirmation?: {
                   warningMessage: string;
                   originalMessage: string;
                   reason: string;
+                  confirmationCode:
+                    | "context_switch_confirmation_required"
+                    | "confidential_confirmation_required";
                 };
               }
             ).contextSwitchConfirmation = {
               warningMessage:
-                errorData.detail.message ||
-                "This looks like a context switch. Proceeding may ignore previous context.",
+                ((detail.message as string) || "") ||
+                (confirmationCode === "confidential_confirmation_required"
+                  ? "This document is marked as confidential. Do you want to proceed?"
+                  : "This looks like a context switch. Proceeding may ignore previous context."),
               originalMessage:
-                errorData.detail.original_message || message || "",
-              reason: errorData.detail.reason || "",
+                ((detail.original_message as string) || "") || message || "",
+              reason: ((detail.reason as string) || "") || "",
+              confirmationCode,
             };
             throw err;
           }
@@ -1241,7 +1320,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           if (
             parseError instanceof Error &&
             (parseError.message.startsWith("File upload blocked") ||
-              parseError.message.startsWith("Context switch confirmation required"))
+              parseError.message.startsWith("Confirmation required"))
           ) {
             throw parseError;
           }
@@ -1291,7 +1370,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setSelectedFiles([]);
     resetInputText();
     setChatInputDraft(chatSessionId, "");
-    onStartUploadStream();
+    onStartUploadStream({ askMode: isAskModeSelected, model: selectedModel });
     try {
       await uploadFiles(filesToUpload);
     } catch (error) {
@@ -1302,11 +1381,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             warningMessage: string;
             originalMessage: string;
             reason: string;
+            confirmationCode?:
+              | "context_switch_confirmation_required"
+              | "confidential_confirmation_required";
           };
         }
       ).contextSwitchConfirmation;
       if (maybeContext) {
-        setPendingContextSwitch({ ...maybeContext, files: filesToUpload });
+        setPendingContextSwitch({
+          ...maybeContext,
+          files: filesToUpload,
+          createdAt: Date.now(),
+        });
         return;
       }
       const errorMessage = error instanceof Error ? error.message : "File upload failed.";
@@ -1383,26 +1469,40 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const canSend =
     !isCollabChat && (inputText.trim().length > 0 || selectedFiles.length > 0);
   const streamOptions = { askMode: isAskModeSelected };
+  const headerTitle = showVersionHistory ? "Version History" : "Chat";
 
   const handleProceedContextSwitch = useCallback(async () => {
     if (!pendingContextSwitch || isChatMessageSendBlocked) {
       return;
     }
-    // Dismiss the card immediately before any async work so the UI feels instant.
     const captured = pendingContextSwitch;
-    setPendingContextSwitch(null);
+    const selectionTs = Math.max(Date.now(), captured.createdAt + 1);
+    setContextSelectionHistory((prev) => [
+      ...prev,
+      {
+        id: `sel-${Date.now()}`,
+        label: "Selected: Yes, proceed",
+        timestamp: selectionTs,
+      },
+    ]);
 
     if (captured.files && captured.files.length > 0) {
+      const isConfidentialConfirmation =
+        captured.confirmationCode === "confidential_confirmation_required";
       if (onStartUploadStream) {
-        onStartUploadStream();
+        onStartUploadStream({
+          askMode: isAskModeSelected,
+          model: selectedModel,
+        });
       }
       try {
         await uploadFiles(
           captured.files,
           captured.originalMessage || undefined,
           {
-            contextSwitchConfirmed: true,
-            resetContext: true,
+            contextSwitchConfirmed: !isConfidentialConfirmation,
+            confidentialConfirmed: isConfidentialConfirmation,
+            resetContext: !isConfidentialConfirmation,
           },
         );
       } catch (error) {
@@ -1455,17 +1555,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   ]);
 
   const handleDeclineContextSwitch = useCallback(() => {
-    // Keep card visible but hide Yes/No buttons, and kill the thinking loader.
-    setPendingContextSwitch((cs) => (cs ? { ...cs, declined: true } : null));
+    const selectionTs = pendingContextSwitch
+      ? Math.max(Date.now(), pendingContextSwitch.createdAt + 1)
+      : Date.now();
+    setContextSelectionHistory((prev) => [
+      ...prev,
+      {
+        id: `sel-${Date.now()}`,
+        label: "Selected: No, stay here",
+        timestamp: selectionTs,
+      },
+    ]);
     clearUploadStreaming?.();
-  }, [clearUploadStreaming]);
+  }, [clearUploadStreaming, pendingContextSwitch]);
 
   const handleSend = async () => {
     if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
       return;
-
-    // Clear any pending context switch card when the user starts a new send.
-    if (pendingContextSwitch) setPendingContextSwitch(null);
 
     // Ask mode + files: upload first (with SSE), then stream after upload completes
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
@@ -1476,7 +1582,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setSelectedFiles([]);
         resetInputText();
         if (chatSessionId) setChatInputDraft(chatSessionId, "");
-        onStartUploadStream();
+        onStartUploadStream({ askMode: isAskModeSelected, model: selectedModel });
         try {
           await uploadFiles(filesToUpload, content || undefined);
         } catch (error) {
@@ -1487,11 +1593,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 warningMessage: string;
                 originalMessage: string;
                 reason: string;
+                confirmationCode?:
+                  | "context_switch_confirmation_required"
+                  | "confidential_confirmation_required";
               };
             }
           ).contextSwitchConfirmation;
           if (maybeContext) {
-            setPendingContextSwitch({ ...maybeContext, files: filesToUpload });
+            setPendingContextSwitch({
+              ...maybeContext,
+              files: filesToUpload,
+              createdAt: Date.now(),
+            });
             return;
           }
           const errorMessage = error instanceof Error ? error.message : "File upload failed.";
@@ -1519,7 +1632,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (chatSessionId) {
           setChatInputDraft(chatSessionId, "");
         }
-        onStartUploadStream();
+        onStartUploadStream({ askMode: isAskModeSelected, model: selectedModel });
         (async () => {
           try {
             await uploadFiles(filesToUpload, content);
@@ -1531,11 +1644,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   warningMessage: string;
                   originalMessage: string;
                   reason: string;
+                  confirmationCode?:
+                    | "context_switch_confirmation_required"
+                    | "confidential_confirmation_required";
                 };
               }
             ).contextSwitchConfirmation;
             if (maybeContext) {
-              setPendingContextSwitch({ ...maybeContext, files: filesToUpload });
+              setPendingContextSwitch({
+                ...maybeContext,
+                files: filesToUpload,
+                createdAt: Date.now(),
+              });
               return;
             }
             const errorMessage = error instanceof Error ? error.message : "File upload failed.";
@@ -1675,6 +1795,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // Helper function to determine if reactions should be shown
   const shouldShowReactions = (message: ChatMessage): boolean => {
     if (message.role !== "assistant") {
+      return false;
+    }
+
+    // Only show reactions when there is visible assistant output.
+    // This prevents icon rows from appearing next to user prompts for
+    // empty/finalized assistant placeholder messages.
+    const hasVisibleContent =
+      !!(message.content && message.content.trim().length > 0) ||
+      !!(message.parts && message.parts.length > 0) ||
+      !!message.canvasData;
+    if (!hasVisibleContent) {
       return false;
     }
 
@@ -2416,16 +2547,43 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       order: Number.MAX_SAFE_INTEGER,
       ts: m.timestamp,
     }));
+    const warningMsgs = pendingContextSwitch
+      ? [
+          {
+            type: "warning" as const,
+            data: pendingContextSwitch,
+            order: Number.MAX_SAFE_INTEGER,
+            ts: pendingContextSwitch.createdAt,
+          },
+        ]
+      : [];
+    const selectionMsgs = contextSelectionHistory.map((m) => ({
+      type: "selection" as const,
+      data: m,
+      order: Number.MAX_SAFE_INTEGER,
+      ts: m.timestamp,
+    }));
 
     // Preserve incoming order for normal chat messages (/history order),
-    // while custom event bubbles continue to use timestamp ordering.
-    return [...standardMsgs, ...customMsgs].sort((a, b) => {
+    // while non-standard cards use timestamp ordering. If timestamps tie,
+    // keep warning/selection cards before standard stream responses.
+    return [...standardMsgs, ...customMsgs, ...warningMsgs, ...selectionMsgs].sort((a, b) => {
       if (a.type === "standard" && b.type === "standard") {
         return a.order - b.order;
       }
-      return a.ts - b.ts;
+      if (a.ts !== b.ts) {
+        return a.ts - b.ts;
+      }
+
+      const typePriority: Record<string, number> = {
+        warning: 0,
+        selection: 1,
+        custom: 2,
+        standard: 3,
+      };
+      return (typePriority[a.type] ?? 99) - (typePriority[b.type] ?? 99);
     });
-  }, [messages, customEventMessages]);
+  }, [messages, customEventMessages, pendingContextSwitch, contextSelectionHistory]);
 
   // Fix 4: refresh version list when a new version is saved from the diagram view
   useEffect(() => {
@@ -2464,41 +2622,32 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setRestoringVersionId(null);
       }
     },
-    [isReadOnly, journeyId, restoringVersionId, getJourneyVersion, setDocument],
+    [
+      isChatMessageSendBlocked,
+      journeyId,
+      restoringVersionId,
+      getJourneyVersion,
+      setDocument,
+    ],
   );
 
   const handleToggleVersionHistory = useCallback(async () => {
-    if (showVersionHistory) {
-      setShowVersionHistory(false);
-      return;
-    }
-    setShowVersionHistory(true);
-    if (!journeyId) return;
+    const next = !showVersionHistory;
+    setShowVersionHistory(next);
+    if (!next || !journeyId) return;
     setVersionsLoading(true);
     try {
       const result = await getJourneyVersions(journeyId);
       setVersions(result.versions ?? []);
     } catch (err) {
-      console.warn("[ChatPanel] Failed to fetch journey versions:", err);
-      setVersions([]);
+      console.warn("[ChatPanel] Failed to load versions:", err);
     } finally {
       setVersionsLoading(false);
     }
   }, [showVersionHistory, journeyId, getJourneyVersions]);
 
-  // Get header title
-  const headerTitle = "Chat";
-
   return (
-    <aside
-      className={`app-chat ${isReadOnly ? "app-chat--readonly" : ""}`}
-      aria-readonly={isReadOnly}
-      onClickCapture={blockReadOnlyInteraction}
-      onDoubleClickCapture={blockReadOnlyInteraction}
-      onMouseDownCapture={blockReadOnlyInteraction}
-      onSubmitCapture={blockReadOnlyInteraction}
-      onKeyDownCapture={blockReadOnlyInteraction}
-    >
+    <aside className="app-chat">
       {/* Chat header */}
       <div className="app-chat__header">
         <div className="app-chat__header-left">
@@ -2597,64 +2746,79 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           </div>
         ) : allMessages.length > 0 ? (
           <>
-            {allMessages.map((item) =>
-              item.type === "standard" ? (
-                renderMessage(item.data)
-              ) : (
+            {allMessages.map((item) => {
+              if (item.type === "standard") {
+                return renderMessage(item.data);
+              }
+
+              if (item.type === "custom") {
+                return (
+                  <div
+                    key={item.data.id}
+                    className="app-chat__message app-chat__message--user app-chat__message--user-left"
+                    role="article"
+                  >
+                    <p className="app-chat__message-text">{item.data.content}</p>
+                  </div>
+                );
+              }
+
+              if (item.type === "warning") {
+                const safeReason = sanitizeGuardrailReason(item.data.reason || "");
+                return (
+                  <div
+                    key={`warning-${item.data.createdAt}`}
+                    style={{
+                      margin: "8px 12px 0 12px",
+                      padding: "12px",
+                      border: "1px solid var(--color-border-default)",
+                      borderRadius: 10,
+                      background: "var(--color-background-subtle, #f8fafb)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: "var(--color-text-primary)",
+                        marginBottom: 12,
+                        whiteSpace: "pre-wrap",
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {`${item.data.warningMessage}${
+                        safeReason ? `\n\nReason: ${safeReason}` : ""
+                      }`}
+                    </div>
+                    <div className="button-group" style={{ margin: 0 }}>
+                      <button
+                        type="button"
+                        className="button-group__option active"
+                        onClick={handleProceedContextSwitch}
+                      >
+                        <div className="button-group__title">Yes, proceed</div>
+                      </button>
+                      <button
+                        type="button"
+                        className="button-group__option"
+                        onClick={handleDeclineContextSwitch}
+                      >
+                        <div className="button-group__title">No, stay here</div>
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
                 <div
                   key={item.data.id}
-                  className="app-chat__message app-chat__message--user app-chat__message--user-left"
-                  role="article"
+                  className="app-chat__message app-chat__message--user"
+                  style={{ margin: "8px 12px 0 12px" }}
                 >
-                  <p className="app-chat__message-text">{item.data.content}</p>
+                  <p className="app-chat__message-text">{item.data.label}</p>
                 </div>
-              ),
-            )}
-            {/* Context-switch warning card — shown as part of the conversation above the input */}
-            {pendingContextSwitch && (
-              <div
-                style={{
-                  margin: "8px 12px 0 12px",
-                  padding: "12px",
-                  border: "1px solid var(--color-border-default)",
-                  borderRadius: 10,
-                  background: "var(--color-background-subtle, #f8fafb)",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "var(--color-text-primary)",
-                    marginBottom: pendingContextSwitch.declined ? 0 : 12,
-                    whiteSpace: "pre-wrap",
-                    lineHeight: 1.4,
-                  }}
-                >
-                  {pendingContextSwitch.warningMessage}
-                  {pendingContextSwitch.reason
-                    ? `\n\nReason: ${pendingContextSwitch.reason}`
-                    : ""}
-                </div>
-                {!pendingContextSwitch.declined && (
-                  <div className="button-group" style={{ margin: 0 }}>
-                    <button
-                      type="button"
-                      className="button-group__option active"
-                      onClick={handleProceedContextSwitch}
-                    >
-                      <div className="button-group__title">Yes, proceed</div>
-                    </button>
-                    <button
-                      type="button"
-                      className="button-group__option"
-                      onClick={handleDeclineContextSwitch}
-                    >
-                      <div className="button-group__title">No, stay here</div>
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+              );
+            })}
             {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
             {(activeStreamsProp > 0 || isThinkingFromTools) && (
               <div

@@ -117,6 +117,10 @@ async def upload_document(
         False,
         description="Whether user confirmed proceeding after a context-switch warning",
     ),
+    confidential_confirmed: bool = Query(
+        False,
+        description="Whether user confirmed proceeding with a confidential document upload",
+    ),
     reset_context: bool = Query(
         False,
         description="Whether to ignore previous chat context for this turn",
@@ -246,20 +250,37 @@ async def upload_document(
                     workflow_context=workflow_context,
                     chat_id=str(chat_id),
                     context_switch_confirmed=context_switch_confirmed,
+                    confidential_confirmed=confidential_confirmed,
                 )
-                if doc_decision.requires_confirmation and not context_switch_confirmed:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail={
-                            "code": "context_switch_confirmation_required",
-                            "rule": doc_decision.rule_violated,
-                            "reason": (doc_decision.reason or "").strip(),
-                            "message": doc_decision.confirmation_message
-                            or "This looks like a context switch. Proceed?",
-                            "filename": filename,
-                            "original_message": (message or "").strip(),
-                        },
-                    )
+                if doc_decision.requires_confirmation:
+                    # Check which type of confirmation is required
+                    if doc_decision.rule_violated == "doc_client_confidential" and not confidential_confirmed:
+                        raise HTTPException(
+                            status_code=status.HTTP_409_CONFLICT,
+                            detail={
+                                "code": "confidential_confirmation_required",
+                                "rule": doc_decision.rule_violated,
+                                "reason": (doc_decision.reason or "").strip(),
+                                "message": doc_decision.confirmation_message
+                                or "This document is marked as confidential. Proceed?",
+                                "filename": filename,
+                                "original_message": (message or "").strip(),
+                            },
+                        )
+                    elif not context_switch_confirmed:
+                        # Context switch or other confirmation required
+                        raise HTTPException(
+                            status_code=status.HTTP_409_CONFLICT,
+                            detail={
+                                "code": "context_switch_confirmation_required",
+                                "rule": doc_decision.rule_violated,
+                                "reason": (doc_decision.reason or "").strip(),
+                                "message": doc_decision.confirmation_message
+                                or "This looks like a context switch. Proceed?",
+                                "filename": filename,
+                                "original_message": (message or "").strip(),
+                            },
+                        )
                 if doc_decision.block:
                     category = _format_rule_category(doc_decision.rule_violated)
                     reason = (doc_decision.reason or "").strip()
