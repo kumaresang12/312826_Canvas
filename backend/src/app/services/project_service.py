@@ -372,6 +372,70 @@ def _replace_project_team_members(
     _persist_project_team_members(session, project_id, team_members)
 
 
+def _set_project_rbac_assignments_active_state(
+    session: Session,
+    *,
+    tenant_id: str,
+    project_id: UUID,
+    is_active: bool,
+) -> None:
+    """Toggle all project-scoped RBAC assignments for a project to the requested state."""
+    from app.db.models import RbacRoleAssignment
+
+    current_state_to_match = not is_active
+    assignments = session.exec(
+        select(RbacRoleAssignment).where(
+            RbacRoleAssignment.tenant_id == tenant_id,
+            RbacRoleAssignment.scope_type == "project",
+            RbacRoleAssignment.scope_id == str(project_id),
+            RbacRoleAssignment.is_active == current_state_to_match,
+        )
+    ).all()
+
+    if not assignments:
+        return
+
+    now = datetime.now(timezone.utc)
+    for assignment in assignments:
+        assignment.is_active = is_active
+        assignment.updated_at = now
+        session.add(assignment)
+
+
+def _reactivate_project_rbac_assignments_from_team_members(
+    session: Session,
+    *,
+    tenant_id: str,
+    project_id: UUID,
+    team_members: list[dict] | None,
+) -> None:
+    """Reactivate/create RBAC assignments from project.team_members role mappings."""
+    if not isinstance(team_members, list) or not team_members:
+        return
+
+    # Local import avoids module-level import cycle with project_service_new.
+    from app.services.project_service_new import _ensure_rbac_assignment_for_team_member
+
+    for member in team_members:
+        user_id = str(member.get("user_id") or member.get("id") or "").strip()
+        raw_role_id = member.get("role_id")
+        if not user_id or not raw_role_id:
+            continue
+
+        try:
+            role_id = raw_role_id if isinstance(raw_role_id, UUID) else UUID(str(raw_role_id))
+        except (TypeError, ValueError):
+            continue
+
+        _ensure_rbac_assignment_for_team_member(
+            session,
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=user_id,
+            role_id=role_id,
+        )
+
+
 def _is_duplicate_project_title_error(error: IntegrityError) -> bool:
     message = str(error.orig) if getattr(error, "orig", None) else str(error)
     return "uq_project_title_per_tenant" in message
@@ -1527,6 +1591,14 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
             project.deleted_at = now
             project.updated_at = now
 
+            # Archive should remove effective project access by deactivating project-scope assignments.
+            _set_project_rbac_assignments_active_state(
+                session,
+                tenant_id=tenant_id,
+                project_id=project_id,
+                is_active=False,
+            )
+
             session.exec(
                 update(ChatSession)
                 .where(
@@ -1585,6 +1657,14 @@ def restore_project(project_id: UUID, tenant_id: str) -> None:
             project.is_deleted = False
             project.deleted_at = None
             project.updated_at = datetime.now(timezone.utc)
+
+            # Restore role assignments only for current team members with explicit role_id values.
+            _reactivate_project_rbac_assignments_from_team_members(
+                session,
+                tenant_id=tenant_id,
+                project_id=project_id,
+                team_members=project.team_members,
+            )
 
             session.exec(
                 update(ChatSession)
