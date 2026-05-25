@@ -14,6 +14,8 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import HTTPException, status
 
+from app.utils.otel_helper import current_otel_trace_hex
+
 from app.core.config import settings
 from sqlmodel import Session, select
 from app.db.engine import engine
@@ -122,6 +124,7 @@ class ArtifactService:
         message: str = "",
         access_token: str | None = None,
         ask_mode: bool = False,
+        reset_context: bool = False,
         model: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Upload one or more documents to MinIO + Enterprise Memory and stream IH.
@@ -255,9 +258,12 @@ class ArtifactService:
         # --- Build documents payload covering ALL ingestion_ids for this chat ---
         # Include historical ingestion_ids so a single follow-up upload still
         # references previously uploaded documents in the IH context.
-        documents = self.get_documents_for_chat(chat_id)
-        if not any(d.get("ingestion_id") == ingestion_id for d in documents):
-            documents.append({"ingestion_id": ingestion_id})
+        if reset_context:
+            documents = [{"ingestion_id": ingestion_id}]
+        else:
+            documents = self.get_documents_for_chat(chat_id)
+            if not any(d.get("ingestion_id") == ingestion_id for d in documents):
+                documents.append({"ingestion_id": ingestion_id})
 
         if message:
             escaped_documents = ", ".join(
@@ -274,10 +280,15 @@ class ArtifactService:
         # Decide whether to use a fixed delay or poll EM for readiness based
         # on the localized in-file config above. Keep behavior localized
         # so it can be toggled quickly during testing.
-        em_trace_id = None
+        # OTel-only policy: ignore the trace_id returned by EM and use the
+        # live OpenTelemetry trace_id when propagating to downstream calls.
+        em_trace_id = current_otel_trace_hex()
+        logger.info(
+            "OTEL-TRACE site=artifact_service ingestion_id=%s | em_trace_id=%s",
+            ingestion_id,
+            em_trace_id or "<none>",
+        )
         em_access_token = None
-        if isinstance(em_response, dict):
-            em_trace_id = em_response.get("metadata", {}).get("trace_id")
         if access_token:
             try:
                 em_access_token = await exchange_token_for_access(access_token, audience=settings.em_audience)
@@ -366,6 +377,7 @@ class ArtifactService:
             document_path=primary_meta["object_path"],
             model=model,
             ask_mode=ask_mode,
+            reset_context=reset_context,
         ):
             yield event
 
@@ -398,12 +410,12 @@ class ArtifactService:
         )
 
     @staticmethod
-    def get_documents_for_chat(chat_id: str | UUID) -> list[dict[str, str]]:
-        """Return all ingestion_ids associated with a chat_id as IH documents.
+    def get_documents_for_chat(chat_id: str | UUID) -> list[dict]:
+        """Return all chat ingestion rows formatted for IH + guardrails.
 
-        Returns a list of ``{"ingestion_id": "..."}`` dicts ordered by upload
-        time (oldest first).  Returns an empty list when no ingestions exist
-        or on error.
+        Returns a list of dicts ordered by upload time (oldest first):
+        ``{"ingestion_id": "...", "filenames": ["file1.pdf", ...]}``.
+        Returns an empty list when no ingestions exist or on error.
         """
         try:
             chat_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
@@ -419,7 +431,13 @@ class ArtifactService:
                     .order_by(ChatIngestion.created_at)
                 )
                 rows = session.exec(stmt).all()
-            return [{"ingestion_id": row.ingestion_id} for row in rows]
+            return [
+                {
+                    "ingestion_id": row.ingestion_id,
+                    "filenames": list(row.filenames or []),
+                }
+                for row in rows
+            ]
         except Exception:
             logger.exception("Failed to load chat_ingestion rows for chat_id=%s", chat_id)
             return []

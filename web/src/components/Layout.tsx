@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import { ROUTE_PATHS } from '../router/paths';
@@ -29,7 +29,6 @@ const NOTIFICATION_EXPANDED_ROOT_ID = 'notification-expanded-root';
 
 const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const isExpanded = useNotificationStore((s) => s.isExpanded);
   const isHomeRoute = pathname === ROUTE_PATHS.HOME;
   const isPromptLibraryRoute = pathname === ROUTE_PATHS.PROMPT_LIBRARY;
@@ -91,11 +90,6 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const handleSettings = () => {
     setIsUserMenuOpen(false);
     console.info('Navigate to settings');
-  };
-
-  const handleHelpSupport = () => {
-    setIsUserMenuOpen(false);
-    navigate(supportRoutePath);
   };
 
   const handleCloseUserMenu = () => {
@@ -187,7 +181,6 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           onClose={handleCloseUserMenu}
           onLogout={handleLogout}
           onSettings={handleSettings}
-          onHelpSupport={handleHelpSupport}
         />
       )}
     </div>

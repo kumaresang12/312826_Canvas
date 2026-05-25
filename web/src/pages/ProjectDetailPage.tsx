@@ -40,31 +40,31 @@ import {
   useListFavorites,
   useUpdateProject,
   useEditProjectContext,
-} from "../api/session-api";
-import ProjectDeleteConfirmationDialog from "../components/ProjectDeleteConfirmationDialog";
-import DuplicateProjectNameDialog from "../components/DuplicateProjectNameDialog";
-import AppTooltip from "../components/AppTooltip";
-import ProjectTeamMembers from "../components/project-configuration/ProjectTeamMembers";
-import type { TeamMember } from "../components/TeamMembersManager";
-import { MAX_CONTEXT_ITEMS_PER_PROJECT } from "../constants/projectLimits";
-import { useAuth } from "../auth/hooks/useAuth";
-import { useFavoriteActions } from "../hooks/useFavoriteActions";
-import { useProjectDeleteConfirmation } from "../hooks/useProjectDeleteConfirmation";
-import { useProjectRestore } from "../hooks/useProjectRestore";
-import BookmarkCheckIcon from "../icons/bookmark-check.svg";
-import BookmarkIcon from "../icons/bookmark.svg";
-import ChevronDownIcon from "../icons/chevron-down.svg";
-import CopyIcon from "../icons/copy.svg";
-import DotsVerticalIcon from "../icons/dots-vertical.svg";
-import EditIcon from "../icons/edit-icon.svg";
-import FolderOpenIcon from "../icons/folder-green.svg";
-import { ROUTE_PATHS } from "../router/routes";
-import { useEntitySyncStore } from "../stores/useEntitySyncStore";
-import { syncDeletionSuccess } from "../utils/deletionWorkflow";
-import { MAX_UPLOAD_FILES, validateFiles } from "../utils/validation";
-import ProjectActivityLog from "@/components/project-configuration/ProjectActivityLog";
-import { useCanvasSessionStore } from "@/stores";
-import FolderIcon from "../icons/folder.svg";
+} from '../api/session-api';
+import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
+import DuplicateProjectNameDialog from '../components/DuplicateProjectNameDialog';
+import AppTooltip from '../components/AppTooltip';
+import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
+import type { TeamMember } from '../components/TeamMembersManager';
+import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
+import { useAuth } from '../auth/hooks/useAuth';
+import { useFavoriteActions } from '../hooks/useFavoriteActions';
+import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
+import { useProjectRestore } from '../hooks/useProjectRestore';
+import BookmarkCheckIcon from '../icons/bookmark-check.svg';
+import BookmarkIcon from '../icons/bookmark.svg';
+import ChevronDownIcon from '../icons/chevron-down.svg';
+import CopyIcon from '../icons/copy.svg';
+import DotsVerticalIcon from '../icons/dots-vertical.svg';
+import EditIcon from '../icons/edit-icon.svg';
+import FolderOpenIcon from '../icons/folder-green.svg';
+import { ROUTE_PATHS } from '../router/paths';
+import { useEntitySyncStore } from '../stores/useEntitySyncStore';
+import { syncDeletionSuccess } from '../utils/deletionWorkflow';
+import { MAX_UPLOAD_FILES, validateFiles } from '../utils/validation';
+import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
+import { useCanvasSessionStore } from '@/stores';
+import FolderIcon from '../icons/folder.svg';
 interface AddContextFormData {
   title: string;
   description: string;

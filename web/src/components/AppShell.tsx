@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import { Toast } from '@reinvention-ai/canvas-core';
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 
 import {
   type JourneyStepStatusFromApi,
@@ -288,7 +288,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   activeChatIDs,
   onCurrentChatCreated,
 }) => {
-  const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
@@ -1138,11 +1137,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     console.info("Navigate to settings");
   };
 
-  const handleHelpSupport = () => {
-    setIsUserMenuOpen(false);
-    navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`);
-  };
-
   // Get messages from session
   const messages = session?.messages || [];
   const cachedMessagesForCurrentChat = effectiveActiveChatId
@@ -1333,7 +1327,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           onClose={handleCloseUserMenu}
           onLogout={handleLogout}
           onSettings={handleSettings}
-          onHelpSupport={handleHelpSupport}
         />
       )}
     </>

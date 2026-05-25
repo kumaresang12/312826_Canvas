@@ -2,6 +2,7 @@ import { Dropdown } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useMemo, useState } from 'react';
 
 import { getConfig } from '../config/runtime';
+import { authFetch } from '../api/auth-fetch';
 import { img } from '../utils/assets';
 import {
   BUSINESS_UNIT_OPTIONS,
@@ -27,12 +28,11 @@ async function submitEarlyPreviewRequest(payload: EarlyPreviewFormState): Promis
   };
 
   try {
-    const response = await fetch(EARLY_ACCESS_REQUEST_URL, {
+    const response = await authFetch(EARLY_ACCESS_REQUEST_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      credentials: 'include',
       body: JSON.stringify(requestPayload),
     });
 

@@ -1199,7 +1199,7 @@ def persist_flow_json_and_emit_event(
             execution_payload=execution_payload,
             project_id=str(project_id) if project_id else None,
             tenant_id=tenant_id,
-            source_type="gitlab",
+            source_type=None,
             repo_config=None,
             ih_workflow_id=ih_workflow_id,
             external_ref=external_ref,
@@ -1232,7 +1232,7 @@ def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: 
         flow_json=flow_json,
         project_id=str(project_id) if project_id else None,
         tenant_id=tenant_id,
-        source_type="gitlab",
+        source_type=None,
         repo_config=None,
     )
     return UUID(journey_dict["journey_id"])

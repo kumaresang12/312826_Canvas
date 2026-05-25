@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { getAgentStatus, type AgentStatusResponse } from '../api/agent-api';
 import CreateAgentPage from '../components/agent-creation/CreateAgentPage';
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 
 export default function AgentDetailPage() {
   const { agentId } = useParams<{ agentId: string }>();

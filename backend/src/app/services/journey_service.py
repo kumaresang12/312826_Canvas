@@ -16,6 +16,7 @@ from app.db.models import (
     JourneyChatSession,
     JourneyStepExecution,
     ChatSession,
+    JourneyStepExecution,
     JourneyTemplate,
     JourneyVersion,
     User,
@@ -29,6 +30,111 @@ from app.helpers.servicenow_helpers import EXTERNAL_REF_SOURCE_SERVICENOW
 from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
 
 logger = logging.getLogger(__name__)
+
+
+def _parse_datetime_value(value: object) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        if text.endswith("Z"):
+            text = f"{text[:-1]}+00:00"
+        try:
+            return datetime.fromisoformat(text)
+        except ValueError:
+            return None
+    return None
+
+
+def _normalize_to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _to_utc_iso(value: object) -> str | None:
+    dt = _parse_datetime_value(value)
+    if dt is None:
+        return None
+    return _normalize_to_utc(dt).isoformat().replace("+00:00", "Z")
+
+
+def _compute_time_elapsed(
+    start_value: object,
+    end_value: object,
+    *,
+    allow_running: bool = False,
+) -> int | None:
+    start_dt = _parse_datetime_value(start_value)
+    end_dt = _parse_datetime_value(end_value)
+    if start_dt is None:
+        return None
+    start_dt = _normalize_to_utc(start_dt)
+
+    if end_dt is None:
+        if not allow_running:
+            return None
+        end_dt = datetime.now(timezone.utc)
+    else:
+        end_dt = _normalize_to_utc(end_dt)
+
+    elapsed_seconds = (end_dt - start_dt).total_seconds()
+    if elapsed_seconds < 0:
+        return None
+
+    return int(elapsed_seconds * 1000)
+
+
+def _is_running_step_status(value: object) -> bool:
+    return str(value or "").strip().lower() in {"started", "in_progress"}
+
+
+def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
+    if not isinstance(journey_payload, dict):
+        return journey_payload
+
+    journey_payload["created_at"] = _to_utc_iso(journey_payload.get("created_at"))
+    journey_payload["updated_at"] = _to_utc_iso(journey_payload.get("updated_at"))
+    journey_payload["execution_started_at"] = _to_utc_iso(journey_payload.get("execution_started_at"))
+    journey_payload["execution_ended_at"] = _to_utc_iso(journey_payload.get("execution_ended_at"))
+
+    journey_payload["time_elapsed"] = _compute_time_elapsed(
+        journey_payload.get("execution_started_at"),
+        journey_payload.get("execution_ended_at"),
+        allow_running=True,
+    )
+
+    step_execution = journey_payload.get("step_execution")
+    if isinstance(step_execution, dict):
+        for step_data in step_execution.values():
+            if not isinstance(step_data, dict):
+                continue
+            step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
+            step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
+            step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
+            step_data["time_elapsed"] = _compute_time_elapsed(
+                step_data.get("execution_started_at"),
+                step_data.get("execution_ended_at"),
+                allow_running=_is_running_step_status(step_data.get("status")),
+            )
+    elif isinstance(step_execution, list):
+        for step_data in step_execution:
+            if not isinstance(step_data, dict):
+                continue
+            step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
+            step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
+            step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
+            step_data["time_elapsed"] = _compute_time_elapsed(
+                step_data.get("execution_started_at"),
+                step_data.get("execution_ended_at"),
+                allow_running=_is_running_step_status(step_data.get("status")),
+            )
+
+    return journey_payload
 
 
 def _resolve_journey_draft_access_context(
@@ -356,7 +462,34 @@ def get_journey_for_user(
                     resource="journey",
                 )
 
-            return journey.model_dump(mode="json")
+            journey_out = journey.model_dump(mode="json")
+            if journey_out.get("created_at") is not None:
+                journey_out["execution_started_at"] = journey_out.get("created_at")
+
+            step_exec_stmt = (
+                select(JourneyStepExecution)
+                .where(JourneyStepExecution.journey_id == journey_uuid)
+                .order_by(desc(JourneyStepExecution.updated_at))
+            )
+            step_exec_rows = session.exec(step_exec_stmt).all()
+
+            step_execution: list[dict[str, Any]] = []
+            seen_step_ids: set[str] = set()
+            for row in step_exec_rows:
+                step_id = str(getattr(row, "step_id", "") or "").strip()
+                if not step_id or step_id in seen_step_ids:
+                    continue
+                seen_step_ids.add(step_id)
+                step_execution.append({
+                    "step_id": step_id,
+                    "status": getattr(row, "status", None),
+                    "execution_started_at": getattr(row, "execution_started_at", None),
+                    "execution_ended_at": getattr(row, "execution_ended_at", None),
+                    "updated_at": getattr(row, "updated_at", None),
+                })
+
+            journey_out["step_execution"] = step_execution
+            return _attach_execution_time_elapsed(journey_out)
 
     except NotFoundError:
         raise

@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 
 import CreateAgentPage from '../components/agent-creation/CreateAgentPage';
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 
 export default function AgentNewPage() {
   const navigate = useNavigate();

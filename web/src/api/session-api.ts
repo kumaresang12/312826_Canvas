@@ -2614,6 +2614,7 @@ export interface ChatSessionHistoryMessage {
   /** Legacy key name; backend now stores elapsed time in seconds. */
   time_taken_ms?: number | null;
   created_at: string;
+  eventSource?: string;
   /**
    * Some history payloads embed MCP UI JSON alongside `content` (same shape as streaming mcp-ui).
    * May appear as `mcp-ui` (API) or `mcp_ui` depending on serializer.
@@ -3896,6 +3897,68 @@ export function useGetJourneyDetails() {
   };
 }
 
+export interface JourneyExecutionTimingResponse {
+  journey_id: string;
+  status?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  execution_started_at?: string | null;
+  execution_ended_at?: string | null;
+  time_elapsed?: number | null;
+  step_execution?: Array<{
+    step_id: string;
+    status?: string | null;
+    execution_started_at?: string | null;
+    execution_ended_at?: string | null;
+    updated_at?: string | null;
+    time_elapsed?: number | null;
+    [key: string]: unknown;
+  }>;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch journey-level execution timing from GET /v1/journeys/{journey_id}.
+ * Used by JourneyElapsedTimer for live/completed duration rendering.
+ */
+export function useGetJourneyExecutionTiming() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string): Promise<JourneyExecutionTimingResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as JourneyExecutionTimingResponse;
+    },
+    [user],
+  );
+}
+
 /** Request body for PUT /v1/journeys/{journey_id}/draft */
 export interface UpdateJourneyDraftRequest {
   flow_json: Record<string, unknown>;
@@ -4655,6 +4718,7 @@ export interface SaveVisualizationRequest {
   journey_id?: string | null;
   message_id?: string | null;
   doc_state?: string | null;
+  final_submit?: boolean;
 }
 
 export interface SaveVisualizationResponse {
@@ -4669,27 +4733,27 @@ export function useSaveVisualization() {
   const { user } = useAuth();
 
   return useCallback(
-    async (
-      stepId: string,
-      payload: SaveVisualizationRequest,
-    ): Promise<SaveVisualizationResponse> => {
-      const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify({
-            content: payload.content,
-            version: payload.version,
-            journey_id: payload.journey_id ?? null,
-            message_id: payload.message_id ?? null,
-            doc_state: payload.doc_state ?? null,
-          }),
+    async (stepId: string, payload: SaveVisualizationRequest): Promise<SaveVisualizationResponse> => {
+      const requestBody: Record<string, unknown> = {
+        content: payload.content,
+        version: payload.version,
+        journey_id: payload.journey_id ?? null,
+        message_id: payload.message_id ?? null,
+        doc_state: payload.doc_state ?? null,
+      };
+
+      if (payload.final_submit === true) {
+        requestBody.final_submit = true;
+      }
+
+      const response = await authFetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
         },
-      );
+        body: JSON.stringify(requestBody),
+      });
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;

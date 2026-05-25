@@ -188,6 +188,7 @@ async def auth_callback(
         await save_session(session)
     except BFFAuthError as exc:
         await delete_session(session.session_id)
+        clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
     redirect_url = _frontend_redirect_to_origin(session.frontend_origin, session.return_to)
