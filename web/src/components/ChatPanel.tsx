@@ -16,9 +16,12 @@ import { LuChevronRight } from "react-icons/lu";
 
 import {
   API_BASE_URL,
+  useAddChatHistoryProjectContext,
+  useGetChatSessionHistory,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
+  useRemoveChatHistoryProjectContext,
   useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
@@ -39,6 +42,7 @@ import thumbsUpIcon from "../icons/thumbs-up.svg";
 import copyIcon from "../icons/copy.svg";
 import downloadIcon from "../icons/download.svg";
 import fileIcon from "../icons/file.svg";
+import folderOpenIcon from "../icons/folderOpen.svg";
 import loaderIcon from "../icons/loader.svg";
 import plusIcon from "../icons/plus.svg";
 import sendIcon from "../icons/send.svg";
@@ -124,6 +128,32 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Plan", label: "Plan", value: "Plan", disabled: true },
   { id: "Ask", label: "Ask", value: "Ask" },
 ];
+
+const ASK_MODE_PROJECT_COMMAND_PATTERNS = [
+  /\bsave\s+(?:this\s+sessions?\s+)?as\s+(?:a\s+)?project\b/i,
+  /\bconvert\s+(?:this|the|my|ongoing)?\s*sessions?\s+(?:into|to)\s+(?:a\s+)?project\b/i,
+  /\bconvert\s+ongoing\s+sessions?\s+into\s+(?:a\s+)?project\b/i,
+  /\bcreate\s+(?:a\s+)?project\s+from\s+(?:this|the|my)\s+sessions?\b/i,
+  /\bmake\s+(?:this|the|my)\s+sessions?\s+(?:a\s+)?project\b/i,
+];
+
+function isAskModeProjectCommand(input: string): boolean {
+  const normalized = input.trim().replace(/\s+/g, " ");
+  if (!normalized) return false;
+  return ASK_MODE_PROJECT_COMMAND_PATTERNS.some((pattern) =>
+    pattern.test(normalized),
+  );
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
+function normalizeMessageText(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
+}
 
 const COLLAB_CHAT_LOCK_REASON =
   "This chat is collaboration-only. Sending messages is disabled for collab-chat sessions.";
@@ -688,6 +718,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     variant: "success" | "error" | "info";
   } | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [, setChatContextBoundaryMessageId] = useState<string | null>(null);
+  const [chatContextBoundaryUiMessageId, setChatContextBoundaryUiMessageId] =
+    useState<string | null>(null);
+  const [chatContextUpdatingMessageId, setChatContextUpdatingMessageId] =
+    useState<string | null>(null);
   const copySuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -709,6 +744,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
+  const getChatSessionHistory = useGetChatSessionHistory();
+  const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
+  const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(
     null,
   );
@@ -1062,6 +1100,67 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const isCollabChat = tabChatType === "collab-chat";
   const isChatMessageSendBlocked = isReadOnly || isCollabChat;
+  const hasProjectCreated = Boolean(projectId);
+  const hasProjectContextBinding = Boolean(projectId && chatSessionId);
+
+  useEffect(() => {
+    setChatContextBoundaryMessageId(null);
+    setChatContextBoundaryUiMessageId(null);
+    setChatContextUpdatingMessageId(null);
+  }, [chatSessionId, projectId]);
+
+  const resolvePersistedBoundaryMessageId = useCallback(
+    async (assistantMsg: ChatMessage): Promise<string | null> => {
+      if (!chatSessionId) return null;
+      if (assistantMsg.id && isUuid(assistantMsg.id)) {
+        return assistantMsg.id;
+      }
+
+      const history = await getChatSessionHistory(chatSessionId);
+      const assistantHistory = history.messages.filter(
+        (message) => message.role === "assistant" && isUuid(message.message_id),
+      );
+      if (assistantHistory.length === 0) {
+        return null;
+      }
+
+      const targetText = normalizeMessageText(
+        getAssistantMessageCopyText(assistantMsg),
+      );
+      const contentMatches =
+        targetText.length > 0
+          ? assistantHistory.filter(
+              (message) =>
+                normalizeMessageText(message.content ?? "") === targetText,
+            )
+          : [];
+
+      if (contentMatches.length > 0) {
+        return contentMatches[contentMatches.length - 1].message_id;
+      }
+
+      const targetTs = assistantMsg.timestamp?.getTime();
+      if (!Number.isFinite(targetTs)) {
+        return null;
+      }
+
+      let nearest: { messageId: string; deltaMs: number } | null = null;
+      for (const message of assistantHistory) {
+        const createdAtTs = new Date(message.created_at).getTime();
+        if (!Number.isFinite(createdAtTs)) continue;
+        const deltaMs = Math.abs(createdAtTs - targetTs);
+        if (nearest == null || deltaMs < nearest.deltaMs) {
+          nearest = { messageId: message.message_id, deltaMs };
+        }
+      }
+
+      if (nearest && nearest.deltaMs <= 120000) {
+        return nearest.messageId;
+      }
+      return null;
+    },
+    [chatSessionId, getChatSessionHistory],
+  );
 
   const handleFileUploadClick = () => {
     if (isChatMessageSendBlocked) return;
@@ -1091,6 +1190,89 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const isAskModeSelected = selectedAgent === "Ask";
+  const isAskOriginSession = initialAgent?.trim() === "Ask";
+  const shouldShowProjectContextAction =
+    hasProjectCreated && (isAskModeSelected || isAskOriginSession);
+
+  const handleToggleChatHistoryContext = useCallback(
+    async (assistantMsg: ChatMessage) => {
+      if (!chatSessionId || !projectId) {
+        setCopyToast({
+          title: "Project required",
+          message: "Save this Ask session as a project to add chat history context.",
+          variant: "info",
+        });
+        return;
+      }
+
+      if (!assistantMsg.id || chatContextUpdatingMessageId) {
+        return;
+      }
+
+      setChatContextUpdatingMessageId(assistantMsg.id);
+      try {
+        if (chatContextBoundaryUiMessageId === assistantMsg.id) {
+          await removeChatHistoryProjectContext(projectId, chatSessionId);
+          setChatContextBoundaryMessageId(null);
+          setChatContextBoundaryUiMessageId(null);
+          setCopyToast({
+            title: "Context removed",
+            message: "Chat history was removed from project context.",
+            variant: "info",
+          });
+          return;
+        }
+
+        const boundaryMessageId = await resolvePersistedBoundaryMessageId(
+          assistantMsg,
+        );
+        if (!boundaryMessageId) {
+          setCopyToast({
+            title: "Message syncing",
+            message:
+              "This response is still syncing. Please try again in a moment.",
+            variant: "info",
+          });
+          return;
+        }
+
+        const response = await addChatHistoryProjectContext(
+          projectId,
+          chatSessionId,
+          boundaryMessageId,
+          { contextTitle: "Ask Mode Chat History" },
+        );
+        setChatContextBoundaryMessageId(response.boundary_message_id);
+        setChatContextBoundaryUiMessageId(assistantMsg.id);
+        setCopyToast({
+          title: "Context updated",
+          message: `Added ${response.messages_included} messages to project context.`,
+          variant: "success",
+        });
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Failed to update chat history context.";
+        setCopyToast({
+          title: "Context update failed",
+          message,
+          variant: "error",
+        });
+      } finally {
+        setChatContextUpdatingMessageId(null);
+      }
+    },
+    [
+      addChatHistoryProjectContext,
+      chatContextBoundaryUiMessageId,
+      chatContextUpdatingMessageId,
+      chatSessionId,
+      resolvePersistedBoundaryMessageId,
+      projectId,
+      removeChatHistoryProjectContext,
+    ],
+  );
 
   const uploadFiles = useCallback(
     async (files: File[], message?: string) => {
@@ -1258,11 +1440,29 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
       return;
 
+    const resolvedInput = resolveInputForSend(inputText).trim();
+
+    if (isAskModeProjectCommand(resolvedInput)) {
+      window.dispatchEvent(
+        new CustomEvent("project-configuration", {
+          detail: {
+            action: "show",
+            mode: projectId ? "view" : "save",
+          },
+        }),
+      );
+      resetInputText();
+      if (chatSessionId) {
+        setChatInputDraft(chatSessionId, "");
+      }
+      return;
+    }
+
     // Ask mode + files: upload first (with SSE), then stream after upload completes
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = resolveInputForSend(inputText).trim();
+        const content = resolvedInput;
         onAddFileUploadMessages(filesToUpload, content || undefined, false);
         setSelectedFiles([]);
         resetInputText();
@@ -1288,7 +1488,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = resolveInputForSend(inputText).trim();
+        const content = resolvedInput;
 
         onAddFileUploadMessages(filesToUpload, content, false);
         setSelectedFiles([]);
@@ -1371,7 +1571,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       }
 
       await onSendMessage(
-        resolveInputForSend(inputText).trim(),
+        resolvedInput,
         selectedModel,
         streamOptions,
       );
@@ -1550,6 +1750,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderAssistantReactionBar = (assistantMsg: ChatMessage) => {
     const showCopied = copiedMessageId === assistantMsg.id;
     const thumbVote = thumbVoteByMessageId[assistantMsg.id];
+    const isBoundarySelected = chatContextBoundaryUiMessageId === assistantMsg.id;
+    const isContextUpdating = chatContextUpdatingMessageId === assistantMsg.id;
+    const contextTooltip = !hasProjectCreated
+      ? "Save as Project to enable context boundary"
+      : isContextUpdating
+        ? "Updating project context..."
+        : isBoundarySelected
+          ? "Remove chat history from project context"
+          : "Add chat history to project context";
     const durationSeconds = assistantMsg.timeTakenSeconds;
     const showDuration =
       typeof durationSeconds === "number" && durationSeconds > 0;
@@ -1588,6 +1797,45 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             )}
           </button>
         </AppTooltip>
+        {shouldShowProjectContextAction && (
+          <AppTooltip content={contextTooltip}>
+            <button
+              type="button"
+              className={`reactionBtn${isBoundarySelected ? " reactionBtn--context-selected" : ""}`}
+              aria-label={
+                isBoundarySelected
+                  ? "Remove chat history from project context"
+                  : "Add chat history to project context"
+              }
+              aria-pressed={isBoundarySelected}
+              disabled={isContextUpdating}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                void handleToggleChatHistoryContext(assistantMsg);
+              }}
+            >
+              {isContextUpdating ? (
+                <img
+                  src={loaderIcon}
+                  alt=""
+                  width={16}
+                  height={16}
+                  className="spin"
+                  aria-hidden
+                />
+              ) : (
+                <img
+                  src={folderOpenIcon}
+                  alt=""
+                  width={16}
+                  height={16}
+                  aria-hidden
+                />
+              )}
+            </button>
+          </AppTooltip>
+        )}
         <AppTooltip
           content={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
         >

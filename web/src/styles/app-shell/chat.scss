@@ -346,6 +346,11 @@
   &--thumb-selected {
     opacity: 1;
   }
+
+  &--context-selected {
+    opacity: 1;
+    color: var(--color-icon-active, var(--color-text-primary));
+  }
 }
 
 @keyframes blink {

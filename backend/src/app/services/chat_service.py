@@ -1894,8 +1894,10 @@ async def stream_and_log_chat_completion(
     if documents:
         payload["documents"] = documents
 
-    # if ask_mode:
-    #     payload["ask_mode"] = True
+    if ask_mode:
+        payload["ask_mode"] = True
+    # else:
+    #     payload["agentic_mode"] = True
 
     logger.info("\n\nPayload: %s\n\n", payload)
 
