@@ -43,6 +43,7 @@ from app.services.journey_service import (
     render_itsm_execution_payload,
     update_journey_status,
 )
+from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload
 from app.services.project_service_new import (
     get_project_context_for_ih,
     get_itsm_github_config_for_project,
@@ -403,18 +404,25 @@ def prepare_remediation(
         "sys_id": sys_id,
     }
 
+    _pre_created_journey_id: str | None = None
     try:
+        try:
+            _initial_flow_json = build_flow_json_from_execution_payload(execution_payload)
+        except Exception:
+            logger.debug("Failed to pre-build flow_json from execution_payload for incident=%s", incident_id, exc_info=True)
+            _initial_flow_json = {}
         journey_dict = create_journey(
             chat_id=str(chat_id),
-            flow_json={},
-            execution_payload={},
+            flow_json=_initial_flow_json,
+            execution_payload=execution_payload,
             project_id=str(project_id),
             tenant_id=tenant_id,
             external_ref=external_ref,
         )
+        _pre_created_journey_id = str(journey_dict.get("journey_id") or "")
         logger.info(
             "Pre-created Journey %s for incident=%s chat=%s",
-            journey_dict.get("journey_id"), incident_id, chat_id,
+            _pre_created_journey_id, incident_id, chat_id,
         )
     except Exception:
         logger.exception(
@@ -430,7 +438,6 @@ def prepare_remediation(
         "template_id": template.get("template_id"),
         "sys_id": sys_id,
         "chat_title": _chat_title,
-        "execution_payload": execution_payload,
     }
 
 
@@ -444,7 +451,6 @@ async def start_remediation_stream(
     user_id: str,
     external_ref: dict,
     chat_title: str | None = None,
-    execution_payload: dict | None = None,
 ) -> AsyncGenerator[str, None]:
     """SSE generator for the Remediate action.
 
@@ -466,40 +472,6 @@ async def start_remediation_stream(
     if project_id:
         _session_meta["project_id"] = str(project_id)
     yield "data: " + json.dumps({"type": "system_generated", "metadata": _session_meta}) + "\n\n"
-
-    # Emit the full step list up-front so the frontend can show proper step
-    # names immediately, before IH asynchronously populates flow_json.
-    if execution_payload:
-        _matches = execution_payload.get("matches") or []
-        _steps = []
-        for _i, _m in enumerate(_matches):
-            _raw_step_num = _m.get("stepNumber", f"Step: {_i + 1}")
-            # Extract numeric index from "Step: N" format
-            _step_index = _i + 1
-            if isinstance(_raw_step_num, str):
-                _parts = _raw_step_num.split(":")
-                try:
-                    _step_index = int(_parts[-1].strip())
-                except (ValueError, IndexError):
-                    pass
-            elif isinstance(_raw_step_num, int):
-                _step_index = _raw_step_num
-            _steps.append({
-                "step_index": _step_index,
-                "step_uuid": "",
-                "step_id": _raw_step_num,
-                "step_name": _m.get("step_name", f"Step {_step_index}"),
-                "status": "pending",
-            })
-        if _steps:
-            yield (
-                "data: "
-                + json.dumps({
-                    "type": "system_generated",
-                    "metadata": {"event": "steps_initialized", "steps": _steps},
-                })
-                + "\n\n"
-            )
 
     _execution_started = False
     for idx, msg in enumerate(messages):
@@ -573,7 +545,6 @@ async def run_remediation_background(
     user_id: str,
     external_ref: dict,
     chat_title: str | None = None,
-    execution_payload: dict | None = None,
 ) -> None:
     """Run the remediation stream as a detached background task.
 
@@ -591,6 +562,19 @@ async def run_remediation_background(
     # Resolve journey_id once up-front so we can update its status at the end.
     journey_id = await asyncio.to_thread(_get_journey_id_for_chat, chat_id)
 
+    # Announce the pre-created journey immediately so the frontend can hydrate
+    # the step list from the pre-filled draft while IH is processing.
+    if journey_id is not None:
+        _jc_event = json.dumps({
+            "type": "system_generated",
+            "metadata": {
+                "event": "journey_created",
+                "journey_id": str(journey_id),
+                "message": "Journey initialized with remediation steps",
+            },
+        })
+        remediation_events.emit(chat_id_str, "data: " + _jc_event + "\n\n")
+
     _stream_failed = False
     try:
         async for event in start_remediation_stream(
@@ -602,7 +586,6 @@ async def run_remediation_background(
             user_id=user_id,
             external_ref=external_ref,
             chat_title=chat_title,
-            execution_payload=execution_payload,
         ):
             remediation_events.emit(chat_id_str, event)
     except Exception:

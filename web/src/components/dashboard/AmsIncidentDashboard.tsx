@@ -726,7 +726,23 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                   const idx = currentStatuses.findIndex((s) => s.step_index === stepNumber);
                   const updatedStatuses: JourneyStepStatusFromApi[] =
                     idx >= 0
-                      ? currentStatuses.map((s, i) => i === idx ? { ...s, status: newStatus } : s)
+                      ? currentStatuses.map((s, i) =>
+                          i === idx
+                            ? {
+                                ...s,
+                                status: newStatus,
+                                // Upgrade step_uuid if we only had a placeholder
+                                ...(stepUuid && !s.step_uuid
+                                  ? { step_uuid: stepUuid, step_id: stepUuid }
+                                  : {}),
+                                // Upgrade step_name if IH provides a real name
+                                ...(stepName && stepName !== `Step ${stepNumber}` &&
+                                  (!s.step_name || s.step_name === `Step ${stepNumber}`)
+                                  ? { step_name: stepName }
+                                  : {}),
+                              }
+                            : s,
+                        )
                       : [
                           ...currentStatuses,
                           { step_index: stepNumber, step_uuid: stepUuid, step_id: stepUuid, step_name: stepName, status: newStatus },
@@ -948,36 +964,6 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
 
             if (
               evt.type === "system_generated" &&
-              meta.event === "steps_initialized" &&
-              Array.isArray(meta.steps) &&
-              incidentKey
-            ) {
-              const initialSteps = meta.steps as JourneyStepStatusFromApi[];
-              if (initialSteps.length > 0) {
-                setIncidentActionStateByKey((prev) => {
-                  const existing = prev[incidentKey];
-                  if (!existing) return prev;
-                  // Only initialize if no steps are populated yet
-                  if (
-                    existing.journeyStepStatuses &&
-                    existing.journeyStepStatuses.length > 0
-                  ) {
-                    return prev;
-                  }
-                  return {
-                    ...prev,
-                    [incidentKey]: {
-                      ...existing,
-                      journeyStepStatuses: initialSteps,
-                    },
-                  };
-                });
-              }
-              return;
-            }
-
-            if (
-              evt.type === "system_generated" &&
               meta.event === "agent_activity" &&
               meta.eventStatus === "Awaiting Review"
             ) {
@@ -1048,6 +1034,11 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                   // Upgrade step_uuid if we only had a placeholder
                                   ...(stepUuid && !s.step_uuid
                                     ? { step_uuid: stepUuid, step_id: stepUuid }
+                                    : {}),
+                                  // Upgrade step_name if IH provides a real name
+                                  ...(stepName && stepName !== `Step ${stepNumber}` &&
+                                    (!s.step_name || s.step_name === `Step ${stepNumber}`)
+                                    ? { step_name: stepName }
                                     : {}),
                                 }
                               : s,

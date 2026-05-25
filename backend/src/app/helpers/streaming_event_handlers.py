@@ -2500,6 +2500,7 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
                 chat_id=cast(UUID, chat_id_param),
                 project_id=context.get("project_id"),
                 flow_json=flow,
+                execution_payload=exec_payload,
                 existing_journey_id=existing_jid_uuid,
                 draft_update_context=context.get("draft_update_context"),
                 tenant_id=context.get("tenant_id"),

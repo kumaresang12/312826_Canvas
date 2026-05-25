@@ -295,7 +295,6 @@ async def remediate_incident(
             user_id=user_id,
             external_ref=prepared["external_ref"],
             chat_title=prepared.get("chat_title"),
-            execution_payload=prepared.get("execution_payload"),
         )
     )
 

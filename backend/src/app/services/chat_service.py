@@ -2273,7 +2273,6 @@ async def stream_and_log_chat_completion(
                                                 journey_description=_stream_state.get("journey_description"),
                                                 journey_title=_stream_state.get("journey_title"),
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
-                                                flow_name=flow_name,
                                                 external_ref=_stream_context.get("external_ref"),
                                             )
 
@@ -2474,7 +2473,6 @@ async def stream_and_log_chat_completion(
                         journey_description=_stream_state.get("journey_description"),
                         journey_title=_stream_state.get("journey_title"),
                         ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
-                        flow_name=flow_name,
                         external_ref=_stream_context.get("external_ref"),
                     )
 
@@ -2780,7 +2778,6 @@ async def handleIHResponse(
     journey_description: str | None = None,
     journey_title: str | None = None,
     ih_workflow_id: str | None = None,
-    flow_name: str | None = None,
     external_ref: dict | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
