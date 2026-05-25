@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import type { ListProjectItemWithMetadata } from '../api/session-api';
 import { useListProjects } from '../api/session-api';
 // import { useAuth } from '../auth/hooks/useAuth'; // uncomment when Amara persona is retired
 import { ROUTE_PATHS } from '../router/routes';
@@ -65,6 +66,43 @@ const DEV_MOCK_PROJECTS: ProjectRow[] = [
   },
 ];
 
+// Colour palettes for avatar chips and project initials.
+// Deterministic by position so the same project always gets the same colour
+// within a session (no randomness, no mock-data coupling).
+const AVATAR_COLORS = ['#c7d2fe', '#fde68a', '#bfdbfe', '#d1fae5', '#f5d0fe', '#fed7aa'];
+const INITIAL_BG    = ['#e2e8f0', '#fde68a', '#d1fae5', '#fee2e2', '#e0e7ff'];
+
+const STATUS_MAP: Record<string, ProjectRow['status']> = {
+  active:    'Active',
+  ready:     'Ready',
+  in_review: 'In Review',
+  inreview:  'In Review',
+};
+
+/** Map a real API project to the display row shape — no mock data involved. */
+function mapApiProject(p: ListProjectItemWithMetadata, index: number): ProjectRow {
+  const assignees: Assignee[] = (p.team_members ?? []).slice(0, 3).map((m, mi) => ({
+    initials: `${m.first_name[0] ?? ''}${m.last_name[0] ?? ''}`.toUpperCase(),
+    color: AVATAR_COLORS[mi % AVATAR_COLORS.length],
+  }));
+
+  const deliveryDate = p.project_end_date
+    ? new Date(p.project_end_date).toLocaleDateString('en-GB', { month: 'short', day: 'numeric' })
+    : '—';
+
+  return {
+    id:          p.project_id,
+    title:       p.project_name,
+    description: p.description ?? '',
+    deliveryDate,
+    assignees,
+    progress:    0,   // not provided by the API; reserved for a future field
+    status:      STATUS_MAP[(p.status ?? '').toLowerCase()] ?? 'Active',
+    initial:     `${(p.project_name[0] ?? '?').toUpperCase()}.`,
+    initialBg:   INITIAL_BG[index % INITIAL_BG.length],
+  };
+}
+
 function StatusBadge({ status }: { status: ProjectRow['status'] }) {
   const cls =
     status === 'In Review'
@@ -111,13 +149,7 @@ export default function BriefsPage() {
       try {
         const result = await listProjects();
         if (result.all.length > 0) {
-          const mapped = result.all.map((p, i) => ({
-            ...DEV_MOCK_PROJECTS[i % DEV_MOCK_PROJECTS.length],
-            id: p.project_id,
-            title: p.project_name ?? p.project_id,
-            description: (p as { project_description?: string }).project_description ?? '',
-          }));
-          setRows(mapped);
+          setRows(result.all.map(mapApiProject));
         }
       } catch {
         // stay with mock data
