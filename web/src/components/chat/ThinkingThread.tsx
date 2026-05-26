@@ -15,7 +15,7 @@ export interface ReasoningEntry {
   model?: string;
   reason?: string;
   links?: LinkItem[];
-  eventSource?: string;
+  eventSource?: string | null;
 }
 
 interface ThinkingThreadProps {

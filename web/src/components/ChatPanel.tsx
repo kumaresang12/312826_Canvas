@@ -79,7 +79,7 @@ import AppTooltip from "./AppTooltip";
 import { LinkCard } from "./chat/LinkCard";
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
-import ThinkingThread from "./chat/ThinkingThread";
+import ThinkingThread, { type ReasoningEntry } from "./chat/ThinkingThread";
 
 function formatVersionDate(dateStr: string): string {
   // Parse date string as UTC - if no timezone indicator, treat as UTC
@@ -157,6 +157,16 @@ function isUuid(value: string): boolean {
 
 function normalizeMessageText(value: string): string {
   return value.trim().replace(/\s+/g, " ");
+}
+
+function toThinkingEntries(
+  thread?: ChatMessage["reasoningThread"],
+): ReasoningEntry[] {
+  if (!thread || thread.length === 0) return [];
+  return thread.map((entry) => ({
+    ...entry,
+    eventSource: entry.eventSource ?? undefined,
+  }));
 }
 
 const COLLAB_CHAT_LOCK_REASON =
@@ -2179,7 +2189,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }`}
         >
           {message.reasoningThread && message.reasoningThread.length > 0 && (
-            <ThinkingThread entries={message.reasoningThread} />
+            <ThinkingThread entries={toThinkingEntries(message.reasoningThread)} />
           )}
           <StepsRenderer steps={message.structuredData.steps} />
           {message.isStreaming && (
@@ -2265,7 +2275,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         >
           {/* Reasoning thread: collapsible thinking steps from system_generated events */}
           {message.reasoningThread && message.reasoningThread.length > 0 && (
-            <ThinkingThread entries={message.reasoningThread} />
+            <ThinkingThread entries={toThinkingEntries(message.reasoningThread)} />
           )}
           {/* Fallback: render message.content first if first part is metadata (text was lost) */}
           {message.content &&
@@ -2416,7 +2426,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       >
         {/* Reasoning thread: collapsible thinking steps from system_generated events */}
         {message.reasoningThread && message.reasoningThread.length > 0 && (
-          <ThinkingThread entries={message.reasoningThread} />
+          <ThinkingThread entries={toThinkingEntries(message.reasoningThread)} />
         )}
         {/* Text before metadata - render with markdown support */}
         {hasMetadata && preMetadataText && (
