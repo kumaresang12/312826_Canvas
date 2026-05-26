@@ -6,6 +6,7 @@ export interface SSEMessage {
   type:
     | 'stream_start'
     | 'content'
+    | 'link'
     | 'stream_end'
     | 'error'
     | 'system_generated'
