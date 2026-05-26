@@ -50,39 +50,70 @@ spec:
                   matchLabels:
                     app.kubernetes.io/name: canvas-backend
                 topologyKey: kubernetes.io/hostname
-      # initContainers:
-      #   - name: alembic-migration
-      #     image: reinvention-ai/canvas-backend:latest
-      #     imagePullPolicy: Always
-      #     command:
-      #       - sh
-      #       - -c
-      #       - |
-      #         echo "Waiting for DB to be ready..."
-      #         echo "Running pre-migration Python script..."
-      #         python /app/src/app/db/init_db.py
-      #         echo "Running Alembic migrations..."
-      #         alembic upgrade head
-      #         echo "Init container done!"
-      #     workingDir: /app
-      #     envFrom:
-      #       - configMapRef:
-      #           name: canvas-backend-config
-          #   - secretRef:
-          #       name: canvas-backend-secrets
-          # resources:
-          #   requests:
-          #     cpu: 100m
-          #     memory: 256Mi
-          #   limits:
-          #     cpu: 300m
-          #     memory: 512Mi
-          # securityContext:
-          #   allowPrivilegeEscalation: false
-          #   readOnlyRootFilesystem: true
-          #   capabilities:
-          #     drop:
-          #       - ALL
+      initContainers:
+        - name: init-create-db
+          image: postgres:16-alpine
+          # NOTE: use $(VAR) — Kubernetes-native env var substitution resolved
+          # by kubelet at pod start from the env: block below.
+          # Do NOT use ${VAR} or $VAR — both are consumed by the CI/CD
+          # envsubst pass that runs before kubectl apply. The runner only has
+          # DB_* in env (from SSM), so envsubst replaces ${VAR} with empty
+          # strings producing `psql -h "" ...` which CrashLoopBackOffs.
+          # DB_NAME contains a hyphen so it must be double-quoted in SQL.
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Checking if database '$(DB_NAME)' exists..."
+              PGPASSWORD="$(DB_PASSWORD)" psql \
+                -h "$(DB_HOST)" -p "$(DB_PORT)" \
+                -U "$(DB_USER)" -d postgres \
+                -tc "SELECT 1 FROM pg_database WHERE datname = '$(DB_NAME)'" | grep -q 1
+              if [ $? -eq 0 ]; then
+                echo "Database '$(DB_NAME)' already exists."
+              else
+                echo "Creating database '$(DB_NAME)'..."
+                PGPASSWORD="$(DB_PASSWORD)" psql \
+                  -h "$(DB_HOST)" -p "$(DB_PORT)" \
+                  -U "$(DB_USER)" -d postgres \
+                  -c "CREATE DATABASE \"$(DB_NAME)\";"
+                if [ $? -eq 0 ]; then
+                  echo "Database '$(DB_NAME)' created successfully."
+                else
+                  echo "Failed to create database '$(DB_NAME)'."
+                  exit 1
+                fi
+              fi
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: canvas-backend-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: canvas-backend-config
+                  key: DB_PORT
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: canvas-backend-config
+                  key: DB_NAME
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: canvas-backend-secrets
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: canvas-backend-secrets
+                  key: DB_PASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
       containers:
         - name: api
           image: reinvention-ai/ump-canvas-backend:latest
