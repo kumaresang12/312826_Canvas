@@ -1104,7 +1104,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const isCollabChat = tabChatType === "collab-chat";
   const isChatMessageSendBlocked = isReadOnly || isCollabChat;
   const hasProjectCreated = Boolean(projectId);
-  const hasProjectContextBinding = Boolean(projectId && chatSessionId);
 
   useEffect(() => {
     setChatContextBoundaryMessageId(null);
