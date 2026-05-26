@@ -314,7 +314,9 @@ const parseGitHubRepoInfoFromPullRequestUrl = (
 
   try {
     const url = new URL(pullRequestUrl);
-    if (!url.hostname.toLowerCase().includes("github.com")) return null;
+    const hostname = url.hostname.toLowerCase();
+    const allowedHosts = new Set(["github.com", "www.github.com"]);
+    if (!allowedHosts.has(hostname)) return null;
 
     const parts = url.pathname.split("/").filter(Boolean);
     // Expected format: /{owner}/{repo}/pull/{number}
