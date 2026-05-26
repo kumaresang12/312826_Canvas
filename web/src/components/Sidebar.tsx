@@ -949,6 +949,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (itemId === "Briefs") {
       navigate(`${ROUTE_PATHS.HOME}/briefs`);
     }
+
   };
 
   useEffect(() => {

@@ -13,6 +13,10 @@ export type AgentInfo = {
 export type ChatMessage = {
   from?: 'user' | 'agent';
   text: string;
+  /** If true, renders as a centred grey system label (e.g. "Brief generated.") */
+  system?: boolean;
+  /** ISO timestamp string — shown under user + agent messages when present */
+  timestamp?: string;
   action?: { label: string; icon?: string; onClick?: () => void; done?: boolean };
   /**
    * RIAI-3656 (Stream G) — Inline button group under a bot bubble.

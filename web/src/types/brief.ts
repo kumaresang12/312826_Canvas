@@ -16,6 +16,8 @@ export interface AudienceSegment {
   imageUrl?: string;
   ageRange?: string;
   description?: string;
+  monthlySpend?: number;
+  spendCurrency?: string;
   metrics?: Array<{ label: string; value: string }>;
   primary?: boolean;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LuBell,
   LuChevronDown,
@@ -11,7 +11,8 @@ import {
 } from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
+import { getBrief, patchBrief, sectionChat, submitBrief } from '../api/ump-api';
+import type { WrtSectionContext } from '../api/ump-api';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CalendarPicker from '../components/brief/CalendarPicker';
 import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
@@ -193,6 +194,77 @@ type Phase =
   | 'complete'
   | 'submitted';
 
+/**
+ * Current field values snapshotted at the time of a chat message (RIAI-4685 AC4).
+ * Lets Raziya's agent know what the user has already filled in for the active section.
+ */
+interface SectionCurrentFields {
+  selectedAudience?: string;
+  competitiveContext?: string;
+  messaging?: string;
+  selectedChannels?: string[];
+  selectedKpis?: string[];
+  region?: string[];
+}
+
+/** Validation rules per sectionId — constraints Raziya can surface to the user (RIAI-4685 AC4). */
+const SECTION_VALIDATION: Record<WrtSectionContext['sectionId'], Record<string, unknown>> = {
+  'audience-strategy': { required: ['selectedAudience'], minOptions: 1 },
+  'channel-mix':       { required: ['selectedChannels'], minItems: { selectedChannels: 1 } },
+  'kpi-review':        { required: ['selectedKpis'],     minItems: { selectedKpis: 2 } },
+  'budget-planning':   { required: [] },
+  'workflow-overview': {
+    required: ['competitiveContext', 'messaging'],
+    minLength: { competitiveContext: 10, messaging: 10 },
+  },
+};
+
+/**
+ * Maps current brief phase → sectionContext for POST /v1/section-chat/chat (RIAI-4686).
+ * sectionId values must match Raziya's supported set:
+ *   audience-strategy | kpi-review | channel-mix | budget-planning | workflow-overview
+ *
+ * @param currentFields  Snapshot of filled form fields so the agent knows current state (RIAI-4685 AC4).
+ */
+function buildSectionContext(
+  phase: Phase,
+  brief: Brief | null,
+  currentFields: SectionCurrentFields = {},
+): WrtSectionContext {
+  const phaseMap: Record<Phase, { sectionId: WrtSectionContext['sectionId']; sectionName: string }> = {
+    generating:     { sectionId: 'workflow-overview',  sectionName: 'Brief Generation' },
+    selectAudience: { sectionId: 'audience-strategy',  sectionName: 'Audience Strategy' },
+    competitive:    { sectionId: 'audience-strategy',  sectionName: 'Audience Strategy' },
+    messaging:      { sectionId: 'workflow-overview',  sectionName: 'Messaging' },
+    channels:       { sectionId: 'channel-mix',        sectionName: 'Channel Mix' },
+    kpi:            { sectionId: 'kpi-review',         sectionName: 'KPI Review' },
+    timeline:       { sectionId: 'workflow-overview',  sectionName: 'Timeline' },
+    complete:       { sectionId: 'workflow-overview',  sectionName: 'Brief Complete' },
+    submitted:      { sectionId: 'workflow-overview',  sectionName: 'Brief Submitted' },
+  };
+  const { sectionId, sectionName } = phaseMap[phase];
+  return {
+    sectionId,
+    sectionName,
+    campaignName: brief ? `${brief.type} · ${brief.projectId}` : '',
+    data: {
+      briefId:        brief?.id ?? null,
+      phase,
+      sectionType:    sectionId,
+      currentFields: {
+        selectedAudience:   currentFields.selectedAudience   ?? brief?.selectedAudience   ?? null,
+        competitiveContext: currentFields.competitiveContext ?? brief?.competitiveContext  ?? null,
+        messaging:          currentFields.messaging          ?? brief?.messaging           ?? null,
+        selectedChannels:   currentFields.selectedChannels  ?? brief?.selectedChannels    ?? [],
+        selectedKpis:       currentFields.selectedKpis      ?? brief?.selectedKpis        ?? [],
+        region:             currentFields.region            ?? brief?.region              ?? [],
+      },
+      validationRules: SECTION_VALIDATION[sectionId],
+      audienceOptions: brief?.audienceOptions?.length ?? 0,
+    },
+  };
+}
+
 const AGENT_DEFS = [
   { id: 'intent_extractor',    letter: 'I', name: 'Intent Extractor',   color: 'bg-violet-200' },
   { id: 'audience_matcher',    letter: 'A', name: 'Audience Matcher',   color: 'bg-emerald-200' },
@@ -254,6 +326,13 @@ export default function UmpBriefEditPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [chatCollapsed, setChatCollapsed] = useState(false);
+  // RIAI-4684 — SSE streaming state
+  const [liveMessages, setLiveMessages] = useState<import('../components/brief/types').ChatMessage[]>([]);
+  const [chatLoading, setChatLoading] = useState(false);
+  /** Accumulates AG-UI TEXT_MESSAGE_CHUNK tokens; flushed to liveMessages on RUN_FINISHED */
+  const streamingTextRef = useRef('');
+  /** Tracks previous sectionId to detect section-boundary crossings (RIAI-4685 AC5) */
+  const prevSectionIdRef = useRef<WrtSectionContext['sectionId'] | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
   const [editSectionsOpen, setEditSectionsOpen] = useState(false);
@@ -581,7 +660,8 @@ export default function UmpBriefEditPage() {
     if (phase === 'channels') setPhase('kpi');
   }
 
-  function handleChatSubmit(text: string) {
+  async function handleChatSubmit(text: string) {
+    // 1. Structured brief field updates based on active phase
     if (phase === 'competitive') {
       setCompetitiveContext(text);
       void autoSave({ competitiveContext: text });
@@ -594,6 +674,98 @@ export default function UmpBriefEditPage() {
       const cleaned = text.replace(/^add a kpi[:-]?\s*/i, '').trim();
       setCustomKpiUserMessage(text);
       setCustomKpi(cleaned.length > 30 ? cleaned.slice(0, 30) : cleaned || 'Custom KPI');
+    }
+
+    // 2. Append user bubble then stream AI response via AG-UI SSE (RIAI-4686)
+    const now = new Date().toISOString();
+    setLiveMessages((prev) => [...prev, { from: 'user' as const, text, timestamp: now }]);
+    setChatLoading(true);
+    streamingTextRef.current = '';
+
+    // Build section context with current field snapshot (RIAI-4685 AC4)
+    const sectionCtx = buildSectionContext(phase, brief, {
+      selectedAudience,
+      competitiveContext,
+      messaging,
+      selectedChannels,
+      selectedKpis,
+      region,
+    });
+
+    // scopeChanged = true when user crosses a section boundary mid-conversation (RIAI-4685 AC5)
+    const scopeChanged =
+      prevSectionIdRef.current !== null &&
+      prevSectionIdRef.current !== sectionCtx.sectionId;
+    prevSectionIdRef.current = sectionCtx.sectionId;
+
+    try {
+      await sectionChat(
+        {
+          message: text,
+          sectionContext: sectionCtx,
+          conversationId: null,
+          scopeChanged,
+        },
+        {
+          onToken: (token) => {
+            streamingTextRef.current += token;
+          },
+          onDone: () => {
+            const responseText = streamingTextRef.current;
+            if (responseText) {
+              setLiveMessages((prev) => [
+                ...prev,
+                { from: 'agent' as const, text: responseText, timestamp: new Date().toISOString() },
+              ]);
+            }
+            setChatLoading(false);
+
+            // Best-effort: apply AI-mentioned selections to the brief UI
+            const lower = responseText.toLowerCase();
+
+            // Audience — match segment name → auto-select
+            if ((phase === 'selectAudience' || phase === 'competitive') && !selectedAudience && brief?.audienceOptions) {
+              const matched = brief.audienceOptions.find((a) => lower.includes(a.name.toLowerCase()));
+              if (matched) selectAudience(matched.id);
+            }
+
+            // Channels — match channel names → bulk-add any mentioned
+            if (brief?.channels?.length) {
+              const toAdd = brief.channels
+                .filter((ch) => !selectedChannels.includes(ch.id) && lower.includes(ch.name.toLowerCase()))
+                .map((ch) => ch.id);
+              if (toAdd.length > 0) {
+                const next = [...selectedChannels, ...toAdd];
+                setSelectedChannels(next);
+                void autoSave({ selectedChannels: next });
+              }
+            }
+
+            // KPIs — match KPI names → bulk-add any mentioned
+            if (brief?.kpiSuggestions?.length) {
+              const toAdd = brief.kpiSuggestions
+                .filter((k) => !selectedKpis.includes(k.id) && lower.includes(k.name.toLowerCase()))
+                .map((k) => k.id);
+              if (toAdd.length > 0) {
+                const next = [...selectedKpis, ...toAdd];
+                setSelectedKpis(next);
+                void autoSave({ selectedKpis: next });
+              }
+            }
+          },
+          onError: (code, message) => {
+            console.error(`[sectionChat] ${code}: ${message}`);
+            setChatLoading(false);
+            setLiveMessages((prev) => [
+              ...prev,
+              { from: 'agent' as const, text: `Sorry, something went wrong (${code}). Please try again.`, timestamp: new Date().toISOString() },
+            ]);
+          },
+        },
+      );
+    } catch (err) {
+      console.error('[sectionChat] unexpected error', err);
+      setChatLoading(false);
     }
   }
 
@@ -685,8 +857,9 @@ export default function UmpBriefEditPage() {
       m.push({ text: 'Great! KPI added!', kpiChip: { label: customKpi, value: '≥ 2,000,000' } });
     }
 
-    return m;
-  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice]);
+    // Append live SSE conversation messages after the scripted flow (RIAI-4684)
+    return [...m, ...liveMessages];
+  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice, liveMessages]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isGenerating = phase === 'generating';
   const isStreaming = briefStream.isRunning;
@@ -856,6 +1029,13 @@ export default function UmpBriefEditPage() {
           collapsed={chatCollapsed}
           onToggleCollapsed={() => setChatCollapsed((v) => !v)}
           onSubmit={isGenerating ? undefined : handleChatSubmit}
+          isLoading={chatLoading}
+          contextLabel={
+            phase === 'selectAudience' || phase === 'competitive' ? 'Audience Strategy'
+            : phase === 'channels' ? 'Channel Mix'
+            : phase === 'kpi' ? 'KPI Review'
+            : undefined
+          }
           inputPlaceholder={
             phase === 'competitive' ? 'Write the competitive context…'
             : phase === 'messaging' ? 'Describe the messaging architecture…'

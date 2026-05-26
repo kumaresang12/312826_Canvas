@@ -1,3 +1,4 @@
+import { EllipseLoader } from '@reinvention-ai/canvas-core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LuChevronDown,
@@ -5,9 +6,25 @@ import {
   LuPanelLeftOpen,
   LuSend,
   LuLink,
+  LuX,
 } from 'react-icons/lu';
 
 import type { AgentInfo, ChatMessage } from './types';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+// Single frozen timestamp shared across all rendered messages — matches the
+// Figma frame which shows one wall-clock per "session" rather than per-line.
+function formatTimestamp(d: Date): string {
+  const day = d.getDate();
+  const month = d.toLocaleString('en-GB', { month: 'short' });
+  const year = d.getFullYear();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${day} ${month} ${year}, ${hh}:${mm}`;
+}
+
+// ─── Agent progress row ───────────────────────────────────────────────────────
 
 interface AgentRowProps {
   agent: AgentInfo;
@@ -41,16 +58,7 @@ function AgentRow({ agent }: AgentRowProps) {
   );
 }
 
-// Single frozen timestamp shared across all rendered messages — matches the
-// Figma frame which shows one wall-clock per "session" rather than per-line.
-function formatTimestamp(d: Date): string {
-  const day = d.getDate();
-  const month = d.toLocaleString('en-GB', { month: 'short' });
-  const year = d.getFullYear();
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${day} ${month} ${year}, ${hh}:${mm}`;
-}
+// ─── Props ────────────────────────────────────────────────────────────────────
 
 interface ChatPanelProps {
   prompt: string;
@@ -59,7 +67,13 @@ interface ChatPanelProps {
   onSubmit?: (text: string) => void;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
+  /** Shows EllipseLoader typing indicator while AI is streaming (RIAI-4684) */
+  isLoading?: boolean;
+  /** Section name shown in the dismissible context chip (RIAI-4685) */
+  contextLabel?: string;
 }
+
+// ─── Component ────────────────────────────────────────────────────────────────
 
 export default function ChatPanel({
   prompt,
@@ -68,23 +82,35 @@ export default function ChatPanel({
   onSubmit,
   collapsed,
   onToggleCollapsed,
+  isLoading = false,
+  contextLabel,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
+  const [chipDismissed, setChipDismissed] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const sessionTimestamp = useMemo(() => formatTimestamp(new Date()), []);
 
+  // Reset chip visibility when context section changes (RIAI-4685 AC5)
+  useEffect(() => { setChipDismissed(false); }, [contextLabel]);
+
+  // Auto-scroll when messages arrive or loading state changes
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length]);
+  }, [messages.length, isLoading]);
 
   function send() {
     const text = draft.trim();
     if (!text || !onSubmit) return;
     onSubmit(text);
     setDraft('');
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
   }
 
+  // ── Collapsed state ─────────────────────────────────────────────────────────
   if (collapsed) {
     return (
       <button
@@ -97,13 +123,16 @@ export default function ChatPanel({
     );
   }
 
+  // ── Full chat panel ─────────────────────────────────────────────────────────
   return (
     <div className="w-[400px] flex-shrink-0 bg-cream-50 border-r border-ink-100 flex flex-col overflow-hidden">
       <div className="px-5 pt-5 pb-2">
         <span className="text-xs font-medium text-ink-900">Chat</span>
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+      {/* ── Message list ── */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-4 min-h-0">
+        {/* Initial user prompt bubble */}
         <div>
           <div className="flex justify-end">
             <div className="bg-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs text-ink-900 max-w-[85%] shadow-sm">
@@ -114,12 +143,12 @@ export default function ChatPanel({
         </div>
 
         {messages.map((m, i) => {
-          // "Brief generated." renders as a centered divider, not a bubble.
-          if (m.from !== 'user' && m.text === 'Brief generated.') {
+          // System label renders as centred divider (e.g. "Brief generated.")
+          if (m.system || (m.from !== 'user' && m.text === 'Brief generated.')) {
             return (
               <div key={i} className="flex items-center gap-2 py-2 fade-up">
                 <div className="flex-1 h-px bg-ink-100" />
-                <span className="text-[10px] text-ink-400">Brief generated.</span>
+                <span className="text-[10px] text-ink-400">{m.text}</span>
                 <div className="flex-1 h-px bg-ink-100" />
               </div>
             );
@@ -140,6 +169,8 @@ export default function ChatPanel({
                 <span className="text-ink-900 text-base leading-none pt-0.5 flex-shrink-0 font-medium">✦</span>
                 <div className="flex-1 text-xs text-ink-700 leading-relaxed">
                   <div>{m.text}</div>
+
+                  {/* Action button */}
                   {m.action &&
                     (() => {
                       const isDone = m.action.done === true;
@@ -174,6 +205,8 @@ export default function ChatPanel({
                         </button>
                       );
                     })()}
+
+                  {/* Multi-action buttons */}
                   {m.actions && m.actions.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {m.actions.map((a, ai) => (
@@ -188,6 +221,8 @@ export default function ChatPanel({
                       ))}
                     </div>
                   )}
+
+                  {/* Reference card */}
                   {m.referenceCard && (
                     <div className="mt-2 w-32 h-20 bg-cream-50 border border-ink-100 rounded-xl flex items-center justify-center">
                       <button className="inline-flex items-center gap-1 px-3 py-1.5 bg-ink-900 text-white rounded-full text-[11px]">
@@ -195,6 +230,8 @@ export default function ChatPanel({
                       </button>
                     </div>
                   )}
+
+                  {/* Agent progress widget */}
                   {m.agentTask && m.agentTask.length > 0 && (
                     <div className="mt-2 bg-white border border-ink-200 rounded-xl px-3 py-2.5">
                       <div className="flex items-center justify-between pb-2 border-b border-ink-100">
@@ -217,6 +254,8 @@ export default function ChatPanel({
                       </div>
                     </div>
                   )}
+
+                  {/* KPI chip */}
                   {m.kpiChip && (
                     <div className="mt-2 inline-flex flex-col bg-cream-50 border border-ink-100 rounded-xl px-3 py-2">
                       <span className="text-[10px] text-ink-400">{m.kpiChip.label}</span>
@@ -229,32 +268,67 @@ export default function ChatPanel({
             </div>
           );
         })}
+
+        {/* Typing indicator — shown while SSE stream is in flight (RIAI-4684) */}
+        {isLoading && (
+          <div className="flex gap-2 fade-up">
+            <span className="text-ink-900 text-base leading-none pt-0.5 flex-shrink-0 font-medium">✦</span>
+            <div className="flex-1 min-w-0 pt-1">
+              <EllipseLoader />
+            </div>
+          </div>
+        )}
       </div>
 
-      <div className="px-5 py-4">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            send();
-          }}
-          className="flex items-center gap-2 px-4 py-2.5 bg-white rounded-full border border-ink-100 focus-within:border-ink-300 transition shadow-sm"
-        >
-          <input
+      {/* ── Section context chip (RIAI-4685) ── */}
+      {contextLabel && !chipDismissed && (
+        <div className="px-5 pt-2 flex-shrink-0">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 rounded-full text-[11px] text-ink-700 shadow-sm">
+            <span>Context: {contextLabel}</span>
+            <button
+              onClick={() => setChipDismissed(true)}
+              className="text-ink-400 hover:text-ink-900 transition"
+              aria-label="Dismiss context"
+            >
+              <LuX size={11} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Input bar ── */}
+      <div className="px-5 py-4 flex-shrink-0">
+        <div className="flex items-center gap-2 px-4 py-2.5 bg-white rounded-full border border-ink-100 focus-within:border-ink-300 transition shadow-sm">
+          <textarea
+            ref={textareaRef}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              const el = e.target;
+              el.style.height = 'auto';
+              el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            disabled={!onSubmit || isLoading}
             placeholder={inputPlaceholder || 'Type here...'}
-            disabled={!onSubmit}
-            className="flex-1 bg-transparent text-xs outline-none placeholder:text-ink-400 disabled:cursor-not-allowed"
+            rows={1}
+            className="flex-1 resize-none bg-transparent text-xs text-ink-900 placeholder:text-ink-400 outline-none leading-relaxed overflow-y-auto disabled:cursor-not-allowed disabled:opacity-50"
           />
-          <LuPaperclip size={12} className="text-ink-400" />
+          <LuPaperclip size={12} className="text-ink-400 flex-shrink-0" />
           <button
-            type="submit"
-            disabled={!onSubmit || !draft.trim()}
-            className="text-ink-700 hover:text-ink-900 disabled:opacity-30 disabled:cursor-not-allowed"
+            onClick={send}
+            disabled={!onSubmit || !draft.trim() || isLoading}
+            className="text-ink-700 hover:text-ink-900 disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
+            aria-label="Send message"
           >
             <LuSend size={12} strokeWidth={1.75} />
           </button>
-        </form>
+        </div>
       </div>
     </div>
   );
