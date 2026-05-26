@@ -11,7 +11,7 @@ import {
 } from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, patchBrief, submitBrief } from '../api/ump-api';
+import { getBrief, getUmpBaseUrl, patchBrief, submitBrief } from '../api/ump-api';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CalendarPicker from '../components/brief/CalendarPicker';
 import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
@@ -440,7 +440,7 @@ export default function UmpBriefEditPage() {
   const initialPrompt = searchParams.get('prompt') || brief?.prompt || '';
 
   const briefStream = useBriefStream({
-    url: '/v1/briefs:stream',
+    url: `${getUmpBaseUrl()}/v1/briefs:stream`,
     projectId: projectId ?? '',
     tenantId: AGUI_TENANT_SLUG,
   });

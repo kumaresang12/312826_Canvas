@@ -19,6 +19,11 @@ function umpBase(): string {
   }
 }
 
+/** Exported for pages that need to build absolute UMP API URLs (e.g. AG-UI stream). */
+export function getUmpBaseUrl(): string {
+  return umpBase();
+}
+
 // Dev-only stub Bearer — UMP API's auth gate still requires an
 // Authorization header even when UMP_AUTH_STUB=1 is set on the backend.
 // The signature isn't verified in stub mode but the JWT shape + claims
