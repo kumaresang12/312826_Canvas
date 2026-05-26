@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FC } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FC, type KeyboardEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   IoChevronDownOutline,
   IoChevronForwardOutline,
@@ -28,6 +28,7 @@ import plugIcon from '../icons/plug.svg';
 type MarketplaceCardAgent = {
   id: string;
   originalIndex: number;
+  sourceRecord: MarketplaceAgentRecord;
   name: string;
   description: string;
   category: string;
@@ -257,6 +258,7 @@ const toMarketplaceCardAgents = (
     return {
       id: `marketplace-card-${identifier}`,
       originalIndex: index,
+      sourceRecord: record,
       name: getAgentName(record),
       description: getDescription(record),
       category: getCategory(record),
@@ -280,6 +282,160 @@ const toMarketplaceCardAgents = (
     };
   });
 
+// The marketplace `FetchMCPs` GraphQL query returns the actual MCP catalog
+// rows in an opaque `data` JSON scalar. Upstream uses snake_case fields
+// (`name`, `description`, `publisher`, `last_updated`, `catalog_data_names`,
+// `usage` as a JSON-encoded string, etc.), while the rest of the catalog
+// code reads the camelCase `MarketplaceAgentRecord` shape. This translator
+// normalizes the API row → `MarketplaceAgentRecord` and stamps the
+// canonical `mcp` tag + `mcp_server` type so the existing type-filter logic
+// continues to match (the upstream `type` field is `source_code`/`deployed`,
+// not an MCP marker).
+const MCP_RECORD_LIST_KEYS = ['records', 'mcps', 'items', 'data', 'results'] as const;
+
+type RawMcpRecord = Record<string, unknown>;
+
+const readString = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+};
+
+const readStringArray = (value: unknown): string[] | undefined => {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const items = value
+    .map((entry) => (typeof entry === 'string' ? entry : entry == null ? '' : String(entry)))
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  return items.length > 0 ? items : undefined;
+};
+
+// `usage` arrives as a JSON-encoded string like
+// `"{\"rating\": \"4.8\", \"total_runs\": \"3142\"}"`. Some environments may
+// already deliver an object — handle both.
+const parseUsageBlob = (
+  value: unknown,
+): { rating?: number; raw?: Record<string, unknown> } => {
+  let parsed: unknown = value;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return {};
+    }
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    return {};
+  }
+  const obj = parsed as Record<string, unknown>;
+  const ratingRaw = obj.rating;
+  let rating: number | undefined;
+  if (typeof ratingRaw === 'number' && Number.isFinite(ratingRaw)) {
+    rating = ratingRaw;
+  } else if (typeof ratingRaw === 'string') {
+    const numeric = Number.parseFloat(ratingRaw);
+    if (Number.isFinite(numeric)) {
+      rating = numeric;
+    }
+  }
+  return { rating, raw: obj };
+};
+
+const mapRawMcpRecord = (item: RawMcpRecord): MarketplaceAgentRecord => {
+  const name = readString(item.name) ?? readString(item.agentName) ?? readString(item.title);
+  const description =
+    readString(item.description) ??
+    readString(item.shortDescription) ??
+    readString(item.about);
+  const publisher =
+    readString(item.publisher) ??
+    readString(item.provider) ??
+    readString(item.updated_by);
+  const version = readString(item.version);
+  const status = readString(item.status);
+  const updatedAt =
+    readString(item.last_updated) ??
+    readString(item.updatedAt) ??
+    readString(item.updated_at) ??
+    readString(item.created_at);
+
+  // `catalog_data_names` is the human-readable category label (e.g.
+  // ["Customer Service"], ["Engineering"], ["Reinvention"]). Upstream
+  // `department` is a numeric FK that isn't useful for display, so prefer
+  // catalog_data_names everywhere the UI shows a category/skill.
+  const catalogDataNames = readStringArray(item.catalog_data_names) ?? [];
+  const primaryCategory =
+    catalogDataNames[0] ??
+    readString(item.category) ??
+    readString(item.categoryValue);
+
+  const usage = parseUsageBlob(item.usage);
+
+  const serialNumberRaw = item.id ?? item.serialNumber;
+  const serialNumber =
+    typeof serialNumberRaw === 'number' && Number.isFinite(serialNumberRaw)
+      ? serialNumberRaw
+      : typeof serialNumberRaw === 'string' && Number.isFinite(Number(serialNumberRaw))
+        ? Number(serialNumberRaw)
+        : undefined;
+
+  const existingTags = readStringArray(item.tag) ?? [];
+  const hasMcpTag = existingTags.some((value) => value.toLowerCase().includes('mcp'));
+  const tag = hasMcpTag ? existingTags : [...existingTags, 'mcp'];
+
+  return {
+    serialNumber,
+    agentName: name,
+    shortDescription: description,
+    description,
+    capabilities: readStringArray(item.capabilities),
+    integrations: readStringArray(item.integrations),
+    provider: publisher,
+    version,
+    // Upstream `type` is `source_code`/`deployed`; override so the existing
+    // MCP type filter (matches on `type` or `tag` containing "mcp") works.
+    type: 'mcp_server',
+    status,
+    category: primaryCategory,
+    department: primaryCategory,
+    categoryValue: primaryCategory,
+    rating: usage.rating,
+    usage: usage.rating !== undefined ? { rating: usage.rating } : undefined,
+    updatedAt,
+    tag,
+    catalogPolicies: {},
+  };
+};
+
+const extractMcpRecords = (response: FetchMcpsResponse): MarketplaceAgentRecord[] => {
+  const raw = response.data?.fetchMCPs?.data;
+  if (raw == null) {
+    return [];
+  }
+
+  let candidates: unknown[] = [];
+  if (Array.isArray(raw)) {
+    candidates = raw;
+  } else if (typeof raw === 'object') {
+    const wrapper = raw as Record<string, unknown>;
+    for (const key of MCP_RECORD_LIST_KEYS) {
+      const value = wrapper[key];
+      if (Array.isArray(value)) {
+        candidates = value;
+        break;
+      }
+    }
+  }
+
+  return candidates
+    .filter((item): item is RawMcpRecord => typeof item === 'object' && item !== null)
+    .map(mapRawMcpRecord);
+};
+
 type FetchMcpsStatus =
   | { phase: 'idle' }
   | { phase: 'loading' }
@@ -288,17 +444,19 @@ type FetchMcpsStatus =
 
 type CatalogSearchStatus =
   | { phase: 'idle' }
-  | { phase: 'loading' }
-  | { phase: 'success'; resultCount: number; statusMessage: string }
-  | { phase: 'error'; message: string };
-
-// Hard-coded probe query used only by the on-load verification banner. Pick
-// something likely to match real catalog data so we get a non-empty payload
-// when wiring works end-to-end.
-const CATALOG_SEARCH_PROBE_QUERY = 'agent';
+  | { phase: 'loading'; query: string }
+  | { phase: 'success'; query: string; resultCount: number }
+  | { phase: 'error'; query: string; message: string };
 
 const MarketplaceCatalog: FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const locationState = location.state as
+    | {
+        selectedTypes?: string[];
+      }
+    | undefined;
   const getMarketplaceAgents = useGetMarketplaceAgents();
   const fetchMarketplaceMcps = useFetchMarketplaceMcps();
   const searchMarketplaceCatalog = useSearchMarketplaceCatalog();
@@ -307,11 +465,30 @@ const MarketplaceCatalog: FC = () => {
   const agentsError = useMarketplaceAgentsStore((state) => state.error);
   const fetchMarketplaceAgents = useMarketplaceAgentsStore((state) => state.fetchAgents);
   const [fetchMcpsStatus, setFetchMcpsStatus] = useState<FetchMcpsStatus>({ phase: 'idle' });
+  const [mcpServerRecords, setMcpServerRecords] = useState<MarketplaceAgentRecord[]>([]);
   const [catalogSearchStatus, setCatalogSearchStatus] = useState<CatalogSearchStatus>({
     phase: 'idle',
   });
+  // Raw search results returned by the upstream catalog search for the
+  // currently-applied query. When non-null the catalog renders directly
+  // from this list (each hit becomes a card), so search hits that aren't in
+  // the loaded record set still surface. `null` means no API search is
+  // active (idle or upstream failed → falls back to client-side substring
+  // filter on loaded records).
+  type CatalogSearchResultRecord = {
+    assetId: string;
+    name: string;
+    description: string;
+  };
+  const [catalogSearchResults, setCatalogSearchResults] = useState<
+    CatalogSearchResultRecord[] | null
+  >(null);
 
   const [searchQuery, setSearchQuery] = useState('');
+  // The catalog-search API and the on-screen filter only update when the
+  // user explicitly submits (Enter key) or clears the input. This keeps the
+  // upstream service from being hit on every keystroke.
+  const [submittedSearchQuery, setSubmittedSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('latest');
   const [isSortDropdownOpen, setIsSortDropdownOpen] = useState(false);
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
@@ -322,7 +499,12 @@ const MarketplaceCatalog: FC = () => {
   const toggleSection = (key: FilterSectionKey) =>
     setOpenSection((prev) => (prev === key ? null : key));
 
-  const [selectedTypes, setSelectedTypes] = useState<string[]>(['all']);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>(() => {
+    if (Array.isArray(locationState?.selectedTypes) && locationState.selectedTypes.length > 0) {
+      return locationState.selectedTypes;
+    }
+    return ['all'];
+  });
   const [selectedBusinessAreas, setSelectedBusinessAreas] = useState<string[]>(['all']);
   const [selectedSystems, setSelectedSystems] = useState<string[]>([]);
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
@@ -339,9 +521,9 @@ const MarketplaceCatalog: FC = () => {
     void loadMarketplaceAgents();
   }, [fetchMarketplaceAgents, getMarketplaceAgents]);
 
-  // Fire the new GraphQL FetchMCPs proxy on mount so we can verify the
-  // /v1/marketplace/fetch-mcps wrapper end-to-end. Result is logged to the
-  // console and surfaced in a small banner above the catalog.
+  // Pull MCP catalog rows from the marketplace GraphQL `FetchMCPs` query via
+  // the BFF proxy. The records are surfaced when the user toggles the
+  // "MCP Servers" type filter (see `filteredAgents` below).
   useEffect(() => {
     let cancelled = false;
     setFetchMcpsStatus({ phase: 'loading' });
@@ -349,29 +531,29 @@ const MarketplaceCatalog: FC = () => {
     fetchMarketplaceMcps({ lang: 'en-English' })
       .then((response: FetchMcpsResponse) => {
         if (cancelled) return;
-        // eslint-disable-next-line no-console
-        console.log('[fetch-mcps] response', response);
 
         if (response.errors && response.errors.length > 0) {
           const message =
             response.errors.map((err) => err.message ?? 'GraphQL error').join('; ') ||
             'GraphQL errors returned';
+          setMcpServerRecords([]);
           setFetchMcpsStatus({ phase: 'error', message });
           return;
         }
 
         const fetchResult = response.data?.fetchMCPs;
+        const records = extractMcpRecords(response);
+        setMcpServerRecords(records);
         setFetchMcpsStatus({
           phase: 'success',
-          totalCount: fetchResult?.totalCount ?? 0,
+          totalCount: fetchResult?.totalCount ?? records.length,
           statusMessage: fetchResult?.statusMessage ?? 'OK',
         });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        const message = error instanceof Error ? error.message : 'Failed to call fetch-mcps';
-        // eslint-disable-next-line no-console
-        console.error('[fetch-mcps] failed', error);
+        const message = error instanceof Error ? error.message : 'Failed to load MCP servers';
+        setMcpServerRecords([]);
         setFetchMcpsStatus({ phase: 'error', message });
       });
 
@@ -380,52 +562,92 @@ const MarketplaceCatalog: FC = () => {
     };
   }, [fetchMarketplaceMcps]);
 
-  // Mirror the fetch-mcps verification flow for /v1/marketplace/search-catalog.
-  // Fires once on mount with a hard-coded probe query, logs to console, and
-  // surfaces a small banner. Replace/remove this once search-catalog gets
-  // wired into a real product surface (e.g. the existing search input).
+  // Drive /v1/marketplace/search-catalog from the *submitted* search query
+  // only (the user pressing Enter — see `handleSearchKeyDown` below — or
+  // clearing the input). The response's `searchResult[].name` values become
+  // a positive filter that's intersected with already-loaded records
+  // (regular agents + MCP servers) when rendering. Empty submitted query
+  // clears the API filter entirely so the catalog reverts to showing
+  // everything.
   useEffect(() => {
-    let cancelled = false;
-    setCatalogSearchStatus({ phase: 'loading' });
+    const trimmed = submittedSearchQuery.trim();
 
-    searchMarketplaceCatalog(CATALOG_SEARCH_PROBE_QUERY)
+    if (trimmed.length === 0) {
+      setCatalogSearchStatus({ phase: 'idle' });
+      setCatalogSearchResults(null);
+      return;
+    }
+
+    let cancelled = false;
+    setCatalogSearchStatus({ phase: 'loading', query: trimmed });
+
+    searchMarketplaceCatalog(trimmed)
       .then((response: CatalogSearchResponse) => {
         if (cancelled) return;
-        // eslint-disable-next-line no-console
-        console.log('[search-catalog] response', response);
 
         if (response.errors && response.errors.length > 0) {
           const message =
             response.errors.map((err) => err.message ?? 'GraphQL error').join('; ') ||
             'GraphQL errors returned';
-          setCatalogSearchStatus({ phase: 'error', message });
+          // Fall back to client-side substring filter when the upstream
+          // call fails so the search box still feels responsive.
+          setCatalogSearchResults(null);
+          setCatalogSearchStatus({ phase: 'error', query: trimmed, message });
           return;
         }
 
-        const result = response.data?.catalogSearch;
+        const items = response.data?.catalogSearch?.searchResult ?? [];
+        const results: CatalogSearchResultRecord[] = items
+          .map((item) => ({
+            assetId: typeof item.assetId === 'string' ? item.assetId.trim() : '',
+            name: typeof item.name === 'string' ? item.name.trim() : '',
+            description: typeof item.description === 'string' ? item.description.trim() : '',
+          }))
+          .filter((item) => item.name.length > 0);
+        setCatalogSearchResults(results);
         setCatalogSearchStatus({
           phase: 'success',
-          resultCount: result?.searchResult?.length ?? 0,
-          statusMessage: result?.statusMessage ?? 'OK',
+          query: trimmed,
+          resultCount: results.length,
         });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
         const message =
           error instanceof Error ? error.message : 'Failed to call search-catalog';
-        // eslint-disable-next-line no-console
-        console.error('[search-catalog] failed', error);
-        setCatalogSearchStatus({ phase: 'error', message });
+        setCatalogSearchResults(null);
+        setCatalogSearchStatus({ phase: 'error', query: trimmed, message });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [searchMarketplaceCatalog]);
+  }, [submittedSearchQuery, searchMarketplaceCatalog]);
+
+  // If the user empties the input, immediately reset the submitted query so
+  // they don't have to press Enter again to clear the previous search.
+  useEffect(() => {
+    if (searchQuery.trim().length === 0 && submittedSearchQuery.length > 0) {
+      setSubmittedSearchQuery('');
+    }
+  }, [searchQuery, submittedSearchQuery]);
+
+  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') {
+      return;
+    }
+    event.preventDefault();
+    setSubmittedSearchQuery(searchQuery.trim());
+  };
 
   const marketplaceAgents = useMemo(
     () => toMarketplaceCardAgents(marketplaceAgentsData),
     [marketplaceAgentsData],
+  );
+
+  const mcpServerAgents = useMemo(
+    () => toMarketplaceCardAgents(mcpServerRecords),
+    [mcpServerRecords],
   );
 
   const businessAreaOptions = useMemo(() => {
@@ -451,7 +673,10 @@ const MarketplaceCatalog: FC = () => {
     });
   }, [businessAreaOptions]);
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
+  // The active filter follows the submitted query (Enter / cleared input),
+  // not the raw `searchQuery`, so typing alone doesn't change the result
+  // set or trigger upstream search-catalog calls.
+  const normalizedQuery = submittedSearchQuery.trim().toLowerCase();
 
   const selectedSortLabel = useMemo(
     () => SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? 'Last updated',
@@ -480,9 +705,55 @@ const MarketplaceCatalog: FC = () => {
   }, [isSortDropdownOpen]);
 
   const filteredAgents = useMemo(() => {
-    let list = marketplaceAgents;
-
     const typeFilters = selectedTypes.filter((value) => value !== 'all');
+    const isMcpSelected = typeFilters.includes('mcp');
+
+    // Base list. When the user has submitted a search and the upstream
+    // catalog-search API came back with results, render directly from
+    // those API results (enriched with the full loaded record when we have
+    // a match by name) — this guarantees every search hit appears as a
+    // card, even if the regular agents API hadn't returned that record.
+    let list: MarketplaceCardAgent[];
+
+    if (normalizedQuery && catalogSearchResults) {
+      // Build a lookup of loaded records (regular + MCP) by lowercased name.
+      const recordsByName = new Map<string, MarketplaceAgentRecord>();
+      for (const record of marketplaceAgentsData) {
+        const key = (record.agentName ?? '').trim().toLowerCase();
+        if (key) recordsByName.set(key, record);
+      }
+      for (const record of mcpServerRecords) {
+        const key = (record.agentName ?? '').trim().toLowerCase();
+        if (key) recordsByName.set(key, record);
+      }
+
+      const enrichedRecords: MarketplaceAgentRecord[] = catalogSearchResults.map((result) => {
+        const matched = recordsByName.get(result.name.toLowerCase());
+        if (matched) {
+          return matched;
+        }
+        // Minimal record built from just `assetId` + `name` + `description`
+        // for items the regular agents/MCP APIs haven't loaded into memory.
+        // The `assetId` prefix carries the type signal (`mcp_…` vs `agent_…`).
+        const isMcpAsset = result.assetId.toLowerCase().startsWith('mcp_');
+        return {
+          agentName: result.name,
+          shortDescription: result.description,
+          description: result.description,
+          catalogPolicies: {},
+          type: isMcpAsset ? 'mcp_server' : '',
+          tag: isMcpAsset ? ['mcp'] : [],
+        };
+      });
+      list = toMarketplaceCardAgents(enrichedRecords);
+    } else {
+      list = marketplaceAgents;
+      if (isMcpSelected) {
+        const isOnlyMcpSelected = typeFilters.length === 1 && typeFilters[0] === 'mcp';
+        list = isOnlyMcpSelected ? mcpServerAgents : [...list, ...mcpServerAgents];
+      }
+    }
+
     if (typeFilters.length > 0) {
       list = list.filter((agent) => {
         const agentType = `${agent.type} ${agent.tags.join(' ')}`.toLowerCase();
@@ -520,7 +791,11 @@ const MarketplaceCatalog: FC = () => {
       );
     }
 
-    if (normalizedQuery) {
+    // Client-side substring fallback only kicks in if a query was submitted
+    // but the upstream API did NOT supply results (loading window or error).
+    // When `catalogSearchResults` is non-null we already used it as the base
+    // list, so further substring narrowing is skipped to preserve hits.
+    if (normalizedQuery && !catalogSearchResults) {
       list = list.filter((agent) => {
         const text = `${agent.name} ${agent.description} ${agent.category} ${agent.provider}`.toLowerCase();
         return text.includes(normalizedQuery);
@@ -537,7 +812,7 @@ const MarketplaceCatalog: FC = () => {
     }
 
     return sorted;
-  }, [marketplaceAgents, normalizedQuery, selectedBusinessAreas, selectedSkills, selectedSystems, selectedTools, selectedTypes, sortBy]);
+  }, [marketplaceAgents, mcpServerAgents, marketplaceAgentsData, mcpServerRecords, normalizedQuery, catalogSearchResults, selectedBusinessAreas, selectedSkills, selectedSystems, selectedTools, selectedTypes, sortBy]);
 
   const hasActiveFilters =
     selectedTypes.some((value) => value !== 'all') ||
@@ -629,43 +904,17 @@ const MarketplaceCatalog: FC = () => {
       <h1 className="mb-1 shrink-0 text-[28px] font-normal text-text-primary">Marketplace</h1>
       <div className="h-0.5 w-full bg-gradient-to-r from-teal-400 via-amber-300 to-orange-400 rounded mb-4" />
 
-      {/* Debug banners for /v1/marketplace/fetch-mcps and /v1/marketplace/search-catalog
-          verification. Remove once these endpoints are integrated into real
-          product surfaces. */}
-      {fetchMcpsStatus.phase !== 'idle' ? (
-        <div
-          className={`mb-2 rounded-md border px-3 py-2 text-xs ${
-            fetchMcpsStatus.phase === 'error'
-              ? 'border-red-300 bg-red-50 text-red-800'
-              : fetchMcpsStatus.phase === 'success'
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                : 'border-border-default bg-bg-muted text-text-secondary'
-          }`}
-        >
-          {fetchMcpsStatus.phase === 'loading' &&
-            'fetch-mcps: calling /v1/marketplace/fetch-mcps…'}
-          {fetchMcpsStatus.phase === 'success' &&
-            `fetch-mcps: ${fetchMcpsStatus.statusMessage} (totalCount=${fetchMcpsStatus.totalCount}). See console for full response.`}
-          {fetchMcpsStatus.phase === 'error' &&
-            `fetch-mcps failed: ${fetchMcpsStatus.message}. See console for details.`}
+      {/* Surface MCP load failures inline so users understand why MCP cards
+          are missing when the "MCP Servers" filter is on. */}
+      {fetchMcpsStatus.phase === 'error' ? (
+        <div className="mb-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
+          Failed to load MCP servers: {fetchMcpsStatus.message}
         </div>
       ) : null}
-      {catalogSearchStatus.phase !== 'idle' ? (
-        <div
-          className={`mb-3 rounded-md border px-3 py-2 text-xs ${
-            catalogSearchStatus.phase === 'error'
-              ? 'border-red-300 bg-red-50 text-red-800'
-              : catalogSearchStatus.phase === 'success'
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                : 'border-border-default bg-bg-muted text-text-secondary'
-          }`}
-        >
-          {catalogSearchStatus.phase === 'loading' &&
-            `search-catalog: calling /v1/marketplace/search-catalog?query=${CATALOG_SEARCH_PROBE_QUERY}…`}
-          {catalogSearchStatus.phase === 'success' &&
-            `search-catalog (query="${CATALOG_SEARCH_PROBE_QUERY}"): ${catalogSearchStatus.statusMessage} (results=${catalogSearchStatus.resultCount}). See console for full response.`}
-          {catalogSearchStatus.phase === 'error' &&
-            `search-catalog failed: ${catalogSearchStatus.message}. See console for details.`}
+      {catalogSearchStatus.phase === 'error' ? (
+        <div className="mb-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
+          Search service unavailable for "{catalogSearchStatus.query}" —
+          showing best-effort local matches. ({catalogSearchStatus.message})
         </div>
       ) : null}
 
@@ -839,7 +1088,8 @@ const MarketplaceCatalog: FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(event: ChangeEvent<HTMLInputElement>) => setSearchQuery(event.target.value)}
-                placeholder="Search"
+                onKeyDown={handleSearchKeyDown}
+                placeholder="Search and press Enter"
                 className="w-full border-none bg-transparent text-sm text-text-primary outline-none placeholder:text-text-secondary"
                 aria-label="Search marketplace agents"
               />
@@ -910,7 +1160,11 @@ const MarketplaceCatalog: FC = () => {
             </button>
           </div>
 
-          <p className="mb-3 text-sm text-text-secondary">Showing {filteredAgents.length} results</p>
+          <p className="mb-3 text-sm text-text-secondary">
+            {catalogSearchStatus.phase === 'loading'
+              ? `Searching catalog for "${catalogSearchStatus.query}"…`
+              : `Showing ${filteredAgents.length} results`}
+          </p>
 
           {agentsError ? (
             <div className="rounded-xl border border-border-default bg-white dark:bg-bg-elevated p-6 text-sm text-text-secondary">
@@ -998,7 +1252,14 @@ const MarketplaceCatalog: FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigate(`${ROUTE_PATHS.HOME}/marketplace/${agent.originalIndex}`)}
+                      onClick={() =>
+                        navigate(`${ROUTE_PATHS.HOME}/marketplace/${agent.originalIndex}`, {
+                          state: {
+                            agentRecord: agent.sourceRecord,
+                            selectedTypes,
+                          },
+                        })
+                      }
                       className="inline-flex h-10 items-center justify-center rounded-lg border border-[#14B8A6] px-4 text-sm font-medium text-[#0EA89A] dark:text-teal-400 dark:border-teal-400"
                     >
                       Details {'>'}

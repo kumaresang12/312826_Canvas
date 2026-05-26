@@ -1,11 +1,12 @@
-import { useMemo, useState, type FC } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useState, type FC } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { IoStar } from 'react-icons/io5';
 
 import {
   useMarketplaceAgentsStore,
   type MarketplaceAgentRecord,
 } from '../stores/marketplaceAgentsStore';
+import { ROUTE_PATHS } from '../router/paths';
 import botAgentIcon from '../icons/bot-agent.svg';
 import leftArrowIcon from '../icons/left-arrow.svg';
 import lockIcon from '../icons/lock.svg';
@@ -177,23 +178,35 @@ const getRatingDisplay = (record: MarketplaceAgentRecord): string => {
     return normalized.includes('/') ? normalized : `${normalized}/5.0`;
   }
 
-  return '4.0/5.0';
+  return '';
 };
 
 const MarketplaceAgentDetails: FC = () => {
   const { agentIndex } = useParams<{ agentIndex: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const records = useMarketplaceAgentsStore((state) => state.records);
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [showFullDescription, setShowFullDescription] = useState(false);
 
+  const locationState = location.state as
+    | {
+        agentRecord?: MarketplaceAgentRecord;
+        selectedTypes?: string[];
+      }
+    | undefined;
+
   const record = useMemo(() => {
+    if (locationState?.agentRecord) {
+      return locationState.agentRecord;
+    }
+
     const index = Number(agentIndex);
     if (Number.isFinite(index) && index >= 0 && index < records.length) {
       return records[index];
     }
     return null;
-  }, [agentIndex, records]);
+  }, [agentIndex, locationState?.agentRecord, records]);
 
   if (!record) {
     return (
@@ -207,6 +220,32 @@ const MarketplaceAgentDetails: FC = () => {
   const category = getCategory(record);
   const _description = getDescription(record);
   const about = getAbout(record);
+
+  // MCP server records come from /v1/marketplace/fetch-mcps and are stamped
+  // by the extractor with `type: 'mcp_server'` + a `'mcp'` tag. The catalog
+  // also routes "MCP Servers" filter through the same path. Use either
+  // signal to drop tabs that don't make sense for MCPs (no ROI/Pricing/
+  // Compliance data is published for those today).
+  const isMcpRecord =
+    (typeof record.type === 'string' && record.type.toLowerCase().includes('mcp')) ||
+    (Array.isArray(record.tag) &&
+      record.tag.some((value) => String(value).toLowerCase().includes('mcp')));
+
+  const visibleTabs = useMemo(
+    () =>
+      isMcpRecord
+        ? TABS.filter((tab) => tab.key !== 'roi' && tab.key !== 'pricing' && tab.key !== 'compliance')
+        : TABS,
+    [isMcpRecord],
+  );
+
+  // If the user lands on a tab that was just hidden (e.g. coming back from an
+  // MCP detail page after navigating from an AI agent), snap back to Overview.
+  useEffect(() => {
+    if (!visibleTabs.some((tab) => tab.key === activeTab)) {
+      setActiveTab('overview');
+    }
+  }, [visibleTabs, activeTab]);
   const provider =
     typeof record.provider === 'string' && record.provider.trim().length > 0
       ? record.provider.trim()
@@ -228,32 +267,45 @@ const MarketplaceAgentDetails: FC = () => {
     return String(item);
   });
 
-  const useCasesRaw = Array.isArray(record.useCases)
+  // Use cases: pull straight from the record. No hardcoded sample fallback —
+  // MCP server records (and others) that don't define use cases just render
+  // an empty list.
+  const useCasesRaw: unknown[] = Array.isArray(record.useCases)
     ? record.useCases
     : Array.isArray(record.usecases)
       ? record.usecases
-      : [
-          'Customer segmentation for targeted marketing',
-          'Invoice reconciliation and validation',
-          'Automated compliance reporting',
-        ];
-  const useCases: string[] = useCasesRaw.map((item: unknown) => {
-    if (typeof item === 'string') return item;
-    if (item && typeof item === 'object' && 'title' in item) return String((item as { title: unknown }).title);
-    if (item && typeof item === 'object' && 'description' in item) return String((item as { description: unknown }).description);
-    return String(item);
-  });
-  const keyCapabilities: CapabilityCard[] = (useCasesRaw.length > 0 ? useCasesRaw : KEY_CAPABILITIES).map(
-    (item: unknown, index: number) => {
-      const fallbackCapability = KEY_CAPABILITIES[index] ?? KEY_CAPABILITIES[0];
+      : [];
+  const useCases: string[] = useCasesRaw
+    .map((item: unknown) => {
+      if (typeof item === 'string') return item.trim();
+      if (item && typeof item === 'object' && 'title' in item) {
+        return String((item as { title: unknown }).title ?? '').trim();
+      }
+      if (item && typeof item === 'object' && 'description' in item) {
+        return String((item as { description: unknown }).description ?? '').trim();
+      }
+      return '';
+    })
+    .filter((value): value is string => value.length > 0);
+
+  // Key Capabilities should reflect the real `capabilities` field from the
+  // record (MCP API returns string arrays like ["MCP Certified", "IT Verified",
+  // "SOC 2"]). Fall through to use cases for legacy records that only define
+  // those, then to nothing — no hardcoded mock capability strings.
+  const capabilitiesRaw: unknown[] = Array.isArray(record.capabilities) && record.capabilities.length > 0
+    ? record.capabilities
+    : useCasesRaw;
+  const keyCapabilities: CapabilityCard[] = capabilitiesRaw
+    .map((item: unknown, index: number): CapabilityCard | null => {
+      // Icons are purely decorative; cycle through the visual presets so each
+      // card has a consistent look. This is presentation, not data.
+      const iconFallback =
+        KEY_CAPABILITIES[index % KEY_CAPABILITIES.length]?.icon ?? KEY_CAPABILITIES[0].icon;
 
       if (typeof item === 'string') {
-        const matchedCapability = KEY_CAPABILITIES.find((capability) => capability.title === item);
-        return {
-          title: item,
-          description: matchedCapability?.description ?? fallbackCapability.description,
-          icon: matchedCapability?.icon ?? fallbackCapability.icon,
-        };
+        const title = item.trim();
+        if (!title) return null;
+        return { title, description: '', icon: iconFallback };
       }
 
       if (item && typeof item === 'object') {
@@ -269,76 +321,90 @@ const MarketplaceAgentDetails: FC = () => {
             ? capability.title.trim()
             : typeof capability.name === 'string' && capability.name.trim().length > 0
               ? capability.name.trim()
-              : fallbackCapability.title;
-        const matchedCapability = KEY_CAPABILITIES.find((defaultCapability) => defaultCapability.title === title);
+              : '';
+        if (!title) return null;
         const description =
           typeof capability.description === 'string' && capability.description.trim().length > 0
             ? capability.description.trim()
             : typeof capability.summary === 'string' && capability.summary.trim().length > 0
               ? capability.summary.trim()
-              : matchedCapability?.description ?? fallbackCapability.description;
-
-        return {
-          title,
-          description,
-          icon: matchedCapability?.icon ?? fallbackCapability.icon,
-        };
+              : '';
+        const icon =
+          typeof capability.icon === 'string' && capability.icon.trim().length > 0
+            ? capability.icon.trim()
+            : iconFallback;
+        return { title, description, icon };
       }
 
-      return fallbackCapability;
-    },
-  );
-
-  const _performanceStats = Array.isArray(record.performanceStats)
-    ? record.performanceStats
-    : Array.isArray(record.performance_stats)
-      ? record.performance_stats
-      : [
-          { label: 'Monthly Savings', value: '$5,000' },
-          { label: 'Hours Saved', value: '200 hrs/month' },
-          { label: 'Error Reduction', value: '60%' },
-          { label: 'Payback Period', value: '1 month' },
-          { label: 'Adoption Rate', value: '50%' },
-        ];
+      return null;
+    })
+    .filter((card): card is CapabilityCard => card !== null);
 
   const pricing = record.roiAndValue?.pricing as PricingDetails | undefined;
-  const pricePerRun = pricing?.pricePerRun ?? '$0.023';
-  const pricingModel = pricing?.pricingModel ?? 'Subscription-based';
-  const basePrice = pricing?.basePrice ?? '$10';
-  const pricingPricePerRun = pricing?.pricePerRun ?? '$0.00';
-  const estimatedMonthlyPrice = pricing?.estimatedMonthlyPrice ?? '$3,340';
-  const pricingBenefitsLabel = pricing?.benefits?.label ?? 'Enterprise Tier';
+  // No hardcoded pricing defaults — MCP records (and anything else without a
+  // `roiAndValue.pricing` block) leave each field blank. The pricing tab JSX
+  // hides cards/sections when their values are empty.
+  const pricePerRun = pricing?.pricePerRun ?? '';
+  const pricingModel = pricing?.pricingModel ?? '';
+  const basePrice = pricing?.basePrice ?? '';
+  const pricingPricePerRun = pricing?.pricePerRun ?? '';
+  const estimatedMonthlyPrice = pricing?.estimatedMonthlyPrice ?? '';
+  const pricingBenefitsLabel = pricing?.benefits?.label ?? '';
   const pricingBenefits = Array.isArray(pricing?.benefits?.value)
     ? pricing.benefits.value.filter(
         (item: string): item is string => typeof item === 'string' && item.trim().length > 0,
       )
-    : ['Unlimited users', 'Audit logging', 'HR policy support'];
-  const costBreakdown = pricing?.costBreakdown ?? {
-    compute: '30%',
-    apiCalls: '30%',
-    storage: '20%',
-    support: '20%',
-  };
-  const pricingBreakdownItems = [
-    { label: 'Compute', value: costBreakdown.compute ?? '30%' },
-    { label: 'Api Calls', value: costBreakdown.apiCalls ?? '30%' },
-    { label: 'Storage', value: costBreakdown.storage ?? '20%' },
-    { label: 'Support', value: costBreakdown.support ?? '20%' },
-  ].map((item) => {
-    const numericValue = Number.parseInt(String(item.value).replace(/[^\d]/g, ''), 10);
-    return {
-      ...item,
-      percentage: Number.isFinite(numericValue) ? Math.max(0, Math.min(100, numericValue)) : 0,
-    };
-  });
+    : [];
+  const costBreakdown = pricing?.costBreakdown;
+  const pricingBreakdownItems: Array<{
+    label: string;
+    value: string;
+    percentage: number;
+  }> = costBreakdown
+    ? ([
+        { label: 'Compute', value: costBreakdown.compute },
+        { label: 'Api Calls', value: costBreakdown.apiCalls },
+        { label: 'Storage', value: costBreakdown.storage },
+        { label: 'Support', value: costBreakdown.support },
+      ] as Array<{ label: string; value: string | undefined }>)
+        .filter((item): item is { label: string; value: string } =>
+          typeof item.value === 'string' && item.value.trim().length > 0,
+        )
+        .map((item) => {
+          const numericValue = Number.parseInt(String(item.value).replace(/[^\d]/g, ''), 10);
+          return {
+            ...item,
+            percentage: Number.isFinite(numericValue) ? Math.max(0, Math.min(100, numericValue)) : 0,
+          };
+        })
+    : [];
+
+  const pricingStatCards = [
+    { label: 'Pricing Model', value: pricingModel },
+    { label: 'Base Price', value: basePrice },
+    { label: 'Per Run', value: pricingPricePerRun },
+    { label: 'Est. Monthly Cost', value: estimatedMonthlyPrice },
+  ].filter((item) => item.value.trim().length > 0);
+
+  const hasPricingBenefits =
+    pricingBenefitsLabel.trim().length > 0 || pricingBenefits.length > 0;
+  const hasPricingDetails =
+    pricingStatCards.length > 0 || hasPricingBenefits;
+  const hasCostBreakdown = pricingBreakdownItems.length > 0;
 
   const roi = record.roiAndValue?.roi;
-  const monthlySavings = roi?.monthlyCostSaved ?? '$5,000';
-  const hoursSaved = roi?.hoursSavedPerMonth ?? '200';
-  const errorReduction = roi?.errorReduction ?? '60%';
-  const paybackPeriod = roi?.paybackPeriod ?? '1 month';
-  const adoptionRate = roi?.adoptionRate ?? '50%';
-  const satisfaction = roi?.satisfaction ?? '4.5/5.0';
+  // Leave ROI fields blank when the source record (e.g. MCP servers from
+  // /v1/marketplace/fetch-mcps) does not carry roi data — no hardcoded
+  // placeholder values that misrepresent reality.
+  const monthlySavings = roi?.monthlyCostSaved ?? '';
+  const hoursSaved = roi?.hoursSavedPerMonth ?? '';
+  const errorReduction = roi?.errorReduction ?? '';
+  const paybackPeriod = roi?.paybackPeriod ?? '';
+  const adoptionRate = roi?.adoptionRate ?? '';
+  // Reuse the same rating that the header shows so MCP servers — which
+  // expose only `usage.rating` — still surface a satisfaction number,
+  // without falling back to a fake "4.5/5.0".
+  const satisfaction = roi?.satisfaction ?? ratingDisplay;
   const roiImpactSummary = roi?.roiImpactSummary ?? '';
 
   const descriptionText = about.length > 200 && !showFullDescription
@@ -404,7 +470,17 @@ const MarketplaceAgentDetails: FC = () => {
       <div className="mb-1 flex items-center gap-2">
         <button
           type="button"
-          onClick={() => navigate(-1)}
+          onClick={() =>
+            navigate(`${ROUTE_PATHS.HOME}/marketplace`, {
+              state: {
+                selectedTypes:
+                  Array.isArray(locationState?.selectedTypes) &&
+                  locationState.selectedTypes.length > 0
+                    ? locationState.selectedTypes
+                    : ['all'],
+              },
+            })
+          }
           className="inline-flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary"
         >
           <img src={leftArrowIcon} alt="" aria-hidden="true" className="h-6 w-6 dark:invert" />
@@ -466,11 +542,18 @@ const MarketplaceAgentDetails: FC = () => {
 
         {/* Pricing & Run */}
         <div className="flex shrink-0 flex-col items-end gap-3">
-          <div className="flex items-baseline gap-2 text-right">
-            <span className="text-base font-semibold text-text-primary">Per Run</span>
-            <span className="text-[32px] font-bold text-text-primary">{pricePerRun}</span>
-          </div>
-          <p className="text-text-secondary text-base font-normal font-['Inter'] leading-8 tracking-tight">Estimated monthly cost <span className="font-semibold text-text-primary">{estimatedMonthlyPrice}</span></p>
+          {pricePerRun ? (
+            <div className="flex items-baseline gap-2 text-right">
+              <span className="text-base font-semibold text-text-primary">Per Run</span>
+              <span className="text-[32px] font-bold text-text-primary">{pricePerRun}</span>
+            </div>
+          ) : null}
+          {estimatedMonthlyPrice ? (
+            <p className="text-text-secondary text-base font-normal font-['Inter'] leading-8 tracking-tight">
+              Estimated monthly cost{' '}
+              <span className="font-semibold text-text-primary">{estimatedMonthlyPrice}</span>
+            </p>
+          ) : null}
           <button
             type="button"
             className="mt-3 inline-flex h-11 w-36 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-teal-400 to-orange-400 px-4 py-3"
@@ -491,7 +574,7 @@ const MarketplaceAgentDetails: FC = () => {
           {/* Tabs */}
           <div className="mb-6 border-b border-border-light">
             <nav className="flex gap-6 overflow-x-auto" aria-label="Agent detail tabs">
-              {TABS.map((tab) => (
+              {visibleTabs.map((tab) => (
                 <button
                   key={tab.key}
                   type="button"
@@ -519,31 +602,37 @@ const MarketplaceAgentDetails: FC = () => {
               </p>
 
               {/* Key Capabilities */}
-              <h3 className="mb-4 text-base font-medium leading-8 tracking-tight text-text-primary">
-                Key Capabilities
-              </h3>
-              <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {keyCapabilities.map((cap) => {
-                  return (
-                    <div
-                      key={cap.title}
-                      className="rounded-2xl border border-border-default bg-white/80 dark:bg-bg-muted p-5"
-                    >
-                      <div className="flex items-start gap-4">
-                        <img src={cap.icon} alt="" className="mt-1 h-5 w-5 shrink-0 dark:invert" />
-                        <div>
-                          <p className="text-base font-normal font-['Inter'] leading-7 text-text-primary">
-                            {cap.title}
-                          </p>
-                          <p className="mt-1 text-base font-normal font-['Inter'] leading-5 text-text-secondary">
-                            {cap.description}
-                          </p>
+              {keyCapabilities.length > 0 && (
+                <>
+                  <h3 className="mb-4 text-base font-medium leading-8 tracking-tight text-text-primary">
+                    Key Capabilities
+                  </h3>
+                  <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {keyCapabilities.map((cap) => {
+                      return (
+                        <div
+                          key={cap.title}
+                          className="rounded-2xl border border-border-default bg-white/80 dark:bg-bg-muted p-5"
+                        >
+                          <div className="flex items-start gap-4">
+                            <img src={cap.icon} alt="" className="mt-1 h-5 w-5 shrink-0 dark:invert" />
+                            <div>
+                              <p className="text-base font-normal font-['Inter'] leading-7 text-text-primary">
+                                {cap.title}
+                              </p>
+                              {cap.description ? (
+                                <p className="mt-1 text-base font-normal font-['Inter'] leading-5 text-text-secondary">
+                                  {cap.description}
+                                </p>
+                              ) : null}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
 
               <div className="self-stretch justify-start text-zinc-800 text-base font-medium font-['Inter'] leading-8 tracking-tight">
                 Preview
@@ -553,14 +642,18 @@ const MarketplaceAgentDetails: FC = () => {
               </div>
 
               {/* Example Use Cases */}
-              <h3 className="mb-4 text-base font-medium leading-8 tracking-tight text-text-primary">
-                Example Use Cases
-              </h3>
-              <ul className="list-disc space-y-2 pl-5 text-base text-text-primary">
-                {useCases.map((useCase, idx) => (
-                  <li key={idx}>{useCase}</li>
-                ))}
-              </ul>
+              {useCases.length > 0 && (
+                <>
+                  <h3 className="mb-4 text-base font-medium leading-8 tracking-tight text-text-primary">
+                    Example Use Cases
+                  </h3>
+                  <ul className="list-disc space-y-2 pl-5 text-base text-text-primary">
+                    {useCases.map((useCase, idx) => (
+                      <li key={idx}>{useCase}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
               <div className="mt-6 w-full border-t border-border-default" />
             </div>
           )}
@@ -615,70 +708,102 @@ const MarketplaceAgentDetails: FC = () => {
           )}
 
           {activeTab === 'pricing' && (
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-              <div className="rounded-[28px] border border-border-default bg-white dark:bg-bg-muted p-6">
-                <h3 className="text-[20px] font-medium text-text-primary">Pricing Model</h3>
+            hasPricingDetails || hasCostBreakdown ? (
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
+                {hasPricingDetails && (
+                  <div className="rounded-[28px] border border-border-default bg-white dark:bg-bg-muted p-6">
+                    <h3 className="text-[20px] font-medium text-text-primary">Pricing Model</h3>
 
-                <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-elevated p-5">
-                    <p className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Pricing Model</p>
-                    <p className="mt-2 text-[18px] font-semibold font-['Inter'] text-text-primary">{pricingModel}</p>
-                  </div>
-
-                  <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-elevated p-5">
-                    <p className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Base Price</p>
-                    <p className="mt-2 text-[18px] font-semibold font-['Inter'] text-text-primary">{basePrice}</p>
-                  </div>
-
-                  <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-elevated p-5">
-                    <p className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Per Run</p>
-                    <p className="mt-2 text-[18px] font-semibold font-['Inter'] text-text-primary">{pricingPricePerRun}</p>
-                  </div>
-
-                  <div className="rounded-3xl border border-border-default bg-white dark:bg-bg-elevated p-5">
-                    <p className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">Est. Monthly Cost</p>
-                    <p className="mt-2 text-[18px] font-semibold font-['Inter'] text-text-primary">{estimatedMonthlyPrice}</p>
-                  </div>
-                </div>
-
-                <div className="mt-6 rounded-3xl border border-[#45C3D1] bg-[#EEF8F8] p-5 dark:border-[#45C3D1] dark:bg-[#103237]">
-                  <div className="flex items-center gap-3">
-                    <img src={fileBadgeIcon} alt="" aria-hidden="true" className="h-5 w-5 dark:invert" />
-                    <p className="text-[18px] font-medium text-text-primary">{pricingBenefitsLabel}</p>
-                  </div>
-
-                  <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {pricingBenefits.map((benefit: string) => (
-                      <div key={benefit} className="flex items-center gap-3">
-                        <img src={circleCheckIcon} alt="" aria-hidden="true" className="h-4 w-4" />
-                        <span className="text-base font-normal text-text-primary">{benefit}</span>
+                    {pricingStatCards.length > 0 && (
+                      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {pricingStatCards.map((card) => (
+                          <div
+                            key={card.label}
+                            className="rounded-3xl border border-border-default bg-white dark:bg-bg-elevated p-5"
+                          >
+                            <p className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">
+                              {card.label}
+                            </p>
+                            <p className="mt-2 text-[18px] font-semibold font-['Inter'] text-text-primary">
+                              {card.value}
+                            </p>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    )}
+
+                    {hasPricingBenefits && (
+                      <div className="mt-6 rounded-3xl border border-[#45C3D1] bg-[#EEF8F8] p-5 dark:border-[#45C3D1] dark:bg-[#103237]">
+                        {pricingBenefitsLabel ? (
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={fileBadgeIcon}
+                              alt=""
+                              aria-hidden="true"
+                              className="h-5 w-5 dark:invert"
+                            />
+                            <p className="text-[18px] font-medium text-text-primary">
+                              {pricingBenefitsLabel}
+                            </p>
+                          </div>
+                        ) : null}
+
+                        {pricingBenefits.length > 0 && (
+                          <div
+                            className={`${pricingBenefitsLabel ? 'mt-5' : ''} grid grid-cols-1 gap-3 md:grid-cols-2`}
+                          >
+                            {pricingBenefits.map((benefit: string) => (
+                              <div key={benefit} className="flex items-center gap-3">
+                                <img
+                                  src={circleCheckIcon}
+                                  alt=""
+                                  aria-hidden="true"
+                                  className="h-4 w-4"
+                                />
+                                <span className="text-base font-normal text-text-primary">
+                                  {benefit}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
-              </div>
+                )}
 
-              <div className="rounded-[28px] border border-border-default bg-white dark:bg-bg-muted p-6">
-                <h3 className="text-[20px] font-medium text-text-primary">Cost Breakdown</h3>
+                {hasCostBreakdown && (
+                  <div className="rounded-[28px] border border-border-default bg-white dark:bg-bg-muted p-6">
+                    <h3 className="text-[20px] font-medium text-text-primary">Cost Breakdown</h3>
 
-                <div className="mt-6 space-y-5">
-                  {pricingBreakdownItems.map((item) => (
-                    <div key={item.label}>
-                      <div className="mb-2 flex items-center justify-between gap-3">
-                        <span className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">{item.label}</span>
-                        <span className="text-sm font-normal font-['Inter'] leading-5 text-text-primary">{item.value}</span>
-                      </div>
-                      <div className="h-2 rounded-full bg-[#E6ECEF] dark:bg-[#2A3137]">
-                        <div
-                          className="h-2 rounded-full bg-[#45C3D1]"
-                          style={{ width: `${item.percentage}%` }}
-                        />
-                      </div>
+                    <div className="mt-6 space-y-5">
+                      {pricingBreakdownItems.map((item) => (
+                        <div key={item.label}>
+                          <div className="mb-2 flex items-center justify-between gap-3">
+                            <span className="text-sm font-normal font-['Inter'] leading-5 text-text-secondary">
+                              {item.label}
+                            </span>
+                            <span className="text-sm font-normal font-['Inter'] leading-5 text-text-primary">
+                              {item.value}
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-[#E6ECEF] dark:bg-[#2A3137]">
+                            <div
+                              className="h-2 rounded-full bg-[#45C3D1]"
+                              style={{ width: `${item.percentage}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                )}
               </div>
-            </div>
+            ) : (
+              <p className="text-sm font-normal text-text-secondary">
+                No pricing information available.
+              </p>
+            )
           )}
 
           {activeTab === 'technical' && (
@@ -788,7 +913,7 @@ const MarketplaceAgentDetails: FC = () => {
 
           {activeTab !== 'overview' && activeTab !== 'roi' && activeTab !== 'pricing' && activeTab !== 'technical' && activeTab !== 'compliance' && (
             <div className="rounded-xl border border-border-default bg-white dark:bg-bg-muted p-6 text-sm text-text-secondary">
-              Content for {TABS.find((t) => t.key === activeTab)?.label} coming soon.
+              Content for {visibleTabs.find((t) => t.key === activeTab)?.label} coming soon.
             </div>
           )}
         </div>
@@ -821,7 +946,14 @@ const MarketplaceAgentDetails: FC = () => {
                 <img src={clockIcon} alt="" className="h-5 w-5 dark:invert" />
                 <span className="text-text-secondary text-sm font-normal font-['Inter'] leading-8 tracking-tight">Hours Saved</span>
               </div>
-              <span className="text-sm font-['Inter'] leading-8 tracking-tight"><span className="text-text-primary font-semibold">{hoursSaved} </span><span className="text-text-primary font-normal">hrs/month</span></span>
+              <span className="text-sm font-['Inter'] leading-8 tracking-tight">
+                {hoursSaved ? (
+                  <>
+                    <span className="text-text-primary font-semibold">{hoursSaved} </span>
+                    <span className="text-text-primary font-normal">hrs/month</span>
+                  </>
+                ) : null}
+              </span>
             </div>
             <div className="h-px w-full bg-border-light"></div>
 
