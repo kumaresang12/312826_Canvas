@@ -91,6 +91,7 @@ export async function getCurrentSessionUser(): Promise<User | null> {
     email: wireUser.email ?? '',
     name: wireUser.name ?? wireUser.preferred_username ?? wireUser.email ?? 'User',
     roles: Array.isArray(wireUser.roles) ? wireUser.roles : [],
+    groups: Array.isArray(wireUser.groups) ? wireUser.groups : [],
     tenant: wireUser.tenant,
   };
 }
