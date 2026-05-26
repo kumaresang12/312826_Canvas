@@ -936,11 +936,13 @@ def get_itsm_github_config_for_project(project_id: UUID) -> dict:
             return {
                 "github_url": str(itsm_config.get("github_url") or ""),
                 "github_branch": str(itsm_config.get("github_branch") or ""),
-                "github_token": str(
-                    itsm_config.get("github_token")
-                    or itsm_config.get("token")
-                    or itsm_config.get("pat_token")
-                    or ""
+                "github_token": _decrypt_pat_token(
+                    str(
+                        itsm_config.get("github_token")
+                        or itsm_config.get("token")
+                        or itsm_config.get("pat_token")
+                        or ""
+                    )
                 ),
             }
     except Exception:

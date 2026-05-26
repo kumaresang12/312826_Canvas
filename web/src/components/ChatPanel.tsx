@@ -16,6 +16,7 @@ import { LuChevronRight } from "react-icons/lu";
 
 import {
   API_BASE_URL,
+  postHitlResponse,
   useAddChatHistoryProjectContext,
   useGetChatSessionHistory,
   useGetJourneyVersion,
@@ -1104,7 +1105,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const isCollabChat = tabChatType === "collab-chat";
   const isChatMessageSendBlocked = isReadOnly || isCollabChat;
   const hasProjectCreated = Boolean(projectId);
-  const hasProjectContextBinding = Boolean(projectId && chatSessionId);
 
   useEffect(() => {
     setChatContextBoundaryMessageId(null);
@@ -1196,6 +1196,73 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const isAskOriginSession = initialAgent?.trim() === "Ask";
   const shouldShowProjectContextAction =
     hasProjectCreated && (isAskModeSelected || isAskOriginSession);
+
+  // Listen for quick-action prompts and submit them as normal user prompts.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ prompt?: string }>).detail;
+      const prompt = (detail?.prompt ?? "").trim();
+      if (!prompt) return;
+      if (isReadOnly || isCollabChat) return;
+      if (isLoading || isActivelyStreaming) return;
+      if (!onSendMessage) return;
+      void onSendMessage(prompt, selectedModel, { askMode: isAskModeSelected });
+    };
+
+    window.addEventListener("send-user-prompt", handler);
+    return () => window.removeEventListener("send-user-prompt", handler);
+  }, [
+    isReadOnly,
+    isCollabChat,
+    isLoading,
+    isActivelyStreaming,
+    onSendMessage,
+    selectedModel,
+    isAskModeSelected,
+  ]);
+
+  // Keep MCP quick-action HITL submissions wired to the backend response API.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          provided_inputs?: Record<string, unknown>;
+          hitl?: {
+            request_id?: string | null;
+            workflow_id?: string | null;
+            step_id?: string | null;
+            tool_name?: string | null;
+            scenario?: string | null;
+          };
+        }>
+      ).detail;
+
+      const providedInputs = detail?.provided_inputs;
+      const hitl = detail?.hitl;
+      if (!providedInputs || !hitl?.request_id) return;
+      if (isChatMessageSendBlocked) return;
+
+      void postHitlResponse({
+        request_id: hitl.request_id,
+        workflow_id: hitl.workflow_id ?? undefined,
+        step_id: hitl.step_id ?? undefined,
+        tool_name: hitl.tool_name ?? undefined,
+        scenario: hitl.scenario ?? "missing_input",
+        usecase: "ams",
+        provided_inputs: providedInputs,
+      }).then(
+        () => useHitlStore.getState().setPending(null),
+        (error) =>
+          console.error(
+            "Failed to send HITL response (quickActions):",
+            error,
+          ),
+      );
+    };
+
+    window.addEventListener("mcp-hitl-submit", handler);
+    return () => window.removeEventListener("mcp-hitl-submit", handler);
+  }, [isChatMessageSendBlocked]);
 
   const handleToggleChatHistoryContext = useCallback(
     async (assistantMsg: ChatMessage) => {
@@ -1430,7 +1497,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
     const resolvedInput = resolveInputForSend(inputText).trim();
 
-    if (isAskModeProjectCommand(resolvedInput)) {
+    const isAskContext = isAskModeSelected || isAskOriginSession;
+    if (isAskContext && isAskModeProjectCommand(resolvedInput)) {
       window.dispatchEvent(
         new CustomEvent("project-configuration", {
           detail: {
