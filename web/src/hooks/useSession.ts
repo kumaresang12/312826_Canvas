@@ -14,7 +14,6 @@ import {
   getDraftFromTemplateUrl,
 } from "../api/session-api";
 import type { CollabStepAccessFromApi } from "../api/session-api";
-import { authFetch } from "../api/auth-fetch";
 import {
   createMetadataDetector,
   processStreamChunk,
@@ -2601,20 +2600,19 @@ export const useSession = (
     clearChatRuntimeIfOwner,
   ]);
 
-  // Handle mode-switch resume: when user decides in McpModeSwitchConfirmation,
-  // a "mode-switch-resume" window event is dispatched. We start a new SSE stream
-  // via the resume endpoint which either drains the buffered ask-mode response or
-  // re-issues the request to IH in agent mode.
+  // Handle mode-switch resume: when user decides via the mode-switch button,
+  // a "mode-switch-resume" window event is dispatched. We call the resume endpoint
+  // which re-issues the original IH request in the chosen mode.
   useEffect(() => {
     const chatId = session?.sessionId;
     if (!chatId) return;
 
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ chat_id: string; stream_id: string; decision: string }>).detail;
+      const detail = (e as CustomEvent<{ chat_id: string; message_id: string; decision: string }>).detail;
       // Only handle events for this session's chat
       if (detail.chat_id !== chatId) return;
 
-      const resumeUrl = `/v1/chat-sessions/${detail.chat_id}/mode-switch-resume?stream_id=${encodeURIComponent(detail.stream_id)}`;
+      const resumeUrl = `/v1/chat-sessions/${detail.chat_id}/mode-switch-resume?message_id=${encodeURIComponent(detail.message_id)}&decision=${encodeURIComponent(detail.decision)}`;
 
       // Prepare a new streaming assistant message placeholder
       const assistantMessageId = `assistant-${Date.now()}`;
@@ -2649,22 +2647,11 @@ export const useSession = (
       firstStreamChunksRef.current = [];
       setActiveStreams((prev) => prev + 1);
 
-      // POST decision first, then start the resume SSE stream
-      const decisionUrl = `/v1/chat-sessions/${detail.chat_id}/mode-switch-decision`;
-      void authFetch(decisionUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stream_id: detail.stream_id, decision: detail.decision }),
-      })
-        .catch((err: unknown) => {
-          console.error("mode-switch-resume: failed to store decision", err);
-        })
-        .finally(() => {
-          startStream("", undefined, {
-            overrideUrl: resumeUrl,
-            overrideBody: {},
-          });
-        });
+      // Call the resume endpoint directly — decision is in the URL query param
+      startStream("", undefined, {
+        overrideUrl: resumeUrl,
+        overrideBody: {},
+      });
     };
 
     window.addEventListener("mode-switch-resume", handler);

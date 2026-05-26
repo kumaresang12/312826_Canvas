@@ -164,6 +164,51 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
         logger.error("Failed to update conversation message with system_event: %s", e, exc_info=True)
 
 
+def update_conversation_mcp_ui(message_id: str, mcp_ui_json: str) -> None:
+    """Update the mcp_ui field of an existing conversation message."""
+    try:
+        with Session(engine) as session:
+            record = session.get(ConversationHistory, UUID(message_id))
+            if record:
+                record.mcp_ui = mcp_ui_json
+                session.add(record)
+                session.commit()
+            else:
+                logger.warning("Conversation message %s not found for mcp_ui update", message_id)
+    except Exception as e:
+        logger.error("Failed to update mcp_ui for message %s: %s", message_id, e, exc_info=True)
+
+
+def get_mode_switch_pending_meta(message_id: str) -> dict | None:
+    """Return the mode_switch meta dict stored in system_event for a mode_switch_pending message.
+
+    Returns None if the record doesn't exist, is already deleted, or has no mode_switch meta.
+    """
+    try:
+        with Session(engine) as session:
+            record = session.get(ConversationHistory, UUID(message_id))
+            if not record or record.is_deleted or record.type != "mode_switch_pending":
+                return None
+            return (record.system_event or {}).get("mode_switch")
+    except Exception as e:
+        logger.error("Failed to fetch mode_switch_pending meta for %s: %s", message_id, e, exc_info=True)
+        return None
+
+
+def soft_delete_mode_switch_pending(message_id: str) -> None:
+    """Soft-delete a mode_switch_pending message after the user has decided."""
+    try:
+        with Session(engine) as session:
+            record = session.get(ConversationHistory, UUID(message_id))
+            if record and not record.is_deleted:
+                record.is_deleted = True
+                record.deleted_at = datetime.now(timezone.utc)
+                session.add(record)
+                session.commit()
+    except Exception as e:
+        logger.error("Failed to soft-delete mode_switch_pending %s: %s", message_id, e, exc_info=True)
+
+
 def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
     try:
         with Session(engine) as session:

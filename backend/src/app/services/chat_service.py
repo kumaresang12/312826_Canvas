@@ -27,6 +27,9 @@ from app.helpers.conversation_helpers import (
     reorder_user_document_then_chat_message,
     should_include_in_ih_replay,
     update_conversation_system_event,
+    update_conversation_mcp_ui,
+    get_mode_switch_pending_meta,
+    soft_delete_mode_switch_pending,
     tenant_exists,
     create_tenant,
     get_conversation_history,
@@ -52,7 +55,6 @@ from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
 from app.helpers.ih_debug_logger import IHDebugLogger
 from app.helpers.notification_helper import fire_collaboration_invited
-from app.services.mode_switch_service import get_mode_switch_service
 
 logger = logging.getLogger(__name__)
 
@@ -2164,58 +2166,77 @@ async def stream_and_log_chat_completion(
                                                     event_data.get("flow_name") or ""
                                                 ).strip().lower()
                                                 if incoming_flow == "ask":
-                                                    _ms_stream_id = str(uuid.uuid4())
                                                     logger.info(
-                                                        "Mode switch to ask detected for chat=%s stream_id=%s — stopping stream",
-                                                        chat_id, _ms_stream_id,
+                                                        "Mode switch to ask detected for chat=%s — logging pending to DB",
+                                                        chat_id,
                                                     )
-                                                    # Persist meta so the resume endpoint can re-call IH
-                                                    try:
-                                                        _ms_svc = get_mode_switch_service()
-                                                        await _ms_svc.store_buffer(
-                                                            chat_id=str(chat_id),
-                                                            stream_id=_ms_stream_id,
-                                                            events=[],
-                                                            meta={
-                                                                "original_message": message,
-                                                                "tenant_id": tenant_id,
-                                                                "user_id": user_id,
-                                                                "model": model_for_payload,
-                                                                "project_id": str(project_id) if project_id else None,
-                                                            },
-                                                        )
-                                                    except Exception:
-                                                        logger.exception("Mode-switch: failed to store meta")
-                                                    # Emit standard button uiKind — user picks proceed or stay
-                                                    _ms_ui = {
+                                                    # Build the button UI (sentinel values filled in after we have message_id)
+                                                    _ms_ui: dict = {
                                                         "uiKind": "button",
                                                         "title": (
                                                             "IH wants to respond in Ask Mode for this question. "
                                                             "Proceed with Ask Mode, or stay in Agent / Journey Builder Mode?"
                                                         ),
-                                                        "fields": [
-                                                            {
-                                                                "type": "button",
-                                                                "label": "Yes, proceed with Ask Mode",
-                                                                "action": "refresh",
-                                                                "value": f"__MODE_SWITCH_PROCEED__:{_ms_stream_id}:{chat_id}",
-                                                            },
-                                                            {
-                                                                "type": "button",
-                                                                "label": "No, stay in Agent Mode",
-                                                                "action": "refresh",
-                                                                "value": f"__MODE_SWITCH_STAY__:{_ms_stream_id}:{chat_id}",
-                                                            },
-                                                        ],
+                                                        "fields": [],
                                                     }
+                                                    # Log the pending assistant message to DB —
+                                                    # meta stored in system_event; mcp_ui updated once we have message_id
+                                                    _ms_pending_id: str | None = None
+                                                    try:
+                                                        _ms_pending_id = log_conversation_message(
+                                                            chat_id=chat_id,
+                                                            project_id=project_id,
+                                                            tenant_id=tenant_id,
+                                                            user_id=user_id,
+                                                            message="[mode_switch_pending]",
+                                                            raw_message="[mode_switch_pending]",
+                                                            role="assistant",
+                                                            message_type="mode_switch_pending",
+                                                        )
+                                                        if _ms_pending_id:
+                                                            update_conversation_system_event(
+                                                                _ms_pending_id,
+                                                                {
+                                                                    "mode_switch": {
+                                                                        "original_message": message,
+                                                                        "user_message_id": str(user_message_id) if user_message_id else None,
+                                                                        "model": model_for_payload,
+                                                                        "project_id": str(project_id) if project_id else None,
+                                                                    }
+                                                                },
+                                                            )
+                                                    except Exception:
+                                                        logger.exception("Mode-switch: failed to log pending message to DB")
+                                                    # Use the DB message_id as the stable reference (fallback to UUID)
+                                                    _ms_ref_id = _ms_pending_id or str(uuid.uuid4())
+                                                    _ms_ui["fields"] = [
+                                                        {
+                                                            "type": "button",
+                                                            "label": "Yes, proceed with Ask Mode",
+                                                            "action": "refresh",
+                                                            "value": f"__MODE_SWITCH_PROCEED__:{_ms_ref_id}:{chat_id}",
+                                                        },
+                                                        {
+                                                            "type": "button",
+                                                            "label": "No, stay in Agent Mode",
+                                                            "action": "refresh",
+                                                            "value": f"__MODE_SWITCH_STAY__:{_ms_ref_id}:{chat_id}",
+                                                        },
+                                                    ]
+                                                    # Persist the final mcp_ui JSON (with correct sentinel values) to DB
+                                                    if _ms_pending_id:
+                                                        try:
+                                                            update_conversation_mcp_ui(_ms_pending_id, json.dumps(_ms_ui))
+                                                        except Exception:
+                                                            logger.exception("Mode-switch: failed to update mcp_ui in DB")
                                                     yield (
                                                         "data: "
                                                         + json.dumps({"type": "mcp-ui", "content": json.dumps(_ms_ui)})
                                                         + "\n\n"
                                                     )
                                                     logger.info(
-                                                        "Mode switch button emitted for chat=%s stream_id=%s",
-                                                        chat_id, _ms_stream_id,
+                                                        "Mode switch button emitted for chat=%s message_id=%s",
+                                                        chat_id, _ms_ref_id,
                                                     )
                                                     # Stop the stream immediately — no buffering
                                                     yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"

@@ -1821,15 +1821,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 responseText.startsWith("__MODE_SWITCH_STAY__:")
               ) {
                 const parts = responseText.split(":");
-                // format: __MODE_SWITCH_{DECISION}__:{stream_id}:{chat_id}
+                // format: __MODE_SWITCH_{DECISION}__:{message_id}:{chat_id}
                 const decision = responseText.startsWith("__MODE_SWITCH_PROCEED__")
                   ? "proceed_ask"
                   : "stay_agent";
-                const stream_id = parts[1];
+                const message_id = parts[1];
                 const chat_id = parts[2];
                 window.dispatchEvent(
                   new CustomEvent("mode-switch-resume", {
-                    detail: { chat_id, stream_id, decision },
+                    detail: { chat_id, message_id, decision },
                   }),
                 );
                 return;
