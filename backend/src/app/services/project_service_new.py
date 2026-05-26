@@ -1,5 +1,7 @@
 """Service layer for project creation (POST /v1/projects/)."""
 
+import base64
+import hashlib
 import logging
 import os
 import re
@@ -8,6 +10,7 @@ from typing import Optional
 from uuid import UUID, uuid4
 
 import requests
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
@@ -43,6 +46,83 @@ from app.services.project_service import (
 logger = logging.getLogger(__name__)
 
 _EM_PROJECT_ID_PATTERN = re.compile(r"^PR_\d{6}_\d{2}$")
+_ENCRYPTED_SECRET_PREFIX = "enc:v1:"
+_PAT_CIPHER_UNINITIALIZED = object()
+_pat_cipher: Fernet | None | object = _PAT_CIPHER_UNINITIALIZED
+
+
+def _get_pat_cipher() -> Fernet | None:
+    """Return PAT encryption cipher from env, or None if not configured.
+    
+    Tries PROJECT_TOKEN_ENCRYPTION_KEY first; if not available, derives a key from
+    KEYCLOAK_CLIENT_SECRET. Both must be valid Fernet keys or derivable to one.
+    """
+    global _pat_cipher
+    if _pat_cipher is not _PAT_CIPHER_UNINITIALIZED:
+        return _pat_cipher  # type: ignore[return-value]
+
+    key = (os.getenv("PROJECT_TOKEN_ENCRYPTION_KEY", "") or "").strip()
+    
+    if not key:
+        keycloak_secret = (os.getenv("KEYCLOAK_CLIENT_SECRET", "") or "").strip()
+        if keycloak_secret:
+            digest = hashlib.sha256(keycloak_secret.encode("utf-8")).digest()
+            key = base64.urlsafe_b64encode(digest).decode("utf-8")
+    
+    if not key:
+        _pat_cipher = None
+        return None
+
+    try:
+        _pat_cipher = Fernet(key.encode("utf-8"))
+    except Exception as exc:
+        logger.error(
+            "Invalid encryption key; PAT encryption/decryption disabled: %s",
+            exc,
+        )
+        _pat_cipher = None
+
+    return _pat_cipher  # type: ignore[return-value]
+
+
+def _encrypt_pat_token(token: str) -> str:
+    """Encrypt PAT token before persistence."""
+    raw = (token or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith(_ENCRYPTED_SECRET_PREFIX):
+        return raw
+
+    cipher = _get_pat_cipher()
+    if cipher is None:
+        raise ValidationError(
+            "PAT token encryption key is not configured on the server"
+        )
+
+    encrypted = cipher.encrypt(raw.encode("utf-8")).decode("utf-8")
+    return f"{_ENCRYPTED_SECRET_PREFIX}{encrypted}"
+
+
+def _decrypt_pat_token(token: str) -> str:
+    """Decrypt PAT token at runtime for internal service use only."""
+    raw = (token or "").strip()
+    if not raw:
+        return ""
+    if not raw.startswith(_ENCRYPTED_SECRET_PREFIX):
+        # Backward compatibility for legacy plaintext rows.
+        return raw
+
+    cipher = _get_pat_cipher()
+    if cipher is None:
+        logger.error("PAT token is encrypted but PROJECT_TOKEN_ENCRYPTION_KEY is missing")
+        return ""
+
+    encrypted_payload = raw[len(_ENCRYPTED_SECRET_PREFIX) :]
+    try:
+        return cipher.decrypt(encrypted_payload.encode("utf-8")).decode("utf-8")
+    except InvalidToken:
+        logger.error("Failed to decrypt PAT token: invalid token payload")
+        return ""
 
 
 def _ensure_tenant_exists(session: Session, tenant_id: str) -> None:
@@ -74,11 +154,10 @@ def _build_team_members_jsonb(team_members: list[dict]) -> list[dict]:
     result = []
     for member in team_members:
         result.append({
-            "user_id": member.get("user_id") or member.get("id"),
+            "user_id": member.get("user_id"),
             "first_name": member.get("first_name"),
             "last_name": member.get("last_name"),
             "role": member.get("role"),
-            "role_id": member.get("role_id"),
             "email": member.get("email")
         })
     
@@ -116,278 +195,24 @@ def _project_has_access(session: Session, project: Project, tenant_id: str, user
     return session.exec(team_member_stmt).first() is not None
 
 
-def _ensure_rbac_assignment_for_team_member(
-    session: Session,
-    *,
-    tenant_id: str,
-    project_id: UUID,
-    user_id: str,
-    role_id: UUID,
-) -> None:
-    """Create or reactivate an RBAC assignment for a team member on a project.
-    
-    This ensures that when a team member is added to a project with a role_id,
-    the corresponding RBAC assignment is created/updated.
-    """
-    from app.db.models import RbacRole, RbacRoleAssignment
-    from app.models.rbac import RoleAssignmentCreateRequest
-    
-    # Verify role exists and is active
-    role = session.exec(
-        select(RbacRole).where(
-            RbacRole.role_id == role_id,
-            RbacRole.tenant_id == tenant_id,
-            RbacRole.is_active == True,  # noqa: E712
-        )
-    ).first()
-    if not role:
-        raise ValidationError(f"Role {role_id} not found or is inactive")
-    
-    # Create or reactivate assignment at project scope
-    existing = session.exec(
-        select(RbacRoleAssignment).where(
-            RbacRoleAssignment.tenant_id == tenant_id,
-            RbacRoleAssignment.user_id == user_id,
-            RbacRoleAssignment.role_id == role_id,
-            RbacRoleAssignment.scope_type == "project",
-            RbacRoleAssignment.scope_id == str(project_id),
-        )
-    ).first()
-    
-    if existing:
-        if not existing.is_active:
-            existing.is_active = True
-            existing.updated_at = datetime.now(timezone.utc)
-            session.add(existing)
-    else:
-        assignment = RbacRoleAssignment(
-            tenant_id=tenant_id,
-            role_id=role_id,
-            user_id=user_id,
-            scope_type="project",
-            scope_id=str(project_id),
-            is_active=True,
-            created_at=datetime.now(timezone.utc),
-            updated_at=datetime.now(timezone.utc),
-        )
-        session.add(assignment)
-
-
-def _evaluate_team_member_capabilities(
-    session: Session,
-    *,
-    tenant_id: str,
-    project_id: UUID,
-    user_id: str,
-) -> dict[str, bool]:
-    """Evaluate all project capabilities for a team member.
-    
-    Returns a dict with capability keys (view_metadata, edit_metadata, etc.)
-    and their boolean values indicating whether the user has that permission.
-    """
-    from app.services.rbac_service import RbacService
-    from app.services.project_authorization_service import ProjectPermission
-    
-    capabilities = {
-        "view_metadata": False,
-        "edit_metadata": False,
-        "manage_members": False,
-        "archive_project": False,
-        "delete_project": False,
-    }
-    
-    permission_map = {
-        "view_metadata": ProjectPermission.READ,
-        "edit_metadata": ProjectPermission.METADATA_EDIT,
-        "manage_members": ProjectPermission.MEMBER_MANAGE,
-        "archive_project": ProjectPermission.PROJECT_ARCHIVE,
-        "delete_project": ProjectPermission.PROJECT_DELETE,
-    }
-    
-    for capability_key, permission in permission_map.items():
-        has_permission, _, _ = RbacService.evaluate_permission(
-            session,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            permission_key=permission.value,
-            scope_type="project",
-            scope_id=str(project_id),
-        )
-        capabilities[capability_key] = has_permission
-    
-    return capabilities
-
-
-def _enrich_team_members_with_capabilities(
-    session: Session,
-    *,
-    tenant_id: str,
-    project_id: UUID,
-    team_members: list[dict],
-) -> list[dict]:
-    """Enrich team members with role_id and capabilities.
-    
-    For each team member, evaluates their permissions and returns
-    the full team member object with capabilities nested.
-    """
-    enriched = []
-    
-    for member in team_members:
-        user_id = member.get("user_id") or member.get("id")
-        if not user_id:
-            continue
-        
-        capabilities = _evaluate_team_member_capabilities(
-            session,
-            tenant_id=tenant_id,
-            project_id=project_id,
-            user_id=str(user_id),
-        )
-        
-        enriched.append({
-            "id": user_id,
-            "first_name": member.get("first_name"),
-            "last_name": member.get("last_name"),
-            "role": member.get("role"),
-            "role_id": member.get("role_id"),
-            "email": member.get("email"),
-            "capabilities": capabilities,
-        })
-    
-    return enriched
-
-
-def _sync_rbac_assignments(
-    session: Session,
-    *,
-    tenant_id: str,
-    project_id: UUID,
-    incoming_team_members: list[dict],
-) -> None:
-    """Sync RBAC assignments to match team member list.
-    
-    Deactivates assignments for users not in the incoming list.
-    """
-    from app.db.models import RbacRoleAssignment
-    
-    # Collect user IDs in incoming team_members
-    incoming_user_ids = set()
-    for member in incoming_team_members:
-        user_id = member.get("user_id") or member.get("id")
-        if user_id:
-            incoming_user_ids.add(str(user_id))
-    
-    # Find all active assignments for this project
-    existing_assignments = session.exec(
-        select(RbacRoleAssignment).where(
-            RbacRoleAssignment.tenant_id == tenant_id,
-            RbacRoleAssignment.scope_type == "project",
-            RbacRoleAssignment.scope_id == str(project_id),
-            RbacRoleAssignment.is_active == True,  # noqa: E712
-        )
-    ).all()
-    
-    # Deactivate assignments for users no longer in team
-    for assignment in existing_assignments:
-        if assignment.user_id not in incoming_user_ids:
-            assignment.is_active = False
-            assignment.updated_at = datetime.now(timezone.utc)
-            session.add(assignment)
-
-
-_CAPABILITY_PERMISSION_MAP = {
-    "view_metadata": "project.metadata.view",
-    "edit_metadata": "project.metadata.edit",
-    "manage_members": "project.member.manage",
-    "archive_project": "project.archive",
-    "delete_project": "project.delete",
-}
-
-
-def batch_evaluate_capabilities_for_projects(
-    tenant_id: str,
-    project_ids: list[UUID],
-) -> dict[str, dict[str, dict[str, bool]]]:
-    """Evaluate capabilities for all team members across multiple projects in 3 DB queries.
-
-    Returns a nested dict: ``{project_id_str: {user_id: {capability_key: bool}}}``.
-    Projects/users not in the result have no active RBAC assignment.
-    """
-    from app.db.models import RbacPermission, RbacRole, RbacRoleAssignment, RbacRolePermission
-
-    if not project_ids:
-        return {}
-
-    project_id_strs = [str(pid) for pid in project_ids]
-
-    with Session(engine) as session:
-        # Query 1: all active project-scope assignments for the given projects
-        assignments_rows = session.exec(
-            select(RbacRoleAssignment, RbacRole)
-            .join(RbacRole, RbacRole.role_id == RbacRoleAssignment.role_id)
-            .where(
-                RbacRoleAssignment.tenant_id == tenant_id,
-                RbacRoleAssignment.scope_type == "project",
-                RbacRoleAssignment.scope_id.in_(project_id_strs),
-                RbacRoleAssignment.is_active == True,  # noqa: E712
-                RbacRole.is_active == True,  # noqa: E712
-            )
-        ).all()
-
-        if not assignments_rows:
-            return {}
-
-        role_ids = {role.role_id for _, role in assignments_rows}
-
-        # Query 2: permission keys for those roles
-        rp_rows = session.exec(
-            select(RbacRolePermission.role_id, RbacPermission.permission_key)
-            .join(RbacPermission, RbacPermission.permission_id == RbacRolePermission.permission_id)
-            .where(
-                RbacRolePermission.tenant_id == tenant_id,
-                RbacRolePermission.role_id.in_(role_ids),
-                RbacPermission.is_active == True,  # noqa: E712
-            )
-        ).all()
-
-    # Build role_id -> set of permission keys
-    role_to_perms: dict[UUID, set[str]] = {}
-    for role_id, perm_key in rp_rows:
-        role_to_perms.setdefault(role_id, set()).add(perm_key)
-
-    # Build {project_id_str: {user_id: {capability: bool}}}
-    result: dict[str, dict[str, dict[str, bool]]] = {}
-    for assignment, role in assignments_rows:
-        perms = role_to_perms.get(role.role_id, set())
-        capabilities = {cap: perm_key in perms for cap, perm_key in _CAPABILITY_PERMISSION_MAP.items()}
-        result.setdefault(assignment.scope_id, {})[assignment.user_id] = capabilities
-
-    return result
-
-
 def list_project_chat_sessions_for_project(
     session: Session,
     project_id: UUID,
     tenant_id: str,
-    filter_to_user_id: str | None = None,
+    user_id: str | None = None,
 ) -> list[ProjectChatSessionInfo]:
     """List chat sessions for a project, optionally scoped to one owner, with title from `chat_session` and last activity from `conversation_history`.
 
     `last_accessed` is the latest `created_at` among rows for that chat (and tenant), scoped to this
     `project_id` when set on history rows, or any row with NULL `project_id` (legacy messages).
-
-    When `filter_to_user_id` is provided only sessions owned by that user are returned (AC6/AC7 —
-    Editor/Member role visibility is restricted to their own sessions and their linked journeys).
-    Project Owners pass None to receive all sessions for full governance visibility (AC5).
     """
-    # Generated by GitHub Copilot
     stmt_cs = select(ChatSession).where(
         ChatSession.project_id == project_id,
         ChatSession.tenant_id == tenant_id,
         ChatSession.is_deleted == False,  # noqa: E712
     )
-    if filter_to_user_id is not None:
-        stmt_cs = stmt_cs.where(ChatSession.user_id == filter_to_user_id)
+    if user_id is not None:
+        stmt_cs = stmt_cs.where(ChatSession.user_id == user_id)
     sessions = list(session.exec(stmt_cs).all())
     items: list[ProjectChatSessionInfo] = []
     for cs in sessions:
@@ -464,6 +289,31 @@ def _extract_em_project_id(em_response: dict) -> str:
         )
 
     return em_project_id
+
+
+def _sanitize_external_config_for_response(external_config: object) -> dict | None:
+    """Return external_config safe for API responses (never expose secrets)."""
+    if not isinstance(external_config, dict):
+        return None
+
+    safe_external_config = dict(external_config)
+    itsm_config = safe_external_config.get("itsm")
+    if isinstance(itsm_config, dict):
+        safe_itsm_config = dict(itsm_config)
+        raw_token = (
+            safe_itsm_config.get("github_token")
+            or safe_itsm_config.get("token")
+            or safe_itsm_config.get("pat_token")
+            or ""
+        )
+        has_github_token = bool(str(raw_token).strip())
+        safe_itsm_config.pop("github_token", None)
+        safe_itsm_config.pop("token", None)
+        safe_itsm_config.pop("pat_token", None)
+        safe_itsm_config["has_github_token"] = has_github_token
+        safe_external_config["itsm"] = safe_itsm_config
+
+    return safe_external_config
 
 
 def _initialize_em_project(
@@ -605,14 +455,17 @@ def create_project(
         if is_duplicate_project_name(tenant_id, normalized_project_name):
             raise ValidationError("A project with the same name already exists.")
 
-        # Initialize the project in EM before persisting local project data.
-        em_response = _initialize_em_project(
-            access_token=access_token,
-            project_name=normalized_project_name,
-            project_description=request.project_description,
-            x_api_key=x_api_key,
-        )
-        em_project_id = _extract_em_project_id(em_response)
+        is_itsm = (request.project_type or "").strip().lower() == "itsm"
+        if is_itsm:
+            em_project_id = f"ITSM:{tenant_id}:{user_id}"
+        else:
+            em_response = _initialize_em_project(
+                access_token=access_token,
+                project_name=normalized_project_name,
+                project_description=request.project_description,
+                x_api_key=x_api_key,
+            )
+            em_project_id = _extract_em_project_id(em_response)
         
         with Session(engine) as session:
             # Validate dates
@@ -703,18 +556,18 @@ def create_project(
                         journey.project_id = project_id
                         session.add(journey)
 
-            # Process team members: create RBAC assignments
-            for member in (request.team_members or []):
-                user_id_member = member.user_id
-                role_id_member = UUID(member.role_id) if member.role_id else None
-                if user_id_member and role_id_member:
-                    _ensure_rbac_assignment_for_team_member(
-                        session,
-                        tenant_id=tenant_id,
-                        project_id=project_id,
-                        user_id=user_id_member,
-                        role_id=role_id_member,
-                    )
+            if is_itsm and request.itsm_config is not None:
+                project.external_config = {
+                    **(project.external_config or {}),
+                    "itsm": {
+                        "github_url": request.itsm_config.github_url,
+                        "github_branch": request.itsm_config.github_branch,
+                        "github_token": _encrypt_pat_token(
+                            request.itsm_config.github_token
+                        ),
+                    },
+                }
+                session.add(project)
 
             session.commit()
             chat_sessions = list_project_chat_sessions_for_project(session, project_id, tenant_id)
@@ -792,33 +645,65 @@ def update_project(
                 project.agent_selection_policy = request.agent_selection_policy
 
             if "team_members" in provided:
-                # Build and sync team members
-                team_members_input = request.team_members or []
-                team_members_jsonb = _build_team_members_jsonb(
-                    [member.model_dump() for member in team_members_input]
+                project.team_members = _build_team_members_jsonb( 
+                    [member.model_dump() for member in request.team_members]
                 )
-                project.team_members = team_members_jsonb
-                
-                # Sync RBAC assignments: deactivate for removed members, create/reactivate for added
-                _sync_rbac_assignments(
-                    session,
-                    tenant_id=tenant_id,
-                    project_id=project_id,
-                    incoming_team_members=team_members_jsonb,
+
+            if "itsm_config" in provided and request.itsm_config is not None:
+                existing_itsm_config = {}
+                if isinstance(project.external_config, dict):
+                    maybe_itsm = project.external_config.get("itsm")
+                    if isinstance(maybe_itsm, dict):
+                        existing_itsm_config = maybe_itsm
+
+                incoming_token = (request.itsm_config.github_token or "").strip()
+                preserved_token = (
+                    _encrypt_pat_token(incoming_token)
+                    if incoming_token
+                    else str(
+                        existing_itsm_config.get("github_token")
+                        or existing_itsm_config.get("token")
+                        or existing_itsm_config.get("pat_token")
+                        or ""
+                    )
                 )
-                
-                # Create or reactivate assignments for team members
-                for member in team_members_input:
-                    user_id_member = member.user_id
-                    role_id_member = UUID(member.role_id) if member.role_id else None
-                    if user_id_member and role_id_member:
-                        _ensure_rbac_assignment_for_team_member(
-                            session,
-                            tenant_id=tenant_id,
-                            project_id=project_id,
-                            user_id=user_id_member,
-                            role_id=role_id_member,
-                        )
+
+                project.external_config = {
+                    **(project.external_config or {}),
+                    "itsm": {
+                        "github_url": request.itsm_config.github_url,
+                        "github_branch": request.itsm_config.github_branch,
+                        "github_token": preserved_token,
+                    },
+                }
+
+            if "itsm_config" in provided and request.itsm_config is not None:
+                existing_itsm_config = {}
+                if isinstance(project.external_config, dict):
+                    maybe_itsm = project.external_config.get("itsm")
+                    if isinstance(maybe_itsm, dict):
+                        existing_itsm_config = maybe_itsm
+
+                incoming_token = (request.itsm_config.github_token or "").strip()
+                preserved_token = (
+                    _encrypt_pat_token(incoming_token)
+                    if incoming_token
+                    else str(
+                        existing_itsm_config.get("github_token")
+                        or existing_itsm_config.get("token")
+                        or existing_itsm_config.get("pat_token")
+                        or ""
+                    )
+                )
+
+                project.external_config = {
+                    **(project.external_config or {}),
+                    "itsm": {
+                        "github_url": request.itsm_config.github_url,
+                        "github_branch": request.itsm_config.github_branch,
+                        "github_token": preserved_token,
+                    },
+                }
 
             project.updated_at = datetime.now(timezone.utc)
 
@@ -856,14 +741,8 @@ def get_project_entity(
     project_id: UUID,
     tenant_id: str,
     user_id: str,
-    filter_sessions_to_user_id: str | None = None,
 ) -> ProjectEntityResponse:
-    """Return the complete project entity for an authorized user.
-
-    `filter_sessions_to_user_id` — when provided (non-owner role), only chat sessions owned by
-    that user are included in the response, enforcing AC6 (journey visibility) and AC7 (session
-    privacy).  Pass None for Project Owners to receive all sessions (AC5 governance view).
-    """
+    """Return the complete project entity for an authorized user."""
     try:
         with Session(engine) as session:
             statement = select(Project).where(
@@ -883,7 +762,9 @@ def get_project_entity(
                 linked_chat = session.get(ChatSession, project.chat_session_id)
                 if linked_chat is None or linked_chat.is_deleted:
                     payload["chat_session_id"] = None
-            
+            norm_team = _normalize_team_members_for_response(payload.get("team_members"))
+            payload["team_members"] = [m.model_dump() for m in norm_team]
+
             # Enrich team members with capabilities
             team_members_raw = payload.get("team_members") or []
             enriched_team_members = _enrich_team_members_with_capabilities(
@@ -893,11 +774,15 @@ def get_project_entity(
                 team_members=team_members_raw,
             )
             payload["team_members"] = enriched_team_members
-            
+
+            norm_team = _normalize_team_members_for_response(payload.get("team_members"))
+            payload["team_members"] = [m.model_dump() for m in norm_team]
+            payload["external_config"] = _sanitize_external_config_for_response(
+                payload.get("external_config")
+            )
             payload["context"] = _build_project_context_entities(session, project)
             payload["chat_sessions"] = list_project_chat_sessions_for_project(
-                session, project.project_id, tenant_id,
-                filter_to_user_id=filter_sessions_to_user_id,
+                session, project.project_id, tenant_id, user_id
             )
             return ProjectEntityResponse.model_validate(payload)
 
@@ -971,3 +856,72 @@ def get_project_context_for_ih(
     except Exception as e:
         logger.error("Error fetching project context for IH %s: %s", project_id, e, exc_info=True)
         return {}
+
+
+ITSM_PROJECT_NAME = "ITSM Remediation"
+
+
+def get_itsm_github_config_for_project(project_id: UUID) -> dict | None:
+    """Return {github_url, github_branch, github_token} from
+    Project.external_config['itsm'], or None when absent.
+    """
+    try:
+        with Session(engine) as session:
+            project = session.get(Project, project_id)
+            if project is None:
+                return None
+
+            ext = project.external_config or {}
+            itsm = ext.get("itsm") if isinstance(ext, dict) else None
+            if not isinstance(itsm, dict):
+                return None
+
+            return {
+                "github_url": itsm.get("github_url") or itsm.get("repo_url") or "",
+                "github_branch": itsm.get("github_branch") or itsm.get("branch") or "",
+                "github_token": _decrypt_pat_token(
+                    str(itsm.get("github_token") or itsm.get("token") or "")
+                ),
+            }
+    except Exception as e:
+        logger.error("get_itsm_github_config_for_project failed for project %s: %s", project_id, e, exc_info=True)
+        return None
+
+
+def get_user_itsm_project(
+    tenant_id: str,
+    user_id: str,
+) -> UUID:
+    """Return the latest non-deleted ITSM project accessible to the user.
+
+    Checks ownership, the team_members JSONB array (primary store), and the
+    ProjectTeamMember relational table so any project member can trigger
+    remediation.
+    """
+    with Session(engine) as session:
+        # Fetch all non-deleted ITSM projects for the tenant, then filter
+        # by access in Python — mirrors _project_has_access and handles the
+        # team_members JSONB store that is the primary membership mechanism.
+        all_stmt = (
+            select(Project)
+            .where(Project.tenant_id == tenant_id)
+            .where(func.lower(Project.project_type) == "itsm")
+            .where(Project.deleted_at.is_(None))
+        )
+        projects = session.exec(all_stmt).all()
+
+        accessible = [
+            p for p in projects
+            if _project_has_access(session, p, tenant_id, user_id)
+        ]
+        if accessible:
+            accessible.sort(key=lambda p: p.created_at or datetime.min, reverse=True)
+            return accessible[0].project_id
+
+    raise NotFoundError(
+        message=(
+            "No ITSM project found for this user. "
+            "Please create a project with type 'itsm' before running remediation."
+        ),
+        resource="itsm_project",
+    )

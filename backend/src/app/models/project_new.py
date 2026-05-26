@@ -26,17 +26,6 @@ class ProjectContextInput(BaseModel):
     attachments: Optional[list[ContextAttachmentInput]] = None
 
 
-class ProjectTeamMemberCapabilities(BaseModel):
-    """Capabilities for a team member on a project."""
-    model_config = ConfigDict(populate_by_name=True)
-    
-    view_metadata: bool = False
-    edit_metadata: bool = False
-    manage_members: bool = False
-    archive_project: bool = False
-    delete_project: bool = False
-
-
 class ProjectTeamMemberInput(BaseModel):
     """Team member input from the request payload."""
     model_config = ConfigDict(populate_by_name=True)
@@ -45,27 +34,22 @@ class ProjectTeamMemberInput(BaseModel):
     first_name: str = Field(validation_alias=AliasChoices("firstName", "first_name"))
     last_name: str = Field(validation_alias=AliasChoices("lastName", "last_name"))
     role: str
-    role_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("roleId", "role_id"))
     email: Optional[str] = None
 
 
-class ProjectTeamMemberResponse(BaseModel):
-    """Team member response with capabilities from project endpoints."""
+class ItsmConfigInput(BaseModel):
+    """ITSM GitHub credentials. Persisted as `Project.external_config['itsm']`."""
     model_config = ConfigDict(populate_by_name=True)
-    
-    id: str = Field(validation_alias=AliasChoices("id", "user_id"))
-    first_name: str = Field(validation_alias=AliasChoices("first_name", "firstName"))
-    last_name: str = Field(validation_alias=AliasChoices("last_name", "lastName"))
-    role: str
-    role_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("role_id", "roleId"))
-    email: str = Field(validation_alias=AliasChoices("email", "email"))
-    capabilities: ProjectTeamMemberCapabilities = Field(default_factory=ProjectTeamMemberCapabilities)
+
+    github_url: str = Field(alias="githubUrl")
+    github_branch: str = Field(alias="githubBranch")
+    github_token: str = Field(alias="githubToken")
 
 
 class CreateProjectRequest(BaseModel):
     """Request body for POST /v1/projects/"""
     model_config = ConfigDict(populate_by_name=True)
-    
+
     project_name: str = Field(alias="projectName")
     project_type: str = Field(alias="projectType")
     project_description: Optional[str] = Field(default=None, alias="projectDescription")
@@ -77,6 +61,7 @@ class CreateProjectRequest(BaseModel):
     models: Optional[list[str]] = None
     agent_selection_policy: Optional[str] = Field(default=None, alias="agentSelectionPolicy")
     chat_session_id: Optional[UUID] = Field(default=None, alias="chatSessionId")
+    itsm_config: Optional[ItsmConfigInput] = Field(default=None, alias="itsmConfig")
 
 
 class UpdateProjectRequest(BaseModel):
@@ -93,6 +78,7 @@ class UpdateProjectRequest(BaseModel):
     team_members: Optional[list[ProjectTeamMemberInput]] = Field(default=None, alias="teamMembers")
     models: Optional[list[str]] = None
     agent_selection_policy: Optional[str] = Field(default=None, alias="agentSelectionPolicy")
+    itsm_config: Optional[ItsmConfigInput] = Field(default=None, alias="itsmConfig")
 
 
 class ContextAttachmentResponse(BaseModel):
@@ -163,7 +149,7 @@ class ProjectEntityResponse(BaseModel):
     project_type: Optional[str] = None
     client: Optional[str] = None
     industry: list[str] = Field(default_factory=list)
-    team_members: list[ProjectTeamMemberResponse | dict] = Field(default_factory=list)
+    team_members: list[dict] = Field(default_factory=list)
     context: list[ProjectContextEntityResponse] = Field(default_factory=list)
     chat_sessions: list[ProjectChatSessionInfo] = Field(
         default_factory=list,
@@ -178,6 +164,7 @@ class ProjectEntityResponse(BaseModel):
     em_project_id: str
     ingestion_id: list[str] = Field(default_factory=list)
     classification: Optional[str] = None
+    external_config: Optional[dict] = None
     current_version: int
     created_at: datetime
     updated_at: datetime
