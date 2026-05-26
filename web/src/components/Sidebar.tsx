@@ -699,8 +699,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const isCanvasShellRoute =
     pathname === ROUTE_PATHS.PLAYGROUND ||
-    pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`) ||
-    pathname.endsWith('/dashboard');
+    pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
   const openChatFromSidebar = useCallback(
     (chat: ChatSessionData & { chat_id: string }) => {
@@ -973,18 +972,20 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (itemId === "Dashboard") {
       const isOnPlayground =
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
-        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`) ||
-        location.pathname.endsWith('/dashboard');
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
-      if (isOnPlayground) {
-        window.dispatchEvent(
-          new CustomEvent("open-dashboard", {
-            detail: { tabId: `dashboard-${Date.now()}` },
-          }),
-        );
-      } else {
-        navigate(`${ROUTE_PATHS.HOME}/dashboard`);
-      }
+      (
+        window as Window & {
+          __openDashboardIntent?: boolean;
+        }
+      ).__openDashboardIntent = true;
+
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        replace: isOnPlayground,
+        state: {
+          openDashboard: true,
+        },
+      });
     }
 
     if (itemId === "Worklist") {

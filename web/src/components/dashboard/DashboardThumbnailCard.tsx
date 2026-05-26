@@ -1,32 +1,7 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { MdArrowForward } from 'react-icons/md';
 
-import { useAuth } from '../../auth/hooks/useAuth';
 import type { DashboardGalleryItem } from './DashboardGallery';
-
-function formatRelativeTime(iso: string): string {
-  if (!iso.trim()) return '';
-  const timestamp = new Date(iso).getTime();
-  if (Number.isNaN(timestamp)) return 'just now';
-  const diffMs = Date.now() - timestamp;
-  const minutes = Math.max(1, Math.floor(diffMs / (60 * 1000)));
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hr ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days > 1 ? 's' : ''} ago`;
-}
-
-function getInitials(name: string): string {
-  const parts = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-
-  if (parts.length === 0) return '—';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
 
 function ThumbnailMock({ kind }: { kind: DashboardGalleryItem['thumbnailKind'] }) {
   if (kind === 'ams') {
@@ -175,17 +150,6 @@ type DashboardThumbnailCardProps = {
 };
 
 export function DashboardThumbnailCard({ item, onOpen }: DashboardThumbnailCardProps) {
-  const { user } = useAuth();
-  const displayOwnerName = item.ownerName.trim() || user?.name?.trim() || '';
-  const hasRelativeTime = item.updatedAt.trim().length > 0;
-  const relativeTime = hasRelativeTime ? formatRelativeTime(item.updatedAt) : '';
-  const displayProjectName = item.projectName.trim();
-
-  const initials = useMemo(
-    () => (displayOwnerName ? getInitials(displayOwnerName) : ''),
-    [displayOwnerName],
-  );
-
   return (
     <button
       type="button"
@@ -202,34 +166,12 @@ export function DashboardThumbnailCard({ item, onOpen }: DashboardThumbnailCardP
 
       {/* Card Footer */}
       <div className="mt-3 flex flex-1 flex-col justify-between">
-        {displayProjectName && (
-          <p className="mb-0.5 truncate text-body-sm text-text-secondary">{displayProjectName}</p>
-        )}
         <div className="mb-2 flex items-start justify-between gap-2">
           <div className="flex-1 text-left">
             <h3 className="line-clamp-1 text-body-md font-medium leading-snug text-text-primary">
               {item.title}
             </h3>
           </div>
-        </div>
-
-        {/* Owner + Update Time */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            {displayOwnerName && (
-              <>
-                <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-bg-muted text-[11px] font-medium text-text-secondary">
-                  {initials}
-                </div>
-                <p className="truncate text-body-sm font-medium text-text-primary">
-                  {displayOwnerName}
-                </p>
-              </>
-            )}
-          </div>
-          {hasRelativeTime && (
-            <p className="flex-shrink-0 text-xs text-text-tertiary">{relativeTime}</p>
-          )}
         </div>
       </div>
     </button>

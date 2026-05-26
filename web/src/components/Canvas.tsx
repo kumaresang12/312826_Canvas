@@ -328,12 +328,6 @@ const Canvas: React.FC<CanvasProps> = ({
       ];
     }
 
-    // Bootstrap dashboard gallery tab when navigating directly to dashboard route
-    const isDashboardBootstrap = window.location.pathname.endsWith('/dashboard');
-    if (isDashboardBootstrap) {
-      return [{ id: 'default', title: 'Dashboard', isDashboard: true }];
-    }
-
     return [
       {
         id: "default",
@@ -522,6 +516,7 @@ const Canvas: React.FC<CanvasProps> = ({
     openAmsRemediateChat?: boolean;
     amsChatSessionId?: string;
     openAmsDashboard?: boolean;
+    openDashboard?: boolean;
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
   const isCollabChatFromNavigation =
@@ -571,6 +566,8 @@ const Canvas: React.FC<CanvasProps> = ({
     !requestedSidebarChatId || requestedSidebarChatId === activeChatSessionId;
   const handledAmsRemediateLocationKeyRef = useRef<string | null>(null);
   const handledAmsDashboardLocationKeyRef = useRef<string | null>(null);
+  const handledDashboardLocationKeyRef = useRef<string | null>(null);
+  const pendingDashboardConsumeNavigateRef = useRef<(() => void) | null>(null);
   // Stores the intent-consume navigate so it fires AFTER the setDocTabs update
   // commits. Calling navigate() in the same effect tick as setDocTabs() causes
   // React Router to re-render before docTabs reflects the new AMS tab, which
@@ -797,13 +794,13 @@ const Canvas: React.FC<CanvasProps> = ({
         prev[0].id === "default" &&
         !prev[0].isAmsDashboard &&
         !prev[0].isDashboard &&
+        !prev[0].isUserDashboard &&
         !prev[0].isMarketplace &&
         !prev[0].isProjects &&
         !prev[0].isWorklist &&
         !prev[0].isFavorites &&
         !prev[0].isAgentCreation &&
-        !prev[0].isAgents &&
-        !prev[0].isUserDashboard
+        !prev[0].isAgents
       ) {
         return [
           {
@@ -824,6 +821,13 @@ const Canvas: React.FC<CanvasProps> = ({
 
   // Fire the deferred AMS intent-consume navigate AFTER docTabs commits.
   // See pendingAmsConsumeNavigateRef for the full explanation.
+  useEffect(() => {
+    if (!pendingDashboardConsumeNavigateRef.current) return;
+    const fn = pendingDashboardConsumeNavigateRef.current;
+    pendingDashboardConsumeNavigateRef.current = null;
+    fn();
+  }, [docTabs]);
+
   useEffect(() => {
     if (!pendingAmsConsumeNavigateRef.current) return;
     const fn = pendingAmsConsumeNavigateRef.current;
@@ -1013,6 +1017,90 @@ const Canvas: React.FC<CanvasProps> = ({
       });
     }
   }, [docTabs, location, locationState?.openAgentCreation, navigate]);
+
+  useEffect(() => {
+    const shouldOpenDashboard =
+      locationState?.openDashboard === true ||
+      (
+        window as Window & {
+          __openDashboardIntent?: boolean;
+        }
+      ).__openDashboardIntent === true;
+
+    if (!shouldOpenDashboard) {
+      return;
+    }
+
+    const handledKey = `${location.key}:openDashboard`;
+    if (handledDashboardLocationKeyRef.current === handledKey) {
+      return;
+    }
+    handledDashboardLocationKeyRef.current = handledKey;
+
+    const existingDashboardTab = docTabsRef.current.find(
+      (tab) => tab.isDashboard,
+    );
+    if (existingDashboardTab) {
+      setActiveDocTabId(existingDashboardTab.id);
+    } else {
+      const shouldReplaceDefaultTab =
+        docTabsRef.current.length === 1 &&
+        docTabsRef.current[0].id === "default" &&
+        !docTabsRef.current[0].chatSessionId &&
+        !docTabsRef.current[0].isMarketplace &&
+        !docTabsRef.current[0].isWorklist &&
+        !docTabsRef.current[0].isCollections &&
+        !docTabsRef.current[0].isProjects &&
+        !docTabsRef.current[0].isFavorites &&
+        !docTabsRef.current[0].isAmsDashboard &&
+        !docTabsRef.current[0].isAgentCreation &&
+        !docTabsRef.current[0].isAgents;
+
+      if (shouldReplaceDefaultTab) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === "default"
+              ? {
+                  ...tab,
+                  title: "Dashboard",
+                  isDashboard: true,
+                }
+              : tab,
+          ),
+        );
+        setActiveDocTabId("default");
+      } else {
+        const tabId = `dashboard-${Date.now()}`;
+        setDocTabs((prev) => [
+          ...prev,
+          { id: tabId, title: "Dashboard", isDashboard: true },
+        ]);
+        setActiveDocTabId(tabId);
+      }
+    }
+
+    const nextState = { ...(location.state as Record<string, unknown> | null) };
+    if (nextState) {
+      delete nextState.openDashboard;
+    }
+    (
+      window as Window & {
+        __openDashboardIntent?: boolean;
+      }
+    ).__openDashboardIntent = false;
+    const capturedPathname = location.pathname;
+    const capturedSearch = location.search;
+    pendingDashboardConsumeNavigateRef.current = () => {
+      navigate(`${capturedPathname}${capturedSearch}`, {
+        replace: true,
+        state: nextState,
+      });
+    };
+  }, [
+    location,
+    locationState?.openDashboard,
+    navigate,
+  ]);
 
   useEffect(() => {
     const shouldOpenAmsDashboard =
@@ -2759,6 +2847,36 @@ const Canvas: React.FC<CanvasProps> = ({
         setActiveDocTabId(existingDashboardTab.id);
         return;
       }
+
+      const shouldReplaceDefaultTab =
+        docTabsRef.current.length === 1 &&
+        docTabsRef.current[0].id === "default" &&
+        !docTabsRef.current[0].chatSessionId &&
+        !docTabsRef.current[0].isMarketplace &&
+        !docTabsRef.current[0].isWorklist &&
+        !docTabsRef.current[0].isCollections &&
+        !docTabsRef.current[0].isProjects &&
+        !docTabsRef.current[0].isFavorites &&
+        !docTabsRef.current[0].isAmsDashboard &&
+        !docTabsRef.current[0].isAgentCreation &&
+        !docTabsRef.current[0].isAgents;
+
+      if (shouldReplaceDefaultTab) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === "default"
+              ? {
+                  ...tab,
+                  title: "Dashboard",
+                  isDashboard: true,
+                }
+              : tab,
+          ),
+        );
+        setActiveDocTabId("default");
+        return;
+      }
+
       // Create new dashboard tab
       setDocTabs((prev) => [
         ...prev,
@@ -2778,6 +2896,37 @@ const Canvas: React.FC<CanvasProps> = ({
         setActiveDocTabId(existingUserDashboardTab.id);
         return;
       }
+
+      const shouldReplaceDefaultTab =
+        docTabsRef.current.length === 1 &&
+        docTabsRef.current[0].id === "default" &&
+        !docTabsRef.current[0].chatSessionId &&
+        !docTabsRef.current[0].isMarketplace &&
+        !docTabsRef.current[0].isWorklist &&
+        !docTabsRef.current[0].isCollections &&
+        !docTabsRef.current[0].isProjects &&
+        !docTabsRef.current[0].isFavorites &&
+        !docTabsRef.current[0].isDashboard &&
+        !docTabsRef.current[0].isAmsDashboard &&
+        !docTabsRef.current[0].isAgentCreation &&
+        !docTabsRef.current[0].isAgents;
+
+      if (shouldReplaceDefaultTab) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === "default"
+              ? {
+                  ...tab,
+                  title: "User Dashboard",
+                  isUserDashboard: true,
+                }
+              : tab,
+          ),
+        );
+        setActiveDocTabId("default");
+        return;
+      }
+
       setDocTabs((prev) => [
         ...prev,
         { id: tabId, title: "User Dashboard", isUserDashboard: true },
@@ -2935,7 +3084,7 @@ const Canvas: React.FC<CanvasProps> = ({
   })();
   useEffect(() => {
     const isJourneyTab =
-      !!activeTab?.chatSessionId || activeTab?.isAmsDashboard === true;
+      !!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
   }, [activeDocTabId, docTabs, onActiveTabChange]);

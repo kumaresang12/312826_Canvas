@@ -1,4 +1,4 @@
-import { lazy, useEffect, type ComponentType } from 'react';
+import { lazy, useEffect } from 'react';
 import type { RouteObject } from 'react-router-dom';
 
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
@@ -16,7 +16,7 @@ const ReviewAndPublish = lazy(() =>
   import('../components/agent-creation/ReviewAndPublish').then((module) => ({
     default: module.ReviewAndPublish,
   }))
-) as unknown as ComponentType<Record<string, never>>;
+);
 const LoginPage = lazy(() => import('../pages/LoginPage'));
 const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
 const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
@@ -75,8 +75,6 @@ const SuccessToastExample = lazy(() => import('../components/successToastExample
 const DropdownDemo = lazy(() => import('../pages/DropdownDemo'));
 const IconShowcasePage = lazy(() => import('../pages/IconShowcasePage'));
 const MarketplacePage = lazy(() => import('../pages/MarketplacePage'));
-const DashboardPage = lazy(() => import('../pages/DashboardPage'));
-const LegacyDashboardPage = lazy(() => import('../pages/LegacyDashboardPage'));
 const CollectionsPage = lazy(() => import('../pages/CollectionsPage'));
 const ProjectsPage = lazy(() => import('../pages/ProjectsPage'));
 const ProjectDetailPage = lazy(() => import('../pages/ProjectDetailPage'));

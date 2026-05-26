@@ -22,7 +22,17 @@ const JourneyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
-  const isDashboardShellRoute = location.pathname.endsWith('/dashboard');
+  const isDashboardIntent =
+    (
+      location.state as {
+        openDashboard?: boolean;
+      } | null
+    )?.openDashboard === true ||
+    (
+      window as Window & {
+        __openDashboardIntent?: boolean;
+      }
+    ).__openDashboardIntent === true;
 
   const [currentChatID, setCurrentChatID] = useState<string | null>(null);
   const [playgroundChatSessions, setPlaygroundChatSessions] = useState<
@@ -34,6 +44,7 @@ const JourneyPage: React.FC = () => {
   const locationStateRef = useRef(location.state);
   const createChatSessionRef = useRef(createChatSession);
   const navigateRef = useRef(navigate);
+  const dashboardModeRef = useRef(isDashboardIntent);
   const initInFlightRef = useRef(false);
   const initKeyRef = useRef<string | null>(null);
   const createdSessionIdRef = useRef<string | null>(null);
@@ -41,6 +52,18 @@ const JourneyPage: React.FC = () => {
   useEffect(() => {
     locationStateRef.current = location.state;
   }, [location.state]);
+
+  useEffect(() => {
+    if (isDashboardIntent) {
+      dashboardModeRef.current = true;
+    }
+  }, [isDashboardIntent]);
+
+  useEffect(() => {
+    if (currentChatID) {
+      dashboardModeRef.current = false;
+    }
+  }, [currentChatID]);
 
   useEffect(() => {
     createChatSessionRef.current = createChatSession;
@@ -74,6 +97,7 @@ const JourneyPage: React.FC = () => {
       isReadOnly?: boolean;
       openAmsRemediateChat?: boolean;
       amsChatSessionId?: string;
+      openDashboard?: boolean;
     } | null;
     const stateSessionId = state?.sessionId;
     // For AMS remediate intent we only use amsChatSessionId as the session when there
@@ -92,12 +116,9 @@ const JourneyPage: React.FC = () => {
       chatSessionIdParam || stateSessionId || amsSessionIdForBootstrap || null;
     const initKey = requestedSessionId || "__create__";
 
-    // On dashboard routes, skip session creation entirely (no chat needed for gallery view)
-    if (isDashboardShellRoute && !requestedSessionId) {
+    if (dashboardModeRef.current && !requestedSessionId && !currentChatID) {
       setIsPageLoading(false);
       setError(null);
-      if (currentChatID !== null) setCurrentChatID(null);
-      setPlaygroundChatSessions((prev) => (prev.length === 0 ? prev : []));
       return;
     }
 
@@ -223,6 +244,7 @@ const JourneyPage: React.FC = () => {
           isReadOnly?: boolean;
           openAmsRemediateChat?: boolean;
           amsChatSessionId?: string;
+          openDashboard?: boolean;
         } | null;
 
         const chatInitiator = latestState?.chatInitiator
@@ -267,6 +289,7 @@ const JourneyPage: React.FC = () => {
             isReadOnly: latestState?.isReadOnly,
             openAmsRemediateChat: latestState?.openAmsRemediateChat,
             amsChatSessionId: latestState?.amsChatSessionId,
+            openDashboard: latestState?.openDashboard,
             templateId: (
               locationStateRef.current as { templateId?: string } | null
             )?.templateId,
@@ -295,6 +318,7 @@ const JourneyPage: React.FC = () => {
     chatSessionIdParam,
     currentChatID,
     location.state,
+    isDashboardIntent,
     trackPlaygroundChatSession,
   ]);
 
@@ -324,8 +348,7 @@ const JourneyPage: React.FC = () => {
 
   // Show fullscreen loader only before the first session is resolved.
   // During chat-to-chat switches keep AppShell mounted so canvas tabs are preserved.
-  // On dashboard routes, skip loader — no chat session needed, canvas bootstraps with gallery tab.
-  if (!currentChatID && !isDashboardShellRoute) {
+  if (!currentChatID && !dashboardModeRef.current) {
     return (
       <div
         className="fixed top-0 left-0 right-0 bottom-0 w-full h-screen-dynamic z-[9999] flex flex-col items-center justify-center bg-bg-default"

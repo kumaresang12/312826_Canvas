@@ -13,9 +13,6 @@ export type DashboardOpenEvent =
 export type DashboardGalleryItem = {
   id: string;
   title: string;
-  projectName: string;
-  ownerName: string;
-  updatedAt: string;
   route: string;
   openEvent: DashboardOpenEvent;
   group: DashboardGroup;
@@ -26,9 +23,6 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
   {
     id: 'ams-dashboard',
     title: 'AMS Incident management',
-    projectName: '',
-    ownerName: '',
-    updatedAt: '',
     route: '/home/ams-incidents',
     openEvent: 'open-ams-dashboard',
     group: 'recent',
@@ -37,9 +31,6 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
   {
     id: 'worklist',
     title: 'Worklist',
-    projectName: '',
-    ownerName: '',
-    updatedAt: '',
     route: '/home/worklist',
     openEvent: 'open-worklist',
     group: 'recent',
@@ -48,10 +39,7 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
   {
     id: 'user-dashboard',
     title: 'User Dashboard',
-    projectName: '',
-    ownerName: '',
-    updatedAt: '',
-    route: '/home/dashboard/marketplace',
+    route: '/playground',
     openEvent: 'open-legacy-dashboard',
     group: 'recent',
     thumbnailKind: 'marketplace',
@@ -97,9 +85,9 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
         </h1>
         <div className="mt-spacing-xs flex flex-wrap items-center gap-2 text-body-sm text-text-secondary">
           <span>Collection of your preferred dashboards from across your tools.</span>
-          <button type="button" className="text-brand-teal hover:underline">
+          <span className="text-brand-teal">
             Show more
-          </button>
+          </span>
         </div>
       </header>
 
