@@ -508,34 +508,25 @@ function getInitials(firstName: string, lastName: string): string {
   return first + last;
 }
 
-const LEGACY_ROLE_MAP: Record<string, TeamMember['role']> = {
-  Owner: 'Sub Journey Owner',
-  Editor: 'Step Executor',
-  Contributor: 'Step Owner',
-  Viewer: 'Reviewer',
-};
+const VALID_PROJECT_ROLES = new Set(['owner', 'editor', 'member']);
+
+function normalizeProjectRole(value: unknown): TeamMember['role'] {
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.trim().toLowerCase();
+  if (!VALID_PROJECT_ROLES.has(normalized)) return undefined;
+  return normalized;
+}
 
 function apiTeamMembersToTeamMemberFormat(
   members: GetProjectTeamMember[] | undefined
 ): TeamMember[] {
   if (!members || members.length === 0) return [];
-  const validRoles = new Set<TeamMember['role']>([
-    'Sub Journey Owner',
-    'Journey Orchestrator',
-    'Step Owner',
-    'Step Executor',
-    'Reviewer',
-  ]);
   return members.map((m) => {
     const firstName = m.first_name ?? '';
     const lastName = m.last_name ?? '';
     const name = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
-    const rawRole = m.role?.trim();
     const email = m.email?.trim() || undefined;
-    const role =
-      (validRoles.has(rawRole as TeamMember['role'])
-        ? (rawRole as TeamMember['role'])
-        : LEGACY_ROLE_MAP[rawRole ?? '']) ?? undefined;
+    const role = normalizeProjectRole(m.role);
     const memberId = (m.id ?? m.user_id ?? '').trim();
     return {
       id: memberId,
@@ -761,7 +752,9 @@ export default function ProjectDetailPage() {
     const currentUserId = (user?.id ?? '').trim();
     if (!currentUserId) return false;
     return teamMembers.some(
-      (member) => (member.id ?? '').trim() === currentUserId && member.role === 'Sub Journey Owner'
+      (member) =>
+        (member.id ?? '').trim() === currentUserId &&
+        normalizeProjectRole(member.role) === 'owner'
     );
   }, [teamMembers, user?.id]);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);

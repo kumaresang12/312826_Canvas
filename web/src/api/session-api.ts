@@ -1651,6 +1651,49 @@ export interface ProjectAgentSelectionPolicyOption {
   description: string;
 }
 
+export interface ProjectRoleOption {
+  role_id: number;
+  role_name: string;
+  description: string;
+}
+
+/**
+ * Fetch available project roles for team member role dropdowns.
+ * GET /v1/projects/roles
+ */
+export function useGetProjectRoles() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ProjectRoleOption[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      // BFF auth: backend validates cookie-backed session.
+    }
+
+    const response = await authFetch(`${API_BASE_URL}/v1/projects/roles`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ProjectRoleOption[] = await response.json();
+    return data;
+  }, [user]);
+}
+
 /**
  * Fetch available agent selection policies for the dropdown.
  * GET /v1/projects/agent_selection_policies
