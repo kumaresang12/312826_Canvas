@@ -167,6 +167,8 @@ export interface SendMessageOptions {
   askMode?: boolean | null;
   overrideUrl?: string;
   overrideBody?: Record<string, unknown>;
+  sentimentalAnalysis?: boolean;
+  modeSwitchMessageId?: string;
 }
 
 interface UseSessionOptions {

@@ -22,6 +22,7 @@ from app.models.chat import (
 )
 from app.services.chat_service import (
     delete_chat_session,
+    detect_mode_switch_sentiment,
     get_chat_collaboration_details,
     get_chat_session_by_id,
     get_archived_chat_session_by_id,
@@ -37,6 +38,10 @@ from app.services.chat_service import (
     should_inject_project_context,
     _log_project_context_message,
     _format_message_with_project_context,
+)
+from app.helpers.conversation_helpers import (
+    get_mode_switch_pending_meta,
+    soft_delete_mode_switch_pending,
 )
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.artifact_service import ArtifactService
@@ -838,6 +843,92 @@ async def stream_chat_handler(
                 len(chat_documents),
                 chat_id,
             )
+
+        # Sentiment-analysis path: user responded in plain text to a mode-switch CTA.
+        # Classify intent with LLM using the last 3 chat messages as context.
+        if payload.sentimental_analysis and payload.mode_switch_message_id:
+            logger.info(
+                "[MODE-SWITCH SENTIMENT] Triggered : chat=%s mode_switch_message_id=%s user_message=%r",
+                chat_id, payload.mode_switch_message_id, payload.message,
+            )
+            # Fetch last 3 user/assistant chat messages for context (exclude system rows)
+            _SENTIMENT_CONTEXT_LIMIT = 3
+            try:
+                raw_history = get_conversation_history(str(chat_id), tenant_id, user_id)
+                recent_history = [
+                    {"role": str(m.get("role", "")).lower(), "content": str(m.get("content", ""))}
+                    for m in raw_history
+                    if str(m.get("type", "")).lower() in {"chat_message", "chatmessage"}
+                    and str(m.get("role", "")).lower() in {"user", "assistant"}
+                ][-_SENTIMENT_CONTEXT_LIMIT:]
+                logger.info(
+                    "[MODE-SWITCH SENTIMENT] Using %d context turn(s): %s",
+                    len(recent_history),
+                    [{"role": t["role"], "content": t["content"][:80]} for t in recent_history],
+                )
+            except Exception:
+                logger.warning("[MODE-SWITCH SENTIMENT] Could not fetch recent history — proceeding without context")
+                recent_history = []
+            decision = await detect_mode_switch_sentiment(payload.message, recent_history)
+            logger.info(
+                "[MODE-SWITCH SENTIMENT] Decision=%r for chat=%s user_message=%r",
+                decision, chat_id, payload.message,
+            )
+            meta = get_mode_switch_pending_meta(payload.mode_switch_message_id)
+            if meta and meta.get("original_message"):
+                soft_delete_mode_switch_pending(payload.mode_switch_message_id)
+                if decision == "proceed_ask":
+                    logger.info(
+                        "[MODE-SWITCH SENTIMENT] → proceed_ask — re-issuing original_message=%r in Ask mode for chat=%s",
+                        meta["original_message"][:120], chat_id,
+                    )
+                    return StreamingResponse(
+                        stream_and_log_chat_completion(
+                            message=meta["original_message"],
+                            access_token=credentials.credentials,
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            documents=chat_documents or None,
+                            model=payload.model or meta.get("model"),
+                            ask_mode=True,
+                            user_message_id=str(user_message_id) if user_message_id else None,
+                        ),
+                        media_type="text/event-stream",
+                    )
+                # stay_agent: re-issue the original message with the mode-override prefix,
+                # matching the CTA button behaviour exactly.
+                logger.info(
+                    "[MODE-SWITCH SENTIMENT] → stay_agent — re-issuing original_message=%r in Agent mode for chat=%s",
+                    meta["original_message"][:120], chat_id,
+                )
+                stay_message = (
+                    "[MODE_SWITCH_OVERRIDE: The user wants to stay in Journey Builder / Agent mode. "
+                    "Please respond using the journey builder flow. Do NOT use the ask flow.]\n\n"
+                    + meta["original_message"]
+                )
+                return StreamingResponse(
+                    stream_and_log_chat_completion(
+                        message=stay_message,
+                        access_token=credentials.credentials,
+                        chat_id=chat_id,
+                        project_id=project_id,
+                        tenant_id=tenant_id,
+                        user_id=user_id,
+                        documents=chat_documents or None,
+                        model=payload.model or meta.get("model"),
+                        ask_mode=False,
+                        user_message_id=str(user_message_id) if user_message_id else None,
+                    ),
+                    media_type="text/event-stream",
+                )
+            else:
+                logger.warning(
+                    "[MODE-SWITCH SENTIMENT] mode_switch_pending record not found or already resolved "
+                    "for message_id=%s — falling through to normal stream",
+                    payload.mode_switch_message_id,
+                )
 
         # Stream from Integration Hub and log assistant response
         return StreamingResponse(

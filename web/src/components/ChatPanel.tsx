@@ -585,7 +585,7 @@ interface ChatPanelProps {
   onSendMessage?: (
     content: string,
     model?: string,
-    options?: { askMode?: boolean | null },
+    options?: { askMode?: boolean | null; sentimentalAnalysis?: boolean; modeSwitchMessageId?: string },
   ) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
@@ -1300,7 +1300,41 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const canSend =
     !isCollabChat && (inputText.trim().length > 0 || selectedFiles.length > 0);
-  const streamOptions = { askMode: isAskModeSelected } as const;
+
+  // Detect an unresolved mode-switch CTA in the current message list.
+  // Scan backwards: if we find an assistant MCP_UI with mode-switch buttons before
+  // any user message, the user hasn't responded yet.
+  const activeModeSwitch = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const msg = messages[i];
+      if (msg.role === "user") break; // user already responded
+      if (msg.type === "MCP_UI") {
+        try {
+          const parsed = JSON.parse(msg.content ?? "") as {
+            uiKind?: string;
+            fields?: Array<{ value?: string }>;
+          };
+          const proceedField = parsed.fields?.find((f) =>
+            f.value?.startsWith("__MODE_SWITCH_PROCEED__:"),
+          );
+          if (proceedField?.value) {
+            const parts = proceedField.value.split(":");
+            return { messageId: parts[1] };
+          }
+        } catch {
+          /* ignore unparseable */
+        }
+      }
+    }
+    return null;
+  }, [messages]);
+
+  const streamOptions = {
+    askMode: isAskModeSelected,
+    ...(activeModeSwitch
+      ? { sentimentalAnalysis: true, modeSwitchMessageId: activeModeSwitch.messageId }
+      : {}),
+  };
 
   const handleSend = async () => {
     if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)

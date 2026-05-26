@@ -115,6 +115,8 @@ export interface ChatMessage {
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
   askMode?: boolean | null;
+  sentimentalAnalysis?: boolean;
+  modeSwitchMessageId?: string;
 }
 
 export type SessionStatus = "idle" | "loading" | "ready" | "error";

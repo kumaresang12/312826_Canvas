@@ -1796,6 +1796,57 @@ async def get_ih_models(access_token: str | None) -> Any:
         return response.json()
 
 
+async def detect_mode_switch_sentiment(
+    user_message: str,
+    recent_history: list[dict] | None = None,
+) -> str:
+    """Use the LLM to classify whether the user agrees to switch to Ask mode.
+
+    ``recent_history`` is an optional list of the last few conversation messages
+    (each with ``role`` and ``content``) that give the LLM context about what
+    the user was trying to do before the mode-switch prompt appeared.
+
+    Returns ``'proceed_ask'`` if the user is agreeing to switch, or
+    ``'stay_agent'`` if they want to stay in Agent / Journey Builder mode.
+    Falls back to ``'stay_agent'`` on any error.
+    """
+    client = LLMClient()
+    try:
+        messages: list[dict[str, str]] = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a binary intent classifier. "
+                    "The assistant just asked the user whether they want to switch to Ask Mode "
+                    "or stay in Agent / Journey Builder Mode. "
+                    "Use the recent conversation context (if provided) to better understand "
+                    "the user's intent, then classify their latest response as exactly one of "
+                    "two words:\n"
+                    "  agree   — the user wants to proceed with Ask Mode\n"
+                    "  disagree — the user wants to stay in Agent Mode\n"
+                    "Reply with only that single word, nothing else."
+                ),
+            },
+        ]
+        # Inject recent conversation turns as context (user + assistant alternating)
+        for turn in (recent_history or []):
+            role = str(turn.get("role", "")).strip().lower()
+            content = str(turn.get("content", "")).strip()
+            if role in {"user", "assistant"} and content:
+                messages.append({"role": role, "content": content})
+        # Finally, the current user message being classified
+        messages.append({"role": "user", "content": user_message})
+
+        result = await client.complete(messages=messages)
+        if result and "agree" in result.strip().lower() and "disagree" not in result.strip().lower():
+            logger.info("Sentiment analysis → proceed_ask  (raw=%r)", result)
+            return "proceed_ask"
+    except Exception:
+        logger.exception("detect_mode_switch_sentiment failed — defaulting to stay_agent")
+    logger.info("Sentiment analysis → stay_agent")
+    return "stay_agent"
+
+
 async def stream_and_log_chat_completion(
     message: str,
     access_token: str | None,
@@ -1914,7 +1965,7 @@ async def stream_and_log_chat_completion(
     payload = {
         "messages": messages,
         "stream": True,
-        "agentic_mode": True,
+        "agentic_mode": not ask_mode,
         "journey_builder_mode": "conversational",
         "model": model_for_payload,
     }

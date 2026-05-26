@@ -75,6 +75,8 @@ class ChatStreamRequest(BaseModel):
     share_project_context: bool = False
     model: str | None = None
     ask_mode: bool = False
+    sentimental_analysis: bool = False
+    mode_switch_message_id: str | None = None
 
 
 class ChatStreamEvent(BaseModel):

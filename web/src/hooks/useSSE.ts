@@ -47,7 +47,7 @@ export interface UseSSEReturn {
   startStream: (
     userMessage: string,
     model?: string,
-    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown>; sentimentalAnalysis?: boolean; modeSwitchMessageId?: string }
   ) => void;
   stopStream: () => void;
 }
@@ -87,7 +87,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
     async (
       userMessage: string,
       model?: string,
-      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown>; sentimentalAnalysis?: boolean; modeSwitchMessageId?: string }
     ) => {
       // Close any existing stream
       stopStream();
@@ -123,6 +123,8 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
               model: model || 'bedrock-claude-sonnet-4-5',
               ...(options?.askMode === true && { ask_mode: true }),
               ...(options?.shareProjectContext === true && { share_project_context: true }),
+              ...(options?.sentimentalAnalysis === true && { sentimental_analysis: true }),
+              ...(options?.modeSwitchMessageId && { mode_switch_message_id: options.modeSwitchMessageId }),
             });
         const response = await fetch(streamUrl, {
           method: 'POST',
