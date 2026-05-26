@@ -792,10 +792,22 @@ const Canvas: React.FC<CanvasProps> = ({
     if (lastSyncedTitleRef.current === defaultTitle) return;
     lastSyncedTitleRef.current = defaultTitle;
     setDocTabs((prev) => {
-      if (prev.length === 1 && prev[0].id === "default" && !prev[0].isAmsDashboard) {
+      if (
+        prev.length === 1 &&
+        prev[0].id === "default" &&
+        !prev[0].isAmsDashboard &&
+        !prev[0].isDashboard &&
+        !prev[0].isMarketplace &&
+        !prev[0].isProjects &&
+        !prev[0].isWorklist &&
+        !prev[0].isFavorites &&
+        !prev[0].isAgentCreation &&
+        !prev[0].isAgents &&
+        !prev[0].isUserDashboard
+      ) {
         return [
           {
-            id: "default",
+            ...prev[0],
             title: defaultTitle,
             chatSessionId: prev[0].chatSessionId ?? activeChatSessionId,
           },
@@ -2784,6 +2796,52 @@ const Canvas: React.FC<CanvasProps> = ({
       openAmsDashboardTab(customEvent.detail);
     };
 
+    const handleOpenChatTab = (e: Event) => {
+      const customEvent = e as CustomEvent<{
+        tabId?: string;
+        chatSessionId?: string;
+        chatTitle?: string;
+      }>;
+
+      const chatSessionId = customEvent.detail?.chatSessionId?.trim();
+      if (!chatSessionId) return;
+
+      const existingTab = docTabsRef.current.find(
+        (tab) => tab.chatSessionId === chatSessionId,
+      );
+      if (existingTab) {
+        setActiveDocTabId(existingTab.id);
+        onSelectChatTab?.(chatSessionId);
+        return;
+      }
+
+      const titleFromStore = getConversationTitle(chatSessionId)?.trim();
+      const titleFromEvent = customEvent.detail?.chatTitle?.trim();
+      const nextTitle =
+        titleFromStore && titleFromStore.length > 0
+          ? titleFromStore
+          : titleFromEvent && titleFromEvent.length > 0
+            ? titleFromEvent
+            : "New tab";
+      const tabId = customEvent.detail?.tabId ?? `chat-${chatSessionId}`;
+
+      setDocTabs((prev) => {
+        if (prev.some((tab) => tab.chatSessionId === chatSessionId)) {
+          return prev;
+        }
+        return [
+          ...prev,
+          {
+            id: tabId,
+            title: nextTitle,
+            chatSessionId,
+          },
+        ];
+      });
+      setActiveDocTabId(tabId);
+      onSelectChatTab?.(chatSessionId);
+    };
+
     const handleOpenCanvasMcpTab = (e: Event) => {
       const customEvent = e as CustomEvent<{
         tabId?: string;
@@ -2847,6 +2905,7 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("open-dashboard", handleOpenDashboard);
     window.addEventListener("open-legacy-dashboard", handleOpenLegacyDashboard);
     window.addEventListener("open-ams-dashboard", handleOpenAmsDashboard);
+    window.addEventListener("open-chat-tab", handleOpenChatTab);
     window.addEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
     window.addEventListener("open-agents", handleOpenAgents);
     return () => {
@@ -2858,10 +2917,11 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-dashboard", handleOpenDashboard);
       window.removeEventListener("open-legacy-dashboard", handleOpenLegacyDashboard);
       window.removeEventListener("open-ams-dashboard", handleOpenAmsDashboard);
+      window.removeEventListener("open-chat-tab", handleOpenChatTab);
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
       window.removeEventListener("open-agents", handleOpenAgents);
     };
-  }, [openAmsDashboardTab]);
+  }, [getConversationTitle, onSelectChatTab, openAmsDashboardTab]);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeJourneyHeaderTitle = (() => {

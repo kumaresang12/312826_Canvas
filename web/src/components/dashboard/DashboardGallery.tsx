@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import { DashboardThumbnailCard } from './DashboardThumbnailCard';
 
@@ -71,7 +71,6 @@ type DashboardGalleryProps = {
 export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryProps) {
   const [activeTab, setActiveTab] = useState<DashboardGroup>('recent');
   const navigate = useNavigate();
-  const location = useLocation();
 
   const visibleItems = useMemo(() => {
     return DASHBOARD_GALLERY_ITEMS.filter((item) => item.group === activeTab);
@@ -82,9 +81,7 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
       const baseDetail = { tabId: `${item.id}-${Date.now()}` };
       window.dispatchEvent(
         new CustomEvent(item.openEvent, {
-          detail: item.openEvent === 'open-ams-dashboard'
-            ? { ...baseDetail, forceNew: true }
-            : baseDetail,
+          detail: baseDetail,
         }),
       );
     } else {
@@ -94,11 +91,11 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
 
   return (
     <section className="h-full min-h-0 overflow-auto px-5 py-5 md:px-6 md:py-6">
-      <header className="mb-5">
-        <h1 className="text-dashboard-display font-medium text-text-primary">
+      <header className="mb-6">
+        <h1 className="text-dashboard-display font-medium tracking-tight text-text-primary">
           All dashboards
         </h1>
-        <div className="mt-spacing-xs flex flex-wrap items-center gap-1 text-body-sm text-text-secondary">
+        <div className="mt-spacing-xs flex flex-wrap items-center gap-2 text-body-sm text-text-secondary">
           <span>Collection of your preferred dashboards from across your tools.</span>
           <button type="button" className="text-brand-teal hover:underline">
             Show more
@@ -106,7 +103,7 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
         </div>
       </header>
 
-      <div className="mb-5 flex items-center gap-spacing-xl border-b border-border-light">
+      <div className="mb-6 flex items-center gap-spacing-xl border-b border-border-light">
         {DASHBOARD_FILTER_TABS.map((tab) => {
           const isActive = tab.id === activeTab;
           return (
