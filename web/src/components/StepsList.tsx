@@ -7,10 +7,15 @@ import React, {
   useState,
 } from "react";
 
-import { useUpdateJourneyDraft } from "../api/session-api";
+import {
+  type JourneyExecutionTimingResponse,
+  useGetJourneyExecutionTiming,
+  useUpdateJourneyDraft,
+} from "../api/session-api";
 import { usePostCustomMessage } from "../contexts/CustomMessageContext";
 import { useProjects } from "../contexts/ProjectsContext";
 import correctIcon from "../icons/correct.svg";
+import clockStopwatchIcon from "../icons/clock-stopwatch.svg";
 import gitMergeIcon from "../icons/git-merge.svg";
 import xIcon from "../icons/x.svg";
 import {
@@ -82,6 +87,21 @@ function withSelectionToken(baseKey: string | null, selectionToken?: string | nu
   return `${baseKey}::${selectionToken ?? ''}`;
 }
 
+function formatElapsedMilliseconds(value?: number | null): string | null {
+  if (value == null || Number.isNaN(Number(value))) {
+    return null;
+  }
+
+  const totalSeconds = Math.max(0, Math.floor(Number(value) / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  if (minutes > 0) {
+    return `${minutes}m ${seconds}s`;
+  }
+  return `${seconds}s`;
+}
+
 /**
  * StepsList Component
  *
@@ -112,12 +132,40 @@ const StepsList: FC<StepsListProps> = ({
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
+  const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const [isSaving, setIsSaving] = useState(false);
   const postCustomMessage = usePostCustomMessage();
+  const [journeyTiming, setJourneyTiming] =
+    useState<JourneyExecutionTimingResponse | null>(null);
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const resolvedActiveStepId = selectedStepId ?? activeStepId;
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    if (!journeyId) {
+      setJourneyTiming(null);
+      return;
+    }
+
+    void getJourneyExecutionTiming(journeyId)
+      .then((timing) => {
+        if (!isCancelled) {
+          setJourneyTiming(timing);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) {
+          setJourneyTiming(null);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [getJourneyExecutionTiming, journeyId]);
 
   // --- Begin embedded StepConfigPanel logic ---
   // Resolve current step from central store (mirrors StepConfigPanel behavior).
@@ -282,6 +330,27 @@ const StepsList: FC<StepsListProps> = ({
     };
   }, [step, pendingMappedAgent]);
 
+  const selectedStepExecution = useMemo(() => {
+    if (!step?.id) {
+      return null;
+    }
+
+    const stepExecutionList = journeyTiming?.step_execution;
+    if (!Array.isArray(stepExecutionList)) {
+      return null;
+    }
+
+    const matched = stepExecutionList.find((entry) => entry.step_id === step.id);
+    return matched ?? null;
+  }, [journeyTiming?.step_execution, step?.id]);
+
+  const isSelectedStepCompleted = selectedStepExecution?.status === "completed";
+
+  const selectedStepElapsedDisplay = useMemo(
+    () => formatElapsedMilliseconds(selectedStepExecution?.time_elapsed),
+    [selectedStepExecution?.time_elapsed],
+  );
+
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
@@ -329,6 +398,7 @@ const StepsList: FC<StepsListProps> = ({
             onFormChange={handleOverviewFormChange}
             step={step}
             steps={availableSteps}
+            stepExecutionStartedAt={selectedStepExecution?.execution_started_at}
           />
         );
       case "agent":
@@ -568,7 +638,7 @@ const StepsList: FC<StepsListProps> = ({
   const headerBlock = (
     <div className="p-2 pb-3 border-b border-border-default bg-bg-white shrink-0 border-t-2 border-t-primary rounded-t-md">
       <div className="flex items-center justify-between gap-2 pt-2 px-[14px]">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3 min-w-0">
           <img
             src={gitMergeIcon}
             alt=""
@@ -588,6 +658,12 @@ const StepsList: FC<StepsListProps> = ({
                   : ""}
             </p>
           </div>
+          {isSelectedStepCompleted && (
+            <div className="h-8 px-4 py-[5px] bg-[#F5F8F8] rounded-[6px] justify-center items-center gap-[6px] inline-flex">
+              <div className="text-[#262626] text-[12px] font-normal">Completed</div>
+              <div className="w-4 h-4 bg-[#27D58F] rounded-full flex items-center justify-center text-white text-[10px] leading-none">✓</div>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center">
@@ -603,6 +679,12 @@ const StepsList: FC<StepsListProps> = ({
 
           {!collapsed && (
             <>
+              {isSelectedStepCompleted && selectedStepElapsedDisplay && (
+                <div className="w-[90px] h-8 bg-[#F5F8F8] rounded-[6px] justify-center items-center gap-2 inline-flex mr-3">
+                  <img src={clockStopwatchIcon} alt="" width={17} height={17} aria-hidden="true" />
+                  <div className="text-[#1B203C] text-[12px] font-medium">{selectedStepElapsedDisplay}</div>
+                </div>
+              )}
               {/* <button
                 type="button"
                 className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal"

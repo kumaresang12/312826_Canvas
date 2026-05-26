@@ -36,6 +36,7 @@ export interface McpFormProps {
    * Composed by McpRenderer as `mcp-form-{chatSessionId}-{messageId}`.
    */
   persistKey?: string;
+  initialValues?: Record<string, unknown>;
 }
 
 type FieldRenderContext = {
@@ -110,7 +111,7 @@ function getFieldRenderers(): Record<
             item.viewer === "auto" ||
             item.viewer === "office" ||
             item.viewer === "google"
-              ? item.viewer
+              ? (item.viewer as "auto" | "office" | "google")
               : undefined,
           height: typeof item.height === "number" ? item.height : undefined,
           downloadUrl:
@@ -175,6 +176,35 @@ function getFieldRenderers(): Record<
         />
       );
     },
+    password: (field, ctx, key) => {
+      const fieldKey = ctx.getFieldKey(field);
+      return (
+        <McpInput
+          key={key}
+          type="password"
+          label={field.label}
+          name={field.name}
+          placeholder={field.placeholder}
+          value={(ctx.formData[fieldKey] as string) ?? ""}
+          error={ctx.fieldErrors[fieldKey]}
+          onChange={ctx.onChange}
+        />
+      );
+    },
+    checkbox: (field, ctx, key) => {
+      const fieldKey = ctx.getFieldKey(field);
+      const checked = ctx.formData[fieldKey] === true || ctx.formData[fieldKey] === "true";
+      return (
+        <label key={key} className="mcp-field mcp-field--checkbox">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => ctx.onChange(fieldKey, e.target.checked ? "true" : "")}
+          />
+          <span>{field.label ?? field.name}</span>
+        </label>
+      );
+    },
     multiselect: (field, ctx, key) => {
       const fieldKey = ctx.getFieldKey(field);
       return (
@@ -223,12 +253,27 @@ export const McpForm: React.FC<McpFormProps> = ({
   onButtonRefresh,
   fieldErrors = {},
   persistKey,
+  initialValues,
 }) => {
   // True when the current formData came from sessionStorage on mount and the user
   // hasn't actively changed anything yet.  Resets to false on first user interaction.
   const isHydratedRef = useRef(false);
 
   const [formData, setFormData] = useState<Record<string, unknown>>(() => {
+    if (initialValues && config.fields) {
+      const seeded: Record<string, unknown> = {};
+      for (const field of config.fields) {
+        const name = field.name;
+        if (!name) continue;
+        if (name in initialValues) {
+          seeded[getMcpFieldKey(field)] = initialValues[name];
+        }
+      }
+      if (Object.keys(seeded).length > 0) {
+        isHydratedRef.current = true;
+        return seeded;
+      }
+    }
     if (!persistKey) return {};
     try {
       const raw = sessionStorage.getItem(persistKey);

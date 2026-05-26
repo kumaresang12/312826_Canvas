@@ -69,12 +69,13 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       fetchIhModels()
         .then((res) => {
           if (!mounted) return;
-          const items: Array<{ id: string; object?: string }> = Array.isArray(
-            res,
-          )
-            ? res
-            : (res?.data ?? []);
-          const ids = items.map((it) => it?.id ?? "").filter(Boolean);
+          const items: Array<string | { id?: string; object?: string }> =
+            Array.isArray(res)
+              ? res
+              : ((res as { data?: Array<{ id?: string; object?: string }> })?.data ?? []);
+          const ids = items
+            .map((it) => (typeof it === "string" ? it : (it?.id ?? "")))
+            .filter(Boolean);
           setAvailableModelIds(ids);
           usePlaygroundDashboardStore.getState().setListAgent(ids);
         })

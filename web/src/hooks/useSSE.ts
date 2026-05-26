@@ -13,7 +13,8 @@ export interface SSEMessage {
     | 'error'
     | 'system_generated'
     | 'upload_complete'
-    | 'mcp-ui';
+    | 'mcp-ui'
+    | 'hitl-mcp-ui';
   content?: string;
   error?: string;
   file_name?: string;
@@ -277,9 +278,16 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                     continue;
                   }
 
+                  // Handle link references
+                  if (data.type === 'link' && data.content) {
+                    onMessage?.(data);
+                    continue;
+                  }
+
                   // Handle mcp-ui (dynamic form from API)
                   if ((data as { type: string }).type === 'mcp-ui') {
-                    // uiKind === "mdRenderer" carries ask-mode-context markdown → route to canvas, not chat
+                    // Forward mdRenderer payloads to onMessage; useSession owns the
+                    // canvas update so ask-mode markdown is emitted only once.
                     try {
                       const mcpRaw = (data as { type: string; content?: string }).content;
                       if (mcpRaw) {

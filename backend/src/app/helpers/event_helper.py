@@ -36,6 +36,8 @@ from typing import Any
 
 import httpx
 
+from app.utils.otel_helper import current_otel_trace_hex
+
 logger = logging.getLogger(__name__)
 
 _TOPIC = "canvas"
@@ -118,12 +120,23 @@ class Event:
         self.user_id = user_id
         self.actor_type = actor_type
         self.status = status
-        self.trace_id = trace_id or str(uuid.uuid4())
+        _caller_trace_id = trace_id
+        _otel_hex = current_otel_trace_hex()
+        self.trace_id = trace_id or _otel_hex
         self.run_id = run_id or str(uuid.uuid4())
         self.payload = payload or {}
         self.headers = headers or {"x-source": _SOURCE_PRODUCT}
         self.source_product = source_product
         self.key = str(uuid.uuid4())
+        logger.info(
+            "OTEL-TRACE site=event_helper event_type=%s | caller_trace_id=%s | "
+            "otel_current_trace_id=%s | final_trace_id=%s | event_key=%s",
+            event_type,
+            _caller_trace_id or "<none>",
+            _otel_hex or "<none>",
+            self.trace_id or "<none>",
+            self.key,
+        )
 
     def to_payload(self) -> dict:
         return {
