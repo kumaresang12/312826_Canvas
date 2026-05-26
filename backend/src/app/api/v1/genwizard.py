@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
+from app.core.security import extract_tenant_and_user
 from app.services.genwizard_service import GenWizardService
-from app.utils.keycloak import validate_access_token
 
 logger = logging.getLogger(__name__)
 
@@ -54,9 +54,8 @@ async def genwizard_webhook(
     Returns:
         Acknowledgement of successful receipt.
     """
-    access_token = credentials.credentials
     try:
-        validate_access_token(access_token)
+        tenant_id, _ = extract_tenant_and_user(credentials)
     except Exception as exc:
         logger.warning("Invalid bearer token for GenWizard webhook: %s", exc)
         raise HTTPException(
@@ -64,11 +63,14 @@ async def genwizard_webhook(
             detail="Invalid or expired token",
         ) from exc
 
+    access_token = credentials.credentials
+
     try:
         service = GenWizardService()
         return await service.handle_webhook(
             payload.model_dump(mode="json"),
             access_token=access_token,
+            tenant_id=tenant_id,
         )
     except ValueError as exc:
         logger.warning("Bad GenWizard webhook request: %s", exc)

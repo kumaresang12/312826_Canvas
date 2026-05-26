@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import ipaddress
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 from typing import Any
 from uuid import UUID
 
@@ -13,15 +16,20 @@ from sqlalchemy import desc
 from sqlmodel import Session, select
 
 from app.db.engine import engine
-from app.db.models import ChatSession, JourneyChatSession, JourneyDraft
+from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft
+from app.core.config import settings
 from app.services.hitl_service import forward_response_to_execution
 from app.services.ih_service import send_step_output
 from app.services.visualization_service import VisualizationService
+from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
 
 FETCH_TIMEOUT_SECONDS = 20.0
 MAX_MARKDOWN_BYTES = 2 * 1024 * 1024
+DEFAULT_ALLOWED_PRESIGNED_HOSTS = {
+    "dhuat-agentmanagerstandalonestaging.atrmywizard-aiops.com",
+}
 
 
 def _parse_output_json(output_text: str) -> dict[str, Any]:
@@ -38,8 +46,40 @@ def _extract_presigned_url(output_json: dict[str, Any]) -> str:
     presigned_url = str(output_json.get("presigned_url") or "").strip()
     if not presigned_url:
         raise ValueError("presigned_url missing in payload.data.output")
-    if not (presigned_url.startswith("http://") or presigned_url.startswith("https://")):
+    parsed = urlparse(presigned_url)
+    if parsed.scheme not in {"http", "https"}:
         raise ValueError("presigned_url must be an absolute http(s) URL")
+
+    hostname = str(parsed.hostname or "").strip().lower()
+    if not hostname:
+        raise ValueError("presigned_url host is missing")
+
+    env_hosts = {
+        h.strip().lower()
+        for h in str(os.environ.get("GENWIZ_PRESIGNED_ALLOWED_HOSTS") or "").split(",")
+        if h.strip()
+    }
+    allowed_hosts = set(DEFAULT_ALLOWED_PRESIGNED_HOSTS)
+    allowed_hosts.update(env_hosts)
+
+    if hostname not in allowed_hosts:
+        raise ValueError("presigned_url host is not in allowlist")
+
+    try:
+        host_ip = ipaddress.ip_address(hostname)
+    except ValueError:
+        host_ip = None
+
+    if host_ip is not None and (
+        host_ip.is_private
+        or host_ip.is_loopback
+        or host_ip.is_link_local
+        or host_ip.is_unspecified
+        or host_ip.is_multicast
+        or host_ip.is_reserved
+    ):
+        raise ValueError("presigned_url host ip is not allowed")
+
     return presigned_url
 
 
@@ -88,7 +128,7 @@ def _resolve_step_uuid_from_ih_step_id(
 
 async def _download_markdown(presigned_url: str) -> str:
     timeout = httpx.Timeout(FETCH_TIMEOUT_SECONDS)
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         response = await client.get(presigned_url)
         response.raise_for_status()
 
@@ -101,7 +141,13 @@ async def _download_markdown(presigned_url: str) -> str:
 class GenWizardService:
     """Handles GenWizard webhook business logic."""
 
-    async def handle_webhook(self, payload: dict[str, Any], *, access_token: str) -> dict[str, Any]:
+    async def handle_webhook(
+        self,
+        payload: dict[str, Any],
+        *,
+        access_token: str,
+        tenant_id: str,
+    ) -> dict[str, Any]:
         """Process an incoming GenWizard webhook payload.
 
         Required behavior:
@@ -113,6 +159,10 @@ class GenWizardService:
         6. Notify IH using existing HITL resolution functionality.
         7. Send markdown to IH step output PUT endpoint.
         """
+        tenant_id_text = str(tenant_id or "").strip()
+        if not tenant_id_text:
+            raise ValueError("tenant_id is required")
+
         conversation_id_text = str(payload.get("conversation_id") or "").strip()
         if not conversation_id_text:
             raise ValueError("conversation_id is required")
@@ -137,11 +187,21 @@ class GenWizardService:
         output_json = _parse_output_json(output_text)
         presigned_url = _extract_presigned_url(output_json)
         output_status = str(output_json.get("status") or "succeeded").strip().lower()
+        step_status = "completed" if output_status in {"succeeded", "completed", "success"} else output_status
+
+        logger.info(
+            "GenWizard webhook received: tenant_id=%s conversation_id=%s ih_step_id=%s status=%s",
+            tenant_id_text,
+            conversation_id_text,
+            ih_step_id,
+            output_status,
+        )
 
         with Session(engine) as db_session:
             chat_session = db_session.exec(
                 select(ChatSession).where(
                     ChatSession.chat_id == conversation_id,
+                    ChatSession.tenant_id == tenant_id_text,
                     ChatSession.is_deleted == False,  # noqa: E712
                 )
             ).first()
@@ -150,7 +210,10 @@ class GenWizardService:
 
             journey_chat_link = db_session.exec(
                 select(JourneyChatSession)
-                .where(JourneyChatSession.chat_id == conversation_id)
+                .where(
+                    JourneyChatSession.chat_id == conversation_id,
+                    JourneyChatSession.tenant_id == tenant_id_text,
+                )
                 .order_by(desc(JourneyChatSession.created_at))
             ).first()
             if journey_chat_link is None:
@@ -159,7 +222,9 @@ class GenWizardService:
             journey_id = journey_chat_link.journey_id
             draft = db_session.exec(
                 select(JourneyDraft)
+                .join(Journey, Journey.journey_id == JourneyDraft.journey_id)
                 .where(JourneyDraft.journey_id == journey_id)
+                .where(Journey.tenant_id == tenant_id_text)
                 .order_by(desc(JourneyDraft.updated_at))
             ).first()
             if draft is None:
@@ -183,7 +248,7 @@ class GenWizardService:
                 visualization_type="markdown",
             )
 
-            step_node["status"] = "completed" if output_status in {"succeeded", "completed", "success"} else output_status
+            step_node["status"] = step_status
             step_node["execution_ended_at"] = datetime.now(timezone.utc).isoformat()
             draft.flow_json = flow_json
             db_session.add(draft)
@@ -192,16 +257,37 @@ class GenWizardService:
 
             workflow_id = str(draft.ih_workflow_id or "").strip() or str(journey_id)
 
+        ih_access_token = None
+        try:
+            ih_access_token = await exchange_token_for_access(
+                access_token,
+                audience=settings.ih_audience,
+            )
+            if not ih_access_token:
+                logger.warning(
+                    "IH token exchange returned empty token for journey_id=%s step_uuid=%s",
+                    journey_id,
+                    step_uuid,
+                )
+        except Exception as exc:
+            logger.warning(
+                "IH token exchange failed for journey_id=%s step_uuid=%s: %s",
+                journey_id,
+                step_uuid,
+                exc,
+            )
+
         await forward_response_to_execution(
             workflow_id,
             {
                 "step_id": ih_step_id,
                 "scenario": "execution_complete",
                 "provided_inputs": {
-                    "status": "completed",
+                    "status": step_status,
                     "source": "genwizard_webhook",
                 },
             },
+            ih_access_token=ih_access_token,
         )
 
         ih_put_response = await send_step_output(
