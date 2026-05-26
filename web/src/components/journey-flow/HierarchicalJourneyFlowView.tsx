@@ -4681,8 +4681,9 @@ const HierarchicalJourneyFlowView: React.FC<
     const hasStepCompleted = (stepId: string) =>
       liveStatusRecord[stepId] === "completed";
 
+    const hasManualSelection = stepIds.length > 0;
     const isAllStepsAlreadyExecuted = allExecutableStepIds.every(hasStepCompleted);
-    if (isAllStepsAlreadyExecuted) {
+    if (!hasManualSelection && isAllStepsAlreadyExecuted) {
       onShowNotificationToast?.({
         title: "Run unavailable",
         message: "All steps are already executed.",
@@ -4691,19 +4692,17 @@ const HierarchicalJourneyFlowView: React.FC<
       return;
     }
 
-    const hasManualSelection = stepIds.length > 0;
     const candidateStepIds = hasManualSelection
       ? stepIds
       : allExecutableStepIds;
 
-    const pendingStepIds = candidateStepIds.filter(
-      (stepId) => !hasStepCompleted(stepId),
-    );
-    const executedStepIds = candidateStepIds.filter(hasStepCompleted);
+    const executableStepIds = hasManualSelection
+      ? candidateStepIds
+      : candidateStepIds.filter((stepId) => !hasStepCompleted(stepId));
 
     const stepsToExecute = Array.from(
       new Set(
-        pendingStepIds
+        executableStepIds
           .map((stepId) => selectedStepNumberById.get(stepId))
           .filter(
             (stepNumber): stepNumber is string =>
@@ -4712,26 +4711,17 @@ const HierarchicalJourneyFlowView: React.FC<
       ),
     );
 
-    // All selected (or all) steps already executed
+    // No selected/all steps resolved to executable step numbers.
     if (stepsToExecute.length === 0) {
       onShowNotificationToast?.({
         title: hasManualSelection ? "Nothing to run" : "Already executed",
         message:
           hasManualSelection
-            ? "Selected step(s) already executed."
+            ? "No executable selected step(s) were found."
             : "All steps are already executed.",
         variant: "error",
       });
       return;
-    }
-
-    // Some of the manually-selected steps are already executed — skip them and inform the user
-    if (hasManualSelection && executedStepIds.length > 0) {
-      onShowNotificationToast?.({
-        title: "Skipping already executed step(s)",
-        message: `Skipping ${executedStepIds.length} already executed step(s). Running ${stepsToExecute.length} pending step(s).`,
-        variant: "info",
-      });
     }
 
     if (!chatSessionId || !journeyId) {
@@ -4890,7 +4880,6 @@ const HierarchicalJourneyFlowView: React.FC<
   const handleRunSelectedSteps = useCallback(async () => {
     if (
       isExecutingRun ||
-      selectedGroupedStepIds.length === 0 ||
       !chatSessionId ||
       !journeyId
     ) {
