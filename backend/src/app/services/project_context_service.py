@@ -18,7 +18,7 @@ from app.api.exceptions import NotFoundError, ValidationError
 from app.core.config import settings
 from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
-from app.db.models import Project, ProjectContext
+from app.db.models import ChatSession, ConversationHistory, Project, ProjectContext
 from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
@@ -27,6 +27,7 @@ EM_POLL_START_DELAY = 5
 EM_POLL_ATTEMPTS = 6
 EM_POLL_INTERVAL = 5
 EM_WAIT_AFTER_404 = 3
+CHAT_HISTORY_CONTEXT_STATUS = "chat_history_boundary"
 
 
 def _pretty_log(payload: dict) -> str:
@@ -134,6 +135,216 @@ def _get_project_for_tenant(session: Session, tenant_id: str, project_id: UUID) 
 	if project is None:
 		raise NotFoundError("Project not found", resource="project")
 	return project
+
+
+def _get_chat_session_for_tenant(session: Session, tenant_id: str, chat_id: UUID) -> ChatSession:
+	statement = select(ChatSession).where(
+		ChatSession.chat_id == chat_id,
+		ChatSession.tenant_id == tenant_id,
+		ChatSession.is_deleted.is_(False),
+	)
+	chat_session = session.exec(statement).first()
+	if chat_session is None:
+		raise NotFoundError("Chat session not found", resource="chat_session")
+	return chat_session
+
+
+def _extract_chat_history_boundary_metadata(context: ProjectContext) -> dict:
+	attachments = context.attachments or []
+	if not isinstance(attachments, list) or not attachments:
+		return {}
+	first_attachment = attachments[0]
+	return first_attachment if isinstance(first_attachment, dict) else {}
+
+
+def _is_chat_history_boundary_context(context: ProjectContext, chat_id: UUID) -> bool:
+	if str(context.status or "").strip().lower() != CHAT_HISTORY_CONTEXT_STATUS:
+		return False
+	metadata = _extract_chat_history_boundary_metadata(context)
+	return str(metadata.get("chat_id") or "").strip() == str(chat_id)
+
+
+def _remove_project_context_and_unlink(
+	session: Session,
+	project: Project,
+	context: ProjectContext,
+	*,
+	hard_delete: bool,
+) -> None:
+	now = datetime.now(timezone.utc)
+	project_context_ids = [
+		str(context_id)
+		for context_id in (project.context or [])
+		if str(context_id) != str(context.context_id)
+	]
+	project.context = project_context_ids
+	project.updated_at = now
+
+	if hard_delete:
+		session.delete(context)
+	else:
+		context.status = "inactive"
+		context.updated_at = now
+		session.add(context)
+
+	session.add(project)
+
+
+def _render_chat_history_context_content(messages: list[ConversationHistory]) -> str:
+	lines: list[str] = []
+	for message in messages:
+		role = str(message.role or "assistant").strip().upper() or "ASSISTANT"
+		timestamp = message.created_at.isoformat() if message.created_at else ""
+		content = str(message.content or "").strip()
+		if not content:
+			continue
+		lines.append(f"[{timestamp}] {role}")
+		lines.append(content)
+		if message.document_path:
+			lines.append(f"[artifact] {message.document_path}")
+		lines.append("")
+
+	if not lines:
+		raise ValidationError("No chat content available up to the selected message")
+
+	return "\n".join(lines).strip()
+
+
+def add_chat_history_to_project_context(
+	*,
+	tenant_id: str,
+	project_id: UUID,
+	chat_id: UUID,
+	boundary_message_id: UUID,
+	context_title: str | None = None,
+) -> dict:
+	"""Add chat history up to a boundary message as project context.
+
+	Only one active boundary is kept per (project_id, chat_id). Existing boundary
+	contexts are removed before creating the new one.
+	"""
+	with Session(engine) as session:
+		project = _get_project_for_tenant(session, tenant_id, project_id)
+		chat_session = _get_chat_session_for_tenant(session, tenant_id, chat_id)
+
+		if chat_session.project_id != project_id:
+			raise ValidationError("chat session is not linked to the provided project")
+
+		boundary_stmt = select(ConversationHistory).where(
+			ConversationHistory.message_id == boundary_message_id,
+			ConversationHistory.chat_id == chat_id,
+			ConversationHistory.tenant_id == tenant_id,
+			ConversationHistory.is_deleted.is_(False),
+		)
+		boundary_message = session.exec(boundary_stmt).first()
+		if boundary_message is None:
+			raise NotFoundError("Boundary message not found", resource="conversation_history")
+
+		messages_stmt = (
+			select(ConversationHistory)
+			.where(
+				ConversationHistory.chat_id == chat_id,
+				ConversationHistory.tenant_id == tenant_id,
+				ConversationHistory.is_deleted.is_(False),
+				ConversationHistory.created_at <= boundary_message.created_at,
+			)
+			.order_by(ConversationHistory.created_at.asc())
+		)
+		messages = list(session.exec(messages_stmt).all())
+		if not messages:
+			raise ValidationError("No chat messages found for the selected boundary")
+
+		existing_contexts_stmt = select(ProjectContext).where(ProjectContext.project_id == project_id)
+		for existing_context in list(session.exec(existing_contexts_stmt).all()):
+			if _is_chat_history_boundary_context(existing_context, chat_id):
+				_remove_project_context_and_unlink(
+					session,
+					project,
+					existing_context,
+					hard_delete=True,
+				)
+
+		now = datetime.now(timezone.utc)
+		transcript = _render_chat_history_context_content(messages)
+		resolved_title = (context_title or "").strip() or "Chat History Context"
+		new_context = ProjectContext(
+			context_id=uuid4(),
+			project_id=project_id,
+			context_title=resolved_title,
+			context_description=transcript,
+			status=CHAT_HISTORY_CONTEXT_STATUS,
+			attachments=[
+				{
+					"source": CHAT_HISTORY_CONTEXT_STATUS,
+					"chat_id": str(chat_id),
+					"boundary_message_id": str(boundary_message_id),
+					"messages_included": len(messages),
+				}
+			],
+			created_at=now,
+			updated_at=now,
+		)
+		session.add(new_context)
+
+		project_context_ids = list(project.context or [])
+		if str(new_context.context_id) not in project_context_ids:
+			project_context_ids.append(str(new_context.context_id))
+		project.context = project_context_ids
+		project.updated_at = now
+		session.add(project)
+		session.commit()
+
+		return {
+			"context_id": str(new_context.context_id),
+			"project_id": str(project_id),
+			"chat_id": str(chat_id),
+			"boundary_message_id": str(boundary_message_id),
+			"messages_included": len(messages),
+			"is_active": True,
+		}
+
+
+def remove_chat_history_from_project_context(
+	*,
+	tenant_id: str,
+	project_id: UUID,
+	chat_id: UUID,
+	hard_delete: bool = True,
+) -> dict:
+	"""Remove active chat-history context boundary for a project chat session."""
+	with Session(engine) as session:
+		project = _get_project_for_tenant(session, tenant_id, project_id)
+		chat_session = _get_chat_session_for_tenant(session, tenant_id, chat_id)
+		if chat_session.project_id != project_id:
+			raise ValidationError("chat session is not linked to the provided project")
+
+		contexts_stmt = select(ProjectContext).where(ProjectContext.project_id == project_id)
+		contexts = list(session.exec(contexts_stmt).all())
+		target_context: ProjectContext | None = None
+		for context in contexts:
+			if _is_chat_history_boundary_context(context, chat_id):
+				target_context = context
+				break
+
+		if target_context is None:
+			raise NotFoundError("No active chat history context found", resource="project_context")
+
+		context_id = target_context.context_id
+		_remove_project_context_and_unlink(
+			session,
+			project,
+			target_context,
+			hard_delete=hard_delete,
+		)
+		session.commit()
+
+		return {
+			"success": True,
+			"context_id": str(context_id),
+			"project_id": str(project_id),
+			"chat_id": str(chat_id),
+			"removed_at": datetime.now(timezone.utc).isoformat(),
+		}
 
 
 def create_project_context(
