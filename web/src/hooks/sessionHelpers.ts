@@ -413,7 +413,8 @@ export function historyApiMessageToChatMessages(
     }
 
     const out: ChatMessage[] = [];
-    if (content.trim()) {
+    const isModeSwitchPending = normalizeHistoryMessageType(apiMessage.type) === "mode-switch-pending";
+    if (content.trim() && !isModeSwitchPending) {
       out.push(buildChatMessageFromHistoryContent(apiMessage));
     }
     const mcpMsg: ChatMessage = {
