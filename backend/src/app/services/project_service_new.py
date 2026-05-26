@@ -764,19 +764,6 @@ def get_project_entity(
                     payload["chat_session_id"] = None
             norm_team = _normalize_team_members_for_response(payload.get("team_members"))
             payload["team_members"] = [m.model_dump() for m in norm_team]
-
-            # Enrich team members with capabilities
-            team_members_raw = payload.get("team_members") or []
-            enriched_team_members = _enrich_team_members_with_capabilities(
-                session,
-                tenant_id=tenant_id,
-                project_id=project_id,
-                team_members=team_members_raw,
-            )
-            payload["team_members"] = enriched_team_members
-
-            norm_team = _normalize_team_members_for_response(payload.get("team_members"))
-            payload["team_members"] = [m.model_dump() for m in norm_team]
             payload["external_config"] = _sanitize_external_config_for_response(
                 payload.get("external_config")
             )
