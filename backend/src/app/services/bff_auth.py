@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import logging
+import os
 import secrets
 import time
 from collections.abc import Awaitable, Callable
@@ -444,6 +445,12 @@ def build_user(payload: dict) -> SessionUser:
         or payload.get("realm")
         or (issuer.rstrip("/").split("/realms/")[-1] if "/realms/" in issuer else None)
     )
+    jwt_groups = _normalize_groups(payload)
+    # UMP_EXTRA_GROUPS — comma-separated groups injected server-side for
+    # environments where the Keycloak client lacks a groups mapper.
+    # Safe for sandbox: the UMP API still enforces its own group gate.
+    extra = [g.strip() for g in os.getenv("UMP_EXTRA_GROUPS", "").split(",") if g.strip()]
+    merged_groups = sorted(set(jwt_groups) | set(extra))
     return SessionUser(
         sub=str(payload.get("sub") or ""),
         email=str(payload.get("email") or "") or None,
@@ -451,7 +458,7 @@ def build_user(payload: dict) -> SessionUser:
         preferred_username=str(payload.get("preferred_username") or "") or None,
         tenant=str(tenant) if tenant else None,
         roles=_normalize_roles(payload),
-        groups=_normalize_groups(payload),
+        groups=merged_groups,
     )
 
 

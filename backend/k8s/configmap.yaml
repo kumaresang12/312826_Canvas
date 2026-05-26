@@ -136,6 +136,13 @@ data:
   GITHUB_URL: "${GITHUB_URL}"
 
   # ==========================================================================
+  # UMP group injection — comma-separated Keycloak groups appended server-side
+  # when the BFF client (canvas-web-core) lacks a groups mapper.
+  # Remove once the Keycloak mapper is configured on all environments.
+  # ==========================================================================
+  UMP_EXTRA_GROUPS: "312826-RIAI-ump-N-marketeer"
+
+  # ==========================================================================
   # Help & Support asset storage (uses MinIO for S3-compatible storage)
   # ==========================================================================
   HELP_S3_ENDPOINT_URL: "${MINIO_ENDPOINT}"
