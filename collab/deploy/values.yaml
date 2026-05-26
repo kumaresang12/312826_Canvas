@@ -1,0 +1,44 @@
+apiVersion: riai.accenture.com/v1
+kind: PlaceholderValues
+metadata:
+  name: canvas-collab
+
+values:
+  # ── Environment (from env config files in 312826_ci-cd) ───────────
+  ENVIRONMENT: "env://ENVIRONMENT"
+  LOG_LEVEL:   "env://LOG_LEVEL"
+  DEBUG:       "env://DEBUG"
+
+  # ── From SSM Parameter Store ──────────────────────────────────────
+  ENVIRONMENT_URL:           "ssm:///${ENVIRONMENT}/riai/environment/base_url"
+
+  # Keycloak
+  KEYCLOAK_URL:              "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/url"
+  KEYCLOAK_REALM:            "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/realm"
+  KEYCLOAK_CLIENT_ID:        "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_AUDIENCE:  "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_SECRET:    "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_secret"
+
+  # Database (Aurora)
+  DB_HOST:     "ssm:///${ENVIRONMENT}/riai/aurora/cluster_endpoint"
+  DB_NAME:     "ssm:///${ENVIRONMENT}/riai/aurora/database_name"
+  DB_USER:     "ssm:///${ENVIRONMENT}/riai/aurora/master_username"
+  DB_PASSWORD: "ssm:///${ENVIRONMENT}/riai/aurora/master_password"
+  DB_PORT:     "ssm:///${ENVIRONMENT}/riai/aurora/port"
+
+  # Redis
+  REDIS_URL: "ssm:///${ENVIRONMENT}/riai/redis/url"
+
+# Optional: suggested values for local development
+localDefaults:
+  ENVIRONMENT: "local"
+  LOG_LEVEL: "DEBUG"
+  DEBUG: "true"
+  ENVIRONMENT_URL: "http://localhost"
+  KEYCLOAK_URL: "http://localhost:8080"
+  KEYCLOAK_REALM: "riai"
+  DB_HOST: "localhost"
+  DB_PORT: "5432"
+  DB_USER: "postgres"
+  DB_PASSWORD: "postgres"
+  REDIS_URL: "redis://localhost:6379"

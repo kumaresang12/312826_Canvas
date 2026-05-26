@@ -1,0 +1,31 @@
+apiVersion: riai.accenture.com/v1
+kind: PlaceholderValues
+metadata:
+  name: canvas-web
+
+values:
+  # ── Environment (from env config files in 312826_ci-cd) ───────────
+  ENVIRONMENT: "env://ENVIRONMENT"
+  LOG_LEVEL:   "env://LOG_LEVEL"
+
+  # ── From SSM Parameter Store ──────────────────────────────────────
+  ENVIRONMENT_URL:                  "ssm:///${ENVIRONMENT}/riai/environment/base_url"
+
+  # Keycloak (frontend client - public PKCE flow)
+  VITE_KEYCLOAK_URL:                "ssm:///${ENVIRONMENT}/riai/keycloak/external_url"
+  VITE_KEYCLOAK_REALM:              "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
+  VITE_KEYCLOAK_CLIENT_ID:          "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/client_id"
+  VITE_USE_PKCE:                    "ssm:///${ENVIRONMENT}/riai/canvas/pkce_enabled"
+  VITE_KEYCLOAK_IDENTITY_PROVIDER:  "ssm:///${ENVIRONMENT}/riai/canvas/oidc_provider"
+
+# Optional: suggested values for local development
+localDefaults:
+  ENVIRONMENT: "local"
+  LOG_LEVEL: "DEBUG"
+  APP_DEBUG: "true"
+  ENVIRONMENT_URL: "http://localhost"
+  VITE_KEYCLOAK_URL: "http://localhost:8080"
+  VITE_KEYCLOAK_REALM: "riai"
+  VITE_KEYCLOAK_CLIENT_ID: "canvas-web"
+  VITE_USE_PKCE: "true"
+  VITE_KEYCLOAK_IDENTITY_PROVIDER: "accenture-oidc"

@@ -1,0 +1,94 @@
+apiVersion: riai.accenture.com/v1
+kind: PlaceholderValues
+metadata:
+  name: canvas-backend
+
+values:
+  # ── Environment (from env config files in 312826_ci-cd) ───────────
+  ENVIRONMENT: "env://ENVIRONMENT"
+  LOG_LEVEL:   "env://LOG_LEVEL"
+  DEBUG:       "env://DEBUG"
+
+  # ── From SSM Parameter Store ──────────────────────────────────────
+  ENVIRONMENT_URL:            "ssm:///${ENVIRONMENT}/riai/environment/base_url"
+
+  # Keycloak
+  KEYCLOAK_URL:                "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/url"
+  KEYCLOAK_REALM:              "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/realm"
+  KEYCLOAK_CLIENT_ID:          "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_BFF_CLIENT_ID:      "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/client_id"
+  KEYCLOAK_ADMIN_CLIENT_ID:    "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_AUDIENCE:    "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_CLIENT_SECRET:      "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_secret"
+  KEYCLOAK_IDENTITY_PROVIDER:  "ssm:///${ENVIRONMENT}/riai/keycloak/oidc_provider"
+
+  # Database (Aurora)
+  DB_HOST:     "ssm:///${ENVIRONMENT}/riai/aurora/cluster_endpoint"
+  DB_USER:     "ssm:///${ENVIRONMENT}/riai/aurora/master_username"
+  DB_PASSWORD: "ssm:///${ENVIRONMENT}/riai/aurora/master_password"
+  DB_PORT:     "ssm:///${ENVIRONMENT}/riai/aurora/port"
+
+  # Redis
+  REDIS_URL: "ssm:///${ENVIRONMENT}/riai/redis/url"
+
+  # MinIO / Object Storage
+  MINIO_ENDPOINT:      "ssm:///${ENVIRONMENT}/riai/minio/api_subdomain"
+  MINIO_ACCESS_KEY:    "ssm:///${ENVIRONMENT}/riai/minio/access_key"
+  MINIO_SECRET_KEY:    "ssm:///${ENVIRONMENT}/riai/minio/secret_key"
+  MINIO_ROOT_USER:     "ssm:///${ENVIRONMENT}/riai/minio/root_user"
+  MINIO_ROOT_PASSWORD: "ssm:///${ENVIRONMENT}/riai/minio/root_password"
+
+  # Integration Hub
+  IH_URL:      "ssm:///${ENVIRONMENT}/riai/integration_hub/external_url"
+  IH_AUDIENCE: "ssm:///${ENVIRONMENT}/riai/integration_hub/keycloak/backend_client_id"
+
+  # Enterprise Memory
+  EM_AUDIENCE: "ssm:///${ENVIRONMENT}/riai/enterprise_memory/keycloak/backend_client_id"
+  EM_API_URL:  "ssm:///${ENVIRONMENT}/riai/enterprise_memory/external_url"
+
+  # Kafka
+  KAFKA_BROKERS: "ssm:///${ENVIRONMENT}/riai/kafka/bootstrap_servers"
+
+  # Tools
+  TOOLS_REGION:      "ssm:///${ENVIRONMENT}/riai/environment/aws_region"
+  TOOLS_SERVICE_URL: "ssm:///${ENVIRONMENT}/riai/tools/service_url"
+
+  # LLM proxy (LiteLLM)
+  LLM_PROXY_API_KEY: "ssm:///${ENVIRONMENT}/riai/litellm/keys/key-canvas-tenant1"
+  LLM_DB_URL:        "ssm:///${ENVIRONMENT}/riai/litellm/host"
+  LLM_PROXY_URL:     "ssm:///${ENVIRONMENT}/riai/litellm/external_url"
+
+  # Marketplace
+  MP_CLIENT_SECRET: "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_secret"
+  MP_CLIENT_ID:     "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_id"
+
+  # GitLab integration
+  GITLAB_PRIVATE_TOKEN: "ssm:///${ENVIRONMENT}/riai/gitlab/pat_token"
+
+  # IRSA role for ServiceAccount
+  CANVAS_BACKEND_IRSA_ROLE_ARN: "ssm:///${ENVIRONMENT}/riai/canvas/irsa/role_arn"
+
+  # ── From GitHub Secrets ───────────────────────────────────────────
+  GITHUB_URL:    "secret://RIAI_AGENT_SOURCE_CODE_REPO"
+  GIT_PAT_TOKEN: "secret://RIAI_CICD_CROSS_REPO_TOKEN_INLINE"
+
+  # ── Static / defaults (not resolved from SSM in old workflow) ─────
+  # Kept here so envsubst doesn't leave them empty.
+  VALID_API_KEYS:       "var://VALID_API_KEYS?default="
+  IH_API_KEY:           "var://IH_API_KEY?default="
+  EM_API_KEY:           "var://EM_API_KEY?default="
+  AZURE_OPENAI_API_KEY: "var://AZURE_OPENAI_API_KEY?default="
+
+# Optional: suggested values for local development
+localDefaults:
+  ENVIRONMENT: "local"
+  LOG_LEVEL: "DEBUG"
+  DEBUG: "true"
+  ENVIRONMENT_URL: "http://localhost"
+  KEYCLOAK_URL: "http://localhost:8080"
+  KEYCLOAK_REALM: "riai"
+  DB_HOST: "localhost"
+  DB_PORT: "5432"
+  DB_USER: "postgres"
+  DB_PASSWORD: "postgres"
+  REDIS_URL: "redis://localhost:6379"

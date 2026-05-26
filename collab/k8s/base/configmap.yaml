@@ -6,6 +6,9 @@ metadata:
   labels:
     app.kubernetes.io/name: canvas-collab
 data:
+  ENVIRONMENT: "${ENVIRONMENT}"
+  LOG_LEVEL: "${LOG_LEVEL}"
+  DEBUG: "${DEBUG}"
   CANVAS_COLLAB_HOST: "0.0.0.0"
   CANVAS_COLLAB_PORT: "8002"
   CANVAS_COLLAB_REDIS_URL: "${REDIS_URL}"
@@ -15,6 +18,6 @@ data:
   KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID}"
   KEYCLOAK_CLIENT_AUDIENCE: "${KEYCLOAK_CLIENT_AUDIENCE}"
   DB_HOST: "${DB_HOST}"
-  DB_NAME: "canvas-backend"
+  DB_NAME: "${DB_NAME}"
   DB_PORT: "${DB_PORT}"
   DB_SSLMODE: "require"
