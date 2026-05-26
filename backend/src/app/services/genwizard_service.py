@@ -2,249 +2,88 @@
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import hmac
 import json
 import logging
-import os
-import time
-from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
 import httpx
-from sqlmodel import Session
+from sqlalchemy import desc
+from sqlmodel import Session, select
 
 from app.db.engine import engine
+from app.db.models import ChatSession, JourneyChatSession, JourneyDraft
+from app.services.hitl_service import forward_response_to_execution
+from app.services.ih_service import send_step_output
 from app.services.visualization_service import VisualizationService
 
 logger = logging.getLogger(__name__)
 
-SIGNATURE_HEADER = "x-genwiz-signature"
-TIMESTAMP_HEADER = "x-genwiz-timestamp"
-REPLAY_WINDOW_SECONDS = 300
 FETCH_TIMEOUT_SECONDS = 20.0
 MAX_MARKDOWN_BYTES = 2 * 1024 * 1024
 
 
-@dataclass(frozen=True)
-class NormalizedWebhookPayload:
-    run_id: str
-    status: str
-    conv_id: str | None
-    step_id: str | None
-    presigned_url: str | None
-    error_reason: str | None
-    source: str
-    payload: dict[str, Any]
-
-
-class IdempotencyStore:
-    def __init__(self) -> None:
-        self._seen: set[str] = set()
-        self._lock = asyncio.Lock()
-
-    async def claim(self, key: str) -> bool:
-        async with self._lock:
-            if key in self._seen:
-                return False
-            self._seen.add(key)
-            return True
-
-
-_idempotency_store = IdempotencyStore()
-
-
-def _safe_json_loads(value: Any) -> dict[str, Any] | None:
-    if isinstance(value, dict):
-        return value
-    if not isinstance(value, str):
-        return None
-    text = value.strip()
-    if not text:
-        return None
+def _parse_output_json(output_text: str) -> dict[str, Any]:
     try:
-        parsed = json.loads(text)
-    except json.JSONDecodeError:
-        return None
-    return parsed if isinstance(parsed, dict) else None
+        parsed = json.loads(output_text)
+    except json.JSONDecodeError as exc:
+        raise ValueError("payload.data.output must be valid JSON string") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError("payload.data.output must parse to a JSON object")
+    return parsed
 
 
-def _is_http_url(value: Any) -> bool:
-    if not isinstance(value, str):
-        return False
-    lowered = value.strip().lower()
-    return lowered.startswith("http://") or lowered.startswith("https://")
+def _extract_presigned_url(output_json: dict[str, Any]) -> str:
+    presigned_url = str(output_json.get("presigned_url") or "").strip()
+    if not presigned_url:
+        raise ValueError("presigned_url missing in payload.data.output")
+    if not (presigned_url.startswith("http://") or presigned_url.startswith("https://")):
+        raise ValueError("presigned_url must be an absolute http(s) URL")
+    return presigned_url
 
 
-def _status_to_terminal(status_value: str | None) -> str:
-    normalized = str(status_value or "").strip().lower()
-    if normalized in {"completed", "succeeded", "success", "ok", "done"}:
-        return "completed"
-    if normalized in {"failed", "error", "failure"}:
-        return "failed"
-    if normalized in {"cancelled", "canceled"}:
-        return "cancelled"
-    if normalized in {"needs_hitl", "hitl", "waiting"}:
-        return "needs_hitl"
-    return normalized or "unknown"
+def _iter_flow_steps(flow_json: dict[str, Any] | None) -> list[dict[str, Any]]:
+    if not isinstance(flow_json, dict):
+        return []
+
+    steps = [step for step in list(flow_json.get("steps") or []) if isinstance(step, dict)]
+    if steps:
+        return steps
+
+    nested: list[dict[str, Any]] = []
+    for phase in list(flow_json.get("phases") or []):
+        if not isinstance(phase, dict):
+            continue
+        for subphase in list(phase.get("subPhases") or []):
+            if not isinstance(subphase, dict):
+                continue
+            for step in list(subphase.get("steps") or []):
+                if isinstance(step, dict):
+                    nested.append(step)
+    return nested
 
 
-def _first_non_empty_str(*values: Any) -> str | None:
-    for value in values:
-        text = str(value or "").strip()
-        if text:
-            return text
-    return None
+def _resolve_step_uuid_from_ih_step_id(
+    flow_json: dict[str, Any] | None,
+    ih_step_id: str,
+) -> tuple[UUID, dict[str, Any]]:
+    ih_step_key = str(ih_step_id or "").strip()
+    if not ih_step_key:
+        raise ValueError("step_id is required")
 
+    for step in _iter_flow_steps(flow_json):
+        if str(step.get("step_id") or "").strip() != ih_step_key:
+            continue
+        step_uuid_text = str(step.get("id") or "").strip()
+        if not step_uuid_text:
+            raise ValueError(f"flow_json step missing UUID for ih step_id={ih_step_key}")
+        try:
+            return UUID(step_uuid_text), step
+        except ValueError as exc:
+            raise ValueError(f"flow_json step id is not a valid UUID for ih step_id={ih_step_key}") from exc
 
-def _extract_presigned_url(*candidates: Any) -> str | None:
-    keys = (
-        "presigned_url",
-        "presignedUrl",
-        "result_ref",
-        "resultRef",
-        "download_url",
-        "downloadUrl",
-        "url",
-        "artifact_url",
-    )
-
-    def _walk(value: Any) -> str | None:
-        if _is_http_url(value):
-            return str(value).strip()
-        if isinstance(value, str):
-            nested = _safe_json_loads(value)
-            if nested is not None:
-                return _walk(nested)
-            return None
-        if isinstance(value, dict):
-            for key in keys:
-                candidate = value.get(key)
-                if _is_http_url(candidate):
-                    return str(candidate).strip()
-            for nested_value in value.values():
-                found = _walk(nested_value)
-                if found:
-                    return found
-            return None
-        if isinstance(value, list):
-            for item in value:
-                found = _walk(item)
-                if found:
-                    return found
-            return None
-        return None
-
-    for candidate in candidates:
-        found = _walk(candidate)
-        if found:
-            return found
-    return None
-
-
-def _normalize_payload(payload: dict[str, Any]) -> NormalizedWebhookPayload:
-    # Shape A: manager-shared envelope (data.output is stringified JSON)
-    data = payload.get("data") if isinstance(payload.get("data"), dict) else None
-    if data is not None:
-        parsed_output = _safe_json_loads(data.get("output"))
-        metadata = parsed_output.get("metadata") if isinstance(parsed_output, dict) else {}
-        if not isinstance(metadata, dict):
-            metadata = {}
-
-        conv_id = _first_non_empty_str(
-            metadata.get("conversation_id"),
-            data.get("conversation_id"),
-            payload.get("conv_id"),
-        )
-        step_id = _first_non_empty_str(
-            metadata.get("step_id"),
-            data.get("step_id"),
-            payload.get("step_id"),
-        )
-        run_id = _first_non_empty_str(
-            data.get("id"),
-            metadata.get("run_id"),
-            payload.get("run_id"),
-            conv_id,
-        ) or "unknown-run"
-        status = _status_to_terminal(
-            (parsed_output or {}).get("status") if isinstance(parsed_output, dict) else None
-        )
-        presigned_url = _extract_presigned_url(parsed_output, data.get("output"))
-        error_reason = _first_non_empty_str(
-            (parsed_output or {}).get("error_reason") if isinstance(parsed_output, dict) else None,
-            (parsed_output or {}).get("error") if isinstance(parsed_output, dict) else None,
-            payload.get("error"),
-        )
-        return NormalizedWebhookPayload(
-            run_id=run_id,
-            status=status,
-            conv_id=conv_id,
-            step_id=step_id,
-            presigned_url=presigned_url,
-            error_reason=error_reason,
-            source="manager-envelope",
-            payload=payload,
-        )
-
-    # Shape B: sample run-completed schema
-    if payload.get("run_id") is not None or payload.get("result_ref") is not None:
-        result_payload = _safe_json_loads(payload.get("output"))
-        metadata = result_payload.get("metadata") if isinstance(result_payload, dict) else {}
-        if not isinstance(metadata, dict):
-            metadata = {}
-
-        run_id = _first_non_empty_str(payload.get("run_id"), payload.get("id")) or "unknown-run"
-        conv_id = _first_non_empty_str(
-            payload.get("conv_id"),
-            metadata.get("conversation_id"),
-        )
-        step_id = _first_non_empty_str(
-            payload.get("step_id"),
-            metadata.get("step_id"),
-        )
-        status = _status_to_terminal(payload.get("status"))
-        presigned_url = _extract_presigned_url(
-            payload.get("result_ref"),
-            result_payload,
-            payload.get("output"),
-        )
-        error_reason = _first_non_empty_str(payload.get("error"))
-        return NormalizedWebhookPayload(
-            run_id=run_id,
-            status=status,
-            conv_id=conv_id,
-            step_id=step_id,
-            presigned_url=presigned_url,
-            error_reason=error_reason,
-            source="run-completed",
-            payload=payload,
-        )
-
-    # Shape C: documented target schema {conv_id, step_id, output}
-    parsed_output = _safe_json_loads(payload.get("output"))
-    conv_id = _first_non_empty_str(payload.get("conv_id"), payload.get("conversation_id"))
-    step_id = _first_non_empty_str(payload.get("step_id"))
-    run_id = _first_non_empty_str(payload.get("run_id"), conv_id, step_id) or "unknown-run"
-    parsed_output_status = parsed_output.get("status") if isinstance(parsed_output, dict) else None
-    status = _status_to_terminal(payload.get("status") or parsed_output_status)
-    presigned_url = _extract_presigned_url(parsed_output, payload.get("output"))
-    error_reason = _first_non_empty_str(
-        payload.get("error"),
-        (parsed_output or {}).get("error_reason") if isinstance(parsed_output, dict) else None,
-    )
-    return NormalizedWebhookPayload(
-        run_id=run_id,
-        status=status,
-        conv_id=conv_id,
-        step_id=step_id,
-        presigned_url=presigned_url,
-        error_reason=error_reason,
-        source="conv-step-output",
-        payload=payload,
-    )
+    raise LookupError(f"Could not find step UUID for ih step_id={ih_step_key}")
 
 
 async def _download_markdown(presigned_url: str) -> str:
@@ -256,195 +95,128 @@ async def _download_markdown(presigned_url: str) -> str:
     body = response.content or b""
     if len(body) > MAX_MARKDOWN_BYTES:
         raise ValueError("markdown artifact too large")
-
-    content_type = str(response.headers.get("content-type") or "").lower()
-    if content_type and not any(
-        marker in content_type
-        for marker in ("text/", "markdown", "application/json", "application/octet-stream")
-    ):
-        logger.warning("Unexpected content-type while downloading markdown: %s", content_type)
-
     return body.decode("utf-8", errors="replace")
-
-
-def _persist_visualization(step_id: str | None, markdown: str, raw_output: dict[str, Any]) -> bool:
-    step_text = str(step_id or "").strip()
-    if not step_text:
-        logger.info("Skipping visualization persistence; step_id missing")
-        return False
-
-    try:
-        step_uuid = UUID(step_text)
-    except ValueError:
-        logger.warning("Skipping visualization persistence; step_id is not UUID: %s", step_text)
-        return False
-
-    with Session(engine) as db_session:
-        service = VisualizationService(db_session)
-        service.store_visual_output(
-            step_id=step_uuid,
-            visualization_output=markdown,
-            raw_output=raw_output,
-            visualization_type="markdown",
-        )
-
-    logger.info("Persisted GenWizard markdown visualization for step_id=%s", step_text)
-    return True
-
-
-async def _post_json_if_configured(url: str | None, body: dict[str, Any], sink_name: str) -> bool:
-    target = str(url or "").strip()
-    if not target:
-        logger.info("Skipping %s fan-out; no endpoint configured", sink_name)
-        return False
-
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            response = await client.post(target, json=body)
-            response.raise_for_status()
-        return True
-    except Exception as exc:
-        logger.error("%s fan-out failed: %s", sink_name, exc, exc_info=True)
-        return False
-
-
-def _verify_signature_if_configured(
-    *,
-    raw_body: bytes,
-    signature: str | None,
-    timestamp: str | None,
-) -> None:
-    secret = os.environ.get("GENWIZ_WEBHOOK_SECRET", "").strip()
-    if not secret:
-        return
-
-    if not signature or not timestamp:
-        raise ValueError("missing webhook signature headers")
-
-    try:
-        ts = int(timestamp)
-    except (TypeError, ValueError) as exc:
-        raise ValueError("bad timestamp header") from exc
-
-    if abs(time.time() - ts) > REPLAY_WINDOW_SECONDS:
-        raise ValueError("stale webhook (replay window)")
-
-    signed = f"{ts}.".encode() + raw_body
-    expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, signature):
-        raise ValueError("invalid signature")
 
 
 class GenWizardService:
     """Handles GenWizard webhook business logic."""
 
-    async def handle_webhook(
-        self,
-        payload: dict[str, Any],
-        *,
-        raw_body: bytes,
-        signature: str | None,
-        timestamp: str | None,
-    ) -> dict[str, Any]:
+    async def handle_webhook(self, payload: dict[str, Any], *, access_token: str) -> dict[str, Any]:
         """Process an incoming GenWizard webhook payload.
 
-        Args:
-            payload: The raw webhook payload from GenWizard.
-
-        Returns:
-            A dict acknowledging receipt of the webhook.
+        Required behavior:
+        1. Resolve conversation_id -> chat session -> journey -> latest draft/flow_json.
+        2. Resolve IH step_id -> internal step UUID via flow_json.
+        3. Parse pre-signed URL from payload.data.output, fetch markdown.
+        4. Persist markdown as visualization output for resolved step UUID.
+        5. Update step status in draft flow_json.
+        6. Notify IH using existing HITL resolution functionality.
+        7. Send markdown to IH step output PUT endpoint.
         """
-        _verify_signature_if_configured(
-            raw_body=raw_body,
-            signature=signature,
-            timestamp=timestamp,
+        conversation_id_text = str(payload.get("conversation_id") or "").strip()
+        if not conversation_id_text:
+            raise ValueError("conversation_id is required")
+
+        try:
+            conversation_id = UUID(conversation_id_text)
+        except ValueError as exc:
+            raise ValueError("conversation_id must be a valid UUID") from exc
+
+        ih_step_id = str(payload.get("step_id") or "").strip()
+        if not ih_step_id:
+            raise ValueError("step_id is required")
+
+        data_block = payload.get("data")
+        if not isinstance(data_block, dict):
+            raise ValueError("payload.data must be an object")
+
+        output_text = data_block.get("output")
+        if not isinstance(output_text, str) or not output_text.strip():
+            raise ValueError("payload.data.output must be a non-empty JSON string")
+
+        output_json = _parse_output_json(output_text)
+        presigned_url = _extract_presigned_url(output_json)
+        output_status = str(output_json.get("status") or "succeeded").strip().lower()
+
+        with Session(engine) as db_session:
+            chat_session = db_session.exec(
+                select(ChatSession).where(
+                    ChatSession.chat_id == conversation_id,
+                    ChatSession.is_deleted == False,  # noqa: E712
+                )
+            ).first()
+            if chat_session is None:
+                raise LookupError("conversation_id does not map to an active chat session")
+
+            journey_chat_link = db_session.exec(
+                select(JourneyChatSession)
+                .where(JourneyChatSession.chat_id == conversation_id)
+                .order_by(desc(JourneyChatSession.created_at))
+            ).first()
+            if journey_chat_link is None:
+                raise LookupError("No journey mapping found for conversation_id")
+
+            journey_id = journey_chat_link.journey_id
+            draft = db_session.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_id)
+                .order_by(desc(JourneyDraft.updated_at))
+            ).first()
+            if draft is None:
+                raise LookupError("No journey draft found for conversation_id")
+
+            flow_json = draft.flow_json if isinstance(draft.flow_json, dict) else {}
+            step_uuid, step_node = _resolve_step_uuid_from_ih_step_id(flow_json, ih_step_id)
+
+            markdown = await _download_markdown(presigned_url)
+
+            visualization_service = VisualizationService(db_session)
+            visualization_service.store_visual_output(
+                step_id=step_uuid,
+                visualization_output=markdown,
+                journey_id=journey_id,
+                raw_output={
+                    "conversation_id": conversation_id_text,
+                    "ih_step_id": ih_step_id,
+                    "output": output_json,
+                },
+                visualization_type="markdown",
+            )
+
+            step_node["status"] = "completed" if output_status in {"succeeded", "completed", "success"} else output_status
+            step_node["execution_ended_at"] = datetime.now(timezone.utc).isoformat()
+            draft.flow_json = flow_json
+            db_session.add(draft)
+            db_session.commit()
+            db_session.refresh(draft)
+
+            workflow_id = str(draft.ih_workflow_id or "").strip() or str(journey_id)
+
+        await forward_response_to_execution(
+            workflow_id,
+            {
+                "step_id": ih_step_id,
+                "scenario": "execution_complete",
+                "provided_inputs": {
+                    "status": "completed",
+                    "source": "genwizard_webhook",
+                },
+            },
         )
 
-        normalized = _normalize_payload(payload)
-        dedupe_key = normalized.run_id
-        if not await _idempotency_store.claim(dedupe_key):
-            logger.info("Duplicate GenWizard webhook ignored run_id=%s", normalized.run_id)
-            return {
-                "status": "duplicate-ignored",
-                "run_id": normalized.run_id,
-            }
-
-        logger.info(
-            "Processing GenWizard webhook run_id=%s source=%s status=%s conv_id=%s step_id=%s",
-            normalized.run_id,
-            normalized.source,
-            normalized.status,
-            normalized.conv_id,
-            normalized.step_id,
-        )
-
-        markdown_output: str | None = None
-        processing_error: str | None = None
-
-        if normalized.presigned_url:
-            try:
-                markdown_output = await _download_markdown(normalized.presigned_url)
-            except Exception as exc:
-                processing_error = f"markdown fetch failed: {exc}"
-                logger.error(
-                    "Failed to fetch markdown for run_id=%s url=%s: %s",
-                    normalized.run_id,
-                    normalized.presigned_url,
-                    exc,
-                    exc_info=True,
-                )
-        elif normalized.status == "completed":
-            processing_error = "missing presigned_url for completed webhook"
-
-        persisted = False
-        if markdown_output:
-            try:
-                persisted = _persist_visualization(
-                    normalized.step_id,
-                    markdown_output,
-                    raw_output={
-                        "run_id": normalized.run_id,
-                        "status": normalized.status,
-                        "conv_id": normalized.conv_id,
-                        "step_id": normalized.step_id,
-                        "presigned_url": normalized.presigned_url,
-                        "source": normalized.source,
-                        "payload": normalized.payload,
-                    },
-                )
-            except Exception as exc:
-                processing_error = f"visualization persistence failed: {exc}"
-                logger.error(
-                    "Failed to persist visualization for run_id=%s step_id=%s: %s",
-                    normalized.run_id,
-                    normalized.step_id,
-                    exc,
-                    exc_info=True,
-                )
-
-        outbound = {
-            "run_id": normalized.run_id,
-            "status": "failed" if processing_error else normalized.status,
-            "conv_id": normalized.conv_id,
-            "step_id": normalized.step_id,
-            "presigned_url": normalized.presigned_url,
-            "markdown": markdown_output,
-            "error_reason": processing_error or normalized.error_reason,
-        }
-
-        ih_callback_url = os.environ.get("GENWIZ_IH_CALLBACK_URL")
-        user_notify_url = os.environ.get("GENWIZ_USER_NOTIFY_URL")
-        await asyncio.gather(
-            _post_json_if_configured(ih_callback_url, outbound, "IH"),
-            _post_json_if_configured(user_notify_url, outbound, "user-notify"),
-            return_exceptions=True,
+        ih_put_response = await send_step_output(
+            journey_id=journey_id,
+            step_id=step_uuid,
+            markdown_output=markdown,
+            access_token=access_token,
         )
 
         return {
-            "status": "accepted",
-            "run_id": normalized.run_id,
-            "source": normalized.source,
-            "step_persisted": persisted,
-            "has_markdown": markdown_output is not None,
-            "error": processing_error,
+            "status": "processed",
+            "conversation_id": conversation_id_text,
+            "journey_id": str(journey_id),
+            "draft_id": str(draft.draft_id),
+            "ih_step_id": ih_step_id,
+            "step_uuid": str(step_uuid),
+            "ih_put_synced": ih_put_response is not None,
         }
