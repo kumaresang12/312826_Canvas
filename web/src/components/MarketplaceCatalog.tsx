@@ -19,6 +19,7 @@ import {
   useMarketplaceAgentsStore,
   type MarketplaceAgentRecord,
 } from '../stores/marketplaceAgentsStore';
+import { useMarketplaceMcpsStore } from '../stores/marketplaceMcpsStore';
 import { ROUTE_PATHS } from '../router/paths';
 import sortSwitchIcon from '../icons/switch-vertical-01.svg';
 import lockIcon from '../icons/lock.svg';
@@ -436,12 +437,6 @@ const extractMcpRecords = (response: FetchMcpsResponse): MarketplaceAgentRecord[
     .map(mapRawMcpRecord);
 };
 
-type FetchMcpsStatus =
-  | { phase: 'idle' }
-  | { phase: 'loading' }
-  | { phase: 'success'; totalCount: number; statusMessage: string }
-  | { phase: 'error'; message: string };
-
 type CatalogSearchStatus =
   | { phase: 'idle' }
   | { phase: 'loading'; query: string }
@@ -464,8 +459,12 @@ const MarketplaceCatalog: FC = () => {
   const agentsLoading = useMarketplaceAgentsStore((state) => state.loading);
   const agentsError = useMarketplaceAgentsStore((state) => state.error);
   const fetchMarketplaceAgents = useMarketplaceAgentsStore((state) => state.fetchAgents);
-  const [fetchMcpsStatus, setFetchMcpsStatus] = useState<FetchMcpsStatus>({ phase: 'idle' });
-  const [mcpServerRecords, setMcpServerRecords] = useState<MarketplaceAgentRecord[]>([]);
+  // MCP records are cached in a dedicated zustand store (TTL + in-flight
+  // dedup) so navigating away from the catalog and back doesn't refire
+  // /v1/marketplace/fetch-mcps for the duration of the cache window.
+  const mcpServerRecords = useMarketplaceMcpsStore((state) => state.records);
+  const mcpStoreError = useMarketplaceMcpsStore((state) => state.error);
+  const fetchMcps = useMarketplaceMcpsStore((state) => state.fetchMcps);
   const [catalogSearchStatus, setCatalogSearchStatus] = useState<CatalogSearchStatus>({
     phase: 'idle',
   });
@@ -522,45 +521,31 @@ const MarketplaceCatalog: FC = () => {
   }, [fetchMarketplaceAgents, getMarketplaceAgents]);
 
   // Pull MCP catalog rows from the marketplace GraphQL `FetchMCPs` query via
-  // the BFF proxy. The records are surfaced when the user toggles the
-  // "MCP Servers" type filter (see `filteredAgents` below).
+  // the BFF proxy, but route through `useMarketplaceMcpsStore` so the
+  // result is cached (5 min TTL) and in-flight calls are de-duplicated.
+  // This prevents `/v1/marketplace/fetch-mcps` from re-firing every time
+  // the user opens a Detail page and clicks Back, and also collapses
+  // React 18 StrictMode's dev-mode double-invoke into a single request.
   useEffect(() => {
-    let cancelled = false;
-    setFetchMcpsStatus({ phase: 'loading' });
-
-    fetchMarketplaceMcps({ lang: 'en-English' })
-      .then((response: FetchMcpsResponse) => {
-        if (cancelled) return;
-
-        if (response.errors && response.errors.length > 0) {
-          const message =
-            response.errors.map((err) => err.message ?? 'GraphQL error').join('; ') ||
-            'GraphQL errors returned';
-          setMcpServerRecords([]);
-          setFetchMcpsStatus({ phase: 'error', message });
-          return;
-        }
-
-        const fetchResult = response.data?.fetchMCPs;
-        const records = extractMcpRecords(response);
-        setMcpServerRecords(records);
-        setFetchMcpsStatus({
-          phase: 'success',
+    void fetchMcps(async () => {
+      const response: FetchMcpsResponse = await fetchMarketplaceMcps({ lang: 'en-English' });
+      if (response.errors && response.errors.length > 0) {
+        const message =
+          response.errors.map((err) => err.message ?? 'GraphQL error').join('; ') ||
+          'GraphQL errors returned';
+        throw new Error(message);
+      }
+      const fetchResult = response.data?.fetchMCPs;
+      const records = extractMcpRecords(response);
+      return {
+        records,
+        meta: {
           totalCount: fetchResult?.totalCount ?? records.length,
           statusMessage: fetchResult?.statusMessage ?? 'OK',
-        });
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        const message = error instanceof Error ? error.message : 'Failed to load MCP servers';
-        setMcpServerRecords([]);
-        setFetchMcpsStatus({ phase: 'error', message });
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchMarketplaceMcps]);
+        },
+      };
+    });
+  }, [fetchMcps, fetchMarketplaceMcps]);
 
   // Drive /v1/marketplace/search-catalog from the *submitted* search query
   // only (the user pressing Enter — see `handleSearchKeyDown` below — or
@@ -597,13 +582,23 @@ const MarketplaceCatalog: FC = () => {
         }
 
         const items = response.data?.catalogSearch?.searchResult ?? [];
+        // Upstream `catalogSearch` is a semantic search and returns
+        // conceptually-related hits (e.g. searching "error" surfaces "fault",
+        // "problem", "outage" agents). Narrow it to results whose name or
+        // description actually contains the typed query as a case-insensitive
+        // substring, so the UI only shows literal keyword matches.
+        const needle = trimmed.toLowerCase();
         const results: CatalogSearchResultRecord[] = items
           .map((item) => ({
             assetId: typeof item.assetId === 'string' ? item.assetId.trim() : '',
             name: typeof item.name === 'string' ? item.name.trim() : '',
             description: typeof item.description === 'string' ? item.description.trim() : '',
           }))
-          .filter((item) => item.name.length > 0);
+          .filter((item) => item.name.length > 0)
+          .filter((item) => {
+            const haystack = `${item.name} ${item.description}`.toLowerCase();
+            return haystack.includes(needle);
+          });
         setCatalogSearchResults(results);
         setCatalogSearchStatus({
           phase: 'success',
@@ -651,11 +646,17 @@ const MarketplaceCatalog: FC = () => {
   );
 
   const businessAreaOptions = useMemo(() => {
-    const categories = Array.from(new Set(marketplaceAgents.map((agent) => agent.category))).sort(
-      (left, right) => left.localeCompare(right),
-    );
+    // Include categories from both regular AI agents and MCP server records
+    // so the dropdown still offers (for example) "Reinvention" or
+    // "Engineering" when the only records carrying those categories are MCPs.
+    const categories = Array.from(
+      new Set([
+        ...marketplaceAgents.map((agent) => agent.category),
+        ...mcpServerAgents.map((agent) => agent.category),
+      ]),
+    ).sort((left, right) => left.localeCompare(right));
     return ['all', ...categories];
-  }, [marketplaceAgents]);
+  }, [marketplaceAgents, mcpServerAgents]);
 
   useEffect(() => {
     if (businessAreaOptions.length === 0) {
@@ -708,44 +709,54 @@ const MarketplaceCatalog: FC = () => {
     const typeFilters = selectedTypes.filter((value) => value !== 'all');
     const isMcpSelected = typeFilters.includes('mcp');
 
-    // Base list. When the user has submitted a search and the upstream
-    // catalog-search API came back with results, render directly from
-    // those API results (enriched with the full loaded record when we have
-    // a match by name) — this guarantees every search hit appears as a
-    // card, even if the regular agents API hadn't returned that record.
+    // Base list. The local catalog only renders client-side records when no
+    // search has been submitted. As soon as the user submits a query the UI
+    // waits for /v1/marketplace/search-catalog to respond and renders
+    // strictly from the API result (so we don't show stale/partial
+    // substring matches while the request is in flight). While the request
+    // is loading or has errored, the list is empty.
     let list: MarketplaceCardAgent[];
 
-    if (normalizedQuery && catalogSearchResults) {
-      // Build a lookup of loaded records (regular + MCP) by lowercased name.
-      const recordsByName = new Map<string, MarketplaceAgentRecord>();
-      for (const record of marketplaceAgentsData) {
-        const key = (record.agentName ?? '').trim().toLowerCase();
-        if (key) recordsByName.set(key, record);
-      }
-      for (const record of mcpServerRecords) {
-        const key = (record.agentName ?? '').trim().toLowerCase();
-        if (key) recordsByName.set(key, record);
-      }
-
-      const enrichedRecords: MarketplaceAgentRecord[] = catalogSearchResults.map((result) => {
-        const matched = recordsByName.get(result.name.toLowerCase());
-        if (matched) {
-          return matched;
+    if (normalizedQuery) {
+      if (catalogSearchResults) {
+        // Build a lookup of loaded records (regular + MCP) by lowercased
+        // name, so each API hit can be upgraded to a full-featured card
+        // when we already have the rich record in memory.
+        const recordsByName = new Map<string, MarketplaceAgentRecord>();
+        for (const record of marketplaceAgentsData) {
+          const key = (record.agentName ?? '').trim().toLowerCase();
+          if (key) recordsByName.set(key, record);
         }
-        // Minimal record built from just `assetId` + `name` + `description`
-        // for items the regular agents/MCP APIs haven't loaded into memory.
-        // The `assetId` prefix carries the type signal (`mcp_…` vs `agent_…`).
-        const isMcpAsset = result.assetId.toLowerCase().startsWith('mcp_');
-        return {
-          agentName: result.name,
-          shortDescription: result.description,
-          description: result.description,
-          catalogPolicies: {},
-          type: isMcpAsset ? 'mcp_server' : '',
-          tag: isMcpAsset ? ['mcp'] : [],
-        };
-      });
-      list = toMarketplaceCardAgents(enrichedRecords);
+        for (const record of mcpServerRecords) {
+          const key = (record.agentName ?? '').trim().toLowerCase();
+          if (key) recordsByName.set(key, record);
+        }
+
+        const enrichedRecords: MarketplaceAgentRecord[] = catalogSearchResults.map((result) => {
+          const matched = recordsByName.get(result.name.toLowerCase());
+          if (matched) {
+            return matched;
+          }
+          // Minimal record built from just `assetId` + `name` + `description`
+          // for items the regular agents/MCP APIs haven't loaded into memory.
+          // The `assetId` prefix carries the type signal (`mcp_…` vs `agent_…`).
+          const isMcpAsset = result.assetId.toLowerCase().startsWith('mcp_');
+          return {
+            agentName: result.name,
+            shortDescription: result.description,
+            description: result.description,
+            catalogPolicies: {},
+            type: isMcpAsset ? 'mcp_server' : '',
+            tag: isMcpAsset ? ['mcp'] : [],
+          };
+        });
+        list = toMarketplaceCardAgents(enrichedRecords);
+      } else {
+        // Query has been submitted but the API call is loading or failed —
+        // do NOT fall back to a client-side substring filter (that would
+        // appear to "filter" the catalog before the API responds).
+        list = [];
+      }
     } else {
       list = marketplaceAgents;
       if (isMcpSelected) {
@@ -789,17 +800,6 @@ const MarketplaceCatalog: FC = () => {
       list = list.filter((agent) =>
         selectedTools.some((tool) => agent.accentureTools.includes(tool)),
       );
-    }
-
-    // Client-side substring fallback only kicks in if a query was submitted
-    // but the upstream API did NOT supply results (loading window or error).
-    // When `catalogSearchResults` is non-null we already used it as the base
-    // list, so further substring narrowing is skipped to preserve hits.
-    if (normalizedQuery && !catalogSearchResults) {
-      list = list.filter((agent) => {
-        const text = `${agent.name} ${agent.description} ${agent.category} ${agent.provider}`.toLowerCase();
-        return text.includes(normalizedQuery);
-      });
     }
 
     const sorted = [...list];
@@ -906,15 +906,14 @@ const MarketplaceCatalog: FC = () => {
 
       {/* Surface MCP load failures inline so users understand why MCP cards
           are missing when the "MCP Servers" filter is on. */}
-      {fetchMcpsStatus.phase === 'error' ? (
+      {mcpStoreError ? (
         <div className="mb-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
-          Failed to load MCP servers: {fetchMcpsStatus.message}
+          Failed to load MCP servers: {mcpStoreError}
         </div>
       ) : null}
       {catalogSearchStatus.phase === 'error' ? (
         <div className="mb-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
-          Search service unavailable for "{catalogSearchStatus.query}" —
-          showing best-effort local matches. ({catalogSearchStatus.message})
+          Search service unavailable for "{catalogSearchStatus.query}". ({catalogSearchStatus.message})
         </div>
       ) : null}
 
@@ -1173,6 +1172,10 @@ const MarketplaceCatalog: FC = () => {
           ) : agentsLoading && marketplaceAgentsData.length === 0 ? (
             <div className="rounded-xl border border-border-default bg-white dark:bg-bg-elevated p-6 text-sm text-text-secondary">
               Loading marketplace agents...
+            </div>
+          ) : catalogSearchStatus.phase === 'loading' ? (
+            <div className="rounded-xl border border-border-default bg-white dark:bg-bg-elevated p-6 text-sm text-text-secondary">
+              Fetching results...
             </div>
           ) : filteredAgents.length === 0 ? (
             <div className="rounded-xl border border-border-default bg-white dark:bg-bg-elevated p-6 text-sm text-text-secondary">

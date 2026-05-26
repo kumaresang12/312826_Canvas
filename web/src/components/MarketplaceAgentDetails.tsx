@@ -393,18 +393,26 @@ const MarketplaceAgentDetails: FC = () => {
   const hasCostBreakdown = pricingBreakdownItems.length > 0;
 
   const roi = record.roiAndValue?.roi;
-  // Leave ROI fields blank when the source record (e.g. MCP servers from
-  // /v1/marketplace/fetch-mcps) does not carry roi data — no hardcoded
-  // placeholder values that misrepresent reality.
-  const monthlySavings = roi?.monthlyCostSaved ?? '';
-  const hoursSaved = roi?.hoursSavedPerMonth ?? '';
-  const errorReduction = roi?.errorReduction ?? '';
-  const paybackPeriod = roi?.paybackPeriod ?? '';
-  const adoptionRate = roi?.adoptionRate ?? '';
+  // Show "N/A" when the source record (e.g. MCP servers from
+  // /v1/marketplace/fetch-mcps) doesn't carry roi data — surface a clear
+  // placeholder instead of a blank cell so users know the field exists but
+  // no value was supplied by the upstream API.
+  const NA_PLACEHOLDER = 'N/A';
+  const valueOrNA = (value: string | undefined | null): string =>
+    typeof value === 'string' && value.trim().length > 0 ? value : NA_PLACEHOLDER;
+
+  const monthlySavings = valueOrNA(roi?.monthlyCostSaved);
+  const hoursSavedRaw = roi?.hoursSavedPerMonth;
+  const hasHoursSaved =
+    typeof hoursSavedRaw === 'string' && hoursSavedRaw.trim().length > 0;
+  const hoursSaved = hasHoursSaved ? hoursSavedRaw.trim() : NA_PLACEHOLDER;
+  const errorReduction = valueOrNA(roi?.errorReduction);
+  const paybackPeriod = valueOrNA(roi?.paybackPeriod);
+  const adoptionRate = valueOrNA(roi?.adoptionRate);
   // Reuse the same rating that the header shows so MCP servers — which
-  // expose only `usage.rating` — still surface a satisfaction number,
-  // without falling back to a fake "4.5/5.0".
-  const satisfaction = roi?.satisfaction ?? ratingDisplay;
+  // expose only `usage.rating` — still surface a satisfaction number;
+  // when neither rating nor roi.satisfaction is available, fall back to N/A.
+  const satisfaction = valueOrNA(roi?.satisfaction ?? ratingDisplay);
   const roiImpactSummary = roi?.roiImpactSummary ?? '';
 
   const descriptionText = about.length > 200 && !showFullDescription
@@ -947,12 +955,14 @@ const MarketplaceAgentDetails: FC = () => {
                 <span className="text-text-secondary text-sm font-normal font-['Inter'] leading-8 tracking-tight">Hours Saved</span>
               </div>
               <span className="text-sm font-['Inter'] leading-8 tracking-tight">
-                {hoursSaved ? (
+                {hasHoursSaved ? (
                   <>
                     <span className="text-text-primary font-semibold">{hoursSaved} </span>
                     <span className="text-text-primary font-normal">hrs/month</span>
                   </>
-                ) : null}
+                ) : (
+                  <span className="text-text-primary font-semibold">{hoursSaved}</span>
+                )}
               </span>
             </div>
             <div className="h-px w-full bg-border-light"></div>
