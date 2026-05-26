@@ -14,6 +14,7 @@ import {
   getDraftFromTemplateUrl,
 } from "../api/session-api";
 import type { CollabStepAccessFromApi } from "../api/session-api";
+import { authFetch } from "../api/auth-fetch";
 import {
   createMetadataDetector,
   processStreamChunk,
@@ -2599,6 +2600,76 @@ export const useSession = (
     setChatRuntimeControllerOwner,
     clearChatRuntimeIfOwner,
   ]);
+
+  // Handle mode-switch resume: when user decides in McpModeSwitchConfirmation,
+  // a "mode-switch-resume" window event is dispatched. We start a new SSE stream
+  // via the resume endpoint which either drains the buffered ask-mode response or
+  // re-issues the request to IH in agent mode.
+  useEffect(() => {
+    const chatId = session?.sessionId;
+    if (!chatId) return;
+
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ chat_id: string; stream_id: string; decision: string }>).detail;
+      // Only handle events for this session's chat
+      if (detail.chat_id !== chatId) return;
+
+      const resumeUrl = `/v1/chat-sessions/${detail.chat_id}/mode-switch-resume?stream_id=${encodeURIComponent(detail.stream_id)}`;
+
+      // Prepare a new streaming assistant message placeholder
+      const assistantMessageId = `assistant-${Date.now()}`;
+      const assistantMessage = {
+        id: assistantMessageId,
+        role: "assistant" as const,
+        content: "",
+        parts: [],
+        timestamp: new Date(),
+        isStreaming: true,
+      };
+
+      streamingBufferRef.current = "";
+      streamingContentRef.current = "";
+      streamingPartsRef.current = [];
+      isInsideJsonBlockRef.current = false;
+      streamEndedRef.current = false;
+      streamingMessageIdRef.current = assistantMessageId;
+      lastAssistantMessageIdRef.current = assistantMessageId;
+      typingQueueRef.current = [];
+      isTypingRef.current = false;
+
+      setSession((prev) => {
+        if (!prev) return prev;
+        const updated = { ...prev, messages: [...prev.messages, assistantMessage] };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+
+      streamCompletionInProgressRef.current = false;
+      streamEndedRef.current = false;
+      firstStreamChunksRef.current = [];
+      setActiveStreams((prev) => prev + 1);
+
+      // POST decision first, then start the resume SSE stream
+      const decisionUrl = `/v1/chat-sessions/${detail.chat_id}/mode-switch-decision`;
+      void authFetch(decisionUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stream_id: detail.stream_id, decision: detail.decision }),
+      })
+        .catch((err: unknown) => {
+          console.error("mode-switch-resume: failed to store decision", err);
+        })
+        .finally(() => {
+          startStream("", undefined, {
+            overrideUrl: resumeUrl,
+            overrideBody: {},
+          });
+        });
+    };
+
+    window.addEventListener("mode-switch-resume", handler);
+    return () => window.removeEventListener("mode-switch-resume", handler);
+  }, [session?.sessionId, startStream, storeSessionData, setActiveStreams]);
 
   const stopRequestVersionForSession = session?.sessionId
     ? (runtimeByChatId[session.sessionId]?.stopRequestVersion ?? 0)

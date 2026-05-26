@@ -57,6 +57,7 @@ export const APP_UI_SCHEMA = {
             "multiselect",
             "documentViewer",
             "document",
+            "button",
           ],
         },
         label: { type: "string", minLength: 1, pattern: "\\S" },
@@ -479,11 +480,10 @@ export const APP_UI_SCHEMA = {
       },
     },
 
-    // button
+    // button — data OR top-level fields are both valid
     {
       if: { properties: { uiKind: { const: "button" } } },
       then: {
-        required: ["data"],
         properties: { data: { $ref: "#/$defs/buttonData" } },
       },
     },

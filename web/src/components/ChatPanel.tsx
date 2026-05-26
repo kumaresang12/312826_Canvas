@@ -1814,6 +1814,27 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               if (isChatMessageSendBlocked) return;
               if (!responseText.trim()) return;
 
+              // Mode-switch decision: button sentinel values are intercepted here
+              // so they never appear as user messages in the chat history.
+              if (
+                responseText.startsWith("__MODE_SWITCH_PROCEED__:") ||
+                responseText.startsWith("__MODE_SWITCH_STAY__:")
+              ) {
+                const parts = responseText.split(":");
+                // format: __MODE_SWITCH_{DECISION}__:{stream_id}:{chat_id}
+                const decision = responseText.startsWith("__MODE_SWITCH_PROCEED__")
+                  ? "proceed_ask"
+                  : "stay_agent";
+                const stream_id = parts[1];
+                const chat_id = parts[2];
+                window.dispatchEvent(
+                  new CustomEvent("mode-switch-resume", {
+                    detail: { chat_id, stream_id, decision },
+                  }),
+                );
+                return;
+              }
+
               // Legacy HITL path: text-only forms (no _hitl in MCP UI) still
               // route through the pending-store decision flow.
               const pendingHitl = useHitlStore.getState().pending;

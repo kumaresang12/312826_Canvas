@@ -52,6 +52,7 @@ from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
 from app.helpers.ih_debug_logger import IHDebugLogger
 from app.helpers.notification_helper import fire_collaboration_invited
+from app.services.mode_switch_service import get_mode_switch_service
 
 logger = logging.getLogger(__name__)
 
@@ -2152,6 +2153,76 @@ async def stream_and_log_chat_completion(
                                             yield "data: " + json.dumps(system_evt) + "\n\n"
                                         except Exception:
                                             logger.exception("Failed to yield journey_source system_generated SSE")
+
+                                        try:
+                                            if (
+                                                not ask_mode
+                                                and not _stream_state.get("mode_switch_detected")
+                                                and isinstance(event_data, dict)
+                                            ):
+                                                incoming_flow = (
+                                                    event_data.get("flow_name") or ""
+                                                ).strip().lower()
+                                                if incoming_flow == "ask":
+                                                    _ms_stream_id = str(uuid.uuid4())
+                                                    logger.info(
+                                                        "Mode switch to ask detected for chat=%s stream_id=%s — stopping stream",
+                                                        chat_id, _ms_stream_id,
+                                                    )
+                                                    # Persist meta so the resume endpoint can re-call IH
+                                                    try:
+                                                        _ms_svc = get_mode_switch_service()
+                                                        await _ms_svc.store_buffer(
+                                                            chat_id=str(chat_id),
+                                                            stream_id=_ms_stream_id,
+                                                            events=[],
+                                                            meta={
+                                                                "original_message": message,
+                                                                "tenant_id": tenant_id,
+                                                                "user_id": user_id,
+                                                                "model": model_for_payload,
+                                                                "project_id": str(project_id) if project_id else None,
+                                                            },
+                                                        )
+                                                    except Exception:
+                                                        logger.exception("Mode-switch: failed to store meta")
+                                                    # Emit standard button uiKind — user picks proceed or stay
+                                                    _ms_ui = {
+                                                        "uiKind": "button",
+                                                        "title": (
+                                                            "IH wants to respond in Ask Mode for this question. "
+                                                            "Proceed with Ask Mode, or stay in Agent / Journey Builder Mode?"
+                                                        ),
+                                                        "fields": [
+                                                            {
+                                                                "type": "button",
+                                                                "label": "Yes, proceed with Ask Mode",
+                                                                "action": "refresh",
+                                                                "value": f"__MODE_SWITCH_PROCEED__:{_ms_stream_id}:{chat_id}",
+                                                            },
+                                                            {
+                                                                "type": "button",
+                                                                "label": "No, stay in Agent Mode",
+                                                                "action": "refresh",
+                                                                "value": f"__MODE_SWITCH_STAY__:{_ms_stream_id}:{chat_id}",
+                                                            },
+                                                        ],
+                                                    }
+                                                    yield (
+                                                        "data: "
+                                                        + json.dumps({"type": "mcp-ui", "content": json.dumps(_ms_ui)})
+                                                        + "\n\n"
+                                                    )
+                                                    logger.info(
+                                                        "Mode switch button emitted for chat=%s stream_id=%s",
+                                                        chat_id, _ms_stream_id,
+                                                    )
+                                                    # Stop the stream immediately — no buffering
+                                                    yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
+                                                    yield "data: [DONE]\n\n"
+                                                    return
+                                        except Exception:
+                                            logger.exception("Mode-switch detection failed")
                                 except Exception:
                                     logger.exception("Pre-handler journey_source processing failed")
 
