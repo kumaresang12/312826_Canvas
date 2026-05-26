@@ -30,6 +30,10 @@ def sanitize_user_visible_reason(reason: str | None) -> str:
     sanitized = re.sub(r"\bheader\s+reads\b:?", "", sanitized, flags=re.IGNORECASE)
     sanitized = re.sub(r"\bheader/footer\b", "", sanitized, flags=re.IGNORECASE)
 
+    # Internal rule-label prefixes emitted by the LLM classifier (e.g. "Context switch: …").
+    # These are classifier-internal labels and must not surface in user-facing text.
+    sanitized = re.sub(r"^context\s+switch\s*:\s*", "", sanitized, flags=re.IGNORECASE)
+
     # Internal trigger labels.
     sanitized = re.sub(r"\btrigger\s+[a-z0-9]+\s*\([^)]*\)", "", sanitized, flags=re.IGNORECASE)
     sanitized = re.sub(r"\btrigger\s+[a-z0-9]+\b\s*:?", "", sanitized, flags=re.IGNORECASE)

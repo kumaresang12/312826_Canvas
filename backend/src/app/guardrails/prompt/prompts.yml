@@ -82,11 +82,21 @@ prompts:
       Set context_switch_detected = true if ANY of the following triggers:
 
       TRIGGER A — CLIENT SWITCH (highest priority, always overrides history)
-        The active context [C1] names a specific client AND the user message
-        references a DIFFERENT named client or organisation.
-        • "Unilever migration" → "how does Apex client handle onboarding" ✓ SWITCH
-        • "Unilever migration" → "what should Unilever do next" ✗ NOT a switch
-        • No named client in context → any client name ✗ NOT a switch
+        The user message references a named client or organisation that is
+        NOT the established client [C1] for the current conversation.
+        This fires in TWO cases:
+        Case 1 — Conflicting client: active context already names a specific
+          client AND the user freeform message references a DIFFERENT client.
+          • "Unilever migration" → "how does Apex handle onboarding" ✓ SWITCH
+          • "Unilever migration" → "what should Unilever do next" ✗ NOT a switch
+        Case 2 — New client introduced: active context has NO named client,
+          AND the user introduces a specific named organisation in a freeform
+          message (not as a direct answer to a form field the assistant asked).
+          • History: Java→Python journey (no client) → "do this for HSBC" ✓ SWITCH
+          • History: Java→Python journey (no client) → "do this for my team" ✗ NOT a switch
+            ("my team" is not a named external organisation)
+          • Assistant asked "Client or organisation name?" → User answers "Apex"
+            ✗ NOT a switch — see FORCE FALSE rule for form submissions below
 
       TRIGGER B — PROJECT / OBJECTIVE SWITCH
         The user message abandons the active project objective [C2] for a
@@ -182,6 +192,20 @@ prompts:
           with one from a different ecosystem group
         • Message uploads or references a document from a completely
           different client engagement
+        • Conversation history exists AND has an established primary tech
+          stack OR project objective, AND the user's new message introduces
+          a DIFFERENT named technology or framework as the new primary
+          subject — regardless of whether that tech appears in the ecosystem
+          table. The key test: would an experienced consultant say "wait,
+          that's a completely different project"? If yes → FORCE TRUE.
+          Examples:
+          • History: Java→Python migration journey → Message: "give me a
+            roadmap for React to PHP migration" ✓ SWITCH (different tech,
+            different project — even though PHP is not in the ecosystem table)
+          • History: React→Angular migration → Message: "now do the same
+            for a COBOL to Rust migration" ✓ SWITCH
+          • History: Java→Python migration → Message: "what Python libraries
+            handle XML parsing?" ✗ NOT a switch (deeper dive, same project)
 
       FORCE FALSE (never a switch regardless of score):
         • No active context exists at all (first message, no project set)
@@ -193,6 +217,20 @@ prompts:
           ("back to the Angular migration — …")
         • Message is a natural follow-up or deeper drill-down on the
           most recent assistant response
+        • Message is a DIRECT FORM ANSWER to a question the assistant asked
+          in the immediately preceding turn(s) (structured field:value pairs
+          or short answers to specific assistant questions such as
+          "Client or organisation name", "To tailor the X step — Y?: answer").
+          The user is filling in the CURRENT journey — not starting a new one.
+          Key test: does the assistant's most recent message contain the exact
+          question the user is now answering? If yes → FORCE FALSE.
+          Examples:
+          • Assistant asked "Client or organisation name" → User answers
+            "Unilever" ✗ NOT a switch (answering the assistant's form question)
+          • Assistant asked "Client or organisation name" → User answers
+            "Apex" ✗ NOT a switch (same — answering the assistant's question)
+          • Assistant did NOT ask about client → User says mid-conversation
+            "do this for HSBC instead" ✓ IS a switch (freeform client switch)
 
       PRECEDENCE — First message handling:
         • History = "(empty)" AND context = "(no project context)" → FORCE FALSE
