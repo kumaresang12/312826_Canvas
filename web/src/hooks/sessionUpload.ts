@@ -52,7 +52,7 @@ export interface SessionUploadActions {
     askMode?: boolean,
     model?: string,
   ) => Promise<void>;
-  failUploadStream: (errorMessage?: string) => void;
+  failUploadStream: () => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
 }
 
@@ -181,43 +181,7 @@ export function createSessionUploadActions(
       body: formData,
       credentials: "include",
     });
-    if (!res.ok) {
-      // Try to parse policy_reject error from backend
-      try {
-        const errorData = await res.json();
-        if (errorData.detail?.code === "policy_reject") {
-          const category = errorData.detail.category || "Unknown Policy";
-          const filename = errorData.detail.filename || "uploaded file";
-          const rule = (errorData.detail.rule || "").trim();
-          const reason = (errorData.detail.reason || "").trim();
-          const baseMessage = errorData.detail.message ||
-            "Canvas safety policy. Please rephrase or contact your administrator.";
-          // Backend already concatenates Category + Reason into `message`,
-          // but fall back to building the suffix here when only the raw
-          // fields are available (older backend versions).
-          const hasCategoryInMessage = baseMessage.includes("Blocked Category");
-          const hasRuleInMessage = baseMessage.includes("Failed Rule:");
-          const hasReasonInMessage = baseMessage.includes("Reason:");
-          let composed = baseMessage;
-          if (!hasCategoryInMessage) {
-            composed += `\n\nBlocked Category: ${category}`;
-          }
-          if (rule && !hasRuleInMessage) {
-            composed += `\nFailed Rule: ${rule}`;
-          }
-          if (reason && !hasReasonInMessage) {
-            composed += `\nReason: ${reason}`;
-          }
-          throw new Error(`File upload blocked (${filename}):\n\n${composed}`);
-        }
-      } catch (parseError) {
-        // If JSON parsing fails, fall back to generic error
-        if (parseError instanceof Error && parseError.message.startsWith("File upload blocked")) {
-          throw parseError; // Re-throw the formatted policy error
-        }
-      }
-      throw new Error(`Upload failed: ${res.status}`);
-    }
+    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
     if (!res.body) return;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -242,7 +206,7 @@ export function createSessionUploadActions(
     }
   }
 
-  function failUploadStream(errorMessage?: string): void {
+  function failUploadStream(): void {
     setActiveStreams((prev) => Math.max(0, prev - 1));
     const messageId = streamingMessageIdRef.current;
     streamingMessageIdRef.current = null;
@@ -259,7 +223,7 @@ export function createSessionUploadActions(
         isFinal: true,
         content: updated[idx].content?.trim()
           ? updated[idx].content
-          : errorMessage || "File upload failed.",
+          : "File upload failed.",
       };
       return { ...prev, messages: updated };
     });

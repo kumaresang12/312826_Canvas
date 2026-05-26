@@ -88,7 +88,6 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{
-    id?: string;
     subject: string;
     content: string;
     kind?: "journey_source";
@@ -98,8 +97,6 @@ export interface ChatMessage {
     model?: string;
     /** For journey_source entries: links to show in expanded state */
     links?: LinkItem[];
-    /** For journey_source entries: origin event source */
-    eventSource?: string;
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
@@ -117,8 +114,6 @@ export interface ChatMessage {
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
   askMode?: boolean | null;
-  contextSwitchConfirmed?: boolean;
-  resetContext?: boolean;
 }
 
 export type SessionStatus = "idle" | "loading" | "ready" | "error";
