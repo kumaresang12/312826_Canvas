@@ -49,11 +49,18 @@ async def api_get_tools_list(
 async def api_get_marketplace_agents(
     credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
+    """Wrapper around the marketplace MCP ``get_agent_details`` tool.
+
+    Forwards the caller's bearer token directly to the marketplace MCP
+    endpoint. The MCP tool authorizes against per-user roles/groups
+    (``resource_access.marketplace-backend-core.roles``,
+    ``groups: [...marketplace-N-user]``); a client-credentials service
+    account has no user identity and resolves to an empty result set, which
+    is why this endpoint previously returned ``200 OK`` with an empty list.
+    """
     try:
-        # Extract and validate access token
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
-        access_token = await get_marketplace_access_token()
-        return await get_marketplace_agents(access_token=access_token)
+        return await get_marketplace_agents(access_token=credentials.credentials)
 
     except ExternalServiceError as e:
         raise HTTPException(
