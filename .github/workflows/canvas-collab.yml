@@ -45,7 +45,7 @@ jobs:
       build-command: 'true'
       skip-tests: true
       dockerfile: 'Dockerfile'
-      docker-context: '..'
+      docker-context: ''
       deployment-type: kustomize
       # npm-build-publish resolves manifests-path and deploy-values-path from the repo root (not working-directory).
       manifests-path: 'collab/k8s/'
