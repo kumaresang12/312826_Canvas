@@ -76,6 +76,7 @@ const DropdownDemo = lazy(() => import('../pages/DropdownDemo'));
 const IconShowcasePage = lazy(() => import('../pages/IconShowcasePage'));
 const MarketplacePage = lazy(() => import('../pages/MarketplacePage'));
 const DashboardPage = lazy(() => import('../pages/DashboardPage'));
+const LegacyDashboardPage = lazy(() => import('../pages/LegacyDashboardPage'));
 const CollectionsPage = lazy(() => import('../pages/CollectionsPage'));
 const ProjectsPage = lazy(() => import('../pages/ProjectsPage'));
 const ProjectDetailPage = lazy(() => import('../pages/ProjectDetailPage'));
@@ -127,6 +128,7 @@ export const routes: RouteObject[] = [
       { path: 'dropdown-demo', element: <DropdownDemo /> },
       { path: 'marketplace', element: <MarketplacePage /> },
       { path: 'dashboard', element: <DashboardPage /> },
+      { path: 'dashboard/marketplace', element: <LegacyDashboardPage /> },
       { path: 'ams-incidents', element: <AmsDashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },
       { path: 'projects', element: <ProjectsPage /> },

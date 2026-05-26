@@ -124,7 +124,7 @@ export function DashboardThumbnailCard({ item, onOpen }: DashboardThumbnailCardP
       className="group flex h-80 flex-col overflow-hidden rounded-xl border border-border-light bg-bg-white transition-all duration-200 hover:border-brand-teal hover:shadow-lg"
     >
       {/* Thumbnail Preview */}
-      <div className="flex-1 overflow-hidden bg-bg-light p-3">
+      <div className="flex-1 overflow-hidden bg-bg-muted p-3">
         <ThumbnailMock kind={item.thumbnailKind} />
       </div>
 
