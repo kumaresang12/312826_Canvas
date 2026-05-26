@@ -36,9 +36,11 @@ values:
   KEYCLOAK_URL: "ssm:///${ENVIRONMENT}/riai/keycloak/external_url"
   KEYCLOAK_REALM: "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
   KEYCLOAK_CLIENT_ID: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
+  KEYCLOAK_BFF_CLIENT_ID: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/client_id"
   KEYCLOAK_ADMIN_CLIENT_ID: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
   KEYCLOAK_CLIENT_AUDIENCE: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_id"
   KEYCLOAK_CLIENT_SECRET: "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/backend_client_secret"
+  KEYCLOAK_IDENTITY_PROVIDER: "ssm:///${ENVIRONMENT}/riai/keycloak/oidc_provider"
   REDIRECT_URI: "ssm:///${ENVIRONMENT}/riai/ump/external_url"
   POST_LOGOUT_REDIRECT_URI: "ssm:///${ENVIRONMENT}/riai/ump/external_url"
   
@@ -83,7 +85,7 @@ values:
   # ---------------------------------------------------------------------------
   
   TOOLS_REGION: "ssm:///${ENVIRONMENT}/riai/environment/aws_region"
-  # TOOLS_SERVICE_URL: Constructed from ENVIRONMENT_URL in configmap
+  TOOLS_SERVICE_URL: "ssm:///${ENVIRONMENT}/riai/tools/service_url"
   
   # ---------------------------------------------------------------------------
   # LiteLLM Proxy
@@ -104,6 +106,10 @@ values:
   # API Keys and Secrets (GitHub Secrets or empty defaults)
   # ---------------------------------------------------------------------------
   
+  REDIS_URL: "ssm:///${ENVIRONMENT}/riai/redis/url"
+  KAFKA_BROKERS: "ssm:///${ENVIRONMENT}/riai/kafka/bootstrap_servers"
+  CANVAS_BACKEND_IRSA_ROLE_ARN: "ssm:///${ENVIRONMENT}/riai/canvas/irsa/role_arn"
+
   VALID_API_KEYS: "var://VALID_API_KEYS?default="
   AZURE_OPENAI_API_KEY: "var://AZURE_OPENAI_API_KEY?default="
   
@@ -133,9 +139,11 @@ localDefaults:
   KEYCLOAK_URL: "http://localhost:8080"
   KEYCLOAK_REALM: "dev"
   KEYCLOAK_CLIENT_ID: "canvas-backend-local"
+  KEYCLOAK_BFF_CLIENT_ID: "canvas-frontend-local"
   KEYCLOAK_ADMIN_CLIENT_ID: "canvas-backend-local"
   KEYCLOAK_CLIENT_AUDIENCE: "canvas-backend-local"
   KEYCLOAK_CLIENT_SECRET: "local-secret"
+  KEYCLOAK_IDENTITY_PROVIDER: ""
   REDIRECT_URI: "http://localhost:8000/auth/callback"
   POST_LOGOUT_REDIRECT_URI: "http://localhost:8000/auth/logout"
   DB_HOST: "localhost"
@@ -155,6 +163,10 @@ localDefaults:
   EM_AUDIENCE: "enterprise-memory"
   EM_API_KEY: ""
   TOOLS_REGION: "us-east-1"
+  TOOLS_SERVICE_URL: "http://localhost:8003"
+  REDIS_URL: "redis://localhost:6380"
+  KAFKA_BROKERS: "localhost:9092"
+  CANVAS_BACKEND_IRSA_ROLE_ARN: ""
   LLM_PROXY_URL: "http://localhost:4000"
   LLM_PROXY_API_KEY: "local-key"
   LLM_DB_URL: "http://localhost:5432"
