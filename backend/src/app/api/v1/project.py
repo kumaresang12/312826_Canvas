@@ -26,6 +26,13 @@ from starlette.concurrency import run_in_threadpool
 from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.core.security import extract_tenant_and_user,  extract_tenant_user_and_info, require_any_role
+from app.services.opa_policy_engine import (
+    evaluate_project_permission as _opa_evaluate_project_permission,
+)
+from app.services.project_authorization_service import (
+    ProjectAuthorizationService,
+    ProjectPermission,
+)
 from app.db.postgres import get_connection
 from app.models.project import (
     ProjectAgentSelectionPolicyDropdownResponse,
@@ -46,6 +53,7 @@ from app.models.project_new import (
     CreateProjectRequest,
     CreateProjectResponse,
     ProjectEntityResponse,
+    ProjectPermissionsBlock,
     ProjectTeamMemberInput,
     UpdateProjectRequest,
     UpdateProjectResponse,
@@ -1249,6 +1257,15 @@ async def edit_project_handler(
     """
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        # OPA-backed RBAC gate: only roles that grant ``project.metadata.edit``
+        # (owner / editor) may proceed.  Members get a 403 here before any
+        # mutation runs.
+        ProjectAuthorizationService.require_permission(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+            permission=ProjectPermission.METADATA_EDIT,
+        )
         existing_project = get_project_entity(project_id, tenant_id, str(user_id))
         provided_fields: set[str] = set()
 
@@ -1597,6 +1614,24 @@ async def restore_project_by_id(
     """Restore a previously archived project and its related chat sessions."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        # The project is archived, so resolve_role must look it up with
+        # ``require_active=False``.  Only owners (project.archive) may restore.
+        role = ProjectAuthorizationService.resolve_role(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+            require_active=False,
+        )
+        if role is None:
+            raise ForbiddenError("Access to project denied")
+        if not _opa_evaluate_project_permission(
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            user_roles=[role],
+            permission_key=ProjectPermission.ARCHIVE.value,
+            project_id=str(project_id),
+        ).allow:
+            raise ForbiddenError("Permission denied")
 
         # Fetch owner + members while the project is still archived so we can notify after restore.
         _creator_id, _proj_name, _member_ids = get_project_notification_data(project_id, tenant_id)
@@ -1639,6 +1674,11 @@ async def restore_project_by_id(
 
         return {"project_id": str(project_id), "restored": True}
 
+    except ForbiddenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=e.message,
+        ) from e
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -2117,7 +2157,25 @@ async def api_get_project(
 ):
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
-        return get_project_entity(project_id, tenant_id, str(user_id))
+        project = get_project_entity(project_id, tenant_id, str(user_id))
+
+        # Attach the caller's role + capability flags so the UI can gate
+        # actions in the same round-trip that fetches the project.  The
+        # flags are derived from the in-process matrix (mirror of the
+        # central Rego module); write actions still go through OPA for
+        # the authoritative decision, so this block is advisory only.
+        caps = ProjectAuthorizationService.get_capabilities(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+        )
+        if caps is not None:
+            project.permissions = ProjectPermissionsBlock(
+                role=caps.role,
+                capabilities=caps.capabilities,
+            )
+
+        return project
     except ForbiddenError as e:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -2154,6 +2212,12 @@ async def update_project_by_id(
 ):
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        ProjectAuthorizationService.require_permission(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+            permission=ProjectPermission.METADATA_EDIT,
+        )
         existing_project = get_project(project_id, str(user_id))
         previous_team_members = getattr(existing_project, "team_members", None)
 
@@ -2319,6 +2383,11 @@ async def update_project_by_id(
 
         return project
 
+    except ForbiddenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=e.message,
+        ) from e
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -2347,6 +2416,12 @@ async def delete_project_by_id(
     """Archive a project and soft-delete its related chat sessions."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        ProjectAuthorizationService.require_permission(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+            permission=ProjectPermission.ARCHIVE,
+        )
 
         # Fetch owner + members BEFORE deletion so we can notify them afterward
         _creator_id, _proj_name, _member_ids = get_project_notification_data(project_id, tenant_id)
@@ -2391,6 +2466,11 @@ async def delete_project_by_id(
 
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
+    except ForbiddenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=e.message,
+        ) from e
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

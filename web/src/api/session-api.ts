@@ -2242,6 +2242,23 @@ export interface GetProjectTeamMember {
   email?: string | null;
 }
 
+export interface ProjectCapabilities {
+  can_view?: boolean;
+  can_edit?: boolean;
+  can_manage_members?: boolean;
+  can_archive?: boolean;
+  can_delete?: boolean;
+  can_restore?: boolean;
+  can_create_session?: boolean;
+  can_create_journey?: boolean;
+  can_view_all_journeys?: boolean;
+}
+
+export interface ProjectPermissionsBlock {
+  role: string;
+  capabilities: ProjectCapabilities;
+}
+
 export interface GetProjectResponse {
   project_id: string;
   tenant_id?: string;
@@ -2266,6 +2283,7 @@ export interface GetProjectResponse {
   created_at?: string | null;
   updated_at?: string | null;
   deleted_at?: string | null;
+  permissions?: ProjectPermissionsBlock | null;
 }
 
 /**

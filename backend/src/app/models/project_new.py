@@ -140,6 +140,19 @@ class ProjectJourneyInfo(BaseModel):
     updated_at: Optional[datetime] = None
 
 
+class ProjectPermissionsBlock(BaseModel):
+    """Caller-scoped role + capability flags injected into the project response.
+
+    The UI uses these flags to disable actions the caller's role cannot
+    perform.  Server-side enforcement of those actions still goes through
+    OPA on the relevant write endpoints — this block is advisory, never
+    the source of truth.
+    """
+
+    role: str
+    capabilities: dict[str, bool] = Field(default_factory=dict)
+
+
 class ProjectEntityResponse(BaseModel):
     """Complete project entity response for authorized users."""
 
@@ -175,3 +188,4 @@ class ProjectEntityResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     deleted_at: Optional[datetime] = None
+    permissions: Optional[ProjectPermissionsBlock] = None

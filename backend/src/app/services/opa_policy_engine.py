@@ -88,6 +88,19 @@ def normalize_role(role_value: object) -> str | None:
     return None
 
 
+def fallback_permissions_for_role(role: str | None) -> frozenset[str]:
+    """Return the full permission set granted to ``role`` by the in-process matrix.
+
+    Used by callers (e.g. the UI capability lookup) that need to derive many
+    flags for the same role without paying for N OPA round-trips.  The set
+    is empty for unknown / missing roles.
+    """
+    normalized = normalize_role(role)
+    if normalized is None:
+        return frozenset()
+    return _FALLBACK_ROLE_PERMISSIONS.get(normalized, frozenset())
+
+
 def evaluate_project_permission(
     *,
     tenant_id: str,

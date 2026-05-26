@@ -611,7 +611,6 @@ def get_project_entity(
     project_id: UUID,
     tenant_id: str,
     user_id: str,
-<<<<<<< HEAD
     filter_sessions_to_user_id: str | None = None,
     filter_journeys_to_user_id: str | None = None,
 ) -> ProjectEntityResponse:
@@ -625,10 +624,6 @@ def get_project_entity(
     explicitly assigned to via `journey_collaborator` are included (AC6). Pass None for
     Project Owners to receive every journey on the project (AC5).
     """
-=======
-) -> ProjectEntityResponse:
-    """Return the complete project entity for an authorized user."""
->>>>>>> e7006ea540bfa7c079dd4354b1a388d57a4d81a6
     try:
         with Session(engine) as session:
             statement = select(Project).where(
@@ -648,25 +643,14 @@ def get_project_entity(
                 linked_chat = session.get(ChatSession, project.chat_session_id)
                 if linked_chat is None or linked_chat.is_deleted:
                     payload["chat_session_id"] = None
-<<<<<<< HEAD
-
-            # Enrich team members with capabilities
-            team_members_raw = payload.get("team_members") or []
-            enriched_team_members = _enrich_team_members_with_capabilities(
-                session,
-                tenant_id=tenant_id,
-                project_id=project_id,
-                team_members=team_members_raw,
-            )
-            payload["team_members"] = enriched_team_members
-
-=======
             norm_team = _normalize_team_members_for_response(payload.get("team_members"))
             payload["team_members"] = [m.model_dump() for m in norm_team]
->>>>>>> e7006ea540bfa7c079dd4354b1a388d57a4d81a6
             payload["context"] = _build_project_context_entities(session, project)
             payload["chat_sessions"] = list_project_chat_sessions_for_project(
-                session, project.project_id, tenant_id, user_id
+                session,
+                project.project_id,
+                tenant_id,
+                filter_sessions_to_user_id,
             )
             payload["journeys"] = list_project_journeys_for_project(
                 session,
