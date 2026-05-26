@@ -1,11 +1,14 @@
 """OPA-backed policy engine for project RBAC decisions.
 
-The Rego file at `backend/policies/authz/project.rego` is the source of truth
-for the project role -> permission matrix. This module is a thin HTTP client
-that ships user roles + a permission key to OPA and returns the decision.
+The role → permission matrix lives in the centralized OPA repo
+(``312826_OPA``) under ``opa/policies/authz/v1/access/project.rego``.  This
+module is a thin HTTP client that builds the standard decision-endpoint
+input contract and ships it to OPA.
 
-If OPA is unreachable (e.g. local dev without the sidecar) the same
-role-permission matrix is evaluated in-process so callers don't fail open.
+If OPA is unreachable (e.g. local dev without the sidecar / central
+service) the same role-permission matrix is evaluated in-process so
+callers don't fail open.  The fallback must stay in lockstep with the
+Rego module.
 """
 
 from __future__ import annotations
@@ -25,8 +28,9 @@ _EDITOR = "editor"
 _MEMBER = "member"
 
 
-# Fallback matrix — MUST stay in sync with backend/policies/authz/project.rego.
-# Kept here only so dev/test envs without an OPA sidecar still behave correctly.
+# Fallback matrix — MUST stay in sync with the central project.rego in
+# 312826_OPA (opa/policies/authz/v1/access/project.rego).  Kept here only
+# so dev/test envs without an OPA sidecar still behave correctly.
 _FALLBACK_ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     _OWNER: frozenset(
         {
@@ -86,29 +90,51 @@ def normalize_role(role_value: object) -> str | None:
 
 def evaluate_project_permission(
     *,
+    tenant_id: str,
+    user_id: str,
     user_roles: list[str],
     permission_key: str,
-    scope_type: str = "project",
-    context: dict | None = None,
+    project_id: str | None = None,
+    jwt_claims: dict | None = None,
+    trace_context: dict | None = None,
 ) -> OpaDecision:
-    """Ask OPA whether `permission_key` is allowed for the given user roles.
+    """Ask the central OPA decision endpoint whether ``permission_key`` is
+    allowed for ``user_roles`` on ``project_id`` in ``tenant_id``.
 
-    `user_roles` is the list of RBAC role keys the user holds on the scope.
-    They are normalized to owner/editor/member before evaluation so any
-    tenant-specific role aliases still resolve correctly.
+    ``user_roles`` is the caller's role(s) on the *specific project* (resolved
+    by the BFF from its own data store). They are normalized to
+    owner/editor/member before evaluation so any tenant-specific role aliases
+    still resolve correctly.
+
+    ``jwt_claims`` should at minimum contain ``azp`` (and ideally ``aud``)
+    so the central pipeline can validate tenant + product context alongside
+    the project-scope check.
     """
     normalized: list[str] = sorted(
         {normalized_role for normalized_role in (normalize_role(r) for r in user_roles) if normalized_role}
     )
 
-    payload = {
+    project_block: dict[str, object] = {
+        "permission": permission_key,
+        "user_roles": normalized,
+    }
+    if project_id is not None:
+        project_block["project_id"] = str(project_id)
+
+    payload: dict[str, object] = {
         "input": {
-            "user_roles": normalized,
-            "permission": permission_key,
-            "scope_type": scope_type,
-            "context": context or {},
+            "tenant_id": tenant_id,
+            "identity": {
+                "user_id": str(user_id),
+                "roles": [],
+            },
+            "project": project_block,
         }
     }
+    if jwt_claims:
+        payload["input"]["jwt"] = jwt_claims
+    if trace_context:
+        payload["input"]["trace_context"] = trace_context
 
     if settings.opa_url:
         url = f"{settings.opa_url.rstrip('/')}/v1/data/{settings.opa_project_decision_path}"
@@ -116,9 +142,11 @@ def evaluate_project_permission(
             response = httpx.post(url, json=payload, timeout=settings.opa_request_timeout_seconds)
             response.raise_for_status()
             result = (response.json() or {}).get("result") or {}
+            decision = str(result.get("decision") or "").lower()
+            allow = decision == "allow"
             return OpaDecision(
-                allow=bool(result.get("allow", False)),
-                matched_roles=list(result.get("matched_roles") or []),
+                allow=allow,
+                matched_roles=normalized if allow else [],
                 source="opa",
             )
         except (httpx.HTTPError, ValueError) as exc:

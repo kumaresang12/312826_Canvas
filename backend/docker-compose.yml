@@ -14,12 +14,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      opa:
-        condition: service_started
     environment:
       NOTIFICATION_ENABLED: 'true'
       NOTIFICATION_SERVICE_BASE_URL: 'http://host.docker.internal:8001'
-      OPA_URL: 'http://opa:8181'
+      # OPA_URL: leave unset to use the in-process fallback policy, or
+      # point at the centralized OPA decision service (312826_OPA).
+      # OPA_URL: 'http://host.docker.internal:8181'
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     networks:
@@ -54,23 +54,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-    networks:
-      - backend-network
-    restart: unless-stopped
-
-  opa:
-    image: openpolicyagent/opa:0.68.0
-    container_name: canvas-opa
-    command:
-      - run
-      - --server
-      - --addr=0.0.0.0:8181
-      - --log-level=info
-      - /policies
-    ports:
-      - '8181:8181'
-    volumes:
-      - ./policies/authz:/policies:ro
     networks:
       - backend-network
     restart: unless-stopped

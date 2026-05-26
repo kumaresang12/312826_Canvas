@@ -143,8 +143,12 @@ class Settings(BaseSettings):
         ),
     )
     opa_project_decision_path: str = Field(
-        default="canvas/authz/project",
-        description="Rego package path evaluated for project-scope decisions.",
+        default="authz/v1/decision/decision",
+        description=(
+            "OPA data path appended to opa_url for project authorization "
+            "checks. Defaults to the centralized aggregator endpoint at "
+            "/v1/data/authz/v1/decision/decision (see 312826_OPA)."
+        ),
     )
     opa_request_timeout_seconds: float = Field(
         default=1.5,
