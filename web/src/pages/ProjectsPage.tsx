@@ -482,10 +482,11 @@ export default function ProjectsPage() {
                             </button>
                             <button
                               type="button"
-                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
+                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
+                                if (!project.createdByMe) return;
                                 setOpenDropdownId(null);
                                 requestProjectArchiveConfirmation({
                                   projectId: project.id,
@@ -493,7 +494,17 @@ export default function ProjectsPage() {
                                 });
                               }}
                               disabled={
-                                isDeletingProject && projectDeleteTarget?.projectId === project.id
+                                !project.createdByMe ||
+                                (isDeletingProject && projectDeleteTarget?.projectId === project.id)
+                              }
+                              aria-disabled={
+                                !project.createdByMe ||
+                                (isDeletingProject && projectDeleteTarget?.projectId === project.id)
+                              }
+                              title={
+                                project.createdByMe
+                                  ? undefined
+                                  : 'Only the Project Owner can archive this project'
                               }
                             >
                               {isDeletingProject && projectDeleteTarget?.projectId === project.id

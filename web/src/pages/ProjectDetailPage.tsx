@@ -577,6 +577,10 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     industry: api.industry?.[0] ?? 'Healthcare',
     projectStartDate: api.project_start_date,
     projectEndDate: api.project_end_date,
+    // Forward the OPA-derived capability flags so the details page can
+    // disable affordances that the caller's project role would not be
+    // permitted to use (e.g. Archive is owner-only; Edit is owner/editor).
+    permissions: api.permissions ?? null,
   };
 }
 
@@ -1747,35 +1751,63 @@ export default function ProjectDetailPage() {
                     top: menuButtonRef.current.getBoundingClientRect().bottom + 4,
                   }}
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isGeneralEditing}
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!isGeneralEditing) {
-                        handleEditClick();
-                      }
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeMenu();
-                      requestProjectArchiveConfirmation({
-                        projectId,
-                        projectName: project.title,
-                      });
-                    }}
-                  >
-                    Archive
-                  </button>
+                  {(() => {
+                    // Capability flags come from the BFF (OPA-derived role →
+                    // permission matrix). Editor + Owner can edit; only Owner
+                    // can archive. When the flag is missing (legacy responses)
+                    // we *show* the affordance enabled to preserve current
+                    // UX — the server-side check still enforces the rule.
+                    const caps = project.permissions?.capabilities ?? {};
+                    const canEditProject = caps.can_edit ?? true;
+                    const canArchiveProject = caps.can_archive ?? true;
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={isGeneralEditing || !canEditProject}
+                          aria-disabled={isGeneralEditing || !canEditProject}
+                          title={
+                            canEditProject
+                              ? undefined
+                              : "You don't have permission to edit this project"
+                          }
+                          className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!isGeneralEditing && canEditProject) {
+                              handleEditClick();
+                            }
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={!canArchiveProject}
+                          aria-disabled={!canArchiveProject}
+                          title={
+                            canArchiveProject
+                              ? undefined
+                              : 'Only the Project Owner can archive this project'
+                          }
+                          className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!canArchiveProject) return;
+                            closeMenu();
+                            requestProjectArchiveConfirmation({
+                              projectId,
+                              projectName: project.title,
+                            });
+                          }}
+                        >
+                          Archive
+                        </button>
+                      </>
+                    );
+                  })()}
                 </div>
               </>,
               document.body

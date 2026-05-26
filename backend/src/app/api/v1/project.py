@@ -1259,8 +1259,9 @@ async def edit_project_handler(
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         # OPA-backed RBAC gate: only roles that grant ``project.metadata.edit``
         # (owner / editor) may proceed.  Members get a 403 here before any
-        # mutation runs.
-        ProjectAuthorizationService.require_permission(
+        # mutation runs.  Capture the resolved role so we can enforce
+        # editor-specific team-member rules below.
+        access_context = ProjectAuthorizationService.require_permission(
             tenant_id=tenant_id,
             project_id=project_id,
             user_id=str(user_id),
@@ -1370,6 +1371,19 @@ async def edit_project_handler(
             models=parsed_models,
             agent_selection_policy=normalized_agent_selection_policy,
         )
+
+        # Owner-uniqueness + editor-cannot-assign-owner invariants.  Run after
+        # METADATA_EDIT has passed so a non-authorized caller still sees a 403
+        # (not a validation message).  Skipped when team_members were not
+        # supplied (None) — partial updates that don't touch membership are
+        # unaffected.
+        if request.team_members is not None:
+            ProjectAuthorizationService.validate_team_member_changes(
+                tenant_id=tenant_id,
+                project_id=project_id,
+                caller_role=access_context.role,
+                incoming_members=request.team_members,
+            )
 
         updated_project_id = update_project_new(
             project_id=project_id,
@@ -2212,7 +2226,7 @@ async def update_project_by_id(
 ):
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
-        ProjectAuthorizationService.require_permission(
+        access_context = ProjectAuthorizationService.require_permission(
             tenant_id=tenant_id,
             project_id=project_id,
             user_id=str(user_id),
@@ -2220,6 +2234,20 @@ async def update_project_by_id(
         )
         existing_project = get_project(project_id, str(user_id))
         previous_team_members = getattr(existing_project, "team_members", None)
+
+        # Enforce owner uniqueness + editor cannot promote to Owner.  Same
+        # invariant as the edit-project handler — keep the two endpoints in
+        # lockstep so callers can't bypass the rule by picking a different
+        # update route.
+        if request.team_members is not None:
+            ProjectAuthorizationService.validate_team_member_changes(
+                tenant_id=tenant_id,
+                project_id=project_id,
+                caller_role=access_context.role,
+                incoming_members=[
+                    member.model_dump(by_alias=True) for member in request.team_members
+                ],
+            )
 
         updated_project_id = update_project(
             project_id=project_id,

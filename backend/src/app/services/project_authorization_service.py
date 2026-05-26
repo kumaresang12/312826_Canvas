@@ -27,11 +27,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any, Iterable
 from uuid import UUID
 
 from sqlmodel import Session, select
 
-from app.api.exceptions import ForbiddenError, NotFoundError
+from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.db.engine import engine
 from app.db.models import Project, ProjectTeamMember
 from app.services.opa_policy_engine import (
@@ -40,6 +41,35 @@ from app.services.opa_policy_engine import (
     fallback_permissions_for_role,
     normalize_role,
 )
+
+
+_OWNER_ROLE = "owner"
+_EDITOR_ROLE = "editor"
+
+
+def _coerce_member_user_id(member: Any) -> str | None:
+    """Best-effort extraction of a member's user id from heterogeneous shapes."""
+    if member is None:
+        return None
+    if isinstance(member, dict):
+        raw = member.get("user_id") or member.get("id")
+    else:
+        raw = getattr(member, "user_id", None) or getattr(member, "id", None)
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    return text or None
+
+
+def _coerce_member_role(member: Any) -> str | None:
+    """Return the *normalized* role for a payload row (or None when absent)."""
+    if member is None:
+        return None
+    if isinstance(member, dict):
+        raw = member.get("role")
+    else:
+        raw = getattr(member, "role", None)
+    return normalize_role(raw)
 
 
 class ProjectPermission(str, Enum):
@@ -200,6 +230,137 @@ class ProjectAuthorizationService:
             for flag, permission in _CAPABILITY_PERMISSIONS.items()
         }
         return ProjectCapabilities(role=role, capabilities=capabilities)
+
+    @staticmethod
+    def validate_team_member_changes(
+        *,
+        tenant_id: str,
+        project_id: UUID,
+        caller_role: str,
+        incoming_members: Iterable[Any] | None,
+    ) -> None:
+        """Enforce project-RBAC invariants on a team-members PUT payload.
+
+        Rules enforced (mirroring the documented Project RBAC scenarios):
+
+          1. **Owner is unique and cannot be removed without explicit transfer.**
+             The incoming list must contain exactly one row with role ``owner``,
+             and that row's ``user_id`` must equal the project's canonical
+             owner (``Project.user_id`` / ``Project.created_by``).  Removing or
+             reassigning the owner via this endpoint is rejected with a
+             :class:`ValidationError` — ownership must move through the
+             dedicated transfer flow.
+
+          2. **Editor cannot assign the Owner role.**
+             When ``caller_role`` resolves to ``editor`` we additionally
+             refuse any non-incumbent row that carries role ``owner``.  In
+             practice this means an Editor can only edit / add rows with
+             role ``editor`` or ``member``.
+
+        Parameters
+        ----------
+        tenant_id, project_id : str / UUID
+            Identify the project whose canonical owner we read for the
+            uniqueness check.
+        caller_role : str
+            The caller's already-resolved project role (see
+            :class:`ProjectAccessContext.role`).  Used to apply the
+            editor-specific restriction.
+        incoming_members : iterable
+            The team_members payload supplied by the caller.  ``None`` /
+            absent means "team_members not provided" → no validation needed.
+
+        Raises
+        ------
+        ValidationError
+            On any invariant violation.  The error messages are stable so the
+            UI can pattern-match if needed.
+        NotFoundError
+            When the project does not exist or has been soft-deleted.
+        """
+        if incoming_members is None:
+            return
+
+        members_list = list(incoming_members)
+
+        canonical_owner_id = ProjectAuthorizationService._resolve_canonical_owner_id(
+            tenant_id=tenant_id, project_id=project_id
+        )
+
+        owners_in_payload: list[str] = []
+        for member in members_list:
+            normalized_role = _coerce_member_role(member)
+            if normalized_role != _OWNER_ROLE:
+                continue
+            member_user_id = _coerce_member_user_id(member)
+            if member_user_id is None:
+                raise ValidationError(
+                    "Owner row in team_members must include a user_id"
+                )
+            owners_in_payload.append(member_user_id)
+
+        if len(owners_in_payload) == 0:
+            raise ValidationError(
+                "Project owner cannot be removed. Ownership can only change via an "
+                "explicit owner transfer."
+            )
+
+        if len(owners_in_payload) > 1:
+            raise ValidationError(
+                "A project can have exactly one owner. Use the owner transfer flow "
+                "to reassign ownership."
+            )
+
+        if canonical_owner_id is not None and owners_in_payload[0] != canonical_owner_id:
+            raise ValidationError(
+                "Project owner cannot be reassigned via team_members. Use the owner "
+                "transfer flow to change ownership."
+            )
+
+        normalized_caller_role = normalize_role(caller_role)
+        if normalized_caller_role == _EDITOR_ROLE:
+            for member in members_list:
+                normalized_role = _coerce_member_role(member)
+                if normalized_role != _OWNER_ROLE:
+                    continue
+                member_user_id = _coerce_member_user_id(member)
+                # Editor may keep the incumbent owner row as-is, but may not
+                # introduce any *other* row with role=owner.
+                if member_user_id != canonical_owner_id:
+                    raise ValidationError(
+                        "Editors cannot assign the Owner role. Only Editor or Member "
+                        "roles may be granted."
+                    )
+
+    @staticmethod
+    def _resolve_canonical_owner_id(
+        *,
+        tenant_id: str,
+        project_id: UUID,
+    ) -> str | None:
+        """Return the project's canonical owner user_id.
+
+        Prefers ``Project.user_id`` and falls back to ``Project.created_by``.
+        Raises :class:`NotFoundError` when the project is missing or
+        soft-deleted so the caller surfaces 404 consistently with the rest of
+        the project-scoped endpoints.
+        """
+        with Session(engine) as session:
+            project = session.exec(
+                select(Project).where(
+                    Project.project_id == project_id,
+                    Project.tenant_id == tenant_id,
+                    Project.deleted_at == None,  # noqa: E711
+                )
+            ).first()
+            if project is None:
+                raise NotFoundError("Project not found", resource="project")
+
+            raw_owner = project.user_id or project.created_by
+            if raw_owner is None:
+                return None
+            text = str(raw_owner).strip()
+            return text or None
 
     @staticmethod
     def resolve_role(
