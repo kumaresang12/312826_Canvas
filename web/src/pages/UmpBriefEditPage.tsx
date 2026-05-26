@@ -502,9 +502,18 @@ export default function UmpBriefEditPage() {
     );
   }, [briefStream.brief.id, briefId, projectId]);
 
-  // Bubble streaming errors into the page's existing loadError banner.
+  // Bubble streaming errors into the page's existing loadError banner —
+  // AND clear the banner when the stream recovers. Without the else-branch
+  // the banner stays stuck on the first failure even after a successful
+  // retry (e.g. local UMP API restarted with `UMP_AUTH_STUB=1` after a
+  // 401 burst). Effect fires on every change of `briefStream.error`, so
+  // the null→non-null and non-null→null directions are both handled.
   useEffect(() => {
-    if (briefStream.error) setLoadError(briefStream.error);
+    if (briefStream.error) {
+      setLoadError(briefStream.error);
+    } else {
+      setLoadError(null);
+    }
   }, [briefStream.error]);
 
   // Transition out of generating once the stream has finished AND the brief
@@ -811,7 +820,15 @@ export default function UmpBriefEditPage() {
           <button
             onClick={() => {
               setLoadError(null);
-              if (briefId && briefId !== 'pending') {
+              // Two retry paths depending on what we're loading:
+              //   - briefId === 'pending'  → we're mid-stream-creation; re-fire
+              //     the AG-UI stream with the same prompt. getBrief('pending')
+              //     would 404 because 'pending' is a URL sentinel, not a real id.
+              //   - briefId is a real id   → page-load path; retry getBrief.
+              if (briefId === 'pending') {
+                const prompt = searchParams.get('prompt') || '';
+                if (prompt) void briefStream.run(prompt);
+              } else if (briefId) {
                 getBrief(briefId).then(setBrief).catch(() => setLoadError('Retry failed.'));
               }
             }}
