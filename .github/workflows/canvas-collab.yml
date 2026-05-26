@@ -42,7 +42,7 @@ jobs:
       node-version: '20'
       lockfile-path: 'collab/package-lock.json'
       # No frontend build step - the service is a plain Node.js server.
-      build-command: 'echo "No build step for canvas-collab (runtime-only Node service)"'
+      build-command: 'true'
       skip-tests: true
       dockerfile: 'Dockerfile'
       docker-context: '.'
