@@ -61,6 +61,7 @@ import AgentMarketplacePanel from "./AgentMarketplacePanel";
 import AppTooltip from "./AppTooltip";
 import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
 import { AmsIncidentDashboard } from "./dashboard/AmsIncidentDashboard";
+import { DashboardGallery } from "./dashboard/DashboardGallery";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
@@ -130,6 +131,7 @@ type DocTab = {
   isFavorites?: boolean;
   isDashboard?: boolean;
   isAmsDashboard?: boolean;
+  isUserDashboard?: boolean;
   amsForceAskAi?: boolean;
   amsDisableDashboardTab?: boolean;
   amsInitialChatSessionId?: string;
@@ -2747,6 +2749,24 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenLegacyDashboard = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      const existingUserDashboardTab = docTabsRef.current.find(
+        (tab) => tab.isUserDashboard,
+      );
+      if (existingUserDashboardTab) {
+        setActiveDocTabId(existingUserDashboardTab.id);
+        return;
+      }
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "User Dashboard", isUserDashboard: true },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
     const handleOpenAmsDashboard = (e: Event) => {
       const customEvent = e as CustomEvent<{
         tabId: string;
@@ -2819,6 +2839,7 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("open-worklist", handleWorklist);
     window.addEventListener("open-favorites", handleOpenFavorites);
     window.addEventListener("open-dashboard", handleOpenDashboard);
+    window.addEventListener("open-legacy-dashboard", handleOpenLegacyDashboard);
     window.addEventListener("open-ams-dashboard", handleOpenAmsDashboard);
     window.addEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
     window.addEventListener("open-agents", handleOpenAgents);
@@ -2829,6 +2850,7 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-worklist", handleWorklist);
       window.removeEventListener("open-favorites", handleOpenFavorites);
       window.removeEventListener("open-dashboard", handleOpenDashboard);
+      window.removeEventListener("open-legacy-dashboard", handleOpenLegacyDashboard);
       window.removeEventListener("open-ams-dashboard", handleOpenAmsDashboard);
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
       window.removeEventListener("open-agents", handleOpenAgents);
@@ -2858,6 +2880,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isWorklistActive = activeTab?.isWorklist === true;
   const isFavoritesActive = activeTab?.isFavorites === true;
   const isDashboardActive = activeTab?.isDashboard === true;
+  const isUserDashboardActive = activeTab?.isUserDashboard === true;
   const isAmsDashboardActive = activeTab?.isAmsDashboard === true;
   const isAgentCreationActive = activeTab?.isAgentCreation === true;
   const isAgentsActive = activeTab?.isAgents === true;
@@ -2885,7 +2908,9 @@ const Canvas: React.FC<CanvasProps> = ({
                       ? tabConversationTitle
                       : null;
                   const tabDisplayTitle =
-                    tab.isAmsDashboard === true
+                    tab.isAmsDashboard === true ||
+                    tab.isDashboard === true ||
+                    tab.isUserDashboard === true
                       ? tab.title
                       : conversationTitle ?? tab.title;
                   return (
@@ -3014,6 +3039,16 @@ const Canvas: React.FC<CanvasProps> = ({
               <FavoritesPage />
             </div>
           ) : isDashboardActive ? (
+            <div
+              className="w-full overflow-hidden bg-bg-default"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <DashboardGallery isCanvasEmbedded />
+            </div>
+          ) : isUserDashboardActive ? (
             <div
               className="w-full overflow-hidden bg-bg-default px-[var(--spacing-xl)]"
               style={{
