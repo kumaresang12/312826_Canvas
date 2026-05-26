@@ -491,7 +491,10 @@ async def agent_warmup_check(
     import httpx
     try:
         async with httpx.AsyncClient(timeout=35.0, follow_redirects=True) as client:
-            await client.get(ping_url)
+            await client.get(
+                ping_url,
+                headers={"Authorization": f"Bearer {credentials.credentials}"},
+            )
         return {"ready": True}
     except httpx.TimeoutException:
         return {"ready": False, "reason": "timeout"}

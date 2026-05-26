@@ -146,8 +146,8 @@ data:
   HELP_THUMBNAILS_BUCKET_NAME: "canvas-help-thumbnails"
 
   # ==========================================================================
-  # Guardrails — enforce decisions (not shadow mode)
+  # ServiceNow ITSM integration settings
   # ==========================================================================
-  GUARDRAILS_INPUT_ENABLED: "true"
-  GUARDRAILS_DOC_ENABLED: "true"
-  GUARDRAILS_ENFORCE: "true"
+  SERVICENOW_INSTANCE_URL: "${SERVICENOW_INSTANCE_URL}"
+  SERVICENOW_USERNAME: "${SERVICENOW_USERNAME}"
+  SERVICENOW_PASSWORD: "${SERVICENOW_PASSWORD}"

@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
+import "./monaco-env";
 import App from "./App";
 import { AuthProvider } from "./auth/context/AuthProvider";
 import { ProjectsProvider } from "./contexts/ProjectsContext";

@@ -269,8 +269,8 @@ class Settings(BaseSettings):
     aws_secret_access_key: str = Field(default="", description="AWS secret access key (leave blank to use instance role)")
     aws_role_arn: str = Field(default="", description="IAM role ARN to assume for AWS operations (e.g., arn:aws:iam::ACCOUNT:role/RoleName)")
 
-    # NeMo Guardrails — content-validation layer in front of chat + uploads.
-    # Rules themselves live in ``src/app/guardrails/`` (config.yml, prompts.yml,
+    # ─── Guardrails (NeMo) — wiring + rollout knobs ────────────────────────
+    # Rule logic lives in YAML / Colang (src/app/guardrails/{prompt,doc}/
     # rails.co); these settings only control wiring and rollout.
     guardrails_input_enabled: bool = Field(
         default=True,
@@ -328,6 +328,11 @@ class Settings(BaseSettings):
     mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
     mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
     mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
+
+    # ServiceNow settings
+    servicenow_instance_url: str = Field(default="",description="ServiceNow instance base URL (e.g. https://<instance>.service-now.com)",)
+    servicenow_username: str = Field(default="",description="ServiceNow username for Basic authentication",)
+    servicenow_password: str = Field(default="",description="ServiceNow password for Basic authentication",)
 
     # Notification settings
     notification_enabled: bool = Field(

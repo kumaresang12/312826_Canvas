@@ -29,11 +29,62 @@ function isProjectContextSystemMessage(
   return normalizeHistoryMessageType(apiMessage.type) === "project-context";
 }
 
+/** Remediate bootstrap prompts are internal context payloads; keep out of UI transcript. */
+function isRemediateContextHistoryMessage(
+  apiMessage: ChatSessionHistoryMessage,
+): boolean {
+  return normalizeHistoryMessageType(apiMessage.type) === "remediate-context";
+}
+
 function getMcpUiExtraFromHistory(
   msg: ChatSessionHistoryMessage,
 ): string | undefined {
   const s = (msg["mcp-ui"] ?? msg.mcp_ui ?? "").trim();
   return s || undefined;
+}
+
+/** Return the most recent `flow_name` from any `journey_source` row, or null. */
+export function extractFlowNameFromHistory(
+  msgs: ChatSessionHistoryMessage[],
+): string | null {
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (normalizeHistoryMessageType(msgs[i].type) !== "journey-source") continue;
+    const raw = (msgs[i].content ?? "").trim();
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw) as { flow_name?: unknown };
+      if (typeof parsed?.flow_name === "string" && parsed.flow_name.trim()) {
+        return parsed.flow_name.trim();
+      }
+    } catch {
+      /* ignore unparseable */
+    }
+  }
+  return null;
+}
+
+/** Build a `request_id → submitted_inputs` map from history. */
+export function buildHitlSubmissionMap(
+  msgs: ChatSessionHistoryMessage[],
+): Map<string, Record<string, unknown>> {
+  const out = new Map<string, Record<string, unknown>>();
+  for (const m of msgs) {
+    if (normalizeHistoryMessageType(m.type) !== "hitl-response") continue;
+    const mcp = (m["mcp-ui"] ?? m.mcp_ui ?? "").trim();
+    if (!mcp) continue;
+    try {
+      const parsed = JSON.parse(mcp) as {
+        _hitl?: { request_id?: string; submitted_inputs?: Record<string, unknown> };
+      };
+      const hitl = parsed?._hitl;
+      if (hitl?.request_id && hitl.submitted_inputs && typeof hitl.submitted_inputs === "object") {
+        out.set(hitl.request_id, hitl.submitted_inputs);
+      }
+    } catch {
+      /* ignore unparseable */
+    }
+  }
+  return out;
 }
 
 function getArtifactTypeFromFileName(fileName: string): string {
@@ -67,51 +118,17 @@ function isAssistantHistoryTypeExcludedFromMcpHeuristic(
 /** Extract the first # heading from markdown, falling back to the first non-empty line. */
 export function extractMarkdownTitle(md: string): string {
   if (!md) return "";
-  const normalizeTitleLine = (line: string): string => {
-    let text = line.trim();
-    if (!text) return "";
-
-    // Ignore lines that are purely markdown/image tags.
-    if (/^!?\[[^\]]*\]\([^)]*\)\s*$/i.test(text)) return "";
-    if (/^<img\b[^>]*>\s*$/i.test(text)) return "";
-
-    // Strip markdown images/links and neutralize HTML angle brackets.
-    text = text
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-      .replace(/[<>]/g, "")
-      .trim();
-
-    return text;
-  };
-
   for (const line of md.split("\n")) {
     const stripped = line.trim();
     if (stripped.startsWith("#")) {
-      const title = normalizeTitleLine(stripped.replace(/^#+\s*/, "").trim());
-      if (title) return title.slice(0, 80);
+      return stripped.replace(/^#+\s*/, "").trim();
     }
   }
   for (const line of md.split("\n")) {
-    const title = normalizeTitleLine(line);
-    if (title) return title.slice(0, 80);
+    const stripped = line.trim();
+    if (stripped) return stripped.slice(0, 80);
   }
   return "";
-}
-
-/** Prefer a readable title from metadata/markdown and reject raw html/image-like titles. */
-export function normalizeCanvasTitle(rawTitle: string | undefined, md: string): string {
-  const candidate = (rawTitle ?? "").trim();
-  const looksLikeImageOrHtml =
-    /^!?\[[^\]]*\]\([^)]*\)\s*$/i.test(candidate) ||
-    /^<img\b[^>]*>\s*$/i.test(candidate) ||
-    /^<[^>]+>/.test(candidate);
-
-  if (candidate && !looksLikeImageOrHtml) {
-    return candidate.slice(0, 80);
-  }
-
-  return extractMarkdownTitle(md) || "Details";
 }
 
 // -----------------------------------------------------------------------------
@@ -272,8 +289,13 @@ function buildChatMessageFromHistoryContent(
  */
 export function historyApiMessageToChatMessages(
   apiMessage: ChatSessionHistoryMessage,
+  hitlSubmissions?: Map<string, Record<string, unknown>>,
 ): ChatMessage[] {
   const content = apiMessage.content ?? "";
+
+  if (normalizeHistoryMessageType(apiMessage.type) === "hitl-response") {
+    return [];
+  }
 
   if (apiMessage.type === "document") {
     const documentPath = apiMessage.document_path ?? "";
@@ -328,6 +350,14 @@ export function historyApiMessageToChatMessages(
     return [];
   }
 
+  if (isRemediateContextHistoryMessage(apiMessage)) {
+    return [];
+  }
+
+  if (normalizeHistoryMessageType(apiMessage.type) === "journey-source") {
+    return [];
+  }
+
   const role = apiMessage.role as "user" | "assistant" | "system";
   const mcpExtra = getMcpUiExtraFromHistory(apiMessage);
 
@@ -344,7 +374,7 @@ export function historyApiMessageToChatMessages(
       };
       if (parsed.uiKind === "mdRenderer") {
         const md = parsed.data?.markdown ?? "";
-        const title = normalizeCanvasTitle(parsed.title, md);
+        const title = parsed.title || extractMarkdownTitle(md) || "Details";
         const sourceEntry = {
           subject: "Source",
           content: "LLM",
@@ -386,7 +416,7 @@ export function historyApiMessageToChatMessages(
     if (content.trim()) {
       out.push(buildChatMessageFromHistoryContent(apiMessage));
     }
-    out.push({
+    const mcpMsg: ChatMessage = {
       id: `${apiMessage.message_id}-mcp`,
       role: "assistant",
       type: "MCP_UI",
@@ -394,7 +424,21 @@ export function historyApiMessageToChatMessages(
       timestamp: new Date(apiMessage.created_at),
       isFinal: true,
       isStreaming: false,
-    });
+    };
+    if (hitlSubmissions && hitlSubmissions.size > 0) {
+      try {
+        const parsed = JSON.parse(mcpExtra) as {
+          _hitl?: { request_id?: string };
+        };
+        const reqId = parsed?._hitl?.request_id;
+        if (reqId && hitlSubmissions.has(reqId)) {
+          mcpMsg.submittedInputs = hitlSubmissions.get(reqId);
+        }
+      } catch {
+        /* ignore unparseable mcp_ui */
+      }
+    }
+    out.push(mcpMsg);
     return out;
   }
 
