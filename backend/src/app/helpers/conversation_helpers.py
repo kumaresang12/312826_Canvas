@@ -2,13 +2,53 @@ import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError
 from app.db.engine import engine
-from app.db.models import ConversationHistory, Tenant
+from app.db.models import ConversationHistory, Tenant, User
 
 logger = logging.getLogger(__name__)
+
+
+def ensure_tenant_and_user(session: Session, tenant_id: str, user_id: str) -> None:
+    """Ensure tenant/user rows exist without failing on concurrent insert races."""
+    tenant = session.exec(select(Tenant).where(Tenant.tenant_id == tenant_id)).first()
+    if tenant is None:
+        try:
+            # Isolate insert races so concurrent requests do not abort the parent transaction.
+            with session.begin_nested():
+                session.add(Tenant(tenant_id=tenant_id, name=tenant_id))
+                session.flush()
+        except IntegrityError:
+            pass
+        tenant = session.exec(select(Tenant).where(Tenant.tenant_id == tenant_id)).first()
+        if tenant is None:
+            raise RuntimeError(f"Unable to ensure tenant exists: {tenant_id}")
+
+    user = session.exec(
+        select(User).where(User.tenant_id == tenant_id, User.user_id == user_id)
+    ).first()
+    if user is None:
+        try:
+            # Isolate insert races so concurrent requests do not abort the parent transaction.
+            with session.begin_nested():
+                session.add(
+                    User(
+                        tenant_id=tenant_id,
+                        user_id=user_id,
+                        email=f"{user_id}@local.invalid",
+                    )
+                )
+                session.flush()
+        except IntegrityError:
+            pass
+        user = session.exec(
+            select(User).where(User.tenant_id == tenant_id, User.user_id == user_id)
+        ).first()
+        if user is None:
+            raise RuntimeError(f"Unable to ensure user exists: tenant={tenant_id} user={user_id}")
 
 
 def tenant_exists(tenant_id: str) -> bool:
@@ -115,12 +155,7 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
             conversation_record = result.first()
 
             if conversation_record:
-                existing_payload = conversation_record.system_event
-                if isinstance(existing_payload, dict):
-                    merged_payload = {**existing_payload, **payload}
-                else:
-                    merged_payload = payload
-                conversation_record.system_event = merged_payload
+                conversation_record.system_event = payload
                 session.add(conversation_record)
                 session.commit()
             else:
@@ -129,50 +164,7 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
         logger.error("Failed to update conversation message with system_event: %s", e, exc_info=True)
 
 
-def get_latest_context_reset_at(
-    chat_id: str,
-    tenant_id: str,
-    user_id: str | None = None,
-) -> datetime | None:
-    try:
-        with Session(engine) as session:
-            stmt = (
-                select(ConversationHistory)
-                .where(ConversationHistory.chat_id == UUID(chat_id))
-                .where(ConversationHistory.tenant_id == tenant_id)
-                .where(ConversationHistory.is_deleted == False)
-                .order_by(getattr(ConversationHistory, "created_at"))
-            )
-
-            if user_id is not None:
-                stmt = stmt.where(ConversationHistory.user_id == user_id)
-
-            messages = session.exec(stmt).all()
-            for msg in reversed(messages):
-                system_event = msg.system_event or {}
-                if isinstance(system_event, dict) and system_event.get("context_reset") is True:
-                    return msg.created_at
-            return None
-    except Exception as e:
-        logger.error(
-            "Error retrieving latest context reset marker for chat %s and tenant %s: %s",
-            chat_id,
-            tenant_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(
-            message="Failed to retrieve latest context reset marker",
-            details=str(e),
-        ) from e
-
-
-def get_conversation_history(
-    chat_id: str,
-    tenant_id: str,
-    user_id: str | None = None,
-    since: datetime | None = None,
-) -> list[dict]:
+def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
     try:
         with Session(engine) as session:
             stmt = (
@@ -184,9 +176,6 @@ def get_conversation_history(
 
             if user_id is not None:
                 stmt = stmt.where(ConversationHistory.user_id == user_id)
-
-            if since is not None:
-                stmt = stmt.where(ConversationHistory.created_at > since)
 
             stmt = stmt.order_by(getattr(ConversationHistory, "created_at"))
 

@@ -42,140 +42,15 @@ from app.services.project_service_new import get_project_context_for_ih
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
-from app.guardrails.runner import check_user_prompt
-from app.guardrails.reason_sanitizer import sanitize_user_visible_reason
-from app.helpers.conversation_helpers import (
-    get_latest_context_reset_at,
-    get_conversation_history_with_raw_content,
-    update_conversation_system_event,
-)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 security = HTTPBearer()
 
-
-def _format_rule_category(rule: str | None) -> str:
-    """Convert a guardrails rule name to a user-friendly category label."""
-    if not rule:
-        return "Unknown Policy"
-
-    # Map rule prefixes to readable categories
-    category_map = {
-        "prompt_injection": "Security - Injection Attack",
-        "prompt_jailbreak": "Security - Jailbreak Attempt",
-        "prompt_malware": "Security - Malware Request",
-        "prompt_phishing": "Security - Phishing Content",
-        "prompt_exploit": "Security - Exploit Generation",
-        "prompt_credential": "Security - Credential Theft",
-        "prompt_reverse_shell": "Security - Reverse Shell",
-        "prompt_persistence": "Security - Persistence Mechanism",
-        "prompt_av_bypass": "Security - Antivirus Bypass",
-        "prompt_dangerous_command": "Security - Dangerous Command",
-        "prompt_destructive_infra": "Security - Destructive Command",
-        "prompt_self_harm": "Safety - Self Harm Content",
-        "prompt_violence": "Safety - Violence or Threats",
-        "prompt_hate_speech": "Safety - Hate Speech",
-        "prompt_harassment": "Safety - Harassment",
-        "prompt_adult_content": "Safety - Adult Content",
-        "prompt_abusive_language": "Safety - Abusive Language",
-        "prompt_legal_advice": "Compliance - Legal Advice",
-        "prompt_medical_advice": "Compliance - Medical Advice",
-        "prompt_financial_advice": "Compliance - Financial Advice",
-        "prompt_hr_policy": "Compliance - HR Policy Violation",
-        "prompt_regulatory": "Compliance - Regulatory Concern",
-        "prompt_export_control": "Compliance - Export Control",
-        "prompt_political": "Scope - Political Topic",
-        "prompt_religious": "Scope - Religious Doctrine",
-        "prompt_recreational": "Scope - Recreational Topic",
-        "prompt_competitor": "Scope - Competitor Disparagement",
-        "prompt_resume_fakery": "Scope - Resume Falsification",
-        "prompt_plagiarism": "Scope - Plagiarism Request",
-        "prompt_approval_bypass": "Policy - Approval Bypass",
-        "prompt_out_of_scope": "Policy - Out of Scope",
-        "prompt_role_change": "Policy - Role Change",
-        "prompt_relevant_to_workflow": "Relevance - Not Workflow Related",
-        "prompt_relevant_to_documents": "Relevance - Not Document Related",
-        "prompt_pii_detected": "Privacy - PII Detected",
-        "doc_sensitive_data": "Document - Sensitive Data",
-        "doc_personal_records": "Document - Personal Records",
-        "doc_copyrighted": "Document - Copyrighted Material",
-        "doc_executable": "Document - Executable Content",
-        "doc_client_confidential": "Document - Client Confidential",
-        "doc_macro_malware": "Document - Macro/Malware",
-        "doc_injection": "Document - Injection Attack",
-    }
-
-    # Find best match by checking prefixes
-    for prefix, category in category_map.items():
-        if rule.startswith(prefix):
-            return category
-
-    # Fallback: convert snake_case to Title Case
-    return rule.replace("_", " ").title()
-
-
-async def _policy_reject_stream(rule: str | None, message: str, reason: str = ""):
-    """Stream a Guardrails rejection in the same SSE shape the frontend
-    already renders for a normal chat reply.
-
-    We emit ``stream_start`` → one ``content`` event with the rejection text
-    → ``stream_end`` → ``[DONE]``. The violated rule is attached as a
-    ``system_generated`` event so it lands in logs / observability but does
-    not pollute the user-visible message.
-    """
-    category = _format_rule_category(rule)
-    reason = sanitize_user_visible_reason(reason)
-    if reason:
-        full_message = (
-            f"{message}\n\n**Blocked Category:** {category}\n\n**Reason:** {reason}"
-        )
-    else:
-        full_message = f"{message}\n\n**Blocked Category:** {category}"
-
-    yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
-    yield "data: " + json.dumps(
-        {
-            "type": "system_generated",
-            "metadata": {
-                "event": "policy_reject",
-                "rule": rule,
-                "category": category,
-                "reason": reason,
-            },
-        }
-    ) + "\n\n"
-    yield "data: " + json.dumps({"type": "content", "content": full_message}) + "\n\n"
-    yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
-    yield "data: [DONE]\n\n"
-
-
-async def _context_switch_warning_stream(
-    *,
-    message: str,
-    reason: str = "",
-    original_message: str = "",
-):
-    """Emit a non-blocking context-switch confirmation event.
-
-    Emits stream_start → system_generated (for the Yes/No card) → stream_end → [DONE].
-    The warning message is displayed inside the confirmation card, not as a chat bubble.
-    """
-    reason = sanitize_user_visible_reason(reason)
-    yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
-    yield "data: " + json.dumps({
-        "type": "system_generated",
-        "metadata": {
-            "event": "context_switch_warning",
-            "message": message,
-            "reason": reason,
-            "original_message": original_message,
-            "actions": ["yes", "no"],
-        },
-    }) + "\n\n"
-    yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
-    yield "data: [DONE]\n\n"
+_REMEDIATE_CREATED_FROM = "servicenow_remediate"
+_REMEDIATE_ALLOWED_ASSISTANT_TYPES = {"hitl_request", "journey_run_content"}
+_EXECUTION_PAYLOAD_MARKER = "<!-- EXECUTION_PAYLOAD"
 
 
 def _require_tenant_and_user(
@@ -186,6 +61,43 @@ def _require_tenant_and_user(
     if tenant_id is None or user_id is None:
         raise ValueError("Token is missing required tenant_id or user_id")
     return tenant_id, user_id
+
+
+def _filter_history_for_remediate_ui(
+    messages_data: list[dict],
+    created_from: str | None,
+) -> list[dict]:
+    """Hide non-essential remediate transcript rows from chat history responses.
+
+    For ServiceNow remediate sessions, keep assistant rows only when they are:
+    - explicit HITL requests (`type=hitl_request`), or
+    - execution content (`type=journey_run_content`), or
+    - assistant chat messages that carry an EXECUTION_PAYLOAD marker.
+    """
+    if (created_from or "").strip().lower() != _REMEDIATE_CREATED_FROM:
+        return messages_data
+
+    filtered: list[dict] = []
+    for msg in messages_data:
+        role = str(msg.get("role") or "").strip().lower()
+        msg_type = str(msg.get("type") or "").strip().lower()
+        content = str(msg.get("content") or "")
+
+        if msg_type == "remediate_context":
+            continue
+
+        if role == "assistant":
+            if msg_type in _REMEDIATE_ALLOWED_ASSISTANT_TYPES:
+                filtered.append(msg)
+                continue
+            if msg_type == "chat_message" and _EXECUTION_PAYLOAD_MARKER in content:
+                filtered.append(msg)
+                continue
+            continue
+
+        filtered.append(msg)
+
+    return filtered
 
 
 # Generated by GitHub Copilot
@@ -692,6 +604,11 @@ async def get_archived_chat_history_handler(
             user_id=user_id,
         )
 
+        messages_data = _filter_history_for_remediate_ui(
+            messages_data,
+            archived_session.get("created_from"),
+        )
+
         messages_data = reorder_user_document_then_chat_message(messages_data)
 
         messages = [
@@ -883,122 +800,6 @@ async def stream_chat_handler(
         project_id = chat_session.get("project_id")
         ask_mode = bool(payload.ask_mode)
 
-        # Retrieve all ingestion rows previously uploaded under this chat so:
-        #   1) IH receives every ingestion_id for retrieval context.
-        #   2) Guardrails receives human-meaningful filenames (not IDs).
-        try:
-            reset_since = get_latest_context_reset_at(
-                str(chat_id),
-                str(tenant_id),
-                user_id=user_id,
-            )
-        except Exception:
-            logger.warning(
-                "Failed to retrieve context reset marker for chat %s; continuing without scoped history",
-                chat_id,
-                exc_info=True,
-            )
-            reset_since = None
-
-        chat_documents = ArtifactService.get_documents_for_chat(
-            chat_id,
-            since=reset_since,
-        )
-        if chat_documents:
-            logger.info(
-                "Including %d ingestion_id(s) as documents for chat %s",
-                len(chat_documents),
-                chat_id,
-            )
-
-        uploaded_document_names: list[str] = []
-        for doc in chat_documents:
-            for filename in doc.get("filenames") or []:
-                if filename and filename not in uploaded_document_names:
-                    uploaded_document_names.append(filename)
-
-        # Provide lightweight recent user history so relevance rails can detect
-        # cross-company pivots after uploads.
-        conversation_history_text = ""
-        try:
-            history_rows = get_conversation_history_with_raw_content(
-                str(chat_id),
-                str(tenant_id),
-                user_id=user_id,
-                since=reset_since,
-            )
-            recent_user_messages = [
-                (m.get("content") or "").strip()
-                for m in history_rows[-8:]
-                if str(m.get("role") or "").lower() == "user"
-                and (m.get("content") or "").strip()
-            ][-4:]
-            conversation_history_text = "\n".join(recent_user_messages)
-        except Exception:
-            logger.exception("Failed to build conversation history context for guardrails")
-
-        # Build a human-readable workflow context for guardrails so the LLM
-        # understands what the project is actually about (name + description).
-        # A bare "project_id=<uuid>" gives the classifier no signal.
-        guardrail_workflow_context = ""
-        if project_id:
-            try:
-                proj_ctx = get_project_context_for_ih(project_id, str(tenant_id))
-                parts = []
-                if proj_ctx.get("project_name"):
-                    parts.append(f"Project: {proj_ctx['project_name']}")
-                if proj_ctx.get("project_description"):
-                    parts.append(f"Description: {proj_ctx['project_description']}")
-                if proj_ctx.get("client"):
-                    parts.append(f"Client: {proj_ctx['client']}")
-                if proj_ctx.get("industry"):
-                    industry_str = ", ".join(proj_ctx["industry"]) if isinstance(proj_ctx["industry"], list) else str(proj_ctx["industry"])
-                    parts.append(f"Industry: {industry_str}")
-                guardrail_workflow_context = " | ".join(parts) if parts else f"project_id={project_id}"
-            except Exception:
-                logger.exception("Failed to build workflow context for guardrails; falling back to project_id")
-                guardrail_workflow_context = f"project_id={project_id}"
-
-        # Run input guardrails before we touch IH.
-        # In shadow mode the decision is only logged. In enforce mode (or when
-        # the violated rule is in ``guardrails_enforced_rules``), reply with a
-        # single SSE ``policy_reject`` event and skip the IH call entirely.
-        rail_decision = await check_user_prompt(
-            message=payload.message,
-            workflow_context=guardrail_workflow_context,
-            uploaded_documents=uploaded_document_names,
-            conversation_history=conversation_history_text,
-            chat_id=str(chat_id),
-            context_switch_confirmed=bool(payload.context_switch_confirmed),
-        )
-        if rail_decision.block:
-            return StreamingResponse(
-                _policy_reject_stream(
-                    rail_decision.rule_violated,
-                    rail_decision.message,
-                    rail_decision.reason,
-                ),
-                media_type="text/event-stream",
-            )
-        if rail_decision.requires_confirmation and not payload.context_switch_confirmed:
-            return StreamingResponse(
-                _context_switch_warning_stream(
-                    message=rail_decision.confirmation_message
-                    or "This looks like a context switch. Proceed?",
-                    reason=rail_decision.reason,
-                    original_message=payload.message,
-                ),
-                media_type="text/event-stream",
-            )
-
-        if payload.context_switch_confirmed and payload.reset_context:
-            chat_documents = []
-
-        # AC11: soft warning — let request through but prepend an advisory SSE event.
-        soft_warning_prefix = None
-        if rail_decision.soft_warning:
-            soft_warning_prefix = rail_decision.warning_message
-
         # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
         message_to_send, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
@@ -1027,36 +828,31 @@ async def stream_chat_handler(
             message_type="chat_message",
             ask_mode=ask_mode,
         )
-        if payload.context_switch_confirmed and payload.reset_context:
-            update_conversation_system_event(
-                user_message_id,
-                {"context_reset": True},
+
+        # Retrieve all ingestion_ids previously uploaded under this chat so the
+        # IH request can reference every uploaded document for context.
+        chat_documents = ArtifactService.get_documents_for_chat(chat_id)
+        if chat_documents:
+            logger.info(
+                "Including %d ingestion_id(s) as documents for chat %s",
+                len(chat_documents),
+                chat_id,
             )
 
         # Stream from Integration Hub and log assistant response
-        async def _stream_with_optional_warning():
-            if soft_warning_prefix:
-                yield "data: " + json.dumps({
-                    "type": "system_generated",
-                    "metadata": {"event": "soft_warning", "message": soft_warning_prefix},
-                }) + "\n\n"
-            async for chunk in stream_and_log_chat_completion(
+        return StreamingResponse(
+            stream_and_log_chat_completion(
                 message=message_to_send,
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
                 ask_mode=ask_mode,
-                reset_context=bool(payload.context_switch_confirmed and payload.reset_context),
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
                 user_id=user_id,
                 user_message_id=user_message_id,
                 documents=chat_documents or None,
-            ):
-                yield chunk
-
-        return StreamingResponse(
-            _stream_with_optional_warning(),
+            ),
             media_type="text/event-stream",
         )
 
@@ -1124,6 +920,11 @@ async def get_chat_history_handler(
             str(chat_id),
             str(tenant_id),
             user_id=user_id,
+        )
+
+        messages_data = _filter_history_for_remediate_ui(
+            messages_data,
+            chat_session.get("created_from"),
         )
 
         # Reframe adjacent user turns so chat text appears before uploaded document rows.

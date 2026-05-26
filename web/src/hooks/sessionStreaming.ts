@@ -6,6 +6,7 @@ import {
   resetMetadataDetector,
   type MetadataDetectionState,
 } from "../llm-form-engine/streamMetadataDetector";
+import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { processStreamedJSON } from "../utils/streamDecoder";
 
@@ -301,22 +302,6 @@ export function createHandleSSEComplete(
           "",
         );
         const trimmedForJson = strippedText.trim();
-
-        // If the message never received any content (e.g. context-switch warning
-        // stream), remove the empty placeholder instead of leaving a blank bubble.
-        // IMPORTANT: use session message state for this check, NOT the shared refs
-        // (streamingPartsRef / streamingBufferRef) which may already have been
-        // reset/overwritten by a subsequent stream started via startTextStreamOnly.
-        const sessionContent = (currentMessage.content || "").trim();
-        const sessionHasTextParts = (currentMessage.parts ?? []).some(
-          (p) => p.type === "text" && (p.value || "").trim().length > 0,
-        );
-        if (!sessionContent && !sessionHasTextParts && !currentMessage.canvasData) {
-          const filtered = prev.messages.filter((m) => m.id !== messageId);
-          const updated = { ...prev, messages: filtered };
-          storeData(updated.sessionId, updated);
-          return updated;
-        }
         const hasMetadata =
           (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
         const finalParts = [...streamingPartsRef.current];
@@ -388,6 +373,16 @@ export function createHandleSSEComplete(
             isFinal: true,
             hasMetadata,
           };
+        }
+        const finalizedMessage = updatedMessages[messageIndex];
+        const hasVisibleContent =
+          (finalizedMessage.content ?? "").trim().length > 0;
+        const hasParts =
+          Array.isArray(finalizedMessage.parts) &&
+          finalizedMessage.parts.length > 0;
+        const hasStructuredData = Boolean(finalizedMessage.structuredData);
+        if (!hasVisibleContent && !hasParts && !hasMetadata && !hasStructuredData) {
+          updatedMessages.splice(messageIndex, 1);
         }
         const updated = { ...prev, messages: updatedMessages };
         storeData(updated.sessionId, updated);
@@ -521,6 +516,25 @@ export function createHandleSSEMessage(
       );
       // When a journey is created, attach canvasData to the current (or last) assistant message
       const meta = sseMessage.metadata as Record<string, unknown>;
+
+      const metaEventName =
+        (typeof meta["eventName"] === "string" ? (meta["eventName"] as string) : "") ||
+        (typeof meta["event"] === "string" ? (meta["event"] as string) : "");
+      if (metaEventName === "journey_source") {
+        const details =
+          meta["details"] && typeof meta["details"] === "object"
+            ? (meta["details"] as Record<string, unknown>)
+            : null;
+        const flowName =
+          (typeof meta["flow_name"] === "string" ? (meta["flow_name"] as string) : null) ||
+          (details && typeof details["flow_name"] === "string"
+            ? (details["flow_name"] as string)
+            : null);
+        if (flowName) {
+          useFlowKindStore.getState().setFlowName(flowName);
+        }
+      }
+
       if (meta["event"] === "journey_created") {
         const journeyId = meta["journey_id"] as string | undefined;
         if (journeyId) {
@@ -559,6 +573,84 @@ export function createHandleSSEMessage(
 
     if (sseMessage.type === "error") {
       handleSSEComplete();
+      return;
+    }
+
+    if (sseMessage.type === "mcp-ui") {
+      const fields = sseMessage as unknown as Record<string, unknown>;
+      const mcpContent =
+        typeof fields.content === "string" ? (fields.content as string) : "";
+      if (!mcpContent || mcpContent.trim() === "") {
+        return;
+      }
+
+      let parsedContent: Record<string, unknown> | null = null;
+      try {
+        parsedContent = JSON.parse(mcpContent) as Record<string, unknown>;
+      } catch {
+        parsedContent = null;
+      }
+      const hasHitl =
+        parsedContent != null &&
+        typeof parsedContent === "object" &&
+        "_hitl" in parsedContent;
+
+      if (hasHitl || fields.hitl === true) {
+        void import("../stores/useHitlStore").then(({ useHitlStore }) => {
+          useHitlStore.getState().setPending({
+            request_id:
+              typeof fields.request_id === "string"
+                ? (fields.request_id as string)
+                : "",
+            message:
+              typeof fields.message === "string" ? (fields.message as string) : "",
+            options: Array.isArray(fields.options) ? (fields.options as string[]) : [],
+            input_type:
+              typeof fields.input_type === "string"
+                ? (fields.input_type as string)
+                : "",
+            scenario:
+              typeof fields.scenario === "string" ? (fields.scenario as string) : "",
+            step_id:
+              typeof fields.step_id === "string" ? (fields.step_id as string) : null,
+            step_name:
+              typeof fields.step_name === "string" ? (fields.step_name as string) : null,
+            tool_name:
+              typeof fields.tool_name === "string" ? (fields.tool_name as string) : null,
+            workflow_id:
+              typeof fields.workflow_id === "string" ? (fields.workflow_id as string) : null,
+            mcpContent,
+          });
+        });
+        window.dispatchEvent(
+          new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }),
+        );
+        return;
+      }
+
+      if (fields.placement === "canvas") {
+        void import("../stores/useCanvasStore").then(({ useCanvasStore }) => {
+          useCanvasStore.getState().push({
+            id: `canvas-${Date.now()}`,
+            content: mcpContent,
+            meta: {
+              step_id: typeof fields.step_id === "string" ? (fields.step_id as string) : null,
+              step_name:
+                typeof fields.step_name === "string" ? (fields.step_name as string) : null,
+              workflow_id:
+                typeof fields.workflow_id === "string"
+                  ? (fields.workflow_id as string)
+                  : null,
+              kind: typeof fields.kind === "string" ? (fields.kind as string) : null,
+            },
+          });
+        });
+        return;
+      }
+
+      window.dispatchEvent(
+        new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }),
+      );
       return;
     }
 
