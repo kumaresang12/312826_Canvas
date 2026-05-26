@@ -11,7 +11,7 @@ export interface SSEMessage {
     | 'system_generated'
     | 'upload_complete'
     | 'mcp-ui'
-    | 'link';
+    | 'hitl-mcp-ui';
   content?: string;
   error?: string;
   file_name?: string;

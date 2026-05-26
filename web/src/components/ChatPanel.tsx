@@ -16,12 +16,14 @@ import { LuChevronRight } from "react-icons/lu";
 
 import {
   API_BASE_URL,
+  postHitlResponse,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
   useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
+import { useHitlStore } from "../stores/useHitlStore";
 import { authFetch } from "../api/auth-fetch";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import {
@@ -1094,6 +1096,65 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const isAskModeSelected = selectedAgent === "Ask";
 
+  // Listen for `send-user-prompt` events fired by canvas quickActions /
+  // recordView primaryAction. Click submits the prompt as if the user typed it.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ prompt?: string }>).detail;
+      const prompt = (detail?.prompt ?? "").trim();
+      if (!prompt) return;
+      if (isReadOnly || isCollabChat) return;
+      if (isLoading || isActivelyStreaming) return;
+      if (!onSendMessage) return;
+      void onSendMessage(prompt, selectedModel, { askMode: isAskModeSelected });
+    };
+    window.addEventListener("send-user-prompt", handler);
+    return () => window.removeEventListener("send-user-prompt", handler);
+  }, [
+    isReadOnly,
+    isCollabChat,
+    isLoading,
+    isActivelyStreaming,
+    onSendMessage,
+    selectedModel,
+    isAskModeSelected,
+  ]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          provided_inputs?: Record<string, unknown>;
+          hitl?: {
+            request_id?: string | null;
+            workflow_id?: string | null;
+            step_id?: string | null;
+            tool_name?: string | null;
+            scenario?: string | null;
+          };
+        }>
+      ).detail;
+      const providedInputs = detail?.provided_inputs;
+      const hitl = detail?.hitl;
+      if (!providedInputs || !hitl?.request_id) return;
+      if (isChatMessageSendBlocked) return;
+      void postHitlResponse({
+        request_id: hitl.request_id,
+        workflow_id: hitl.workflow_id ?? undefined,
+        step_id: hitl.step_id ?? undefined,
+        tool_name: hitl.tool_name ?? undefined,
+        scenario: hitl.scenario ?? "missing_input",
+        usecase: "ams",
+        provided_inputs: providedInputs,
+      }).then(
+        () => useHitlStore.getState().setPending(null),
+        (error) => console.error("Failed to send HITL response (quickActions):", error),
+      );
+    };
+    window.addEventListener("mcp-hitl-submit", handler);
+    return () => window.removeEventListener("mcp-hitl-submit", handler);
+  }, [isChatMessageSendBlocked]);
+
   const uploadFiles = useCallback(
     async (files: File[], message?: string) => {
       if (files.length === 0) return;
@@ -1722,6 +1783,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             response={{ type: "MCP_UI", content: message.content }}
             chatSessionId={chatSessionId}
             projectId={projectId}
+            initialValues={message.submittedInputs}
             onAppendPPTArtifact={onAppendPPTArtifact}
             onGeneratePPTFailed={() =>
               setPptErrorToast({
@@ -1730,9 +1792,50 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               })
             }
             onAddUserMessageOnly={onAddUserMessageOnly}
+            onHitlSubmit={async (providedInputs, hitlMeta) => {
+              if (isChatMessageSendBlocked) return;
+              if (!hitlMeta?.request_id) return;
+              try {
+                await postHitlResponse({
+                  request_id: hitlMeta.request_id,
+                  workflow_id: hitlMeta.workflow_id ?? undefined,
+                  step_id: hitlMeta.step_id ?? undefined,
+                  tool_name: hitlMeta.tool_name ?? undefined,
+                  scenario: hitlMeta.scenario ?? "missing_input",
+                  usecase: "ams",
+                  provided_inputs: providedInputs,
+                });
+                useHitlStore.getState().setPending(null);
+              } catch (error) {
+                console.error("Failed to send HITL response:", error);
+              }
+            }}
             onConfirmSubmit={async (responseText) => {
               if (isChatMessageSendBlocked) return;
-              if (onSendMessage && responseText.trim()) {
+              if (!responseText.trim()) return;
+
+              // Legacy HITL path: text-only forms (no _hitl in MCP UI) still
+              // route through the pending-store decision flow.
+              const pendingHitl = useHitlStore.getState().pending;
+              if (pendingHitl?.request_id) {
+                try {
+                  await postHitlResponse({
+                    request_id: pendingHitl.request_id,
+                    workflow_id: pendingHitl.workflow_id ?? undefined,
+                    step_id: pendingHitl.step_id ?? undefined,
+                    tool_name: pendingHitl.tool_name ?? undefined,
+                    scenario: pendingHitl.scenario || undefined,
+                    decision: responseText.trim(),
+                    usecase: "ams",
+                  });
+                  useHitlStore.getState().setPending(null);
+                } catch (error) {
+                  console.error("Failed to send HITL decision:", error);
+                }
+                return;
+              }
+
+              if (onSendMessage) {
                 try {
                   await onSendMessage(
                     responseText,
