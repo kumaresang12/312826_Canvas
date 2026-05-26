@@ -22,6 +22,7 @@ const JourneyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const isDashboardShellRoute = location.pathname.endsWith('/dashboard');
 
   const [currentChatID, setCurrentChatID] = useState<string | null>(null);
   const [playgroundChatSessions, setPlaygroundChatSessions] = useState<
@@ -90,6 +91,15 @@ const JourneyPage: React.FC = () => {
     const requestedSessionId =
       chatSessionIdParam || stateSessionId || amsSessionIdForBootstrap || null;
     const initKey = requestedSessionId || "__create__";
+
+    // On dashboard routes, skip session creation entirely (no chat needed for gallery view)
+    if (isDashboardShellRoute && !requestedSessionId) {
+      setIsPageLoading(false);
+      setError(null);
+      if (currentChatID !== null) setCurrentChatID(null);
+      setPlaygroundChatSessions((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
 
     if (requestedSessionId && requestedSessionId === currentChatID) {
       setIsPageLoading(false);
@@ -314,7 +324,8 @@ const JourneyPage: React.FC = () => {
 
   // Show fullscreen loader only before the first session is resolved.
   // During chat-to-chat switches keep AppShell mounted so canvas tabs are preserved.
-  if (!currentChatID) {
+  // On dashboard routes, skip loader — no chat session needed, canvas bootstraps with gallery tab.
+  if (!currentChatID && !isDashboardShellRoute) {
     return (
       <div
         className="fixed top-0 left-0 right-0 bottom-0 w-full h-screen-dynamic z-[9999] flex flex-col items-center justify-center bg-bg-default"
@@ -367,7 +378,7 @@ const JourneyPage: React.FC = () => {
       )}
 
       <AppShell
-        currentChatID={currentChatID}
+        currentChatID={currentChatID ?? undefined}
         activeChatIDs={playgroundChatSessions}
         onCurrentChatCreated={handleCurrentChatCreated}
       />

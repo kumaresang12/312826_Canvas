@@ -929,6 +929,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   // Initialize session on mount if no session exists
   // Only if we don't have a sessionId from location state (to prevent creating duplicate sessions)
   useEffect(() => {
+    // Skip auto session init on dashboard routes - no chat session needed for gallery view
+    const isDashboardShellRoute = location.pathname.endsWith('/dashboard');
+    if (isDashboardShellRoute) return;
     if (currentChatIDState) return;
     if (status === "idle" && !isLoading && !session) {
       // Don't initialize if we're coming from HomePage with a sessionId

@@ -328,6 +328,12 @@ const Canvas: React.FC<CanvasProps> = ({
       ];
     }
 
+    // Bootstrap dashboard gallery tab when navigating directly to dashboard route
+    const isDashboardBootstrap = window.location.pathname.endsWith('/dashboard');
+    if (isDashboardBootstrap) {
+      return [{ id: 'default', title: 'Dashboard', isDashboard: true }];
+    }
+
     return [
       {
         id: "default",

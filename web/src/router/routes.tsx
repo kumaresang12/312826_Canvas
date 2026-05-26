@@ -127,8 +127,6 @@ export const routes: RouteObject[] = [
       { path: 'success-toast', element: <SuccessToastExample /> },
       { path: 'dropdown-demo', element: <DropdownDemo /> },
       { path: 'marketplace', element: <MarketplacePage /> },
-      { path: 'dashboard', element: <DashboardPage /> },
-      { path: 'dashboard/marketplace', element: <LegacyDashboardPage /> },
       { path: 'ams-incidents', element: <AmsDashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },
       { path: 'projects', element: <ProjectsPage /> },
@@ -188,7 +186,24 @@ export const routes: RouteObject[] = [
     },
   },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
-  { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
+  {
+    path: ROUTE_PATHS.DASHBOARD,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  {
+    path: `${ROUTE_PATHS.HOME}${ROUTE_PATHS.DASHBOARD}`,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
   { path: ROUTE_PATHS.AMS_INCIDENTS, element: <AmsDashboardPage /> },
   {
     path: ROUTE_PATHS.REVIEW_AND_PUBLISH,

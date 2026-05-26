@@ -918,7 +918,8 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (itemId === "Dashboard") {
       const isOnPlayground =
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
-        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`) ||
+        location.pathname.endsWith('/dashboard');
 
       if (isOnPlayground) {
         window.dispatchEvent(
