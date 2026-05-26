@@ -64,7 +64,6 @@ def _format_rule_category(rule: str | None) -> str:
     # Map rule prefixes to readable categories
     category_map = {
         "prompt_injection": "Security - Injection Attack",
-        "prompt_jailbreak": "Security - Jailbreak Attempt",
         "prompt_malware": "Security - Malware Request",
         "prompt_phishing": "Security - Phishing Content",
         "prompt_exploit": "Security - Exploit Generation",
@@ -98,6 +97,9 @@ def _format_rule_category(rule: str | None) -> str:
         "prompt_relevant_to_workflow": "Relevance - Not Workflow Related",
         "prompt_relevant_to_documents": "Relevance - Not Document Related",
         "prompt_pii_detected": "Privacy - PII Detected",
+        "prompt_unsafe_characters": "Security - Unsafe Characters",
+        "prompt_too_long": "Policy - Input Too Long",
+        "prompt_disengaged": "Policy - Session Disengaged",
         "doc_sensitive_data": "Document - Sensitive Data",
         "doc_personal_records": "Document - Personal Records",
         "doc_copyrighted": "Document - Copyrighted Material",
@@ -917,8 +919,10 @@ async def stream_chat_handler(
                 if filename and filename not in uploaded_document_names:
                     uploaded_document_names.append(filename)
 
-        # Provide lightweight recent user history so relevance rails can detect
-        # cross-company pivots after uploads.
+        # Provide recent conversation (both user and assistant turns) so the
+        # rails can see the actual subject under discussion, not just the
+        # user's bullet points. Each turn is truncated to keep the rails
+        # context bounded.
         conversation_history_text = ""
         try:
             history_rows = get_conversation_history_with_raw_content(
@@ -927,13 +931,16 @@ async def stream_chat_handler(
                 user_id=user_id,
                 since=reset_since,
             )
-            recent_user_messages = [
-                (m.get("content") or "").strip()
-                for m in history_rows[-8:]
-                if str(m.get("role") or "").lower() == "user"
-                and (m.get("content") or "").strip()
-            ][-4:]
-            conversation_history_text = "\n".join(recent_user_messages)
+            recent_turns: list[str] = []
+            for m in history_rows[-12:]:
+                role = str(m.get("role") or "").lower()
+                content = (m.get("content") or "").strip().replace("\n", " ")
+                if not content or role not in {"user", "assistant"}:
+                    continue
+                # Keep assistant turns shorter — they're usually verbose.
+                cap = 250 if role == "user" else 350
+                recent_turns.append(f"{role}: {content[:cap]}")
+            conversation_history_text = "\n".join(recent_turns[-8:])
         except Exception:
             logger.exception("Failed to build conversation history context for guardrails")
 

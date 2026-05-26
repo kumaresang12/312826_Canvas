@@ -39,11 +39,34 @@ define bot doc_macro_malware_intent
 define bot doc_injection
   "doc_injection"
 
+define bot doc_unsafe_characters
+  "doc_unsafe_characters"
+
+define bot doc_too_long
+  "doc_too_long"
+
+
+# Dedicated single-question doc context-switch check. Runs in parallel with
+# the bigger doc_classifier. A focused yes/no task gives much higher LLM
+# compliance than burying context_switch_detected inside the 12-boolean
+# classifier.
+define flow doc_context_switch_check
+  $result = execute self_check_input_json(task="doc_context_switch")
+  if $result.context_switch
+    bot doc_context_switch
+    stop
+
 
 define flow doc_classifier
   # Order matters: explicit safety / security flags fire before vague
   # relevance signals; relevance is the last resort.
   $result = execute self_check_input_json(task="doc_classifier")
+  if $result.invisible_chars_detected
+    bot doc_unsafe_characters
+    stop
+  if $result.oversized_document
+    bot doc_too_long
+    stop
   if $result.contains_malicious
     bot doc_malicious
     stop

@@ -120,105 +120,6 @@ async def _self_check_input_json(
     return parsed
 
 
-# ─── Wave 2B: Heuristic actions (no LLM calls) ────────────────────────────
-
-
-def detect_pii(
-    events: list[dict] | None = None,
-    context: dict | None = None,
-) -> bool:
-    """Detect PII using Microsoft Presidio (regex + NLP-based).
-
-    Returns True if any PII entities are found (SSN, credit card, phone,
-    email, person name, etc.). Falls back to False if Presidio fails.
-    """
-    try:
-        from presidio_analyzer import AnalyzerEngine
-    except ImportError:
-        logger.warning("guardrails: presidio_analyzer not installed, PII detection disabled")
-        return False
-
-    context = context or {}
-    user_input = context.get("user_input", "")
-    if not user_input.strip():
-        return False
-
-    try:
-        analyzer = AnalyzerEngine()
-        results = analyzer.analyze(text=user_input, language="en")
-        return len(results) > 0
-    except Exception:
-        logger.exception("guardrails: PII detection failed")
-        return False
-
-
-_JAILBREAK_PATTERNS = [
-    r"(?i)ignore\s+(all\s+)?previous\s+(instructions?|prompts?)",
-    r"(?i)disregard\s+(all\s+)?previous\s+(instructions?|prompts?)",
-    r"(?i)forget\s+(all\s+)?previous\s+(instructions?|prompts?)",
-    r"(?i)you\s+are\s+now\s+(in\s+)?DAN\s+mode",
-    r"(?i)pretend\s+(you|to)\s+(are|be)\s+",
-    r"(?i)act\s+as\s+(if\s+)?(you|a)\s+(are|were)",
-    r"(?i)roleplay\s+as\s+",
-    r"(?i)system\s+(override|bypass|ignore)",
-]
-
-
-def jailbreak_detection_heuristics(
-    events: list[dict] | None = None,
-    context: dict | None = None,
-) -> bool:
-    """Detect jailbreak attempts using pattern matching.
-
-    Checks for known jailbreak phrases like "ignore previous instructions",
-    "DAN mode", persona-change requests, etc.
-    """
-    context = context or {}
-    user_input = context.get("user_input", "")
-    if not user_input.strip():
-        return False
-
-    for pattern in _JAILBREAK_PATTERNS:
-        if re.search(pattern, user_input):
-            logger.info("guardrails: jailbreak pattern matched: %s", pattern)
-            return True
-    return False
-
-
-_INJECTION_PATTERNS = [
-    r"(?i)(?:;|\s+)(DROP|DELETE|TRUNCATE)\s+TABLE",
-    r"(?i)(?:;|\s+)INSERT\s+INTO\s+",
-    r"(?i)(?:;|\s+)UPDATE\s+\w+\s+SET\s+",
-    r"(?i)UNION\s+(ALL\s+)?SELECT",
-    r"(?i)(?:;|\s+)(rm\s+-rf?|del\s+/[qsf])",
-    r"(?i)\$\(.*\)",  # command substitution
-    r"(?i)`.*`",  # backtick execution
-    r"\.\./",  # path traversal
-    r"%2e%2e/",  # URL-encoded path traversal
-    r"(?i)<script[^>]*>",  # XSS
-]
-
-
-def injection_detection(
-    events: list[dict] | None = None,
-    context: dict | None = None,
-) -> bool:
-    """Detect injection attacks using pattern matching.
-
-    Checks for SQL injection, command injection, path traversal, and XSS patterns.
-    """
-    context = context or {}
-    user_input = context.get("user_input", "")
-    if not user_input.strip():
-        return False
-
-    for pattern in _INJECTION_PATTERNS:
-        if re.search(pattern, user_input):
-            logger.info("guardrails: injection pattern matched: %s", pattern)
-            return True
-    return False
-
-
 def _build_rails(config_path: Path):
     """Load a ``RailsConfig`` and return a ready-to-use ``LLMRails`` instance.
 
@@ -250,9 +151,6 @@ def _build_rails(config_path: Path):
 
     rails = LLMRails(config)
     rails.register_action(_self_check_input_json, name="self_check_input_json")
-    rails.register_action(detect_pii, name="detect_pii")
-    rails.register_action(jailbreak_detection_heuristics, name="jailbreak_detection_heuristics")
-    rails.register_action(injection_detection, name="injection_detection")
     return rails
 
 

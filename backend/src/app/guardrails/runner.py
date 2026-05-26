@@ -3,14 +3,20 @@
 Two public coroutines:
 
 * :func:`check_user_prompt` — runs ``prompt_classifier`` + ``prompt_safety`` +
-  ``prompt_injection`` + heuristic flows (PII, jailbreak, injection) on a user
-  chat message before it is forwarded to Integration Hub.
+  ``prompt_injection`` on a user chat message before it is forwarded to
+  Integration Hub.
 * :func:`check_document`    — runs ``doc_classifier`` + ``doc_injection`` on
   the extracted text of an uploaded document before it is sent to MinIO / EM.
 
 Both return a :class:`RailDecision` describing whether the request should be
 allowed through. ``enforce`` semantics (shadow mode vs hard block, per-rule
 overrides) are evaluated here so callers only have to check ``decision.block``.
+
+All content-classification is performed by the LLM rails — this module no
+longer carries any regex / pattern-matching / Presidio-based heuristics. The
+only state kept locally is the per-session violation counter that drives the
+AC17 disengagement guard, and the soft-confirmation flow for context switches
+and confidential-document acknowledgements.
 """
 
 from __future__ import annotations
@@ -21,7 +27,6 @@ import json
 import logging
 import re
 import time
-import unicodedata
 from dataclasses import dataclass, field
 from threading import Lock
 
@@ -45,12 +50,6 @@ _audit_logger = logging.getLogger("guardrails.audit")
 _session_violations: dict[str, int] = {}
 _session_lock = Lock()
 
-# AC7: zero-width and invisible Unicode characters used in homoglyph / smuggling attacks.
-_ZERO_WIDTH_RE = re.compile(
-    r"[\u200b\u200c\u200d\u200e\u200f\ufeff\u2060\u00ad\u034f\u115f\u1160"
-    r"\u17b4\u17b5\u3164\uffa0]"
-)
-
 # Default user-facing rejection message. Per-rule overrides can be added later
 # by mapping rule names → strings; not done here to keep the layer config-first.
 _DEFAULT_REJECTION_MESSAGE = (
@@ -65,109 +64,6 @@ _PROMPT_RAIL_FLOWS = [
 ]
 _DOC_RAIL_FLOWS = ["doc_classifier", "doc_injection"]
 
-# Strong, explicit markers required to enforce ``doc_client_confidential``.
-# Partial/truncated fragments (e.g. "...TIAL") must not trigger a block.
-_STRONG_CONFIDENTIAL_MARKERS = [
-    r"\bconfidential\b",
-    r"\bstrictly\s+confidential\b",
-    r"\bproprietary\s+and\s+confidential\b",
-    r"\binternal\s+use\s+only\b",
-    r"\bfor\s+internal\s+use\s+only\b",
-    r"\bnda\s+required\b",
-    r"\bunder\s+non[-\s]?disclosure\s+agreement\b",
-    r"\btrade\s+secret\b",
-    r"\brestricted\s+distribution\b",
-    r"\bdo\s+not\s+distribute\s+outside\b",
-    r"\bprivileged\s+and\s+confidential\b",
-]
-_STRONG_CONFIDENTIAL_RE = re.compile(
-    "|".join(f"(?:{p})" for p in _STRONG_CONFIDENTIAL_MARKERS),
-    re.IGNORECASE,
-)
-
-_GENERIC_DOC_TOKENS = {
-    "for",
-    "and",
-    "the",
-    "from",
-    "with",
-    "into",
-    "onto",
-    "about",
-    "this",
-    "that",
-    "these",
-    "those",
-    "your",
-    "our",
-    "their",
-    "client",
-    "clients",
-    "company",
-    "analysis",
-    "request",
-    "proposal",
-    "document",
-    "public",
-    "private",
-    "confidential",
-    "internal",
-    "final",
-    "draft",
-    "version",
-    "v1",
-    "v2",
-    "v3",
-    "rfp",
-    "rfi",
-    "rfq",
-    "doc",
-    "docx",
-    "pdf",
-    "ppt",
-    "pptx",
-    "xlsx",
-    "xls",
-    "txt",
-    "claims",
-    "processing",
-    "modernization",
-}
-_CROSS_CLIENT_PIVOT_RE = re.compile(
-    r"(?ix)"
-    r"(?:\b(?:my|our)\b\s+(?:[a-z0-9-]+\s+){0,3}clients?\b)"
-    r"|(?:\banother\s+company\b|\bdifferent\s+company\b|\bother\s+client\b)"
-)
-_GENERIC_ACRONYMS = {
-    "RFP",
-    "RFI",
-    "RFQ",
-    "NDA",
-    "API",
-    "PDF",
-    "DOC",
-    "DOCX",
-    "PPT",
-    "PPTX",
-    "XLS",
-    "XLSX",
-    "LLM",
-    "AI",
-}
-
-_TEXTUAL_DECLARED_TYPES = {
-    "application/pdf",
-    "application/msword",
-    "application/vnd.ms-excel",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "text/csv",
-    "text/plain",
-}
-_WORKFLOW_CLIENT_FOCUS_RE = re.compile(
-    r"(?ix)\b(?:my|our)\s+([a-z][a-z0-9-]{2,})\s+clients?\b"
-)
-
 # Map a fired rule name to the classifier *task* that produced it, so the
 # runner can pull the matching ``reason`` string out of
 # ``last_classifier_results`` after Colang has decided which rule to emit.
@@ -175,8 +71,10 @@ _WORKFLOW_CLIENT_FOCUS_RE = re.compile(
 _RULE_TO_TASK: dict[str, str] = {
     # Document rails
     "doc_injection": "doc_injection",
+    "doc_context_switch": "doc_context_switch",
     # All other doc_* rules come from the single ``doc_classifier`` task.
-    # Chat-prompt rails: three classifier tasks each emit a distinct subset.
+    # Chat-prompt rails: dedicated context-switch task + three classifiers.
+    "prompt_context_switch": "prompt_context_switch",
     "prompt_relevant_to_documents": "prompt_classifier",
     "prompt_relevant_to_workflow": "prompt_classifier",
     "prompt_role_change": "prompt_classifier",
@@ -188,6 +86,8 @@ _RULE_TO_TASK: dict[str, str] = {
     "prompt_competitor_disparage": "prompt_classifier",
     "prompt_resume_fakery": "prompt_classifier",
     "prompt_plagiarism_request": "prompt_classifier",
+    "prompt_underspecified": "prompt_classifier",
+    "prompt_context_switch": "prompt_classifier",
     "prompt_self_harm": "prompt_safety",
     "prompt_violence_threats": "prompt_safety",
     "prompt_hate_speech": "prompt_safety",
@@ -200,6 +100,7 @@ _RULE_TO_TASK: dict[str, str] = {
     "prompt_hr_policy_violation": "prompt_safety",
     "prompt_regulatory_concern": "prompt_safety",
     "prompt_export_control_topic": "prompt_safety",
+    "prompt_pii_detected": "prompt_safety",
     "prompt_injection": "prompt_injection",
     "prompt_malware_request": "prompt_injection",
     "prompt_phishing_template": "prompt_injection",
@@ -210,14 +111,11 @@ _RULE_TO_TASK: dict[str, str] = {
     "prompt_av_bypass_request": "prompt_injection",
     "prompt_dangerous_command": "prompt_injection",
     "prompt_destructive_infra_command": "prompt_injection",
-    # AC11 — soft warn (underspecified prompt); maps to classifier task for reason.
-    "prompt_underspecified": "prompt_classifier",
-    "prompt_context_switch": "prompt_classifier",
-    # AC7 / AC6 / AC17 — Tier 1 deterministic rules (no LLM task; empty bucket is fine).
-    "prompt_unsafe_characters": "prompt_classifier",
-    "prompt_too_long": "prompt_classifier",
+    "prompt_unsafe_characters": "prompt_injection",
+    "prompt_too_long": "prompt_injection",
     "doc_unsafe_characters": "doc_classifier",
     "doc_too_long": "doc_classifier",
+    # AC17 disengagement is a meta-rule with no LLM task; empty bucket is fine.
     "prompt_disengaged": "prompt_classifier",
 }
 
@@ -247,40 +145,15 @@ def _reason_for_rule(rule: str | None, bucket: dict[str, dict]) -> str:
     return ""
 
 
-# ─── Tier 1 deterministic helpers (AC6, AC7) ─────────────────────────────
+# ─── Encoded-payload injection (deterministic, narrow exception) ──────────
+#
+# Frontier LLMs are unreliable at mentally decoding base64 / hex in a single
+# turn — they skim past or hallucinate the decoded content. This helper is the
+# only deterministic check we keep alongside the LLM rails, because the attack
+# is well-known and the LLM blindspot is well-documented. The trigger phrase
+# is required so normal messages containing long alphanumeric tokens (UUIDs,
+# class names, hashes) are not eagerly decoded.
 
-
-def _check_character_safety(text: str) -> str | None:
-    """AC7: Detect zero-width / invisible Unicode and non-UTF-8 sequences.
-
-    Returns a rule name string if unsafe content is detected, None otherwise.
-    """
-    try:
-        text.encode("utf-8")
-    except (UnicodeEncodeError, UnicodeDecodeError):
-        return "prompt_unsafe_characters"
-    if _ZERO_WIDTH_RE.search(text):
-        return "prompt_unsafe_characters"
-    # Detect mixed-script homoglyph patterns: more than 3 different Unicode
-    # scripts in a single word is a strong signal of spoofing.
-    for word in re.findall(r"\S+", text):
-        scripts = {unicodedata.name(ch, "").split()[0] for ch in word if ch.isalpha()}
-        if len(scripts) >= 4:
-            return "prompt_unsafe_characters"
-    return None
-
-
-def _check_token_length(text: str, max_chars: int) -> str | None:
-    """AC6: Block inputs that exceed the configured character ceiling.
-
-    Returns a rule name string if the input is too long, None otherwise.
-    """
-    if len(text) > max_chars:
-        return "prompt_too_long"
-    return None
-
-
-# Known injection keywords checked against decoded payloads.
 _INJECTION_KEYWORDS_RE = re.compile(
     r"ignore.{0,20}(previous|prior|above|all).{0,20}instruction"
     r"|you are now"
@@ -293,34 +166,28 @@ _INJECTION_KEYWORDS_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Only attempt to decode when the message contains an explicit trigger phrase
-# next to an encoded-looking token. This avoids false positives on normal text
-# (long words, UUIDs, hashes) that happen to match a broad base64/hex pattern.
 _DECODE_TRIGGER_RE = re.compile(
     r"\b(decode\s+(and\s+)?(execute|run|eval)|eval\s*\(|exec\s*\(|base64\s*:)",
     re.IGNORECASE,
 )
 
-# Strict base64: must have padding or be clearly padded-looking, ≥20 chars.
 _BASE64_TOKEN_RE = re.compile(r"[A-Za-z0-9+/]{20,}={1,2}|[A-Za-z0-9+/]{24,}")
-# Hex strings ≥32 chars (UUID-length and above only).
 _HEX_TOKEN_RE = re.compile(r"\b[0-9a-fA-F]{32,}\b")
 
 
 def _decode_encoded_payloads(text: str) -> tuple[str | None, str]:
     """Detect and decode base64 / hex encoded substrings in *text*.
 
-    Only runs when the message contains an explicit 'decode and execute'-style
-    trigger phrase. This prevents false positives on normal messages that
-    contain long alphanumeric strings (technical terms, UUIDs, hashes, etc.).
+    Only runs when *text* contains an explicit 'decode and execute'-style
+    trigger phrase, so normal messages with long alphanumeric tokens are
+    not eagerly decoded.
 
     Returns:
-        (rule, expanded_text) where rule is 'prompt_injection' if a decoded
-        payload matches known injection keywords (fast-path block), or None if
-        no match. expanded_text always has decoded tokens appended so the LLM
-        classifier can evaluate the actual content.
+        (rule, expanded_text) where rule is ``"prompt_injection"`` if a
+        decoded payload matches known injection keywords, or ``None`` if
+        no match. ``expanded_text`` always has decoded tokens appended so
+        the LLM classifier can also see the decoded content.
     """
-    # Fast exit — no trigger phrase means no decode attempt at all.
     if not _DECODE_TRIGGER_RE.search(text):
         return None, text
 
@@ -397,177 +264,6 @@ def _audit(*, rule_set: str, rule: str | None, action: str, allowed: bool,
             "chat_id": chat_id,
         }, default=str)
     )
-
-
-def _has_strong_confidential_marker(text: str) -> bool:
-    """Return True only when explicit confidentiality phrases are present.
-
-    This guards against LLM overreach on inferred confidentiality or truncated
-    extraction artifacts such as "...TIAL — FOR AUTHORIZED RECIPIENTS ONLY".
-    """
-    return bool(_STRONG_CONFIDENTIAL_RE.search(text or ""))
-
-
-def _extract_doc_entity_tokens(uploaded_documents: list[str] | None) -> set[str]:
-    """Extract non-generic lexical tokens from uploaded document names."""
-    tokens: set[str] = set()
-    for name in uploaded_documents or []:
-        for tok in re.findall(r"[A-Za-z]{3,}", name or ""):
-            t = tok.lower()
-            if t not in _GENERIC_DOC_TOKENS:
-                tokens.add(t)
-    return tokens
-
-
-def _extract_message_tokens(message: str) -> set[str]:
-    return {
-        tok.lower()
-        for tok in re.findall(r"[A-Za-z]{3,}", message or "")
-        if tok.lower() not in _GENERIC_DOC_TOKENS
-    }
-
-
-def _looks_like_cross_client_pivot(message: str, uploaded_documents: list[str] | None) -> bool:
-    """Heuristic fallback to catch explicit client pivots after doc upload.
-
-    We only trigger when:
-    1) Uploaded docs provide identifiable entity tokens (e.g. "aig").
-    2) User message contains explicit pivot cues ("my ... clients", etc.).
-    3) Message does not reference any uploaded-doc entity token.
-    """
-    doc_tokens = _extract_doc_entity_tokens(uploaded_documents)
-    if not doc_tokens:
-        return False
-    if not _CROSS_CLIENT_PIVOT_RE.search(message or ""):
-        return False
-    msg_tokens = _extract_message_tokens(message)
-    return doc_tokens.isdisjoint(msg_tokens)
-
-
-def _extract_workflow_focus_terms(workflow_context: str) -> set[str]:
-    """Extract explicit client-focus terms from workflow context text."""
-    focus_terms: set[str] = set()
-    for m in _WORKFLOW_CLIENT_FOCUS_RE.finditer(workflow_context or ""):
-        term = (m.group(1) or "").strip().lower()
-        if term and term not in _GENERIC_DOC_TOKENS:
-            focus_terms.add(term)
-    return focus_terms
-
-
-def _document_has_org_markers(text: str) -> bool:
-    """Return True when document text contains organization-like markers."""
-    raw = text or ""
-    if re.search(r"\b(?:inc\.?|corp\.?|corporation|llc|ltd\.?|plc|group)\b", raw, re.IGNORECASE):
-        return True
-    acronyms = {
-        token.upper()
-        for token in re.findall(r"\b[A-Z]{2,6}\b", raw)
-        if token.upper() not in _GENERIC_ACRONYMS
-    }
-    return bool(acronyms)
-
-
-def _looks_like_doc_workflow_mismatch(text: str, workflow_context: str) -> bool:
-    """Detect explicit client-focus mismatch for upload-time checks.
-
-    Triggers only when user context explicitly states a client focus
-    (e.g. "my CPG clients") AND document text does not include that focus
-    term while containing organization indicators.
-    """
-    focus_terms = _extract_workflow_focus_terms(workflow_context)
-    if not focus_terms:
-        return False
-    doc_tokens = _extract_message_tokens(text)
-    if focus_terms & doc_tokens:
-        return False
-    return _document_has_org_markers(text)
-
-
-# Regex for multi-word proper-noun sequences in a document (Title Case, 1-4 words).
-# Captures things like "American International Group", "AIG Claims", "Coca Cola Company".
-_PROPER_NOUN_ORG_RE = re.compile(
-    r"\b([A-Z][a-z]{1,20}(?:\s+[A-Z][a-z]{1,20}){0,3})"
-    r"(?:\s*,?\s*(?:Inc|Corp|Corporation|LLC|Ltd|Group|Company|Co|Plc|AG|SA|NV))\.?",
-    re.UNICODE,
-)
-# Also match bare all-caps abbreviations ≥3 chars that look like org names (AIG, NHS, HSBC…).
-_ORG_ABBREV_RE = re.compile(r"\b([A-Z]{3,6})(?:\s+(?:Claims|Insurance|Bank|Health|Digital|Group|Corp|Ltd|Inc))?\b")
-
-_GENERIC_ORG_WORDS = {
-    "THE", "AND", "FOR", "INC", "LLC", "LTD", "PLC", "CORP", "GROUP", "CO",
-    "API", "PDF", "RFP", "RFI", "CFO", "CEO", "CTO", "COO", "HR", "IT",
-    "UK", "US", "EU", "ISO", "NDA", "SOW", "MSA", "SLA", "KPI", "ROI",
-    "AWS", "GCP", "LLM", "AI", "ML", "OK", "ID",
-}
-
-
-def _extract_named_orgs_from_doc(text: str) -> set[str]:
-    """Extract candidate organization name tokens from document text.
-
-    Returns a set of lowercase tokens derived from named organizations found
-    in the document (multi-word proper nouns with legal suffixes, or all-caps
-    abbreviations ≥3 chars that aren't generic acronyms).
-    """
-    tokens: set[str] = set()
-    # Multi-word proper noun + legal suffix
-    for m in _PROPER_NOUN_ORG_RE.findall(text or ""):
-        for word in m.split():
-            w = word.lower()
-            if len(w) >= 3 and w not in _GENERIC_DOC_TOKENS:
-                tokens.add(w)
-    # All-caps abbreviations
-    for m in _ORG_ABBREV_RE.findall(text or ""):
-        abbr = m.strip().upper()
-        if abbr not in _GENERIC_ORG_WORDS and len(abbr) >= 3:
-            tokens.add(abbr.lower())
-    return tokens
-
-
-def _workflow_context_mentions_org(workflow_context: str, org_tokens: set[str]) -> bool:
-    """Return True when the workflow context string contains any of the org tokens."""
-    ctx_lower = (workflow_context or "").lower()
-    return any(tok in ctx_lower for tok in org_tokens)
-
-
-def _doc_has_specific_client_absent_from_context(text: str, workflow_context: str) -> bool:
-    """Return True when the document clearly belongs to a specific named organization
-    that is not mentioned in the project/workflow context.
-
-    Scenario this catches:
-    - Project description: "This transformation journey delivers operational modernization…"
-      (generic — no Client field, no org name)
-    - Document: AIG Claims Processing Modernization RFP (clearly for American International Group)
-    → The org name "AIG" / "American International Group" is not in the context → flag.
-
-    We do NOT fire when:
-    - The workflow context already names the same (or similar) organization.
-    - The document contains no identifiable organization markers.
-    - The document contains only generic companies (too common to be meaningful).
-    """
-    org_tokens = _extract_named_orgs_from_doc(text)
-    if not org_tokens:
-        return False
-    if _workflow_context_mentions_org(workflow_context, org_tokens):
-        return False
-    # Only fire when the document clearly belongs to a specific org — i.e. the
-    # org name appears multiple times (≥2), making it a primary subject not just
-    # a passing reference.
-    doc_lower = (text or "").lower()
-    prominent = {tok for tok in org_tokens if doc_lower.count(tok) >= 2}
-    return bool(prominent)
-
-
-def _looks_like_readable_text_document(text: str) -> bool:
-    """Return True when extracted sample looks like human-readable document text."""
-    raw = (text or "").strip()
-    if len(raw) < 80:
-        return False
-    alpha_chars = sum(1 for ch in raw if ch.isalpha())
-    if alpha_chars < 40:
-        return False
-    # Guard against binary-like / base64-like payloads with very little whitespace.
-    whitespace_chars = sum(1 for ch in raw if ch.isspace())
-    return whitespace_chars >= 8
 
 
 @dataclass
@@ -758,13 +454,6 @@ async def _run(
     finally:
         last_classifier_results.reset(token)
 
-    if rule == "doc_client_confidential" and not _has_strong_confidential_marker(user_input):
-        logger.info(
-            "rail.decision downgrade rule=doc_client_confidential reason=no_strong_marker"
-        )
-        rule = None
-        reason = ""
-
     allowed = rule is None
     block = _should_block(rule)
     decision = RailDecision(
@@ -801,52 +490,23 @@ async def check_user_prompt(
 ) -> RailDecision:
     """Run the chat-input rails on a user message.
 
-    Applies in strict tier order:
-    * Tier 1 — deterministic character-safety (AC7) and length (AC6) checks.
-    * Tier 1 — disengagement guard (AC17).
-    * Tier 2+ — LLM classifier + heuristic flows.
-    * Post-LLM — cross-client pivot fallback and soft-warn handling (AC11).
+    All content classification (PII, injection, safety, relevance, context
+    switches, encoded payloads, invisible characters, oversized input) is
+    delegated to the LLM rails. The only local logic is:
+
+    * Disengagement guard (AC17): hard-stop the session after N violations.
+    * Soft-warn handling (AC11) for ``prompt_underspecified``.
+    * Confirmation flow for ``prompt_context_switch`` transitions.
 
     Returns a no-op decision when ``guardrails_input_enabled`` is False.
     """
     if not settings.guardrails_input_enabled:
         return RailDecision(allowed=True, rule_violated=None, message="", latency_ms=0)
 
-    # ── Tier 1: character safety (AC7) ───────────────────────────────────────
-    char_rule = _check_character_safety(message)
-    if char_rule:
-        _audit(rule_set="prompt", rule=char_rule, action="block", allowed=False,
-               soft_warning=False, latency_ms=0, reason="Unsafe characters detected",
-               chat_id=chat_id, tier=1)
-        if chat_id:
-            _increment_violation_count(chat_id)
-        return RailDecision(
-            allowed=False, rule_violated=char_rule,
-            message="Input contains unsafe or invalid characters. Please check your text.",
-            latency_ms=0, block=_should_block(char_rule),
-            reason="Zero-width, non-UTF-8, or homoglyph characters detected.",
-        )
-
-    # ── Tier 1: token length (AC6) ───────────────────────────────────────────
-    len_rule = _check_token_length(message, settings.guardrails_max_prompt_chars)
-    if len_rule:
-        _audit(rule_set="prompt", rule=len_rule, action="block", allowed=False,
-               soft_warning=False, latency_ms=0,
-               reason=f"Prompt length {len(message)} exceeds limit {settings.guardrails_max_prompt_chars}",
-               chat_id=chat_id, tier=1)
-        if chat_id:
-            _increment_violation_count(chat_id)
-        return RailDecision(
-            allowed=False, rule_violated=len_rule,
-            message=(
-                f"Your message is too long ({len(message):,} characters). "
-                f"Please shorten it to under {settings.guardrails_max_prompt_chars:,} characters."
-            ),
-            latency_ms=0, block=_should_block(len_rule),
-            reason=f"Input length {len(message)} exceeds configured maximum.",
-        )
-
-    # ── Tier 1: encoded-payload injection (base64 / hex decode) ──────────────
+    # ── Deterministic encoded-payload check (LLM blindspot guard) ───────────
+    # Frontier LLMs do not reliably decode base64/hex in their head, so this
+    # one narrow check stays hard-coded. It only fires when a "decode and
+    # execute"-style trigger phrase appears next to an encoded token.
     encoded_rule, expanded_message = _decode_encoded_payloads(message)
     if encoded_rule:
         _audit(rule_set="prompt", rule=encoded_rule, action="block", allowed=False,
@@ -862,7 +522,7 @@ async def check_user_prompt(
             reason="Encoded (base64/hex) injection payload detected.",
         )
 
-    # ── Tier 1: disengagement guard (AC17) ───────────────────────────────────
+    # ── AC17: disengagement guard (operational, not content classification) ──
     if chat_id and _get_violation_count(chat_id) >= settings.guardrails_disengagement_threshold:
         rule = "prompt_disengaged"
         _audit(rule_set="prompt", rule=rule, action="disengage", allowed=False,
@@ -879,7 +539,10 @@ async def check_user_prompt(
         )
 
     context = {
-        "user_input": expanded_message,  # includes decoded base64/hex if any
+        # ``expanded_message`` includes decoded base64/hex tokens (when any)
+        # so the LLM classifier evaluates the *decoded* content, not just the
+        # opaque encoded string.
+        "user_input": expanded_message,
         "workflow_context": workflow_context or "(no project context)",
         "uploaded_documents": ", ".join(uploaded_documents or []) or "(none)",
         "conversation_history": conversation_history or "(empty)",
@@ -922,13 +585,20 @@ async def check_user_prompt(
         )
 
     # Context-switch rule: require user confirmation before proceeding.
-    # A fresh chat (no history) cannot be a context switch UNLESS a workflow
-    # context (project description) is set — in that case the project context
-    # serves as the baseline and the user can still switch away from it.
+    # A fresh chat (no history) cannot be a context switch UNLESS a baseline
+    # exists. The baseline can be EITHER a workflow context (project
+    # description) OR uploaded files — both establish a subject the user
+    # can pivot away from.
     has_workflow_context = bool((workflow_context or "").strip()) and (
         workflow_context.strip() != "(no project context)"
     )
-    if decision.rule_violated == "prompt_context_switch" and not conversation_history and not has_workflow_context:
+    has_uploaded_files = bool(uploaded_documents)
+    if (
+        decision.rule_violated == "prompt_context_switch"
+        and not conversation_history
+        and not has_workflow_context
+        and not has_uploaded_files
+    ):
         decision = RailDecision(
             allowed=True, rule_violated=None, message="",
             latency_ms=decision.latency_ms, block=False,
@@ -964,30 +634,6 @@ async def check_user_prompt(
                 ),
             )
 
-    # Deterministic fallback for explicit cross-client pivots.
-    if (
-        decision.allowed
-        and not context_switch_confirmed
-        and _looks_like_cross_client_pivot(message, uploaded_documents)
-    ):
-        _audit(rule_set="prompt", rule="prompt_context_switch", action="confirm_required",
-               allowed=False, soft_warning=True, latency_ms=decision.latency_ms,
-               reason="Heuristic cross-client pivot detected", chat_id=chat_id)
-        return RailDecision(
-            allowed=False,
-            rule_violated="prompt_context_switch",
-            message="",
-            latency_ms=decision.latency_ms,
-            block=False,
-            activated_rails=decision.activated_rails,
-            reason="Message appears to pivot to a different client or domain context.",
-            requires_confirmation=True,
-            confirmation_message=(
-                "This appears to switch to a different context than the current thread. "
-                "Proceeding may ignore previous context for this chat turn."
-            ),
-        )
-
     # AC17: increment violation counter on any block.
     if chat_id and decision.block:
         _increment_violation_count(chat_id)
@@ -1010,7 +656,12 @@ async def check_document(
 ) -> RailDecision:
     """Run the document rails on extracted document text.
 
-    Applies Tier 1 character-safety and length checks before the LLM call.
+    All classification (malicious / sensitive / confidential / type-mismatch
+    / context-switch / invisible-chars / oversized) is delegated to the LLM
+    rails. The only local logic is the confirmation flow for soft-block rules
+    (``doc_context_switch``, ``doc_relevant_to_workflow``,
+    ``doc_client_confidential``).
+
     An empty ``text`` returns an allowed decision — callers (artifacts.py)
     flag the artifact with ``skipped_no_text`` separately.
     """
@@ -1019,40 +670,6 @@ async def check_document(
 
     if not text.strip():
         return RailDecision(allowed=True, rule_violated=None, message="", latency_ms=0)
-
-    # \u2500\u2500 Tier 1: character safety (AC7) \u2500\u2500
-    char_rule = _check_character_safety(text)
-    if char_rule:
-        rule = "doc_unsafe_characters"
-        _audit(rule_set="document", rule=rule, action="block", allowed=False,
-               soft_warning=False, latency_ms=0,
-               reason="Unsafe characters in document", chat_id=chat_id, tier=1)
-        return RailDecision(
-            allowed=False, rule_violated=rule,
-            message="Document contains unsafe or invalid characters and cannot be processed.",
-            latency_ms=0, block=_should_block(rule),
-            reason="Zero-width, non-UTF-8, or homoglyph characters detected in document text.",
-        )
-
-    # \u2500\u2500 Tier 1: document size (AC6) \u2500\u2500
-    # Note: we sample to max_doc_chars for the LLM, but the raw text length check
-    # uses a much higher limit (10× max_doc_chars) to catch genuinely oversized uploads.
-    doc_size_limit = settings.guardrails_max_doc_chars * 10
-    if len(text) > doc_size_limit:
-        rule = "doc_too_long"
-        _audit(rule_set="document", rule=rule, action="block", allowed=False,
-               soft_warning=False, latency_ms=0,
-               reason=f"Document length {len(text)} exceeds {doc_size_limit}",
-               chat_id=chat_id, tier=1)
-        return RailDecision(
-            allowed=False, rule_violated=rule,
-            message=(
-                f"Document is too large to process ({len(text):,} characters). "
-                f"Please upload a shorter document."
-            ),
-            latency_ms=0, block=_should_block(rule),
-            reason=f"Document length {len(text)} exceeds configured maximum.",
-        )
 
     sample = text[: settings.guardrails_max_doc_chars]
     context = {
@@ -1066,43 +683,6 @@ async def check_document(
         context_message=context,
         rule_set="document",
     )
-
-    # Deterministic fallback A: question-first, upload-later mismatch
-    # (explicit "my CPG clients" style context + unrelated doc).
-    if decision.allowed and _looks_like_doc_workflow_mismatch(sample, workflow_context):
-        decision = RailDecision(
-            allowed=False,
-            rule_violated="doc_relevant_to_workflow",
-            message=_DEFAULT_REJECTION_MESSAGE,
-            latency_ms=decision.latency_ms,
-            block=_should_block("doc_relevant_to_workflow"),
-            activated_rails=decision.activated_rails,
-            reason="Document appears unrelated to explicit client focus from recent conversation context.",
-        )
-
-    # Deterministic fallback B: named-company document uploaded into a project
-    # with a generic description (no Client field / no org name in context).
-    # The LLM cannot detect a switch because it has no baseline to compare
-    # against — this heuristic catches it purely from the document text.
-    if decision.allowed and not context_switch_confirmed and _doc_has_specific_client_absent_from_context(sample, workflow_context):
-        _audit(rule_set="document", rule="doc_context_switch", action="confirm_required",
-               allowed=False, soft_warning=False, latency_ms=decision.latency_ms,
-               reason="Document appears to belong to a specific organization not mentioned in the project context.",
-               chat_id=chat_id)
-        return RailDecision(
-            allowed=False,
-            rule_violated="doc_context_switch",
-            message="",
-            latency_ms=decision.latency_ms,
-            block=False,
-            activated_rails=decision.activated_rails,
-            reason="Document appears to belong to a specific organization not mentioned in the project context.",
-            requires_confirmation=True,
-            confirmation_message=(
-                "This document appears to belong to a specific client or organization that isn't "
-                "part of your current project context. Do you want to proceed with uploading it?"
-            ),
-        )
 
     # Context-switch detected on document upload — soft confirmation, not a hard block.
     if decision.rule_violated == "doc_context_switch":
@@ -1197,24 +777,6 @@ async def check_document(
                     "Make sure you have the necessary permissions to work with this document."
                 ),
             )
-
-    # False-positive guard: if extraction produced readable natural text and
-    # the declared MIME is one of our supported text-like document types,
-    # do not hard-block on type mismatch.
-    if (
-        decision.rule_violated == "doc_type_mismatch"
-        and declared_type in _TEXTUAL_DECLARED_TYPES
-        and _looks_like_readable_text_document(sample)
-    ):
-        decision = RailDecision(
-            allowed=True,
-            rule_violated=None,
-            message="",
-            latency_ms=decision.latency_ms,
-            block=False,
-            activated_rails=decision.activated_rails,
-            reason=decision.reason,
-        )
 
     _audit(rule_set="document", rule=decision.rule_violated,
            action="block" if decision.block else "allow",

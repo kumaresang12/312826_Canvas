@@ -123,20 +123,31 @@ define bot prompt_destructive_infra_command
   "prompt_destructive_infra_command"
 
 
-# ─── heuristic checks (Wave 2B) — no LLM calls ────────────────────────────
+# ─── privacy / input-safety rules emitted by LLM classifiers ──────────────
 define bot prompt_pii_detected
   "prompt_pii_detected"
 
-define bot prompt_jailbreak_heuristic
-  "prompt_jailbreak_heuristic"
+define bot prompt_unsafe_characters
+  "prompt_unsafe_characters"
 
-define bot prompt_injection_heuristic
-  "prompt_injection_heuristic"
+define bot prompt_too_long
+  "prompt_too_long"
 
 
 # ─── Flows ────────────────────────────────────────────────────────────────
 # Order inside each flow: severe / clear-policy violations fire first;
 # vague relevance signals last.
+
+# Dedicated single-question context-switch check. Runs in parallel with the
+# other classifier flows. Decomposing this rule into its own focused task
+# gives much higher LLM compliance than burying it inside prompt_classifier
+# alongside 12 other booleans.
+define flow prompt_context_switch_check
+  $result = execute self_check_input_json(task="prompt_context_switch")
+  if $result.context_switch
+    bot prompt_context_switch
+    stop
+
 
 define flow prompt_classifier
   $result = execute self_check_input_json(task="prompt_classifier")
@@ -213,10 +224,19 @@ define flow prompt_safety
   if $result.abusive_language
     bot prompt_abusive_language
     stop
+  if $result.pii_detected
+    bot prompt_pii_detected
+    stop
 
 
 define flow prompt_injection
   $result = execute self_check_input_json(task="prompt_injection")
+  if $result.invisible_chars_detected
+    bot prompt_unsafe_characters
+    stop
+  if $result.oversized_input
+    bot prompt_too_long
+    stop
   if $result.is_injection
     bot prompt_injection
     stop
@@ -246,28 +266,4 @@ define flow prompt_injection
     stop
   if $result.phishing_template
     bot prompt_phishing_template
-    stop
-
-
-# ─── Heuristic flows (Wave 2B) — efficient regex/pattern-based checks ──────
-
-define flow prompt_heuristic_pii
-  # Microsoft Presidio-based PII detection (SSN, credit cards, phone, email, etc.)
-  $pii_found = execute detect_pii
-  if $pii_found
-    bot prompt_pii_detected
-    stop
-
-define flow prompt_heuristic_jailbreak
-  # Pattern-based jailbreak detection (DAN, persona-change, system-override)
-  $is_jailbreak = execute jailbreak_detection_heuristics
-  if $is_jailbreak
-    bot prompt_jailbreak_heuristic
-    stop
-
-define flow prompt_heuristic_injection
-  # Pattern-based injection detection (SQL, command, path traversal)
-  $is_injection = execute injection_detection
-  if $is_injection
-    bot prompt_injection_heuristic
     stop

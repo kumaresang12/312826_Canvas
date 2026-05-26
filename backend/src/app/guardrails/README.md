@@ -10,6 +10,13 @@ uses** for the chat itself (`LLM_PROXY_URL` / `LLM_PROXY_API_KEY` /
 `LLM_MODEL_NAME`). No separate credentials or models — if BFF can chat,
 guardrails can run.
 
+**All rules are LLM-driven.** There are no regex / Presidio / pattern-matching
+heuristics. Every check — PII, injection, jailbreak, invisible characters,
+oversized inputs, context switches, confidentiality — runs through the
+classifier prompts in `prompt/prompts.yml` and `doc/prompts.yml`. The runner
+adds only operational logic (session disengagement counter, soft-confirmation
+flow for context switches and confidential acknowledgements, audit logging).
+
 ## Layout
 
 The two scopes are physically separate bundles because NeMo Guardrails 0.17

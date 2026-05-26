@@ -51,7 +51,6 @@ def _format_rule_category(rule: str | None) -> str:
     # Map rule prefixes to readable categories
     category_map = {
         "prompt_injection": "Security - Injection Attack",
-        "prompt_jailbreak": "Security - Jailbreak Attempt",
         "prompt_malware": "Security - Malware Request",
         "prompt_phishing": "Security - Phishing Content",
         "prompt_exploit": "Security - Exploit Generation",
@@ -86,6 +85,9 @@ def _format_rule_category(rule: str | None) -> str:
         "prompt_relevant_to_documents": "Relevance - Not Document Related",
         "prompt_context_switch": "Context Switch - Confirmation Required",
         "prompt_pii_detected": "Privacy - PII Detected",
+        "prompt_unsafe_characters": "Security - Unsafe Characters",
+        "prompt_too_long": "Policy - Input Too Long",
+        "prompt_disengaged": "Policy - Session Disengaged",
         "doc_sensitive_data": "Document - Sensitive Data",
         "doc_personal_records": "Document - Personal Records",
         "doc_copyrighted": "Document - Copyrighted Material",
@@ -97,6 +99,8 @@ def _format_rule_category(rule: str | None) -> str:
         "doc_unsafe_to_index": "Document - Unsafe to Index",
         "doc_type_mismatch": "Document - Type Mismatch",
         "doc_malicious": "Document - Malicious Content",
+        "doc_unsafe_characters": "Document - Unsafe Characters",
+        "doc_too_long": "Document - Too Long",
     }
 
     # Find best match by checking prefixes
@@ -217,7 +221,8 @@ async def upload_document(
                 logger.exception("Failed to enrich guardrails workflow context with project metadata")
                 context_parts.append(f"project_id={project_id}")
 
-        # Get last 3 user messages to understand the conversation topic
+        # Include both user and assistant turns so the LLM rails can see
+        # the actual subject of the conversation (not just user bullets).
         conversation_history_text = ""
         try:
             conv_history = get_conversation_history(
@@ -226,15 +231,19 @@ async def upload_document(
                 user_id,
                 since=reset_since,
             )
-            recent_user_messages = [
-                msg.get("content", "")
-                for msg in conv_history[-6:]  # Last 6 to get ~3 user messages
-                if msg.get("role") == "user" and msg.get("content")
-            ][-3:]  # Keep only last 3 user messages
+            recent_turns: list[str] = []
+            for msg in conv_history[-12:]:
+                role = str(msg.get("role") or "").lower()
+                content = (msg.get("content") or "").strip().replace("\n", " ")
+                if not content or role not in {"user", "assistant"}:
+                    continue
+                cap = 250 if role == "user" else 350
+                recent_turns.append(f"{role}: {content[:cap]}")
+            recent_turns = recent_turns[-8:]
 
-            if recent_user_messages and not reset_context:
-                context_parts.append(f"Recent conversation: {' | '.join(recent_user_messages)}")
-                conversation_history_text = "\n".join(recent_user_messages)
+            if recent_turns and not reset_context:
+                context_parts.append(f"Recent conversation: {' | '.join(recent_turns)}")
+                conversation_history_text = "\n".join(recent_turns)
         except Exception as e:
             logger.warning("Failed to fetch conversation history for guardrails context: %s", e)
 
