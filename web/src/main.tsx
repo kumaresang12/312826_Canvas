@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { AuthProvider } from "./auth/context/AuthProvider";
 import { ProjectsProvider } from "./contexts/ProjectsContext";
+import { ReinventThemeBridge } from "./contexts/ReinventThemeProvider";
 import { ThemeProvider } from "./theme";
 
 import "./styles/index.scss";
@@ -97,11 +98,13 @@ if (rootElement) {
   ReactDOM.createRoot(rootElement).render(
     <React.StrictMode>
       <ThemeProvider initialTenant="default" initialMode="light">
-        <AuthProvider>
-          <ProjectsProvider>
-            <App />
-          </ProjectsProvider>
-        </AuthProvider>
+        <ReinventThemeBridge>
+          <AuthProvider>
+            <ProjectsProvider>
+              <App />
+            </ProjectsProvider>
+          </AuthProvider>
+        </ReinventThemeBridge>
       </ThemeProvider>
     </React.StrictMode>,
   );

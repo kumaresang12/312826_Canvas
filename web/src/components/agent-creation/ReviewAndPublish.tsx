@@ -5,6 +5,7 @@ import BotIcon from '../../icons/bot.png';
 import type { AgentCreationState, AgentCreationStep } from './types';
 import type { AgentStatusResponse } from '../../api/agent-api';
 import { getAssetUrl } from '../../utils/assets';
+import { p, useReinventTheme } from '../../contexts/ReinventThemeProvider';
 // import { LuDownload } from 'react-icons/lu';
 // import { downloadManifest } from './generateManifest';
 import { MODEL_OPTIONS } from './AgentIntelligence';
@@ -21,43 +22,54 @@ const SectionCard: React.FC<{
   title: string;
   onEdit: () => void;
   children: React.ReactNode;
-}> = ({ title, onEdit, children }) => (
-  <div className="w-full bg-white dark:bg-[#111827] rounded-xl border border-border-default dark:border-[#334155] p-4 md:p-5">
-    <div className="flex items-center justify-between mb-2">
-      <h2 className="text-[#1F2937] dark:text-[#E5E7EB] text-[16px] font-medium font-['Inter'] leading-6 break-words">
-        {title}
-      </h2>
-      <button
-        onClick={onEdit}
-        className="flex items-center gap-1.5 text-text-primary dark:text-[#E5E7EB] text-sm font-semibold font-['Inter'] hover:text-text-primary dark:hover:text-[#E5E7EB] transition-colors"
-      >
-        <img src={EditIcon} alt="Edit" className="w-[18px] h-[18px] opacity-60" />
-        Edit
-      </button>
+}> = ({ title, onEdit, children }) => {
+  const { theme } = useReinventTheme();
+  const palette = p(theme);
+  return (
+    <div className={`w-full ${palette.cardBg} rounded-xl border ${palette.border} p-4 md:p-5`}>
+      <div className="flex items-center justify-between mb-2">
+        <h2 className={`${palette.textPrimary} text-[16px] font-medium font-['Inter'] leading-6 break-words`}>
+          {title}
+        </h2>
+        <button
+          onClick={onEdit}
+          className={`flex items-center gap-1.5 ${palette.textPrimary} text-sm font-semibold font-['Inter'] transition-colors`}
+        >
+          <img src={EditIcon} alt="Edit" className="w-[18px] h-[18px] opacity-60" />
+          Edit
+        </button>
+      </div>
+      <div className="w-full h-px bg-border-default mb-3" />
+      {children}
     </div>
-    <div className="w-full h-px bg-border-default dark:bg-[#334155] mb-3" />
-    {children}
-  </div>
-);
+  );
+};
 
 const _Field: React.FC<{ label: string; value?: string | null }> = ({ label, value }) => {
+  const { theme } = useReinventTheme();
+  const palette = p(theme);
   if (!value) return null;
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">{label}</span>
-      <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-medium font-['Inter']">{value}</span>
+      <span className={`${palette.textSecondary} text-xs font-['Inter']`}>{label}</span>
+      <span className={`${palette.textPrimary} text-xs font-medium font-['Inter']`}>{value}</span>
     </div>
   );
 };
 
 const _TagList: React.FC<{ label: string; items?: string[] }> = ({ label, items }) => {
+  const { theme } = useReinventTheme();
+  const palette = p(theme);
   if (!items?.length) return null;
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">{label}</span>
+      <span className={`${palette.textSecondary} text-xs font-['Inter']`}>{label}</span>
       <div className="flex flex-wrap gap-1.5">
         {items.map((item) => (
-          <span key={item} className="px-2 py-0.5 rounded-full bg-bg-muted dark:bg-[#1E293B] text-text-primary dark:text-[#E5E7EB] text-xs font-['Inter'] border border-border-default dark:border-[#334155]">
+          <span
+            key={item}
+            className={`px-2 py-0.5 rounded-full ${palette.filterInactiveBg} ${palette.textPrimary} text-xs font-['Inter'] border ${palette.border}`}
+          >
             {item}
           </span>
         ))}
@@ -73,6 +85,8 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
   onNavigateTo,
   publishError,
 }) => {
+  const { theme } = useReinventTheme();
+  const palette = p(theme);
   const selectedModel = MODEL_OPTIONS.find(m => m.value === agentState.intelligenceModel);
   const knowledgeFiles = agentState.knowledgeFiles?.filter(f => f.status === 'success') ?? [];
 
@@ -93,10 +107,10 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
         {/* Header */}
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-0.5">
-            <h1 className="text-text-primary dark:text-[#F8FAFC] text-base font-semibold font-['Inter']">
+            <h1 className={`${palette.textPrimary} text-base font-semibold font-['Inter']`}>
               Review & Publish
             </h1>
-            <p className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">
+            <p className={`${palette.textSecondary} text-xs font-['Inter']`}>
               Everything looks good? Hit publish to deploy your agent to the workspace.
             </p>
           </div>
@@ -104,7 +118,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
           <button
             type="button"
             onClick={() => downloadManifest(agentState, agentId, agentResponse)}
-            className="flex-shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border-default bg-white dark:bg-[#1E293B] text-text-primary dark:text-[#E5E7EB] text-xs font-medium hover:bg-bg-muted transition-colors"
+            className={`flex-shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg border ${palette.border} ${palette.cardBg} ${palette.textPrimary} text-xs font-medium ${palette.tableRowHover} transition-colors`}
           >
             <LuDownload size={13} />
             Download Manifest
@@ -127,10 +141,10 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
               )}
             </div>
             <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="text-text-primary dark:text-[#E5E7EB] text-sm font-semibold font-['Inter'] truncate">
+              <span className={`${palette.textPrimary} text-sm font-semibold font-['Inter'] truncate`}>
                 {agentState.agentName || '—'}
               </span>
-              <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter'] line-clamp-2">
+              <span className={`${palette.textSecondary} text-xs font-['Inter'] line-clamp-2`}>
                 {agentState.agentDescription || '—'}
               </span>
             </div>
@@ -140,10 +154,10 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
         {/* Instructions */}
         <SectionCard title="Instructions" onEdit={() => onNavigateTo('instructions')}>
           <div className="flex flex-col gap-1">
-            <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-semibold font-['Inter']">
+            <span className={`${palette.textPrimary} text-xs font-semibold font-['Inter']`}>
               {agentState.instruction_template || 'Custom Template'}
             </span>
-            <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter'] line-clamp-3">
+            <span className={`${palette.textSecondary} text-xs font-['Inter'] line-clamp-3`}>
               {agentState.instructions || '—'}
             </span>
           </div>
@@ -153,19 +167,19 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
         <SectionCard title="Intelligence Model" onEdit={() => onNavigateTo('intelligence')}>
           <div className="flex items-center justify-between gap-3">
             <div className="flex flex-col gap-0.5">
-              <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-semibold font-['Inter']">
+              <span className={`${palette.textPrimary} text-xs font-semibold font-['Inter']`}>
                 {selectedModel?.label ?? agentState.intelligenceModel ?? '—'}
               </span>
               {selectedModel?.description && (
-                <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">
+                <span className={`${palette.textSecondary} text-xs font-['Inter']`}>
                   {selectedModel.description}
                 </span>
               )}
             </div>
             {selectedModel?.recommended && (
-              <span className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 bg-white dark:bg-[#1E293B] rounded border border-border-default dark:border-[#334155]">
+              <span className={`flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 ${palette.cardBg} rounded border ${palette.border}`}>
                 <span className="w-1.5 h-1.5 bg-accent-teal rounded-full" />
-                <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-['Inter']">Recommended</span>
+                <span className={`${palette.textPrimary} text-xs font-['Inter']`}>Recommended</span>
               </span>
             )}
           </div>
@@ -177,15 +191,15 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
             <div className="flex flex-col gap-1.5">
               {knowledgeFiles.map((kf) => (
                 <div key={kf.id} className="flex items-center gap-2">
-                  <LuFileText size={13} className="text-text-secondary flex-shrink-0" />
-                  <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-['Inter'] truncate">
+                  <LuFileText size={13} className={`${palette.textSecondary} flex-shrink-0`} />
+                  <span className={`${palette.textPrimary} text-xs font-['Inter'] truncate`}>
                     {kf.file.name}
                   </span>
                 </div>
               ))}
             </div>
           ) : (
-            <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">No knowledge files uploaded</span>
+            <span className={`${palette.textSecondary} text-xs font-['Inter']`}>No knowledge files uploaded</span>
           )}
         </SectionCard>
 
@@ -204,12 +218,12 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
             <TagList label="Audience" items={agentState.audience} />
             {(agentState.category ?? []).filter(c => c.name).length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">Category</span>
+                <span className={`${palette.textSecondary} text-xs font-['Inter']`}>Category</span>
                 <div className="flex flex-col gap-1">
                   {(agentState.category ?? []).filter(c => c.name).map((cat, i) => (
                     <div key={i} className="flex items-start gap-2">
-                      <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-medium font-['Inter'] min-w-[80px]">{cat.name}:</span>
-                      <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">{cat.values.filter(Boolean).join(', ') || '—'}</span>
+                      <span className={`${palette.textPrimary} text-xs font-medium font-['Inter'] min-w-[80px]`}>{cat.name}:</span>
+                      <span className={`${palette.textSecondary} text-xs font-['Inter']`}>{cat.values.filter(Boolean).join(', ') || '—'}</span>
                     </div>
                   ))}
                 </div>
@@ -217,13 +231,13 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
             )}
             {(agentState.usecases ?? []).filter(u => u.title).length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">Use Cases</span>
+                <span className={`${palette.textSecondary} text-xs font-['Inter']`}>Use Cases</span>
                 <div className="flex flex-col gap-1">
                   {(agentState.usecases ?? []).filter(u => u.title).map((uc, i) => (
                     <div key={i} className="flex flex-col gap-0.5">
-                      <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-medium font-['Inter']">{uc.title}</span>
+                      <span className={`${palette.textPrimary} text-xs font-medium font-['Inter']`}>{uc.title}</span>
                       {uc.description && (
-                        <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter'] line-clamp-2">{uc.description}</span>
+                        <span className={`${palette.textSecondary} text-xs font-['Inter'] line-clamp-2`}>{uc.description}</span>
                       )}
                     </div>
                   ))}
@@ -272,12 +286,12 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
             )}
             {(agentState.performanceStats ?? []).length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">Performance Stats</span>
+                <span className={`${palette.textSecondary} text-xs font-['Inter']`}>Performance Stats</span>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                   {(agentState.performanceStats ?? []).map((stat, i) => (
-                    <div key={i} className="flex flex-col gap-0.5 px-2.5 py-1.5 rounded-lg bg-bg-muted dark:bg-[#1E293B] border border-border-default dark:border-[#334155]">
-                      <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">{stat.label}</span>
-                      <span className="text-text-primary dark:text-[#E5E7EB] text-sm font-semibold font-['Inter']">{stat.value}</span>
+                    <div key={i} className={`flex flex-col gap-0.5 px-2.5 py-1.5 rounded-lg ${palette.filterInactiveBg} border ${palette.border}`}>
+                      <span className={`${palette.textSecondary} text-xs font-['Inter']`}>{stat.label}</span>
+                      <span className={`${palette.textPrimary} text-sm font-semibold font-['Inter']`}>{stat.value}</span>
                     </div>
                   ))}
                 </div>
@@ -287,7 +301,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
              !agentState.roiPricing?.pricingModel &&
              !agentState.roiImpactSummary &&
              !(agentState.performanceStats ?? []).length && (
-              <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">No ROI data provided</span>
+              <span className={`${palette.textSecondary} text-xs font-['Inter']`}>No ROI data provided</span>
             )}
           </div>
         </SectionCard>
