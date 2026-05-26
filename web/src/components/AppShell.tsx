@@ -21,6 +21,7 @@ import {
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
 import type { ChatMessage } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
+import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { ROUTE_PATHS } from '../router/paths';
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
@@ -642,6 +643,39 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setActiveRuntimeChatId,
     setActiveRuntimeCanvasDocument,
   ]);
+
+  const { request, chatSessionId, isNewRequest } = useAmsHydrationRequest();
+
+  useEffect(() => {
+    // AMS hydration requests come from AmsIncidentDashboard when it loads a
+    // remediate chat inside its own DocTab. We store per-tab journey data in the
+    // content store keyed by chatSessionId, but we must NOT change
+    // currentChatIDState here. Doing so would:
+    //   1. Spawn a new SessionWorker → cascade of API calls
+    //   2. Overwrite the normal-chat session in the chat panel
+    //   3. Force tab focus to jump to the AMS tab on every hydration
+    // Tab selection (and therefore currentChatIDState updates) happen through
+    // Canvas → onSelectChatTab → handleSelectChatTab when the user clicks a tab.
+    if (!isNewRequest || !chatSessionId) return;
+
+    setIsChatPanelCollapsed(false);
+
+    const statuses = request?.journeyStepStatuses;
+    if (statuses && statuses.length > 0) {
+      const mappedStatuses = statuses.map((status) => ({
+        step_index: status.step_index,
+        status: status.status,
+        step_uuid: status.step_uuid,
+      }));
+
+      useTabContentStore
+        .getState()
+        .setJourneyStepStatuses(chatSessionId, mappedStatuses);
+      useStepProgressStore
+        .getState()
+        .setProgressFromJourneyStepStatuses(mappedStatuses, chatSessionId);
+    }
+  }, [isNewRequest, chatSessionId, request]);
 
   useEffect(() => {
     if (!currentChatIDState) return;

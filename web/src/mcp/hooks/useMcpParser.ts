@@ -121,16 +121,35 @@ function normalizeApiPayload(
 
   if (uiKind === "videoRenderer") {
     const videos = Array.isArray((data as Record<string, unknown>)?.videos)
-      ? ((data as Record<string, unknown>).videos as Array<{ heading?: string; url: string }>)
+      ? ((data as Record<string, unknown>).videos as Array<{
+          heading?: string;
+          url: string;
+        }>)
       : [];
     return { uiKind, fields: [], videos, ...parsed };
   }
 
   if (uiKind === "imageRenderer") {
     const images = Array.isArray((data as Record<string, unknown>)?.images)
-      ? ((data as Record<string, unknown>).images as Array<{ heading?: string; url: string; alt?: string }>)
+      ? ((data as Record<string, unknown>).images as Array<{
+          heading?: string;
+          url: string;
+          alt?: string;
+        }>)
       : [];
     return { uiKind, fields: [], images, ...parsed };
+  }
+
+  // Canvas primitives — renderer reads `data` directly. Pass-through with fields=[].
+  if (
+    uiKind === "recordView" ||
+    uiKind === "table" ||
+    uiKind === "keyValueGrid" ||
+    uiKind === "composite" ||
+    uiKind === "quickActions" ||
+    uiKind === "amsticketdetails"
+  ) {
+    return { uiKind, fields: [], ...parsed };
   }
 
   if (uiKind === "button" && data != null) {
@@ -237,7 +256,19 @@ export function isHydratedMcpAssistantPayload(content: string): boolean {
   const parsed = parseMcpMessageContent(content);
   if (!parsed) return false;
   const ui = parsed.uiKind;
-  if (ui === "inputForm" || ui === "button" || ui === "mdRenderer") return true;
+  if (
+    ui === "inputForm" ||
+    ui === "button" ||
+    ui === "mdRenderer" ||
+    ui === "recordView" ||
+    ui === "table" ||
+    ui === "keyValueGrid" ||
+    ui === "composite" ||
+    ui === "quickActions" ||
+    ui === "amsticketdetails"
+  ) {
+    return true;
+  }
   return Array.isArray(parsed.fields) && parsed.fields.length > 0;
 }
 

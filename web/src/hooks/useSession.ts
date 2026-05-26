@@ -37,6 +37,8 @@ import { normalizeDurationSeconds } from "./duration";
 import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
+  buildHitlSubmissionMap,
+  extractFlowNameFromHistory,
   extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
   historyApiMessageToChatMessages,
@@ -137,6 +139,7 @@ export interface ChatMessage {
   isFinal?: boolean; // Indicates if message is complete (streaming finished, no pending metadata)
   metadataSubmitted?: boolean; // Indicates if metadata form has been submitted
   hasMetadata?: boolean; // Indicates if message contains metadata forms
+  submittedInputs?: Record<string, unknown>;
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
@@ -417,6 +420,41 @@ export const useSession = (
     };
   }, []);
 
+  // Inject HITL MCP UI messages into the chat when the execute-steps stream fires them
+  useEffect(() => {
+    const handleHitlMcpMessage = (e: Event) => {
+      const content = (e as CustomEvent<{ content: string }>).detail?.content;
+      if (!content) return;
+      const trimmedContent = content.trim();
+      const mcpMessage: ChatMessage = {
+        id: `hitl-mcp-${Date.now()}`,
+        role: "assistant",
+        type: "MCP_UI",
+        content: trimmedContent,
+        timestamp: new Date(),
+        isStreaming: false,
+        isFinal: true,
+      };
+      setSession((prev) => {
+        if (!prev) return prev;
+        // Deduplicate: the same mcp-ui event can arrive via both the SSE replay
+        // buffer and the chat history load. Skip if an identical MCP_UI message
+        // is already present in the session.
+        const isDuplicate = prev.messages.some(
+          (m) => m.type === "MCP_UI" && m.content === trimmedContent,
+        );
+        if (isDuplicate) return prev;
+        const updated = { ...prev, messages: [...prev.messages, mcpMessage] };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+    };
+    window.addEventListener("hitl-mcp-message", handleHitlMcpMessage);
+    return () => {
+      window.removeEventListener("hitl-mcp-message", handleHitlMcpMessage);
+    };
+  }, []);
+
   // Cancel in-flight requests
   const cancelRequest = useCallback(() => {
     if (abortControllerRef.current) {
@@ -593,13 +631,21 @@ export const useSession = (
         const historyResponse = await getChatSessionHistory(sessionIdParam);
         if (controller.signal.aborted) return;
 
-        const historyMessages: ChatMessage[] = (historyResponse.messages ?? [])
+        const historyRaw = historyResponse.messages ?? [];
+        const hitlSubmissions = buildHitlSubmissionMap(historyRaw);
+        const flowNameFromHistory = extractFlowNameFromHistory(historyRaw);
+        if (flowNameFromHistory) {
+          void import("../stores/useFlowKindStore").then(({ useFlowKindStore }) => {
+            useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+          });
+        }
+        const historyMessages: ChatMessage[] = historyRaw
           .filter(
             (msg) =>
               !isProjectInitHiddenOnlyMessage(msg) &&
               msg.type !== "visualization",
           )
-          .flatMap(historyApiMessageToChatMessages);
+          .flatMap((m) => historyApiMessageToChatMessages(m, hitlSubmissions));
         // TODO: Validate session belongs to current journey
         // if (data.journeyId && journeyId && data.journeyId !== journeyId) {
         //   const error = new Error('Session does not belong to current journey');
@@ -2104,6 +2150,37 @@ export const useSession = (
       const sseType = (sseMessage as { type: string }).type;
       if (sseType === "mcp-ui") {
         const mcpContent = (sseMessage as { content?: string }).content;
+
+        // Canvas-placed payloads (AMS workspace) go to the canvas store, not chat.
+        const placement = (sseMessage as { placement?: string }).placement;
+        if (placement === "canvas" && mcpContent && mcpContent.trim() !== "") {
+          try {
+            const sseFields = sseMessage as unknown as Record<string, unknown>;
+            const meta = {
+              step_id:
+                typeof sseFields.step_id === "string" ? (sseFields.step_id as string) : null,
+              step_name:
+                typeof sseFields.step_name === "string" ? (sseFields.step_name as string) : null,
+              workflow_id:
+                typeof sseFields.workflow_id === "string"
+                  ? (sseFields.workflow_id as string)
+                  : null,
+              kind: typeof sseFields.kind === "string" ? (sseFields.kind as string) : null,
+            };
+            // Lazy import to avoid circular deps in this large file.
+            import("../stores/useCanvasStore").then(({ useCanvasStore }) => {
+              useCanvasStore.getState().push({
+                id: `canvas-${Date.now()}`,
+                content: mcpContent,
+                meta,
+              });
+            });
+          } catch {
+            // ignore
+          }
+          return;
+        }
+
         if (mcpContent != null && mcpContent.trim() !== "") {
           // mdRenderer = ask-mode canvas; attach canvasData to the current streaming message
           try {

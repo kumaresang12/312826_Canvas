@@ -16,6 +16,7 @@ export const ROUTE_PATHS = {
   MARKETPLACE: '/marketplace',
   PROMPT_LIBRARY: '/prompt-library',
   DASHBOARD: '/dashboard',
+  AMS_INCIDENTS: '/ams-incidents',
   COLLECTIONS: '/collections',
   ARCHIVE: '/archive',
   PROJECTS: '/projects',
