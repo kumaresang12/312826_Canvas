@@ -131,7 +131,9 @@ temp/
 # ─────────────────────────────────────────────────────────────────────────────
 # Package Manager Lock Files (keep only pnpm-lock.yaml)
 # ─────────────────────────────────────────────────────────────────────────────
-package-lock.json
+# Ignore npm/yarn lockfiles globally — this is a pnpm workspace.
+# Exception: collab/ uses npm and must commit its lockfile for reproducible CI builds.
+
 yarn.lock
 
 # ─────────────────────────────────────────────────────────────────────────────
