@@ -115,7 +115,6 @@ jobs:
   build:
     name: Build & Push - ${{ needs.determine-environment.outputs.environment }}
     needs: [test, determine-environment]
-    if: hashFiles('microsite/Dockerfile') != ''
     runs-on: ubuntu-latest
     environment: ${{ needs.determine-environment.outputs.environment }}
     permissions:
@@ -128,6 +127,13 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Validate Dockerfile Exists
+        run: |
+          test -f microsite/Dockerfile || {
+            echo "microsite/Dockerfile not found";
+            exit 1;
+          }
 
       - name: Configure AWS Credentials (OIDC)
         uses: Accenture-NEU/312826_ci-cd/.github/actions/aws-oidc-auth@dev
@@ -173,7 +179,7 @@ jobs:
   deploy:
     name: Deploy - ${{ needs.determine-environment.outputs.environment }}
     needs: [build, determine-environment]
-    if: needs.determine-environment.outputs.should_deploy == 'true' && hashFiles('microsite/Dockerfile') != '' && hashFiles('microsite/k8s/*.yaml') != ''
+    if: needs.determine-environment.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     environment: ${{ needs.determine-environment.outputs.environment }}
     permissions:
@@ -183,6 +189,17 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Validate Deployment Manifests Exist
+        run: |
+          test -f microsite/Dockerfile || {
+            echo "microsite/Dockerfile not found";
+            exit 1;
+          }
+          ls microsite/k8s/*.yaml >/dev/null 2>&1 || {
+            echo "No Kubernetes YAML files found in microsite/k8s";
+            exit 1;
+          }
 
       - name: Configure AWS Credentials (OIDC)
         uses: Accenture-NEU/312826_ci-cd/.github/actions/aws-oidc-auth@dev
