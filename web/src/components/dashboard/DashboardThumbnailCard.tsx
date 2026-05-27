@@ -3,6 +3,12 @@ import { MdArrowForward } from 'react-icons/md';
 
 import type { DashboardGalleryItem } from './DashboardGallery';
 
+const DASHBOARD_THUMBNAIL_IMAGE_BY_KIND: Partial<Record<DashboardGalleryItem['thumbnailKind'], string>> = {
+  ams: '/images/dashboard-thumbnails/ams.png',
+  worklist: '/images/dashboard-thumbnails/worklist.png',
+  marketplace: '/images/dashboard-thumbnails/user-dashboard.png',
+};
+
 function ThumbnailMock({ kind }: { kind: DashboardGalleryItem['thumbnailKind'] }) {
   if (kind === 'ams') {
     return (
@@ -150,6 +156,8 @@ type DashboardThumbnailCardProps = {
 };
 
 export function DashboardThumbnailCard({ item, onOpen }: DashboardThumbnailCardProps) {
+  const thumbnailImageSrc = DASHBOARD_THUMBNAIL_IMAGE_BY_KIND[item.thumbnailKind];
+
   return (
     <button
       type="button"
@@ -158,7 +166,16 @@ export function DashboardThumbnailCard({ item, onOpen }: DashboardThumbnailCardP
     >
       {/* Thumbnail Preview */}
       <div className="relative aspect-[16/9] overflow-hidden rounded-md border border-border-light bg-bg-muted">
-        <ThumbnailMock kind={item.thumbnailKind} />
+        {thumbnailImageSrc ? (
+          <img
+            src={thumbnailImageSrc}
+            alt={`${item.title} thumbnail preview`}
+            className="h-full w-full object-cover"
+            loading="lazy"
+          />
+        ) : (
+          <ThumbnailMock kind={item.thumbnailKind} />
+        )}
         <span className="pointer-events-none absolute right-3 top-3 inline-flex h-8 w-8 scale-95 items-center justify-center rounded-full border border-white/70 bg-[linear-gradient(135deg,var(--color-brand-teal),var(--color-brand-gold))] text-white shadow-md opacity-0 transition-all duration-200 group-hover:scale-100 group-hover:opacity-100">
           <MdArrowForward className="h-4 w-4" />
         </span>
