@@ -833,12 +833,20 @@ export default function UmpBriefEditPage() {
         approverEmails={approverEmails}
         onContinue={() => navigate('/home/briefs')}
         // RIAI-4963 #10 (Malavika round 2): clicking the Pending Approval
-        // card on the post-submit Success screen must navigate back to the
-        // brief edit page (sections view) for review. Was previously a
-        // visual-only card with no click handler.
+        // card on the post-submit Success screen returns to the brief edit
+        // page (sections view) for review. The first cut just called
+        // navigate() to the current URL — but `phase === 'submitted'` is
+        // local React state, so without resetting it the component just
+        // re-rendered the Success screen and the click looked dead. Reset
+        // phase to 'complete' (the just-before-submit edit view with the
+        // Complete bar) so the user lands in the right state; navigate
+        // alongside in case the URL drifted (briefId === 'pending' on
+        // fresh-stream flows).
         onViewBrief={() => {
-          if (!briefId) return;
-          navigate(`/home/projects/${projectId ?? ''}/brief/${briefId}`);
+          setPhase('complete');
+          if (briefId && briefId !== 'pending') {
+            navigate(`/home/projects/${projectId ?? ''}/brief/${briefId}`);
+          }
         }}
       />
     );
