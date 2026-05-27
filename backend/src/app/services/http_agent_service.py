@@ -1419,10 +1419,18 @@ def invoke_a2a_agent_sync(
         },
     }
 
+    headers = {"Content-Type": "application/json"}
+    if access_token:
+        headers["Authorization"] = f"Bearer {access_token}"
+
     start = _time.perf_counter()
     with httpx.Client(timeout=300) as client:
-        resp = client.post(url, json=rpc_payload, headers={"Content-Type": "application/json"})
-        resp.raise_for_status()
+        resp = client.post(url, json=rpc_payload, headers=headers)
+        if resp.is_error:
+            detail = (resp.text or "").strip()
+            raise RuntimeError(
+                f"A2A endpoint returned {resp.status_code}: {detail[:500]}"
+            )
         data = resp.json()
     elapsed = _time.perf_counter() - start
 
