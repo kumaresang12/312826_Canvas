@@ -30,7 +30,7 @@ class GenWizardWebhookRequest(BaseModel):
     message: Any | None = None
     data: GenWizardWebhookData
     conversation_id: str
-    step_id: str
+    step_id: str | None = None
 
 
 @router.post(
