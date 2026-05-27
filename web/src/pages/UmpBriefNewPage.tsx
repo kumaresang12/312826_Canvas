@@ -136,10 +136,12 @@ export default function UmpBriefNewPage() {
       <aside className="w-14 flex flex-col items-center py-5 border-r border-ink-100 relative">
         {/* Brand mark — top */}
         <span className="text-base font-semibold text-ink-900 tracking-tight">B.</span>
-        {/* Divider between brand mark and nav icons */}
-        <div className="w-6 border-t border-ink-200 mt-8 mb-auto" />
-        {/* Nav icons — bottom */}
-        <div className="flex flex-col items-center gap-5 pb-1">
+        {/* Divider sits just below the brand mark; the spacer below it
+            pushes the nav-icon stack to the bottom of the rail (per
+            Figma — large empty gap between divider and icons). */}
+        <div className="w-6 border-t border-ink-200 mt-8" />
+        {/* Nav icons — bottom (mt-auto eats the remaining vertical space) */}
+        <div className="mt-auto flex flex-col items-center gap-5 pb-1">
           <button
             type="button"
             onClick={() => navigate('/home/archive')}
