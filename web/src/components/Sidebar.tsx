@@ -697,17 +697,71 @@ const Sidebar: React.FC<SidebarProps> = ({
     setIsCollabChatsOpen((prev) => !prev);
   };
 
-  const openAmsRemediateChat = useCallback(
-    (chat: ChatSessionData & { chat_id: string }) => {
-      const query = new URLSearchParams({
-        openAmsRemediateChat: "1",
-        amsChatSessionId: chat.chat_id,
-      });
+  const isCanvasShellRoute =
+    pathname === ROUTE_PATHS.PLAYGROUND ||
+    pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
+  const openChatFromSidebar = useCallback(
+    (chat: ChatSessionData & { chat_id: string }) => {
       const normalizedConversationTitle =
         typeof chat.title === "string" && chat.title.trim().length > 0
           ? chat.title.trim()
           : undefined;
+
+      if (isCanvasShellRoute) {
+        window.dispatchEvent(
+          new CustomEvent("open-chat-tab", {
+            detail: {
+              tabId: `chat-${chat.chat_id}`,
+              chatSessionId: chat.chat_id,
+              chatTitle: normalizedConversationTitle,
+            },
+          }),
+        );
+        return;
+      }
+
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        state: {
+          sessionId: chat.chat_id,
+          conversationTitle: normalizedConversationTitle,
+          journey_ids: chat.journey_ids ?? [],
+          project_id: chat.project_id ?? undefined,
+          projectId: chat.project_id,
+          chatType: chat.type,
+        },
+      });
+    },
+    [isCanvasShellRoute, navigate],
+  );
+
+  const openAmsRemediateChat = useCallback(
+    (chat: ChatSessionData & { chat_id: string }) => {
+      const normalizedConversationTitle =
+        typeof chat.title === "string" && chat.title.trim().length > 0
+          ? chat.title.trim()
+          : undefined;
+
+      if (isCanvasShellRoute) {
+        window.dispatchEvent(
+          new CustomEvent("open-ams-dashboard", {
+            detail: {
+              tabId: `ams-dashboard-${chat.chat_id}`,
+              chatSessionId: chat.chat_id,
+              chatTitle: normalizedConversationTitle,
+              forceNew: true,
+              forceAskAi: true,
+              replaceDefaultIfOnlyTab: true,
+            },
+          }),
+        );
+        return;
+      }
+
+      const query = new URLSearchParams({
+        openAmsRemediateChat: "1",
+        amsChatSessionId: chat.chat_id,
+      });
 
       navigate(`${ROUTE_PATHS.PLAYGROUND}?${query.toString()}`, {
         state: {
@@ -717,7 +771,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         },
       });
     },
-    [navigate],
+    [isCanvasShellRoute, navigate],
   );
 
   const handleArchiveToggle = () => {
@@ -920,15 +974,18 @@ const Sidebar: React.FC<SidebarProps> = ({
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
         location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
-      if (isOnPlayground) {
-        window.dispatchEvent(
-          new CustomEvent("open-dashboard", {
-            detail: { tabId: `dashboard-${Date.now()}` },
-          }),
-        );
-      } else {
-        navigate(`${ROUTE_PATHS.HOME}/dashboard`);
-      }
+      (
+        window as Window & {
+          __openDashboardIntent?: boolean;
+        }
+      ).__openDashboardIntent = true;
+
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        replace: isOnPlayground,
+        state: {
+          openDashboard: true,
+        },
+      });
     }
 
     if (itemId === "Worklist") {
@@ -1599,46 +1656,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                   <span className="sidebar-nav-item__tooltip app-uniform-tooltip app-uniform-tooltip--nowrap">{item.label}</span>
                 )}
               </button>
-              {item.id === "Dashboard" && !isCollapsed && (
-                <ul className="m-0 list-none p-0 pl-[calc(var(--size-sidebar-icon-bg)+var(--spacing-sm))]">
-                  <li>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      tabIndex={0}
-                      aria-current={activeItem === "AmsDashboard" ? "page" : undefined}
-                      data-active={activeItem === "AmsDashboard"}
-                      className={`
-                        flex w-full items-center gap-x-[6px] rounded-[var(--radius-md)] border-none bg-transparent px-[var(--spacing-xs)] py-[5px] text-left text-[13px] cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
-                        transition-colors duration-[var(--transition-base)]
-                        ${
-                          activeItem === "AmsDashboard"
-                            ? "font-medium text-[var(--color-text-primary)] bg-[var(--color-bg-muted)]"
-                            : `font-normal ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]`
-                        }
-                      `}
-                      onClick={() => handleMenuItemClick("AmsDashboard")}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          handleMenuItemClick("AmsDashboard");
-                        }
-                      }}
-                    >
-                      <span className="flex h-[6px] w-[6px] flex-shrink-0 items-center justify-center">
-                        <span
-                          className={`block h-[5px] w-[5px] rounded-full ${
-                            activeItem === "AmsDashboard"
-                              ? "bg-[var(--color-text-primary)]"
-                              : "bg-[var(--color-text-secondary)]"
-                          }`}
-                        />
-                      </span>
-                      <span className="min-w-0 truncate">AMS Dashboard</span>
-                    </button>
-                  </li>
-                </ul>
-              )}
             </React.Fragment>
           ))}
         </div>
@@ -1857,21 +1874,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                                             : "py-[var(--spacing-6)]"
                                         }`}
                                         onClick={() => {
-                                          navigate(
-                                            `/playground/${chat.chat_id}`,
-                                            {
-                                              state: {
-                                                sessionId: chat.chat_id,
-                                                conversationTitle:
-                                                  chat.title ?? undefined,
-                                                journey_ids:
-                                                  chat.journey_ids ?? [],
-                                                project_id:
-                                                  chat.project_id ?? undefined,
-                                                projectId: chat.project_id,
-                                              },
-                                            },
-                                          );
+                                          if (!chat.chat_id) return;
+                                          openChatFromSidebar(chat);
                                         }}
                                       >
                                         {chatRename?.chatId === chat.chat_id &&
@@ -2058,18 +2062,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   }`}
                                   onClick={() => {
                                     if (!chat.chat_id) return;
-                                    navigate(`/playground/${chat.chat_id}`, {
-                                      state: {
-                                        sessionId: chat.chat_id,
-                                        conversationTitle:
-                                          chat.title ?? undefined,
-                                        journey_ids: chat.journey_ids ?? [],
-                                        project_id:
-                                          chat.project_id ?? undefined,
-                                        projectId: chat.project_id,
-                                        chatType: chat.type,
-                                      },
-                                    });
+                                    openChatFromSidebar(chat);
                                   }}
                                 >
                                   {chatRename?.chatId === chat.chat_id &&
@@ -2407,18 +2400,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   }`}
                                   onClick={() => {
                                     if (!chat.chat_id) return;
-                                    navigate(`/playground/${chat.chat_id}`, {
-                                      state: {
-                                        sessionId: chat.chat_id,
-                                        conversationTitle:
-                                          chat.title ?? undefined,
-                                        journey_ids: chat.journey_ids ?? [],
-                                        project_id:
-                                          chat.project_id ?? undefined,
-                                        projectId: chat.project_id,
-                                        chatType: chat.type,
-                                      },
-                                    });
+                                    openChatFromSidebar(chat);
                                   }}
                                 >
                                   {chatRename?.chatId === chat.chat_id &&

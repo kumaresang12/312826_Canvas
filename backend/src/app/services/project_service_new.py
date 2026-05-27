@@ -21,6 +21,7 @@ from app.db.engine import engine
 from app.db.models import (
     ChatSession,
     ConversationHistory,
+    Favorite,
     Journey,
     JourneyChatSession,
     Project,
@@ -241,9 +242,25 @@ def list_project_chat_sessions_for_project(
                 last_accessed=last_accessed,
             )
         )
+    
+    # Get favorite chat session IDs for the user (if user_id is provided)
+    favorite_chat_ids: set[UUID] = set()
+    if user_id is not None:
+        favorite_stmt = select(Favorite.chat_session_id).where(
+            Favorite.tenant_id == tenant_id,
+            Favorite.user_id == user_id,
+            Favorite.entity_type == "chat_session",
+            Favorite.chat_session_id.isnot(None),
+        )
+        favorite_results = session.exec(favorite_stmt).all()
+        favorite_chat_ids = set(favorite_results)
+    
+    # Sort: favorites first, then unfavorites, within each group by last_accessed
     items.sort(
-        key=lambda i: i.last_accessed or datetime.min.replace(tzinfo=timezone.utc),
-        reverse=True,
+        key=lambda i: (
+            not (i.chat_id in favorite_chat_ids),  # False (0) for favorites, True (1) for non-favorites
+            -(i.last_accessed.timestamp() if i.last_accessed else float('-inf')),  # Then by descending last_accessed
+        )
     )
     return items
 
@@ -762,19 +779,6 @@ def get_project_entity(
                 linked_chat = session.get(ChatSession, project.chat_session_id)
                 if linked_chat is None or linked_chat.is_deleted:
                     payload["chat_session_id"] = None
-            norm_team = _normalize_team_members_for_response(payload.get("team_members"))
-            payload["team_members"] = [m.model_dump() for m in norm_team]
-
-            # Enrich team members with capabilities
-            team_members_raw = payload.get("team_members") or []
-            enriched_team_members = _enrich_team_members_with_capabilities(
-                session,
-                tenant_id=tenant_id,
-                project_id=project_id,
-                team_members=team_members_raw,
-            )
-            payload["team_members"] = enriched_team_members
-
             norm_team = _normalize_team_members_for_response(payload.get("team_members"))
             payload["team_members"] = [m.model_dump() for m in norm_team]
             payload["external_config"] = _sanitize_external_config_for_response(
