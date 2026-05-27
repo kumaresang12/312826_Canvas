@@ -477,8 +477,11 @@ export function getLatestHistoryAgentValue(
       return message.ask_mode ? "Ask" : "Agent";
     }
 
+    // ask_mode is null/undefined: this message type carries no mode information
+    // (e.g. journey events, mcp-ui rows, visualizations, system messages).
+    // Skip it and keep scanning backward for an actual mode-bearing message.
     if (message.ask_mode == null && message.chatMode == null) {
-      return "Agent";
+      continue;
     }
 
     if (typeof message.chatMode !== "string") continue;
@@ -493,7 +496,12 @@ export function getLatestHistoryAgentValue(
     return "Agent";
   }
 
-  return undefined;
+  // No mode-bearing message found.
+  // Return "Agent" for non-empty histories (older conversations that pre-date
+  // the ask_mode field default to Agent mode).
+  // Return undefined for brand-new / empty sessions so the caller can apply
+  // its own default (e.g. the initialAskMode prop).
+  return rawMessages.length > 0 ? "Agent" : undefined;
 }
 
 /**

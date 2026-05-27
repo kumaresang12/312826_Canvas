@@ -1861,6 +1861,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   : "stay_agent";
                 const message_id = parts[1];
                 const chat_id = parts[2];
+
+                // If the user chose to proceed with Ask mode, update the dropdown
+                // immediately so the next message is sent as ask_mode=True.
+                // This prevents the popup from reappearing on every subsequent
+                // message that IH classifies as ask-intent.
+                if (decision === "proceed_ask") {
+                  setSelectedAgent("Ask");
+                  if (chatSessionId) setTabSelectedAgent(chatSessionId, "Ask");
+                }
+
                 window.dispatchEvent(
                   new CustomEvent("mode-switch-resume", {
                     detail: { chat_id, message_id, decision },

@@ -109,7 +109,7 @@ class ConversationMessage(BaseModel):
     time_taken_ms: int | None = None
     created_at: datetime
     chain_of_thought: list[dict[str, str]] | None = Field(default_factory=list)
-    ask_mode: bool = False
+    ask_mode: bool | None = None
 
 
 class ConversationHistoryResponse(BaseModel):
