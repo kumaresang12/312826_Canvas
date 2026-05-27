@@ -1937,25 +1937,69 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                   Filters
                 </button>
                 {isStatusFilterOpen && (
-                  <div className="absolute right-0 z-20 mt-2 w-56 rounded-lg border border-border-light bg-bg-white p-3 shadow-lg">
-                    <h3 className="mb-2 text-[12px] font-semibold text-text-primary">
-                      Status
-                    </h3>
-                    <ul className="space-y-2">
+                  <div className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-border-light bg-bg-white shadow-lg">
+                    {/* Header: "Status" title, count badge, Clear all */}
+                    <div className="flex items-center justify-between border-b border-border-light px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <h3 className="text-base font-semibold text-text-primary">
+                          Status
+                        </h3>
+                        <span
+                          className="inline-flex items-center justify-center rounded-md border border-border-light px-2 py-0.5 text-[11px] font-medium text-text-secondary"
+                          aria-label={`${selectedStatusFilters.length} filters selected`}
+                        >
+                          {String(selectedStatusFilters.length).padStart(2, "0")}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedStatusFilters([])}
+                        className="text-sm font-normal text-text-secondary hover:text-text-primary"
+                      >
+                        Clear all
+                      </button>
+                    </div>
+
+                    {/* Options list (always expanded — no accordion) */}
+                    <ul className="px-4 py-3 space-y-3">
                       {STATUS_FILTER_OPTIONS.map((status) => {
                         const isChecked =
                           selectedStatusFilters.includes(status);
                         return (
                           <li key={status}>
-                            <label className="flex cursor-pointer items-center gap-2 text-[13px] text-text-primary">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => toggleStatusFilter(status)}
-                                className="h-4 w-4 cursor-pointer accent-brand-teal"
-                              />
-                              <span>{status}</span>
-                            </label>
+                            <button
+                              type="button"
+                              onClick={() => toggleStatusFilter(status)}
+                              aria-pressed={isChecked}
+                              className="flex w-full items-center gap-3 text-left"
+                            >
+                              <span
+                                className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors"
+                                style={{
+                                  backgroundColor: "transparent",
+                                  borderColor: isChecked
+                                    ? "#1B1F24"
+                                    : "var(--color-border-default)",
+                                }}
+                                aria-hidden
+                              >
+                                {isChecked ? (
+                                  <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: "#1B1F24" }}
+                                  />
+                                ) : null}
+                              </span>
+                              <span
+                                className={`text-sm ${
+                                  isChecked
+                                    ? "font-medium text-text-primary"
+                                    : "font-normal text-text-tertiary"
+                                }`}
+                              >
+                                {status}
+                              </span>
+                            </button>
                           </li>
                         );
                       })}
