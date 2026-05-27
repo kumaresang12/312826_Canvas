@@ -1,4 +1,4 @@
-import { lazy, useEffect, type ComponentType } from 'react';
+import { lazy, useEffect } from 'react';
 import type { RouteObject } from 'react-router-dom';
 
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
@@ -16,7 +16,7 @@ const ReviewAndPublish = lazy(() =>
   import('../components/agent-creation/ReviewAndPublish').then((module) => ({
     default: module.ReviewAndPublish,
   }))
-) as unknown as ComponentType<Record<string, never>>;
+);
 const LoginPage = lazy(() => import('../pages/LoginPage'));
 const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
 const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
@@ -75,7 +75,6 @@ const SuccessToastExample = lazy(() => import('../components/successToastExample
 const DropdownDemo = lazy(() => import('../pages/DropdownDemo'));
 const IconShowcasePage = lazy(() => import('../pages/IconShowcasePage'));
 const MarketplacePage = lazy(() => import('../pages/MarketplacePage'));
-const DashboardPage = lazy(() => import('../pages/DashboardPage'));
 const CollectionsPage = lazy(() => import('../pages/CollectionsPage'));
 const ProjectsPage = lazy(() => import('../pages/ProjectsPage'));
 const ProjectDetailPage = lazy(() => import('../pages/ProjectDetailPage'));
@@ -127,7 +126,6 @@ export const routes: RouteObject[] = [
       { path: 'success-toast', element: <SuccessToastExample /> },
       { path: 'dropdown-demo', element: <DropdownDemo /> },
       { path: 'marketplace', element: <MarketplacePage /> },
-      { path: 'dashboard', element: <DashboardPage /> },
       { path: 'ams-incidents', element: <AmsDashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },
       { path: 'projects', element: <ProjectsPage /> },
@@ -187,7 +185,24 @@ export const routes: RouteObject[] = [
     },
   },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
-  { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
+  {
+    path: ROUTE_PATHS.DASHBOARD,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  {
+    path: `${ROUTE_PATHS.HOME}${ROUTE_PATHS.DASHBOARD}`,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
   { path: ROUTE_PATHS.AMS_INCIDENTS, element: <AmsDashboardPage /> },
   {
     path: ROUTE_PATHS.REVIEW_AND_PUBLISH,
