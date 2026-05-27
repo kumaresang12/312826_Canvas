@@ -591,7 +591,7 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                 ) ljcs ON TRUE
                 WHERE p.tenant_id = %s
                   AND p.deleted_at IS NULL
-                ORDER BY p.created_at DESC
+                ORDER BY p.updated_at DESC, p.created_at DESC
                 """,
                 (tenant_id, tenant_id),
             )
@@ -815,7 +815,7 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                             AND ptm.user_id = %s
                       )
                   )
-                ORDER BY p.created_at DESC
+                ORDER BY p.updated_at DESC, p.created_at DESC
                 """,
                 (tenant_id, tenant_id, user_id, user_id),
             )
@@ -952,7 +952,7 @@ def list_projects_for_user_categorized(
                           WHERE COALESCE(tm->>'id', tm->>'user_id') = %s
                       )
                   )
-                ORDER BY p.created_at DESC
+                ORDER BY p.updated_at DESC, p.created_at DESC
                 """,
                 (
                     user_id,      # 1  is_created_by_me

@@ -43,6 +43,8 @@ from app.services.project_service import (
 
 logger = logging.getLogger(__name__)
 
+PROJECT_ACCESS_TOUCH_DEBOUNCE_SECONDS = 60
+
 _EM_PROJECT_ID_PATTERN = re.compile(r"^PR_\d{6}_\d{2}$")
 
 
@@ -597,6 +599,15 @@ def get_project_entity(
             if not _project_has_access(session, project, tenant_id, user_id):
                 raise ForbiddenError("Access to project denied")
 
+            now = datetime.now(timezone.utc)
+            last_updated = project.updated_at
+            if last_updated is not None and last_updated.tzinfo is None:
+                last_updated = last_updated.replace(tzinfo=timezone.utc)
+            should_touch_recency = (
+                last_updated is None
+                or (now - last_updated).total_seconds() >= PROJECT_ACCESS_TOUCH_DEBOUNCE_SECONDS
+            )
+
             payload = project.model_dump()
             if project.chat_session_id is not None:
                 linked_chat = session.get(ChatSession, project.chat_session_id)
@@ -608,6 +619,20 @@ def get_project_entity(
             payload["chat_sessions"] = list_project_chat_sessions_for_project(
                 session, project.project_id, tenant_id, user_id
             )
+
+            if should_touch_recency:
+                try:
+                    project.updated_at = now
+                    session.add(project)
+                    session.commit()
+                except Exception as update_error:
+                    session.rollback()
+                    logger.warning(
+                        "Failed to update access recency for project %s: %s",
+                        project_id,
+                        update_error,
+                    )
+
             return ProjectEntityResponse.model_validate(payload)
 
     except (ForbiddenError, NotFoundError, ValidationError):
