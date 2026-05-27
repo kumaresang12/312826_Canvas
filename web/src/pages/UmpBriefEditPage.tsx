@@ -271,6 +271,11 @@ export default function UmpBriefEditPage() {
   // double-submit) or Edit Sections (changes after submission would
   // confuse the approver).
   const [viewingSubmitted, setViewingSubmitted] = useState(false);
+  // Read-only review mode blocks edit entry across all section kebabs
+  // and the Edit Sections dropdown. Computed alongside viewingSubmitted
+  // so callers can `canEdit && startEdit()` uniformly rather than
+  // repeating the negation everywhere.
+  const canEdit = !viewingSubmitted;
   // RIAI-4963 follow-up (Malavika round 2, in-session catch): in DIY mode
   // `autoFillAllowed=false` clamps the displayed Objective / Budget values
   // to empty so the card sits in "Waiting for input" until the user fills
@@ -995,6 +1000,11 @@ export default function UmpBriefEditPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-ink-500">Automated</span>
+                    {/* RIAI-4963 #10 follow-up: Edit Sections is the
+                        TOC entry-point to all per-section edit flows.
+                        Hide it in review-only mode so the user can't
+                        jump into editing via the dropdown. */}
+                    {canEdit && (
                     <div className="relative">
                       <button
                         type="button"
@@ -1035,6 +1045,7 @@ export default function UmpBriefEditPage() {
                         </div>
                       )}
                     </div>
+                    )}
                   </div>
                 </div>
                 <h1 className="font-figma text-figma-4xl leading-[1.1] font-bold text-ink-900 tracking-tight">
@@ -1096,7 +1107,7 @@ export default function UmpBriefEditPage() {
                   saved={done && !objectiveEditing && !!autoSavedAt}
                   // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
                   onFocus={() => setFocusedBlock('objective')}
-                  onMenuClick={() => done && startEdit()}
+                  onMenuClick={() => canEdit && done && startEdit()}
                 >
                   {objectiveEditing ? (
                     <div>
@@ -1140,7 +1151,7 @@ export default function UmpBriefEditPage() {
                       <div className="h-3 w-3/4 shimmer rounded" />
                     </div>
                   ) : (
-                    <WaitingForInput onClick={startEdit} />
+                    <WaitingForInput onClick={canEdit ? startEdit : undefined} />
                   )}
                 </SectionCard>
               );
@@ -1172,7 +1183,7 @@ export default function UmpBriefEditPage() {
                   saved={done && !budgetEditing && !!autoSavedAt}
                   // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
                   onFocus={() => setFocusedBlock('budget')}
-                  onMenuClick={() => done && startEdit()}
+                  onMenuClick={() => canEdit && done && startEdit()}
                 >
                   {budgetEditing ? (
                     <div>
@@ -1265,7 +1276,7 @@ export default function UmpBriefEditPage() {
                       <div className="h-1.5 w-full shimmer rounded-full" />
                     </div>
                   ) : (
-                    <WaitingForInput onClick={startEdit} />
+                    <WaitingForInput onClick={canEdit ? startEdit : undefined} />
                   )}
                 </SectionCard>
               );
@@ -1344,7 +1355,7 @@ export default function UmpBriefEditPage() {
                   source={canonOffline ? 'nlp' : 'canon'}
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !audienceEditing && !!autoSavedAt}
-                  onMenuClick={() => done && startAudienceEditing()}
+                  onMenuClick={() => canEdit && done && startAudienceEditing()}
                   onFocus={() => setFocusedBlock('audience')}
                 >
                   {audienceShimmer ? (
@@ -1358,7 +1369,7 @@ export default function UmpBriefEditPage() {
                     // kebab path is mirrored by a clearly clickable card.
                     // (When segmentsFound > 0 the segment grid below is
                     // already the entry surface.)
-                    <WaitingForInput onClick={startAudienceEditing} />
+                    <WaitingForInput onClick={canEdit ? startAudienceEditing : undefined} />
                   ) : (
                     <div>
                       <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
@@ -1515,7 +1526,7 @@ export default function UmpBriefEditPage() {
                   // TODO(RIAI-3656): swap for brief.lastEditedBy once UMP emits it.
                   attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
-                  onMenuClick={() => done && startEdit()}
+                  onMenuClick={() => canEdit && done && startEdit()}
                   onFocus={() => setFocusedBlock('competitor')}
                 >
                   {competitorShimmer ? (
@@ -1602,7 +1613,7 @@ export default function UmpBriefEditPage() {
                       )}
                     </div>
                   ) : (
-                    <WaitingForInput onClick={startEdit} />
+                    <WaitingForInput onClick={canEdit ? startEdit : undefined} />
                   )}
                 </SectionCard>
               );
@@ -1629,7 +1640,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
-                  onMenuClick={() => done && startEdit()}
+                  onMenuClick={() => canEdit && done && startEdit()}
                   onFocus={() => setFocusedBlock('messaging')}
                 >
                   {messagingEditing ? (
@@ -1708,7 +1719,7 @@ export default function UmpBriefEditPage() {
                       )}
                     </div>
                   ) : (
-                    <WaitingForInput onClick={startEdit} />
+                    <WaitingForInput onClick={canEdit ? startEdit : undefined} />
                   )}
                 </SectionCard>
               );
@@ -1753,7 +1764,7 @@ export default function UmpBriefEditPage() {
                         : undefined
                   }
                   saved={done && !channelsEditing && !!autoSavedAt}
-                  onMenuClick={() => done && startChannelsEdit()}
+                  onMenuClick={() => canEdit && done && startChannelsEdit()}
                 >
                   {channelsShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -1873,7 +1884,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !kpiEditing && !kpisShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !kpiEditing && !!autoSavedAt}
-                  onMenuClick={() => done && setKpiEditing(true)}
+                  onMenuClick={() => canEdit && done && setKpiEditing(true)}
                 >
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -2045,7 +2056,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
-                  onMenuClick={() => done && setTimelineEditing(true)}
+                  onMenuClick={() => canEdit && done && setTimelineEditing(true)}
                   onFocus={() => setFocusedBlock('timeline')}
                 >
                   {timelineEditing ? (
@@ -2204,7 +2215,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
-                  onMenuClick={() => done && setRegionEditing(true)}
+                  onMenuClick={() => canEdit && done && setRegionEditing(true)}
                   onFocus={() => setFocusedBlock('region')}
                 >
                   {regionEditing || !done ? (
