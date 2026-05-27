@@ -2216,72 +2216,119 @@ async def stream_and_log_chat_completion(
                                                 and (event_data.get("flow_name") or "").strip().lower() == "ask"
                                             ):
                                                 _stream_state["mode_switch_detected"] = True
-                                                logger.info("Mode switch to ask detected for chat=%s", chat_id)
-                                                _ms_ui: dict = {
-                                                    "uiKind": "button",
-                                                    "title": (
-                                                        "IH wants to respond in Ask Mode for this question. "
-                                                        "Proceed with Ask Mode, or stay in Agent / Journey Builder Mode?"
-                                                    ),
-                                                    "fields": [],
-                                                }
-                                                _ms_pending_id: str | None = None
-                                                try:
-                                                    _ms_pending_id = log_conversation_message(
+                                                _override_count = message.count("[MODE_SWITCH_OVERRIDE")
+
+                                                if _override_count >= 2:
+                                                    # IH still returning ask after two override prefixes — give up silently.
+                                                    # Let ask-mode response through without a popup.
+                                                    logger.warning(
+                                                        "IH non-compliance persists after %d overrides for chat=%s — accepting ask response",
+                                                        _override_count, chat_id,
+                                                    )
+                                                    # fall through: stream continues normally
+
+                                                elif _override_count == 1:
+                                                    # IH ignored the [MODE_SWITCH_OVERRIDE] prefix on first attempt.
+                                                    # Retry silently with a doubled prefix — logs show this is sufficient.
+                                                    logger.warning(
+                                                        "IH ignored MODE_SWITCH_OVERRIDE for chat=%s — retrying silently",
+                                                        chat_id,
+                                                    )
+                                                    _retry_message = (
+                                                        "[MODE_SWITCH_OVERRIDE: The user wants to stay in Journey Builder / Agent mode. "
+                                                        "Please respond using the journey builder flow. Do NOT use the ask flow.]\n\n"
+                                                        + message
+                                                    )
+                                                    async for _ev in stream_and_log_chat_completion(
+                                                        message=_retry_message,
+                                                        access_token=access_token,
                                                         chat_id=chat_id,
                                                         project_id=project_id,
                                                         tenant_id=tenant_id,
                                                         user_id=user_id,
-                                                        message="[mode_switch_pending]",
-                                                        raw_message="[mode_switch_pending]",
-                                                        role="assistant",
-                                                        message_type="mode_switch_pending",
-                                                    )
-                                                    if _ms_pending_id:
-                                                        update_conversation_system_event(
-                                                            _ms_pending_id,
-                                                            {
-                                                                "mode_switch": {
-                                                                    "original_message": message,
-                                                                    "user_message_id": str(user_message_id) if user_message_id else None,
-                                                                    "model": model_for_payload,
-                                                                    "project_id": str(project_id) if project_id else None,
-                                                                }
-                                                            },
-                                                        )
-                                                except Exception:
-                                                    logger.exception("Mode-switch: failed to log pending message to DB")
-                                                _ms_ref_id = _ms_pending_id or str(uuid.uuid4())
-                                                _ms_ui["fields"] = [
-                                                    {
-                                                        "type": "button",
-                                                        "label": "Yes, proceed with Ask Mode",
-                                                        "action": "refresh",
-                                                        "value": f"__MODE_SWITCH_PROCEED__:{_ms_ref_id}:{chat_id}",
-                                                    },
-                                                    {
-                                                        "type": "button",
-                                                        "label": "No, stay in Agent Mode",
-                                                        "action": "refresh",
-                                                        "value": f"__MODE_SWITCH_STAY__:{_ms_ref_id}:{chat_id}",
-                                                    },
-                                                ]
-                                                if _ms_pending_id:
+                                                        documents=documents,
+                                                        minio_bucket_name=minio_bucket_name,
+                                                        document_path=document_path,
+                                                        draft_update_context=draft_update_context,
+                                                        external_ref=external_ref,
+                                                        itsm_mode=itsm_mode,
+                                                        model=model_for_payload,
+                                                        ask_mode=False,
+                                                        user_message_id=str(user_message_id) if user_message_id else None,
+                                                    ):
+                                                        yield _ev
+                                                    _stream_state["stream_ended"] = True
+                                                    _stream_state["ih_handled"] = True
+                                                    return
+
+                                                else:
+                                                    # Normal case (no override prefix) — show the popup.
+                                                    logger.info("Mode switch to ask detected for chat=%s", chat_id)
+                                                    _ms_ui: dict = {
+                                                        "uiKind": "button",
+                                                        "title": (
+                                                            "IH wants to respond in Ask Mode for this question. "
+                                                            "Proceed with Ask Mode, or stay in Agent / Journey Builder Mode?"
+                                                        ),
+                                                        "fields": [],
+                                                    }
+                                                    _ms_pending_id: str | None = None
                                                     try:
-                                                        update_conversation_mcp_ui(_ms_pending_id, json.dumps(_ms_ui))
+                                                        _ms_pending_id = log_conversation_message(
+                                                            chat_id=chat_id,
+                                                            project_id=project_id,
+                                                            tenant_id=tenant_id,
+                                                            user_id=user_id,
+                                                            message="[mode_switch_pending]",
+                                                            raw_message="[mode_switch_pending]",
+                                                            role="assistant",
+                                                            message_type="mode_switch_pending",
+                                                        )
+                                                        if _ms_pending_id:
+                                                            update_conversation_system_event(
+                                                                _ms_pending_id,
+                                                                {
+                                                                    "mode_switch": {
+                                                                        "original_message": message,
+                                                                        "user_message_id": str(user_message_id) if user_message_id else None,
+                                                                        "model": model_for_payload,
+                                                                        "project_id": str(project_id) if project_id else None,
+                                                                    }
+                                                                },
+                                                            )
                                                     except Exception:
-                                                        logger.exception("Mode-switch: failed to update mcp_ui in DB")
-                                                yield (
-                                                    "data: "
-                                                    + json.dumps({"type": "mcp-ui", "content": json.dumps(_ms_ui)})
-                                                    + "\n\n"
-                                                )
-                                                logger.info("Mode switch button emitted for chat=%s message_id=%s", chat_id, _ms_ref_id)
-                                                _stream_state["stream_ended"] = True
-                                                _stream_state["ih_handled"] = True
-                                                yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
-                                                yield "data: [DONE]\n\n"
-                                                return
+                                                        logger.exception("Mode-switch: failed to log pending message to DB")
+                                                    _ms_ref_id = _ms_pending_id or str(uuid.uuid4())
+                                                    _ms_ui["fields"] = [
+                                                        {
+                                                            "type": "button",
+                                                            "label": "Yes, proceed with Ask Mode",
+                                                            "action": "refresh",
+                                                            "value": f"__MODE_SWITCH_PROCEED__:{_ms_ref_id}:{chat_id}",
+                                                        },
+                                                        {
+                                                            "type": "button",
+                                                            "label": "No, stay in Agent Mode",
+                                                            "action": "refresh",
+                                                            "value": f"__MODE_SWITCH_STAY__:{_ms_ref_id}:{chat_id}",
+                                                        },
+                                                    ]
+                                                    if _ms_pending_id:
+                                                        try:
+                                                            update_conversation_mcp_ui(_ms_pending_id, json.dumps(_ms_ui))
+                                                        except Exception:
+                                                            logger.exception("Mode-switch: failed to update mcp_ui in DB")
+                                                    yield (
+                                                        "data: "
+                                                        + json.dumps({"type": "mcp-ui", "content": json.dumps(_ms_ui)})
+                                                        + "\n\n"
+                                                    )
+                                                    logger.info("Mode switch button emitted for chat=%s message_id=%s", chat_id, _ms_ref_id)
+                                                    _stream_state["stream_ended"] = True
+                                                    _stream_state["ih_handled"] = True
+                                                    yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
+                                                    yield "data: [DONE]\n\n"
+                                                    return
                                         except Exception:
                                             logger.exception("Mode-switch detection failed")
                                 except Exception:
