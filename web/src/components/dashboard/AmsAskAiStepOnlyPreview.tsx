@@ -351,6 +351,7 @@ export function AmsAskAiStepOnlyPreview({
     null,
   );
   const [hasNoVisualization, setHasNoVisualization] = useState(false);
+  const [journeyPrepMessage, setJourneyPrepMessage] = useState<string>("");
   const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
   const { checkAndUpdateStatus } = useJourneyStatusSync(chatSessionId);
   const getAllVisualizationsByStepIdRef = useRef(getAllVisualizationsByStepId);
@@ -390,15 +391,22 @@ export function AmsAskAiStepOnlyPreview({
       .sort((left, right) => left.stepIndex - right.stepIndex);
   }, [stepStatuses]);
 
-  // Auto-select the first selectable (completed/error) step so we never fire a
-  // viz fetch against a pending/in-progress step on mount.
-  const defaultSelectableStep = useMemo(
-    () =>
-      orderedSteps.find((s) => isStepSelectable(s.status)) ??
-      orderedSteps[0] ??
-      null,
-    [orderedSteps],
-  );
+  // Auto-select the most recently completed/errored step so the main pane
+  // always shows real content (never an in_progress or pending placeholder)
+  // by default. We deliberately do NOT fall back to a non-selectable step
+  // here — if no step has completed yet, leave selection empty and let the
+  // main pane render a loader instead of the "Step in progress" placeholder.
+  const defaultSelectableStep = useMemo(() => {
+    let latest: AmsIncidentJourneyStep | null = null;
+    for (const step of orderedSteps) {
+      if (isStepSelectable(step.status)) {
+        if (!latest || step.stepIndex > latest.stepIndex) {
+          latest = step;
+        }
+      }
+    }
+    return latest;
+  }, [orderedSteps]);
 
   const selectedStep = useMemo(() => {
     if (!selectedStepId) return defaultSelectableStep;
@@ -609,59 +617,52 @@ export function AmsAskAiStepOnlyPreview({
     getAllVisualizationsByStepIdRef.current = getAllVisualizationsByStepId;
   }, [getAllVisualizationsByStepId]);
 
-  // Auto-select and fetch viz when a step transitions to completed in real-time.
+  // Auto-select and fetch viz when a step transitions to completed (or
+  // errored) in real-time. We deliberately do NOT auto-jump to in_progress
+  // steps — the sidebar already highlights the running step, and we want the
+  // main pane to keep showing the most recently completed step's content
+  // (rather than a "Step in progress" placeholder) while the next step runs.
   useEffect(() => {
     const prev = prevStepStatusesRef.current;
     prevStepStatusesRef.current = stepStatuses ?? undefined;
     if (!stepStatuses) return;
 
-    // Keep the currently executing step highlighted in the sidebar — but only
-    // when the user hasn't manually chosen a step to view. If they have, leave
-    // their selection alone so they can read the output without being jumped away.
-    const inProgressSteps = stepStatuses.filter(
-      (curr) => toPreviewStepStatus(curr.status) === "in_progress",
-    );
-    if (inProgressSteps.length > 0) {
-      if (!userHasManuallySelectedRef.current) {
-        const executingStep = inProgressSteps.reduce((a, b) =>
+    if (prev) {
+      const newlyCompleted = stepStatuses.filter((curr) => {
+        const prevStep = prev.find((p) => p.step_index === curr.step_index);
+        const currVisual = toPreviewStepStatus(curr.status);
+        const prevVisual = prevStep
+          ? toPreviewStepStatus(prevStep.status)
+          : "default";
+        return (
+          (currVisual === "completed" || currVisual === "error") &&
+          prevVisual !== "completed" &&
+          prevVisual !== "error"
+        );
+      });
+
+      if (newlyCompleted.length > 0 && !userHasManuallySelectedRef.current) {
+        // Pick the highest-index step among those that just completed.
+        const target = newlyCompleted.reduce((a, b) =>
           a.step_index > b.step_index ? a : b,
         );
-        const executingStepId = String(
-          executingStep.step_uuid ?? executingStep.step_id ?? "",
-        ).trim();
-        if (executingStepId.length > 0) {
-          setSelectedStepId(executingStepId);
+        const stepId = String(target.step_uuid ?? target.step_id ?? "").trim();
+        if (stepId) {
+          // Evict the cache so we always fetch a fresh visualization.
+          visualizationCacheRef.current.delete(stepId);
+          setSelectedStepId(stepId);
         }
       }
-      return;
     }
 
-    // Journey no longer has any in-progress steps — reset the manual-selection
-    // guard so the next run can auto-navigate normally.
-    userHasManuallySelectedRef.current = false;
-
-    if (!prev) return;
-
-    const newlyCompleted = stepStatuses.filter((curr) => {
-      const prevStep = prev.find((p) => p.step_index === curr.step_index);
-      return (
-        toPreviewStepStatus(curr.status) === "completed" &&
-        prevStep != null &&
-        toPreviewStepStatus(prevStep.status) !== "completed"
-      );
-    });
-    if (newlyCompleted.length === 0) return;
-
-    // Pick the highest-index step among those that just completed.
-    const target = newlyCompleted.reduce((a, b) =>
-      a.step_index > b.step_index ? a : b,
+    // Once the journey is no longer running, reset the manual-selection guard
+    // so the next run can auto-navigate normally.
+    const hasInProgress = stepStatuses.some(
+      (curr) => toPreviewStepStatus(curr.status) === "in_progress",
     );
-    const stepId = String(target.step_uuid ?? target.step_id ?? "").trim();
-    if (!stepId) return;
-
-    // Evict the cache so we always fetch a fresh visualization.
-    visualizationCacheRef.current.delete(stepId);
-    setSelectedStepId(stepId);
+    if (!hasInProgress) {
+      userHasManuallySelectedRef.current = false;
+    }
   }, [stepStatuses]);
 
   useEffect(() => {
@@ -669,6 +670,40 @@ export function AmsAskAiStepOnlyPreview({
       mergeStepStatusesForRealtimePersistence(prev, initialStepStatuses),
     );
   }, [initialStepStatuses]);
+
+  // Capture the most recent activity message from the live stream so we can
+  // surface it (with a spinner) while the journey is still being prepared and
+  // no steps have arrived yet. Scoped to this incident's chat session to avoid
+  // cross-incident leakage.
+  useEffect(() => {
+    const handleSystemEvent = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, unknown>>).detail;
+      if (!detail || typeof detail !== "object") return;
+
+      const eventChatSessionId =
+        typeof detail.chatSessionId === "string"
+          ? detail.chatSessionId.trim()
+          : "";
+      if (
+        chatSessionId &&
+        eventChatSessionId &&
+        eventChatSessionId !== chatSessionId
+      ) {
+        return;
+      }
+
+      const message =
+        typeof detail.message === "string" ? detail.message.trim() : "";
+      if (message.length === 0) return;
+
+      setJourneyPrepMessage(message);
+    };
+
+    window.addEventListener("llm-system-event", handleSystemEvent);
+    return () => {
+      window.removeEventListener("llm-system-event", handleSystemEvent);
+    };
+  }, [chatSessionId]);
 
   // One-time on-mount status check per chatSessionId. Catches steps that
   // completed while the component was unmounted. Does NOT re-run when
@@ -771,6 +806,45 @@ export function AmsAskAiStepOnlyPreview({
     }
   };
 
+  // While the journey hasn't been created yet (no journey_id) OR the journey
+  // exists but its steps haven't hydrated yet, show a single full-width
+  // centered loader with the latest streaming activity message. Switching to
+  // the standard two-pane sidebar + main layout only once we actually have
+  // steps to render avoids the "two loaders side-by-side" transient state.
+  const isJourneyReady = Boolean(
+    typeof journeyId === "string" && journeyId.trim().length > 0,
+  );
+  const hasSteps = orderedSteps.length > 0;
+
+  if (!isJourneyReady || !hasSteps) {
+    return (
+      <div className="flex h-full min-h-0 items-center justify-center overflow-hidden px-6 py-8">
+        <div className="flex flex-col items-center justify-center gap-5">
+          <div
+            className="relative rounded-full animate-spin"
+            style={{
+              width: 52,
+              height: 52,
+              background:
+                "conic-gradient(from 0deg, #46AFB8 0deg, #D9A439 180deg, transparent 360deg)",
+            }}
+          >
+            <div
+              className="absolute rounded-full bg-white"
+              style={{ top: 5, left: 5, right: 5, bottom: 5 }}
+            />
+          </div>
+          <span
+            className="text-sm font-normal text-center"
+            style={{ color: "#74777A", letterSpacing: "0.01em" }}
+          >
+            {journeyPrepMessage || "Preparing journey..."}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
       <aside className="w-[280px] shrink-0 border-r border-border-light py-2">
@@ -831,66 +905,40 @@ export function AmsAskAiStepOnlyPreview({
               </li>
             );
           })}
-          {orderedSteps.length === 0 ? (
-            <li className="px-3 py-2 text-sm text-text-secondary">
-              Journey steps are not available yet for this incident.
-            </li>
-          ) : null}
         </ul>
       </aside>
 
       <main className="min-w-0 flex-1 overflow-auto px-4 py-2">
-        {/* Non-selectable step selected: pending or in-progress */}
+        {/* Non-selectable step selected (pending or in-progress): show the
+            same conic-gradient loader used elsewhere with the latest live
+            stream message, instead of a clock-icon placeholder. */}
         {selectedStep && !isStepSelectable(selectedStep.status) ? (
-          <div className="flex h-full flex-col items-center justify-center p-8">
-            {selectedStepStatus === "in_progress" ? (
-              <>
-                <svg
-                  className="mb-4 h-12 w-12"
-                  style={{ color: "var(--color-warning)" }}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <h3 className="mb-2 text-lg font-semibold text-text-primary">
-                  Step in progress
-                </h3>
-                <p className="text-center text-sm text-text-secondary">
-                  This step is currently executing. Visualization will be
-                  available once it completes.
-                </p>
-              </>
-            ) : (
-              <>
-                <svg
-                  className="mb-4 h-12 w-12 text-text-tertiary"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 8v4m0 4v.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <h3 className="mb-2 text-lg font-semibold text-text-primary">
-                  Step not started
-                </h3>
-                <p className="text-center text-sm text-text-secondary">
-                  This step hasn&apos;t started yet. Visualization will be
-                  available once the step is executed.
-                </p>
-              </>
-            )}
+          <div className="flex h-full items-center justify-center">
+            <div className="flex flex-col items-center justify-center gap-5">
+              <div
+                className="relative rounded-full animate-spin"
+                style={{
+                  width: 52,
+                  height: 52,
+                  background:
+                    "conic-gradient(from 0deg, #46AFB8 0deg, #D9A439 180deg, transparent 360deg)",
+                }}
+              >
+                <div
+                  className="absolute rounded-full bg-white"
+                  style={{ top: 5, left: 5, right: 5, bottom: 5 }}
+                />
+              </div>
+              <span
+                className="text-sm font-normal text-center"
+                style={{ color: "#74777A", letterSpacing: "0.01em" }}
+              >
+                {journeyPrepMessage ||
+                  (selectedStepStatus === "in_progress"
+                    ? "This step is currently executing..."
+                    : "Waiting for this step to start...")}
+              </span>
+            </div>
           </div>
         ) : isVisualizationLoading ? (
           <div className="flex h-full items-center justify-center">
@@ -1135,9 +1183,28 @@ export function AmsAskAiStepOnlyPreview({
           </>
         ) : (
           <div className="flex h-full items-center justify-center">
-            <p className="text-sm text-text-secondary">
-              Select a completed step from the list to view its visualization.
-            </p>
+            <div className="flex flex-col items-center justify-center gap-5">
+              <div
+                className="relative rounded-full animate-spin"
+                style={{
+                  width: 52,
+                  height: 52,
+                  background:
+                    "conic-gradient(from 0deg, #46AFB8 0deg, #D9A439 180deg, transparent 360deg)",
+                }}
+              >
+                <div
+                  className="absolute rounded-full bg-white"
+                  style={{ top: 5, left: 5, right: 5, bottom: 5 }}
+                />
+              </div>
+              <span
+                className="text-sm font-normal text-center"
+                style={{ color: "#74777A", letterSpacing: "0.01em" }}
+              >
+                {journeyPrepMessage || "Waiting for the first step to complete..."}
+              </span>
+            </div>
           </div>
         )}
       </main>
