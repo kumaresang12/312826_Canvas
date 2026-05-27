@@ -17,7 +17,7 @@ spec:
     - http:
         paths:
           - path: /riai/microsite(/|$)(.*)
-            pathType: Prefix
+            pathType: ImplementationSpecific
             backend:
               service:
                 name: microsite
