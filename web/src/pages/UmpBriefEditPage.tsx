@@ -804,8 +804,11 @@ export default function UmpBriefEditPage() {
   const autoFillAllowed = prefillChoice !== 'diy';
   const sectionTOC = useMemo(() => {
     const items: { id: string; label: string; done: boolean }[] = [
-      { id: 'objective', label: 'Objective', done: autoFillAllowed && !!getObjective(brief) },
-      { id: 'budget', label: 'Budget', done: autoFillAllowed && !!getBudget(brief).amount },
+      // Copilot review on PR #517: TOC "done" mirrors the same
+      // (autoFillAllowed || userEdited*) gate as the card render so a
+      // manually-saved DIY value flips both the card dot AND the TOC.
+      { id: 'objective', label: 'Objective', done: (autoFillAllowed || userEditedObjective) && !!getObjective(brief) },
+      { id: 'budget', label: 'Budget', done: (autoFillAllowed || userEditedBudget) && !!getBudget(brief).amount },
       { id: 'audience', label: 'Audience', done: selectedAudiences.length >= 1 },
       { id: 'competitor-context', label: 'Competitor Context', done: competitiveContext.length > 0 },
       { id: 'messaging', label: 'Messaging Architecture', done: messaging.length > 0 },
@@ -815,7 +818,7 @@ export default function UmpBriefEditPage() {
       { id: 'region', label: 'Region', done: region.length > 0 },
     ];
     return items;
-  }, [brief, selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region, autoFillAllowed]);
+  }, [brief, selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region, autoFillAllowed, userEditedObjective, userEditedBudget]);
   const sectionsDoneCount = sectionTOC.filter((s) => s.done).length;
   const sectionsProgressPct = Math.round((sectionsDoneCount / sectionTOC.length) * 100);
 
@@ -848,7 +851,11 @@ export default function UmpBriefEditPage() {
       <SubmittedSuccess
         briefDisplayName={briefDisplayName}
         approverEmails={approverEmails}
-        onContinue={() => navigate('/home/briefs')}
+        // Copilot review on PR #517: the sidebar Briefs item now lands on
+        // the Hello-Amara intake (Sidebar.tsx). Align the Success-screen
+        // "Back to briefs" CTA with the same destination so users don't
+        // get bounced to /home/briefs (the legacy out-of-scope page).
+        onContinue={() => navigate(`/home/projects/${projectId ?? 'spring-2025'}/brief/new`)}
         // RIAI-4963 #10 (Malavika round 2): clicking the Pending Approval
         // card flips into the read-only "review what I submitted" view.
         // Keeps phase='submitted' (the brief IS submitted) but suppresses
@@ -1100,14 +1107,18 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: objectiveEditing,
                     isSaving: false,
-                    hasContent: autoFillAllowed && !!getObjective(brief),
+                    // Copilot review on PR #517: mirror the (autoFillAllowed
+                    // || userEditedObjective) gate already used for the
+                    // rendered text so the card dot + Section TOC "done"
+                    // state match the visible content in DIY-after-save.
+                    hasContent: (autoFillAllowed || userEditedObjective) && !!getObjective(brief),
                   })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
                   saved={done && !objectiveEditing && !!autoSavedAt}
                   // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
                   onFocus={() => setFocusedBlock('objective')}
-                  onMenuClick={() => canEdit && done && startEdit()}
+                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
                 >
                   {objectiveEditing ? (
                     <div>
@@ -1176,14 +1187,15 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: budgetEditing,
                     isSaving: false,
-                    hasContent: autoFillAllowed && !!getBudget(brief).amount,
+                    // Copilot review on PR #517: same alignment as Objective.
+                    hasContent: (autoFillAllowed || userEditedBudget) && !!getBudget(brief).amount,
                   })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
                   saved={done && !budgetEditing && !!autoSavedAt}
                   // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
                   onFocus={() => setFocusedBlock('budget')}
-                  onMenuClick={() => canEdit && done && startEdit()}
+                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
                 >
                   {budgetEditing ? (
                     <div>
@@ -1355,7 +1367,7 @@ export default function UmpBriefEditPage() {
                   source={canonOffline ? 'nlp' : 'canon'}
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !audienceEditing && !!autoSavedAt}
-                  onMenuClick={() => canEdit && done && startAudienceEditing()}
+                  onMenuClick={canEdit ? (() => done && startAudienceEditing()) : undefined}
                   onFocus={() => setFocusedBlock('audience')}
                 >
                   {audienceShimmer ? (
@@ -1526,7 +1538,7 @@ export default function UmpBriefEditPage() {
                   // TODO(RIAI-3656): swap for brief.lastEditedBy once UMP emits it.
                   attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
-                  onMenuClick={() => canEdit && done && startEdit()}
+                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
                   onFocus={() => setFocusedBlock('competitor')}
                 >
                   {competitorShimmer ? (
@@ -1640,7 +1652,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
-                  onMenuClick={() => canEdit && done && startEdit()}
+                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
                   onFocus={() => setFocusedBlock('messaging')}
                 >
                   {messagingEditing ? (
@@ -1764,7 +1776,7 @@ export default function UmpBriefEditPage() {
                         : undefined
                   }
                   saved={done && !channelsEditing && !!autoSavedAt}
-                  onMenuClick={() => canEdit && done && startChannelsEdit()}
+                  onMenuClick={canEdit ? (() => done && startChannelsEdit()) : undefined}
                 >
                   {channelsShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -1810,13 +1822,21 @@ export default function UmpBriefEditPage() {
                           {channelsDraft.length}
                         </span>
                         <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={cancelChannelsDraft}
-                            className="text-[12px] text-ink-500 hover:text-ink-900 transition"
-                          >
-                            Cancel
-                          </button>
+                          {/* Copilot review on PR #517: only show Cancel
+                              when there's a committed selection to revert
+                              to. In the initial required state (grid
+                              forced open by !done), Cancel can't exit the
+                              grid and would just reset the draft, which is
+                              misleading. */}
+                          {done && (
+                            <button
+                              type="button"
+                              onClick={cancelChannelsDraft}
+                              className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                            >
+                              Cancel
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={commitChannelsDraft}
@@ -1884,7 +1904,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !kpiEditing && !kpisShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !kpiEditing && !!autoSavedAt}
-                  onMenuClick={() => canEdit && done && setKpiEditing(true)}
+                  onMenuClick={canEdit ? (() => done && setKpiEditing(true)) : undefined}
                 >
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -2056,7 +2076,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
-                  onMenuClick={() => canEdit && done && setTimelineEditing(true)}
+                  onMenuClick={canEdit ? (() => done && setTimelineEditing(true)) : undefined}
                   onFocus={() => setFocusedBlock('timeline')}
                 >
                   {timelineEditing ? (
@@ -2215,7 +2235,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
-                  onMenuClick={() => canEdit && done && setRegionEditing(true)}
+                  onMenuClick={canEdit ? (() => done && setRegionEditing(true)) : undefined}
                   onFocus={() => setFocusedBlock('region')}
                 >
                   {regionEditing || !done ? (

@@ -950,10 +950,14 @@ const Sidebar: React.FC<SidebarProps> = ({
       // RIAI-4963 #1 (Malavika round 2): clicking "Briefs" in the
       // app sidebar now lands directly on the Hello-Amara intake screen
       // (UmpBriefNewPage). Previously this routed to /home/briefs (the
-      // legacy project-list dashboard). The intake screen is the PI1
-      // entry-point per Figma — Malavika confirmed `/home/briefs` is
-      // out of scope. Default project slug 'spring-2025' matches the
-      // Being-seeded demo project; project picker UX is a follow-up.
+      // legacy project-list dashboard, out of scope for this PI).
+      //
+      // TODO(RIAI-3656): the project slug is hardcoded to the seeded
+      // Being demo project. Outside the demo dataset this will
+      // 404-equivalent (the intake page falls back to the same slug
+      // internally). Replace with either (a) the user's most-recent
+      // project from a projects-list API, or (b) a project-picker
+      // intermediate route. Copilot flagged this on PR #517.
       navigate(`${ROUTE_PATHS.HOME}/projects/spring-2025/brief/new`);
     }
   };

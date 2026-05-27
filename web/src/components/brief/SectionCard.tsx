@@ -136,14 +136,21 @@ export default function SectionCard({
         </div>
         <div className="flex items-center gap-3 flex-shrink-0">
           {showSaved && <span className="text-figma-2xs text-figma-text-muted">Saved</span>}
-          <button
-            type="button"
-            onClick={onMenuClick}
-            className="text-figma-text-subtle hover:text-figma-text-primary transition"
-            aria-label="More actions"
-          >
-            <LuEllipsisVertical size={16} strokeWidth={1.5} />
-          </button>
+          {/* Copilot review on PR #517: hide the kebab entirely when no
+              handler is wired (e.g. review-only mode passes
+              `onMenuClick={undefined}`). Previously the button stayed
+              focusable/visible but did nothing, which trapped keyboard
+              and screen-reader users on a dead control. */}
+          {onMenuClick && (
+            <button
+              type="button"
+              onClick={onMenuClick}
+              className="text-figma-text-subtle hover:text-figma-text-primary transition"
+              aria-label="More actions"
+            >
+              <LuEllipsisVertical size={16} strokeWidth={1.5} />
+            </button>
+          )}
         </div>
       </header>
       <div>{children}</div>
