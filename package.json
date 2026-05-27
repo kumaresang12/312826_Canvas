@@ -9,9 +9,9 @@
   },
   "scripts": {
     "dev": "pnpm --filter @reinvention-ai/canvas-web dev",
-    "dev:microsite": "pnpm --filter @reinvention-ai/canvas-microsite dev",
+    "dev:microsite": "pnpm --filter @reinvention-ai/microsite dev",
     "build": "pnpm run build:core && pnpm run build:web",
-    "build:microsite": "pnpm --filter @reinvention-ai/canvas-microsite build",
+    "build:microsite": "pnpm --filter @reinvention-ai/microsite build",
     "build:core": "pnpm --filter @reinvention-ai/canvas-core build",
     "build:web": "pnpm --filter @reinvention-ai/canvas-web build",
     "build:vscode": "pnpm --filter @reinvention-ai/canvas-vscode build",

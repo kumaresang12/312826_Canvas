@@ -1,5 +1,5 @@
 {
-  "name": "@reinvention-ai/canvas-microsite",
+  "name": "@reinvention-ai/microsite",
   "$schema": "../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "microsite/src",
   "projectType": "application",
