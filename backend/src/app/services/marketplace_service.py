@@ -14,28 +14,14 @@ logger = logging.getLogger(__name__)
 
 async def get_marketplace_access_token() -> str:
     """Fetch an access token for the marketplace from the token generation endpoint."""
-    # Defensive .strip() — env files commonly land with leading/trailing
-    # whitespace (e.g. "VAR= value"), which Keycloak rejects as invalid creds.
-    token_url = settings.marketplace_access_token_generation_url.strip()
-    grant_type = settings.mp_grant_type.strip()
-    client_id = settings.mp_client_id.strip()
-    client_secret = settings.mp_client_secret.strip()
-    logger.debug(
-        "Marketplace token request: url=%s grant_type=%s client_id=%s "
-        "client_secret_len=%d",
-        token_url,
-        grant_type,
-        client_id,
-        len(client_secret),
-    )
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(
-                token_url,
+                settings.marketplace_access_token_generation_url,
                 data={
-                    "grant_type": grant_type,
-                    "client_id": client_id,
-                    "client_secret": client_secret,
+                    "grant_type": settings.mp_grant_type,
+                    "client_id": settings.keycloak_client_id,
+                    "client_secret": settings.keycloak_client_secret,
                 },
                 headers={
                     "Content-Type": "application/x-www-form-urlencoded",
@@ -70,7 +56,6 @@ async def get_marketplace_access_token() -> str:
             message="Token generation service is unreachable",
         ) from exc
 
-
 def _parse_sse_payload(body_text: str) -> dict[str, Any]:
     """Defensive fallback: Parse Server-Sent Events payload and return the last JSON `data` event."""
     json_payload: Any | None = None
@@ -99,27 +84,41 @@ def _normalize_mcp_tool_response(payload: Any) -> dict[str, Any]:
     if not isinstance(payload, dict):
         return {"data": payload}
 
+    def _extract_from_content(content: Any) -> dict[str, Any] | None:
+        if not isinstance(content, list):
+            return None
+
+        for item in content:
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") != "text":
+                continue
+            text_value = item.get("text")
+            if not isinstance(text_value, str):
+                continue
+            try:
+                parsed = json.loads(text_value)
+            except json.JSONDecodeError:
+                continue
+            return parsed if isinstance(parsed, dict) else {"data": parsed}
+
+        return None
+
     result = payload.get("result")
     if isinstance(result, dict):
         structured_content = result.get("structuredContent")
         if isinstance(structured_content, dict):
             return structured_content
 
-        content = result.get("content")
-        if isinstance(content, list):
-            for item in content:
-                if not isinstance(item, dict):
-                    continue
-                if item.get("type") != "text":
-                    continue
-                text_value = item.get("text")
-                if not isinstance(text_value, str):
-                    continue
-                try:
-                    parsed = json.loads(text_value)
-                except json.JSONDecodeError:
-                    continue
-                return parsed if isinstance(parsed, dict) else {"data": parsed}
+        parsed_from_result_content = _extract_from_content(result.get("content"))
+        if parsed_from_result_content is not None:
+            return parsed_from_result_content
+
+    # Some MCP integrations return the tool payload directly at top level
+    # (for example: {"content": [{"type": "text", "text": "[...]"}], ...}).
+    parsed_from_top_level_content = _extract_from_content(payload.get("content"))
+    if parsed_from_top_level_content is not None:
+        return parsed_from_top_level_content
 
     return payload
 
@@ -144,6 +143,41 @@ def _extract_agents_list(payload: dict[str, Any]) -> list[Any]:
         candidate = payload.get(key)
         if isinstance(candidate, list):
             return candidate
+
+    for value in payload.values():
+        if isinstance(value, list):
+            return value
+
+    return []
+
+
+def _extract_mcp_details_list(payload: dict[str, Any]) -> list[Any]:
+    """Extract MCP details as a plain list from varying marketplace payload shapes.
+
+    The marketplace can return details as:
+    - top-level list wrappers (``result``/``data``)
+    - nested containers under ``result``
+    - custom top-level keys depending on MCP server implementation
+
+    This helper ensures the API always returns a stable list payload.
+    """
+    preferred_keys = ("result", "data", "assets", "items", "mcp_details")
+
+    for key in preferred_keys:
+        candidate = payload.get(key)
+        if isinstance(candidate, list):
+            return candidate
+
+    nested_result = payload.get("result")
+    if isinstance(nested_result, dict):
+        for key in preferred_keys:
+            candidate = nested_result.get(key)
+            if isinstance(candidate, list):
+                return candidate
+
+        for value in nested_result.values():
+            if isinstance(value, list):
+                return value
 
     for value in payload.values():
         if isinstance(value, list):
@@ -313,193 +347,6 @@ async def get_list_tools(
         ) from exc
 
 
-_FETCH_MCPS_QUERY = """query FetchMCPs($lang: String, $page: Int, $limit: Int, $assetId: String, $assetIds: [String], $catalogId: Int, $catalogDataId: Int) {
-  fetchMCPs(
-    lang: $lang
-    page: $page
-    limit: $limit
-    assetId: $assetId
-    assetIds: $assetIds
-    catalogId: $catalogId
-    catalogDataId: $catalogDataId
-  ) {
-    statusCode
-    statusMessage
-    totalCount
-    data
-    __typename
-  }
-}"""
-
-
-async def fetch_marketplace_mcps_graphql(
-    access_token: str,
-    *,
-    lang: str | None = "en-English",
-    page: int | None = None,
-    limit: int | None = None,
-    asset_id: str | None = None,
-    asset_ids: list[str] | None = None,
-    catalog_id: int | None = None,
-    catalog_data_id: int | None = None,
-) -> dict[str, Any]:
-    """Call the marketplace GraphQL ``FetchMCPs`` query and return its JSON body.
-
-    Mirrors the behaviour of ``get_marketplace_agents`` but talks to the
-    marketplace's GraphQL API (``MARKETPLACE_GRAPHQL_URL``) instead of the MCP
-    endpoint, using the same client-credentials access token for auth.
-    """
-    graphql_url = settings.marketplace_graphql_url.strip()
-    if not graphql_url:
-        raise ExternalServiceError(
-            service="Marketplace",
-            message="MARKETPLACE_GRAPHQL_URL is not configured",
-        )
-
-    payload = {
-        "operationName": "FetchMCPs",
-        "variables": {
-            "lang": lang,
-            "page": page,
-            "limit": limit,
-            "assetId": asset_id,
-            "assetIds": asset_ids,
-            "catalogId": catalog_id,
-            "catalogDataId": catalog_data_id,
-        },
-        "extensions": {
-            "clientLibrary": {"name": "canvas-backend", "version": "1.0.0"},
-        },
-        "query": _FETCH_MCPS_QUERY,
-    }
-
-    headers = {
-        "accept": "application/graphql-response+json,application/json;q=0.9",
-        "content-type": "application/json",
-        "authorization": f"Bearer {access_token}",
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(graphql_url, headers=headers, json=payload)
-            response.raise_for_status()
-            body: Any = response.json()
-            if not isinstance(body, dict):
-                return {"data": body}
-            if body.get("errors"):
-                logger.error("Marketplace GraphQL returned errors: %s", body["errors"])
-                raise ExternalServiceError(
-                    service="Marketplace",
-                    message="Marketplace GraphQL responded with errors",
-                )
-            return body
-
-    except httpx.HTTPStatusError as exc:
-        logger.error(
-            "Marketplace GraphQL returned %d: %s",
-            exc.response.status_code,
-            exc.response.text,
-        )
-        raise ExternalServiceError(
-            service="Marketplace",
-            message=f"Request failed with status code {exc.response.status_code}",
-        ) from exc
-    except httpx.RequestError as exc:
-        logger.error("Marketplace GraphQL request failed: %s", exc)
-        raise ExternalServiceError(
-            service="Marketplace",
-            message="Marketplace GraphQL service is unreachable",
-        ) from exc
-
-
-_CATALOG_SEARCH_QUERY = """query catalogSearch($query: String!) {
-  catalogSearch(query: $query) {
-    statusCode
-    statusMessage
-    searchResult {
-      assetId
-      name
-      description
-      score
-      __typename
-    }
-    __typename
-  }
-}"""
-
-
-async def search_marketplace_catalog_graphql(
-    access_token: str,
-    *,
-    query: str,
-) -> dict[str, Any]:
-    """Call the marketplace GraphQL ``catalogSearch`` query and return its JSON body.
-
-    Mirrors ``fetch_marketplace_mcps_graphql``: posts to the same GraphQL URL
-    using the caller's bearer token. ``query`` is a required ``String!`` in the
-    upstream schema, so we validate before sending to surface a clean 400 from
-    the route layer instead of a confusing GraphQL error.
-    """
-    graphql_url = settings.marketplace_graphql_url.strip()
-    if not graphql_url:
-        raise ExternalServiceError(
-            service="Marketplace",
-            message="MARKETPLACE_GRAPHQL_URL is not configured",
-        )
-
-    if not query or not query.strip():
-        raise ValueError("`query` is required and must be non-empty for catalogSearch")
-
-    payload = {
-        "operationName": "catalogSearch",
-        "variables": {"query": query},
-        "extensions": {
-            "clientLibrary": {"name": "canvas-backend", "version": "1.0.0"},
-        },
-        "query": _CATALOG_SEARCH_QUERY,
-    }
-
-    headers = {
-        "accept": "application/graphql-response+json,application/json;q=0.9",
-        "content-type": "application/json",
-        "authorization": f"Bearer {access_token}",
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(graphql_url, headers=headers, json=payload)
-            response.raise_for_status()
-            body: Any = response.json()
-            if not isinstance(body, dict):
-                return {"data": body}
-            if body.get("errors"):
-                logger.error(
-                    "Marketplace catalogSearch returned errors: %s", body["errors"]
-                )
-                raise ExternalServiceError(
-                    service="Marketplace",
-                    message="Marketplace GraphQL responded with errors",
-                )
-            return body
-
-    except httpx.HTTPStatusError as exc:
-        logger.error(
-            "Marketplace catalogSearch returned %d: %s",
-            exc.response.status_code,
-            exc.response.text,
-        )
-        raise ExternalServiceError(
-            service="Marketplace",
-            message=f"Request failed with status code {exc.response.status_code}",
-        ) from exc
-    except httpx.RequestError as exc:
-        logger.error("Marketplace catalogSearch request failed: %s", exc)
-        raise ExternalServiceError(
-            service="Marketplace",
-            message="Marketplace GraphQL service is unreachable",
-        ) from exc
-
-
 async def get_marketplace_agents(
     access_token: str | None = None,
 ) -> dict[str, Any]:
@@ -522,6 +369,115 @@ async def get_marketplace_agents(
             )
             normalized = _parse_marketplace_response(response, normalize_tool_response=True)
             return {"result": _extract_agents_list(normalized)}
+
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "Marketplace service returned %d: %s",
+            exc.response.status_code,
+            exc.response.text,
+        )
+        raise ExternalServiceError(
+            service="Marketplace",
+            message=(f"Request failed with status code {exc.response.status_code}"),
+        ) from exc
+    except httpx.RequestError as exc:
+        logger.error("Marketplace service request failed: %s", exc)
+        raise ExternalServiceError(
+            service="Marketplace",
+            message="Marketplace service is unreachable",
+        ) from exc
+
+async def search_marketplace_catalog(
+    query: str,
+    access_token: str | None = None,
+) -> dict[str, Any]:
+    """Search marketplace catalog using a query string."""
+    headers = _build_headers(access_token)
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            session_id = await _initialize_marketplace_session(client, headers)
+            response = await _send_marketplace_mcp_request(
+                client=client,
+                headers=headers,
+                session_id=session_id,
+                request_id="marketplace-search-catalog",
+                method="tools/call",
+                params={
+                    "name": "search_catalog",
+                    "arguments": {
+                        "query": query,
+                    },
+                },
+            )
+            return _parse_marketplace_response(response, normalize_tool_response=True)
+
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "Marketplace service returned %d: %s",
+            exc.response.status_code,
+            exc.response.text,
+        )
+        raise ExternalServiceError(
+            service="Marketplace",
+            message=(
+                f"Request failed with status code {exc.response.status_code}"
+            ),
+        ) from exc
+    except httpx.RequestError as exc:
+        logger.error("Marketplace service request failed: %s", exc)
+        raise ExternalServiceError(
+            service="Marketplace",
+            message="Marketplace service is unreachable",
+        ) from exc
+
+async def get_mcp_details(
+    access_token: str | None = None,
+) -> dict[str, Any]:
+    """Fetch MCP details and return a stable ``{"result": [...]}`` payload."""
+    headers = _build_headers(access_token)
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            session_id = await _initialize_marketplace_session(client, headers)
+            response = await _send_marketplace_mcp_request(
+                client=client,
+                headers=headers,
+                session_id=session_id,
+                request_id="marketplace-mcp-details",
+                method="tools/call",
+                params={
+                    "name": "get_mcp_details",
+                    "arguments": {},
+                },
+            )
+            parsed = _parse_marketplace_response(
+                response,
+                normalize_tool_response=False,
+            )
+
+            if "error" in parsed:
+                error_payload = parsed.get("error")
+                if isinstance(error_payload, dict):
+                    error_message = error_payload.get("message")
+                    if isinstance(error_message, str) and error_message.strip():
+                        raise ExternalServiceError(
+                            service="Marketplace",
+                            message=f"MCP get_mcp_details failed: {error_message}",
+                        )
+                raise ExternalServiceError(
+                    service="Marketplace",
+                    message="MCP get_mcp_details failed",
+                )
+
+            normalized = _normalize_mcp_tool_response(parsed)
+            details = _extract_mcp_details_list(normalized)
+            if not details:
+                logger.warning(
+                    "Marketplace MCP details response did not contain a list payload. keys=%s",
+                    list(normalized.keys()),
+                )
+            return {"result": details}
 
     except httpx.HTTPStatusError as exc:
         logger.error(
