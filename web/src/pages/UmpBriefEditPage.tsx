@@ -1318,7 +1318,16 @@ export default function UmpBriefEditPage() {
             {hasBriefShell && (() => {
               // RIAI-3656 (Stream G) — DIY hides AG-UI segments until user
               // enters editing; we still let them open the block to pick.
-              const allSegments = (autoFillAllowed ? (brief?.audienceOptions ?? []) : []);
+              //
+              // RIAI-4963 follow-up (Malavika round 2, in-session catch):
+              // Audience suggestions are ALWAYS shown — even in DIY mode.
+              // Unlike Budget / Objective (where DIY means "user types from
+              // scratch"), audience segments are Canon-sourced and can't be
+              // invented by the user. Hiding them in DIY left the section
+              // with a non-functional "Waiting for input" card and a kebab
+              // that did nothing. The autoFillAllowed contract for audience
+              // is now "don't auto-SELECT", not "hide everything".
+              const allSegments = brief?.audienceOptions ?? [];
               const segmentsFound = allSegments.length;
               const done = selectedAudiences.length >= 1;
               const inEditing = audienceEditing || (!done && segmentsFound > 0);
@@ -1345,7 +1354,11 @@ export default function UmpBriefEditPage() {
                       <div className="h-72 shimmer rounded-xl" />
                     </div>
                   ) : segmentsFound === 0 ? (
-                    <WaitingForInput />
+                    // RIAI-4963 follow-up: click to enter editing so the
+                    // kebab path is mirrored by a clearly clickable card.
+                    // (When segmentsFound > 0 the segment grid below is
+                    // already the entry surface.)
+                    <WaitingForInput onClick={startAudienceEditing} />
                   ) : (
                     <div>
                       <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
