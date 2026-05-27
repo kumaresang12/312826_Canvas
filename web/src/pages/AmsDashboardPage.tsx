@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import ChatPanel from "../components/ChatPanel";
 import { StepProgressEffects } from "../components/StepProgressEffects";
-import { usePostCustomChatMessage } from "../api/session-api";
+import {
+  subscribeRemediationStream,
+  usePostCustomChatMessage,
+} from "../api/session-api";
 import { AmsIncidentDashboard } from "../components/dashboard/AmsIncidentDashboard";
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
@@ -13,7 +16,7 @@ const AmsDashboardPage: React.FC = () => {
   const [activeAmsChatId, setActiveAmsChatId] = useState<string | undefined>(
     undefined,
   );
-  const [isSideChatOpen, setIsSideChatOpen] = useState(false);
+  const [, setIsSideChatOpen] = useState(false);
   const [activeDashboardTab, setActiveDashboardTab] = useState<
     "dashboard" | "ask-ai"
   >("dashboard");
@@ -32,7 +35,9 @@ const AmsDashboardPage: React.FC = () => {
 
   // Stable ref so the remediation stream handler always calls the latest
   // processSSEMessage without being recreated on every render.
-  const processSSERef = useRef<(event: SSEMessage) => void>(session.processSSEMessage);
+  const processSSERef = useRef<(event: SSEMessage) => void>(
+    session.processSSEMessage,
+  );
   processSSERef.current = session.processSSEMessage;
 
   // True from the moment remediation starts until the SSE stream fully completes.
@@ -62,6 +67,7 @@ const AmsDashboardPage: React.FC = () => {
   useEffect(() => {
     if (!isNewRequest || !chatSessionId) return;
     setActiveAmsChatId(chatSessionId);
+    setActiveDashboardTab("ask-ai");
     setIsSideChatOpen(true);
     // Re-fetch conversation history from DB so newly persisted messages
     // (e.g. the ITSM ack row logged on remediation_ack_logged) become visible.
@@ -77,6 +83,7 @@ const AmsDashboardPage: React.FC = () => {
   // `/remediate/stream` connection.
   const handleRemediationStarted = useCallback((chatId: string) => {
     setActiveAmsChatId(chatId);
+    setActiveDashboardTab("ask-ai");
     setIsSideChatOpen(true);
     setIsRemediationStreaming(true);
 
@@ -118,7 +125,7 @@ const AmsDashboardPage: React.FC = () => {
   }, []);
 
   const messages = session.session?.messages ?? [];
-  const shouldShowSideChat = isSideChatOpen && activeDashboardTab === "ask-ai";
+  const shouldShowSideChat = activeDashboardTab === "ask-ai";
 
   const postCustomMessage = useCallback(
     async (message: string, options?: { addToChat?: boolean }) => {
@@ -144,13 +151,13 @@ const AmsDashboardPage: React.FC = () => {
                 const normalized = chatSessionId.trim();
                 if (!normalized) return;
                 setActiveAmsChatId(normalized);
-                setIsSideChatOpen(true);
+                if (activeDashboardTab === "ask-ai") {
+                  setIsSideChatOpen(true);
+                }
               }}
               onActiveTabChange={(nextTab) => {
                 setActiveDashboardTab(nextTab);
-                if (nextTab === "ask-ai") {
-                  setIsSideChatOpen(true);
-                }
+                setIsSideChatOpen(nextTab === "ask-ai");
               }}
               onRemediationStarted={handleRemediationStarted}
               onRemediationEvent={handleRemediationEvent}
@@ -164,7 +171,9 @@ const AmsDashboardPage: React.FC = () => {
                   messages={messages}
                   isLoading={session.isLoading || isRemediationStreaming}
                   isStreaming={session.isStreaming || isRemediationStreaming}
-                  activeStreams={session.activeStreams + (isRemediationStreaming ? 1 : 0)}
+                  activeStreams={
+                    session.activeStreams + (isRemediationStreaming ? 1 : 0)
+                  }
                   onSendMessage={session.sendMessage}
                   onMetadataSubmit={session.handleMetadataSubmit}
                   projectId={session.session?.projectId}

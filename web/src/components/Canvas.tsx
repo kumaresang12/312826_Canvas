@@ -339,6 +339,13 @@ const Canvas: React.FC<CanvasProps> = ({
   const [activeDocTabId, setActiveDocTabId] = useState<string>(() => {
     return "default";
   });
+  const [isAmsAskAiTabActive, setIsAmsAskAiTabActive] = useState(false);
+  const handleAmsDashboardActiveTabChange = useCallback(
+    (tab: "dashboard" | "ask-ai") => {
+      setIsAmsAskAiTabActive(tab === "ask-ai");
+    },
+    [],
+  );
   const [viewTab, setViewTab] = useState<ViewTab>("journey-canvas");
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
@@ -531,7 +538,7 @@ const Canvas: React.FC<CanvasProps> = ({
           "collab-chat"
         : false),
   );
-        const isAmsRemediateIntent = locationState?.openAmsRemediateChat === true;
+  const isAmsRemediateIntent = locationState?.openAmsRemediateChat === true;
   const requestedSidebarChatId = locationState?.sessionId;
 
   // Check if location state targets the active chat session
@@ -892,8 +899,7 @@ const Canvas: React.FC<CanvasProps> = ({
         defaultTabCandidate.isAgents !== true;
 
       if (canReplaceDefaultTab) {
-        const shouldDisableDashboardTab =
-          detail.disableDashboardTab ?? false;
+        const shouldDisableDashboardTab = detail.disableDashboardTab ?? false;
         setDocTabs((prev) =>
           prev.map((tab) =>
             tab.id === "default"
@@ -917,14 +923,16 @@ const Canvas: React.FC<CanvasProps> = ({
         (tab) => tab.isAmsDashboard,
       );
       if (existingAmsDashboardTab && !forceNew) {
-        activateAmsTab(existingAmsDashboardTab.id, existingAmsDashboardTab.chatSessionId);
+        activateAmsTab(
+          existingAmsDashboardTab.id,
+          existingAmsDashboardTab.chatSessionId,
+        );
         return;
       }
 
       const hasExistingAmsDashboardTab = Boolean(existingAmsDashboardTab);
       const shouldDisableDashboardTab =
-        detail.disableDashboardTab ??
-        (forceNew && hasExistingAmsDashboardTab);
+        detail.disableDashboardTab ?? (forceNew && hasExistingAmsDashboardTab);
 
       setDocTabs((prev) => {
         if (prev.some((tab) => tab.id === tabId)) {
@@ -953,10 +961,14 @@ const Canvas: React.FC<CanvasProps> = ({
       const normalizedChatSessionId = chatSessionId.trim();
       if (!normalizedChatSessionId) return;
 
-      const activeTab = docTabsRef.current.find((tab) => tab.id === activeDocTabId);
+      const activeTab = docTabsRef.current.find(
+        (tab) => tab.id === activeDocTabId,
+      );
       if (!activeTab?.isAmsDashboard) return;
 
-      const resolvedChatTitle = getConversationTitle(normalizedChatSessionId)?.trim();
+      const resolvedChatTitle = getConversationTitle(
+        normalizedChatSessionId,
+      )?.trim();
       const nextTitle = resolvedChatTitle
         ? `AMS - ${resolvedChatTitle}`
         : activeTab.title?.startsWith("AMS -")
@@ -1096,11 +1108,7 @@ const Canvas: React.FC<CanvasProps> = ({
         state: nextState,
       });
     };
-  }, [
-    location,
-    locationState?.openDashboard,
-    navigate,
-  ]);
+  }, [location, locationState?.openDashboard, navigate]);
 
   useEffect(() => {
     const shouldOpenAmsDashboard =
@@ -1994,7 +2002,11 @@ const Canvas: React.FC<CanvasProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [getJourneyExecutionTiming, resolvedJourneyId, resolvedJourneyStatusForActiveTab]);
+  }, [
+    getJourneyExecutionTiming,
+    resolvedJourneyId,
+    resolvedJourneyStatusForActiveTab,
+  ]);
 
   // Keep a ref to the latest handler logic so the event listener never needs to be
   // re-registered when dependencies (e.g. activeChatSessionId) change.
@@ -3064,7 +3076,10 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-worklist", handleWorklist);
       window.removeEventListener("open-favorites", handleOpenFavorites);
       window.removeEventListener("open-dashboard", handleOpenDashboard);
-      window.removeEventListener("open-legacy-dashboard", handleOpenLegacyDashboard);
+      window.removeEventListener(
+        "open-legacy-dashboard",
+        handleOpenLegacyDashboard,
+      );
       window.removeEventListener("open-ams-dashboard", handleOpenAmsDashboard);
       window.removeEventListener("open-chat-tab", handleOpenChatTab);
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
@@ -3083,11 +3098,20 @@ const Canvas: React.FC<CanvasProps> = ({
     return currentTitle;
   })();
   useEffect(() => {
+    const isAmsAskAiContext =
+      activeTab?.isAmsDashboard === true && isAmsAskAiTabActive;
     const isJourneyTab =
-      !!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true;
+      (!!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true) ||
+      isAmsAskAiContext;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
-  }, [activeDocTabId, docTabs, onActiveTabChange]);
+  }, [activeDocTabId, docTabs, isAmsAskAiTabActive, onActiveTabChange]);
+
+  useEffect(() => {
+    if (activeTab?.isAmsDashboard !== true) {
+      setIsAmsAskAiTabActive(false);
+    }
+  }, [activeTab?.id, activeTab?.isAmsDashboard]);
 
   const isMarketplaceActive = activeTab?.isMarketplace === true;
   const isCollectionsActive = activeTab?.isCollections === true;
@@ -3127,7 +3151,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     tab.isDashboard === true ||
                     tab.isUserDashboard === true
                       ? tab.title
-                      : conversationTitle ?? tab.title;
+                      : (conversationTitle ?? tab.title);
                   return (
                     <div
                       key={tab.id}
@@ -3286,6 +3310,7 @@ const Canvas: React.FC<CanvasProps> = ({
                 initialChatSessionId={activeTab?.amsInitialChatSessionId}
                 forceAskAiTab={activeTab?.amsForceAskAi}
                 disableDashboardTab={activeTab?.amsDisableDashboardTab}
+                onActiveTabChange={handleAmsDashboardActiveTabChange}
                 onSelectChatSession={handleAmsIncidentChatSessionChange}
               />
             </div>

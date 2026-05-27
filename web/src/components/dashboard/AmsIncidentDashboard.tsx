@@ -1,5 +1,11 @@
 import { Toast } from "@reinvention-ai/canvas-core";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { FaExternalLinkAlt } from "react-icons/fa";
 import { CiFilter } from "react-icons/ci";
 import AmsAskAiStepOnlyPreview from "./AmsAskAiStepOnlyPreview";
@@ -88,9 +94,7 @@ const EXECUTED_OR_RUNNING_STATUSES = new Set([
   "execution_failed",
 ]);
 
-function getActionKind(
-  row: ServiceNowDashboardTicketItem,
-): ActionButtonKind {
+function getActionKind(row: ServiceNowDashboardTicketItem): ActionButtonKind {
   if ((row.status ?? "").trim().toLowerCase() === "new") return "remediate";
   if (!row.chat_id || !row.journey_id) return "remediate";
   const normalized = (row.journey_status ?? "").toLowerCase();
@@ -252,10 +256,13 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   const [activeTab, setActiveTab] = useState<"dashboard" | "ask-ai">(
     forceAskAiTab ? "ask-ai" : "dashboard",
   );
-
-  useEffect(() => {
-    onActiveTabChange?.(activeTab);
-  }, [activeTab, onActiveTabChange]);
+  const updateActiveTab = useCallback(
+    (nextTab: "dashboard" | "ask-ai") => {
+      setActiveTab(nextTab);
+      onActiveTabChange?.(nextTab);
+    },
+    [onActiveTabChange],
+  );
   const getChatSessionById = useGetChatSessionById();
   const getServiceNowIncidentsSummary = useGetServiceNowIncidentsSummary();
   const getServiceNowIncidentsMttr = useGetServiceNowIncidentsMttr();
@@ -341,7 +348,10 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           const key = getIncidentKey(incident);
           if (!key) return;
           const existing = prev[key];
-          const initialState = createInitialIncidentActionState(incident, index);
+          const initialState = createInitialIncidentActionState(
+            incident,
+            index,
+          );
           next[key] = existing
             ? {
                 ...existing,
@@ -373,7 +383,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       actionState: IncidentActionState,
     ) => {
       const incidentKey = getIncidentKey(row);
-      const optimisticStepStatuses = Array.isArray(actionState.journeyStepStatuses)
+      const optimisticStepStatuses = Array.isArray(
+        actionState.journeyStepStatuses,
+      )
         ? actionState.journeyStepStatuses.map((step, stepIndex, allSteps) => {
             const normalizedStatus = String(step.status ?? "").toLowerCase();
             const hasEarlierInProgress = allSteps.some(
@@ -517,306 +529,371 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     );
   };
 
-  const hydrateIncidentSessionState = useCallback(async (
-    incident: ServiceNowDashboardTicketItem,
-    index: number,
-    actionState: IncidentActionState,
-  ) => {
-    if (!actionState.chatSessionId) {
-      return actionState;
-    }
+  const hydrateIncidentSessionState = useCallback(
+    async (
+      incident: ServiceNowDashboardTicketItem,
+      index: number,
+      actionState: IncidentActionState,
+    ) => {
+      if (!actionState.chatSessionId) {
+        return actionState;
+      }
 
-    let resolvedState = actionState;
-    const incidentKey = getIncidentKey(incident);
+      let resolvedState = actionState;
+      const incidentKey = getIncidentKey(incident);
 
-    if (resolvedState.chatSessionId) {
-      try {
-        const sessionResponse = await getChatSessionById(
-          resolvedState.chatSessionId,
-        );
-        const fetchedJourneyId =
-          normalizeLinkedId(sessionResponse.journey_ids?.[0]) ??
-          resolvedState.journeyId;
-        const fetchedStepStatuses = Array.isArray(
-          sessionResponse.journey_step_statuses,
-        )
-          ? sessionResponse.journey_step_statuses
-          : null;
-
-        const effectiveStepStatuses: JourneyStepStatusFromApi[] | null =
-          fetchedStepStatuses && fetchedStepStatuses.length > 0
-            ? fetchedStepStatuses
+      if (resolvedState.chatSessionId) {
+        try {
+          const sessionResponse = await getChatSessionById(
+            resolvedState.chatSessionId,
+          );
+          const fetchedJourneyId =
+            normalizeLinkedId(sessionResponse.journey_ids?.[0]) ??
+            resolvedState.journeyId;
+          const fetchedStepStatuses = Array.isArray(
+            sessionResponse.journey_step_statuses,
+          )
+            ? sessionResponse.journey_step_statuses
             : null;
 
-        resolvedState = {
-          ...resolvedState,
-          journeyId: fetchedJourneyId,
-          journeyStepStatuses: effectiveStepStatuses ?? resolvedState.journeyStepStatuses,
-        };
+          const effectiveStepStatuses: JourneyStepStatusFromApi[] | null =
+            fetchedStepStatuses && fetchedStepStatuses.length > 0
+              ? fetchedStepStatuses
+              : null;
 
-        if (incidentKey) {
-          setIncidentActionStateByKey((prev) => ({
-            ...prev,
-            [incidentKey]: {
-              ...(prev[incidentKey] ??
-                createInitialIncidentActionState(incident, index)),
-              ...resolvedState,
-              isHydrationEnabled: true,
-            },
-          }));
-        }
-      } catch (error) {
-        console.warn(
-          "[AmsIncidentDashboard] Failed to fetch chat session for AMS hydration",
-          error,
-        );
-      }
-    }
-
-    return resolvedState;
-  }, [getChatSessionById]);
-
-  const activateAskAiForIncident = useCallback(async (
-    incident: ServiceNowDashboardTicketItem,
-    index: number,
-    actionState: IncidentActionState,
-    options?: {
-      openChatPanel?: boolean;
-      selectChatSession?: boolean;
-      switchToAskAiTab?: boolean;
-      /** Skip opening a new SSE stream subscription (e.g. when the caller already owns an active stream). */
-      subscribeToStream?: boolean;
-      /**
-       * Skip the `/v1/chat-sessions/{id}` fetch in `hydrateIncidentSessionState`.
-       * Useful when the chat session was just created (e.g. immediately after
-       * the remediate stream opens) and the backend hasn't populated any
-       * journey/step state for it yet, so the fetch would return nothing
-       * useful. Defaults to `true` (hydrate).
-       */
-      hydrate?: boolean;
-    },
-  ) => {
-    const {
-      openChatPanel = true,
-      selectChatSession = true,
-      switchToAskAiTab = true,
-      subscribeToStream = true,
-      hydrate = true,
-    } = options ?? {};
-
-    setSelectedIncident(incident);
-    if (switchToAskAiTab) {
-      setActiveTab("ask-ai");
-    }
-    if (openChatPanel) {
-      showChat();
-    }
-
-    const resolvedState = hydrate
-      ? await hydrateIncidentSessionState(incident, index, actionState)
-      : actionState;
-
-    const hydratedChatSessionId = resolvedState.chatSessionId;
-    if (!hydratedChatSessionId) {
-      return resolvedState;
-    }
-
-    if (selectChatSession) {
-      onSelectChatSession?.(hydratedChatSessionId);
-    }
-
-    requestSessionHydration({
-      chatSessionId: hydratedChatSessionId,
-      journeyId: resolvedState.journeyId,
-      projectId: null,
-      journeyStepStatuses: resolvedState.journeyStepStatuses,
-    });
-
-    // Subscribe to the remediation SSE stream for real-time step updates.
-    // Skip when the caller already owns an active stream (e.g. handleRemediate)
-    // to prevent duplicate HITL dispatches and double event handling.
-    if (!subscribeToStream) {
-      return resolvedState;
-    }
-
-    const STREAM_TERMINAL_STATUSES = new Set([
-      "completed", "failed", "error",
-      "execution_completed", "execution_failed",
-      "resolved", "success", "done",
-    ]);
-    const hydratedSteps = resolvedState.journeyStepStatuses ?? [];
-    const isJourneyComplete =
-      hydratedSteps.length > 0 &&
-      hydratedSteps.every((s) =>
-        STREAM_TERMINAL_STATUSES.has(String(s.status ?? "").trim().toLowerCase()),
-      );
-    if (isJourneyComplete) {
-      return resolvedState;
-    }
-
-    // Abort any previous subscription before opening a new one.
-    activeStreamAbortRef.current?.abort();
-    const streamAbort = new AbortController();
-    activeStreamAbortRef.current = streamAbort;
-    const streamIncidentKey = getIncidentKey(incident);
-    const streamIncidentId = incident.id;
-    const streamChatId = hydratedChatSessionId;
-    void subscribeRemediationStream(
-      streamChatId,
-      { chat_id: streamChatId },
-      {
-        signal: streamAbort.signal,
-        onEvent: (data) => {
-          let evt: {
-            type?: string;
-            metadata?: { event?: string; journey_id?: string; eventStatus?: string; [key: string]: unknown };
-            [key: string]: unknown;
+          resolvedState = {
+            ...resolvedState,
+            journeyId: fetchedJourneyId,
+            journeyStepStatuses:
+              effectiveStepStatuses ?? resolvedState.journeyStepStatuses,
           };
-          try { evt = JSON.parse(data); } catch { return; }
-          if (!evt || typeof evt !== "object") return;
 
-          if (evt.type === "mcp-ui") {
-            const mcpContent = typeof evt.content === "string" ? evt.content : "";
-            if (mcpContent) {
-              let parsedContent: Record<string, unknown> | null = null;
-              try { parsedContent = JSON.parse(mcpContent) as Record<string, unknown>; } catch { /* ignore */ }
-              const hasHitl =
-                (parsedContent != null && "_hitl" in parsedContent) || evt.hitl === true;
-              if (hasHitl) {
-                useHitlStore.getState().setPending({
-                  request_id: typeof evt.request_id === "string" ? evt.request_id : "",
-                  message: typeof evt.message === "string" ? evt.message : "",
-                  options: Array.isArray(evt.options) ? (evt.options as string[]) : [],
-                  input_type: typeof evt.input_type === "string" ? evt.input_type : "",
-                  scenario: typeof evt.scenario === "string" ? evt.scenario : "",
-                  step_id: typeof evt.step_id === "string" ? evt.step_id : null,
-                  step_name: typeof evt.step_name === "string" ? evt.step_name : null,
-                  tool_name: typeof evt.tool_name === "string" ? evt.tool_name : null,
-                  workflow_id: typeof evt.workflow_id === "string" ? evt.workflow_id : null,
-                  mcpContent,
-                });
-                window.dispatchEvent(
-                  new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }),
+          if (incidentKey) {
+            setIncidentActionStateByKey((prev) => ({
+              ...prev,
+              [incidentKey]: {
+                ...(prev[incidentKey] ??
+                  createInitialIncidentActionState(incident, index)),
+                ...resolvedState,
+                isHydrationEnabled: true,
+              },
+            }));
+          }
+        } catch (error) {
+          console.warn(
+            "[AmsIncidentDashboard] Failed to fetch chat session for AMS hydration",
+            error,
+          );
+        }
+      }
+
+      return resolvedState;
+    },
+    [getChatSessionById],
+  );
+
+  const activateAskAiForIncident = useCallback(
+    async (
+      incident: ServiceNowDashboardTicketItem,
+      index: number,
+      actionState: IncidentActionState,
+      options?: {
+        openChatPanel?: boolean;
+        selectChatSession?: boolean;
+        switchToAskAiTab?: boolean;
+        /** Skip opening a new SSE stream subscription (e.g. when the caller already owns an active stream). */
+        subscribeToStream?: boolean;
+        /**
+         * Skip the `/v1/chat-sessions/{id}` fetch in `hydrateIncidentSessionState`.
+         * Useful when the chat session was just created (e.g. immediately after
+         * the remediate stream opens) and the backend hasn't populated any
+         * journey/step state for it yet, so the fetch would return nothing
+         * useful. Defaults to `true` (hydrate).
+         */
+        hydrate?: boolean;
+      },
+    ) => {
+      const {
+        openChatPanel = true,
+        selectChatSession = true,
+        switchToAskAiTab = true,
+        subscribeToStream = true,
+        hydrate = true,
+      } = options ?? {};
+
+      setSelectedIncident(incident);
+      if (switchToAskAiTab) {
+        updateActiveTab("ask-ai");
+      }
+      if (openChatPanel) {
+        showChat();
+      }
+
+      const resolvedState = hydrate
+        ? await hydrateIncidentSessionState(incident, index, actionState)
+        : actionState;
+
+      const hydratedChatSessionId = resolvedState.chatSessionId;
+      if (!hydratedChatSessionId) {
+        return resolvedState;
+      }
+
+      if (selectChatSession) {
+        onSelectChatSession?.(hydratedChatSessionId);
+      }
+
+      requestSessionHydration({
+        chatSessionId: hydratedChatSessionId,
+        journeyId: resolvedState.journeyId,
+        projectId: null,
+        journeyStepStatuses: resolvedState.journeyStepStatuses,
+      });
+
+      // Subscribe to the remediation SSE stream for real-time step updates.
+      // Skip when the caller already owns an active stream (e.g. handleRemediate)
+      // to prevent duplicate HITL dispatches and double event handling.
+      if (!subscribeToStream) {
+        return resolvedState;
+      }
+
+      const STREAM_TERMINAL_STATUSES = new Set([
+        "completed",
+        "failed",
+        "error",
+        "execution_completed",
+        "execution_failed",
+        "resolved",
+        "success",
+        "done",
+      ]);
+      const hydratedSteps = resolvedState.journeyStepStatuses ?? [];
+      const isJourneyComplete =
+        hydratedSteps.length > 0 &&
+        hydratedSteps.every((s) =>
+          STREAM_TERMINAL_STATUSES.has(
+            String(s.status ?? "")
+              .trim()
+              .toLowerCase(),
+          ),
+        );
+      if (isJourneyComplete) {
+        return resolvedState;
+      }
+
+      // Abort any previous subscription before opening a new one.
+      activeStreamAbortRef.current?.abort();
+      const streamAbort = new AbortController();
+      activeStreamAbortRef.current = streamAbort;
+      const streamIncidentKey = getIncidentKey(incident);
+      const streamIncidentId = incident.id;
+      const streamChatId = hydratedChatSessionId;
+      void subscribeRemediationStream(
+        streamChatId,
+        { chat_id: streamChatId },
+        {
+          signal: streamAbort.signal,
+          onEvent: (data) => {
+            let evt: {
+              type?: string;
+              metadata?: {
+                event?: string;
+                journey_id?: string;
+                eventStatus?: string;
+                [key: string]: unknown;
+              };
+              [key: string]: unknown;
+            };
+            try {
+              evt = JSON.parse(data);
+            } catch {
+              return;
+            }
+            if (!evt || typeof evt !== "object") return;
+
+            if (evt.type === "mcp-ui") {
+              const mcpContent =
+                typeof evt.content === "string" ? evt.content : "";
+              if (mcpContent) {
+                let parsedContent: Record<string, unknown> | null = null;
+                try {
+                  parsedContent = JSON.parse(mcpContent) as Record<
+                    string,
+                    unknown
+                  >;
+                } catch {
+                  /* ignore */
+                }
+                const hasHitl =
+                  (parsedContent != null && "_hitl" in parsedContent) ||
+                  evt.hitl === true;
+                if (hasHitl) {
+                  useHitlStore.getState().setPending({
+                    request_id:
+                      typeof evt.request_id === "string" ? evt.request_id : "",
+                    message: typeof evt.message === "string" ? evt.message : "",
+                    options: Array.isArray(evt.options)
+                      ? (evt.options as string[])
+                      : [],
+                    input_type:
+                      typeof evt.input_type === "string" ? evt.input_type : "",
+                    scenario:
+                      typeof evt.scenario === "string" ? evt.scenario : "",
+                    step_id:
+                      typeof evt.step_id === "string" ? evt.step_id : null,
+                    step_name:
+                      typeof evt.step_name === "string" ? evt.step_name : null,
+                    tool_name:
+                      typeof evt.tool_name === "string" ? evt.tool_name : null,
+                    workflow_id:
+                      typeof evt.workflow_id === "string"
+                        ? evt.workflow_id
+                        : null,
+                    mcpContent,
+                  });
+                  window.dispatchEvent(
+                    new CustomEvent("hitl-mcp-message", {
+                      detail: { content: mcpContent },
+                    }),
+                  );
+                }
+              }
+              return;
+            }
+
+            const meta = evt.metadata;
+            if (!meta) return;
+
+            if (evt.type === "system_generated") {
+              window.dispatchEvent(
+                new CustomEvent("llm-system-event", {
+                  detail: { ...meta, chatSessionId: streamChatId },
+                }),
+              );
+            }
+
+            if (evt.type === "system_generated" && meta.event) {
+              const statusMap: Record<string, string> = {
+                journey_run_started: "execution_started",
+                journey_run_completed: "execution_completed",
+                journey_run_failed: "execution_failed",
+              };
+              const mapped = statusMap[meta.event as string];
+              if (mapped) {
+                setDashboardTickets((tickets) =>
+                  tickets.map((t) =>
+                    t.id === streamIncidentId
+                      ? { ...t, journey_status: mapped }
+                      : t,
+                  ),
                 );
               }
-            }
-            return;
-          }
 
-          const meta = evt.metadata;
-          if (!meta) return;
-
-          if (evt.type === "system_generated") {
-            window.dispatchEvent(
-              new CustomEvent("llm-system-event", {
-                detail: { ...meta, chatSessionId: streamChatId },
-              }),
-            );
-          }
-
-          if (evt.type === "system_generated" && meta.event) {
-            const statusMap: Record<string, string> = {
-              journey_run_started: "execution_started",
-              journey_run_completed: "execution_completed",
-              journey_run_failed: "execution_failed",
-            };
-            const mapped = statusMap[meta.event as string];
-            if (mapped) {
-              setDashboardTickets((tickets) =>
-                tickets.map((t) =>
-                  t.id === streamIncidentId ? { ...t, journey_status: mapped } : t,
-                ),
-              );
-            }
-
-            if (streamIncidentKey) {
-              const stepMatch = (meta.event as string).match(
-                /step\s*[:_]?\s*(\d+)\s*[:_\- ]?\s*(started|in_progress|completed|failed|blocked)/i,
-              );
-              if (stepMatch) {
-                const stepNumber = parseInt(stepMatch[1], 10);
-                const rawEventType = stepMatch[2].toLowerCase();
-                const newStatus =
-                  rawEventType === "completed"
-                    ? "completed"
-                    : rawEventType === "failed" || rawEventType === "blocked"
-                      ? "failed"
-                      : "in_progress";
-                const UUID_REGEX_SSE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-                const rawUuid =
-                  typeof meta.step_uuid === "string" ? meta.step_uuid.trim()
-                    : typeof meta.step_UUID === "string" ? meta.step_UUID.trim()
-                      : "";
-                const stepUuid = UUID_REGEX_SSE.test(rawUuid) ? rawUuid : "";
-                const stepIdFromMeta =
-                  typeof meta.step_id === "string" && meta.step_id.trim()
-                    ? meta.step_id.trim()
-                    : `Step: ${stepNumber}`;
-                setIncidentActionStateByKey((prev) => {
-                  const existing = prev[streamIncidentKey];
-                  if (!existing) return prev;
-                  const currentStatuses = existing.journeyStepStatuses ?? [];
-                  // Match by step_index, step_id, or step_uuid — stream events never carry
-                  // step_name, so we must not create new placeholder entries here.
-                  // Hydration (API / draft) is the sole source of truth for step names.
-                  const idx = currentStatuses.findIndex(
-                    (s) =>
-                      (s.step_index != null && s.step_index === stepNumber) ||
-                      (stepIdFromMeta && s.step_id === stepIdFromMeta) ||
-                      (stepUuid !== "" && s.step_uuid === stepUuid),
-                  );
-                  const updatedStatuses: JourneyStepStatusFromApi[] =
-                    idx >= 0
-                      ? currentStatuses.map((s, i) =>
-                          i === idx
-                            ? {
-                                ...s,
-                                status: newStatus,
-                                // Upgrade step_uuid once the backend resolves it
-                                ...(stepUuid && !s.step_uuid
-                                  ? { step_uuid: stepUuid }
-                                  : {}),
-                              }
-                            : s,
-                        )
-                      : currentStatuses; // No match → don't add placeholder; hydration will catch up
-                  return {
-                    ...prev,
-                    [streamIncidentKey]: { ...existing, journeyStepStatuses: updatedStatuses },
-                  };
-                });
+              if (streamIncidentKey) {
+                const stepMatch = (meta.event as string).match(
+                  /step\s*[:_]?\s*(\d+)\s*[:_\- ]?\s*(started|in_progress|completed|failed|blocked)/i,
+                );
+                if (stepMatch) {
+                  const stepNumber = parseInt(stepMatch[1], 10);
+                  const rawEventType = stepMatch[2].toLowerCase();
+                  const newStatus =
+                    rawEventType === "completed"
+                      ? "completed"
+                      : rawEventType === "failed" || rawEventType === "blocked"
+                        ? "failed"
+                        : "in_progress";
+                  const UUID_REGEX_SSE =
+                    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                  const rawUuid =
+                    typeof meta.step_uuid === "string"
+                      ? meta.step_uuid.trim()
+                      : typeof meta.step_UUID === "string"
+                        ? meta.step_UUID.trim()
+                        : "";
+                  const stepUuid = UUID_REGEX_SSE.test(rawUuid) ? rawUuid : "";
+                  const stepIdFromMeta =
+                    typeof meta.step_id === "string" && meta.step_id.trim()
+                      ? meta.step_id.trim()
+                      : `Step: ${stepNumber}`;
+                  setIncidentActionStateByKey((prev) => {
+                    const existing = prev[streamIncidentKey];
+                    if (!existing) return prev;
+                    const currentStatuses = existing.journeyStepStatuses ?? [];
+                    // Match by step_index, step_id, or step_uuid — stream events never carry
+                    // step_name, so we must not create new placeholder entries here.
+                    // Hydration (API / draft) is the sole source of truth for step names.
+                    const idx = currentStatuses.findIndex(
+                      (s) =>
+                        (s.step_index != null && s.step_index === stepNumber) ||
+                        (stepIdFromMeta && s.step_id === stepIdFromMeta) ||
+                        (stepUuid !== "" && s.step_uuid === stepUuid),
+                    );
+                    const updatedStatuses: JourneyStepStatusFromApi[] =
+                      idx >= 0
+                        ? currentStatuses.map((s, i) =>
+                            i === idx
+                              ? {
+                                  ...s,
+                                  status: newStatus,
+                                  // Upgrade step_uuid once the backend resolves it
+                                  ...(stepUuid && !s.step_uuid
+                                    ? { step_uuid: stepUuid }
+                                    : {}),
+                                }
+                              : s,
+                          )
+                        : currentStatuses; // No match → don't add placeholder; hydration will catch up
+                    return {
+                      ...prev,
+                      [streamIncidentKey]: {
+                        ...existing,
+                        journeyStepStatuses: updatedStatuses,
+                      },
+                    };
+                  });
+                }
               }
             }
-          }
+          },
+          onComplete: () => {
+            void refreshTickets();
+          },
         },
-        onComplete: () => { void refreshTickets(); },
-      },
-    ).catch((err: unknown) => {
-      // Ignore AbortError (expected on incident switch / unmount).
-      if (err instanceof Error && err.name !== "AbortError") {
-        console.warn("[AmsIncidentDashboard] Remediation stream error", err);
-      }
-    });
+      ).catch((err: unknown) => {
+        // Ignore AbortError (expected on incident switch / unmount).
+        if (err instanceof Error && err.name !== "AbortError") {
+          console.warn("[AmsIncidentDashboard] Remediation stream error", err);
+        }
+      });
 
-    return resolvedState;
-  }, [
-    hydrateIncidentSessionState,
-    onSelectChatSession,
-    refreshTickets,
-    requestSessionHydration,
-    showChat,
-  ]);
+      return resolvedState;
+    },
+    [
+      hydrateIncidentSessionState,
+      onSelectChatSession,
+      refreshTickets,
+      requestSessionHydration,
+      showChat,
+    ],
+  );
 
   // Abort active stream on unmount.
-  useEffect(() => () => { activeStreamAbortRef.current?.abort(); }, []);
+  useEffect(
+    () => () => {
+      activeStreamAbortRef.current?.abort();
+    },
+    [],
+  );
 
-  const openHydratedIncidentSession = useCallback(async (
-    incident: ServiceNowDashboardTicketItem,
-    index: number,
-    actionState: IncidentActionState,
-  ) => {
-    await activateAskAiForIncident(incident, index, actionState);
-  }, [activateAskAiForIncident]);
+  const openHydratedIncidentSession = useCallback(
+    async (
+      incident: ServiceNowDashboardTicketItem,
+      index: number,
+      actionState: IncidentActionState,
+    ) => {
+      await activateAskAiForIncident(incident, index, actionState);
+    },
+    [activateAskAiForIncident],
+  );
 
   const handleRemediate = useCallback(
     async (row: ServiceNowDashboardTicketItem, index: number) => {
@@ -921,26 +998,44 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               if (mcpContent) {
                 let parsedContent: Record<string, unknown> | null = null;
                 try {
-                  parsedContent = JSON.parse(mcpContent) as Record<string, unknown>;
-                } catch { /* ignore */ }
+                  parsedContent = JSON.parse(mcpContent) as Record<
+                    string,
+                    unknown
+                  >;
+                } catch {
+                  /* ignore */
+                }
                 const hasHitl =
                   (parsedContent != null && "_hitl" in parsedContent) ||
                   evt.hitl === true;
                 if (hasHitl) {
                   useHitlStore.getState().setPending({
-                    request_id: typeof evt.request_id === "string" ? evt.request_id : "",
+                    request_id:
+                      typeof evt.request_id === "string" ? evt.request_id : "",
                     message: typeof evt.message === "string" ? evt.message : "",
-                    options: Array.isArray(evt.options) ? (evt.options as string[]) : [],
-                    input_type: typeof evt.input_type === "string" ? evt.input_type : "",
-                    scenario: typeof evt.scenario === "string" ? evt.scenario : "",
-                    step_id: typeof evt.step_id === "string" ? evt.step_id : null,
-                    step_name: typeof evt.step_name === "string" ? evt.step_name : null,
-                    tool_name: typeof evt.tool_name === "string" ? evt.tool_name : null,
-                    workflow_id: typeof evt.workflow_id === "string" ? evt.workflow_id : null,
+                    options: Array.isArray(evt.options)
+                      ? (evt.options as string[])
+                      : [],
+                    input_type:
+                      typeof evt.input_type === "string" ? evt.input_type : "",
+                    scenario:
+                      typeof evt.scenario === "string" ? evt.scenario : "",
+                    step_id:
+                      typeof evt.step_id === "string" ? evt.step_id : null,
+                    step_name:
+                      typeof evt.step_name === "string" ? evt.step_name : null,
+                    tool_name:
+                      typeof evt.tool_name === "string" ? evt.tool_name : null,
+                    workflow_id:
+                      typeof evt.workflow_id === "string"
+                        ? evt.workflow_id
+                        : null,
                     mcpContent,
                   });
                   window.dispatchEvent(
-                    new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }),
+                    new CustomEvent("hitl-mcp-message", {
+                      detail: { content: mcpContent },
+                    }),
                   );
                 }
               }
@@ -977,9 +1072,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               };
               setDashboardTickets((tickets) =>
                 tickets.map((t) =>
-                  t.id === incidentId
-                    ? { ...t, journey_id: newJourneyId }
-                    : t,
+                  t.id === incidentId ? { ...t, journey_id: newJourneyId } : t,
                 ),
               );
               if (incidentKey) {
@@ -1013,11 +1106,16 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               ) {
                 autoActivatedJourneyByIncidentRef.current[autoActivationKey] =
                   newJourneyId;
-                void activateAskAiForIncident(targetIncident, index, nextActionState, {
-                  openChatPanel: false,
-                  selectChatSession: false,
-                  subscribeToStream: false,
-                });
+                void activateAskAiForIncident(
+                  targetIncident,
+                  index,
+                  nextActionState,
+                  {
+                    openChatPanel: false,
+                    selectChatSession: false,
+                    subscribeToStream: false,
+                  },
+                );
               }
               // NOTE: Intentionally do NOT clear `remediatingIncidents[id]`
               // here. We keep it true through the entire remediation run so
@@ -1072,12 +1170,17 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       : rawEventType === "failed" || rawEventType === "blocked"
                         ? "failed"
                         : "in_progress";
-                  const UUID_REGEX_SSE2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                  const UUID_REGEX_SSE2 =
+                    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
                   const rawUuid2 =
-                    typeof meta.step_uuid === "string" ? meta.step_uuid.trim()
-                      : typeof meta.step_UUID === "string" ? meta.step_UUID.trim()
+                    typeof meta.step_uuid === "string"
+                      ? meta.step_uuid.trim()
+                      : typeof meta.step_UUID === "string"
+                        ? meta.step_UUID.trim()
                         : "";
-                  const stepUuid = UUID_REGEX_SSE2.test(rawUuid2) ? rawUuid2 : "";
+                  const stepUuid = UUID_REGEX_SSE2.test(rawUuid2)
+                    ? rawUuid2
+                    : "";
                   const stepIdFromMeta2 =
                     typeof meta.step_id === "string" && meta.step_id.trim()
                       ? meta.step_id.trim()
@@ -1134,7 +1237,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           error,
         );
         const message =
-          error instanceof Error ? error.message : "Failed to start remediation";
+          error instanceof Error
+            ? error.message
+            : "Failed to start remediation";
         setRemediateToast({
           title: "Unable to start remediation",
           message,
@@ -1171,9 +1276,13 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       }
 
       try {
-        const sessionResponse = await getChatSessionById(normalizedChatSessionId);
+        const sessionResponse = await getChatSessionById(
+          normalizedChatSessionId,
+        );
         const journeyId = normalizeLinkedId(sessionResponse.journey_ids?.[0]);
-        const journeyStepStatuses = Array.isArray(sessionResponse.journey_step_statuses)
+        const journeyStepStatuses = Array.isArray(
+          sessionResponse.journey_step_statuses,
+        )
           ? sessionResponse.journey_step_statuses
           : null;
 
@@ -1321,17 +1430,20 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
 
   useEffect(() => {
     if (forceAskAiTab) {
-      setActiveTab("ask-ai");
+      updateActiveTab("ask-ai");
     }
-  }, [forceAskAiTab]);
+  }, [forceAskAiTab, updateActiveTab]);
 
   useEffect(() => {
-    const normalizedInitialChatSessionId = normalizeLinkedId(initialChatSessionId);
+    const normalizedInitialChatSessionId =
+      normalizeLinkedId(initialChatSessionId);
     if (!normalizedInitialChatSessionId || isTicketsLoading) {
       return;
     }
 
-    if (handledInitialChatHydrationRef.current === normalizedInitialChatSessionId) {
+    if (
+      handledInitialChatHydrationRef.current === normalizedInitialChatSessionId
+    ) {
       return;
     }
     handledInitialChatHydrationRef.current = normalizedInitialChatSessionId;
@@ -1339,14 +1451,15 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     setInitialHydratedJourneyId(null);
     setInitialHydratedStepStatuses(null);
 
-    setActiveTab("ask-ai");
+    updateActiveTab("ask-ai");
 
     let isCancelled = false;
     const hydrateInitialAskAiContext = async () => {
       try {
         const matchedIncidentIndex = dashboardTickets.findIndex(
           (ticket) =>
-            normalizeLinkedId(ticket.chat_id) === normalizedInitialChatSessionId,
+            normalizeLinkedId(ticket.chat_id) ===
+            normalizedInitialChatSessionId,
         );
 
         if (matchedIncidentIndex >= 0) {
@@ -1357,17 +1470,22 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             matchedIncidentIndex,
           );
           setInitialHydratedJourneyId(
-            actionState.journeyId ?? normalizeLinkedId(matchedIncident.journey_id),
+            actionState.journeyId ??
+              normalizeLinkedId(matchedIncident.journey_id),
           );
           setInitialHydratedStepStatuses(actionState.journeyStepStatuses);
-          await openHydratedIncidentSession(matchedIncident, matchedIncidentIndex, {
-            ...actionState,
-            chatSessionId: normalizedInitialChatSessionId,
-            journeyId:
-              actionState.journeyId ??
-              normalizeLinkedId(matchedIncident.journey_id),
-            isHydrationEnabled: true,
-          });
+          await openHydratedIncidentSession(
+            matchedIncident,
+            matchedIncidentIndex,
+            {
+              ...actionState,
+              chatSessionId: normalizedInitialChatSessionId,
+              journeyId:
+                actionState.journeyId ??
+                normalizeLinkedId(matchedIncident.journey_id),
+              isHydrationEnabled: true,
+            },
+          );
           return;
         }
 
@@ -1375,13 +1493,15 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           normalizedInitialChatSessionId,
         );
         const hydratedJourneyId = hydratedContext?.journeyId ?? null;
-        const hydratedStepStatuses = hydratedContext?.journeyStepStatuses ?? null;
+        const hydratedStepStatuses =
+          hydratedContext?.journeyStepStatuses ?? null;
         setInitialHydratedJourneyId(hydratedJourneyId);
         setInitialHydratedStepStatuses(hydratedStepStatuses);
 
         if (hydratedJourneyId) {
           const matchedByJourneyIndex = dashboardTickets.findIndex(
-            (ticket) => normalizeLinkedId(ticket.journey_id) === hydratedJourneyId,
+            (ticket) =>
+              normalizeLinkedId(ticket.journey_id) === hydratedJourneyId,
           );
 
           if (matchedByJourneyIndex >= 0) {
@@ -1427,14 +1547,16 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   ]);
 
   useEffect(() => {
-    const normalizedInitialChatSessionId = normalizeLinkedId(initialChatSessionId);
+    const normalizedInitialChatSessionId =
+      normalizeLinkedId(initialChatSessionId);
     if (!normalizedInitialChatSessionId || dashboardTickets.length === 0) {
       return;
     }
 
     const matchedIncident =
       dashboardTickets.find(
-        (ticket) => normalizeLinkedId(ticket.chat_id) === normalizedInitialChatSessionId,
+        (ticket) =>
+          normalizeLinkedId(ticket.chat_id) === normalizedInitialChatSessionId,
       ) ??
       (initialHydratedJourneyId
         ? dashboardTickets.find(
@@ -1496,7 +1618,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
 
     const selectedIndex = dashboardTickets.findIndex(
       (ticket) =>
-        ticket.sys_id === selectedIncident.sys_id || ticket.id === selectedIncident.id,
+        ticket.sys_id === selectedIncident.sys_id ||
+        ticket.id === selectedIncident.id,
     );
 
     if (selectedIndex < 0) {
@@ -1588,45 +1711,51 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       (Boolean(normalizeLinkedId(initialChatSessionId)) &&
         !isInitialAskAiHydrationResolved));
 
-  const resolvedIncidentForAskAi = useMemo<ServiceNowDashboardTicketItem | null>(() => {
-    if (selectedIncident) {
-      return selectedIncident;
-    }
+  const resolvedIncidentForAskAi =
+    useMemo<ServiceNowDashboardTicketItem | null>(() => {
+      if (selectedIncident) {
+        return selectedIncident;
+      }
 
-    const normalizedInitialChatSessionId = normalizeLinkedId(initialChatSessionId);
-    const hasHydratedContext =
-      Boolean(normalizedInitialChatSessionId) &&
-      (initialHydratedJourneyId != null ||
-        (Array.isArray(initialHydratedStepStatuses) &&
-          initialHydratedStepStatuses.length > 0));
+      const normalizedInitialChatSessionId =
+        normalizeLinkedId(initialChatSessionId);
+      const hasHydratedContext =
+        Boolean(normalizedInitialChatSessionId) &&
+        (initialHydratedJourneyId != null ||
+          (Array.isArray(initialHydratedStepStatuses) &&
+            initialHydratedStepStatuses.length > 0));
 
-    if (!forceAskAiTab || !hasHydratedContext || !normalizedInitialChatSessionId) {
-      return null;
-    }
+      if (
+        !forceAskAiTab ||
+        !hasHydratedContext ||
+        !normalizedInitialChatSessionId
+      ) {
+        return null;
+      }
 
-    return {
-      id: "AMS Remediate",
-      sys_id: initialHydratedJourneyId ?? normalizedInitialChatSessionId,
-      summary: "",
-      status: "In Progress",
-      application: "ServiceNow",
-      application_category: "",
-      assigned_to_name: "",
-      assigned_to_title: "",
-      priority: "-",
-      completion_pct: 0,
-      last_updated: new Date().toISOString(),
-      chat_id: normalizedInitialChatSessionId,
-      journey_id: initialHydratedJourneyId,
-      journey_status: null,
-    };
-  }, [
-    selectedIncident,
-    initialChatSessionId,
-    forceAskAiTab,
-    initialHydratedJourneyId,
-    initialHydratedStepStatuses,
-  ]);
+      return {
+        id: "AMS Remediate",
+        sys_id: initialHydratedJourneyId ?? normalizedInitialChatSessionId,
+        summary: "",
+        status: "In Progress",
+        application: "ServiceNow",
+        application_category: "",
+        assigned_to_name: "",
+        assigned_to_title: "",
+        priority: "-",
+        completion_pct: 0,
+        last_updated: new Date().toISOString(),
+        chat_id: normalizedInitialChatSessionId,
+        journey_id: initialHydratedJourneyId,
+        journey_status: null,
+      };
+    }, [
+      selectedIncident,
+      initialChatSessionId,
+      forceAskAiTab,
+      initialHydratedJourneyId,
+      initialHydratedStepStatuses,
+    ]);
 
   return (
     <section className="h-full min-h-0 w-full overflow-auto py-5">
@@ -1653,7 +1782,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           <div className="flex items-center gap-6 pb-2">
             <button
               type="button"
-              onClick={() => setActiveTab("dashboard")}
+              onClick={() => updateActiveTab("dashboard")}
               className={`relative pb-0.5 ${activeTab === "dashboard" ? "font-semibold text-text-primary" : "text-text-secondary"}`}
               aria-selected={activeTab === "dashboard"}
             >
@@ -1673,7 +1802,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (askAiEnabled) setActiveTab("ask-ai");
+                    if (askAiEnabled) updateActiveTab("ask-ai");
                   }}
                   disabled={!askAiEnabled}
                   title={
@@ -1948,7 +2077,10 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                           className="inline-flex items-center justify-center rounded-md border border-border-light px-2 py-0.5 text-[11px] font-medium text-text-secondary"
                           aria-label={`${selectedStatusFilters.length} filters selected`}
                         >
-                          {String(selectedStatusFilters.length).padStart(2, "0")}
+                          {String(selectedStatusFilters.length).padStart(
+                            2,
+                            "0",
+                          )}
                         </span>
                       </div>
                       <button
