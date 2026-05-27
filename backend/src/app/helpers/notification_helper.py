@@ -1070,3 +1070,75 @@ def fire_task_unassigned(
             access_token=access_token,
         )
     )
+
+
+async def _notify_genwizard_step_output_received(
+    *,
+    tenant_id: str,
+    recipient_user_id: str,
+    chat_session_id: str,
+    journey_id: str,
+    step_id: str,
+    step_status: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        notif = Notification(
+            title="Step output received",
+            description="Output for your step is ready to review.",
+            priority=Priority.MEDIUM,
+            type="genwizard_step_output_received",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=recipient_user_id,
+            action_url=(
+                f"/canvas/playground?chat_id={chat_session_id}"
+                f"&journey_id={journey_id}&step_id={step_id}"
+            ),
+            action_label="Open step",
+            detail_body=(
+                f"Output for step {step_id} was received and marked as {step_status}. "
+                "You can review it now."
+            ),
+            key_details=[
+                KeyDetail(label="Chat session ID", value=chat_session_id),
+                KeyDetail(label="Journey ID", value=journey_id),
+                KeyDetail(label="Step ID", value=step_id),
+                KeyDetail(label="Step status", value=step_status),
+            ],
+            actor_name="GenWizard",
+            entity_id=step_id,
+            entity_type="journey_step",
+            tags=["genwizard", "step", "output"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building genwizard_step_output_received notification")
+
+
+def fire_genwizard_step_output_received(
+    *,
+    tenant_id: str,
+    recipient_user_id: str,
+    chat_session_id: str,
+    journey_id: str,
+    step_id: str,
+    step_status: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a step-output-received notification for GenWizard testing flow."""
+    if not _is_enabled():
+        return
+
+    _fire(
+        _notify_genwizard_step_output_received(
+            tenant_id=tenant_id,
+            recipient_user_id=recipient_user_id,
+            chat_session_id=chat_session_id,
+            journey_id=journey_id,
+            step_id=step_id,
+            step_status=step_status,
+            access_token=access_token,
+        )
+    )

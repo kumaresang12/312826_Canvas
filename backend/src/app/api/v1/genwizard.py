@@ -5,12 +5,17 @@ from __future__ import annotations
 import json
 import logging
 from typing import Any
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
+from sqlmodel import Session, select
 
 from app.core.security import extract_tenant_and_user
+from app.db.engine import engine
+from app.db.models import ChatSession, JourneyChatSession
+from app.helpers.notification_helper import fire_genwizard_step_output_received
 from app.services.genwizard_service import GenWizardService
 from app.utils.keycloak import validate_access_token
 
@@ -28,9 +33,15 @@ class GenWizardWebhookData(BaseModel):
 
 class GenWizardWebhookRequest(BaseModel):
     message: Any | None = None
-    data: GenWizardWebhookData
-    conversation_id: str
+    data: GenWizardWebhookData | None = None
+    conversation_id: str | None = None
     step_id: str | None = None
+    chat_session_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("chat_session_id", "Chat_session_id"),
+    )
+    journey_id: str | None = None
+    step_status: str | None = None
 
 
 @router.post(
@@ -48,6 +59,7 @@ class GenWizardWebhookRequest(BaseModel):
 async def genwizard_webhook(
     payload: GenWizardWebhookRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
+    testing: str | None = Header(default=None),
 ) -> dict[str, Any]:
     """Receive and process incoming GenWizard webhook events.
 
@@ -95,8 +107,82 @@ async def genwizard_webhook(
 
     logger.info(
         "GenWizard webhook received (auth passed):\n%s",
-        json.dumps(payload.model_dump(mode="json"), indent=2),
+        json.dumps(payload.model_dump(mode="json", exclude_none=True), indent=2),
     )
+
+    testing_enabled = str(testing or "").strip().lower() in {"1", "true", "yes", "y"}
+    if testing_enabled:
+        payload_data = payload.model_dump(mode="json", exclude_none=True)
+        chat_session_id_text = str(payload_data.get("chat_session_id") or "").strip()
+        journey_id_text = str(payload_data.get("journey_id") or "").strip()
+        step_id_text = str(payload_data.get("step_id") or "").strip()
+        step_status = "completed"
+
+        if not chat_session_id_text or not journey_id_text or not step_id_text:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "testing=true requires body fields: "
+                    "chat_session_id, journey_id, step_id"
+                ),
+            )
+
+        try:
+            chat_session_uuid = UUID(chat_session_id_text)
+            journey_uuid = UUID(journey_id_text)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="chat_session_id and journey_id must be valid UUIDs",
+            ) from exc
+
+        with Session(engine) as db_session:
+            journey_chat_link = db_session.exec(
+                select(JourneyChatSession).where(
+                    JourneyChatSession.chat_id == chat_session_uuid,
+                    JourneyChatSession.journey_id == journey_uuid,
+                    JourneyChatSession.tenant_id == tenant_id,
+                )
+            ).first()
+
+            recipient_user_id = (
+                str(journey_chat_link.user_id).strip() if journey_chat_link and journey_chat_link.user_id else ""
+            )
+            if not recipient_user_id:
+                chat_session = db_session.exec(
+                    select(ChatSession).where(
+                        ChatSession.chat_id == chat_session_uuid,
+                        ChatSession.tenant_id == tenant_id,
+                        ChatSession.is_deleted == False,  # noqa: E712
+                    )
+                ).first()
+                recipient_user_id = str(chat_session.user_id).strip() if chat_session and chat_session.user_id else ""
+
+        if not recipient_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Could not resolve recipient user for chat_session_id and journey_id",
+            )
+
+        fire_genwizard_step_output_received(
+            tenant_id=tenant_id,
+            recipient_user_id=recipient_user_id,
+            chat_session_id=chat_session_id_text,
+            journey_id=journey_id_text,
+            step_id=step_id_text,
+            step_status=step_status,
+            access_token=access_token,
+        )
+
+        return {
+            "status": "testing_notification_sent",
+            "chat_session_id": chat_session_id_text,
+            "journey_id": journey_id_text,
+            "step_id": step_id_text,
+            "step_status": step_status,
+            "recipient_user_id": recipient_user_id,
+            "message": "Testing payload accepted and notification queued.",
+        }
 
     # TODO: Temporarily disabled for deployment inspection
     # Uncomment below to enable full webhook processing:
