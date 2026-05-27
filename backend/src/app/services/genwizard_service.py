@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import ipaddress
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 from typing import Any
@@ -17,19 +15,13 @@ from sqlmodel import Session, select
 
 from app.db.engine import engine
 from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft
-from app.core.config import settings
-from app.services.hitl_service import forward_response_to_execution
 from app.services.ih_service import send_step_output
 from app.services.visualization_service import VisualizationService
-from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
 
 FETCH_TIMEOUT_SECONDS = 20.0
 MAX_MARKDOWN_BYTES = 2 * 1024 * 1024
-DEFAULT_ALLOWED_PRESIGNED_HOSTS = {
-    "dhuat-agentmanagerstandalonestaging.atrmywizard-aiops.com",
-}
 
 
 def _parse_output_json(output_text: str) -> dict[str, Any]:
@@ -53,32 +45,6 @@ def _extract_presigned_url(output_json: dict[str, Any]) -> str:
     hostname = str(parsed.hostname or "").strip().lower()
     if not hostname:
         raise ValueError("presigned_url host is missing")
-
-    env_hosts = {
-        h.strip().lower()
-        for h in str(os.environ.get("GENWIZ_PRESIGNED_ALLOWED_HOSTS") or "").split(",")
-        if h.strip()
-    }
-    allowed_hosts = set(DEFAULT_ALLOWED_PRESIGNED_HOSTS)
-    allowed_hosts.update(env_hosts)
-
-    if hostname not in allowed_hosts:
-        raise ValueError("presigned_url host is not in allowlist")
-
-    try:
-        host_ip = ipaddress.ip_address(hostname)
-    except ValueError:
-        host_ip = None
-
-    if host_ip is not None and (
-        host_ip.is_private
-        or host_ip.is_loopback
-        or host_ip.is_link_local
-        or host_ip.is_unspecified
-        or host_ip.is_multicast
-        or host_ip.is_reserved
-    ):
-        raise ValueError("presigned_url host ip is not allowed")
 
     return presigned_url
 
@@ -156,8 +122,7 @@ class GenWizardService:
         3. Parse pre-signed URL from payload.data.output, fetch markdown.
         4. Persist markdown as visualization output for resolved step UUID.
         5. Update step status in draft flow_json.
-        6. Notify IH using existing HITL resolution functionality.
-        7. Send markdown to IH step output PUT endpoint.
+        6. Send markdown to IH step output PUT endpoint.
         """
         tenant_id_text = str(tenant_id or "").strip()
         if not tenant_id_text:
@@ -254,41 +219,6 @@ class GenWizardService:
             db_session.add(draft)
             db_session.commit()
             db_session.refresh(draft)
-
-            workflow_id = str(draft.ih_workflow_id or "").strip() or str(journey_id)
-
-        ih_access_token = None
-        try:
-            ih_access_token = await exchange_token_for_access(
-                access_token,
-                audience=settings.ih_audience,
-            )
-            if not ih_access_token:
-                logger.warning(
-                    "IH token exchange returned empty token for journey_id=%s step_uuid=%s",
-                    journey_id,
-                    step_uuid,
-                )
-        except Exception as exc:
-            logger.warning(
-                "IH token exchange failed for journey_id=%s step_uuid=%s: %s",
-                journey_id,
-                step_uuid,
-                exc,
-            )
-
-        await forward_response_to_execution(
-            workflow_id,
-            {
-                "step_id": ih_step_id,
-                "scenario": "execution_complete",
-                "provided_inputs": {
-                    "status": step_status,
-                    "source": "genwizard_webhook",
-                },
-            },
-            ih_access_token=ih_access_token,
-        )
 
         ih_put_response = await send_step_output(
             journey_id=journey_id,
