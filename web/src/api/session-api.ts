@@ -5128,76 +5128,136 @@ export function useGetMarketplaceAgents() {
 }
 
 /**
- * Variables accepted by the marketplace GraphQL `FetchMCPs` query.
- * All fields are optional and forwarded as query params to
- * `GET /v1/marketplace/fetch-mcps`.
+ * MCP Connection configuration for a tool.
  */
-export interface FetchMcpsVariables {
-  lang?: string;
+export interface McpConnectionAuthentication {
+  type?: string;
+  options?: {
+    bearer?: {
+      header?: string;
+      prefix?: string;
+      token_env?: string;
+    };
+    api_key?: {
+      header?: string;
+      key_env?: string;
+    };
+    basic?: {
+      username_env?: string;
+      password_env?: string;
+    };
+    oauth2?: {
+      token_endpoint?: string;
+      client_id_env?: string;
+      client_secret_env?: string;
+      scopes?: string[];
+    };
+    none?: Record<string, unknown>;
+  };
+}
+
+export interface McpCustomHeader {
+  key?: string;
+  value?: string;
+}
+
+export interface McpConfigurationEnvironment {
+  key?: string;
+  value?: string;
+}
+
+export interface McpConfigurationSettings {
+  connection_timeout?: number;
+  request_timeout?: number;
+  retry_attempts?: number;
+  retry_delay?: number;
+  cache_enabled?: boolean;
+  max_connections?: number;
+}
+
+export interface McpConfiguration {
+  environment?: McpConfigurationEnvironment[];
+  settings?: McpConfigurationSettings;
+}
+
+export interface McpConnection {
+  endpoint?: string;
+  transport?: string;
+  authentication?: McpConnectionAuthentication;
+  custom_headers?: McpCustomHeader[];
+  configuration?: McpConfiguration;
+}
+
+export interface ToolCategory {
+  name?: string;
+  values?: string[];
+}
+
+/**
+ * Single tool item returned by GET /v1/marketplace/get-mcp-details
+ */
+export interface MarketplaceToolItem {
+  assetType?: string;
+  contributionType?: string;
+  stepName?: string;
+  description?: string;
+  version?: string;
+  publisher?: string;
+  license?: string;
+  lastUpdated?: string;
+  domain?: string[];
+  department?: string;
+  capabilities?: string[];
+  integration?: string[];
+  category?: ToolCategory[];
+  tools?: unknown[];
+  mcp_connection?: McpConnection;
+  [key: string]: unknown;
+}
+
+/**
+ * Response from GET /v1/marketplace/get-mcp-details
+ */
+export interface GetMarketplaceDetailsResponse {
+  result?: MarketplaceToolItem[];
+}
+
+/**
+ * Variables accepted by the marketplace `get-tools-list` endpoint.
+ * All fields are optional and forwarded as query params.
+ */
+export interface FetchToolsListVariables {
   page?: number;
   limit?: number;
-  assetId?: string;
-  assetIds?: string[];
-  catalogId?: number;
-  catalogDataId?: number;
+  search?: string;
+  filter?: string;
+  [key: string]: unknown;
 }
 
-/**
- * Shape of the marketplace GraphQL `FetchMCPs` response. The wrapper returns
- * the raw GraphQL body so callers can inspect both `data` and any `errors`.
- */
-export interface FetchMcpsResponse {
-  data?: {
-    fetchMCPs?: {
-      statusCode?: number;
-      statusMessage?: string;
-      totalCount?: number;
-      data?: unknown;
-      __typename?: string;
-    };
-  };
-  errors?: Array<{
-    message?: string;
-    [key: string]: unknown;
-  }>;
-}
+
 
 /**
- * Wrapper for `GET /v1/marketplace/fetch-mcps`, the BFF endpoint that proxies
- * the marketplace GraphQL `FetchMCPs` query. Returns the raw GraphQL body.
+ * Wrapper for `GET /v1/marketplace/get-mcp-details`, the BFF endpoint that returns
+ * the marketplace MCP tools list with full MCP connection details.
  */
-export function useFetchMarketplaceMcps() {
+export function useFetchMarketplaceToolsDetails() {
   const { user } = useAuth();
 
   return useCallback(
-    async (variables: FetchMcpsVariables = {}): Promise<FetchMcpsResponse> => {
+    async (variables: FetchToolsListVariables = {}): Promise<GetMarketplaceDetailsResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
       }
 
       const params = new URLSearchParams();
-      if (variables.lang) params.set("lang", variables.lang);
       if (typeof variables.page === "number") params.set("page", String(variables.page));
       if (typeof variables.limit === "number") params.set("limit", String(variables.limit));
-      if (variables.assetId) params.set("assetId", variables.assetId);
-      if (typeof variables.catalogId === "number") {
-        params.set("catalogId", String(variables.catalogId));
-      }
-      if (typeof variables.catalogDataId === "number") {
-        params.set("catalogDataId", String(variables.catalogDataId));
-      }
-      // Repeat for list params (assetIds=foo&assetIds=bar).
-      if (variables.assetIds) {
-        for (const id of variables.assetIds) {
-          params.append("assetIds", id);
-        }
-      }
+      if (variables.search) params.set("search", variables.search);
+      if (variables.filter) params.set("filter", variables.filter);
 
       const queryString = params.toString();
-      const url = `${API_BASE_URL}/v1/marketplace/fetch-mcps${
-        queryString ? `?${queryString}` : ""
-      }`;
+      const url = `${API_BASE_URL}/v1/marketplace/get-mcp-details`;
 
       const response = await authFetch(url, {
         method: "GET",
@@ -5218,12 +5278,13 @@ export function useFetchMarketplaceMcps() {
         throw new Error(errorMessage);
       }
 
-      const data: FetchMcpsResponse = await response.json();
+      const data: GetMarketplaceDetailsResponse = await response.json();
       return data;
     },
     [user],
   );
 }
+
 
 /**
  * One result row returned by the marketplace `catalogSearch` GraphQL query.

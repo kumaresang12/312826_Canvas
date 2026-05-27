@@ -29,7 +29,7 @@ type MarketplaceMcpsStore = {
 
 // Mirrors the deduplication + TTL pattern in `marketplaceAgentsStore` so
 // navigating away from the catalog (e.g. opening a detail page) and back
-// reuses the in-memory copy instead of re-hitting `/v1/marketplace/fetch-mcps`
+// reuses the in-memory copy instead of re-hitting `/v1/marketplace/get-mcp-details`
 // on every remount.
 export const useMarketplaceMcpsStore = create<MarketplaceMcpsStore>((set, get) => ({
   records: [],

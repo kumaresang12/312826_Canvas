@@ -221,7 +221,7 @@ const MarketplaceAgentDetails: FC = () => {
   const _description = getDescription(record);
   const about = getAbout(record);
 
-  // MCP server records come from /v1/marketplace/fetch-mcps and are stamped
+  // MCP server records come from /v1/marketplace/get-mcp-details and are stamped
   // by the extractor with `type: 'mcp_server'` + a `'mcp'` tag. The catalog
   // also routes "MCP Servers" filter through the same path. Use either
   // signal to drop tabs that don't make sense for MCPs (no ROI/Pricing/
@@ -394,7 +394,7 @@ const MarketplaceAgentDetails: FC = () => {
 
   const roi = record.roiAndValue?.roi;
   // Show "N/A" when the source record (e.g. MCP servers from
-  // /v1/marketplace/fetch-mcps) doesn't carry roi data — surface a clear
+  // /v1/marketplace/get-mcp-details) doesn't carry roi data — surface a clear
   // placeholder instead of a blank cell so users know the field exists but
   // no value was supplied by the upstream API.
   const NA_PLACEHOLDER = 'N/A';

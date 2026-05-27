@@ -9,11 +9,12 @@ import {
 } from 'react-icons/io5';
 
 import {
-  useFetchMarketplaceMcps,
+  useFetchMarketplaceToolsDetails,
   useGetMarketplaceAgents,
   useSearchMarketplaceCatalog,
   type CatalogSearchResponse,
-  type FetchMcpsResponse,
+  type GetMarketplaceDetailsResponse,
+  type MarketplaceToolItem,
 } from '../api/session-api';
 import {
   useMarketplaceAgentsStore,
@@ -292,9 +293,6 @@ const toMarketplaceCardAgents = (
 // canonical `mcp` tag + `mcp_server` type so the existing type-filter logic
 // continues to match (the upstream `type` field is `source_code`/`deployed`,
 // not an MCP marker).
-const MCP_RECORD_LIST_KEYS = ['records', 'mcps', 'items', 'data', 'results'] as const;
-
-type RawMcpRecord = Record<string, unknown>;
 
 const readString = (value: unknown): string | undefined => {
   if (typeof value !== 'string') {
@@ -315,126 +313,58 @@ const readStringArray = (value: unknown): string[] | undefined => {
   return items.length > 0 ? items : undefined;
 };
 
-// `usage` arrives as a JSON-encoded string like
-// `"{\"rating\": \"4.8\", \"total_runs\": \"3142\"}"`. Some environments may
-// already deliver an object — handle both.
-const parseUsageBlob = (
-  value: unknown,
-): { rating?: number; raw?: Record<string, unknown> } => {
-  let parsed: unknown = value;
-  if (typeof parsed === 'string') {
-    try {
-      parsed = JSON.parse(parsed);
-    } catch {
-      return {};
-    }
-  }
-  if (!parsed || typeof parsed !== 'object') {
-    return {};
-  }
-  const obj = parsed as Record<string, unknown>;
-  const ratingRaw = obj.rating;
-  let rating: number | undefined;
-  if (typeof ratingRaw === 'number' && Number.isFinite(ratingRaw)) {
-    rating = ratingRaw;
-  } else if (typeof ratingRaw === 'string') {
-    const numeric = Number.parseFloat(ratingRaw);
-    if (Number.isFinite(numeric)) {
-      rating = numeric;
-    }
-  }
-  return { rating, raw: obj };
-};
-
-const mapRawMcpRecord = (item: RawMcpRecord): MarketplaceAgentRecord => {
-  const name = readString(item.name) ?? readString(item.agentName) ?? readString(item.title);
-  const description =
-    readString(item.description) ??
-    readString(item.shortDescription) ??
-    readString(item.about);
-  const publisher =
-    readString(item.publisher) ??
-    readString(item.provider) ??
-    readString(item.updated_by);
+const mapToolItemToRecord = (item: MarketplaceToolItem): MarketplaceAgentRecord => {
+  const name = readString(item.stepName) ?? readString((item as any).name);
+  const description = readString(item.description);
+  const publisher = readString(item.publisher);
   const version = readString(item.version);
-  const status = readString(item.status);
-  const updatedAt =
-    readString(item.last_updated) ??
-    readString(item.updatedAt) ??
-    readString(item.updated_at) ??
-    readString(item.created_at);
+  const status = readString(item.assetType);
+  const updatedAt = readString(item.lastUpdated);
 
-  // `catalog_data_names` is the human-readable category label (e.g.
-  // ["Customer Service"], ["Engineering"], ["Reinvention"]). Upstream
-  // `department` is a numeric FK that isn't useful for display, so prefer
-  // catalog_data_names everywhere the UI shows a category/skill.
-  const catalogDataNames = readStringArray(item.catalog_data_names) ?? [];
+  // Extract category from the category array structure
+  const categoryValues = item.category
+    ?.map((cat) => readString(cat.name))
+    .filter((val): val is string => val !== undefined) ?? [];
   const primaryCategory =
-    catalogDataNames[0] ??
-    readString(item.category) ??
-    readString(item.categoryValue);
+    categoryValues[0] ??
+    readString(item.department);
 
-  const usage = parseUsageBlob(item.usage);
-
-  const serialNumberRaw = item.id ?? item.serialNumber;
-  const serialNumber =
-    typeof serialNumberRaw === 'number' && Number.isFinite(serialNumberRaw)
-      ? serialNumberRaw
-      : typeof serialNumberRaw === 'string' && Number.isFinite(Number(serialNumberRaw))
-        ? Number(serialNumberRaw)
-        : undefined;
-
-  const existingTags = readStringArray(item.tag) ?? [];
-  const hasMcpTag = existingTags.some((value) => value.toLowerCase().includes('mcp'));
-  const tag = hasMcpTag ? existingTags : [...existingTags, 'mcp'];
+  // All tools from get-tools-list are MCPs
+  const existingTags = readStringArray(item.integration) ?? [];
+  const tag = existingTags.length > 0 ? existingTags : ['mcp'];
 
   return {
-    serialNumber,
+    serialNumber: undefined,
     agentName: name,
     shortDescription: description,
     description,
     capabilities: readStringArray(item.capabilities),
-    integrations: readStringArray(item.integrations),
+    integrations: readStringArray(item.integration),
     provider: publisher,
     version,
-    // Upstream `type` is `source_code`/`deployed`; override so the existing
-    // MCP type filter (matches on `type` or `tag` containing "mcp") works.
+    // All items from get-tools-list are MCP servers
     type: 'mcp_server',
     status,
     category: primaryCategory,
     department: primaryCategory,
     categoryValue: primaryCategory,
-    rating: usage.rating,
-    usage: usage.rating !== undefined ? { rating: usage.rating } : undefined,
+    rating: undefined,
+    usage: undefined,
     updatedAt,
     tag,
     catalogPolicies: {},
   };
-};
+}
 
-const extractMcpRecords = (response: FetchMcpsResponse): MarketplaceAgentRecord[] => {
-  const raw = response.data?.fetchMCPs?.data;
-  if (raw == null) {
+const extractMcpRecords = (response: GetMarketplaceDetailsResponse): MarketplaceAgentRecord[] => {
+  const tools = response.result;
+  if (!Array.isArray(tools)) {
     return [];
   }
 
-  let candidates: unknown[] = [];
-  if (Array.isArray(raw)) {
-    candidates = raw;
-  } else if (typeof raw === 'object') {
-    const wrapper = raw as Record<string, unknown>;
-    for (const key of MCP_RECORD_LIST_KEYS) {
-      const value = wrapper[key];
-      if (Array.isArray(value)) {
-        candidates = value;
-        break;
-      }
-    }
-  }
-
-  return candidates
-    .filter((item): item is RawMcpRecord => typeof item === 'object' && item !== null)
-    .map(mapRawMcpRecord);
+  return tools
+    .filter((item): item is MarketplaceToolItem => typeof item === 'object' && item !== null)
+    .map(mapToolItemToRecord);
 };
 
 type CatalogSearchStatus =
@@ -453,7 +383,7 @@ const MarketplaceCatalog: FC = () => {
       }
     | undefined;
   const getMarketplaceAgents = useGetMarketplaceAgents();
-  const fetchMarketplaceMcps = useFetchMarketplaceMcps();
+  const fetchMarketplaceToolsDetails = useFetchMarketplaceToolsDetails();
   const searchMarketplaceCatalog = useSearchMarketplaceCatalog();
   const marketplaceAgentsData = useMarketplaceAgentsStore((state) => state.records);
   const agentsLoading = useMarketplaceAgentsStore((state) => state.loading);
@@ -461,7 +391,7 @@ const MarketplaceCatalog: FC = () => {
   const fetchMarketplaceAgents = useMarketplaceAgentsStore((state) => state.fetchAgents);
   // MCP records are cached in a dedicated zustand store (TTL + in-flight
   // dedup) so navigating away from the catalog and back doesn't refire
-  // /v1/marketplace/fetch-mcps for the duration of the cache window.
+  // /v1/marketplace/get-mcp-details for the duration of the cache window.
   const mcpServerRecords = useMarketplaceMcpsStore((state) => state.records);
   const mcpStoreError = useMarketplaceMcpsStore((state) => state.error);
   const fetchMcps = useMarketplaceMcpsStore((state) => state.fetchMcps);
@@ -520,32 +450,23 @@ const MarketplaceCatalog: FC = () => {
     void loadMarketplaceAgents();
   }, [fetchMarketplaceAgents, getMarketplaceAgents]);
 
-  // Pull MCP catalog rows from the marketplace GraphQL `FetchMCPs` query via
-  // the BFF proxy, but route through `useMarketplaceMcpsStore` so the
-  // result is cached (5 min TTL) and in-flight calls are de-duplicated.
-  // This prevents `/v1/marketplace/fetch-mcps` from re-firing every time
-  // the user opens a Detail page and clicks Back, and also collapses
-  // React 18 StrictMode's dev-mode double-invoke into a single request.
+  // Pull MCP catalog rows from the new `/v1/marketplace/get-mcp-details` endpoint
+  // and route through `useMarketplaceMcpsStore` so the result is cached (5 min TTL)
+  // and in-flight calls are de-duplicated. This prevents the endpoint from re-firing
+  // every time the user opens a Detail page and clicks Back.
   useEffect(() => {
     void fetchMcps(async () => {
-      const response: FetchMcpsResponse = await fetchMarketplaceMcps({ lang: 'en-English' });
-      if (response.errors && response.errors.length > 0) {
-        const message =
-          response.errors.map((err) => err.message ?? 'GraphQL error').join('; ') ||
-          'GraphQL errors returned';
-        throw new Error(message);
-      }
-      const fetchResult = response.data?.fetchMCPs;
+      const response: GetMarketplaceDetailsResponse = await fetchMarketplaceToolsDetails({});
       const records = extractMcpRecords(response);
       return {
         records,
         meta: {
-          totalCount: fetchResult?.totalCount ?? records.length,
-          statusMessage: fetchResult?.statusMessage ?? 'OK',
+          totalCount: records.length,
+          statusMessage: 'OK',
         },
       };
     });
-  }, [fetchMcps, fetchMarketplaceMcps]);
+  }, [fetchMcps, fetchMarketplaceToolsDetails]);
 
   // Drive /v1/marketplace/search-catalog from the *submitted* search query
   // only (the user pressing Enter — see `handleSearchKeyDown` below — or
