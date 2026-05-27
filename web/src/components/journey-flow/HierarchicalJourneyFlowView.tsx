@@ -1035,6 +1035,7 @@ async function consumeExecuteStepsSse(
   response: Response,
   onHitlRequest: (payload: Record<string, unknown>) => void,
   streamHandlers?: DraftStreamHandlers | null,
+  chatSessionId?: string | null,
 ): Promise<ExecuteStepsSseResult> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("text/event-stream") || !response.body) {
@@ -1067,6 +1068,46 @@ async function consumeExecuteStepsSse(
     const eventType = String(payload.type ?? "");
 
     if (eventType === "stream_end") return { done: true };
+
+    // Forward `system_generated` events as a global `llm-system-event`.
+    // The Run-button path bypasses the Ask-AI useSSE machinery, so without
+    // this bridge `StepProgressEffects` never sees `Step: N_started` /
+    // `Step: N_completed` / `Step: N_failed` and the step icons never
+    // transition from "Ready for Execution" → "Execution in Progress" →
+    // "Execution Completed" / "Cannot Be Executed" during a run.
+    if (eventType === "system_generated" && payload.metadata) {
+      const metadata =
+        typeof payload.metadata === "object" && payload.metadata !== null
+          ? (payload.metadata as Record<string, unknown>)
+          : {};
+      window.dispatchEvent(
+        new CustomEvent("llm-system-event", {
+          detail: {
+            ...metadata,
+            chatSessionId: chatSessionId ?? undefined,
+          },
+        }),
+      );
+      return {};
+    }
+
+    // Forward streamed assistant text into the chat panel. The Run-button
+    // path bypasses the Ask-AI useSSE machinery, so without this dispatch
+    // every `{type:"content"}` chunk from /v1/journeys/execute/step would
+    // be silently dropped. `useSession` listens for this event and lazily
+    // creates a single streaming assistant bubble that gets appended to.
+    if (eventType === "content") {
+      const content =
+        typeof payload.content === "string" ? payload.content : "";
+      if (content) {
+        window.dispatchEvent(
+          new CustomEvent("journey-execute-content", {
+            detail: { content },
+          }),
+        );
+      }
+      return {};
+    }
 
     if (eventType === "hitl-mcp-ui") {
       hitlMcpHandled = true;
@@ -1198,6 +1239,10 @@ async function consumeExecuteStepsSse(
       streamHandlers?.clearUploadStreaming();
     }
     reader.releaseLock();
+    // Always finalize the chat-panel streaming bubble (success, error, or
+    // cancel) so the user never sees a perpetually-streaming message after
+    // the SSE connection terminates.
+    window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
   }
 }
 
@@ -4636,34 +4681,90 @@ const HierarchicalJourneyFlowView: React.FC<
     typeof journeyStatus === "string" &&
     journeyStatus.trim().toLowerCase() === "approved";
 
+  // Journey statuses that allow `/v1/journeys/execute/step` to fire on a
+  // hydrated (re-opened) journey. Mirrors backend `JourneyStatus`:
+  //   APPROVED          — plan approved, never executed → run all pending
+  //   execution_started — interrupted run → resume pending
+  // Excluded by design:
+  //   DRAFT/PUBLISHED/ARCHIVED — pre-approval, nothing to execute
+  //   execution_completed/_failed — end states; re-running would re-execute
+  //     completed steps (failed runs surface their own retry path)
+  const HYDRATION_RUNNABLE_STATUSES = ["APPROVED", "execution_started"];
+
+  const normalizedJourneyStatus =
+    typeof journeyStatus === "string" ? journeyStatus.trim() : "";
+
+  // Hydration gate: case-aware match against the backend enum, plus a
+  // defensive lowercase fallback for "approved" (legacy data may still flow
+  // through with that casing).
+  const isStaticallyRunnable =
+    HYDRATION_RUNNABLE_STATUSES.includes(normalizedJourneyStatus) ||
+    normalizedJourneyStatus.toLowerCase() === "approved";
+
+  // Approval-equivalent flag — kept for the legacy toast wording inside
+  // executeStepsById and any downstream component that still reads this.
   const isJourneyApproved = isStaticallyApproved || isPlanApprovedInSession;
 
-  // When already approved via prop, skip the stream-response check (no new stream fires on reopen).
-  // When approved via in-session stream event, hasReceivedSystemStreamResponse will already be true.
-  const isStreamCheckPassed = isStaticallyApproved || hasReceivedSystemStreamResponse;
+  // Runnable = either hydrated into a runnable status OR the live planning
+  // stream just emitted `Plan Approved`. Encodes both scenarios the user
+  // asked for (hydrated journey + runtime stream) in a single predicate.
+  const isJourneyRunnable = isStaticallyRunnable || isPlanApprovedInSession;
 
+  // Stream-response gate: only meaningful while a live planning stream is
+  // in flight. Skip the check entirely when the journey is hydrated into
+  // any runnable status (APPROVED / execution_started) — for those, the
+  // planning stream already finished in a prior session and no fresh
+  // stream events will arrive on reopen. Live sessions still rely on
+  // hasReceivedSystemStreamResponse (flipped by the system-event listener).
+  const isStreamCheckPassed =
+    isStaticallyRunnable || hasReceivedSystemStreamResponse;
+
+  // Run-button policy:
+  //   • Disabled in collab/read-only mode.
+  //   • Disabled while a run is mid-flight (prevents double-fire).
+  //   • Disabled when the journey isn't in a runnable state (hydrated into
+  //     DRAFT/PUBLISHED/ARCHIVED/execution_completed/execution_failed AND
+  //     no live `Plan Approved` event has arrived).
+  //   • Disabled when session/journey context isn't ready.
   const isRunButtonEnabled =
-    isJourneyApproved &&
-    isStreamCheckPassed &&
-    !isExecutingRun &&
-    !!chatSessionId &&
-    !!journeyId;
+    !isExecutingRun && isJourneyRunnable && !!chatSessionId && !!journeyId;
 
   const executeStepsById = useCallback(async (stepIds: string[]) => {
 
-    if (!isJourneyApproved) {
+    // Journey-state gate: only allowed when the journey is in a runnable
+    // state (APPROVED / execution_started on hydration, or live Plan
+    // Approved received). Tailor the toast wording so the user understands
+    // why the action is rejected — "approved" alone isn't accurate now
+    // that we also reject completed/failed.
+    if (!isJourneyRunnable) {
+      const message = !isJourneyApproved
+        ? "Run is enabled only after journey approval."
+        : normalizedJourneyStatus === "execution_completed"
+          ? "This journey has already finished executing."
+          : normalizedJourneyStatus === "execution_failed"
+            ? "This journey has finished with errors and cannot be re-run from here."
+            : "Run is unavailable for this journey state.";
       onShowNotificationToast?.({
         title: "Run unavailable",
-        message: "Run is enabled only after journey approval.",
+        message,
         variant: "error",
       });
       return;
     }
 
-    if (
-      isExecutingRun ||
-      !isStreamCheckPassed
-    ) {
+    // Already running: silent no-op — the button is disabled during an
+    // active run, so this branch only triggers for keyboard fast-clicks.
+    if (isExecutingRun) {
+      return;
+    }
+
+    if (!isStreamCheckPassed) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message:
+          "Journey is still initializing. Please wait for the planning stream to finish before running.",
+        variant: "error",
+      });
       return;
     }
 
@@ -4735,6 +4836,25 @@ const HierarchicalJourneyFlowView: React.FC<
 
     try {
       setIsExecutingRun(true);
+
+      // Enable the Deliverables tab the moment Run is clicked. Canvas.tsx
+      // listens for `llm-system-event` and flips `journeyRunStarted` to
+      // `true` whenever it sees `event === "journey_run_started"`, which
+      // ungates the Deliverables tab and lets `FullScreenMarkdownPreview`
+      // start streaming visualizations as steps emit content. The backend
+      // /v1/journeys/execute/step stream emits `Step: N_started` per
+      // step but no synthetic top-level `journey_run_started`, so we
+      // dispatch one here so the tab unlocks immediately rather than only
+      // after the first step finishes (or never, if execution stalls).
+      window.dispatchEvent(
+        new CustomEvent("llm-system-event", {
+          detail: {
+            event: "journey_run_started",
+            chatSessionId: chatSessionId ?? undefined,
+          },
+        }),
+      );
+
       // const token = getAccessToken();
       // if (!token) {
       //   throw new Error("Missing access token");
@@ -4782,34 +4902,49 @@ const HierarchicalJourneyFlowView: React.FC<
       }
 
       const { errorMessage: executeStepsErrorMessage, journeyCompleted } =
-        await consumeExecuteStepsSse(response, (payload) => {
-          const mcpContent =
-            payload.type === "hitl-mcp-ui" && payload.content
-              ? String(payload.content)
-              : null;
-          const pending = {
-            request_id: String(payload.request_id ?? ""),
-            message: String(payload.message ?? "An action is required to continue."),
-            options: Array.isArray(payload.options)
-              ? (payload.options as string[])
-              : ["retry", "skip", "abort"],
-            input_type: String(payload.input_type ?? ""),
-            scenario: String(payload.scenario ?? ""),
-            step_id: payload.step_id != null ? String(payload.step_id) : null,
-            step_name: payload.stepName != null ? String(payload.stepName) : null,
-            tool_name: payload.tool_name != null ? String(payload.tool_name) : null,
-            workflow_id: payload.workflow_id != null ? String(payload.workflow_id) : null,
-            mcpContent,
-          };
-          setPendingHitl(pending);
+        await consumeExecuteStepsSse(
+          response,
+          (payload) => {
+            const mcpContent =
+              payload.type === "hitl-mcp-ui" && payload.content
+                ? String(payload.content)
+                : null;
+            const pending = {
+              request_id: String(payload.request_id ?? ""),
+              message: String(
+                payload.message ?? "An action is required to continue.",
+              ),
+              options: Array.isArray(payload.options)
+                ? (payload.options as string[])
+                : ["retry", "skip", "abort"],
+              input_type: String(payload.input_type ?? ""),
+              scenario: String(payload.scenario ?? ""),
+              step_id: payload.step_id != null ? String(payload.step_id) : null,
+              step_name:
+                payload.stepName != null ? String(payload.stepName) : null,
+              tool_name:
+                payload.tool_name != null ? String(payload.tool_name) : null,
+              workflow_id:
+                payload.workflow_id != null
+                  ? String(payload.workflow_id)
+                  : null,
+              mcpContent,
+            };
+            setPendingHitl(pending);
 
-          // If the BFF provided a MCP UI payload, inject it into the chat as an MCP_UI message
-          if (mcpContent) {
-            window.dispatchEvent(
-              new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }),
-            );
-          }
-        });
+            // If the BFF provided a MCP UI payload, inject it into the chat
+            // as an MCP_UI message
+            if (mcpContent) {
+              window.dispatchEvent(
+                new CustomEvent("hitl-mcp-message", {
+                  detail: { content: mcpContent },
+                }),
+              );
+            }
+          },
+          null,
+          chatSessionId,
+        );
 
       if (journeyCompleted) {
         setJourneyInterrupted(false);
@@ -4844,8 +4979,11 @@ const HierarchicalJourneyFlowView: React.FC<
     chatSessionId,
     isStreamCheckPassed,
     isExecutingRun,
+    isJourneyApproved,
+    isJourneyRunnable,
     journeyId,
     journeyStatus,
+    normalizedJourneyStatus,
     isPlanApprovedInSession,
     onShowNotificationToast,
     selectedStepNumberById,
@@ -4878,21 +5016,14 @@ const HierarchicalJourneyFlowView: React.FC<
   }, [onShowNotificationToast, pendingHitl, setPendingHitl]);
 
   const handleRunSelectedSteps = useCallback(async () => {
-    if (
-      isExecutingRun ||
-      !chatSessionId ||
-      !journeyId
-    ) {
-      return;
-    }
+    // Skip only when a run is already mid-flight (the button is also
+    // disabled in that case, this is just a defensive double-click guard).
+    // Every other failure mode — missing session/journey, not yet approved,
+    // all steps already executed, etc. — is handled (and toasted) inside
+    // executeStepsById so the user always gets feedback for the click.
+    if (isExecutingRun) return;
     await executeStepsById(selectedGroupedStepIds);
-  }, [
-    chatSessionId,
-    executeStepsById,
-    isExecutingRun,
-    journeyId,
-    selectedGroupedStepIds,
-  ]);
+  }, [executeStepsById, isExecutingRun, selectedGroupedStepIds]);
 
   const togglePhaseExpand = useCallback((phaseId: string) => {
     setExpandedPhases((prev) => {
@@ -5521,32 +5652,6 @@ const HierarchicalJourneyFlowView: React.FC<
           {/* Collapse / Expand All toggle — shown on Journey section and flow views */}
           {activeTab === "Journey" && (
             <div className="flex items-center gap-2 py-2">
-              <button
-                style={{
-                  background: '#46AFB8',
-                  color: 'rgb(255, 255, 255)',
-                  fontWeight: 400,
-                  borderRadius: '12px',
-                  width: '64px',
-                  height: '42px',
-                  lineHeight: 1,
-                  borderWidth: 'medium',
-                  borderStyle: 'none',
-                  borderColor: 'currentcolor',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-                  letterSpacing: 0,
-                  padding: 0,
-                  cursor: 'pointer',
-                  transition: 'background 0.2s',
-                }}
-                onClick={() => {
-                  setActiveTab("Diff");
-                  setIsJourneyModeView(false);
-                  void handleOpenDiffTab();
-                }}
-              >
-                Diff
-              </button>
               <button
                 className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-default)] transition-colors"
                 onClick={handleToggleAll}
