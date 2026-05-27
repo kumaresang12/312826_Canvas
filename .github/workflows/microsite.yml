@@ -1,12 +1,12 @@
 # =============================================================================
-# GitHub Actions Workflow for Canvas Microsite
+# GitHub Actions Workflow for Microsite
 # =============================================================================
-# This workflow builds, tests, and deploys the Canvas Microsite application
+# This workflow builds, tests, and deploys the Microsite application
 # to ECR and EKS.
 # =============================================================================
 
-name: Canvas Microsite Build and Deploy
-run-name: Canvas Microsite Build and Deploy | env=${{ github.event.inputs.environment || 'n/a' }} | deploy=${{ github.event.inputs.deploy || 'false' }}
+name: Microsite Build and Deploy
+run-name: Microsite Build and Deploy | env=${{ github.event.inputs.environment || 'n/a' }} | deploy=${{ github.event.inputs.deploy || 'false' }}
 
 on:
   # Uncomment this section when you are ready for a full automated build+deploy
