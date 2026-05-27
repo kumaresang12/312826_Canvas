@@ -24,7 +24,7 @@ import UploadPicker, { type UploadSource } from '../components/brief/UploadPicke
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
-import { formatBudgetAmount, getBrandPack, getBudget, getObjective } from '../utils/briefView';
+import { getBrandPack, getBudget, getObjective } from '../utils/briefView';
 import {
   CHANNEL_CATALOGUE,
   KPI_CALCULATIONS,
@@ -51,27 +51,11 @@ const REGION_STATS: Record<string, { customerBase: string; sales: string }> = {
   'North America': { customerBase: 'TBC', sales: 'TBC' },
 };
 
-// Inline UK silhouette SVG. Stylised blob shape — matches the Figma frame 22
-// map graphic which is itself a stylised silhouette, not an OS-grade map.
-// Kept inline (≪100 LOC) per orchestration plan; extract to RegionMap.tsx
-// only if this grows.
-const UK_SILHOUETTE_SVG = (
-  <svg
-    viewBox="0 0 200 260"
-    xmlns="http://www.w3.org/2000/svg"
-    aria-label="UK map"
-    role="img"
-    className="w-full h-auto max-h-48 mx-auto"
-  >
-    <path
-      d="M104 8 C112 12 116 22 114 32 C120 36 126 44 124 54 C130 60 134 70 130 80 C140 84 148 94 144 104 C152 110 156 122 150 132 C158 140 158 154 148 162 C156 172 152 188 140 194 C144 204 136 216 124 218 C124 230 114 240 102 240 C96 250 82 252 74 244 C64 248 52 244 48 234 C36 234 28 224 30 212 C20 208 16 196 22 186 C12 180 10 166 18 158 C10 150 12 134 22 128 C14 118 18 102 30 98 C24 88 30 74 42 72 C40 60 50 48 62 50 C62 38 74 30 86 34 C88 22 96 12 104 8 Z M156 78 C162 76 168 82 166 88 C164 94 156 94 154 88 C152 84 152 80 156 78 Z M52 248 C58 246 64 250 62 256 C60 260 52 260 50 254 C48 252 50 250 52 248 Z"
-      fill="#E5E7EB"
-      stroke="#111827"
-      strokeWidth="2"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
+// RIAI-4963 #8 (Malavika round 2): the stylised UK silhouette previously
+// rendered above the Region stats is not in Figma. Removed; the
+// per-region Customer Base + Sales table below is the canonical view.
+// If/when Figma adds a real map widget we'll bring it back as a
+// dedicated component, not an inline SVG.
 
 // Stub audience-segment detail keyed by segment name (lowercased). The UMP
 // seed (seed_being_demo_data) returns "Conscious 30s" / "Curl Conscious" /
@@ -675,7 +659,17 @@ export default function UmpBriefEditPage() {
         }
       } else {
         // DIY — no agent progress shown. Still persist the brief shell.
-        m.push({ text: 'Great — the brief shell is ready. Fill in each section when you are.' });
+        // RIAI-4963 #2 (Malavika round 2): gate the "ready" message on the
+        // shell actually existing (brief.id present, not still streaming).
+        // Before this guard the message rendered immediately on prefillChoice
+        // resolution, before the right pane had a brief to render against —
+        // user saw the message but no shell. Mirrors the prefill branch
+        // (line ~666) which already gates on briefStream.isRunning / brief?.id.
+        if (briefStream.isRunning || !brief?.id) {
+          m.push({ text: "Setting things up — one moment." });
+        } else {
+          m.push({ text: 'Great — the brief shell is ready. Fill in each section when you are.' });
+        }
       }
     }
 
@@ -693,15 +687,26 @@ export default function UmpBriefEditPage() {
   const backUrl = `/home/ump/projects/${projectId ?? ''}`;
 
   // Display name for the title bar + breadcrumb. Resolution order
-  // (RIAI-5033):
+  // (RIAI-5033, extended for RIAI-4963 #9 Malavika round 2):
   //   1. `brief.name` — explicit human-readable field. TODO(RIAI-3656):
   //      UMP API PR #20 follow-up to emit this; absent today.
   //   2. `extractedFields.campaign_name` — intent_extractor sometimes
   //      surfaces a campaign label inline with the other NLP fields.
-  //   3. Fallback — humanise the project slug
+  //   3. `extractedFields.campaign_objective` — when no explicit
+  //      campaign_name is present, the objective string is a better
+  //      proxy than the project slug (e.g. "Sustainability spring
+  //      campaign" beats "Spring 2025"). Truncated to a sensible
+  //      headline length so it fits the breadcrumb.
+  //   4. Fallback — humanise the project slug
   //      (e.g. "spring-2025" → "Spring 2025"). The streamed brief
   //      hasn't necessarily landed on first paint, so guard via optional
   //      chaining.
+  //
+  // Before #3 was added, the breadcrumb / header / approval card flipped
+  // between "Spring 2025" (slug fallback while stream pending) and the
+  // user-intended "Q3 campaign" (extractedFields populated after stream
+  // completes). Adding campaign_objective as a closer-to-user fallback
+  // keeps the name stable across the pre- and post-stream renders.
   const briefDisplayName = useMemo(() => {
     if (brief?.name && brief.name.trim().length > 0) return brief.name;
     const ef = (brief as unknown as {
@@ -710,6 +715,15 @@ export default function UmpBriefEditPage() {
     const campaignName = ef?.campaign_name?.value;
     if (typeof campaignName === 'string' && campaignName.trim().length > 0) {
       return campaignName;
+    }
+    const campaignObjective = ef?.campaign_objective?.value;
+    if (typeof campaignObjective === 'string' && campaignObjective.trim().length > 0) {
+      // Truncate at first sentence terminator or 48 chars, whichever first,
+      // so we don't render a paragraph in a breadcrumb.
+      const trimmed = campaignObjective.trim();
+      const cut = trimmed.search(/[.!?](\s|$)/);
+      const headline = (cut > 0 ? trimmed.slice(0, cut) : trimmed).slice(0, 48);
+      if (headline.length > 0) return headline;
     }
     const slug = brief?.projectId ?? projectId ?? '';
     if (!slug) return '…';
@@ -771,6 +785,14 @@ export default function UmpBriefEditPage() {
         briefDisplayName={briefDisplayName}
         approverEmails={approverEmails}
         onContinue={() => navigate('/home/briefs')}
+        // RIAI-4963 #10 (Malavika round 2): clicking the Pending Approval
+        // card on the post-submit Success screen must navigate back to the
+        // brief edit page (sections view) for review. Was previously a
+        // visual-only card with no click handler.
+        onViewBrief={() => {
+          if (!briefId) return;
+          navigate(`/home/projects/${projectId ?? ''}/brief/${briefId}`);
+        }}
       />
     );
   }
@@ -991,6 +1013,8 @@ export default function UmpBriefEditPage() {
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
                   saved={done && !objectiveEditing && !!autoSavedAt}
+                  // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
+                  onFocus={() => setFocusedBlock('objective')}
                   onMenuClick={() => done && startEdit()}
                 >
                   {objectiveEditing ? (
@@ -1064,6 +1088,8 @@ export default function UmpBriefEditPage() {
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
                   saved={done && !budgetEditing && !!autoSavedAt}
+                  // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
+                  onFocus={() => setFocusedBlock('budget')}
                   onMenuClick={() => done && startEdit()}
                 >
                   {budgetEditing ? (
@@ -1718,6 +1744,8 @@ export default function UmpBriefEditPage() {
               return (
                 <SectionCard
                   label="KPI"
+                  // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
+                  onFocus={() => setFocusedBlock('kpi')}
                   state={deriveCardState({
                     backendStatus: brief?.sectionStatus?.kpi?.status,
                     isEditing: kpiEditing,
@@ -2151,17 +2179,11 @@ export default function UmpBriefEditPage() {
                       </div>
                     </div>
                   ) : (
-                    /* Done — Figma frame 22 shows a UK silhouette map above
-                       per-region Customer Base + Sales stats. Map only renders
-                       when UK is among the selected tags; other regions fall
-                       back to the label-only stats list.
-                       TODO(RIAI-3656): real Canon wiring for stats + map. */
+                    /* Done — per-region Customer Base + Sales stats. The
+                       UK silhouette previously shown above this table was
+                       removed for RIAI-4963 #8 (Malavika round 2) — not in
+                       Figma. Real map widget is a follow-up under RIAI-3656. */
                     <div className="space-y-4">
-                      {tags.some((r) => r.toUpperCase().includes('UK')) && (
-                        <div className="px-2 py-2 bg-cream-50 rounded-lg flex justify-center">
-                          {UK_SILHOUETTE_SVG}
-                        </div>
-                      )}
                       {tags.map((r) => {
                         const stats = REGION_STATS[r];
                         return (
@@ -2411,10 +2433,14 @@ function SubmittedSuccess({
   briefDisplayName,
   approverEmails,
   onContinue,
+  onViewBrief,
 }: {
   briefDisplayName: string;
   approverEmails: string[];
   onContinue: () => void;
+  // RIAI-4963 #10: fires when the Pending Approval card is clicked. The
+  // parent decides where to navigate (it owns projectId/briefId).
+  onViewBrief?: () => void;
 }) {
   return (
     <div className="min-h-screen flex flex-col bg-white" style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -2458,26 +2484,58 @@ function SubmittedSuccess({
             </span>
           ))}
         </div>
-        <div className="w-full max-w-sm bg-white border border-ink-100 rounded-2xl shadow-sm p-5">
-          <span className="inline-block px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded">
-            Pending Approval
-          </span>
-          <h3 className="text-base font-semibold text-ink-900 mt-2">{briefDisplayName}</h3>
-          <div className="flex -space-x-2 mt-3">
-            {[
-              { letter: 'A', bg: 'bg-violet-200', fg: 'text-violet-900' },
-              { letter: 'S', bg: 'bg-emerald-200', fg: 'text-emerald-900' },
-              { letter: 'M', bg: 'bg-rose-200', fg: 'text-rose-900' },
-            ].map((a) => (
-              <div
-                key={a.letter}
-                className={`w-5 h-5 rounded-full ${a.bg} ${a.fg} flex items-center justify-center text-[9px] font-semibold ring-2 ring-white`}
-              >
-                {a.letter}
-              </div>
-            ))}
+        {/* RIAI-4963 #10: card is now a clickable button that navigates
+            back to the brief edit page for review. Falls back to a
+            non-interactive <div> if no handler is supplied (e.g. unit
+            tests, storybook). */}
+        {onViewBrief ? (
+          <button
+            type="button"
+            onClick={onViewBrief}
+            className="w-full max-w-sm bg-white border border-ink-100 rounded-2xl shadow-sm p-5 text-left hover:border-ink-300 hover:shadow-md transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-ink-200"
+            aria-label={`Open ${briefDisplayName} brief`}
+          >
+            <span className="inline-block px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded">
+              Pending Approval
+            </span>
+            <h3 className="text-base font-semibold text-ink-900 mt-2">{briefDisplayName}</h3>
+            <div className="flex -space-x-2 mt-3">
+              {[
+                { letter: 'A', bg: 'bg-violet-200', fg: 'text-violet-900' },
+                { letter: 'S', bg: 'bg-emerald-200', fg: 'text-emerald-900' },
+                { letter: 'M', bg: 'bg-rose-200', fg: 'text-rose-900' },
+              ].map((a) => (
+                <div
+                  key={a.letter}
+                  className={`w-5 h-5 rounded-full ${a.bg} ${a.fg} flex items-center justify-center text-[9px] font-semibold ring-2 ring-white`}
+                >
+                  {a.letter}
+                </div>
+              ))}
+            </div>
+          </button>
+        ) : (
+          <div className="w-full max-w-sm bg-white border border-ink-100 rounded-2xl shadow-sm p-5">
+            <span className="inline-block px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded">
+              Pending Approval
+            </span>
+            <h3 className="text-base font-semibold text-ink-900 mt-2">{briefDisplayName}</h3>
+            <div className="flex -space-x-2 mt-3">
+              {[
+                { letter: 'A', bg: 'bg-violet-200', fg: 'text-violet-900' },
+                { letter: 'S', bg: 'bg-emerald-200', fg: 'text-emerald-900' },
+                { letter: 'M', bg: 'bg-rose-200', fg: 'text-rose-900' },
+              ].map((a) => (
+                <div
+                  key={a.letter}
+                  className={`w-5 h-5 rounded-full ${a.bg} ${a.fg} flex items-center justify-center text-[9px] font-semibold ring-2 ring-white`}
+                >
+                  {a.letter}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
         <button
           type="button"
           onClick={onContinue}
