@@ -258,3 +258,123 @@ export async function clarifyBrief(
   });
   return res.json() as Promise<Brief>;
 }
+
+// ─── WRT-3 Work Orchestration Chatbot — RIAI-4684 / RIAI-4686 ────────────────
+
+/**
+ * Active section context sent on every chat request.
+ *
+ * sectionId must be one of Raziya's supported values (RIAI-4686 models.py):
+ *   audience-strategy | kpi-review | channel-mix | budget-planning | workflow-overview
+ */
+export interface WrtSectionContext {
+  sectionId:
+    | 'audience-strategy'
+    | 'kpi-review'
+    | 'channel-mix'
+    | 'budget-planning'
+    | 'workflow-overview';
+  sectionName: string;
+  campaignName: string;
+  data: Record<string, unknown>;
+}
+
+export interface WrtChatRequest {
+  message: string;
+  sectionContext: WrtSectionContext;
+  maxTokens?: number;
+  /** Logging-only — single-turn endpoint, no server-side history (RIAI-3702) */
+  conversationId: string | null;
+  /**
+   * True when the active sectionId changed since the last message (RIAI-4685).
+   * Lets Raziya's agent reset its context window instead of carrying forward
+   * stale section data from the previous section.
+   */
+  scopeChanged?: boolean;
+}
+
+/** Callbacks for the SSE stream from POST /v1/section-chat/chat */
+export interface SectionChatCallbacks {
+  /** Called for each TEXT_MESSAGE_CHUNK token */
+  onToken: (token: string) => void;
+  /** Called once on RUN_FINISHED — normal completion */
+  onDone: (finishReason: 'stop' | 'length') => void;
+  /** Called on RUN_ERROR — stream ends after this */
+  onError: (code: string, message: string) => void;
+}
+
+/**
+ * POST /v1/section-chat/chat — RIAI-4686 (Raziya).
+ *
+ * Streams AG-UI SSE events:
+ *   RUN_STARTED → TEXT_MESSAGE_CHUNK* → RUN_FINISHED | RUN_ERROR → [DONE]
+ *
+ * Token text arrives in `event.content` (not `event.token`).
+ * Single-turn only — no server-side conversation history.
+ */
+export async function sectionChat(
+  payload: WrtChatRequest,
+  callbacks: SectionChatCallbacks,
+): Promise<void> {
+  const res = await fetch(`${umpBase()}/v1/section-chat/chat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      'X-Tenant-ID': activeTenantId,
+      ...authHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`Section chat ${res.status}: ${text}`);
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error('No response body from section-chat');
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+
+    for (const line of lines) {
+      if (!line.startsWith('data: ')) continue;
+      const data = line.slice(6).trim();
+      if (data === '[DONE]') return;
+
+      try {
+        const event = JSON.parse(data) as {
+          type: string;
+          content?: string;
+          finishReason?: string;
+          code?: string;
+          message?: string;
+        };
+        if (event.type === 'TEXT_MESSAGE_CHUNK' && event.content) {
+          callbacks.onToken(event.content);
+        } else if (event.type === 'RUN_FINISHED') {
+          callbacks.onDone(
+            event.finishReason === 'length' ? 'length' : 'stop',
+          );
+        } else if (event.type === 'RUN_ERROR') {
+          callbacks.onError(
+            event.code ?? 'INTERNAL_ERROR',
+            event.message ?? 'Unknown error',
+          );
+        }
+      } catch {
+        // skip malformed SSE line
+      }
+    }
+  }
+}
+

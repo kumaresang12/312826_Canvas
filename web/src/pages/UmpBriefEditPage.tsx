@@ -498,9 +498,13 @@ export default function UmpBriefEditPage() {
     // TODO(RIAI-3656): backend schema for rich KPI rows; for now we
     // mirror the metricIds into the existing selectedKpis array so
     // completeness math + sticky progress pill keep working.
-    setSelectedKpis(kpiRows.map((r) => r.metricId));
-    void autoSave({ selectedKpis: kpiRows.map((r) => r.metricId) });
+    const ids = kpiRows.map((r) => r.metricId);
+    setSelectedKpis(ids);
+    void autoSave({ selectedKpis: ids });
     setKpiEditing(false);
+    // Advance phase so context chip updates from "Channel Mix" / "KPI Review" → "Timeline"
+    // when the user manually commits KPIs without going through the chat flow.
+    if (phase === 'channels' || phase === 'kpi') setPhase('timeline');
   }
 
   // Persist a field + refresh the auto-save timestamp on success. Soft-fail:
@@ -840,7 +844,7 @@ export default function UmpBriefEditPage() {
 
     // Build section context with current field snapshot (RIAI-4685 AC4)
     const sectionCtx = buildSectionContext(phase, brief, {
-      selectedAudience,
+      selectedAudience: selectedAudiences[0],
       competitiveContext,
       messaging,
       selectedChannels,
@@ -880,9 +884,15 @@ export default function UmpBriefEditPage() {
             const lower = responseText.toLowerCase();
 
             // Audience — match segment name → auto-select
-            if ((phase === 'selectAudience' || phase === 'competitive') && !selectedAudience && brief?.audienceOptions) {
+            if ((phase === 'selectAudience' || phase === 'competitive') && selectedAudiences.length === 0 && brief?.audienceOptions) {
               const matched = brief.audienceOptions.find((a) => lower.includes(a.name.toLowerCase()));
-              if (matched) selectAudience(matched.id);
+              if (matched) {
+                setSelectedAudiences([matched.id]);
+                setAudienceDraft([matched.id]);
+                setAudienceEditing(false);
+                void autoSaveAudiences([matched.id]);
+                if (phase === 'selectAudience' || phase === 'generating') setPhase('competitive');
+              }
             }
 
             // Channels — match channel names → bulk-add any mentioned
@@ -894,6 +904,8 @@ export default function UmpBriefEditPage() {
                 const next = [...selectedChannels, ...toAdd];
                 setSelectedChannels(next);
                 void autoSave({ selectedChannels: next });
+                // Advance phase just like manual toggleChannel does
+                if (phase === 'channels') setPhase('kpi');
               }
             }
 
@@ -906,6 +918,7 @@ export default function UmpBriefEditPage() {
                 const next = [...selectedKpis, ...toAdd];
                 setSelectedKpis(next);
                 void autoSave({ selectedKpis: next });
+                if (phase === 'channels' || phase === 'kpi') setPhase('timeline');
               }
             }
           },
@@ -1275,6 +1288,14 @@ export default function UmpBriefEditPage() {
           collapsed={chatCollapsed}
           onToggleCollapsed={() => setChatCollapsed((v) => !v)}
           onSubmit={isGenerating ? undefined : handleChatSubmit}
+          isLoading={chatLoading}
+          contextLabel={
+            phase === 'selectAudience' || phase === 'competitive' ? 'Audience Strategy'
+            : phase === 'channels' ? 'Channel Mix'
+            : phase === 'kpi' ? 'KPI Review'
+            : phase === 'timeline' ? 'Timeline'
+            : undefined
+          }
           inputPlaceholder={
             phase === 'competitive' ? 'Write the competitive context…'
             : phase === 'messaging' ? 'Describe the messaging architecture…'
@@ -1700,8 +1721,16 @@ export default function UmpBriefEditPage() {
                                 toggleAudienceDraft(seg.id);
                               }}
                               disabled={isGenerating || !inEditing}
-                              className={`flex flex-col text-left bg-white border rounded-xl overflow-hidden transition disabled:opacity-50 ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
+                              className={`relative flex flex-col text-left bg-white border-2 rounded-xl overflow-hidden transition disabled:opacity-50 ${sel ? 'border-ink-900 ring-2 ring-ink-900 ring-offset-1' : 'border-ink-100 hover:border-ink-300'}`}
                             >
+                              {/* Selected checkmark badge */}
+                              {sel && (
+                                <div className="absolute top-2 right-2 z-10 w-6 h-6 bg-ink-900 rounded-full flex items-center justify-center shadow">
+                                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                                    <path d="M2 6l3 3 5-5" stroke="white" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"/>
+                                  </svg>
+                                </div>
+                              )}
                               {/* Photo — TODO(RIAI-3656): replace imageBg gradient with
                                   a.imageUrl once Canon serves audience imagery. */}
                               {a.imageUrl ? (
