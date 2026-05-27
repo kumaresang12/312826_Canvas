@@ -262,6 +262,15 @@ export default function UmpBriefEditPage() {
   const [objectiveDraft, setObjectiveDraft] = useState('');
   const [budgetEditing, setBudgetEditing] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState<{ amount: string; currency: string }>({ amount: '', currency: 'GBP' });
+  // RIAI-4963 #10 follow-up: when the user clicks the Pending Approval
+  // card on the Success screen, we keep `phase === 'submitted'` (the
+  // brief IS submitted — that's the truth) but flip this flag so the
+  // page renders the brief edit view in a read-only "Pending Approval"
+  // mode instead of the Success splash. Lets the user review what they
+  // submitted without exposing the Submit bar (which would let them
+  // double-submit) or Edit Sections (changes after submission would
+  // confuse the approver).
+  const [viewingSubmitted, setViewingSubmitted] = useState(false);
   // RIAI-4963 follow-up (Malavika round 2, in-session catch): in DIY mode
   // `autoFillAllowed=false` clamps the displayed Objective / Budget values
   // to empty so the card sits in "Waiting for input" until the user fills
@@ -826,24 +835,23 @@ export default function UmpBriefEditPage() {
   const channelsShimmer = isStreaming && !channelsReady;
   const kpisShimmer = isStreaming && !kpisReady;
 
-  if (phase === 'submitted') {
+  // Show the Success splash only on first arrival to 'submitted' phase —
+  // once the user clicks the Pending Approval card we flip into the
+  // read-only review view while keeping `phase === 'submitted'`.
+  if (phase === 'submitted' && !viewingSubmitted) {
     return (
       <SubmittedSuccess
         briefDisplayName={briefDisplayName}
         approverEmails={approverEmails}
         onContinue={() => navigate('/home/briefs')}
         // RIAI-4963 #10 (Malavika round 2): clicking the Pending Approval
-        // card on the post-submit Success screen returns to the brief edit
-        // page (sections view) for review. The first cut just called
-        // navigate() to the current URL — but `phase === 'submitted'` is
-        // local React state, so without resetting it the component just
-        // re-rendered the Success screen and the click looked dead. Reset
-        // phase to 'complete' (the just-before-submit edit view with the
-        // Complete bar) so the user lands in the right state; navigate
-        // alongside in case the URL drifted (briefId === 'pending' on
-        // fresh-stream flows).
+        // card flips into the read-only "review what I submitted" view.
+        // Keeps phase='submitted' (the brief IS submitted) but suppresses
+        // the Success splash via `viewingSubmitted`. Submit + Edit Sections
+        // are hidden in this mode (see below) so the user can't double-
+        // submit or sneak changes past the approver.
         onViewBrief={() => {
-          setPhase('complete');
+          setViewingSubmitted(true);
           if (briefId && briefId !== 'pending') {
             navigate(`/home/projects/${projectId ?? ''}/brief/${briefId}`);
           }
@@ -923,13 +931,24 @@ export default function UmpBriefEditPage() {
         </div>
       )}
 
-      {phase === 'complete' && !bannerDismissed && (
+      {phase === 'complete' && !bannerDismissed && !viewingSubmitted && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-ink-900 text-white rounded-full text-xs shadow-lg">
           <LuBell size={14} strokeWidth={1.75} />
           <span>Your brief is completed! You can now submit it.</span>
           <button onClick={() => setBannerDismissed(true)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss">
             <LuX size={14} />
           </button>
+        </div>
+      )}
+
+      {/* RIAI-4963 #10 follow-up: when reviewing an already-submitted brief
+          (clicked from the Pending Approval card on the Success screen),
+          show a persistent banner so the user knows this is a read-only
+          review view — the brief is in approval, no edits or resubmits. */}
+      {viewingSubmitted && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-xs shadow">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+          <span>Pending Approval — review only</span>
         </div>
       )}
 
@@ -2315,8 +2334,12 @@ export default function UmpBriefEditPage() {
         <CanonPanel block={focusedBlock} brief={brief} />
 
         {/* Bottom indicator — sticky progress pill while incomplete, full-width
-            Complete bar with Submit CTA when all required sections done. */}
-        {hasBriefShell && phase !== 'complete' && (
+            Complete bar with Submit CTA when all required sections done.
+            RIAI-4963 #10 follow-up: when reviewing an already-submitted
+            brief (viewingSubmitted) we hide BOTH the progress pill AND the
+            Submit bar — the brief is locked in approval; the user can read
+            but can't resubmit or edit. */}
+        {hasBriefShell && phase !== 'complete' && !viewingSubmitted && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-6 z-20">
             <button
               type="button"
@@ -2334,7 +2357,7 @@ export default function UmpBriefEditPage() {
             </button>
           </div>
         )}
-        {hasBriefShell && phase === 'complete' && (
+        {hasBriefShell && phase === 'complete' && !viewingSubmitted && (
           <div className="absolute left-0 right-0 bottom-4 z-20 px-8">
             <div className="ml-auto max-w-2xl flex items-center justify-between px-5 py-3 bg-ink-900 text-white rounded-2xl shadow-lg">
               <span className="flex items-center gap-2 text-[13px]">
