@@ -14,7 +14,7 @@ from sqlalchemy import desc
 from sqlmodel import Session, select
 
 from app.db.engine import engine
-from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft
+from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft, JourneyStepExecution
 from app.helpers.notification_helper import fire_genwizard_step_output_received
 from app.services.visualization_service import VisualizationService
 
@@ -22,15 +22,6 @@ logger = logging.getLogger(__name__)
 
 FETCH_TIMEOUT_SECONDS = 20.0
 MAX_MARKDOWN_BYTES = 2 * 1024 * 1024
-
-# Step statuses that indicate the step is waiting for HITL/human input.
-# Set in streaming_event_handlers.py when IH emits a hitl_request event.
-HITL_AWAITING_STATUSES: frozenset[str] = frozenset({
-    "hitl_awaiting",
-    "awaiting_input",
-    "awaiting_review",
-    "started"
-})
 
 
 def _parse_output_json(output_text: str) -> dict[str, Any]:
@@ -101,31 +92,16 @@ def _resolve_step_uuid_from_ih_step_id(
     raise LookupError(f"Could not find step UUID for ih step_id={ih_step_key}")
 
 
-def _find_hitl_awaiting_step(flow_json: dict[str, Any] | None) -> tuple[UUID, dict[str, Any]]:
-    """Find the first step in flow_json whose status indicates it is awaiting HITL.
-
-    Returns:
-        (step_uuid, step_node) tuple.
-
-    Raises:
-        LookupError: If no step with a HITL-awaiting status is found.
-    """
+def _find_step_node_by_uuid(
+    flow_json: dict[str, Any] | None,
+    step_uuid: UUID,
+) -> dict[str, Any] | None:
+    """Return the flow_json step node for a given internal step UUID if present."""
+    step_uuid_text = str(step_uuid)
     for step in _iter_flow_steps(flow_json):
-        raw_status = str(step.get("status") or "").strip().lower()
-        if raw_status not in HITL_AWAITING_STATUSES:
-            continue
-        step_uuid_text = str(step.get("id") or "").strip()
-        if not step_uuid_text:
-            continue
-        try:
-            return UUID(step_uuid_text), step
-        except ValueError:
-            continue
-
-    raise LookupError(
-        "No step with HITL-awaiting status found in flow_json. "
-        f"Expected one of: {sorted(HITL_AWAITING_STATUSES)}"
-    )
+        if str(step.get("id") or "").strip() == step_uuid_text:
+            return step
+    return None
 
 
 async def _download_markdown(presigned_url: str) -> str:
@@ -155,15 +131,15 @@ class GenWizardService:
         Required behavior:
         1. Validate conversation_id and data block from payload.
         2. Resolve conversation_id -> chat session -> journey -> latest draft/flow_json.
-        3. Find the step in flow_json whose status is a HITL-awaiting value.
+        3. Resolve the target step from journey_step_execution where status is hitl_awaiting.
         4. Extract pre-signed URL from payload.data.output and fetch markdown.
         5. Persist markdown as visualization output for the resolved step UUID.
-        6. Update step status to "completed" in draft flow_json.
+        6. Update step status to "completed" in journey_step_execution and draft flow_json.
         7. Fire a notification to the chat session owner.
 
         Raises:
             ValueError: On missing or invalid fields in the request payload.
-            LookupError: When the chat session, journey, draft, or HITL step cannot be found.
+            LookupError: When the chat session, journey, draft, or hitl_awaiting step cannot be found.
         """
         tenant_id_text = str(tenant_id or "").strip()
         if not tenant_id_text:
@@ -234,25 +210,39 @@ class GenWizardService:
             if draft is None:
                 raise LookupError("No journey draft found for conversation_id")
 
-            # --- 4. Find HITL-awaiting step in flow_json --------------------------------
+            # --- 4. Resolve HITL-awaiting step from journey_step_execution --------------
+            hitl_step_execution = db_session.exec(
+                select(JourneyStepExecution)
+                .where(JourneyStepExecution.journey_id == journey_id)
+                .where(JourneyStepExecution.status == "hitl_awaiting")
+                .order_by(desc(JourneyStepExecution.updated_at))
+            ).first()
+            if hitl_step_execution is None:
+                raise LookupError("No step with hitl_awaiting status found in journey_step_execution")
+
+            step_uuid = hitl_step_execution.step_id
+
+            # --- 5. Load flow_json step node for metadata/status sync (best-effort) -----
             flow_json = draft.flow_json if isinstance(draft.flow_json, dict) else {}
-            step_uuid, step_node = _find_hitl_awaiting_step(flow_json)
-            ih_step_id = str(step_node.get("step_id") or step_node.get("id") or step_uuid).strip()
+            step_node = _find_step_node_by_uuid(flow_json, step_uuid)
+            ih_step_id = str(step_uuid)
+            if step_node is not None:
+                ih_step_id = str(step_node.get("step_id") or step_node.get("id") or step_uuid).strip()
 
             logger.info(
-                "GenWizard webhook: resolved HITL step uuid=%s ih_step_id=%s journey_id=%s",
+                "GenWizard webhook: resolved HITL step from journey_step_execution uuid=%s ih_step_id=%s journey_id=%s",
                 step_uuid,
                 ih_step_id,
                 journey_id,
             )
 
-            # --- 5. Fetch markdown from presigned URL -----------------------------------
+            # --- 6. Fetch markdown from presigned URL -----------------------------------
             try:
                 markdown = await _download_markdown(presigned_url)
             except Exception as exc:
                 raise ValueError(f"Failed to fetch markdown from presigned_url: {exc}") from exc
 
-            # --- 6. Persist visualization -----------------------------------------------
+            # --- 7. Persist visualization -----------------------------------------------
             try:
                 visualization_service = VisualizationService(db_session)
                 visualization_service.store_visual_output(
@@ -269,9 +259,17 @@ class GenWizardService:
             except Exception as exc:
                 raise ValueError(f"Failed to store visualization output: {exc}") from exc
 
-            # --- 7. Update step status in flow_json to completed -----------------------
-            step_node["status"] = "completed"
-            step_node["execution_ended_at"] = datetime.now(timezone.utc).isoformat()
+            # --- 8. Update step status in journey_step_execution and flow_json ----------
+            completion_ts = datetime.now(timezone.utc).isoformat()
+            hitl_step_execution.status = "completed"
+            hitl_step_execution.execution_ended_at = datetime.now(timezone.utc)
+            hitl_step_execution.updated_at = datetime.now(timezone.utc)
+            db_session.add(hitl_step_execution)
+
+            if step_node is not None:
+                step_node["status"] = "completed"
+                step_node["execution_ended_at"] = completion_ts
+
             draft.flow_json = flow_json
             db_session.add(draft)
             db_session.commit()
