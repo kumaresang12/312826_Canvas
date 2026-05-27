@@ -19,16 +19,6 @@ const ReviewAndPublish = lazy(() =>
 const LoginPage = lazy(() => import('../pages/LoginPage'));
 const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
 const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
-const MicroSitePage = lazy(() => import('../pages/micro-site'));
-const DigitalCorePage = lazy(() => import('../pages/micro-site/DigitalCorePage'));
-const CybersecurityPage = lazy(() => import('../pages/micro-site/CybersecurityPage'));
-const FinancePage = lazy(() => import('../pages/micro-site/FinancePage'));
-const IndustryEnterprisePage = lazy(() => import('../pages/micro-site/IndustryEnterprisePage'));
-const SupplyChainEngineeringPage = lazy(() => import('../pages/micro-site/SupplyChainEngineeringPage'));
-const SongPage = lazy(() => import('../pages/micro-site/SongPage'));
-const WhyReinventionPage = lazy(() => import('../pages/micro-site/WhyReinventionPage'));
-const LearnPage = lazy(() => import('../pages/micro-site/LearnPage'));
-const ConnectPage = lazy(() => import('../pages/micro-site/ConnectPage'));
 
 let hasPreloadedJourneyPage = false;
 const preloadJourneyPage = () => {
@@ -108,76 +98,6 @@ export type { RoutePath };
 
 export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.LOGIN, element: <LoginPage /> },
-  { 
-    path: ROUTE_PATHS.MICROSITE, 
-    element: <MicroSitePage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
-  { 
-    path: ROUTE_PATHS.EXPLORE_DIGITAL_CORE, 
-    element: <DigitalCorePage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
-  { 
-    path: ROUTE_PATHS.EXPLORE_CYBERSECURITY, 
-    element: <CybersecurityPage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
-  { 
-    path: ROUTE_PATHS.EXPLORE_FINANCE, 
-    element: <FinancePage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
-  { 
-    path: ROUTE_PATHS.EXPLORE_INDUSTRY_ENTERPRISE, 
-    element: <IndustryEnterprisePage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
-  { 
-    path: ROUTE_PATHS.EXPLORE_SUPPLY_CHAIN, 
-    element: <SupplyChainEngineeringPage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
-  {
-    path: ROUTE_PATHS.EXPLORE_SONG,
-    element: <SongPage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
-  {
-    path: ROUTE_PATHS.WHY_REINVENTION_AI,
-    element: <WhyReinventionPage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
-  {
-    path: ROUTE_PATHS.LEARN,
-    element: <LearnPage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
-  {
-    path: ROUTE_PATHS.CONNECT,
-    element: <ConnectPage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
   { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
   { path: ROUTE_PATHS.LOGOUT, element: <AuthLogoutPage /> },
   { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },

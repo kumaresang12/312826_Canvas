@@ -1,4 +1,5 @@
 packages:
+  - "microsite"
   - "web"
   - "web/library"
   - "vscode-fork"

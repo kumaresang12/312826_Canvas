@@ -1,0 +1,56 @@
+{
+  "name": "@reinvention-ai/canvas-microsite",
+  "version": "0.1.0",
+  "description": "Reinvention.AI microsite application",
+  "keywords": [
+    "ai",
+    "canvas",
+    "visual-collaboration",
+    "workflow-design",
+    "microsite",
+    "react",
+    "reinvention-ai"
+  ],
+  "author": "Reinvention.AI Team",
+  "license": "UNLICENSED",
+  "homepage": "https://reinvention.ai/products/canvas",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/reinvention-ai/reinvention.ai.workspace.git",
+    "directory": "microsite"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "rimraf dist .turbo tsconfig.tsbuildinfo",
+    "typecheck": "tsc --noEmit",
+    "lint": "pnpm -w run lint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "@vitest/coverage-v8": "^2.1.9",
+    "autoprefixer": "^10.4.20",
+    "jsdom": "^27.4.0",
+    "postcss": "^8.4.47",
+    "rimraf": "^6.0.1",
+    "sass": "^1.97.2",
+    "tailwindcss": "^3.4.14",
+    "typescript": "^5.7.2",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.9"
+  }
+}
