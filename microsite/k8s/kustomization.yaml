@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: canvas
+
+resources:
+  - serviceaccount.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+
+commonLabels:
+  app.kubernetes.io/name: microsite
+  app.kubernetes.io/part-of: canvas
+  app.kubernetes.io/managed-by: kustomize
+
+images:
+  - name: reinvention-ai/microsite
+    newName: reinvention-ai/microsite
+    newTag: latest
