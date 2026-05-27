@@ -765,6 +765,9 @@ export default function UmpBriefEditPage() {
       );
     } catch (err) {
       console.error('[sectionChat] unexpected error', err);
+    } finally {
+      // Safety net: always clear loading state even if the stream closes
+      // without firing onDone/onError (e.g. empty body on server error).
       setChatLoading(false);
     }
   }
