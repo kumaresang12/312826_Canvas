@@ -7,7 +7,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.api.exceptions import ExternalServiceError
 
 from app.core.security import extract_tenant_and_user
-from app.services.marketplace_service import get_marketplace_access_token, get_list_tools, get_marketplace_agents, get_mcp_details, search_marketplace_catalog
+from app.services.marketplace_service import (
+    get_marketplace_access_token, 
+    get_list_tools, 
+    get_marketplace_agents,
+    get_mcp_details, 
+    search_marketplace_catalog
+)
 
 logger = logging.getLogger(__name__)
 
@@ -63,13 +69,17 @@ async def api_get_marketplace_agents(
             detail="Failed to get marketplace agents",
         ) from e
 
-# Add an endpoint for searching agents using query - { "query": "" }
+
 @router.get("/search-catalog")
 async def api_search_marketplace_catalog(
     query: str,
     credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
-    """Natural language query to semantically search the Marketplace catalog of assets. Returns the most relevant assets based on meaning (vector similarity), not exact keyword match."""
+    """
+        Natural language query to semantically search the Marketplace
+        catalog of assets. Returns the most relevant assets based on
+        meaning (vector similarity), not exact keyword match.
+    """
     try:
         # Extract and validate access token
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
@@ -90,6 +100,7 @@ async def api_search_marketplace_catalog(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to search catalog",
         ) from e
+
 
 @router.get("/get-mcp-details")
 async def api_get_mcp_details(
