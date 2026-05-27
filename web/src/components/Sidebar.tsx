@@ -947,7 +947,14 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
 
     if (itemId === "Briefs") {
-      navigate(`${ROUTE_PATHS.HOME}/briefs`);
+      // RIAI-4963 #1 (Malavika round 2): clicking "Briefs" in the
+      // app sidebar now lands directly on the Hello-Amara intake screen
+      // (UmpBriefNewPage). Previously this routed to /home/briefs (the
+      // legacy project-list dashboard). The intake screen is the PI1
+      // entry-point per Figma — Malavika confirmed `/home/briefs` is
+      // out of scope. Default project slug 'spring-2025' matches the
+      // Being-seeded demo project; project picker UX is a follow-up.
+      navigate(`${ROUTE_PATHS.HOME}/projects/spring-2025/brief/new`);
     }
   };
 
