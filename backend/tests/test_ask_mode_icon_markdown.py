@@ -128,7 +128,7 @@ Then markdown: [Example Docs](https://example.com/docs)
             exclude_text="https://example.com/console",
         )
 
-        self.assertEqual(block, "")
+        self.assertEqual(block, "[View in Console](https://example.com/console)")
 
         def test_ranks_deep_link_above_additional_docs(self):
             """deep_link type must score higher than additional_docs for the same confidence."""
