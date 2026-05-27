@@ -51,6 +51,12 @@ const REGION_STATS: Record<string, { customerBase: string; sales: string }> = {
   'North America': { customerBase: 'TBC', sales: 'TBC' },
 };
 
+// RIAI-4963 #6 (Malavika round 2): low-confidence chip removed from UI
+// per Figma. Flip this to `true` to bring the chip back without
+// reintroducing the markup. Data (brief.typeConfidence,
+// extractedFields[*].confidence) stays on the wire either way.
+const SHOW_LOW_CONFIDENCE_CHIP = false;
+
 // RIAI-4963 #8 (Malavika round 2): the stylised UK silhouette previously
 // rendered above the Region stats is not in Figma. Removed; the
 // per-region Customer Base + Sales table below is the canonical view.
@@ -231,6 +237,12 @@ export default function UmpBriefEditPage() {
   const [competitiveContext, setCompetitiveContext] = useState('');
   const [messaging, setMessaging] = useState('');
   const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
+  // RIAI-4963 #7 (Malavika round 2): channel selection now uses a draft
+  // buffer + explicit Submit, instead of auto-committing on every chip
+  // click. Mirrors the audienceDraft pattern (line ~246). `channelsDraft`
+  // diverges from `selectedChannels` while the user is mid-edit; Submit
+  // copies draft → selectedChannels + autoSave + phase advance.
+  const [channelsDraft, setChannelsDraft] = useState<string[]>([]);
   const [selectedKpis, setSelectedKpis] = useState<string[]>([]);
   const [customKpi, setCustomKpi] = useState('');
   const [customKpiUserMessage, setCustomKpiUserMessage] = useState('');
@@ -456,7 +468,12 @@ export default function UmpBriefEditPage() {
         }
         if (b.competitiveContext) setCompetitiveContext(b.competitiveContext);
         if (b.messaging) setMessaging(b.messaging);
-        if (b.selectedChannels?.length) setSelectedChannels(b.selectedChannels);
+        if (b.selectedChannels?.length) {
+          setSelectedChannels(b.selectedChannels);
+          // RIAI-4963 #7: seed the draft from the committed selection so
+          // entering edit mode doesn't immediately look "dirty".
+          setChannelsDraft(b.selectedChannels);
+        }
         if (b.selectedKpis?.length) setSelectedKpis(b.selectedKpis);
         if (b.region?.length) setRegion(b.region);
       })
@@ -556,13 +573,34 @@ export default function UmpBriefEditPage() {
     setAudienceEditing(true);
   }
 
+  // RIAI-4963 #7 (Malavika round 2): toggle only the DRAFT while the
+  // grid is open. The Submit button at the bottom of the channels grid
+  // commits the draft via `commitChannelsDraft()` — that's what triggers
+  // autoSave + phase advance. Previously each chip click immediately
+  // saved + advanced the phase, surprising the user.
   function toggleChannel(id: string) {
-    const next = selectedChannels.includes(id)
-      ? selectedChannels.filter((x) => x !== id)
-      : [...selectedChannels, id];
+    setChannelsDraft((cur) =>
+      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
+    );
+  }
+
+  function commitChannelsDraft() {
+    const next = channelsDraft;
     setSelectedChannels(next);
     void autoSave({ selectedChannels: next });
+    setChannelsEditing(false);
     if (phase === 'channels') setPhase('kpi');
+  }
+
+  function cancelChannelsDraft() {
+    // Drop unsaved selections and roll back to whatever's committed.
+    setChannelsDraft(selectedChannels);
+    setChannelsEditing(false);
+  }
+
+  function startChannelsEdit() {
+    setChannelsDraft(selectedChannels);
+    setChannelsEditing(true);
   }
 
   function handleChatSubmit(text: string) {
@@ -854,8 +892,15 @@ export default function UmpBriefEditPage() {
         </div>
       )}
 
-      {/* Canon degraded banner */}
-      {brief && brief.typeConfidence < 0.70 && (
+      {/* Canon degraded / low-confidence banner.
+          RIAI-4963 #6 (Malavika round 2): chip hidden from the UI per Figma
+          — the Figma frames don't show this banner and Malavika confirmed
+          we should remove it. The underlying `brief.typeConfidence` data
+          stays on the wire (extractedFields and the top-level field) so
+          downstream consumers + a future re-introduction of the chip can
+          read it without re-extracting. To bring this back, flip
+          `SHOW_LOW_CONFIDENCE_CHIP` to true. */}
+      {SHOW_LOW_CONFIDENCE_CHIP && brief && brief.typeConfidence < 0.70 && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-amber-100 text-amber-800 rounded-full text-xs border border-amber-300 shadow">
           ⚠ Low confidence ({Math.round(brief.typeConfidence * 100)}%) · NLP-only pre-population
         </div>
@@ -1623,15 +1668,21 @@ export default function UmpBriefEditPage() {
                   3×2 grid of the curated catalogue with a sparkle on the
                   AI-recommended primaries, Cancel/Submit footer.
                 - Done: condensed vertical list of selected channels only.
-                Single-select / multi-select handled by toggleChannel +
-                autoSave on every click; the explicit Cancel/Submit chrome
-                is presentational for now (TODO RIAI-3656: pending-edits
-                model + Regenerate action). */}
+
+                RIAI-4963 #7 (Malavika round 2): chip clicks now stage into
+                `channelsDraft` instead of committing immediately. Submit
+                copies draft → selectedChannels + autoSave + phase advance.
+                "Waiting for user input" pill appears while the draft has
+                uncommitted changes (or no committed selection yet). */}
             {hasBriefShell && (() => {
               const channelRefs = brief?.channels?.length ?? 0;
               const done = selectedChannels.length > 0;
               const showGrid = channelsEditing || !done;
-              const sel = (id: string) => selectedChannels.includes(id);
+              const sel = (id: string) => channelsDraft.includes(id);
+              const draftDirty =
+                channelsDraft.length !== selectedChannels.length ||
+                channelsDraft.some((id) => !selectedChannels.includes(id));
+              const waitingForInput = showGrid && (draftDirty || !done);
               return (
                 <SectionCard
                   label="Channels"
@@ -1651,7 +1702,7 @@ export default function UmpBriefEditPage() {
                         : undefined
                   }
                   saved={done && !channelsEditing && !!autoSavedAt}
-                  onMenuClick={() => done && setChannelsEditing(true)}
+                  onMenuClick={() => done && startChannelsEdit()}
                 >
                   {channelsShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -1664,7 +1715,15 @@ export default function UmpBriefEditPage() {
                     </div>
                   ) : showGrid ? (
                     <>
-                      <p className="text-xs text-ink-500 mb-3">Select channel(s).</p>
+                      <div className="flex items-center justify-between mb-3">
+                        <p className="text-xs text-ink-500">Select channel(s).</p>
+                        {waitingForInput && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded-full border border-amber-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            Waiting for user input
+                          </span>
+                        )}
+                      </div>
                       <div className="grid grid-cols-3 gap-3">
                         {CHANNEL_CATALOGUE.map((ch) => {
                           const isSelected = sel(ch.id);
@@ -1686,20 +1745,20 @@ export default function UmpBriefEditPage() {
                       </div>
                       <div className="flex items-center justify-between mt-5">
                         <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
-                          {selectedChannels.length}
+                          {channelsDraft.length}
                         </span>
                         <div className="flex items-center gap-3">
                           <button
                             type="button"
-                            onClick={() => setChannelsEditing(false)}
+                            onClick={cancelChannelsDraft}
                             className="text-[12px] text-ink-500 hover:text-ink-900 transition"
                           >
                             Cancel
                           </button>
                           <button
                             type="button"
-                            onClick={() => setChannelsEditing(false)}
-                            disabled={selectedChannels.length === 0}
+                            onClick={commitChannelsDraft}
+                            disabled={channelsDraft.length === 0}
                             className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                           >
                             Submit
