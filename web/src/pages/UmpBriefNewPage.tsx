@@ -127,7 +127,18 @@ export default function UmpBriefNewPage() {
   }, [navigate]);
 
   return (
-    <div ref={popoverRootRef} className="min-h-screen flex bg-white" style={{ fontFamily: 'Inter, sans-serif' }}>
+    // Outer wrapper is forced to flex-direction: column by the global
+    // `.app-root > *` rule in styles/index.scss — so we add an INNER
+    // wrapper that explicitly uses flex-row for the sidebar | main
+    // layout. Without this, the w-14 aside stacks ABOVE the main column
+    // instead of beside it, which made the icons look mid-page and the
+    // hero look pushed down.
+    <div
+      ref={popoverRootRef}
+      className="min-h-screen bg-white"
+      style={{ fontFamily: 'Inter, sans-serif' }}
+    >
+      <div className="flex flex-row min-h-screen">
       {/* Being-app sidebar rail.
           RIAI-4963 #1 (Malavika round 2): match Figma layout — B. brand
           mark at TOP, divider, then the 4 nav icons stacked at BOTTOM.
@@ -406,6 +417,7 @@ export default function UmpBriefNewPage() {
             )}
           </div>
         </footer>
+      </div>
       </div>
     </div>
   );
