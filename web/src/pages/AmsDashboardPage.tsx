@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import ChatPanel from "../components/ChatPanel";
 import { StepProgressEffects } from "../components/StepProgressEffects";
 import {
-  subscribeRemediationStream,
   usePostCustomChatMessage,
 } from "../api/session-api";
 import { AmsIncidentDashboard } from "../components/dashboard/AmsIncidentDashboard";
