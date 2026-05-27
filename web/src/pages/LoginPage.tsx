@@ -1,10 +1,9 @@
 import { Button, Toast, Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
 import { Link, Navigate } from "react-router-dom";
-
 import { useAuth } from "../auth/hooks/useAuth";
+import { STORAGE_KEYS } from "../auth/authUtils";
 import AuthSkeletonScreen from "../auth/components/AuthSkeletonScreen";
-import { STORAGE_KEYS } from '../auth/authUtils';
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from '../router/paths';
 import { img } from "../utils/assets";
@@ -15,7 +14,7 @@ const LoginPage: React.FC = () => {
   const { login, status, isAuthenticated, userInfo } = useAuth();
   const { mode } = useTheme();
   const [isSigningIn, setIsSigningIn] = React.useState(false);
-  const [showSessionExpiredToast, setShowSessionExpiredToast] = React.useState(false);
+  const [showSessionExpiredNotice, setShowSessionExpiredNotice] = React.useState(false);
 
   React.useEffect(() => {
     document.documentElement.classList.add("login-no-scroll");
@@ -27,13 +26,16 @@ const LoginPage: React.FC = () => {
   }, []);
 
   React.useEffect(() => {
-    const shouldShowToast = sessionStorage.getItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST) === '1';
-    if (!shouldShowToast) {
-      return;
+    const shouldShowNotice = sessionStorage.getItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST) === "1";
+    if (shouldShowNotice) {
+      setShowSessionExpiredNotice(true);
     }
-    setShowSessionExpiredToast(true);
-    sessionStorage.removeItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST);
   }, []);
+
+  const dismissSessionExpiredNotice = () => {
+    setShowSessionExpiredNotice(false);
+    sessionStorage.removeItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST);
+  };
 
   if (status === "loading") {
     return <AuthSkeletonScreen />;
@@ -47,6 +49,7 @@ const LoginPage: React.FC = () => {
   }
 
   const handleLoginClick = () => {
+    sessionStorage.removeItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST);
     setIsSigningIn(true);
     sessionStorage.setItem(AUTH_TRANSITION_LOADING_KEY, "1");
     login();
@@ -58,15 +61,13 @@ const LoginPage: React.FC = () => {
 
   return (
     <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
-      {showSessionExpiredToast && (
-        <div className="fixed right-4 top-4 z-50">
-          <Toast
-            title="Session expired"
-            message="Your session has expired. Please sign in again."
-            variant="error"
-            onClose={() => setShowSessionExpiredToast(false)}
-          />
-        </div>
+      {showSessionExpiredNotice && (
+        <Toast
+          title="Session expired"
+          message="Please sign in again."
+          variant="error"
+          onClose={dismissSessionExpiredNotice}
+        />
       )}
       <div className="absolute left-spacing-xl top-spacing-lg z-20">
         <Link to={ROUTE_PATHS.LOGIN} className="login-brand flex items-center">
