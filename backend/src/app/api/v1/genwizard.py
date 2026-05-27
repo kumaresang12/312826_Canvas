@@ -63,13 +63,22 @@ async def genwizard_webhook(
 ) -> dict[str, Any]:
     """Receive and process incoming GenWizard webhook events.
 
-    NOTE: TEMPORARY TESTING STATE
-    This endpoint is currently configured for initial testing and payload inspection
-    at the deployed instance. Full webhook processing is disabled. See TODO comment
-    below for how to re-enable production behavior.
+    NOTE: TEMPORARY TESTING STATE — testing header path
+    When the ``testing`` header is present and truthy, only auth is validated
+    and a notification is fired with the body-supplied IDs. Full processing
+    is skipped.
+
+    Normal flow (testing header absent or false):
+    - Resolves conversation_id → chat session → journey draft → flow_json
+    - Finds the HITL-awaiting step automatically (no step_id required)
+    - Fetches markdown from the presigned_url in payload.data.output
+    - Persists markdown as a visualization
+    - Updates step status to completed
+    - Fires a notification to the session owner
 
     Args:
-        payload: Arbitrary JSON payload sent by GenWizard.
+        payload: JSON payload sent by GenWizard.
+        testing: Optional header. If truthy, activates test-notification-only path.
 
     Returns:
         Acknowledgement of successful receipt.
@@ -184,35 +193,29 @@ async def genwizard_webhook(
             "message": "Testing payload accepted and notification queued.",
         }
 
-    # TODO: Temporarily disabled for deployment inspection
-    # Uncomment below to enable full webhook processing:
-    # try:
-    #     service = GenWizardService()
-    #     return await service.handle_webhook(
-    #         payload.model_dump(mode="json"),
-    #         access_token=access_token,
-    #         tenant_id=tenant_id,
-    #     )
-    # except ValueError as exc:
-    #     logger.warning("Bad GenWizard webhook request: %s", exc)
-    #     raise HTTPException(
-    #         status_code=status.HTTP_400_BAD_REQUEST,
-    #         detail=str(exc),
-    #     ) from exc
-    # except LookupError as exc:
-    #     logger.warning("GenWizard webhook lookup failed: %s", exc)
-    #     raise HTTPException(
-    #         status_code=status.HTTP_404_NOT_FOUND,
-    #         detail=str(exc),
-    #     ) from exc
-    # except Exception as exc:
-    #     logger.exception("Unexpected error handling GenWizard webhook")
-    #     raise HTTPException(
-    #         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-    #         detail="Failed to process GenWizard webhook",
-    #     ) from exc
-
-    return {
-        "status": "received_and_logged",
-        "message": "GenWizard webhook payload received and logged. Full processing disabled for inspection.",
-    }
+    # Full webhook processing (normal flow — testing header absent or false)
+    try:
+        service = GenWizardService()
+        return await service.handle_webhook(
+            payload.model_dump(mode="json"),
+            access_token=access_token,
+            tenant_id=tenant_id,
+        )
+    except ValueError as exc:
+        logger.warning("Bad GenWizard webhook request: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except LookupError as exc:
+        logger.warning("GenWizard webhook lookup failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        logger.exception("Unexpected error handling GenWizard webhook")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to process GenWizard webhook",
+        ) from exc
