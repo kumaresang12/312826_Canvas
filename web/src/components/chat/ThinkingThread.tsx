@@ -8,6 +8,7 @@ import {
 import type { LinkItem } from '../../hooks/sessionTypes';
 
 export interface ReasoningEntry {
+  id?: string;
   subject: string;
   content: string;
   kind?: 'journey_source';
@@ -15,7 +16,7 @@ export interface ReasoningEntry {
   model?: string;
   reason?: string;
   links?: LinkItem[];
-  eventSource?: string;
+  eventSource?: string | null;
 }
 
 interface ThinkingThreadProps {
