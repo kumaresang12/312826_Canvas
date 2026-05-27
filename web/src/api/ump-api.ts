@@ -238,6 +238,7 @@ export async function sectionChat(
     headers: {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
+      'X-Tenant-ID': activeTenantId,
       ...authHeaders(),
     },
     body: JSON.stringify(payload),
