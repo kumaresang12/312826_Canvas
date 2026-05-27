@@ -831,6 +831,101 @@ export default function UmpBriefEditPage() {
       setCustomKpiUserMessage(text);
       setCustomKpi(cleaned.length > 30 ? cleaned.slice(0, 30) : cleaned || 'Custom KPI');
     }
+
+    // 2. Append user bubble then stream AI response via AG-UI SSE (RIAI-4686)
+    const now = new Date().toISOString();
+    setLiveMessages((prev) => [...prev, { from: 'user' as const, text, timestamp: now }]);
+    setChatLoading(true);
+    streamingTextRef.current = '';
+
+    // Build section context with current field snapshot (RIAI-4685 AC4)
+    const sectionCtx = buildSectionContext(phase, brief, {
+      selectedAudience,
+      competitiveContext,
+      messaging,
+      selectedChannels,
+      selectedKpis,
+      region,
+    });
+
+    // scopeChanged = true when user crosses a section boundary mid-conversation (RIAI-4685 AC5)
+    const scopeChanged =
+      prevSectionIdRef.current !== null &&
+      prevSectionIdRef.current !== sectionCtx.sectionId;
+    prevSectionIdRef.current = sectionCtx.sectionId;
+
+    try {
+      await sectionChat(
+        {
+          message: text,
+          sectionContext: sectionCtx,
+          conversationId: null,
+          scopeChanged,
+        },
+        {
+          onToken: (token) => {
+            streamingTextRef.current += token;
+          },
+          onDone: () => {
+            const responseText = streamingTextRef.current;
+            if (responseText) {
+              setLiveMessages((prev) => [
+                ...prev,
+                { from: 'agent' as const, text: responseText, timestamp: new Date().toISOString() },
+              ]);
+            }
+            setChatLoading(false);
+
+            // Best-effort: apply AI-mentioned selections to the brief UI
+            const lower = responseText.toLowerCase();
+
+            // Audience — match segment name → auto-select
+            if ((phase === 'selectAudience' || phase === 'competitive') && !selectedAudience && brief?.audienceOptions) {
+              const matched = brief.audienceOptions.find((a) => lower.includes(a.name.toLowerCase()));
+              if (matched) selectAudience(matched.id);
+            }
+
+            // Channels — match channel names → bulk-add any mentioned
+            if (brief?.channels?.length) {
+              const toAdd = brief.channels
+                .filter((ch) => !selectedChannels.includes(ch.id) && lower.includes(ch.name.toLowerCase()))
+                .map((ch) => ch.id);
+              if (toAdd.length > 0) {
+                const next = [...selectedChannels, ...toAdd];
+                setSelectedChannels(next);
+                void autoSave({ selectedChannels: next });
+              }
+            }
+
+            // KPIs — match KPI names → bulk-add any mentioned
+            if (brief?.kpiSuggestions?.length) {
+              const toAdd = brief.kpiSuggestions
+                .filter((k) => !selectedKpis.includes(k.id) && lower.includes(k.name.toLowerCase()))
+                .map((k) => k.id);
+              if (toAdd.length > 0) {
+                const next = [...selectedKpis, ...toAdd];
+                setSelectedKpis(next);
+                void autoSave({ selectedKpis: next });
+              }
+            }
+          },
+          onError: (code, message) => {
+            console.error(`[sectionChat] ${code}: ${message}`);
+            setChatLoading(false);
+            setLiveMessages((prev) => [
+              ...prev,
+              { from: 'agent' as const, text: `Sorry, something went wrong (${code}). Please try again.`, timestamp: new Date().toISOString() },
+            ]);
+          },
+        },
+      );
+    } catch (err) {
+      console.error('[sectionChat] unexpected error', err);
+    } finally {
+      // Safety net: always clear loading state even if the stream closes
+      // without firing onDone/onError (e.g. empty body on server error).
+      setChatLoading(false);
+    }
   }
 
   function addApprover() {
