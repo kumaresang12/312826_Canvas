@@ -10,7 +10,6 @@ import songPersonalizationScaleOutcomeImage from "./assert/outcome-song-personal
 import songConnectedExperiencesOutcomeImage from "./assert/outcome-song-connected-experiences.png";
 import {
   songExploreBackgroundImageSrc,
-  sharedExploreBulletItems,
   sharedExploreDownArrowImageSrc,
   sharedExploreEngageImageSrc,
 } from "./explorePageData.shared";

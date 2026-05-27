@@ -10,7 +10,6 @@ import financeComplianceControlsOutcomeImage from "./assert/outcome-finance-comp
 import financeCfoVisibilityOutcomeImage from "./assert/outcome-finance-cfo-visibility.png";
 import {
   financeExploreBackgroundImageSrc,
-  sharedExploreBulletItems,
   sharedExploreDownArrowImageSrc,
   sharedExploreEngageImageSrc,
 } from "./explorePageData.shared";

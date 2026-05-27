@@ -10,7 +10,6 @@ import industryDecisionSpeedOutcomeImage from "./assert/outcome-industry-decisio
 import industryEnterpriseValueOutcomeImage from "./assert/outcome-industry-enterprise-value.png";
 import {
   industryEnterpriseExploreBackgroundImageSrc,
-  sharedExploreBulletItems,
   sharedExploreDownArrowImageSrc,
   sharedExploreEngageImageSrc,
 } from "./explorePageData.shared";

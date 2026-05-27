@@ -10,7 +10,6 @@ import supplyEngineeringSpeedOutcomeImage from "./assert/outcome-supply-engineer
 import supplyEndToEndVisibilityOutcomeImage from "./assert/outcome-supply-end-to-end-visibility.png";
 import {
   supplyChainEngineeringExploreBackgroundImageSrc,
-  sharedExploreBulletItems,
   sharedExploreDownArrowImageSrc,
   sharedExploreEngageImageSrc,
 } from "./explorePageData.shared";
