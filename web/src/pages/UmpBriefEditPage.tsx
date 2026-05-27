@@ -262,6 +262,15 @@ export default function UmpBriefEditPage() {
   const [objectiveDraft, setObjectiveDraft] = useState('');
   const [budgetEditing, setBudgetEditing] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState<{ amount: string; currency: string }>({ amount: '', currency: 'GBP' });
+  // RIAI-4963 follow-up (Malavika round 2, in-session catch): in DIY mode
+  // `autoFillAllowed=false` clamps the displayed Objective / Budget values
+  // to empty so the card sits in "Waiting for input" until the user fills
+  // it in. Once the user DOES manually save a value, we have to stop
+  // clamping — otherwise their typed value gets hidden the instant Save
+  // closes the editor and the card snaps back to Waiting. These flags
+  // mark the section as "user-edited" so the DIY suppression bypasses.
+  const [userEditedObjective, setUserEditedObjective] = useState(false);
+  const [userEditedBudget, setUserEditedBudget] = useState(false);
   const [kpiRows, setKpiRows] = useState<KpiRow[]>([]);
   const [kpiEditing, setKpiEditing] = useState(false);
   const [kpiAddOpen, setKpiAddOpen] = useState(false);
@@ -1040,7 +1049,7 @@ export default function UmpBriefEditPage() {
             {hasBriefShell && (() => {
               // RIAI-3656 (Stream G) — DIY suppresses the AG-UI auto-populated
               // value so the card sits in Waiting state until the user fills it.
-              const objective = autoFillAllowed ? getObjective(brief) : '';
+              const objective = (autoFillAllowed || userEditedObjective) ? getObjective(brief) : '';
               const done = !!objective;
               const startEdit = () => {
                 setObjectiveDraft(objective);
@@ -1086,6 +1095,7 @@ export default function UmpBriefEditPage() {
                             const next = objectiveDraft.trim();
                             setBrief((b) => (b ? { ...b, objective: next } : b));
                             void autoSave({ objective: next });
+                            setUserEditedObjective(true);
                             setObjectiveEditing(false);
                           }}
                           disabled={objectiveDraft.trim().length === 0}
@@ -1115,7 +1125,7 @@ export default function UmpBriefEditPage() {
             {hasBriefShell && (() => {
               // RIAI-3656 (Stream G) — DIY suppresses the auto-populated budget.
               const { amount: rawAmount, currency, envelope } = getBudget(brief);
-              const amount = autoFillAllowed ? rawAmount : 0;
+              const amount = (autoFillAllowed || userEditedBudget) ? rawAmount : 0;
               const done = !!amount;
               const startEdit = () => {
                 setBudgetDraft({ amount: amount ? String(amount) : '', currency: currency || 'GBP' });
@@ -1191,6 +1201,7 @@ export default function UmpBriefEditPage() {
                             const nextBudget = { amount: n, currency: budgetDraft.currency, envelope: envelope || 0 };
                             setBrief((b) => (b ? { ...b, budget: nextBudget } : b));
                             void autoSave({ budget: nextBudget });
+                            setUserEditedBudget(true);
                             setBudgetEditing(false);
                           }}
                           disabled={
