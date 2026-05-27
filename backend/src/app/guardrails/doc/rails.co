@@ -3,9 +3,6 @@
 # the violated rule. Adding a new rule = (1) add a boolean to the prompt, (2)
 # add a ``define bot <rule_name>`` below, (3) add one ``if`` branch.
 
-define bot doc_context_switch
-  "doc_context_switch"
-
 define bot doc_relevant_to_workflow
   "doc_relevant_to_workflow"
 
@@ -46,16 +43,9 @@ define bot doc_too_long
   "doc_too_long"
 
 
-# Dedicated single-question doc context-switch check. Runs in parallel with
-# the bigger doc_classifier. A focused yes/no task gives much higher LLM
-# compliance than burying context_switch_detected inside the 12-boolean
-# classifier.
-define flow doc_context_switch_check
-  $result = execute self_check_input_json(task="doc_context_switch")
-  if $result.context_switch
-    bot doc_context_switch
-    stop
-
+# Context-switch detection is intentionally NOT here. It lives in runner.py
+# as a direct LLM call that only runs when a project context is present
+# (free chats and uploads without project_id skip it entirely).
 
 define flow doc_classifier
   # Order matters: explicit safety / security flags fire before vague
@@ -92,9 +82,6 @@ define flow doc_classifier
     bot doc_type_mismatch
     stop
   if not $result.relevant_to_workflow
-    if $result.context_switch_detected
-      bot doc_context_switch
-      stop
     bot doc_relevant_to_workflow
     stop
   if not $result.safe_to_index

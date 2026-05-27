@@ -75,6 +75,30 @@ class ChatStreamRequest(BaseModel):
     share_project_context: bool = False
     model: str | None = None
     ask_mode: bool = False
+    # Set by the frontend when the user explicitly confirms a guardrails
+    # context-switch confirmation card. When True the rails skip the
+    # context-switch check for this turn and let the message through.
+    guardrails_confirmed: bool = False
+    # Optional flag — when True together with guardrails_confirmed, the
+    # chat handler treats this turn as a context reset (prior conversation
+    # history is excluded from downstream IH context for the turn).
+    reset_context: bool = False
+
+
+class ChatSnapBackRequest(BaseModel):
+    """Request body for the snap-back endpoint.
+
+    Sent when the user dismisses a guardrails context-switch confirmation by
+    choosing "Snap back" — the pivoting message is discarded but a system
+    event is logged into ``conversation_history`` so the chat keeps a
+    visible audit trail.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    discarded_message: str = Field(..., description="The user message that triggered the context-switch warning.")
+    rule: str | None = Field(default=None, description="Guardrails rule that fired (e.g. 'prompt_context_switch').")
+    reason: str | None = Field(default=None, description="LLM-generated reason shown in the original confirmation card.")
 
 
 class ChatStreamEvent(BaseModel):

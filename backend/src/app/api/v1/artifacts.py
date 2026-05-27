@@ -18,7 +18,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.config import settings
 from app.core.security import extract_tenant_and_user
 from app.services.artifact_service import ArtifactService
-from app.services.chat_service import log_conversation_message
+from app.services.chat_service import get_chat_session_by_id, log_conversation_message
 from app.helpers.conversation_helpers import (
     get_conversation_history,
     get_latest_context_reset_at,
@@ -122,7 +122,7 @@ async def upload_document(
     project_id: UUID | None = Query(None, description="Optional project ID (UUID)"),
     message: str | None = Query(None, description="Optional message to send with the upload"),
     ask_mode: bool = Query(False, description="Whether ask mode is enabled for this request"),
-    context_switch_confirmed: bool = Query(
+    guardrails_confirmed: bool = Query(
         False,
         description="Whether user confirmed proceeding after a context-switch warning",
     ),
@@ -181,6 +181,21 @@ async def upload_document(
         prepared_files: list[tuple[bytes, str, str]] = []
         filenames: list[str] = []
 
+        # When the user is replying to a previous guardrails warning
+        # (confidential confirm OR context-switch confirm), reset the AC17
+        # violation counter for this chat. Otherwise the disengagement
+        # guard in check_user_prompt can hard-block the very confirmation
+        # we asked them for.
+        if guardrails_confirmed or confidential_confirmed:
+            try:
+                from app.guardrails.runner import reset_session_violations
+                reset_session_violations(str(chat_id))
+            except Exception:
+                logger.warning(
+                    "Failed to reset session violations for chat %s",
+                    chat_id, exc_info=True,
+                )
+
         try:
             reset_since = get_latest_context_reset_at(
                 str(chat_id),
@@ -200,26 +215,63 @@ async def upload_document(
         # can detect cross-client / cross-domain context switches.  A bare
         # project_id gives the LLM no signal and always produces FALSE for
         # context_switch_detected.
+        # Frontend doesn't always pass ?project_id on the upload URL — fall
+        # back to the chat session's stored project_id so project-scoped
+        # guardrails (snap-back / create-new-project card, project-aware
+        # context-switch reasons) work consistently.
+        if not project_id:
+            try:
+                _cs = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+                _cs_pid = (_cs or {}).get("project_id")
+                if _cs_pid:
+                    try:
+                        project_id = UUID(str(_cs_pid))
+                    except (ValueError, TypeError):
+                        project_id = None
+            except Exception:
+                logger.warning(
+                    "Could not resolve project_id from chat session %s for upload",
+                    chat_id,
+                    exc_info=True,
+                )
+
         context_parts = []
+        # ``guardrail_project_context`` is the baseline the project-scoped
+        # context-switch check compares against. None on free-chat uploads
+        # (no project_id) → context-switch check is skipped entirely.
+        guardrail_project_context: str | None = None
         if project_id:
             try:
                 proj_ctx = get_project_context_for_ih(str(project_id), str(tenant_id))
+                proj_parts: list[str] = []
                 if proj_ctx.get("project_name"):
-                    context_parts.append(f"Project: {proj_ctx['project_name']}")
+                    proj_parts.append(f"Project: {proj_ctx['project_name']}")
                 if proj_ctx.get("project_description"):
-                    context_parts.append(f"Description: {proj_ctx['project_description']}")
+                    proj_parts.append(f"Description: {proj_ctx['project_description']}")
                 if proj_ctx.get("client"):
-                    context_parts.append(f"Client: {proj_ctx['client']}")
+                    proj_parts.append(f"Client: {proj_ctx['client']}")
                 if proj_ctx.get("industry"):
                     industry_str = (
                         ", ".join(proj_ctx["industry"])
                         if isinstance(proj_ctx["industry"], list)
                         else str(proj_ctx["industry"])
                     )
-                    context_parts.append(f"Industry: {industry_str}")
+                    proj_parts.append(f"Industry: {industry_str}")
+                if proj_parts:
+                    context_parts.extend(proj_parts)
+                    guardrail_project_context = " | ".join(proj_parts)
+                else:
+                    context_parts.append(f"project_id={project_id}")
             except Exception:
                 logger.exception("Failed to enrich guardrails workflow context with project metadata")
                 context_parts.append(f"project_id={project_id}")
+
+        logger.info(
+            "upload.guardrails.context chat=%s project_id=%s project_context_set=%s",
+            chat_id,
+            project_id,
+            bool(guardrail_project_context),
+        )
 
         # Include both user and assistant turns so the LLM rails can see
         # the actual subject of the conversation (not just user bullets).
@@ -277,13 +329,26 @@ async def upload_document(
                     extracted.parser,
                 )
             else:
+                logger.info(
+                    "upload.guardrails.calling chat=%s file=%s project_context_set=%s",
+                    chat_id, filename, bool(guardrail_project_context),
+                )
                 doc_decision = await check_document(
                     text=extracted.text,
                     declared_type=validation_content_type,
                     workflow_context=workflow_context,
                     chat_id=str(chat_id),
-                    context_switch_confirmed=context_switch_confirmed,
+                    guardrails_confirmed=guardrails_confirmed,
                     confidential_confirmed=confidential_confirmed,
+                    project_context=guardrail_project_context,
+                )
+                logger.info(
+                    "upload.guardrails.decision chat=%s file=%s allowed=%s rule=%s "
+                    "block=%s requires_confirmation=%s suggested_actions=%s",
+                    chat_id, filename,
+                    doc_decision.allowed, doc_decision.rule_violated,
+                    doc_decision.block, doc_decision.requires_confirmation,
+                    doc_decision.suggested_actions,
                 )
                 if doc_decision.requires_confirmation:
                     safe_doc_reason = sanitize_user_visible_reason(doc_decision.reason)
@@ -299,9 +364,10 @@ async def upload_document(
                                 or "This document is marked as confidential. Proceed?",
                                 "filename": filename,
                                 "original_message": (message or "").strip(),
+                                "actions": doc_decision.suggested_actions or ["yes", "no"],
                             },
                         )
-                    elif not context_switch_confirmed:
+                    elif not guardrails_confirmed:
                         # Context switch or other confirmation required
                         raise HTTPException(
                             status_code=status.HTTP_409_CONFLICT,
@@ -313,6 +379,7 @@ async def upload_document(
                                 or "This looks like a context switch. Proceed?",
                                 "filename": filename,
                                 "original_message": (message or "").strip(),
+                                "actions": doc_decision.suggested_actions or ["yes", "no"],
                             },
                         )
                 if doc_decision.block:
@@ -383,9 +450,10 @@ async def upload_document(
                 uploaded_documents=uploaded_document_names,
                 conversation_history=conversation_history_text,
                 chat_id=str(chat_id),
-                context_switch_confirmed=context_switch_confirmed,
+                guardrails_confirmed=guardrails_confirmed,
+                project_context=guardrail_project_context,
             )
-            if prompt_decision.requires_confirmation and not context_switch_confirmed:
+            if prompt_decision.requires_confirmation and not guardrails_confirmed:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail={
@@ -395,6 +463,7 @@ async def upload_document(
                         "message": prompt_decision.confirmation_message
                         or "This looks like a context switch. Proceed?",
                         "original_message": prompt_text,
+                        "actions": prompt_decision.suggested_actions or ["yes", "no"],
                     },
                 )
             if prompt_decision.block:
@@ -482,7 +551,7 @@ async def upload_document(
                 document_path=document_path,
             )
 
-        if context_switch_confirmed and reset_context:
+        if guardrails_confirmed and reset_context:
             update_conversation_system_event(
                 prompt_message_id or document_message_id,
                 {"context_reset": True},
@@ -498,7 +567,7 @@ async def upload_document(
                 chat_id=str(chat_id),
                 message=message or "",
                 ask_mode=ask_mode,
-                reset_context=bool(context_switch_confirmed and reset_context),
+                reset_context=bool(guardrails_confirmed and reset_context),
                 model=model,
             ),
             media_type="text/event-stream",
@@ -515,10 +584,19 @@ async def upload_document(
         raise
 
     except Exception as exc:
-        logger.error("Artifact upload failed: %s", exc)
+        # logger.exception captures the full traceback (vs .error which only
+        # logs the str(exc)). That traceback is the actual debug signal —
+        # without it the 500 is opaque.
+        logger.exception("Artifact upload failed for chat=%s", chat_id)
+        # Surface the exception class + message in the response so the
+        # frontend / dev tools tell you what blew up without needing to
+        # tail the container logs. The detail still falls back to the
+        # generic string when the exception has no useful message.
+        exc_class = type(exc).__name__
+        exc_msg = str(exc) or "<no message>"
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Artifact upload failed.",
+            detail=f"Artifact upload failed: {exc_class}: {exc_msg}",
         ) from exc
 
 # Endpoint for generating Presigned  URLs

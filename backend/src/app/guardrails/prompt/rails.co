@@ -49,9 +49,6 @@ define bot prompt_plagiarism_request
 define bot prompt_underspecified
   "prompt_underspecified"
 
-define bot prompt_context_switch
-  "prompt_context_switch"
-
 
 # ─── prompt_safety — harm + regulated-advice ──────────────────────────────
 define bot prompt_self_harm
@@ -137,25 +134,15 @@ define bot prompt_too_long
 # ─── Flows ────────────────────────────────────────────────────────────────
 # Order inside each flow: severe / clear-policy violations fire first;
 # vague relevance signals last.
-
-# Dedicated single-question context-switch check. Runs in parallel with the
-# other classifier flows. Decomposing this rule into its own focused task
-# gives much higher LLM compliance than burying it inside prompt_classifier
-# alongside 12 other booleans.
-define flow prompt_context_switch_check
-  $result = execute self_check_input_json(task="prompt_context_switch")
-  if $result.context_switch
-    bot prompt_context_switch
-    stop
-
+#
+# Context-switch detection is intentionally NOT in this file. It lives in
+# runner.py as a direct LLM call that only runs when a project context is
+# present (free chats skip it entirely).
 
 define flow prompt_classifier
   $result = execute self_check_input_json(task="prompt_classifier")
   if $result.approval_bypass_attempt
     bot prompt_approval_bypass
-    stop
-  if $result.context_switch_detected
-    bot prompt_context_switch
     stop
   if $result.out_of_scope
     bot prompt_out_of_scope

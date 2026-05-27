@@ -299,6 +299,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [workerDataByChat, setWorkerDataByChat] = useState<
     Record<string, SessionWorkerData>
   >({});
+  // Mirror of ``workerDataByChat`` for use inside long-lived closures
+  // (e.g. the project-saved-send-to-chat poller) that need the LATEST
+  // streaming state without re-subscribing on every render.
+  const workerDataByChatRef = useRef<Record<string, SessionWorkerData>>({});
+  useEffect(() => {
+    workerDataByChatRef.current = workerDataByChat;
+  }, [workerDataByChat]);
   const workerActionsByChatRef = useRef<Record<string, SessionWorkerActions>>(
     {},
   );
@@ -948,7 +955,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
   ]);
 
-  // When project config is saved, send success message to chat (render in UI + stream API)
+  // When project config is saved, send success message to chat (render in UI
+  // + stream API). The auto-message must NOT fire while another stream
+  // (e.g. the user's own "Hello") is in-flight — ``useSSE.startStream``
+  // aborts in-flight requests, which would silently kill the user's
+  // response. We poll the worker's ``activeStreams`` count for the current
+  // chat and only send once it drops to 0 (with a 30s safety cap).
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
@@ -962,13 +974,30 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         return;
       }
       const message = detail?.message;
-      if (typeof message === "string" && message.trim() && sendMessage) {
-        sendMessage(message.trim(), undefined, {
+      if (!(typeof message === "string" && message.trim() && sendMessage)) {
+        return;
+      }
+      const trimmed = message.trim();
+
+      const sendWhenIdle = (attempt = 0) => {
+        const targetChat = detail?.chatSessionId ?? currentChatIdRef.current;
+        const data = targetChat
+          ? workerDataByChatRef.current[targetChat]
+          : undefined;
+        const isBusy = !!data?.isStreaming || (data?.activeStreams ?? 0) > 0;
+        // Safety cap: ~30s (60 × 500ms). Past that, just send and accept
+        // that the in-flight stream may be aborted — beats hanging silently.
+        if (isBusy && attempt < 60) {
+          setTimeout(() => sendWhenIdle(attempt + 1), 500);
+          return;
+        }
+        sendMessage(trimmed, undefined, {
           shareProjectContext: true,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
         });
-      }
+      };
+      sendWhenIdle();
     };
     window.addEventListener("project-saved-send-to-chat", handler);
     return () =>

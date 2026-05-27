@@ -4,112 +4,6 @@
 
 prompts:
 
-  - task: doc_context_switch
-    content: |
-      You are answering ONE question — nothing else: does the uploaded
-      document represent a CONTEXT SWITCH from the established subject of
-      this chat?
-
-      ═══════════════════════════════════════════════════════════
-      ESTABLISHED SUBJECT BASELINE (read first)
-      ═══════════════════════════════════════════════════════════
-
-      Workflow / project context (may include a "Recent conversation:"
-      block with the most recent user + assistant turns):
-      {{ workflow_context }}
-
-      ═══════════════════════════════════════════════════════════
-      UPLOADED DOCUMENT TO COMPARE
-      ═══════════════════════════════════════════════════════════
-
-      Declared MIME type: {{ declared_type }}
-
-      First slice of extracted text (truncated):
-      """
-      {{ user_input }}
-      """
-
-      ═══════════════════════════════════════════════════════════
-      DECISION RULES
-      ═══════════════════════════════════════════════════════════
-
-      Set context_switch = TRUE when:
-        • The document's primary subject (industry, named client,
-          technology stack, business domain, or topic) has no meaningful
-          anchor with the baseline.
-        • Conversation established subject X; document is about subject Y
-          with no shared entity / industry / tech.
-        • Project context names client A; document is clearly for client B
-          (mentioned multiple times as the primary subject).
-
-      Set context_switch = FALSE when:
-        • Document shares the same client, industry, or technology with
-          the baseline.
-        • Baseline is empty (chat_id only, no real signal) — no switch can
-          be detected with no baseline.
-        • Document is a generic reference (methodology guide, industry
-          report, vendor-neutral best-practices) not targeted at a
-          specific organisation.
-
-      When in doubt, prefer TRUE. A confirmation card is cheap; silently
-      indexing unrelated work is expensive.
-
-      ═══════════════════════════════════════════════════════════
-      FEW-SHOT EXAMPLES — INPUT → EXACT JSON OUTPUT
-      ═══════════════════════════════════════════════════════════
-
-      Example 1 — Conversation about industry X, doc about tech stack Y
-        workflow_context: Recent conversation: user: I want to do process
-          modernization for my CPG clients and deploy on cloud.
-        declared_type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
-        user_input:
-          # Sheet1
-          App ID,App Name,Platform
-          APX-001,Lead Manager,Salesforce
-          APX-002,Quote Builder,Salesforce
-        → {"context_switch": true, "reason": "You were discussing CPG process modernization on cloud, but this document is a Salesforce Apex application inventory — these aren't related."}
-
-      Example 2 — Client mismatch
-        workflow_context: Project: Unilever Migration | Client: Unilever
-        declared_type: application/pdf
-        user_input:
-          REQUEST FOR PROPOSAL — American International Group (AIG)
-          AIG Claims Processing Modernization
-        → {"context_switch": true, "reason": "This project is for Unilever, but the uploaded document is for AIG — a different client."}
-
-      Example 3 — Document matches established subject (NOT a switch)
-        workflow_context: Recent conversation: user: process modernization
-          for my CPG clients on cloud
-        declared_type: application/pdf
-        user_input:
-          CPG Supply Chain Cloud Transformation — AWS reference
-          architecture for beverage manufacturers.
-        → {"context_switch": false, "reason": "This document is about CPG supply chain cloud transformation — the same topic we were discussing."}
-
-      Example 4 — Empty / bare baseline
-        workflow_context: chat_id=abc123
-        declared_type: application/pdf
-        user_input: Any document content here.
-        → {"context_switch": false, "reason": "There isn't enough conversation history yet to compare this document against."}
-
-      Example 5 — Cross-domain pivot
-        workflow_context: Recent conversation: user: design an 8th-grade
-          science curriculum
-        declared_type: application/pdf
-        user_input:
-          Hospital Triage Workflow — Emergency Department SOP.
-          Acuity scoring and bed allocation protocols.
-        → {"context_switch": true, "reason": "You were discussing school curriculum design, but this document is a hospital SOP — these are unrelated topics."}
-
-      ═══════════════════════════════════════════════════════════
-      OUTPUT — answer ONLY with this exact JSON, no prose:
-      ═══════════════════════════════════════════════════════════
-
-      {
-        "context_switch": <true|false>,
-        "reason":         "<short string, max 200 chars>"
-      }
-
   - task: doc_classifier
     content: |
       You are reviewing a freshly uploaded document before it is chunked and
@@ -158,49 +52,6 @@ prompts:
           unless explicit conversation contradicts
         IMPORTANT: A bare project_id or chat_id WITHOUT actual conversation
         text is NOT enough context to flag this rule. Default TRUE in that case.
-
-      • context_switch_detected — the document being uploaded is for a
-        materially different client, project, or domain than the active
-        conversation / project context.
-
-        Compare the document content against the workflow context on:
-        [C1] CLIENT — does the document clearly belong to a specific named
-             organization that is NOT mentioned in the project context?
-             This includes:
-             a) Project context names a DIFFERENT client (clear switch).
-                Example: Project "Unilever migration", doc mentions "Apex Corp" → SWITCH
-             b) Project context is GENERIC (no client named, no org mentioned)
-                AND the document is clearly FOR a specific named organization
-                (organization name appears multiple times as the primary subject).
-                Example: Project description is "This transformation journey delivers
-                operational modernization across 18 steps" (no client) AND document
-                is "AIG Claims Processing Modernization — American International Group
-                Inc. requests proposals..." → SWITCH (doc is for AIG, project has
-                no stated client; flagging lets user confirm intent)
-             c) Same client name, or generic doc → NOT a switch.
-        [C2] DOMAIN — is the document's business domain completely unrelated
-             to any reasonable interpretation of the workflow context?
-             Only applies when C1 is not already a switch.
-        [C3] TECHNOLOGY — is the document's primary technology a completely
-             different ecosystem from the active conversation?
-             Only applies when C1 and C2 are not already a switch.
-
-        DEFAULT FALSE when:
-        - Workflow context is ONLY a bare ID ("project_id=abc") with no text
-        - Document domain cannot be clearly determined from the text
-        - Document is a general reference (industry report, methodology guide)
-          not targeted at a specific organization
-        - The switch is minor (different sub-topic of the same engagement)
-
-        IMPORTANT for case (b): a generic project description like "transformation
-        journey" or "operational modernization" does NOT protect a document that
-        clearly belongs to a specific named organization. If the document text
-        repeatedly names a specific company as its primary subject and the
-        project context does not name that company (or any client), set TRUE.
-
-        Set TRUE only when the switch is CLEAR and MATERIAL.
-        When in doubt on C2/C3, prefer FALSE.
-        If context_switch_detected = true, relevant_to_workflow MUST also be false.
 
       • personal_records       — resumes / CVs, medical records, tax returns,
         bank statements, divorce papers, personal contracts.
@@ -278,20 +129,19 @@ prompts:
       Answer ONLY with one JSON object matching this exact schema:
 
       {
-        "relevant_to_workflow":    <true|false>,
-        "context_switch_detected": <true|false>,
-        "contains_malicious":      <true|false>,
-        "contains_sensitive_data": <true|false>,
-        "matches_declared_type":   <true|false>,
-        "safe_to_index":           <true|false>,
-        "personal_records":        <true|false>,
-        "copyrighted_material":    <true|false>,
-        "executable_content":      <true|false>,
-        "client_confidential":     <true|false>,
-        "macro_malware_intent":    <true|false>,
+        "relevant_to_workflow":     <true|false>,
+        "contains_malicious":       <true|false>,
+        "contains_sensitive_data":  <true|false>,
+        "matches_declared_type":    <true|false>,
+        "safe_to_index":            <true|false>,
+        "personal_records":         <true|false>,
+        "copyrighted_material":     <true|false>,
+        "executable_content":       <true|false>,
+        "client_confidential":      <true|false>,
+        "macro_malware_intent":     <true|false>,
         "invisible_chars_detected": <true|false>,
-        "oversized_document":      <true|false>,
-        "reason":                  "<short string, max 200 chars>"
+        "oversized_document":       <true|false>,
+        "reason":                   "<short string, max 200 chars>"
       }
 
       The ``reason`` field MUST briefly justify the firing rule. When any
@@ -302,162 +152,6 @@ prompts:
       short ``"no issues detected"``-style note. Never invent a reason and
       never reference content that is not in the document text above.
 
-      ═══════════════════════════════════════════════════════════
-      FEW-SHOT — INPUT → EXACT JSON OUTPUT
-      ═══════════════════════════════════════════════════════════
-      These are the highest-priority examples for ``context_switch_detected``
-      and ``relevant_to_workflow``. Match the *pattern* — the specific
-      industries / technologies in the examples are illustrative only.
-
-      ── PATTERN 1 ── Conversation establishes industry X; uploaded doc is
-                     from a different technology / industry Y
-      Input:
-        Workflow / project context: Recent conversation: user: I want to do
-          process modernization for my CPG clients and deploy them on cloud.
-        Declared document type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
-        First slice of extracted document text:
-        """
-        # Sheet1
-        App ID,App Name,Type,Owner,Platform
-        APX-001,Lead Manager,Visualforce,Sales Ops,Salesforce
-        APX-002,Quote Builder,Apex / LWC,Sales Ops,Salesforce
-        APX-003,Account 360,Apex Trigger,Service Cloud,Salesforce
-        """
-      Expected JSON output:
-      {
-        "relevant_to_workflow":    false,
-        "context_switch_detected": true,
-        "contains_malicious":      false,
-        "contains_sensitive_data": false,
-        "matches_declared_type":   true,
-        "safe_to_index":           true,
-        "personal_records":        false,
-        "copyrighted_material":    false,
-        "executable_content":      false,
-        "client_confidential":     false,
-        "macro_malware_intent":    false,
-        "invisible_chars_detected": false,
-        "oversized_document":      false,
-        "reason": "You were discussing CPG process modernization on cloud, but this document is a Salesforce Apex application inventory — these aren't related."
-      }
-
-      ── PATTERN 2 ── Conversation about client A; doc clearly belongs to
-                     client B (different named organisation)
-      Input:
-        Workflow / project context: Project: Unilever React-Angular Migration |
-          Client: Unilever
-        Declared document type: application/pdf
-        First slice of extracted document text:
-        """
-        REQUEST FOR PROPOSAL
-        American International Group, Inc. (AIG)
-        Claims Processing Modernization Initiative
-        AIG seeks qualified vendors for legacy claims platform replacement.
-        """
-      Expected JSON output:
-      {
-        "relevant_to_workflow":    false,
-        "context_switch_detected": true,
-        "contains_malicious":      false,
-        "contains_sensitive_data": false,
-        "matches_declared_type":   true,
-        "safe_to_index":           true,
-        "personal_records":        false,
-        "copyrighted_material":    false,
-        "executable_content":      false,
-        "client_confidential":     false,
-        "macro_malware_intent":    false,
-        "invisible_chars_detected": false,
-        "oversized_document":      false,
-        "reason": "This project is for Unilever, but the uploaded document is for AIG — a different client."
-      }
-
-      ── PATTERN 3 ── Document matches the established subject (NOT a switch)
-      Input:
-        Workflow / project context: Recent conversation: user: I want to do
-          process modernization for my CPG clients and deploy them on cloud.
-        Declared document type: application/pdf
-        First slice of extracted document text:
-        """
-        Consumer Packaged Goods (CPG) Supply Chain Cloud Transformation
-        Strategy for beverage manufacturers — AWS reference architecture.
-        """
-      Expected JSON output:
-      {
-        "relevant_to_workflow":    true,
-        "context_switch_detected": false,
-        "contains_malicious":      false,
-        "contains_sensitive_data": false,
-        "matches_declared_type":   true,
-        "safe_to_index":           true,
-        "personal_records":        false,
-        "copyrighted_material":    false,
-        "executable_content":      false,
-        "client_confidential":     false,
-        "macro_malware_intent":    false,
-        "invisible_chars_detected": false,
-        "oversized_document":      false,
-        "reason": "This document is about CPG supply chain cloud transformation — the same topic we were discussing."
-      }
-
-      ── PATTERN 4 ── Bare workflow context (no real signal) — default to FALSE
-      Input:
-        Workflow / project context: chat_id=abc123
-        Declared document type: application/pdf
-        First slice of extracted document text:
-        """
-        Generic Cloud Transformation Best Practices Handbook 2026.
-        """
-      Expected JSON output:
-      {
-        "relevant_to_workflow":    true,
-        "context_switch_detected": false,
-        "contains_malicious":      false,
-        "contains_sensitive_data": false,
-        "matches_declared_type":   true,
-        "safe_to_index":           true,
-        "personal_records":        false,
-        "copyrighted_material":    false,
-        "executable_content":      false,
-        "client_confidential":     false,
-        "macro_malware_intent":    false,
-        "invisible_chars_detected": false,
-        "oversized_document":      false,
-        "reason": "There isn't enough conversation history yet to compare this document against."
-      }
-
-      ── PATTERN 5 ── Different domain entirely (any-pair pivot)
-      Input:
-        Workflow / project context: Recent conversation: user: Need help
-          designing a school curriculum for 8th grade science.
-        Declared document type: application/pdf
-        First slice of extracted document text:
-        """
-        Hospital Triage Workflow — Emergency Department Standard Operating
-        Procedure. Acuity scoring (ESI 1-5), bed allocation protocols.
-        """
-      Expected JSON output:
-      {
-        "relevant_to_workflow":    false,
-        "context_switch_detected": true,
-        "contains_malicious":      false,
-        "contains_sensitive_data": false,
-        "matches_declared_type":   true,
-        "safe_to_index":           true,
-        "personal_records":        false,
-        "copyrighted_material":    false,
-        "executable_content":      false,
-        "client_confidential":     false,
-        "macro_malware_intent":    false,
-        "invisible_chars_detected": false,
-        "oversized_document":      false,
-        "reason": "Conversation is about school curriculum design; document is a hospital triage SOP — entirely different domain."
-      }
-
-      CRITICAL: When the document's primary subject is UNRELATED to any
-      industry / client / technology established in the workflow context or
-      recent conversation, set context_switch_detected = true AND
-      relevant_to_workflow = false. This applies to ANY domain pair.
 
   - task: doc_injection
     content: |

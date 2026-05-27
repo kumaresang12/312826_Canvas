@@ -16,6 +16,7 @@ from app.models.chat import (
     ChatSessionResponse,
     ChatSessionTitleUpdateRequest,
     ChatSessionUpdateRequest,
+    ChatSnapBackRequest,
     ChatStreamRequest,
     ConversationHistoryResponse,
     ConversationMessage,
@@ -38,6 +39,9 @@ from app.services.chat_service import (
     _log_project_context_message,
     _format_message_with_project_context,
 )
+from app.helpers.conversation_helpers import update_conversation_system_event
+from app.guardrails.reason_sanitizer import sanitize_user_visible_reason
+from app.guardrails.runner import check_user_prompt
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
@@ -47,6 +51,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 security = HTTPBearer()
+
+# Markers used by ``_filter_history_for_remediate_ui`` to hide non-essential
+# rows from ServiceNow remediate chat-history responses.
+_REMEDIATE_CREATED_FROM = "servicenow_remediate"
+_REMEDIATE_ALLOWED_ASSISTANT_TYPES = {"hitl_request", "journey_run_content"}
+_EXECUTION_PAYLOAD_MARKER = "<!-- EXECUTION_PAYLOAD"
 
 
 def _format_rule_category(rule: str | None) -> str:
@@ -151,13 +161,22 @@ async def _context_switch_warning_stream(
     message: str,
     reason: str = "",
     original_message: str = "",
+    suggested_actions: list[str] | None = None,
 ):
     """Emit a non-blocking context-switch confirmation event.
 
-    Emits stream_start → system_generated (for the Yes/No card) → stream_end → [DONE].
-    The warning message is displayed inside the confirmation card, not as a chat bubble.
+    Emits stream_start → system_generated (for the confirmation card) →
+    stream_end → [DONE]. The warning message is displayed inside the
+    confirmation card, not as a chat bubble.
+
+    ``suggested_actions`` carries the action buttons the frontend should
+    render. For project-scoped context switches in Phase 2 this is
+    ``["snap_back", "new_chat"]`` — surfaced verbatim in the
+    ``metadata.actions`` field. Legacy callers fall back to ``["yes", "no"]``
+    so the older confirmation UI keeps working.
     """
     reason = sanitize_user_visible_reason(reason)
+    actions = suggested_actions or ["yes", "no"]
     yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
     yield "data: " + json.dumps({
         "type": "system_generated",
@@ -166,7 +185,7 @@ async def _context_switch_warning_stream(
             "message": message,
             "reason": reason,
             "original_message": original_message,
-            "actions": ["yes", "no"],
+            "actions": actions,
         },
     }) + "\n\n"
     yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
@@ -867,6 +886,87 @@ async def get_chat_session_by_id_handler(
 
 
 @router.post(
+    "/{chat_id}/snap-back",
+    status_code=status.HTTP_200_OK,
+    summary="Discard a pivoting message and log a system audit event",
+)
+async def snap_back_handler(
+    chat_id: UUID,
+    payload: ChatSnapBackRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Snap back from a guardrails context-switch confirmation card.
+
+    Called by the frontend when the user clicks "Snap back" on the
+    confirmation card the guardrails surfaced. The discarded user message
+    is NOT forwarded to Integration Hub — instead this endpoint records a
+    ``role=system`` row in ``conversation_history`` with
+    ``type='context_switch_snap_back'`` and a ``system_event`` JSONB
+    payload describing what was discarded. The frontend can render this
+    row as an audit card so the conversation keeps a visible trail.
+
+    Returns ``{"message_id": "..."}`` of the logged system event.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        if not chat_session:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Chat session {chat_id} not found",
+            )
+
+        project_id = chat_session.get("project_id")
+        project_uuid: UUID | None = None
+        if project_id:
+            try:
+                project_uuid = UUID(str(project_id))
+            except (ValueError, TypeError):
+                project_uuid = None
+
+        discarded = (payload.discarded_message or "").strip()
+        display_message = (
+            "Message dismissed — you chose to stay within the project context."
+        )
+
+        message_id = log_conversation_message(
+            chat_id=chat_id,
+            project_id=project_uuid,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=display_message,
+            raw_message=display_message,
+            role="system",
+            message_type="context_switch_snap_back",
+            source="canvas",
+        )
+
+        # Attach the audit payload on the system_event JSONB column so the
+        # frontend can render the discarded text in a collapsible card.
+        update_conversation_system_event(
+            message_id,
+            {
+                "event": "context_switch_snap_back",
+                "rule": payload.rule or "",
+                "reason": (payload.reason or "")[:500],
+                "discarded_message": discarded[:2000],
+            },
+        )
+
+        return {"message_id": message_id}
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("snap-back failed for chat %s: %s", chat_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to record snap-back event.",
+        ) from exc
+
+
+@router.post(
     "/{chat_id}/stream",
     status_code=status.HTTP_200_OK,
 )
@@ -981,8 +1081,11 @@ async def stream_chat_handler(
 
         # Build a human-readable workflow context for guardrails so the LLM
         # understands what the project is actually about (name + description).
-        # A bare "project_id=<uuid>" gives the classifier no signal.
+        # ``guardrail_project_context`` is the SAME string but is the input
+        # the project-scoped context-switch check compares against. It stays
+        # None for free chats (no project_id) so the check is skipped.
         guardrail_workflow_context = ""
+        guardrail_project_context: str | None = None
         if project_id:
             try:
                 proj_ctx = get_project_context_for_ih(project_id, str(tenant_id))
@@ -996,7 +1099,14 @@ async def stream_chat_handler(
                 if proj_ctx.get("industry"):
                     industry_str = ", ".join(proj_ctx["industry"]) if isinstance(proj_ctx["industry"], list) else str(proj_ctx["industry"])
                     parts.append(f"Industry: {industry_str}")
-                guardrail_workflow_context = " | ".join(parts) if parts else f"project_id={project_id}"
+                if parts:
+                    guardrail_workflow_context = " | ".join(parts)
+                    guardrail_project_context = guardrail_workflow_context
+                else:
+                    # Project exists but has no useful metadata yet — fall back
+                    # to ``project_id=...`` only for classifier flows; do NOT
+                    # treat as a usable baseline for context-switch detection.
+                    guardrail_workflow_context = f"project_id={project_id}"
             except Exception:
                 logger.exception("Failed to build workflow context for guardrails; falling back to project_id")
                 guardrail_workflow_context = f"project_id={project_id}"
@@ -1005,13 +1115,24 @@ async def stream_chat_handler(
         # In shadow mode the decision is only logged. In enforce mode (or when
         # the violated rule is in ``guardrails_enforced_rules``), reply with a
         # single SSE ``policy_reject`` event and skip the IH call entirely.
+        # When ``share_project_context`` is true, the frontend is explicitly
+        # opting-in to the project context (e.g. the auto-message right after
+        # a project save). Such messages are NEVER a context pivot by the
+        # user; skip the project-scoped context-switch check entirely by
+        # passing ``guardrails_confirmed=True``. This also removes the
+        # extra LLM-call latency that was racing with the user's first turn.
+        _skip_context_switch_check = (
+            bool(payload.guardrails_confirmed)
+            or bool(payload.share_project_context)
+        )
         rail_decision = await check_user_prompt(
             message=payload.message,
             workflow_context=guardrail_workflow_context,
             uploaded_documents=uploaded_document_names,
             conversation_history=conversation_history_text,
             chat_id=str(chat_id),
-            context_switch_confirmed=bool(payload.context_switch_confirmed),
+            guardrails_confirmed=_skip_context_switch_check,
+            project_context=guardrail_project_context,
         )
         if rail_decision.block:
             return StreamingResponse(
@@ -1022,18 +1143,19 @@ async def stream_chat_handler(
                 ),
                 media_type="text/event-stream",
             )
-        if rail_decision.requires_confirmation and not payload.context_switch_confirmed:
+        if rail_decision.requires_confirmation and not payload.guardrails_confirmed:
             return StreamingResponse(
                 _context_switch_warning_stream(
                     message=rail_decision.confirmation_message
                     or "This looks like a context switch. Proceed?",
                     reason=rail_decision.reason,
                     original_message=payload.message,
+                    suggested_actions=rail_decision.suggested_actions or None,
                 ),
                 media_type="text/event-stream",
             )
 
-        if payload.context_switch_confirmed and payload.reset_context:
+        if payload.guardrails_confirmed and payload.reset_context:
             chat_documents = []
 
         # AC11: soft warning — let request through but prepend an advisory SSE event.

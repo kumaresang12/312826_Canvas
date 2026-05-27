@@ -29,7 +29,6 @@ instructions:
 rails:
   input:
     flows:
-      - doc_context_switch_check
       - doc_classifier
       - doc_injection
     parallel: true

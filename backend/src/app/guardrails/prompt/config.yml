@@ -32,7 +32,6 @@ instructions:
 rails:
   input:
     flows:
-      - prompt_context_switch_check
       - prompt_classifier
       - prompt_safety
       - prompt_injection

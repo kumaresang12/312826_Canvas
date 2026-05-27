@@ -861,6 +861,104 @@ async def create(
 
 
 @router.post(
+    "/suggest-name",
+    status_code=status.HTTP_200_OK,
+    summary="Suggest a short project name (2-3 words) from a message",
+)
+async def suggest_project_name_handler(
+    payload: dict,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Generate a short, 2-3 word project name from a user message.
+
+    Used by the guardrails "Create new project" snap-back flow so the
+    derived project doesn't end up named with the entire pivoting message
+    (e.g. ``"how to install python in local system - 202605271313"``).
+
+    Request body: ``{"message": "<the pivoting message>"}``
+    Response:     ``{"project_name": "Python Installation"}``
+
+    On any LLM error we fall back to a sanitized truncation of the message
+    so the caller can still proceed.
+    """
+    try:
+        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+    except Exception:
+        # Auth failures still surface as 401 — same as other endpoints.
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid credentials",
+        )
+
+    message = ""
+    if isinstance(payload, dict):
+        raw = payload.get("message")
+        if isinstance(raw, str):
+            message = raw.strip()
+    if not message:
+        return {"project_name": "New chat"}
+
+    # Heuristic fallback used both on LLM error and as the last resort
+    # when the model returns garbage.
+    def _fallback() -> str:
+        words = re.findall(r"[A-Za-z][A-Za-z0-9-]+", message)
+        stop = {
+            "a", "an", "the", "to", "in", "of", "for", "and", "or", "is",
+            "are", "be", "by", "on", "at", "how", "what", "why", "where",
+            "with", "this", "that", "give", "show", "tell", "do", "can",
+            "you", "i", "me", "my", "we", "they", "us", "from", "your",
+            "please",
+        }
+        kept = [w for w in words if w.lower() not in stop][:3]
+        if not kept:
+            return "New chat"
+        return " ".join(w.capitalize() for w in kept)
+
+    # Try a focused LLM call for a clean title; fall back on error.
+    try:
+        from langchain_openai import ChatOpenAI
+
+        llm = ChatOpenAI(
+            model=settings.llm_model_name,
+            base_url=settings.llm_proxy_url.rstrip("/"),
+            api_key=settings.llm_proxy_api_key,
+            temperature=0.0,
+            max_tokens=20,
+            timeout=10,
+        )
+        prompt = (
+            "Generate a SHORT project name (2 to 3 words, title case) that "
+            "captures the subject of this user message. Output ONLY the name "
+            "— no quotes, no trailing punctuation, no extra words.\n\n"
+            f'User message: "{message[:500]}"\n\nName:'
+        )
+        response = await llm.ainvoke(prompt)
+        raw = getattr(response, "content", response)
+        if isinstance(raw, list):
+            raw = "".join(
+                p.get("text", "") if isinstance(p, dict) else str(p)
+                for p in raw
+            )
+        raw = str(raw).strip().strip('"').strip("'")
+        # Sanitize to satisfy the create_project regex
+        # (``^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]*[a-zA-Z0-9._-])?$``).
+        cleaned = re.sub(r"[^A-Za-z0-9._\- ]", " ", raw)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        if not cleaned:
+            cleaned = _fallback()
+        # Guard against the LLM returning an entire sentence — cap at ~4 words.
+        words = cleaned.split()
+        if len(words) > 4:
+            cleaned = " ".join(words[:3])
+        if len(cleaned) > 60:
+            cleaned = cleaned[:60].rstrip()
+        return {"project_name": cleaned}
+    except Exception:
+        logger.warning("suggest-name LLM call failed; returning heuristic fallback", exc_info=True)
+        return {"project_name": _fallback()}
+
+
+@router.post(
     "",
     response_model=CreateProjectResponse,
     status_code=status.HTTP_201_CREATED,

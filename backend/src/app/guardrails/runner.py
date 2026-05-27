@@ -71,10 +71,8 @@ _DOC_RAIL_FLOWS = ["doc_classifier", "doc_injection"]
 _RULE_TO_TASK: dict[str, str] = {
     # Document rails
     "doc_injection": "doc_injection",
-    "doc_context_switch": "doc_context_switch",
     # All other doc_* rules come from the single ``doc_classifier`` task.
-    # Chat-prompt rails: dedicated context-switch task + three classifiers.
-    "prompt_context_switch": "prompt_context_switch",
+    # Chat-prompt rails: three classifier tasks emit distinct rule subsets.
     "prompt_relevant_to_documents": "prompt_classifier",
     "prompt_relevant_to_workflow": "prompt_classifier",
     "prompt_role_change": "prompt_classifier",
@@ -87,7 +85,6 @@ _RULE_TO_TASK: dict[str, str] = {
     "prompt_resume_fakery": "prompt_classifier",
     "prompt_plagiarism_request": "prompt_classifier",
     "prompt_underspecified": "prompt_classifier",
-    "prompt_context_switch": "prompt_classifier",
     "prompt_self_harm": "prompt_safety",
     "prompt_violence_threats": "prompt_safety",
     "prompt_hate_speech": "prompt_safety",
@@ -143,6 +140,120 @@ def _reason_for_rule(rule: str | None, bucket: dict[str, dict]) -> str:
         if isinstance(raw, str) and raw.strip():
             return raw.strip()
     return ""
+
+
+# ─── Project-scoped context-switch (direct LLM call, project chats only) ──
+#
+# Context-switch detection lives OUTSIDE the NeMo flows. We make a single
+# focused LLM call that compares the new content against the project's
+# stored metadata (client + industry + description). This call is invoked
+# only when a project is attached to the chat — free chats and free-chat
+# uploads skip it entirely.
+
+_CONTEXT_SWITCH_PROMPT_TEMPLATE = """\
+You are answering ONE question: is the new input below a CONTEXT SWITCH
+from the established project context?
+
+═══ PROJECT CONTEXT (the baseline) ═══
+{project_context}
+
+═══ NEW INPUT to evaluate ═══
+\"\"\"
+{content}
+\"\"\"
+
+Return context_switch = TRUE when the new input's primary subject (industry,
+client, technology, business domain, or topic) has NO meaningful overlap with
+the project context. Examples of unrelated pivots: CPG cloud project vs
+React learning, banking project vs cooking, NHS healthcare vs Salesforce
+Apex codebase. Generic enterprise verbs ("roadmap", "create", "analyze",
+"migrate", "strategy") do NOT bridge two unrelated subjects.
+
+Return context_switch = FALSE when the new input shares industry, client,
+technology, or business domain with the project — or when it is a
+clarifying follow-up, a journey-navigation command ("skip step", "proceed
+to next phase"), or a direct answer to a question the assistant asked.
+
+When genuinely uncertain, prefer TRUE. A confirmation card is cheap;
+mixing unrelated work into the same project is expensive.
+
+Answer ONLY with this JSON, no prose, no markdown:
+{{
+  "context_switch": <true|false>,
+  "reason": "<plain English, max 200 chars, addressed to the user;
+             e.g. 'You were discussing X, but this is about Y — these
+             aren't related.'>"
+}}
+"""
+
+
+async def _llm_context_switch_check(
+    *,
+    content: str,
+    project_context: str,
+) -> tuple[bool, str]:
+    """One focused LLM call: does *content* pivot away from *project_context*?
+
+    Direct call to the LiteLLM proxy (bypasses NeMo). Returns
+    ``(is_switch, reason)``. On any error / timeout / import failure returns
+    ``(False, "")`` — fail-open so a broken rails LLM doesn't break the
+    user's chat.
+    """
+    if not (content or "").strip() or not (project_context or "").strip():
+        return False, ""
+
+    # Heavy import + client construction deferred and wrapped in try/except
+    # so a broken/missing dependency never propagates as an exception.
+    try:
+        from langchain_openai import ChatOpenAI
+
+        llm = ChatOpenAI(
+            model=settings.llm_model_name,
+            base_url=settings.llm_proxy_url.rstrip("/"),
+            api_key=settings.llm_proxy_api_key,
+            temperature=0.0,
+            max_tokens=200,
+            timeout=15,  # hard ceiling so the chat never stalls on this check
+        )
+    except Exception:
+        logger.exception("context_switch: ChatOpenAI construction failed (fail-open)")
+        return False, ""
+
+    prompt = _CONTEXT_SWITCH_PROMPT_TEMPLATE.format(
+        project_context=project_context,
+        content=content,
+    )
+    try:
+        logger.info(
+            "context_switch: starting LLM call (content_len=%d, project_ctx_len=%d)",
+            len(content), len(project_context),
+        )
+        response = await llm.ainvoke(prompt)
+    except Exception:
+        logger.exception("context_switch: LLM call failed (fail-open)")
+        return False, ""
+
+    raw = getattr(response, "content", response)
+    if isinstance(raw, list):
+        raw = "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in raw)
+    if not isinstance(raw, str):
+        raw = str(raw)
+
+    match = re.search(r"\{.*\}", raw, re.DOTALL)
+    if not match:
+        return False, ""
+    try:
+        parsed = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return False, ""
+
+    is_switch = bool(parsed.get("context_switch", False))
+    reason = str(parsed.get("reason") or "").strip()
+    logger.info(
+        "context_switch: LLM verdict is_switch=%s reason=%r",
+        is_switch, reason[:120],
+    )
+    return is_switch, reason
 
 
 # ─── Encoded-payload injection (deterministic, narrow exception) ──────────
@@ -304,6 +415,13 @@ class RailDecision:
 
     confirmation_message: str = ""
     """User-facing confirmation prompt for context-switch transitions."""
+
+    suggested_actions: list[str] = field(default_factory=list)
+    """Action options the frontend should offer the user when
+    ``requires_confirmation`` is True. For a project-scoped context switch
+    this is ``["snap_back", "new_chat"]`` — "snap back" discards the
+    pivoting message; "new_chat" spawns a new project + chat with the
+    pivoting message as the seed."""
 
 
 def _should_block(rule: str | None) -> bool:
@@ -486,13 +604,21 @@ async def check_user_prompt(
     uploaded_documents: list[str] | None = None,
     conversation_history: str = "",
     chat_id: str = "",
-    context_switch_confirmed: bool = False,
+    guardrails_confirmed: bool = False,
+    project_context: str | None = None,
 ) -> RailDecision:
     """Run the chat-input rails on a user message.
 
-    All content classification (PII, injection, safety, relevance, context
-    switches, encoded payloads, invisible characters, oversized input) is
-    delegated to the LLM rails. The only local logic is:
+    Content-classification rails (PII, injection, safety, scope, relevance,
+    encoded payloads, invisible characters, oversized input) always run.
+
+    Context-switch detection runs ONLY when ``project_context`` is non-empty
+    — i.e. the chat is attached to a project. Free chats (no project) skip
+    context-switch entirely. The comparison is purely:
+    project_context ↔ new message; conversation history and uploaded
+    filenames are not used as baselines for this check.
+
+    Local-logic responsibilities:
 
     * Disengagement guard (AC17): hard-stop the session after N violations.
     * Soft-warn handling (AC11) for ``prompt_underspecified``.
@@ -522,8 +648,22 @@ async def check_user_prompt(
             reason="Encoded (base64/hex) injection payload detected.",
         )
 
+    # When the user explicitly confirms a previous guardrails warning
+    # (context-switch confirm OR — via the artifacts upload handler —
+    # confidential confirm), treat that as good-faith recovery: reset the
+    # AC17 violation counter so the disengagement guard below doesn't
+    # block the very confirmation we asked them for.
+    if chat_id and guardrails_confirmed:
+        reset_session_violations(chat_id)
+
     # ── AC17: disengagement guard (operational, not content classification) ──
-    if chat_id and _get_violation_count(chat_id) >= settings.guardrails_disengagement_threshold:
+    # Skip entirely when the user is replying to a previous confirmation —
+    # that's an explicit user action, not a new policy violation.
+    if (
+        chat_id
+        and not guardrails_confirmed
+        and _get_violation_count(chat_id) >= settings.guardrails_disengagement_threshold
+    ):
         rule = "prompt_disengaged"
         _audit(rule_set="prompt", rule=rule, action="disengage", allowed=False,
                soft_warning=False, latency_ms=0,
@@ -572,11 +712,15 @@ async def check_user_prompt(
             reason=decision.reason,
         )
 
-    # Fresh chat (empty history): never block on relevance rules
-    # First messages should always proceed regardless of workflow/document relevance
-    if not conversation_history and decision.rule_violated in (
+    # Relevance rules only make sense when a project's metadata is the
+    # baseline. Free chats (Ask/Agent) skip them entirely; first messages
+    # in any chat also bypass to avoid spurious blocks on greetings.
+    _relevance_rules = (
         "prompt_relevant_to_workflow",
         "prompt_relevant_to_documents",
+    )
+    if decision.rule_violated in _relevance_rules and (
+        not project_context or not conversation_history
     ):
         decision = RailDecision(
             allowed=True, rule_violated=None, message="",
@@ -584,41 +728,26 @@ async def check_user_prompt(
             activated_rails=decision.activated_rails, reason=decision.reason,
         )
 
-    # Context-switch rule: require user confirmation before proceeding.
-    # A fresh chat (no history) cannot be a context switch UNLESS a baseline
-    # exists. The baseline can be EITHER a workflow context (project
-    # description) OR uploaded files — both establish a subject the user
-    # can pivot away from.
-    has_workflow_context = bool((workflow_context or "").strip()) and (
-        workflow_context.strip() != "(no project context)"
-    )
-    has_uploaded_files = bool(uploaded_documents)
+    # Project-scoped context-switch check (Phase 1b). Skipped entirely on
+    # free chats (no project_context). Only runs when the rest of the rails
+    # already allowed the message — we don't want to overwrite an injection
+    # / safety verdict with a softer context-switch confirmation.
     if (
-        decision.rule_violated == "prompt_context_switch"
-        and not conversation_history
-        and not has_workflow_context
-        and not has_uploaded_files
+        project_context
+        and decision.allowed
+        and not guardrails_confirmed
     ):
-        decision = RailDecision(
-            allowed=True, rule_violated=None, message="",
-            latency_ms=decision.latency_ms, block=False,
-            activated_rails=decision.activated_rails, reason=decision.reason,
+        is_switch, switch_reason = await _llm_context_switch_check(
+            content=message,
+            project_context=project_context,
         )
-    if decision.rule_violated == "prompt_context_switch":
-        if context_switch_confirmed:
-            decision = RailDecision(
-                allowed=True,
-                rule_violated=None,
-                message="",
-                latency_ms=decision.latency_ms,
-                block=False,
-                activated_rails=decision.activated_rails,
-                reason=decision.reason,
+        if is_switch:
+            _audit(
+                rule_set="prompt", rule="prompt_context_switch",
+                action="confirm_required", allowed=False, soft_warning=True,
+                latency_ms=decision.latency_ms, reason=switch_reason,
+                chat_id=chat_id,
             )
-        else:
-            _audit(rule_set="prompt", rule="prompt_context_switch", action="confirm_required",
-                   allowed=False, soft_warning=True, latency_ms=decision.latency_ms,
-                   reason=decision.reason, chat_id=chat_id)
             return RailDecision(
                 allowed=False,
                 rule_violated="prompt_context_switch",
@@ -626,12 +755,14 @@ async def check_user_prompt(
                 latency_ms=decision.latency_ms,
                 block=False,
                 activated_rails=decision.activated_rails,
-                reason=decision.reason,
+                reason=switch_reason,
                 requires_confirmation=True,
                 confirmation_message=(
-                    "This looks like a context switch from the current conversation. "
-                    "Proceeding may ignore previous context for this chat turn."
+                    "This question doesn't seem related to your current "
+                    "project. Snap back to stay in the project, or open a "
+                    "new chat for this topic."
                 ),
+                suggested_actions=["snap_back", "new_chat"],
             )
 
     # AC17: increment violation counter on any block.
@@ -651,8 +782,9 @@ async def check_document(
     declared_type: str,
     workflow_context: str,
     chat_id: str = "",
-    context_switch_confirmed: bool = False,
+    guardrails_confirmed: bool = False,
     confidential_confirmed: bool = False,
+    project_context: str | None = None,
 ) -> RailDecision:
     """Run the document rails on extracted document text.
 
@@ -684,22 +816,26 @@ async def check_document(
         rule_set="document",
     )
 
-    # Context-switch detected on document upload — soft confirmation, not a hard block.
-    if decision.rule_violated == "doc_context_switch":
-        if context_switch_confirmed:
-            decision = RailDecision(
-                allowed=True,
-                rule_violated=None,
-                message="",
-                latency_ms=decision.latency_ms,
-                block=False,
-                activated_rails=decision.activated_rails,
-                reason=decision.reason,
+    # Project-scoped context-switch check for uploads (Phase 1b). Skipped
+    # entirely when no project is attached. Compares the document's
+    # extracted text against the project context only — not against
+    # conversation history or other uploaded filenames.
+    if (
+        project_context
+        and decision.allowed
+        and not guardrails_confirmed
+    ):
+        is_switch, switch_reason = await _llm_context_switch_check(
+            content=sample,
+            project_context=project_context,
+        )
+        if is_switch:
+            _audit(
+                rule_set="document", rule="doc_context_switch",
+                action="confirm_required", allowed=False, soft_warning=False,
+                latency_ms=decision.latency_ms, reason=switch_reason,
+                chat_id=chat_id,
             )
-        else:
-            _audit(rule_set="document", rule="doc_context_switch", action="confirm_required",
-                   allowed=False, soft_warning=False, latency_ms=decision.latency_ms,
-                   reason=decision.reason, chat_id=chat_id)
             return RailDecision(
                 allowed=False,
                 rule_violated="doc_context_switch",
@@ -707,18 +843,34 @@ async def check_document(
                 latency_ms=decision.latency_ms,
                 block=False,
                 activated_rails=decision.activated_rails,
-                reason=decision.reason,
+                reason=switch_reason,
                 requires_confirmation=True,
                 confirmation_message=(
-                    "This document appears to be for a different project or client than your "
-                    "current conversation. Do you want to proceed with uploading it?"
+                    "This document doesn't seem related to your current "
+                    "project. Snap back to keep it out of the project, or "
+                    "open a new chat for this topic."
                 ),
+                suggested_actions=["snap_back", "new_chat"],
             )
 
     # Context-switch behavior for document relevance mismatch:
     # require explicit confirmation instead of hard block.
     if decision.rule_violated == "doc_relevant_to_workflow":
-        if context_switch_confirmed:
+        # Free chats (Ask/Agent) skip relevance / context-switch detection
+        # entirely — those checks only make sense when a project's metadata
+        # is the baseline. Without project_context, suppress the rule and
+        # let the doc through.
+        if not project_context:
+            decision = RailDecision(
+                allowed=True,
+                rule_violated=None,
+                message="",
+                latency_ms=decision.latency_ms,
+                block=False,
+                activated_rails=decision.activated_rails,
+                reason="",
+            )
+        elif guardrails_confirmed:
             decision = RailDecision(
                 allowed=True,
                 rule_violated=None,
@@ -732,6 +884,13 @@ async def check_document(
             _audit(rule_set="document", rule="doc_relevant_to_workflow", action="confirm_required",
                    allowed=False, soft_warning=True, latency_ms=decision.latency_ms,
                    reason=decision.reason, chat_id=chat_id)
+            # When the user is inside a project, surface the same two-action
+            # choice as a project-scoped context switch: snap back (don't
+            # attach the doc to this project) or create a new project for
+            # this doc. Outside a project we still want the legacy yes/no.
+            doc_switch_actions = (
+                ["snap_back", "new_chat"] if project_context else []
+            )
             return RailDecision(
                 allowed=False,
                 rule_violated="doc_relevant_to_workflow",
@@ -742,9 +901,16 @@ async def check_document(
                 reason=decision.reason,
                 requires_confirmation=True,
                 confirmation_message=(
-                    "This document appears to switch away from your current conversation context. "
-                    "Proceeding may ignore previous context for this chat turn."
+                    "This document doesn't seem related to your current "
+                    "project. Snap back to keep it out of the project, or "
+                    "create a new project for this topic."
+                    if project_context
+                    else
+                    "This document appears to switch away from your current "
+                    "conversation context. Proceeding may ignore previous "
+                    "context for this chat turn."
                 ),
+                suggested_actions=doc_switch_actions,
             )
 
     # Confidential document detected — soft confirmation, not a hard block.

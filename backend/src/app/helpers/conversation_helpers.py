@@ -164,7 +164,12 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
         logger.error("Failed to update conversation message with system_event: %s", e, exc_info=True)
 
 
-def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
+def get_conversation_history(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str | None = None,
+    since: datetime | None = None,
+) -> list[dict]:
     try:
         with Session(engine) as session:
             stmt = (
@@ -176,6 +181,9 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
 
             if user_id is not None:
                 stmt = stmt.where(ConversationHistory.user_id == user_id)
+
+            if since is not None:
+                stmt = stmt.where(ConversationHistory.created_at > since)
 
             stmt = stmt.order_by(getattr(ConversationHistory, "created_at"))
 
@@ -192,6 +200,51 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
     except Exception as e:
         logger.error("Error retrieving conversation history for chat %s and tenant %s: %s", chat_id, tenant_id, e, exc_info=True)
         raise DatabaseError(message="Failed to retrieve conversation history", details=str(e)) from e
+
+
+def get_latest_context_reset_at(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str | None = None,
+) -> datetime | None:
+    """Return the ``created_at`` of the most recent conversation row whose
+    ``system_event`` JSONB has ``{"context_reset": true}``, or ``None``.
+
+    Used by chat / artifacts handlers to scope subsequent history reads
+    (and guardrails conversation context) to messages AFTER the most recent
+    context-reset marker.
+    """
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.is_deleted == False)
+                .order_by(getattr(ConversationHistory, "created_at"))
+            )
+
+            if user_id is not None:
+                stmt = stmt.where(ConversationHistory.user_id == user_id)
+
+            messages = session.exec(stmt).all()
+            for msg in reversed(messages):
+                system_event = msg.system_event or {}
+                if isinstance(system_event, dict) and system_event.get("context_reset") is True:
+                    return msg.created_at
+            return None
+    except Exception as e:
+        logger.error(
+            "Error retrieving latest context reset marker for chat %s and tenant %s: %s",
+            chat_id,
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve latest context reset marker",
+            details=str(e),
+        ) from e
 
 
 def get_conversation_history_with_raw_content(

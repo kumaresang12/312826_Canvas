@@ -13,9 +13,12 @@ import React, {
 } from "react";
 import { BsCheck } from "react-icons/bs";
 import { LuChevronRight } from "react-icons/lu";
+import { useNavigate } from "react-router-dom";
 
 import {
   API_BASE_URL,
+  useCreateChatSession,
+  useCreateProject,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
@@ -23,6 +26,7 @@ import {
   type JourneyVersionItem,
 } from "../api/session-api";
 import { authFetch } from "../api/auth-fetch";
+import { ROUTE_PATHS } from "../router/paths";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import {
   isEventForActiveChat,
@@ -74,6 +78,53 @@ import { LinkCard } from "./chat/LinkCard";
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
+
+/**
+ * Local fallback used when the backend ``/v1/projects/suggest-name`` call
+ * fails (network error, LLM unavailable). Picks the first 3 non-stopword
+ * tokens from the message and title-cases them — better than dumping the
+ * whole prompt, worse than the LLM-suggested name.
+ */
+function _localFallbackProjectName(message: string): string {
+  const stop = new Set([
+    "a", "an", "the", "to", "in", "of", "for", "and", "or", "is", "are",
+    "be", "by", "on", "at", "how", "what", "why", "where", "with", "this",
+    "that", "give", "show", "tell", "do", "can", "you", "i", "me", "my",
+    "we", "they", "us", "from", "your", "please",
+  ]);
+  const words = (message || "").match(/[A-Za-z][A-Za-z0-9-]+/g) || [];
+  const kept: string[] = [];
+  for (const w of words) {
+    if (kept.length >= 3) break;
+    if (stop.has(w.toLowerCase())) continue;
+    kept.push(w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+  }
+  return kept.length > 0 ? kept.join(" ") : "New chat";
+}
+
+/**
+ * Ask the backend to generate a short, 2-3 word project name from a
+ * pivoting chat message. Used by the "Create new project" snap-back
+ * action so we don't dump the full prompt into the project_name field.
+ * Falls back to a local heuristic if the backend call fails.
+ */
+async function _suggestProjectName(message: string): Promise<string> {
+  const seed = (message || "").trim();
+  if (!seed) return "New chat";
+  try {
+    const res = await authFetch(`${API_BASE_URL}/v1/projects/suggest-name`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: seed }),
+    });
+    if (!res.ok) return _localFallbackProjectName(seed);
+    const data = (await res.json()) as { project_name?: string };
+    const name = (data.project_name || "").trim();
+    return name || _localFallbackProjectName(seed);
+  } catch {
+    return _localFallbackProjectName(seed);
+  }
+}
 
 function formatVersionDate(dateStr: string): string {
   // Parse date string as UTC - if no timezone indicator, treat as UTC
@@ -651,7 +702,7 @@ interface ChatPanelProps {
     model?: string,
     options?: {
       askMode?: boolean | null;
-      contextSwitchConfirmed?: boolean;
+      guardrailsConfirmed?: boolean;
       resetContext?: boolean;
     },
   ) => Promise<void>;
@@ -669,7 +720,7 @@ interface ChatPanelProps {
     onStreamComplete?: () => void,
     options?: {
       askMode?: boolean | null;
-      contextSwitchConfirmed?: boolean;
+      guardrailsConfirmed?: boolean;
       resetContext?: boolean;
     },
   ) => void;
@@ -824,6 +875,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     confirmationCode?:
       | "context_switch_confirmation_required"
       | "confidential_confirmation_required";
+    /** Action chips the backend wants rendered. Defaults to ["yes","no"] for
+     * legacy confirmations; project-scoped context switches send
+     * ["snap_back","new_chat"] which renders the Phase 3 two-button card. */
+    actions?: string[];
+    /** Optional rule name the backend emitted (e.g. "prompt_context_switch").
+     * Forwarded back to the snap-back endpoint for the audit row. */
+    rule?: string;
     files?: File[];
     declined?: boolean;
     confirmed?: boolean;
@@ -838,6 +896,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Used by the Phase 4 "Open new chat" snap-back action: creates a brand-new
+  // project (with metadata derived from the pivoting message), then a new
+  // chat session linked to that project, then navigates the user into it.
+  // ``useCreateProject`` does NOT auto-create a chat session — the response's
+  // ``chat_sessions`` array is empty unless we explicitly pass a
+  // chat_session_id during creation, so we chain a separate create-session
+  // call instead.
+  const navigate = useNavigate();
+  const createProject = useCreateProject();
+  const createChatSession = useCreateChatSession();
   const ensureTabUi = useTabUiStore((s) => s.ensureTabUi);
   const setChatInputDraft = useTabUiStore((s) => s.setChatInputDraft);
   const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
@@ -1099,6 +1167,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           confirmationCode?:
             | "context_switch_confirmation_required"
             | "confidential_confirmation_required";
+          actions?: string[];
+          rule?: string;
           files?: File[];
         }
       >;
@@ -1121,6 +1191,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           ? d.original_message.trim()
           : resolveInputForSend(inputText).trim();
       const reason = typeof d.reason === "string" ? d.reason : "";
+      const incomingActions = Array.isArray(d.actions)
+        ? d.actions.filter((a): a is string => typeof a === "string")
+        : undefined;
       setContextSwitchWarnings((prev) => [
         ...prev,
         {
@@ -1134,6 +1207,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             : d.confirmationCode === "context_switch_confirmation_required"
               ? "context_switch_confirmation_required"
               : undefined,
+        actions: incomingActions,
+        rule: typeof d.rule === "string" ? d.rule : undefined,
         files: Array.isArray(d.files)
           ? (d.files as File[])
           : undefined,
@@ -1259,7 +1334,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       files: File[],
       message?: string,
       options?: {
-        contextSwitchConfirmed?: boolean;
+        guardrailsConfirmed?: boolean;
         confidentialConfirmed?: boolean;
         resetContext?: boolean;
       },
@@ -1280,8 +1355,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (projectId) params.set("project_id", projectId);
       if (isAskModeSelected) params.set("ask_mode", "true");
       if (message) params.set("message", message);
-      if (options?.contextSwitchConfirmed) {
-        params.set("context_switch_confirmed", "true");
+      if (options?.guardrailsConfirmed) {
+        params.set("guardrails_confirmed", "true");
       }
       if (options?.confidentialConfirmed) {
         params.set("confidential_confirmed", "true");
@@ -1339,6 +1414,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               code === "confidential_confirmation_required"
                 ? "confidential_confirmation_required"
                 : "context_switch_confirmation_required";
+            const incomingActions = Array.isArray(detail.actions)
+              ? (detail.actions as unknown[]).filter(
+                  (a): a is string => typeof a === "string",
+                )
+              : undefined;
             const err = new Error("Confirmation required");
             (
               err as Error & {
@@ -1349,6 +1429,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   confirmationCode:
                     | "context_switch_confirmation_required"
                     | "confidential_confirmation_required";
+                  actions?: string[];
+                  rule?: string;
                 };
               }
             ).contextSwitchConfirmation = {
@@ -1361,6 +1443,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 ((detail.original_message as string) || "") || message || "",
               reason: ((detail.reason as string) || "") || "",
               confirmationCode,
+              actions: incomingActions,
+              rule: typeof detail.rule === "string" ? detail.rule : undefined,
             };
             throw err;
           }
@@ -1499,7 +1583,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
 
     return {
-      contextSwitchConfirmed: true,
+      guardrailsConfirmed: true,
       resetContext: true,
       warningId: latestContextSwitchWarning.id,
     };
@@ -1539,6 +1623,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             confirmationCode?:
               | "context_switch_confirmation_required"
               | "confidential_confirmation_required";
+            actions?: string[];
+            rule?: string;
           };
         }
       ).contextSwitchConfirmation;
@@ -1613,7 +1699,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           effectiveWarning.files,
           effectiveWarning.originalMessage || undefined,
           {
-            contextSwitchConfirmed: !isConfidentialConfirmation,
+            guardrailsConfirmed: !isConfidentialConfirmation,
             confidentialConfirmed: isConfidentialConfirmation,
             resetContext: !isConfidentialConfirmation,
           },
@@ -1636,13 +1722,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (startTextStreamOnly) {
         startTextStreamOnly(content, undefined, {
           askMode: isAskModeSelected,
-          contextSwitchConfirmed: true,
+          guardrailsConfirmed: true,
           resetContext: true,
         });
       } else if (onSendMessage) {
         await onSendMessage(content, selectedModel, {
           askMode: isAskModeSelected,
-          contextSwitchConfirmed: true,
+          guardrailsConfirmed: true,
           resetContext: true,
         });
       }
@@ -1691,6 +1777,156 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     clearUploadStreaming?.();
   }, [clearUploadStreaming, latestContextSwitchWarning, markContextSwitchWarningResolved]);
 
+  /**
+   * Phase 3 — Snap-back action. User chose to discard the pivoting message
+   * and stay within the project context. We POST to the backend snap-back
+   * endpoint which writes a `role=system` row into ``conversation_history``
+   * as a visible audit trail, then dismiss the card locally.
+   */
+  const handleSnapBackContextSwitch = useCallback(
+    async (captured?: ContextSwitchWarning) => {
+      const effectiveWarning = latestContextSwitchWarning ?? captured;
+      if (!effectiveWarning) return;
+
+      markContextSwitchWarningResolved(effectiveWarning.id, {
+        confirmed: false,
+        declined: true,
+      });
+
+      const selectionTs = Math.max(Date.now(), effectiveWarning.createdAt + 1);
+      setContextSelectionHistory((prev) => [
+        ...prev,
+        {
+          id: `sel-${Date.now()}`,
+          label: "Selected: Snap back",
+          timestamp: selectionTs,
+        },
+      ]);
+      clearUploadStreaming?.();
+
+      if (!chatSessionId) return;
+      try {
+        await authFetch(
+          `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/snap-back`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              discarded_message: effectiveWarning.originalMessage,
+              rule: effectiveWarning.rule,
+              reason: effectiveWarning.reason,
+            }),
+          },
+        );
+      } catch (err) {
+        console.error("snap-back call failed", err);
+      }
+    },
+    [
+      chatSessionId,
+      clearUploadStreaming,
+      latestContextSwitchWarning,
+      markContextSwitchWarningResolved,
+    ],
+  );
+
+  /**
+   * Phase 4 — Open-new-chat action. Creates a fresh chat session (no
+   * project — the new topic gets a clean slate, free of the previous
+   * project's context), pre-fills the input draft with the discarded
+   * message, then navigates to the new session. The user can refine the
+   * message and send it themselves; we deliberately do NOT auto-send so
+   * guardrails get a clean run against the new (empty) context.
+   */
+  const handleOpenNewChatFromContextSwitch = useCallback(
+    async (captured?: ContextSwitchWarning) => {
+      const effectiveWarning = latestContextSwitchWarning ?? captured;
+      if (!effectiveWarning) return;
+
+      markContextSwitchWarningResolved(effectiveWarning.id, {
+        confirmed: false,
+        declined: true,
+      });
+
+      const selectionTs = Math.max(Date.now(), effectiveWarning.createdAt + 1);
+      setContextSelectionHistory((prev) => [
+        ...prev,
+        {
+          id: `sel-${Date.now()}`,
+          label: "Selected: Create new project",
+          timestamp: selectionTs,
+        },
+      ]);
+      clearUploadStreaming?.();
+
+      const seedMessage = effectiveWarning.originalMessage.trim();
+      try {
+        // Create a NEW PROJECT whose context is derived from the user's
+        // pivoting message — that's the topic they actually want to work
+        // on. ``POST /v1/projects`` does NOT auto-create a chat session
+        // when called without ``chat_session_id``, so the response's
+        // ``chat_sessions`` array comes back empty. We therefore chain a
+        // dedicated ``POST /v1/chat-sessions`` call (project-linked) to
+        // get the chat id to navigate to.
+        // Ask the backend to derive a short, 2-3 word title via LLM
+        // (falls back to a local heuristic on failure).
+        const derivedProjectName = await _suggestProjectName(seedMessage);
+        const created = await createProject({
+          project_name: derivedProjectName,
+          project_type: "Custom",
+          project_description: seedMessage || derivedProjectName,
+        });
+
+        let newChatId = created.chat_sessions?.[0]?.chat_id;
+        if (!newChatId && created.project_id) {
+          const session = await createChatSession({
+            project_id: created.project_id,
+          });
+          newChatId = session.chat_id;
+        }
+        if (!newChatId) {
+          throw new Error(
+            "Could not obtain a chat session for the new project",
+          );
+        }
+
+        // Seed the input box of the new chat so the user can refine the
+        // message before sending — we deliberately do not auto-send so
+        // guardrails get a clean run against the freshly-created project
+        // context.
+        if (seedMessage) {
+          ensureTabUi(newChatId);
+          setChatInputDraft(newChatId, seedMessage);
+        }
+
+        navigate(ROUTE_PATHS.PLAYGROUND, {
+          state: {
+            sessionId: newChatId,
+            projectId: created.project_id,
+            project_id: created.project_id,
+            chatInitiator: "context-switch-new-chat",
+            ...(seedMessage ? { initialMessage: seedMessage } : {}),
+          },
+        });
+      } catch (err) {
+        console.error(
+          "Failed to create new project from context-switch confirmation",
+          err,
+        );
+      }
+    },
+    [
+      clearUploadStreaming,
+      createChatSession,
+      createProject,
+      ensureTabUi,
+      latestContextSwitchWarning,
+      markContextSwitchWarningResolved,
+      navigate,
+      setChatInputDraft,
+    ],
+  );
+
   const handleSend = async () => {
     if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
       return;
@@ -1725,6 +1961,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 confirmationCode?:
                   | "context_switch_confirmation_required"
                   | "confidential_confirmation_required";
+                actions?: string[];
+                rule?: string;
               };
             }
           ).contextSwitchConfirmation;
@@ -1787,6 +2025,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   confirmationCode?:
                     | "context_switch_confirmation_required"
                     | "confidential_confirmation_required";
+                  actions?: string[];
+                  rule?: string;
                 };
               }
             ).contextSwitchConfirmation;
@@ -1878,7 +2118,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         pendingContextSwitchOptions
           ? {
               ...streamOptions,
-              contextSwitchConfirmed: true,
+              guardrailsConfirmed: true,
               resetContext: true,
             }
           : streamOptions,
@@ -2918,6 +3158,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
               if (item.type === "warning") {
                 const safeReason = sanitizeGuardrailReason(item.data.reason || "");
+                const isResolved = !!(item.data.confirmed || item.data.declined);
+                // Phase 3 — project-scoped context switches send
+                // ``actions = ["snap_back", "new_chat"]``. Everything else
+                // (confidential, legacy paths) falls back to Yes / No.
+                const useSnapBackVariant =
+                  Array.isArray(item.data.actions) &&
+                  item.data.actions.includes("snap_back") &&
+                  item.data.actions.includes("new_chat");
                 return (
                   <div
                     key={item.data.id}
@@ -2942,26 +3190,57 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                         safeReason ? `\n\nReason: ${safeReason}` : ""
                       }`}
                     </div>
-                    <div className="button-group" style={{ margin: 0 }}>
-                      <button
-                        type="button"
-                        className="button-group__option active"
-                        disabled={!!(item.data.confirmed || item.data.declined)}
-                        onClick={() => {
-                          void handleProceedContextSwitch(item.data);
-                        }}
-                      >
-                        <div className="button-group__title">Yes, proceed</div>
-                      </button>
-                      <button
-                        type="button"
-                        className="button-group__option"
-                        disabled={!!(item.data.confirmed || item.data.declined)}
-                        onClick={() => handleDeclineContextSwitch(item.data)}
-                      >
-                        <div className="button-group__title">No, stay here</div>
-                      </button>
-                    </div>
+                    {useSnapBackVariant ? (
+                      <div className="button-group" style={{ margin: 0 }}>
+                        <button
+                          type="button"
+                          className="button-group__option active"
+                          disabled={isResolved}
+                          onClick={() => {
+                            void handleSnapBackContextSwitch(item.data);
+                          }}
+                        >
+                          <div className="button-group__title">Snap back</div>
+                        </button>
+                        <button
+                          type="button"
+                          className="button-group__option"
+                          disabled={isResolved}
+                          onClick={() => {
+                            void handleOpenNewChatFromContextSwitch(item.data);
+                          }}
+                        >
+                          <div className="button-group__title">
+                            Create new project
+                          </div>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="button-group" style={{ margin: 0 }}>
+                        <button
+                          type="button"
+                          className="button-group__option active"
+                          disabled={isResolved}
+                          onClick={() => {
+                            void handleProceedContextSwitch(item.data);
+                          }}
+                        >
+                          <div className="button-group__title">
+                            Yes, proceed
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          className="button-group__option"
+                          disabled={isResolved}
+                          onClick={() => handleDeclineContextSwitch(item.data)}
+                        >
+                          <div className="button-group__title">
+                            No, stay here
+                          </div>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               }
