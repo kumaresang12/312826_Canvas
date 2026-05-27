@@ -91,6 +91,7 @@ const EXECUTED_OR_RUNNING_STATUSES = new Set([
 function getActionKind(
   row: ServiceNowDashboardTicketItem,
 ): ActionButtonKind {
+  if ((row.status ?? "").trim().toLowerCase() === "new") return "remediate";
   if (!row.chat_id || !row.journey_id) return "remediate";
   const normalized = (row.journey_status ?? "").toLowerCase();
   if (EXECUTED_OR_RUNNING_STATUSES.has(normalized)) return "view";
@@ -227,6 +228,15 @@ type AmsIncidentDashboardProps = {
   onActiveTabChange?: (tab: "dashboard" | "ask-ai") => void;
   /** Called when remediation starts and the backend returns a chat_id. */
   onRemediationStarted?: (chatId: string) => void;
+  /**
+   * Called for every raw SSE event emitted by the remediation stream that
+   * `handleRemediate` is already consuming. Letting the parent piggy-back on
+   * this single stream avoids opening a duplicate SSE connection just to pipe
+   * events into the chat panel.
+   */
+  onRemediationEvent?: (data: string) => void;
+  /** Called when the remediation SSE stream finishes (success or failure). */
+  onRemediationComplete?: () => void;
 };
 
 export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
@@ -236,6 +246,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   onSelectChatSession,
   onActiveTabChange,
   onRemediationStarted,
+  onRemediationEvent,
+  onRemediationComplete,
 }) => {
   const [activeTab, setActiveTab] = useState<"dashboard" | "ask-ai">(
     forceAskAiTab ? "ask-ai" : "dashboard",
@@ -262,6 +274,50 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     ServiceNowDashboardTicketItem[]
   >([]);
   const [isTicketsLoading, setIsTicketsLoading] = useState(true);
+
+  const STATUS_FILTER_OPTIONS = useMemo(
+    () => ["Resolved", "In Progress", "New", "On Hold"] as const,
+    [],
+  );
+  const [isStatusFilterOpen, setIsStatusFilterOpen] = useState(false);
+  const [selectedStatusFilters, setSelectedStatusFilters] = useState<string[]>([
+    "In Progress",
+    "New",
+    "On Hold",
+  ]);
+  const statusFilterRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isStatusFilterOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        statusFilterRef.current &&
+        !statusFilterRef.current.contains(event.target as Node)
+      ) {
+        setIsStatusFilterOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isStatusFilterOpen]);
+
+  const toggleStatusFilter = useCallback((status: string) => {
+    setSelectedStatusFilters((prev) =>
+      prev.includes(status)
+        ? prev.filter((value) => value !== status)
+        : [...prev, status],
+    );
+  }, []);
+
+  const filteredDashboardTickets = useMemo(() => {
+    if (selectedStatusFilters.length === 0) return [];
+    const normalizedSelected = selectedStatusFilters.map((value) =>
+      value.trim().toLowerCase(),
+    );
+    return dashboardTickets.filter((ticket) =>
+      normalizedSelected.includes((ticket.status || "").trim().toLowerCase()),
+    );
+  }, [dashboardTickets, selectedStatusFilters]);
 
   const [incidentActionStateByKey, setIncidentActionStateByKey] = useState<
     Record<string, IncidentActionState>
@@ -530,6 +586,14 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       switchToAskAiTab?: boolean;
       /** Skip opening a new SSE stream subscription (e.g. when the caller already owns an active stream). */
       subscribeToStream?: boolean;
+      /**
+       * Skip the `/v1/chat-sessions/{id}` fetch in `hydrateIncidentSessionState`.
+       * Useful when the chat session was just created (e.g. immediately after
+       * the remediate stream opens) and the backend hasn't populated any
+       * journey/step state for it yet, so the fetch would return nothing
+       * useful. Defaults to `true` (hydrate).
+       */
+      hydrate?: boolean;
     },
   ) => {
     const {
@@ -537,6 +601,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       selectChatSession = true,
       switchToAskAiTab = true,
       subscribeToStream = true,
+      hydrate = true,
     } = options ?? {};
 
     setSelectedIncident(incident);
@@ -547,11 +612,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       showChat();
     }
 
-    const resolvedState = await hydrateIncidentSessionState(
-      incident,
-      index,
-      actionState,
-    );
+    const resolvedState = hydrate
+      ? await hydrateIncidentSessionState(incident, index, actionState)
+      : actionState;
 
     const hydratedChatSessionId = resolvedState.chatSessionId;
     if (!hydratedChatSessionId) {
@@ -795,7 +858,12 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               onSelectChatSession?.(remediatedChatSessionId);
 
               // Immediately open the Ask AI tab with the incident context so the
-              // chat panel is visible before the journey is created.
+              // chat panel is visible before the journey is created. We pass
+              // `hydrate: false` here because the chat session was just created
+              // and has no journey / step state yet — there's nothing for
+              // `GET /v1/chat-sessions/{id}` to return. The fetch happens later
+              // on the `journey_created` event below, when there's real state
+              // to load.
               void activateAskAiForIncident(
                 row,
                 index,
@@ -805,7 +873,11 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                   chatSessionId: remediatedChatSessionId,
                   isHydrationEnabled: true,
                 },
-                { switchToAskAiTab: true, subscribeToStream: false },
+                {
+                  switchToAskAiTab: true,
+                  subscribeToStream: false,
+                  hydrate: false,
+                },
               );
 
               // Notify parent so it can subscribe to the remediation SSE stream
@@ -820,6 +892,11 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             });
           },
           onEvent: (data) => {
+            // Forward every raw event to the parent so it can pipe them into
+            // the chat panel from the SAME stream, instead of opening a second
+            // duplicate SSE subscription to `/remediate/stream`.
+            onRemediationEvent?.(data);
+
             let evt: {
               type?: string;
               metadata?: {
@@ -942,11 +1019,13 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                   subscribeToStream: false,
                 });
               }
-              setRemediatingIncidents((prev) => {
-                const next = { ...prev };
-                delete next[incidentId];
-                return next;
-              });
+              // NOTE: Intentionally do NOT clear `remediatingIncidents[id]`
+              // here. We keep it true through the entire remediation run so
+              // the row's action button stays as "Open" (instead of briefly
+              // flipping to "Execute" between `journey_created` and
+              // `journey_run_started`). The `finally` block at the end of
+              // `handleRemediate` performs the final cleanup once the stream
+              // actually completes.
               return;
             }
 
@@ -1044,6 +1123,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             }
           },
           onComplete: () => {
+            onRemediationComplete?.();
             void refreshTickets();
           },
         });
@@ -1072,6 +1152,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       activateAskAiForIncident,
       incidentActionStateByKey,
       onRemediationStarted,
+      onRemediationEvent,
+      onRemediationComplete,
       onSelectChatSession,
       remediateIncident,
       remediatingIncidents,
@@ -1843,13 +1925,44 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               <h2 className="text-lg font-medium text-text-primary">
                 All tickets
               </h2>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-bg-white px-3 py-1.5 text-sm font-medium text-text-primary"
-              >
-                <CiFilter size={18} />
-                Filters
-              </button>
+              <div className="relative" ref={statusFilterRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsStatusFilterOpen((prev) => !prev)}
+                  aria-haspopup="true"
+                  aria-expanded={isStatusFilterOpen}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-bg-white px-3 py-1.5 text-sm font-medium text-text-primary"
+                >
+                  <CiFilter size={18} />
+                  Filters
+                </button>
+                {isStatusFilterOpen && (
+                  <div className="absolute right-0 z-20 mt-2 w-56 rounded-lg border border-border-light bg-bg-white p-3 shadow-lg">
+                    <h3 className="mb-2 text-[12px] font-semibold text-text-primary">
+                      Status
+                    </h3>
+                    <ul className="space-y-2">
+                      {STATUS_FILTER_OPTIONS.map((status) => {
+                        const isChecked =
+                          selectedStatusFilters.includes(status);
+                        return (
+                          <li key={status}>
+                            <label className="flex cursor-pointer items-center gap-2 text-[13px] text-text-primary">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleStatusFilter(status)}
+                                className="h-4 w-4 cursor-pointer accent-brand-teal"
+                              />
+                              <span>{status}</span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </div>
 
             <section className="rounded-xl border border-border-light bg-bg-white">
@@ -1885,7 +1998,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                           </td>
                         </tr>
                       ))
-                    ) : dashboardTickets.length === 0 ? (
+                    ) : filteredDashboardTickets.length === 0 ? (
                       <tr>
                         <td
                           className="px-5 py-10 text-center text-sm text-text-secondary"
@@ -1895,7 +2008,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                         </td>
                       </tr>
                     ) : (
-                      dashboardTickets.map((row, index) => {
+                      filteredDashboardTickets.map((row, index) => {
                         const actionState = getIncidentActionState(row, index);
                         const isRowClickable = actionState.isHydrationEnabled;
                         const appLabel =
@@ -1913,6 +2026,27 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                           0,
                           Math.min(100, Number(row.completion_pct ?? 0)),
                         );
+                        // True once a remediation has been initiated for this
+                        // row in this session (or already exists from a prior
+                        // run). Drives BOTH the action button label ("Open"
+                        // instead of "Remediate"/"Execute") AND the status
+                        // pill ("In Progress" instead of "New").
+                        const isRemediatingRow = Boolean(
+                          remediatingIncidents[row.id],
+                        );
+                        const hasInitiatedRemediation =
+                          Boolean(row.chat_id) &&
+                          (Boolean(row.journey_id) || isRemediatingRow);
+                        // ServiceNow may keep `status` as "New" even after we
+                        // start a remediation. Reflect the user-facing state
+                        // by showing "In Progress" once they've kicked off the
+                        // run, while leaving non-"New" statuses untouched.
+                        const isStatusNew =
+                          (row.status ?? "").trim().toLowerCase() === "new";
+                        const displayStatus =
+                          hasInitiatedRemediation && isStatusNew
+                            ? "In Progress"
+                            : row.status || "-";
 
                         return (
                           <tr
@@ -1932,7 +2066,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                               </p>
                             </td>
                             <td className="px-5 py-4 align-top">
-                              <StatusPill status={row.status || "-"} />
+                              <StatusPill status={displayStatus} />
                             </td>
                             <td className="px-5 py-4 align-top">
                               <p className="text-[13px] font-medium leading-5 text-text-primary">
@@ -1994,9 +2128,16 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                             </td>
                             <td className="px-5 py-4 align-top">
                               {(() => {
-                                const kind = getActionKind(row);
-                                const isRemediating =
-                                  Boolean(remediatingIncidents[row.id]);
+                                const baseKind = getActionKind(row);
+                                const isRemediating = isRemediatingRow;
+                                // `hasInitiatedRemediation` is computed at the
+                                // row level above (also drives the status
+                                // pill). Once a remediation has been initiated
+                                // — either kicked off this session or from a
+                                // prior/in-flight run — the action becomes
+                                // "Open" instead of "Remediate" / "Execute".
+                                const kind: ActionButtonKind =
+                                  hasInitiatedRemediation ? "view" : baseKind;
                                 const label =
                                   kind === "remediate"
                                     ? isRemediating
