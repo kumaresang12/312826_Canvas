@@ -20,10 +20,13 @@
 !pnpm-lock.yaml
 !tsconfig.base.json
 !web/**
+!microsite/**
 
 # Do not send web dependency/build outputs.
 web/node_modules/
 web/dist/
+microsite/node_modules/
+microsite/dist/
 
 # If present, still ignore noisy/generated files under kept paths.
 backend/__pycache__/
