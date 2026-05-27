@@ -98,6 +98,7 @@ export type { RoutePath };
 
 export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.LOGIN, element: <LoginPage /> },
+  { path: '/login', element: <LoginPage /> },
   { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
   { path: ROUTE_PATHS.LOGOUT, element: <AuthLogoutPage /> },
   { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },
