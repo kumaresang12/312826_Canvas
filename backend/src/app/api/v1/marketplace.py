@@ -7,7 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.api.exceptions import ExternalServiceError
 
 from app.core.security import extract_tenant_and_user
-from app.services.marketplace_service import get_marketplace_access_token, get_list_tools, get_marketplace_agents, search_marketplace_catalog
+from app.services.marketplace_service import get_marketplace_access_token, get_list_tools, get_marketplace_agents, get_mcp_details, search_marketplace_catalog
 
 logger = logging.getLogger(__name__)
 
@@ -89,4 +89,30 @@ async def api_search_marketplace_catalog(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to search catalog",
-        ) from e        
+        ) from e
+
+@router.get("/get-mcp-details")
+async def api_get_mcp_details(
+    credentials: HTTPAuthorizationCredentials = Depends(security)
+):
+    """Get normalized MCP connector details as ``{"result": [...]}``."""
+    try:
+        # Extract and validate access token
+        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+        access_token = await get_marketplace_access_token()
+
+        return await get_mcp_details(access_token=access_token)
+
+    except ExternalServiceError as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(e.message),
+        ) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in get MCP details: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to get MCP details",
+        ) from e

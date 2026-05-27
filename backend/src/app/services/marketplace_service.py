@@ -85,27 +85,41 @@ def _normalize_mcp_tool_response(payload: Any) -> dict[str, Any]:
     if not isinstance(payload, dict):
         return {"data": payload}
 
+    def _extract_from_content(content: Any) -> dict[str, Any] | None:
+        if not isinstance(content, list):
+            return None
+
+        for item in content:
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") != "text":
+                continue
+            text_value = item.get("text")
+            if not isinstance(text_value, str):
+                continue
+            try:
+                parsed = json.loads(text_value)
+            except json.JSONDecodeError:
+                continue
+            return parsed if isinstance(parsed, dict) else {"data": parsed}
+
+        return None
+
     result = payload.get("result")
     if isinstance(result, dict):
         structured_content = result.get("structuredContent")
         if isinstance(structured_content, dict):
             return structured_content
 
-        content = result.get("content")
-        if isinstance(content, list):
-            for item in content:
-                if not isinstance(item, dict):
-                    continue
-                if item.get("type") != "text":
-                    continue
-                text_value = item.get("text")
-                if not isinstance(text_value, str):
-                    continue
-                try:
-                    parsed = json.loads(text_value)
-                except json.JSONDecodeError:
-                    continue
-                return parsed if isinstance(parsed, dict) else {"data": parsed}
+        parsed_from_result_content = _extract_from_content(result.get("content"))
+        if parsed_from_result_content is not None:
+            return parsed_from_result_content
+
+    # Some MCP integrations return the tool payload directly at top level
+    # (for example: {"content": [{"type": "text", "text": "[...]"}], ...}).
+    parsed_from_top_level_content = _extract_from_content(payload.get("content"))
+    if parsed_from_top_level_content is not None:
+        return parsed_from_top_level_content
 
     return payload
 
@@ -130,6 +144,41 @@ def _extract_agents_list(payload: dict[str, Any]) -> list[Any]:
         candidate = payload.get(key)
         if isinstance(candidate, list):
             return candidate
+
+    for value in payload.values():
+        if isinstance(value, list):
+            return value
+
+    return []
+
+
+def _extract_mcp_details_list(payload: dict[str, Any]) -> list[Any]:
+    """Extract MCP details as a plain list from varying marketplace payload shapes.
+
+    The marketplace can return details as:
+    - top-level list wrappers (``result``/``data``)
+    - nested containers under ``result``
+    - custom top-level keys depending on MCP server implementation
+
+    This helper ensures the API always returns a stable list payload.
+    """
+    preferred_keys = ("result", "data", "assets", "items", "mcp_details")
+
+    for key in preferred_keys:
+        candidate = payload.get(key)
+        if isinstance(candidate, list):
+            return candidate
+
+    nested_result = payload.get("result")
+    if isinstance(nested_result, dict):
+        for key in preferred_keys:
+            candidate = nested_result.get(key)
+            if isinstance(candidate, list):
+                return candidate
+
+        for value in nested_result.values():
+            if isinstance(value, list):
+                return value
 
     for value in payload.values():
         if isinstance(value, list):
@@ -380,5 +429,70 @@ async def search_marketplace_catalog(
         logger.error("Marketplace service request failed: %s", exc)
         raise ExternalServiceError(
             service="Marketplace",
-            message="Marketplace service is unreachable",                
+            message="Marketplace service is unreachable",
+        ) from exc
+
+async def get_mcp_details(
+    access_token: str | None = None,
+) -> dict[str, Any]:
+    """Fetch MCP details and return a stable ``{"result": [...]}`` payload."""
+    headers = _build_headers(access_token)
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            session_id = await _initialize_marketplace_session(client, headers)
+            response = await _send_marketplace_mcp_request(
+                client=client,
+                headers=headers,
+                session_id=session_id,
+                request_id="marketplace-mcp-details",
+                method="tools/call",
+                params={
+                    "name": "get_mcp_details",
+                    "arguments": {},
+                },
+            )
+            parsed = _parse_marketplace_response(
+                response,
+                normalize_tool_response=False,
+            )
+
+            if "error" in parsed:
+                error_payload = parsed.get("error")
+                if isinstance(error_payload, dict):
+                    error_message = error_payload.get("message")
+                    if isinstance(error_message, str) and error_message.strip():
+                        raise ExternalServiceError(
+                            service="Marketplace",
+                            message=f"MCP get_mcp_details failed: {error_message}",
+                        )
+                raise ExternalServiceError(
+                    service="Marketplace",
+                    message="MCP get_mcp_details failed",
+                )
+
+            normalized = _normalize_mcp_tool_response(parsed)
+            details = _extract_mcp_details_list(normalized)
+            if not details:
+                logger.warning(
+                    "Marketplace MCP details response did not contain a list payload. keys=%s",
+                    list(normalized.keys()),
+                )
+            return {"result": details}
+
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "Marketplace service returned %d: %s",
+            exc.response.status_code,
+            exc.response.text,
+        )
+        raise ExternalServiceError(
+            service="Marketplace",
+            message=(f"Request failed with status code {exc.response.status_code}"),
+        ) from exc
+    except httpx.RequestError as exc:
+        logger.error("Marketplace service request failed: %s", exc)
+        raise ExternalServiceError(
+            service="Marketplace",
+            message="Marketplace service is unreachable",
         ) from exc
