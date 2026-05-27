@@ -152,17 +152,29 @@ export default function SectionCard({
 }
 
 // Centred placeholder body for a block waiting on user input.
+// RIAI-4963 #10 follow-up: when `onClick` is absent (review-only mode
+// after submission) the "Select to go into editing mode" hint invites
+// a click the disabled button won't honour. Swap copy to "Not filled"
+// so the user understands the section was simply skipped at creation
+// rather than wondering why their click is dead.
 export function WaitingForInput({ onClick }: { onClick?: () => void }) {
+  const locked = !onClick;
   return (
     <div className="border border-figma-border-subtle rounded-figma-lg p-5 bg-transparent">
       <button
         type="button"
         onClick={onClick}
-        disabled={!onClick}
+        disabled={locked}
         className="w-full flex flex-col items-center justify-center py-8 text-center transition rounded-lg disabled:cursor-default"
       >
-        <p className="text-figma-xs font-medium tracking-figma-tighter text-figma-text-primary">Waiting for input</p>
-        <p className="text-figma-xs tracking-figma-tighter text-figma-text-primary mt-1">Select to go into editing mode</p>
+        <p className="text-figma-xs font-medium tracking-figma-tighter text-figma-text-primary">
+          {locked ? 'Not filled' : 'Waiting for input'}
+        </p>
+        {!locked && (
+          <p className="text-figma-xs tracking-figma-tighter text-figma-text-primary mt-1">
+            Select to go into editing mode
+          </p>
+        )}
       </button>
     </div>
   );
