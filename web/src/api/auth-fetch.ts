@@ -7,6 +7,13 @@ export const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
 
 const SSO_REDIRECT_GUARD_KEY = 'sso_redirect_in_progress';
 
+function normalizeRouterPath(path: string): string {
+  const baseUrl = import.meta.env.BASE_URL || '/';
+  const basename = baseUrl === '/' ? '' : baseUrl.replace(/\/$/, '');
+  const normalizedPath = basename && path.startsWith(basename) ? path.slice(basename.length) || '/' : path;
+  return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+}
+
 function isAuthMeRequest(input: RequestInfo | URL): boolean {
   const rawUrl =
     typeof input === 'string'
@@ -44,7 +51,9 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
     if (!alreadyRedirecting) {
       sessionStorage.setItem(SSO_REDIRECT_GUARD_KEY, '1');
       sessionStorage.setItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST, '1');
-      const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      const returnTo = normalizeRouterPath(
+        `${window.location.pathname}${window.location.search}${window.location.hash}`
+      );
       localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, returnTo || ROUTE_PATHS.HOME);
       console.warn('[AuthFetch] Auth failure received. Redirecting to login.', {
         status: response.status,
