@@ -133,15 +133,14 @@ export default function UmpBriefNewPage() {
           mark at TOP, divider, then the 4 nav icons stacked at BOTTOM.
           Previously the B. logo sat in the main content column and the
           icons were stacked from the top. */}
-      <aside className="w-14 flex flex-col items-center py-5 border-r border-ink-100 relative">
-        {/* Brand mark — top */}
-        <span className="text-base font-semibold text-ink-900 tracking-tight">B.</span>
-        {/* Divider sits just below the brand mark; the spacer below it
-            pushes the nav-icon stack to the bottom of the rail (per
-            Figma — large empty gap between divider and icons). */}
-        <div className="w-6 border-t border-ink-200 mt-8" />
-        {/* Nav icons — bottom (mt-auto eats the remaining vertical space) */}
-        <div className="mt-auto flex flex-col items-center gap-5 pb-1">
+      <aside className="w-14 min-h-screen flex flex-col items-center justify-between py-5 border-r border-ink-100 relative">
+        {/* Brand mark + divider — anchored to the TOP via justify-between */}
+        <div className="flex flex-col items-center">
+          <span className="text-base font-semibold text-ink-900 tracking-tight">B.</span>
+          <div className="w-6 border-t border-ink-200 mt-8" />
+        </div>
+        {/* Nav icons — anchored to the BOTTOM via justify-between */}
+        <div className="flex flex-col items-center gap-5 pb-1">
           <button
             type="button"
             onClick={() => navigate('/home/archive')}
