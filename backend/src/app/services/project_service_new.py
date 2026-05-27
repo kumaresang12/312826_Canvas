@@ -774,6 +774,11 @@ def get_project_entity(
             if not _project_has_access(session, project, tenant_id, user_id):
                 raise ForbiddenError("Access to project denied")
 
+            # Track project recency for left-nav/project listing ordering.
+            project.updated_at = datetime.now(timezone.utc)
+            session.add(project)
+            session.commit()
+
             payload = project.model_dump()
             if project.chat_session_id is not None:
                 linked_chat = session.get(ChatSession, project.chat_session_id)
