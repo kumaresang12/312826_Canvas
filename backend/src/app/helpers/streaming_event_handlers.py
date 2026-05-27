@@ -693,6 +693,9 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     # Only honor completed if we previously emitted a journey_run_started
     if not state.get("journey_run_started_emitted"):
         logger.debug("Skipping journey_run_completed: no prior journey_run_started emitted")
+        # Persist terminal lifecycle defensively. Upstream providers can emit a
+        # completion event even when the started event was dropped/out-of-order.
+        _persist_journey_execution_status(event_data, state, context, status="execution_completed")
         return [], state
 
     if state.get("journey_run_completed_flag"):
