@@ -232,8 +232,14 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isCreatingProjectSession, setIsCreatingProjectSession] =
     useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const { projects, refreshProjects, removeProject, updateProjectName, createdByMeProjectIds } =
-    useProjects();
+  const {
+    projects,
+    refreshProjects,
+    removeProject,
+    updateProjectName,
+    createdByMeProjectIds,
+    editableProjectIds,
+  } = useProjects();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const getArchiveProjects = useGetArchiveProjects();
@@ -1163,6 +1169,14 @@ const Sidebar: React.FC<SidebarProps> = ({
   const isContextMenuProjectOwner =
     sidebarContextMenu?.kind !== "project" ||
     createdByMeProjectIds.has(sidebarContextMenu.projectId);
+
+  // Rename requires `project.metadata.edit` (owner OR editor). Members must
+  // see the row disabled. Mirrors OPA `role_permissions` in
+  // 312826_OPA/opa/policies/authz/v1/access/project.rego — keeping the UI
+  // in sync avoids a 403 round-trip after the user clicks through.
+  const isContextMenuProjectEditable =
+    sidebarContextMenu?.kind !== "project" ||
+    editableProjectIds.has(sidebarContextMenu.projectId);
 
   // Restore is owner-only: check team_members role for archived projects.
   const isArchivedContextMenuProjectOwner = (() => {
@@ -2483,7 +2497,15 @@ const Sidebar: React.FC<SidebarProps> = ({
             </button>
             {(
               [
-                { label: "Rename" },
+                {
+                  label: "Rename",
+                  disabled:
+                    sidebarContextMenu.kind === "project" &&
+                    !isContextMenuProjectEditable,
+                  muted:
+                    sidebarContextMenu.kind === "project" &&
+                    !isContextMenuProjectEditable,
+                },
                 { label: "Share", muted: true, disabled: true },
                 {
                   label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete",
@@ -2524,6 +2546,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                     label === "Rename" &&
                     sidebarContextMenu.kind === "project"
                   ) {
+                    if (!isContextMenuProjectEditable) {
+                      // Defense in depth — the row is also `disabled`, but
+                      // bail explicitly so a stale click can't sneak past.
+                      return;
+                    }
                     const { projectId, projectName } = sidebarContextMenu;
                     setSidebarContextMenu(null);
                     setProjectRename({

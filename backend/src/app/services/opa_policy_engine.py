@@ -42,6 +42,7 @@ _FALLBACK_ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "project.session.create",
             "project.journey.create",
             "project.journey.view_all",
+            "project.session.view_all",
         }
     ),
     _EDITOR: frozenset(

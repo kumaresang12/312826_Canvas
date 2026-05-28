@@ -87,6 +87,10 @@ class ProjectPermission(str, Enum):
     SESSION_CREATE = "project.session.create"
     JOURNEY_CREATE = "project.journey.create"
     JOURNEY_VIEW_ALL = "project.journey.view_all"
+    # Owner-only governance permission. When granted the BFF skips the
+    # per-caller chat-session filter on `GET /v1/projects/{id}` so the
+    # owner sees every member's sessions. Mirrors `JOURNEY_VIEW_ALL`.
+    SESSION_VIEW_ALL = "project.session.view_all"
 
 
 # Capability flag → underlying OPA permission key.  Used by the UI
@@ -102,6 +106,7 @@ _CAPABILITY_PERMISSIONS: dict[str, ProjectPermission] = {
     "can_create_session": ProjectPermission.SESSION_CREATE,
     "can_create_journey": ProjectPermission.JOURNEY_CREATE,
     "can_view_all_journeys": ProjectPermission.JOURNEY_VIEW_ALL,
+    "can_view_all_sessions": ProjectPermission.SESSION_VIEW_ALL,
 }
 
 
@@ -237,6 +242,7 @@ class ProjectAuthorizationService:
         tenant_id: str,
         project_id: UUID,
         caller_role: str,
+        caller_user_id: str | None = None,
         incoming_members: Iterable[Any] | None,
     ) -> None:
         """Enforce project-RBAC invariants on a team-members PUT payload.
@@ -257,6 +263,16 @@ class ProjectAuthorizationService:
              practice this means an Editor can only edit / add rows with
              role ``editor`` or ``member``.
 
+          3. **No caller may change their own role.**
+             When ``caller_user_id`` appears in ``incoming_members`` with a
+             role different from ``caller_role`` we reject the payload.  This
+             matches the documented matrix ("Change own role: ❌ for all
+             roles") and prevents an Editor from self-demoting to Member via
+             a direct API call (the UI already hides this row, but the
+             backend must enforce it independently).  Owners are also
+             covered transitively by rule 1, but checking explicitly here
+             keeps the error message specific.
+
         Parameters
         ----------
         tenant_id, project_id : str / UUID
@@ -266,6 +282,11 @@ class ProjectAuthorizationService:
             The caller's already-resolved project role (see
             :class:`ProjectAccessContext.role`).  Used to apply the
             editor-specific restriction.
+        caller_user_id : str | None
+            The caller's user id (typically ``access_context.user_id``).
+            Optional only for backward compatibility with older call sites;
+            when ``None`` the self-role-change rule is skipped, so all
+            production call sites should pass it.
         incoming_members : iterable
             The team_members payload supplied by the caller.  ``None`` /
             absent means "team_members not provided" → no validation needed.
@@ -331,6 +352,25 @@ class ProjectAuthorizationService:
                         "Editors cannot assign the Owner role. Only Editor or Member "
                         "roles may be granted."
                     )
+
+        # Rule 3: caller cannot change their own role. We only reject when
+        # the caller's row is *present* with a different role; absence is
+        # left to the owner-uniqueness rule above (which already prevents
+        # owner self-removal) so removing yourself as a non-owner falls
+        # through to the dedicated remove-self flow rather than 422-ing
+        # here.
+        if caller_user_id is not None and normalized_caller_role is not None:
+            for member in members_list:
+                member_user_id = _coerce_member_user_id(member)
+                if member_user_id != caller_user_id:
+                    continue
+                row_role = _coerce_member_role(member)
+                if row_role is None or row_role == normalized_caller_role:
+                    break
+                raise ValidationError(
+                    "You cannot change your own role on a project. Ask another "
+                    "Owner or Editor to update it for you."
+                )
 
     @staticmethod
     def _resolve_canonical_owner_id(

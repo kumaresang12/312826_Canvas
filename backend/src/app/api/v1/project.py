@@ -28,6 +28,7 @@ from app.core.config import settings
 from app.core.security import extract_tenant_and_user,  extract_tenant_user_and_info, require_any_role
 from app.services.opa_policy_engine import (
     evaluate_project_permission as _opa_evaluate_project_permission,
+    fallback_permissions_for_role,
     normalize_role,
 )
 from app.services.project_role_catalog_service import get_project_role_catalog
@@ -1431,6 +1432,7 @@ async def edit_project_handler(
                 tenant_id=tenant_id,
                 project_id=project_id,
                 caller_role=access_context.role,
+                caller_user_id=access_context.user_id,
                 incoming_members=request.team_members,
             )
 
@@ -2236,7 +2238,35 @@ async def api_get_project(
 ):
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
-        project = get_project_entity(project_id, tenant_id, str(user_id))
+
+        # Resolve the caller's project role once so we can both decide how
+        # to filter the embedded journey/session lists (AC5/AC6/AC7) and
+        # build the capability block returned to the UI. A missing role is
+        # not fatal here — get_project_entity itself runs the
+        # access-denied check via _project_has_access, so we let it raise
+        # ForbiddenError consistently rather than duplicating the surface.
+        caller_role = ProjectAuthorizationService.resolve_role(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            user_id=str(user_id),
+            require_active=True,
+        )
+        # Derive view-all flags from the in-process permission matrix
+        # (mirror of the central Rego module). Used here only to decide
+        # whether to scope embedded lists to the caller; write actions
+        # still hit OPA via require_permission so policy stays the
+        # authoritative source for enforcement.
+        granted = fallback_permissions_for_role(caller_role)
+        sees_all_journeys = ProjectPermission.JOURNEY_VIEW_ALL.value in granted
+        sees_all_sessions = ProjectPermission.SESSION_VIEW_ALL.value in granted
+
+        project = get_project_entity(
+            project_id,
+            tenant_id,
+            str(user_id),
+            filter_sessions_to_user_id=None if sees_all_sessions else str(user_id),
+            filter_journeys_to_user_id=None if sees_all_journeys else str(user_id),
+        )
 
         # Attach the caller's role + capability flags so the UI can gate
         # actions in the same round-trip that fetches the project.  The
@@ -2311,6 +2341,7 @@ async def update_project_by_id(
                 tenant_id=tenant_id,
                 project_id=project_id,
                 caller_role=access_context.role,
+                caller_user_id=access_context.user_id,
                 incoming_members=[
                     member.model_dump(by_alias=True) for member in request.team_members
                 ],
