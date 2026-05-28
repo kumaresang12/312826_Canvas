@@ -90,6 +90,8 @@ interface TabContentStore {
     noPreview: boolean
   ) => void;
   getNoMarkdownPreviewForStep: (chatSessionId: string, stepUuid: string) => boolean;
+  /** Remove a step's cached markdown preview so it is re-fetched on next render (e.g. after backfill). */
+  clearMarkdownPreviewForStep: (chatSessionId: string, stepUuid: string) => void;
   /** Clear all cached tab content (e.g. when navigating home from playground) */
   clearAll: () => void;
 }
@@ -324,5 +326,26 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
   getNoMarkdownPreviewForStep: (chatSessionId, stepUuid) => {
     if (!stepUuid) return false;
     return get().contentByChatId[chatSessionId]?.markdownNoPreviewByStepUuid[stepUuid] ?? false;
+  },
+
+  clearMarkdownPreviewForStep: (chatSessionId, stepUuid) => {
+    set((state) => {
+      if (!stepUuid) return state;
+      const existing = state.contentByChatId[chatSessionId];
+      if (!existing) return state;
+      const { [stepUuid]: _removed, ...remainingPreviews } = existing.markdownPreviewByStepUuid;
+      const { [stepUuid]: _removedNo, ...remainingNoPreviews } = existing.markdownNoPreviewByStepUuid;
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: {
+            ...existing,
+            markdownPreviewByStepUuid: remainingPreviews,
+            markdownNoPreviewByStepUuid: remainingNoPreviews,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
   },
 }));

@@ -132,7 +132,8 @@ PROJECT_TYPE_DROPDOWN_VALUES = [
     "Research",
     "Pre Opportunity",
     "Opportunity",
-    "Delivery"
+    "Delivery",
+    "ITSM"
 ]
 
 TEAM_MEMBERS_DROPDOWN_VALUES = [
@@ -932,6 +933,7 @@ async def create_project_handler(
     x_api_key: str | None = Header(default=None, alias="x-api-key"),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
     chat_session_id: str | None = Form(None),
+    itsm_config: str | None = Form(None),
 ):
     """Create a new project with team members.
     
@@ -1001,6 +1003,15 @@ async def create_project_handler(
                 raise ValidationError(f"team_members must be valid JSON: {str(e)}") from e
         _normalize_and_validate_team_member_roles(typed_team_members)
         
+        parsed_itsm_config = None
+        if itsm_config and str(itsm_config).strip():
+            try:
+                parsed_itsm_config = json.loads(itsm_config)
+                if not isinstance(parsed_itsm_config, dict):
+                    raise ValidationError("itsm_config must be a JSON object")
+            except json.JSONDecodeError as e:
+                raise ValidationError(f"itsm_config must be valid JSON: {e}") from e
+
         # Build request object
         request = CreateProjectRequest(
             project_name=project_name,
@@ -1014,6 +1025,7 @@ async def create_project_handler(
             models=parsed_models,
             agent_selection_policy=agent_selection_policy,
             chat_session_id=UUID(chat_session_id) if chat_session_id else None,
+            itsm_config=parsed_itsm_config,
         )
         
         # Create project
@@ -1296,6 +1308,7 @@ async def edit_project_handler(
     team_members: str | None = Form(None),
     models: str | None = Form(None),
     agent_selection_policy: str | None = Form(None),
+    itsm_config: str | None = Form(None),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     """Edit an existing project without context updates.
@@ -1337,6 +1350,8 @@ async def edit_project_handler(
             provided_fields.add("models")
         if agent_selection_policy is not None:
             provided_fields.add("agent_selection_policy")
+        if itsm_config is not None:
+            provided_fields.add("itsm_config")
 
         previous_team_members = (
             existing_project.get("team_members")
@@ -1408,6 +1423,14 @@ async def edit_project_handler(
 
         if parsed_team_members is not None:
             _normalize_and_validate_team_member_roles(parsed_team_members)
+        parsed_itsm_config = None
+        if itsm_config is not None and str(itsm_config).strip():
+            try:
+                parsed_itsm_config = json.loads(itsm_config)
+                if not isinstance(parsed_itsm_config, dict):
+                    raise ValidationError("itsm_config must be a JSON object")
+            except json.JSONDecodeError as e:
+                raise ValidationError(f"itsm_config must be valid JSON: {e}") from e
 
         request = UpdateProjectRequest(
             project_name=normalized_project_name,
@@ -1420,6 +1443,7 @@ async def edit_project_handler(
             team_members=parsed_team_members,
             models=parsed_models,
             agent_selection_policy=normalized_agent_selection_policy,
+            itsm_config=parsed_itsm_config,
         )
 
         # Owner-uniqueness + editor-cannot-assign-owner invariants.  Run after
@@ -1631,9 +1655,13 @@ async def get_archived_projects(
 ):
     """Return archived (soft-deleted) projects that belong to the authenticated tenant."""
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
 
-        return list_archived_projects_for_tenant(tenant_id, project_id=project_id)
+        return list_archived_projects_for_tenant(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=project_id,
+        )
 
     except HTTPException:
         raise
@@ -1652,8 +1680,12 @@ async def get_archived_project_by_id(
 ):
     """Return a specific archived (soft-deleted) project for the authenticated tenant."""
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
-        projects = list_archived_projects_for_tenant(tenant_id=tenant_id, project_id=project_id)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+        projects = list_archived_projects_for_tenant(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=project_id,
+        )
         if not projects:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

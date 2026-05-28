@@ -14,6 +14,7 @@ import {
   useGetProjectModels,
   useGetProjectTypes,
   useUpdateProject,
+  type CreateProjectCreateRequest,
   type GetProjectResponse,
   type ProjectAgentSelectionPolicyOption,
   type ProjectClientOption,
@@ -590,6 +591,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     models: "",
     agentSelectionPolicy: "",
   });
+  const [githubRepoLink, setGithubRepoLink] = useState("");
+  const [branchName, setBranchName] = useState("");
+  const [patToken, setPatToken] = useState("");
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
@@ -698,6 +702,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     getProject(existingProjectId)
       .then((project: GetProjectResponse) => {
         if (isCancelled) return;
+        const itsmCfg = project.external_config?.itsm ?? null;
         setEditProjectId(project.project_id);
         setIsEditMode(true);
         const nextProjectName = project.project_name ?? "";
@@ -710,6 +715,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         setDescription(nextDescription);
         setStartDate(nextStartDate);
         setEndDate(nextEndDate);
+        setGithubRepoLink((itsmCfg?.github_url ?? "").toString());
+        setBranchName((itsmCfg?.github_branch ?? "").toString());
+        setPatToken((itsmCfg?.github_token ?? "").toString());
         const initialContexts = apiContextToPayloadItems(project);
         setContextData({
           client: firstStringValue(project.client),
@@ -740,6 +748,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           agentSelectionPolicy: (
             firstStringValue(project.agent_selection_policy) ?? ""
           ).trim(),
+          githubRepoLink: ((itsmCfg?.github_url ?? "") as string).trim(),
+          branchName: ((itsmCfg?.github_branch ?? "") as string).trim(),
+          patToken: ((itsmCfg?.github_token ?? "") as string).trim(),
           contexts: serializeContexts(initialContexts),
           teamMembers: serializeTeamMembers(resolvedTeamMembers),
         });
@@ -800,6 +811,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       models: "",
       agentSelectionPolicy: "",
     });
+    setGithubRepoLink("");
+    setBranchName("");
+    setPatToken("");
     setGeneralErrors({});
   }, [existingProjectId]);
 
@@ -1005,6 +1019,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       teamMembers: teamMembersForApi,
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
+      githubRepoLink: githubRepoLink.trim(),
+      branchName: branchName.trim(),
+      patToken: patToken.trim(),
     };
     let finalProjectName = formData.projectName;
     const contextAttachments = [...(contextData.attachments ?? [])];
@@ -1128,7 +1145,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
-        await updateProject(editProjectId, {
+        const updatePayload: Parameters<typeof updateProject>[1] = {
           project_name: finalProjectName,
           project_type: formData.projectType || null,
           client: formData.client || null,
@@ -1149,7 +1166,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_end_date: formData.endDate
             ? toIsoDateTimeOrNull(formData.endDate)
             : null,
-        });
+        };
+
+        if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
+          updatePayload.itsm_config = {
+            github_url: (formData.githubRepoLink || "").trim(),
+            github_branch: (formData.branchName || "").trim(),
+            github_token: (formData.patToken || "").trim(),
+          };
+        }
+
+        await updateProject(editProjectId, updatePayload);
         await syncEditedContexts(
           editProjectId,
           formData.context,
@@ -1273,7 +1300,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
-        const res = await createProjectCreate({
+        const createPayload: CreateProjectCreateRequest = {
           project_name: finalProjectName,
           project_type: formData.projectType ?? "",
           chat_session_id: resolvedChatSessionId,
@@ -1300,7 +1327,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_end_date: formData.endDate
             ? toIsoDateTimeOrNull(formData.endDate)
             : null,
-        });
+        };
+
+        if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
+          createPayload.itsm_config = {
+            github_url: (formData.githubRepoLink || "").trim(),
+            github_branch: (formData.branchName || "").trim(),
+            github_token: (formData.patToken || "").trim(),
+          };
+        }
+
+        const res = await createProjectCreate(createPayload);
         const createContextsRequest = buildBatchContextsPayload(
           formData.context,
           contextAttachments,
@@ -1566,6 +1603,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 endDate={endDate}
                 client={contextData.client}
                 industry={contextData.industry}
+                githubRepoLink={githubRepoLink}
+                branchName={branchName}
+                patToken={patToken}
                 projectTypeOptions={projectTypeOptions}
                 clientOptions={clientOptions}
                 industryOptions={industryOptions}
@@ -1599,6 +1639,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                     industry: v,
                   }))
                 }
+                onGithubRepoLinkChange={(v) => setGithubRepoLink(v)}
+                onBranchNameChange={(v) => setBranchName(v)}
+                onPatTokenChange={(v) => setPatToken(v)}
               />
             )}
             <div

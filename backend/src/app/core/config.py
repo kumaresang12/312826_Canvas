@@ -310,6 +310,11 @@ class Settings(BaseSettings):
     mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
     mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
 
+    # ServiceNow settings
+    servicenow_instance_url: str = Field(default="",description="ServiceNow instance base URL (e.g. https://<instance>.service-now.com)",)
+    servicenow_username: str = Field(default="",description="ServiceNow username for Basic authentication",)
+    servicenow_password: str = Field(default="",description="ServiceNow password for Basic authentication",)
+
     # Notification settings
     notification_enabled: bool = Field(
         default=False,
