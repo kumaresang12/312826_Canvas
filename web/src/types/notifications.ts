@@ -21,7 +21,8 @@ export type NotificationType =
   | 'delivery_blocker'
   | 'mention_or_collaboration'
   | 'collaboration_invited'
-  | 'tool_completed';
+  | 'tool_completed'
+  | 'genwizard_step_output_received';
 
 /** Priority for display and sorting */
 export type NotificationPriority = 'High' | 'Medium' | 'Low';

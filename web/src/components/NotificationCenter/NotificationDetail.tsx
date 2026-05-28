@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { exportAndDownloadArtifact } from '../../api/artifacts-api';
 import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
+import { buildCanvasStepLandingPlan, extractGenWizardStepIds } from '../../utils/canvasStepLanding';
 import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
@@ -45,6 +46,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const patchWorklistTask = useUpdateWorklistTask();
   const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isLandingOnStep, setIsLandingOnStep] = useState(false);
 
   if (!notification) {
     return (
@@ -57,6 +59,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
   const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
+  const hasGenWizardAction = notification.type === 'genwizard_step_output_received' && Boolean(extractGenWizardStepIds(notification));
   const detailBody = notification.detailBody?.trim();
   const keyDetails = notification.keyDetails ?? [];
   const keyDetailValue = (label: string): string => {
@@ -174,6 +177,32 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     }
   };
 
+  const handleOpenGenWizardStep = async () => {
+    if (!hasGenWizardAction) return;
+
+    try {
+      setIsLandingOnStep(true);
+      const ids = extractGenWizardStepIds(notification);
+      if (!ids) throw new Error('Unable to extract step IDs from notification');
+
+      const plan = await buildCanvasStepLandingPlan({
+        chatId: ids.chatId,
+        journeyId: ids.journeyId,
+        stepId: ids.stepId,
+      });
+
+      if (notification.status === 'unread') {
+        markAsRead(notification.id);
+      }
+      closePanel();
+      navigate(plan.routePath, { state: plan.routeState });
+    } catch (error) {
+      console.error('Failed to open GenWizard step from notification detail:', error);
+    } finally {
+      setIsLandingOnStep(false);
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Header block: icon + title row (Figma / list alignment) */}
@@ -254,6 +283,16 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
                 {isSubmittingInviteResponse ? 'Processing…' : 'Decline'}
               </button>
             </div>
+          )}
+          {hasGenWizardAction && (
+            <button
+              type="button"
+              onClick={handleOpenGenWizardStep}
+              disabled={isLandingOnStep}
+              className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isLandingOnStep ? 'Opening…' : 'Open Step'} <span className="notification-view-task-arrow" aria-hidden>→</span>
+            </button>
           )}
         </div>
       </div>
