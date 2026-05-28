@@ -1035,6 +1035,7 @@ async function consumeExecuteStepsSse(
   response: Response,
   onHitlRequest: (payload: Record<string, unknown>) => void,
   streamHandlers?: DraftStreamHandlers | null,
+  chatSessionId?: string | null,
 ): Promise<ExecuteStepsSseResult> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("text/event-stream") || !response.body) {
@@ -1067,6 +1068,46 @@ async function consumeExecuteStepsSse(
     const eventType = String(payload.type ?? "");
 
     if (eventType === "stream_end") return { done: true };
+
+    // Forward `system_generated` events as a global `llm-system-event`.
+    // The Run-button path bypasses the Ask-AI useSSE machinery, so without
+    // this bridge `StepProgressEffects` never sees `Step: N_started` /
+    // `Step: N_completed` / `Step: N_failed` and the step icons never
+    // transition from "Ready for Execution" → "Execution in Progress" →
+    // "Execution Completed" / "Cannot Be Executed" during a run.
+    if (eventType === "system_generated" && payload.metadata) {
+      const metadata =
+        typeof payload.metadata === "object" && payload.metadata !== null
+          ? (payload.metadata as Record<string, unknown>)
+          : {};
+      window.dispatchEvent(
+        new CustomEvent("llm-system-event", {
+          detail: {
+            ...metadata,
+            chatSessionId: chatSessionId ?? undefined,
+          },
+        }),
+      );
+      return {};
+    }
+
+    // Forward streamed assistant text into the chat panel. The Run-button
+    // path bypasses the Ask-AI useSSE machinery, so without this dispatch
+    // every `{type:"content"}` chunk from /v1/journeys/execute/step would
+    // be silently dropped. `useSession` listens for this event and lazily
+    // creates a single streaming assistant bubble that gets appended to.
+    if (eventType === "content") {
+      const content =
+        typeof payload.content === "string" ? payload.content : "";
+      if (content) {
+        window.dispatchEvent(
+          new CustomEvent("journey-execute-content", {
+            detail: { content },
+          }),
+        );
+      }
+      return {};
+    }
 
     if (eventType === "hitl-mcp-ui") {
       hitlMcpHandled = true;
@@ -1198,6 +1239,10 @@ async function consumeExecuteStepsSse(
       streamHandlers?.clearUploadStreaming();
     }
     reader.releaseLock();
+    // Always finalize the chat-panel streaming bubble (success, error, or
+    // cancel) so the user never sees a perpetually-streaming message after
+    // the SSE connection terminates.
+    window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
   }
 }
 
@@ -4636,34 +4681,74 @@ const HierarchicalJourneyFlowView: React.FC<
     typeof journeyStatus === "string" &&
     journeyStatus.trim().toLowerCase() === "approved";
 
+  const normalizedJourneyStatus =
+    typeof journeyStatus === "string" ? journeyStatus.trim() : "";
+
+  // Journey statuses that allow `/v1/journeys/execute/step` to fire on a
+  // hydrated (re-opened) journey. Mirrors backend `JourneyStatus`:
+  //   APPROVED            — plan approved, never executed → run all pending
+  //   execution_started   — interrupted run → resume pending
+  //   execution_completed — end state, Run is allowed as a Re-run that
+  //                         re-executes every step.
+  //   execution_failed    — end state, same Re-run semantics; lets the
+  //                         user retry the whole flow.
+  // Excluded by design:
+  //   DRAFT/PUBLISHED/ARCHIVED — pre-approval, nothing to execute
+  // The actual "Re-Run" label and rerun-mode guards inside
+  // `executeStepsById` are derived from per-step terminal status (see
+  // `isRerunMode` defined further down), not from the journey-level
+  // status — so a partially-failed journey (e.g. 4/5 completed + 1
+  // failed) is also treated as Re-Run even if the backend hasn't yet
+  // rolled the journey-level status up.
+  const HYDRATION_RUNNABLE_STATUSES = [
+    "APPROVED",
+    "execution_started",
+    "execution_completed",
+    "execution_failed",
+  ];
+
+  // Hydration gate: case-aware match against the backend enum, plus a
+  // defensive lowercase fallback for "approved" (legacy data may still flow
+  // through with that casing).
+  const isStaticallyRunnable =
+    HYDRATION_RUNNABLE_STATUSES.includes(normalizedJourneyStatus) ||
+    normalizedJourneyStatus.toLowerCase() === "approved";
+
+  // Approval-equivalent flag — kept for the legacy toast wording inside
+  // executeStepsById and any downstream component that still reads this.
   const isJourneyApproved = isStaticallyApproved || isPlanApprovedInSession;
 
-  // When already approved via prop, skip the stream-response check (no new stream fires on reopen).
-  // When approved via in-session stream event, hasReceivedSystemStreamResponse will already be true.
-  const isStreamCheckPassed = isStaticallyApproved || hasReceivedSystemStreamResponse;
+  // Runnable = either hydrated into a runnable status OR the live planning
+  // stream just emitted `Plan Approved`. Encodes both scenarios the user
+  // asked for (hydrated journey + runtime stream) in a single predicate.
+  const isJourneyRunnable = isStaticallyRunnable || isPlanApprovedInSession;
 
+  // Stream-response gate: only meaningful while a live planning stream is
+  // in flight. Skip the check entirely when the journey is hydrated into
+  // any runnable status (APPROVED / execution_started) — for those, the
+  // planning stream already finished in a prior session and no fresh
+  // stream events will arrive on reopen. Live sessions still rely on
+  // hasReceivedSystemStreamResponse (flipped by the system-event listener).
+  const isStreamCheckPassed =
+    isStaticallyRunnable || hasReceivedSystemStreamResponse;
+
+  // Run-button policy:
+  //   • Disabled in collab/read-only mode.
+  //   • Disabled while a run is mid-flight (prevents double-fire).
+  //   • Disabled when the journey isn't in a runnable state. Runnable =
+  //     hydrated into APPROVED / execution_started / execution_completed
+  //     / execution_failed, or live Plan Approved arrived. Completed and
+  //     Failed unlock Re-run; the rerun-mode branch in `executeStepsById`
+  //     skips the completed-filter so the whole journey re-executes.
+  //   • Disabled when session/journey context isn't ready.
   const isRunButtonEnabled =
-    isJourneyApproved &&
-    isStreamCheckPassed &&
-    !isExecutingRun &&
-    !!chatSessionId &&
-    !!journeyId;
+    !isExecutingRun && isJourneyRunnable && !!chatSessionId && !!journeyId;
 
   const executeStepsById = useCallback(async (stepIds: string[]) => {
 
-    if (!isJourneyApproved) {
-      onShowNotificationToast?.({
-        title: "Run unavailable",
-        message: "Run is enabled only after journey approval.",
-        variant: "error",
-      });
-      return;
-    }
-
-    if (
-      isExecutingRun ||
-      !isStreamCheckPassed
-    ) {
+    // Already running: silent no-op — the button is disabled during an
+    // active run, so this branch only triggers for keyboard fast-clicks.
+    if (isExecutingRun) {
       return;
     }
 
@@ -4680,10 +4765,64 @@ const HierarchicalJourneyFlowView: React.FC<
     const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
     const hasStepCompleted = (stepId: string) =>
       liveStatusRecord[stepId] === "completed";
+    const hasStepFailed = (stepId: string) =>
+      liveStatusRecord[stepId] === "failed";
+    const hasStepReachedTerminal = (stepId: string) =>
+      hasStepCompleted(stepId) || hasStepFailed(stepId);
 
     const hasManualSelection = stepIds.length > 0;
+
+    // Re-run mode (snapshot at click time): every executable step has
+    // reached a terminal status (completed or failed). This subsumes the
+    // journey-level statuses `execution_completed` and `execution_failed`
+    // and also catches the in-between case the user described — e.g.
+    // 4/5 completed + 1 failed — even when the backend hasn't yet
+    // rolled the journey-level status up. When in re-run mode:
+    //   • the journey-state gate below is bypassed (so a `partially_
+    //     executed` or status-lagging journey still re-runs),
+    //   • the "all steps already executed" guard is suppressed (the user
+    //     is intentionally re-executing them), and
+    //   • the completed-filter is skipped, so completed/failed steps are
+    //     included in the request body alongside any manually-selected
+    //     subset.
+    const isRerunModeAtClick =
+      allExecutableStepIds.length > 0 &&
+      allExecutableStepIds.every(hasStepReachedTerminal);
+
+    // Journey-state gate: only allowed when the journey is in a runnable
+    // state — APPROVED / execution_started / execution_completed /
+    // execution_failed on hydration, or live Plan Approved received —
+    // OR we're in step-level re-run mode (every step already terminal).
+    // Anything else (DRAFT / PUBLISHED / ARCHIVED) is pre-approval, with
+    // nothing to execute.
+    if (!isJourneyRunnable && !isRerunModeAtClick) {
+      const message = !isJourneyApproved
+        ? "Run is enabled only after journey approval."
+        : "Run is unavailable for this journey state.";
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message,
+        variant: "error",
+      });
+      return;
+    }
+
+    // Stream-check is meaningful only while a planning stream is in
+    // flight. In re-run mode the planning stream is long since done, so
+    // skip the check (otherwise a status-lagging journey would always
+    // toast "Journey is still initializing.").
+    if (!isStreamCheckPassed && !isRerunModeAtClick) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message:
+          "Journey is still initializing. Please wait for the planning stream to finish before running.",
+        variant: "error",
+      });
+      return;
+    }
+
     const isAllStepsAlreadyExecuted = allExecutableStepIds.every(hasStepCompleted);
-    if (!hasManualSelection && isAllStepsAlreadyExecuted) {
+    if (!hasManualSelection && isAllStepsAlreadyExecuted && !isRerunModeAtClick) {
       onShowNotificationToast?.({
         title: "Run unavailable",
         message: "All steps are already executed.",
@@ -4696,9 +4835,15 @@ const HierarchicalJourneyFlowView: React.FC<
       ? stepIds
       : allExecutableStepIds;
 
-    const executableStepIds = hasManualSelection
-      ? candidateStepIds
-      : candidateStepIds.filter((stepId) => !hasStepCompleted(stepId));
+    // Manual selection → run exactly what the user picked.
+    // Re-run mode (no selection) → run every executable step including
+    //   already-completed and failed ones, so the journey re-runs
+    //   end-to-end.
+    // Otherwise → run only the not-yet-completed steps (resume semantics).
+    const executableStepIds =
+      hasManualSelection || isRerunModeAtClick
+        ? candidateStepIds
+        : candidateStepIds.filter((stepId) => !hasStepCompleted(stepId));
 
     const stepsToExecute = Array.from(
       new Set(
@@ -4735,6 +4880,25 @@ const HierarchicalJourneyFlowView: React.FC<
 
     try {
       setIsExecutingRun(true);
+
+      // Enable the Deliverables tab the moment Run is clicked. Canvas.tsx
+      // listens for `llm-system-event` and flips `journeyRunStarted` to
+      // `true` whenever it sees `event === "journey_run_started"`, which
+      // ungates the Deliverables tab and lets `FullScreenMarkdownPreview`
+      // start streaming visualizations as steps emit content. The backend
+      // /v1/journeys/execute/step stream emits `Step: N_started` per
+      // step but no synthetic top-level `journey_run_started`, so we
+      // dispatch one here so the tab unlocks immediately rather than only
+      // after the first step finishes (or never, if execution stalls).
+      window.dispatchEvent(
+        new CustomEvent("llm-system-event", {
+          detail: {
+            event: "journey_run_started",
+            chatSessionId: chatSessionId ?? undefined,
+          },
+        }),
+      );
+
       // const token = getAccessToken();
       // if (!token) {
       //   throw new Error("Missing access token");
@@ -4782,34 +4946,49 @@ const HierarchicalJourneyFlowView: React.FC<
       }
 
       const { errorMessage: executeStepsErrorMessage, journeyCompleted } =
-        await consumeExecuteStepsSse(response, (payload) => {
-          const mcpContent =
-            payload.type === "hitl-mcp-ui" && payload.content
-              ? String(payload.content)
-              : null;
-          const pending = {
-            request_id: String(payload.request_id ?? ""),
-            message: String(payload.message ?? "An action is required to continue."),
-            options: Array.isArray(payload.options)
-              ? (payload.options as string[])
-              : ["retry", "skip", "abort"],
-            input_type: String(payload.input_type ?? ""),
-            scenario: String(payload.scenario ?? ""),
-            step_id: payload.step_id != null ? String(payload.step_id) : null,
-            step_name: payload.stepName != null ? String(payload.stepName) : null,
-            tool_name: payload.tool_name != null ? String(payload.tool_name) : null,
-            workflow_id: payload.workflow_id != null ? String(payload.workflow_id) : null,
-            mcpContent,
-          };
-          setPendingHitl(pending);
+        await consumeExecuteStepsSse(
+          response,
+          (payload) => {
+            const mcpContent =
+              payload.type === "hitl-mcp-ui" && payload.content
+                ? String(payload.content)
+                : null;
+            const pending = {
+              request_id: String(payload.request_id ?? ""),
+              message: String(
+                payload.message ?? "An action is required to continue.",
+              ),
+              options: Array.isArray(payload.options)
+                ? (payload.options as string[])
+                : ["retry", "skip", "abort"],
+              input_type: String(payload.input_type ?? ""),
+              scenario: String(payload.scenario ?? ""),
+              step_id: payload.step_id != null ? String(payload.step_id) : null,
+              step_name:
+                payload.stepName != null ? String(payload.stepName) : null,
+              tool_name:
+                payload.tool_name != null ? String(payload.tool_name) : null,
+              workflow_id:
+                payload.workflow_id != null
+                  ? String(payload.workflow_id)
+                  : null,
+              mcpContent,
+            };
+            setPendingHitl(pending);
 
-          // If the BFF provided a MCP UI payload, inject it into the chat as an MCP_UI message
-          if (mcpContent) {
-            window.dispatchEvent(
-              new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }),
-            );
-          }
-        });
+            // If the BFF provided a MCP UI payload, inject it into the chat
+            // as an MCP_UI message
+            if (mcpContent) {
+              window.dispatchEvent(
+                new CustomEvent("hitl-mcp-message", {
+                  detail: { content: mcpContent },
+                }),
+              );
+            }
+          },
+          null,
+          chatSessionId,
+        );
 
       if (journeyCompleted) {
         setJourneyInterrupted(false);
@@ -4844,8 +5023,11 @@ const HierarchicalJourneyFlowView: React.FC<
     chatSessionId,
     isStreamCheckPassed,
     isExecutingRun,
+    isJourneyApproved,
+    isJourneyRunnable,
     journeyId,
     journeyStatus,
+    normalizedJourneyStatus,
     isPlanApprovedInSession,
     onShowNotificationToast,
     selectedStepNumberById,
@@ -4878,21 +5060,14 @@ const HierarchicalJourneyFlowView: React.FC<
   }, [onShowNotificationToast, pendingHitl, setPendingHitl]);
 
   const handleRunSelectedSteps = useCallback(async () => {
-    if (
-      isExecutingRun ||
-      !chatSessionId ||
-      !journeyId
-    ) {
-      return;
-    }
+    // Skip only when a run is already mid-flight (the button is also
+    // disabled in that case, this is just a defensive double-click guard).
+    // Every other failure mode — missing session/journey, not yet approved,
+    // all steps already executed, etc. — is handled (and toasted) inside
+    // executeStepsById so the user always gets feedback for the click.
+    if (isExecutingRun) return;
     await executeStepsById(selectedGroupedStepIds);
-  }, [
-    chatSessionId,
-    executeStepsById,
-    isExecutingRun,
-    journeyId,
-    selectedGroupedStepIds,
-  ]);
+  }, [executeStepsById, isExecutingRun, selectedGroupedStepIds]);
 
   const togglePhaseExpand = useCallback((phaseId: string) => {
     setExpandedPhases((prev) => {
@@ -4960,6 +5135,31 @@ const HierarchicalJourneyFlowView: React.FC<
     return agentNames.size;
   }, [currentDocument.phases]);
 
+  // Bumped on every `journey-execute-stream-end` so the Section view
+  // remounts. Without this, `JourneySectionReactFlowView` keeps stale
+  // internal state after a run completes — `measuredPhaseHeights`,
+  // `sectionNodePositions`, and ReactFlow's internal node store can all
+  // collapse to zero-height layout when the streamed document update
+  // re-renders the inner cards faster than the ResizeObserver can re-
+  // measure. The visible symptom is that the canvas appears empty until
+  // the user toggles to Flow mode and back, which forces a fresh mount.
+  // Bumping this key on stream end gives us that fresh-mount behavior
+  // automatically, scoped to exactly the moment things go stale.
+  const [sectionStreamRemountTick, setSectionStreamRemountTick] = useState(0);
+
+  useEffect(() => {
+    const handleStreamEnd = () => {
+      setSectionStreamRemountTick((tick) => tick + 1);
+    };
+    window.addEventListener("journey-execute-stream-end", handleStreamEnd);
+    return () => {
+      window.removeEventListener(
+        "journey-execute-stream-end",
+        handleStreamEnd,
+      );
+    };
+  }, []);
+
   const sectionViewRefreshKey = useMemo(() => {
     const phaseSignature = (currentDocument.phases ?? [])
       .map((phase) => {
@@ -4973,8 +5173,8 @@ const HierarchicalJourneyFlowView: React.FC<
       })
       .join("|");
 
-    return `${currentDocument.phases?.length ?? 0}:${phaseSignature}`;
-  }, [currentDocument.phases]);
+    return `${currentDocument.phases?.length ?? 0}:${phaseSignature}#${sectionStreamRemountTick}`;
+  }, [currentDocument.phases, sectionStreamRemountTick]);
 
   useEffect(() => {
     if (activeTab !== "Journey" || isJourneyModeView) {
@@ -5155,6 +5355,43 @@ const HierarchicalJourneyFlowView: React.FC<
     if (stepIds.length === 0) return false;
     return stepIds.every((id) => liveStatusByStepId.get(id) === "completed");
   }, [currentDocument.phases, liveStatusByStepId]);
+
+  // Drives the Run-button label: "Re-Run" iff every executable step is
+  // in a terminal state (completed OR failed). This is intentionally
+  // step-level — the journey-level status (`execution_completed` /
+  // `execution_failed`) is just one signal; we also want "Re-Run" for
+  // partially-failed end states like 4 completed + 1 failed where the
+  // backend's journey-level rollup may lag or be ambiguous. Mirrors the
+  // rerun-mode check inside `executeStepsById` (which uses a snapshot of
+  // the same map at click time).
+  const isRerunMode = useMemo(() => {
+    if (selectedStepNumberById.size === 0) return false;
+    let everyTerminal = true;
+    selectedStepNumberById.forEach((_value, stepId) => {
+      if (!everyTerminal) return;
+      const status = liveStatusByStepId.get(stepId);
+      if (status !== "completed" && status !== "failed") {
+        everyTerminal = false;
+      }
+    });
+    return everyTerminal;
+  }, [selectedStepNumberById, liveStatusByStepId]);
+
+  // Effective enable predicate for the Run/Re-Run button. Merges:
+  //   1. `isRunButtonEnabled` — the journey-status-based gate (covers
+  //      APPROVED / execution_started / execution_completed / execution_
+  //      failed and the live `Plan Approved` flag).
+  //   2. `isRerunMode` — the step-level rerun signal. We OR this in so a
+  //      journey whose status hasn't been rolled up to a runnable value
+  //      (e.g. `partially_executed`, or any backend lag right after the
+  //      last `Step: N_completed` SSE event) STILL keeps the button
+  //      clickable as long as every step is in a terminal state. Without
+  //      this, the label flips to "Re-Run" but the button stays grayed.
+  // Other guardrails — collab/read-only, mid-flight runs, missing
+  // session/journey context — are preserved.
+  const isRunOrRerunEnabled =
+    isRunButtonEnabled ||
+    (isRerunMode && !isExecutingRun && !!chatSessionId && !!journeyId);
 
   const handleDeleteStep = useCallback(
     async (
@@ -5392,40 +5629,65 @@ const HierarchicalJourneyFlowView: React.FC<
             </AppTooltip>
           </div>
 
-          {/* Run Button - enabled only for approved journey with selected steps */}
-          <button
-            className="ml-3 flex items-center justify-center"
-            disabled={isCollabChat || !isRunButtonEnabled}
-            aria-disabled={isCollabChat || !isRunButtonEnabled}
-            style={{
-              background:
-                !isCollabChat && isRunButtonEnabled
-                  ? '#46AFB8'
-                  : 'rgb(167, 216, 222)',
-              color: 'rgb(255, 255, 255)',
-              fontWeight: 400,
-              // fontSize: '64px', // commented as per user
-              borderRadius: '12px',
-              width: '64px',
-              height: '42px',
-              lineHeight: 1,
-              borderWidth: 'medium',
-              borderStyle: 'none',
-              borderColor: 'currentcolor',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-              letterSpacing: 0,
-              padding: 0,
-              cursor:
-                !isCollabChat && isRunButtonEnabled
-                  ? 'pointer'
-                  : 'not-allowed',
-              transition: 'background 0.2s',
-              opacity: !isCollabChat && isRunButtonEnabled ? 1 : 0.75,
-            }}
-            onClick={handleRunSelectedSteps}
+          {/* Run / Re-Run button. Label is step-level (every step in a
+              terminal state ⇒ "Re-Run"). Enable predicate (`isRunOrRerunEnabled`)
+              ORs the journey-status gate with the same step-level rerun
+              signal so the button stays clickable when all steps are
+              terminal even if the backend hasn't rolled the journey-level
+              status up to a value our whitelist recognizes. The disabled-
+              state tooltip is context-aware so the user knows exactly why
+              it's not clickable instead of just guessing. */}
+          <AppTooltip
+            content={
+              isCollabChat
+                ? "Run isn't available in shared / read-only view."
+                : isExecutingRun
+                  ? "A run is already in progress."
+                  : !chatSessionId || !journeyId
+                    ? "Open a journey to enable Run."
+                    : !isRunOrRerunEnabled && !isJourneyApproved
+                      ? "Approve the journey plan to enable Run."
+                      : !isRunOrRerunEnabled && !isStreamCheckPassed
+                        ? "Run will be available once planning finishes."
+                        : !isRunOrRerunEnabled
+                          ? "Run isn't available for the current journey state."
+                          : ""
+            }
           >
-            Run
-          </button>
+            <button
+              className="ml-3 flex items-center justify-center"
+              disabled={isCollabChat || !isRunOrRerunEnabled}
+              aria-disabled={isCollabChat || !isRunOrRerunEnabled}
+              style={{
+                background:
+                  !isCollabChat && isRunOrRerunEnabled
+                    ? '#46AFB8'
+                    : 'rgb(167, 216, 222)',
+                color: 'rgb(255, 255, 255)',
+                fontWeight: 400,
+                borderRadius: '12px',
+                minWidth: '64px',
+                height: '42px',
+                lineHeight: 1,
+                borderWidth: 'medium',
+                borderStyle: 'none',
+                borderColor: 'currentcolor',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                letterSpacing: 0,
+                paddingInline: '14px',
+                paddingBlock: 0,
+                cursor:
+                  !isCollabChat && isRunOrRerunEnabled
+                    ? 'pointer'
+                    : 'not-allowed',
+                transition: 'background 0.2s',
+                opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
+              }}
+              onClick={handleRunSelectedSteps}
+            >
+              {isRerunMode ? 'Re-Run' : 'Run'}
+            </button>
+          </AppTooltip>
         </div>
       </div>
 
@@ -5521,32 +5783,6 @@ const HierarchicalJourneyFlowView: React.FC<
           {/* Collapse / Expand All toggle — shown on Journey section and flow views */}
           {activeTab === "Journey" && (
             <div className="flex items-center gap-2 py-2">
-              <button
-                style={{
-                  background: '#46AFB8',
-                  color: 'rgb(255, 255, 255)',
-                  fontWeight: 400,
-                  borderRadius: '12px',
-                  width: '64px',
-                  height: '42px',
-                  lineHeight: 1,
-                  borderWidth: 'medium',
-                  borderStyle: 'none',
-                  borderColor: 'currentcolor',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-                  letterSpacing: 0,
-                  padding: 0,
-                  cursor: 'pointer',
-                  transition: 'background 0.2s',
-                }}
-                onClick={() => {
-                  setActiveTab("Diff");
-                  setIsJourneyModeView(false);
-                  void handleOpenDiffTab();
-                }}
-              >
-                Diff
-              </button>
               <button
                 className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-default)] transition-colors"
                 onClick={handleToggleAll}
