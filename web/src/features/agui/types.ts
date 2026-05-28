@@ -57,6 +57,28 @@ export interface SectionStatus {
   clarifyQuestion?: string;
 }
 
+/**
+ * Context Product provenance stamp (RIAI-4017).
+ *
+ * Mirrors the backend `ContextProductStamp` Pydantic model. Carries the
+ * `productId@version` of the Brand Policy Pack the agent run was bound
+ * to, so the brief panel can render "Using: <name> v<version>" and
+ * downstream consumers have a stable audit handle.
+ *
+ * `null` on the wire when the composer node skipped (no brand match,
+ * no Active pack, canon unavailable). UI hides the pill in that case
+ * rather than rendering a placeholder.
+ */
+export interface ContextProductStamp {
+  productId: string;
+  version: string;
+  name: string;
+  brandId?: string | null;
+  marketId?: string | null;
+  channelId?: string | null;
+  resolutionReason: 'most_specific' | 'wildcard_match' | 'less_specific';
+}
+
 export interface BriefState {
   id?: string;
   projectId?: string;
@@ -73,6 +95,12 @@ export interface BriefState {
    * note in the schema spec).
    */
   sectionStatus?: Partial<Record<SectionId, SectionStatus>>;
+  /**
+   * Context Product picked by the UMP composer for this run (RIAI-4017).
+   * `null` when no Active pack matched the brief's scope; `undefined`
+   * before the STATE_DELTA carrying it arrives.
+   */
+  contextProduct?: ContextProductStamp | null;
 }
 
 export const EMPTY_BRIEF: BriefState = {
