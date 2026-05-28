@@ -13,8 +13,14 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
+from sqlmodel import Session as DBSession
+
+import logging
 
 from app.core.config import settings
+from app.db.engine import engine
+from app.models.user import UserCreate
+from app.services.user_service import UserService
 from app.services.bff_auth import (
     AuthSession,
     BFFAuthError,
@@ -45,6 +51,8 @@ from app.services.bff_auth import (
     refresh_session_tokens,
     infer_frontend_base_from_request,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["BFF Auth"])
 
@@ -190,6 +198,29 @@ async def auth_callback(
         await delete_session(session.session_id)
         clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    # Hydrate user profile into the database on every successful login.
+    if session.user and session.user.tenant:
+        try:
+            given = session.user.given_name or ""
+            family = session.user.family_name or ""
+            derived_display = f"{given} {family}".strip() or session.user.name or session.user.preferred_username
+            user_data = UserCreate(
+                user_id=session.user.sub,
+                tenant_id=session.user.tenant,
+                name=session.user.name,
+                email=session.user.email,
+                preferred_username=session.user.preferred_username,
+                given_name=session.user.given_name,
+                family_name=session.user.family_name,
+                display_name=derived_display,
+                roles=session.user.roles,
+                email_verified=bool(session.user.email),
+            )
+            with DBSession(engine) as db:
+                UserService(db).create_or_update_user(user_data)
+        except Exception:
+            logger.exception("Failed to upsert user profile on login for sub=%s", session.user.sub)
 
     redirect_url = _frontend_redirect_to_origin(session.frontend_origin, session.return_to)
     redirect = RedirectResponse(url=redirect_url, status_code=302)

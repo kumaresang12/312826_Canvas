@@ -94,6 +94,8 @@ class SessionUser(BaseModel):
     email: str | None = None
     name: str | None = None
     preferred_username: str | None = None
+    given_name: str | None = None
+    family_name: str | None = None
     tenant: str | None = None
     roles: list[str] = Field(default_factory=list)
 
@@ -433,6 +435,8 @@ def build_user(payload: dict) -> SessionUser:
         email=str(payload.get("email") or "") or None,
         name=str(payload.get("name") or "") or None,
         preferred_username=str(payload.get("preferred_username") or "") or None,
+        given_name=str(payload.get("given_name") or "") or None,
+        family_name=str(payload.get("family_name") or "") or None,
         tenant=str(tenant) if tenant else None,
         roles=_normalize_roles(payload),
     )
