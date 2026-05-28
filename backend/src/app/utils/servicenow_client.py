@@ -97,6 +97,17 @@ class ServiceNowClient:
         data = self._get(f"/api/now/table/{table}", params=params)
         return data.get("result", [])
 
+    def count_tickets(
+        self,
+        table: str = "incident",
+        query: str | None = None,
+    ) -> int:
+        """Return total count of records matching the query via the Aggregate API."""
+        result = self.aggregate(table=table, query=query, count=True)
+        if result:
+            return int(result[0].get("stats", {}).get("count", 0))
+        return 0
+
     def get_ticket(
         self,
         sys_id: str,
