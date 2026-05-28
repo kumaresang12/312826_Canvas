@@ -312,6 +312,11 @@ export const useSession = (
   const lastHandledStopRequestRef = useRef<number>(0);
   /** Tracks the most recent assistant message id — survives after streamingMessageIdRef is cleared, used for journey_created canvasData attachment */
   const lastAssistantMessageIdRef = useRef<string | null>(null);
+  /** Tracks the chat-panel bubble currently consuming `/v1/journeys/execute/step`
+   *  content events. The Run-button path doesn't share state with the Ask-AI
+   *  streaming refs, so it gets its own dedicated ref to avoid clobbering an
+   *  in-flight Ask-AI stream that may still be active. */
+  const executeStreamMessageIdRef = useRef<string | null>(null);
   /** Refs for resume/init so main effect does not depend on them (avoids cleanup aborting history fetch) */
   const resumeSessionRef = useRef<(id: string) => Promise<void>>(() =>
     Promise.resolve(),
@@ -454,6 +459,86 @@ export const useSession = (
     window.addEventListener("hitl-mcp-message", handleHitlMcpMessage);
     return () => {
       window.removeEventListener("hitl-mcp-message", handleHitlMcpMessage);
+    };
+  }, []);
+
+  // Inject `/v1/journeys/execute/step` content events into the chat panel.
+  // The Run-button path (HierarchicalJourneyFlowView -> consumeExecuteStepsSse)
+  // dispatches one `journey-execute-content` per `{type:"content"}` SSE
+  // chunk and a single `journey-execute-stream-end` when the stream
+  // terminates. We coalesce all chunks of one run into a single assistant
+  // bubble so the panel reads naturally instead of flooding with one bubble
+  // per chunk.
+  useEffect(() => {
+    const handleExecuteContent = (e: Event) => {
+      const content = (e as CustomEvent<{ content: string }>).detail?.content;
+      if (!content) return;
+
+      setSession((prev) => {
+        if (!prev) return prev;
+
+        // First chunk in this run — open a new streaming assistant bubble.
+        if (!executeStreamMessageIdRef.current) {
+          const messageId = `journey-execute-${Date.now()}`;
+          executeStreamMessageIdRef.current = messageId;
+          const message: ChatMessage = {
+            id: messageId,
+            role: "assistant",
+            content,
+            timestamp: new Date(),
+            isStreaming: true,
+          };
+          const updated = { ...prev, messages: [...prev.messages, message] };
+          storeSessionData(updated.sessionId, updated);
+          return updated;
+        }
+
+        // Subsequent chunk — append to the existing bubble.
+        const targetId = executeStreamMessageIdRef.current;
+        const updated = {
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.id === targetId ? { ...m, content: m.content + content } : m,
+          ),
+        };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+    };
+
+    const handleExecuteStreamEnd = () => {
+      const targetId = executeStreamMessageIdRef.current;
+      if (!targetId) return;
+      executeStreamMessageIdRef.current = null;
+      setSession((prev) => {
+        if (!prev) return prev;
+        const updated = {
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.id === targetId
+              ? { ...m, isStreaming: false, isFinal: true }
+              : m,
+          ),
+        };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+    };
+
+    window.addEventListener("journey-execute-content", handleExecuteContent);
+    window.addEventListener(
+      "journey-execute-stream-end",
+      handleExecuteStreamEnd,
+    );
+    return () => {
+      window.removeEventListener(
+        "journey-execute-content",
+        handleExecuteContent,
+      );
+      window.removeEventListener(
+        "journey-execute-stream-end",
+        handleExecuteStreamEnd,
+      );
     };
   }, []);
 
@@ -1882,7 +1967,6 @@ export const useSession = (
            deepFind(details, ["eventSource", "event_source", "eventName"]);
 
           // Debug: log the raw payload so we can verify the field path.
-          // eslint-disable-next-line no-console
           console.debug("[journey_source] details:", details, {
             mode: finalFlow,
             model: finalModel,
