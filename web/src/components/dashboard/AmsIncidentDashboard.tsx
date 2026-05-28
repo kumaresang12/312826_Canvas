@@ -2123,7 +2123,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                 style={{
                                   backgroundColor: "transparent",
                                   borderColor: isChecked
-                                    ? "#1B1F24"
+                                    ? "var(--color-primary)"
                                     : "var(--color-border-default)",
                                 }}
                                 aria-hidden
@@ -2131,7 +2131,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                 {isChecked ? (
                                   <span
                                     className="h-2 w-2 rounded-full"
-                                    style={{ backgroundColor: "#1B1F24" }}
+                                    style={{ backgroundColor: "var(--color-primary)" }}
                                   />
                                 ) : null}
                               </span>
