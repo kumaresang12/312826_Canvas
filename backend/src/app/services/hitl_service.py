@@ -371,13 +371,33 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
                 if _k not in _control_keys and _k not in journey_payload:
                     journey_payload[_k] = _v
 
-            ih_journey_body: Dict[str, Any] = {
-                "signal": "resume",
-                "step_id": step_id_val or "",
-                "payload": journey_payload or None,
-            }
-            if comment := (enriched_body.get("comment") if isinstance(enriched_body, dict) else None):
-                ih_journey_body["comment"] = comment
+            async_md_content = None
+            if str(ih_body.get("scenario") or "").strip().lower() == "async_agent_polling":
+                md_from_explicit_inputs = None
+                if isinstance(enriched_body, dict) and isinstance(enriched_body.get("provided_inputs"), dict):
+                    md_from_explicit_inputs = enriched_body["provided_inputs"].get("md_content")
+                md_from_collected_inputs = provided_inputs.get("md_content") if isinstance(provided_inputs, dict) else None
+                md_candidate = md_from_explicit_inputs if md_from_explicit_inputs is not None else md_from_collected_inputs
+                if isinstance(md_candidate, str) and md_candidate.strip():
+                    async_md_content = md_candidate
+
+            if async_md_content is not None:
+                ih_journey_body: Dict[str, Any] = {
+                    "signal": "resume",
+                    "step_id": "Step: 2",
+                    "payload": {
+                        "scenario": "async_agent_polling",
+                        "output": async_md_content,
+                    },
+                }
+            else:
+                ih_journey_body = {
+                    "signal": "resume",
+                    "step_id": step_id_val or "",
+                    "payload": journey_payload or None,
+                }
+                if comment := (enriched_body.get("comment") if isinstance(enriched_body, dict) else None):
+                    ih_journey_body["comment"] = comment
 
             try:
                 logger.info(
