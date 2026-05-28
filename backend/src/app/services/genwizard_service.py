@@ -187,6 +187,7 @@ class GenWizardService:
             recipient_user_id = str(chat_session.user_id or "").strip()
             if not recipient_user_id:
                 raise LookupError("Could not resolve chat owner user_id for conversation_id")
+            incident_name = str(chat_session.title or "").strip() or conversation_id_text
 
             # --- 2. Resolve journey via chat link --------------------------------------
             journey_chat_link = db_session.exec(
@@ -229,8 +230,16 @@ class GenWizardService:
             flow_json = draft.flow_json if isinstance(draft.flow_json, dict) else {}
             step_node = _find_step_node_by_uuid(flow_json, step_uuid)
             ih_step_id = str(step_uuid)
+            step_title = ih_step_id
             if step_node is not None:
                 ih_step_id = str(step_node.get("step_id") or step_node.get("id") or step_uuid).strip()
+                step_title = str(
+                    step_node.get("title")
+                    or step_node.get("stepName")
+                    or step_node.get("step_name")
+                    or step_node.get("name")
+                    or ih_step_id
+                ).strip()
 
             logger.info(
                 "GenWizard webhook: resolved HITL step from journey_step_execution uuid=%s ih_step_id=%s journey_id=%s",
@@ -286,6 +295,8 @@ class GenWizardService:
                 chat_session_id=conversation_id_text,
                 journey_id=str(journey_id),
                 step_id=str(step_uuid),
+                step_title=step_title,
+                incident_name=incident_name,
                 step_status="completed",
                 access_token=access_token,
             )

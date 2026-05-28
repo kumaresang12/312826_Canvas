@@ -170,6 +170,8 @@ async def genwizard_webhook(
                 )
             ).first()
             recipient_user_id = str(chat_session.user_id).strip() if chat_session and chat_session.user_id else ""
+            incident_name = str(chat_session.title).strip() if chat_session and chat_session.title else chat_session_id_text
+            step_title = step_id_text
 
         if not recipient_user_id:
             raise HTTPException(
@@ -183,6 +185,8 @@ async def genwizard_webhook(
             chat_session_id=chat_session_id_text,
             journey_id=journey_id_text,
             step_id=step_id_text,
+            step_title=step_title,
+            incident_name=incident_name,
             step_status=step_status,
             access_token=access_token,
         )
