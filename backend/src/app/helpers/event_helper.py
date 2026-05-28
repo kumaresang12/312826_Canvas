@@ -84,6 +84,7 @@ class EventType:
     SESSION_CREATED = "canvas.session.created"
     SESSION_UPDATED = "canvas.session.updated"
     SESSION_CREATE_FAILED = "canvas.session.create_failed"
+    GENWIZARD_STEP_OUTPUT_RECEIVED = "canvas.journey_step.output_received"
 
 
 # ---------------------------------------------------------------------------
@@ -359,6 +360,40 @@ async def _emit_project_failed(
         await _publish([event], access_token=access_token)
     except Exception:
         logger.exception("Error building project_failed event")
+
+
+async def _emit_genwizard_step_output_received(
+    *,
+    tenant_id: str,
+    recipient_user_id: str,
+    chat_session_id: str,
+    journey_id: str,
+    step_id: str,
+    step_status: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        event = Event(
+            topic=_TOPIC,
+            event_type=EventType.GENWIZARD_STEP_OUTPUT_RECEIVED,
+            description="GenWizard step output was received.",
+            severity=Severity.INFO,
+            tenant_id=tenant_id,
+            region=_get_region(access_token),
+            user_id=recipient_user_id,
+            actor_type=_ACTOR_TYPE_SYSTEM,
+            payload={
+                "recipient_user_id": recipient_user_id,
+                "chat_session_id": chat_session_id,
+                "journey_id": journey_id,
+                "step_id": step_id,
+                "step_status": step_status,
+                "actor_name": "GenWizard",
+            },
+        )
+        await _publish([event], access_token=access_token)
+    except Exception:
+        logger.exception("Error building genwizard_step_output_received event")
 
 
 async def _emit_team_member_added(
@@ -1222,6 +1257,39 @@ def fire_project_failed(
             actor_name=actor_name,
             owner_user_id=owner_user_id,
             error_message=error_message,
+            access_token=access_token,
+        )
+    )
+
+
+def fire_genwizard_step_output_received(
+    *,
+    tenant_id: str,
+    recipient_user_id: str,
+    chat_session_id: str,
+    journey_id: str,
+    step_id: str,
+    step_status: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a canvas.journey_step.output_received event."""
+    if not _is_enabled():
+        return
+    logger.info(
+        "Event scheduled: event_type=canvas.journey_step.output_received tenant_id=%s recipient_user_id=%s journey_id=%s step_id=%s",
+        tenant_id,
+        recipient_user_id,
+        journey_id,
+        step_id,
+    )
+    _fire(
+        _emit_genwizard_step_output_received(
+            tenant_id=tenant_id,
+            recipient_user_id=recipient_user_id,
+            chat_session_id=chat_session_id,
+            journey_id=journey_id,
+            step_id=step_id,
+            step_status=step_status,
             access_token=access_token,
         )
     )

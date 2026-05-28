@@ -15,6 +15,7 @@ from sqlmodel import Session, select
 
 from app.db.engine import engine
 from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft, JourneyStepExecution
+from app.helpers import event_helper
 from app.helpers.notification_helper import fire_genwizard_step_output_received
 from app.services.visualization_service import VisualizationService
 
@@ -184,6 +185,8 @@ class GenWizardService:
                 raise LookupError("conversation_id does not map to an active chat session")
 
             recipient_user_id = str(chat_session.user_id or "").strip()
+            if not recipient_user_id:
+                raise LookupError("Could not resolve chat owner user_id for conversation_id")
 
             # --- 2. Resolve journey via chat link --------------------------------------
             journey_chat_link = db_session.exec(
@@ -275,7 +278,7 @@ class GenWizardService:
             db_session.commit()
             db_session.refresh(draft)
 
-        # --- 8. Fire notification to user --------------------------------------------
+        # --- 8. Fire notification/event to user (best-effort, non-blocking) ---------
         try:
             fire_genwizard_step_output_received(
                 tenant_id=tenant_id_text,
@@ -286,8 +289,21 @@ class GenWizardService:
                 step_status="completed",
                 access_token=access_token,
             )
-        except Exception as exc:
-            raise ValueError(f"Failed to trigger notification: {exc}") from exc
+            event_helper.fire_genwizard_step_output_received(
+                tenant_id=tenant_id_text,
+                recipient_user_id=recipient_user_id,
+                chat_session_id=conversation_id_text,
+                journey_id=str(journey_id),
+                step_id=str(step_uuid),
+                step_status="completed",
+                access_token=access_token,
+            )
+        except Exception:
+            logger.exception(
+                "GenWizard webhook: failed to schedule notification/event for journey=%s step=%s",
+                journey_id,
+                step_uuid,
+            )
 
         return {
             "status": "processed",

@@ -15,6 +15,7 @@ from sqlmodel import Session, select
 from app.core.security import extract_tenant_and_user
 from app.db.engine import engine
 from app.db.models import ChatSession, JourneyChatSession
+from app.helpers import event_helper
 from app.helpers.notification_helper import fire_genwizard_step_output_received
 from app.services.genwizard_service import GenWizardService
 from app.utils.keycloak import validate_access_token
@@ -154,18 +155,21 @@ async def genwizard_webhook(
                 )
             ).first()
 
-            recipient_user_id = (
-                str(journey_chat_link.user_id).strip() if journey_chat_link and journey_chat_link.user_id else ""
-            )
-            if not recipient_user_id:
-                chat_session = db_session.exec(
-                    select(ChatSession).where(
-                        ChatSession.chat_id == chat_session_uuid,
-                        ChatSession.tenant_id == tenant_id,
-                        ChatSession.is_deleted == False,  # noqa: E712
-                    )
-                ).first()
-                recipient_user_id = str(chat_session.user_id).strip() if chat_session and chat_session.user_id else ""
+            if journey_chat_link is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="No journey mapping found for chat_session_id and journey_id",
+                )
+
+            # Notifications must target the owner of the chat session.
+            chat_session = db_session.exec(
+                select(ChatSession).where(
+                    ChatSession.chat_id == chat_session_uuid,
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.is_deleted == False,  # noqa: E712
+                )
+            ).first()
+            recipient_user_id = str(chat_session.user_id).strip() if chat_session and chat_session.user_id else ""
 
         if not recipient_user_id:
             raise HTTPException(
@@ -174,6 +178,15 @@ async def genwizard_webhook(
             )
 
         fire_genwizard_step_output_received(
+            tenant_id=tenant_id,
+            recipient_user_id=recipient_user_id,
+            chat_session_id=chat_session_id_text,
+            journey_id=journey_id_text,
+            step_id=step_id_text,
+            step_status=step_status,
+            access_token=access_token,
+        )
+        event_helper.fire_genwizard_step_output_received(
             tenant_id=tenant_id,
             recipient_user_id=recipient_user_id,
             chat_session_id=chat_session_id_text,
