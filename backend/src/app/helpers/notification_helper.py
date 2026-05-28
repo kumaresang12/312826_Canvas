@@ -1085,12 +1085,12 @@ async def _notify_genwizard_step_output_received(
     access_token: str | None = None,
 ) -> None:
     try:
-        resolved_step_title = step_title.strip() if isinstance(step_title, str) and step_title.strip() else step_id
-        resolved_incident_name = (
-            incident_name.strip()
-            if isinstance(incident_name, str) and incident_name.strip()
-            else chat_session_id
-        )
+        resolved_step_title = step_title.strip() if isinstance(step_title, str) else ""
+        resolved_incident_name = incident_name.strip() if isinstance(incident_name, str) else ""
+        if not resolved_step_title:
+            resolved_step_title = "step"
+        if not resolved_incident_name:
+            resolved_incident_name = "this incident"
         notif = Notification(
             title="Step output received",
             description="Output for your step is ready to review.",

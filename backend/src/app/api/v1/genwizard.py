@@ -14,10 +14,10 @@ from sqlmodel import Session, select
 
 from app.core.security import extract_tenant_and_user
 from app.db.engine import engine
-from app.db.models import ChatSession, JourneyChatSession
+from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft
 from app.helpers import event_helper
 from app.helpers.notification_helper import fire_genwizard_step_output_received
-from app.services.genwizard_service import GenWizardService
+from app.services.genwizard_service import GenWizardService, resolve_step_title_from_flow_json
 from app.utils.keycloak import validate_access_token
 
 logger = logging.getLogger(__name__)
@@ -171,7 +171,26 @@ async def genwizard_webhook(
             ).first()
             recipient_user_id = str(chat_session.user_id).strip() if chat_session and chat_session.user_id else ""
             incident_name = str(chat_session.title).strip() if chat_session and chat_session.title else chat_session_id_text
-            step_title = step_id_text
+
+            draft = db_session.exec(
+                select(JourneyDraft)
+                .join(Journey, Journey.journey_id == JourneyDraft.journey_id)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+            ).first()
+            if draft is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="No journey draft found for chat_session_id and journey_id",
+                )
+
+            try:
+                step_title = resolve_step_title_from_flow_json(draft.flow_json, step_id_text)
+            except LookupError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=str(exc),
+                ) from exc
 
         if not recipient_user_id:
             raise HTTPException(
