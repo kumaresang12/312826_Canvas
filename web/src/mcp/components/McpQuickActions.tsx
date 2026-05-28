@@ -99,29 +99,24 @@ export const McpQuickActions: React.FC<{
 
   return (
     <div className="space-y-2">
-      {payload.title && <div className="text-sm font-medium">{payload.title}</div>}
+      {payload.title && <div className="mcp-quick-actions__title">{payload.title}</div>}
       {items.map((item, idx) => {
         const itemValue = (item.value ?? item.prompt ?? item.label).trim();
         const isSelected = isLocked && resolvedSelected === itemValue;
+        const isDismissed = isLocked && !isSelected;
         return (
           <button
             key={`${item.label}-${idx}`}
             type="button"
             onClick={() => handleClick(item)}
-            disabled={isLocked && !isSelected}
-            className={`flex w-full items-center justify-between rounded border px-3 py-2 text-left text-sm transition-colors ${
-              isSelected
-                ? "border-brand-teal bg-[#E7F8F5] font-medium text-brand-teal"
-                : isLocked
-                  ? "cursor-not-allowed border-[var(--color-border-default)] bg-[var(--color-bg-elevated)] opacity-40"
-                  : "border-[var(--color-border-default)] bg-[var(--color-bg-elevated)] hover:bg-[var(--color-bg-hover)]"
-            }`}
+            disabled={isDismissed}
+            className={`mcp-quick-actions__option${isSelected ? " mcp-quick-actions__option--selected" : ""}${isDismissed ? " mcp-quick-actions__option--dismissed" : ""}`}
           >
             <span>{item.label}</span>
             {isSelected ? (
-              <span aria-hidden="true" className="text-brand-teal">&#x2713;</span>
+              <span aria-hidden="true">&#x2713;</span>
             ) : (
-              <span aria-hidden="true" className="text-[var(--color-text-secondary)]">&#x203a;</span>
+              <span aria-hidden="true">&#x203a;</span>
             )}
           </button>
         );
