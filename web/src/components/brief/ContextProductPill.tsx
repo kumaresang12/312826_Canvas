@@ -10,8 +10,10 @@
  * (no brand match, no Active pack) or the brief pre-dates RIAI-4017.
  * That keeps the panel layout clean rather than rendering a placeholder.
  *
- * Visible read: "Using: <name> v<version> · <reason chip>"
- * Hover: full productId in a title attribute for audit / copy-paste.
+ * Visible read (top → bottom):
+ *   "CONTEXT PRODUCT"                ← small-caps section label
+ *   "<pack name>"                    ← truncated, productId in title for hover
+ *   "v<version>   <reason chip>"     ← mono version + tone-coded chip
  */
 
 import type { ContextProductStamp } from '../../features/agui/types';
@@ -41,10 +43,16 @@ export default function ContextProductPill({ contextProduct }: ContextProductPil
   const chip = reasonChip(resolutionReason);
 
   return (
+    // role="group" so the aria-label is actually announced — a plain div
+    // is a generic container that most screen readers skip even with an
+    // aria-label. (Copilot review on PR #531.) <section> would also work
+    // here but keeps the existing div semantics so the surrounding
+    // CanonPanel's <aside> stays the only landmark in this rail.
     <div
+      role="group"
+      aria-label="Context Product in use for this brief run"
       className="mb-4 pb-3 border-b border-ink-100"
       data-testid="context-product-pill"
-      aria-label="Context Product in use for this brief run"
     >
       <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-500 mb-1.5">
         Context Product

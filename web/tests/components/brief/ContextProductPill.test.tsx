@@ -54,6 +54,28 @@ describe('ContextProductPill (RIAI-4017)', () => {
     expect(screen.queryByText('v1.2.0')).not.toBeNull();
   });
 
+  it('uses role="group" so the aria-label is announced by assistive tech', () => {
+    // Regression: plain <div aria-label="..."> isn't announced by most screen
+    // readers — needs an explicit role or a semantic element. Copilot review
+    // on PR #531.
+    const { container } = render(
+      <ContextProductPill
+        contextProduct={{
+          productId: 'a11y-test-0000-0000-0000-000000000001',
+          version: '1.0.0',
+          name: 'Some Pack',
+          resolutionReason: 'most_specific',
+        }}
+      />,
+    );
+
+    const root = container.querySelector('[data-testid="context-product-pill"]');
+    expect(root?.getAttribute('role')).toBe('group');
+    expect(root?.getAttribute('aria-label')).toBe(
+      'Context Product in use for this brief run',
+    );
+  });
+
   it('exposes productId as a title attribute for hover/copy audit access', () => {
     render(
       <ContextProductPill
