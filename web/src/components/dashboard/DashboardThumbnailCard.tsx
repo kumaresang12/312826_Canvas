@@ -1,16 +1,23 @@
-import React from 'react';
-import { MdArrowForward } from 'react-icons/md';
+import React from "react";
+import { MdArrowForward } from "react-icons/md";
 
-import type { DashboardGalleryItem } from './DashboardGallery';
+import type { DashboardGalleryItem } from "./DashboardGallery";
+import { getAssetUrl } from "@/utils/assets";
 
-const DASHBOARD_THUMBNAIL_IMAGE_BY_KIND: Partial<Record<DashboardGalleryItem['thumbnailKind'], string>> = {
-  ams: '/images/dashboard-thumbnails/ams.png',
-  worklist: '/images/dashboard-thumbnails/worklist.png',
-  marketplace: '/images/dashboard-thumbnails/user-dashboard.png',
+const DASHBOARD_THUMBNAIL_IMAGE_BY_KIND: Partial<
+  Record<DashboardGalleryItem["thumbnailKind"], string>
+> = {
+  ams: "/images/dashboard-thumbnails/ams.png",
+  worklist: "/images/dashboard-thumbnails/worklist.png",
+  marketplace: "/images/dashboard-thumbnails/user-dashboard.png",
 };
 
-function ThumbnailMock({ kind }: { kind: DashboardGalleryItem['thumbnailKind'] }) {
-  if (kind === 'ams') {
+function ThumbnailMock({
+  kind,
+}: {
+  kind: DashboardGalleryItem["thumbnailKind"];
+}) {
+  if (kind === "ams") {
     return (
       <div className="h-full w-full rounded-lg border border-border-light bg-bg-white p-3">
         <div className="mb-3 flex items-center justify-between">
@@ -56,7 +63,7 @@ function ThumbnailMock({ kind }: { kind: DashboardGalleryItem['thumbnailKind'] }
     );
   }
 
-  if (kind === 'worklist') {
+  if (kind === "worklist") {
     return (
       <div className="h-full w-full rounded-lg border border-border-light bg-bg-white p-3">
         <div className="mb-2 flex items-center justify-between">
@@ -82,14 +89,23 @@ function ThumbnailMock({ kind }: { kind: DashboardGalleryItem['thumbnailKind'] }
 
         <div className="space-y-1.5 rounded-md border border-border-light bg-bg-muted/20 p-2">
           {[...Array(4)].map((_, i) => (
-            <div key={i} className="grid grid-cols-[12px_1fr_68px] items-center gap-2">
+            <div
+              key={i}
+              className="grid grid-cols-[12px_1fr_68px] items-center gap-2"
+            >
               <div className="h-3 w-3 rounded-sm border border-border-light bg-bg-white" />
               <div className="flex items-center gap-1.5">
-                <div className={`h-1.5 rounded bg-bg-muted/80 ${i === 0 ? 'w-[56%]' : i === 1 ? 'w-[62%]' : i === 2 ? 'w-[48%]' : 'w-[58%]'}`} />
-                <div className={`h-1.5 rounded bg-bg-muted/55 ${i === 0 ? 'w-[34%]' : i === 1 ? 'w-[28%]' : i === 2 ? 'w-[38%]' : 'w-[30%]'}`} />
+                <div
+                  className={`h-1.5 rounded bg-bg-muted/80 ${i === 0 ? "w-[56%]" : i === 1 ? "w-[62%]" : i === 2 ? "w-[48%]" : "w-[58%]"}`}
+                />
+                <div
+                  className={`h-1.5 rounded bg-bg-muted/55 ${i === 0 ? "w-[34%]" : i === 1 ? "w-[28%]" : i === 2 ? "w-[38%]" : "w-[30%]"}`}
+                />
               </div>
               <div className="flex justify-end">
-                <div className={`h-4 rounded-full ${i === 0 ? 'w-14 bg-emerald-100' : i === 1 ? 'w-12 bg-bg-muted/50' : i === 2 ? 'w-10 bg-sky-100' : 'w-14 bg-amber-100'}`} />
+                <div
+                  className={`h-4 rounded-full ${i === 0 ? "w-14 bg-emerald-100" : i === 1 ? "w-12 bg-bg-muted/50" : i === 2 ? "w-10 bg-sky-100" : "w-14 bg-amber-100"}`}
+                />
               </div>
             </div>
           ))}
@@ -141,7 +157,9 @@ function ThumbnailMock({ kind }: { kind: DashboardGalleryItem['thumbnailKind'] }
           {[...Array(3)].map((_, i) => (
             <div key={i} className="flex items-center gap-2">
               <div className="h-2 w-2 rounded-full bg-amber-300" />
-              <div className={`h-1.5 rounded bg-bg-muted/50 ${i === 0 ? 'w-[90%]' : i === 1 ? 'w-[84%]' : 'w-[92%]'}`} />
+              <div
+                className={`h-1.5 rounded bg-bg-muted/50 ${i === 0 ? "w-[90%]" : i === 1 ? "w-[84%]" : "w-[92%]"}`}
+              />
             </div>
           ))}
         </div>
@@ -155,8 +173,15 @@ type DashboardThumbnailCardProps = {
   onOpen: (item: DashboardGalleryItem) => void;
 };
 
-export function DashboardThumbnailCard({ item, onOpen }: DashboardThumbnailCardProps) {
-  const thumbnailImageSrc = DASHBOARD_THUMBNAIL_IMAGE_BY_KIND[item.thumbnailKind];
+export function DashboardThumbnailCard({
+  item,
+  onOpen,
+}: DashboardThumbnailCardProps) {
+  const thumbnailImagePath =
+    DASHBOARD_THUMBNAIL_IMAGE_BY_KIND[item.thumbnailKind];
+  const thumbnailImageSrc = thumbnailImagePath
+    ? getAssetUrl(thumbnailImagePath)
+    : undefined;
 
   return (
     <button
