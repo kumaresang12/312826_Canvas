@@ -95,15 +95,31 @@ const EXECUTED_OR_RUNNING_STATUSES = new Set([
   "execution_failed",
 ]);
 
+const NON_ACTIONABLE_TICKET_STATUSES = new Set([
+  "resolved",
+  "closed",
+  "completed",
+]);
+
 function getActionKind(
   row: ServiceNowDashboardTicketItem,
   currentUserId: string | undefined,
 ): ActionButtonKind {
+  const normalizedTicketStatus = (row.status ?? "").trim().toLowerCase();
+  const isOwnedByCurrentUser =
+    Boolean(row.created_by) && row.created_by === currentUserId;
+
+  // Resolved/closed tickets show actions only when they belong to
+  // the current logged-in user.
+  if (NON_ACTIONABLE_TICKET_STATUSES.has(normalizedTicketStatus)) {
+    if (!isOwnedByCurrentUser) return "none";
+  }
+
+  // Tickets tied to another user should never expose row actions.
+  if (row.created_by && row.created_by !== currentUserId) return "none";
+
   // No journey yet → always show Remediate
   if (!row.journey_id) return "remediate";
-  // Journey exists but created by a different user → no button
-  if (row.created_by && currentUserId && row.created_by !== currentUserId)
-    return "none";
   // Journey created by current user → Open / Execute
   const normalized = (row.journey_status ?? "").toLowerCase();
   if (EXECUTED_OR_RUNNING_STATUSES.has(normalized)) return "view";
@@ -355,7 +371,10 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   const refreshTickets = useCallback(async () => {
     setIsTicketsLoading(true);
     try {
-      const result = await getServiceNowDashboardTickets(PAGE_SIZE, (currentPage - 1) * PAGE_SIZE);
+      const result = await getServiceNowDashboardTickets(
+        PAGE_SIZE,
+        (currentPage - 1) * PAGE_SIZE,
+      );
       setDashboardTickets(result.items);
       setTotalTickets(result.total);
       setIncidentActionStateByKey((prev) => {
@@ -2137,7 +2156,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                 {isChecked ? (
                                   <span
                                     className="h-2 w-2 rounded-full"
-                                    style={{ backgroundColor: "var(--color-primary)" }}
+                                    style={{
+                                      backgroundColor: "var(--color-primary)",
+                                    }}
                                   />
                                 ) : null}
                               </span>
@@ -2327,24 +2348,33 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                               (row.journey_status ?? "").toLowerCase() ===
                                 "execution_completed" ? (
                                 <div className="flex items-center gap-2">
-                                  {(row.created_by_first_name || row.created_by_last_name) ? (
+                                  {row.created_by_first_name ||
+                                  row.created_by_last_name ? (
                                     <AssigneeInitials
                                       name={`${row.created_by_first_name ?? ""} ${row.created_by_last_name ?? ""}`.trim()}
                                     />
                                   ) : null}
                                   <p className="text-[13px] font-medium leading-5 text-text-primary">
-                                    {[row.created_by_first_name, row.created_by_last_name]
+                                    {[
+                                      row.created_by_first_name,
+                                      row.created_by_last_name,
+                                    ]
                                       .filter(Boolean)
                                       .join(" ") || row.created_by}
                                   </p>
                                 </div>
                               ) : (
-                                <span className="text-[13px] text-text-secondary">-</span>
+                                <span className="text-[13px] text-text-secondary">
+                                  -
+                                </span>
                               )}
                             </td>
                             <td className="px-5 py-4 align-top">
                               {(() => {
-                                const baseKind = getActionKind(row, currentUserId);
+                                const baseKind = getActionKind(
+                                  row,
+                                  currentUserId,
+                                );
                                 // Journey created by a different user → no button,
                                 // regardless of hasInitiatedRemediation.
                                 if (baseKind === "none") return null;
@@ -2434,7 +2464,11 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                         return Math.abs(page - currentPage) <= 2;
                       })
                       .reduce<(number | "…")[]>((acc, page, i, arr) => {
-                        if (i > 0 && typeof arr[i - 1] === "number" && (arr[i - 1] as number) + 1 < page) {
+                        if (
+                          i > 0 &&
+                          typeof arr[i - 1] === "number" &&
+                          (arr[i - 1] as number) + 1 < page
+                        ) {
                           acc.push("…");
                         }
                         acc.push(page);
@@ -2442,7 +2476,12 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       }, [])
                       .map((item, i) =>
                         item === "…" ? (
-                          <span key={`ellipsis-${i}`} className="px-1 text-sm text-text-tertiary">…</span>
+                          <span
+                            key={`ellipsis-${i}`}
+                            className="px-1 text-sm text-text-tertiary"
+                          >
+                            …
+                          </span>
                         ) : (
                           <button
                             key={item}
@@ -2460,7 +2499,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       )}
                     <button
                       type="button"
-                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      onClick={() =>
+                        setCurrentPage((p) => Math.min(totalPages, p + 1))
+                      }
                       disabled={currentPage === totalPages}
                       className="inline-flex h-8 w-8 items-center justify-center rounded border border-border-light text-sm text-text-secondary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
                       aria-label="Next page"
