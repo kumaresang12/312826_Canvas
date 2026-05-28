@@ -4429,7 +4429,16 @@ const HierarchicalJourneyFlowView: React.FC<
     return data;
   }, []);
 
-  const handleOpenDiffTab = useCallback(async () => {
+  // Kept-for-future entry point into the Diff tab. The visible "Diff"
+  // button (above "Collapse all") and the corresponding tab in the tab
+  // bar were removed by request, which leaves this handler — and its
+  // dependencies (`fetchBranchCommitShas`, `handleCompareCommits`) and
+  // the `activeTab === "Diff"` JSX panel below — orphaned but
+  // intentionally preserved so the feature can be re-wired without
+  // resurrecting from git. The leading underscore is the project's
+  // ESLint-sanctioned marker for intentionally-unused identifiers
+  // (`Allowed unused vars must match /^_/u`).
+  const _handleOpenDiffTab = useCallback(async () => {
     setDiffError(null);
 
     try {
