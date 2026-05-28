@@ -1922,19 +1922,13 @@ async def get_roles(credentials: HTTPAuthorizationCredentials | None = Depends(s
     try:
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
         catalog = get_project_role_catalog()
-        role_permissions = catalog.get("role_permissions", {})
         roles: list[ProjectRoleDropdownResponse] = []
         for index, role_name in enumerate(catalog.get("roles", []), start=1):
-            permissions = role_permissions.get(role_name, [])
             roles.append(
                 ProjectRoleDropdownResponse(
                     role_id=index,
                     role_name=str(role_name),
-                    description=(
-                        "Permissions: " + ", ".join(permissions)
-                        if permissions
-                        else "No permissions mapped"
-                    ),
+                    description="",
                 )
             )
 
