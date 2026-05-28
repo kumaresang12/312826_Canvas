@@ -538,6 +538,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   const [isPriorityLoading, setIsPriorityLoading] = useState(true);
   const [selectedIncident, setSelectedIncident] =
     useState<ServiceNowDashboardTicketItem | null>(null);
+  const [isAskAiUnlocked, setIsAskAiUnlocked] = useState(forceAskAiTab);
   const handledInitialChatHydrationRef = useRef<string | null>(null);
   const [isInitialAskAiHydrationResolved, setIsInitialAskAiHydrationResolved] =
     useState(false);
@@ -1352,6 +1353,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       return;
     }
 
+    setIsAskAiUnlocked(true);
     void openHydratedIncidentSession(incident, index, actionState);
   };
 
@@ -1834,8 +1836,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             </button>
             {(() => {
               const askAiEnabled =
-                Boolean(selectedIncident?.chat_id) ||
-                dashboardTickets.some((t) => Boolean(t.chat_id));
+                isAskAiUnlocked &&
+                (Boolean(selectedIncident?.chat_id) ||
+                  dashboardTickets.some((t) => Boolean(t.chat_id)));
               return (
                 <button
                   type="button"
@@ -2422,6 +2425,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                     type="button"
                                     onClick={(event) => {
                                       event.stopPropagation();
+                                      setIsAskAiUnlocked(true);
                                       onClick();
                                     }}
                                     disabled={disabled}
