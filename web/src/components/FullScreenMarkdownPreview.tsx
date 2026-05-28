@@ -1237,10 +1237,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   }, [canEditVisualization, selectedStepUuid, canEditCacheKey]);
 
   // ── Collect headings after content renders ─────────────────────────────────
+  // Walk every heading level (h1–h6) so deep document outlines like
+  // "1.1.1 Foo" / "2.1.1 Bar" — which markdown commonly renders as h4
+  // or h5 — still surface in the TOC. Sidebar styling for h4..h6 lives
+  // in `.fmp-toc-list-item--h4..h6` so the deeper entries pick up
+  // counter-prefixes and indents instead of being dropped.
   const collectHeadings = useCallback(() => {
     if (!contentRef.current) return;
     const elements = contentRef.current.querySelectorAll<HTMLHeadingElement>(
-      "h1[id], h2[id], h3[id]",
+      "h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]",
     );
 
     const newHeadings: Heading[] = [];
@@ -1254,9 +1259,50 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setHeadings(newHeadings);
   }, []);
 
+  // Re-collect TOC headings whenever the rendered markdown DOM
+  // changes. We watch `contentRef` with a MutationObserver instead of
+  // depending on React state so the collection is immune to commit-
+  // timing races.
+  //
+  // Why a deps-based effect (apiMarkdown / markdownSegments / step id)
+  // is not enough: navigating from a completed step → in-progress step
+  // → back to the completed step often re-uses the *same* cached
+  // `apiMarkdown` reference and produces an identical
+  // `markdownSegments` array. ReactMarkdown's mount commits the
+  // heading DOM on the next frame, but by then the deps haven't
+  // changed again, so a single `requestAnimationFrame` we schedule on
+  // step-switch can fire while ReactMarkdown is still mid-mount —
+  // `rehype-slug` hasn't flushed `id` attributes yet, `querySelectorAll`
+  // returns 0 headings, and the TOC sublist disappears until something
+  // else nudges the effect.
+  //
+  // The MutationObserver fires whenever ReactMarkdown's subtree
+  // actually attaches the heading nodes (with their ids), so we always
+  // re-collect after a real DOM commit. We also kick off one
+  // collection on mount / step change to populate the TOC when the
+  // markdown is rendered synchronously and no future mutations occur.
   useEffect(() => {
-    collectHeadings();
-  }, [apiMarkdown, collectHeadings]);
+    const container = contentRef.current;
+    if (!container) return;
+
+    let rafId: number | null = null;
+    const scheduleCollect = () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        collectHeadings();
+      });
+    };
+
+    scheduleCollect();
+    const observer = new MutationObserver(scheduleCollect);
+    observer.observe(container, { childList: true, subtree: true });
+
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [collectHeadings, selectedStepId]);
 
   useEffect(() => {
     const container = contentRef.current;
