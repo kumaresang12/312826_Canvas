@@ -948,6 +948,9 @@ export interface ServiceNowDashboardTicketItem {
   chat_id: string | null;
   journey_id: string | null;
   journey_status: string | null;
+  created_by: string | null;
+  created_by_first_name: string | null;
+  created_by_last_name: string | null;
 }
 
 /** Response from `POST /v1/servicenow/incidents/{id}/remediate`. */
@@ -1298,6 +1301,9 @@ export async function fetchServiceNowDashboardTickets(
     chat_id: item?.chat_id ? String(item.chat_id) : null,
     journey_id: item?.journey_id ? String(item.journey_id) : null,
     journey_status: item?.journey_status ? String(item.journey_status) : null,
+    created_by: item?.created_by ? String(item.created_by) : null,
+    created_by_first_name: item?.created_by_first_name ? String(item.created_by_first_name) : null,
+    created_by_last_name: item?.created_by_last_name ? String(item.created_by_last_name) : null,
   }));
 }
 

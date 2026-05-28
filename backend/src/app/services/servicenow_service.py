@@ -91,6 +91,9 @@ def list_dashboard_tickets(
         row["journey_id"] = link["journey_id"] if link else None
         row["journey_status"] = link["status"] if link else None
         row["chat_id"] = link["chat_id"] if link else None
+        row["created_by"] = link["created_by"] if link else None
+        row["created_by_first_name"] = link["created_by_first_name"] if link else None
+        row["created_by_last_name"] = link["created_by_last_name"] if link else None
     return rows
 
 

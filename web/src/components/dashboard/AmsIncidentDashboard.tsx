@@ -31,6 +31,7 @@ import {
 import { useAmsSessionHydrationStore } from "../../stores/useAmsSessionHydrationStore";
 import { useHitlStore } from "../../stores/useHitlStore";
 import { useRightPanel } from "../../stores";
+import { useAuth } from "../../auth/hooks/useAuth";
 
 function normalizeLinkedId(value: string | null | undefined): string | null {
   if (typeof value !== "string") {
@@ -86,7 +87,7 @@ function createInitialIncidentActionState(
   };
 }
 
-type ActionButtonKind = "remediate" | "execute" | "view";
+type ActionButtonKind = "remediate" | "execute" | "view" | "none";
 
 const EXECUTED_OR_RUNNING_STATUSES = new Set([
   "execution_started",
@@ -94,9 +95,16 @@ const EXECUTED_OR_RUNNING_STATUSES = new Set([
   "execution_failed",
 ]);
 
-function getActionKind(row: ServiceNowDashboardTicketItem): ActionButtonKind {
-  if ((row.status ?? "").trim().toLowerCase() === "new") return "remediate";
-  if (!row.chat_id || !row.journey_id) return "remediate";
+function getActionKind(
+  row: ServiceNowDashboardTicketItem,
+  currentUserId: string | undefined,
+): ActionButtonKind {
+  // No journey yet → always show Remediate
+  if (!row.journey_id) return "remediate";
+  // Journey exists but created by a different user → no button
+  if (row.created_by && currentUserId && row.created_by !== currentUserId)
+    return "none";
+  // Journey created by current user → Open / Execute
   const normalized = (row.journey_status ?? "").toLowerCase();
   if (EXECUTED_OR_RUNNING_STATUSES.has(normalized)) return "view";
   return "execute";
@@ -263,6 +271,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     },
     [onActiveTabChange],
   );
+  const { user } = useAuth();
+  const currentUserId = user?.id;
   const getChatSessionById = useGetChatSessionById();
   const getServiceNowIncidentsSummary = useGetServiceNowIncidentsSummary();
   const getServiceNowIncidentsMttr = useGetServiceNowIncidentsMttr();
@@ -1748,6 +1758,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
         chat_id: normalizedInitialChatSessionId,
         journey_id: initialHydratedJourneyId,
         journey_status: null,
+        created_by: null,
+        created_by_first_name: null,
+        created_by_last_name: null,
       };
     }, [
       selectedIncident,
@@ -2156,6 +2169,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       <th className="px-5 py-3 font-medium">Priority</th>
                       <th className="px-5 py-3 font-medium">Completion</th>
                       <th className="px-5 py-3 font-medium">Last updated</th>
+                      <th className="px-5 py-3 font-medium">Resolved by</th>
                       <th className="px-5 py-3 font-medium">Action</th>
                     </tr>
                   </thead>
@@ -2169,7 +2183,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                           <td className="px-5 py-4">
                             <div className="h-4 w-4 rounded-[4px] bg-bg-muted-alt animate-pulse" />
                           </td>
-                          <td className="px-2 py-4" colSpan={8}>
+                          <td className="px-2 py-4" colSpan={9}>
                             <div className="h-4 w-full rounded bg-bg-muted-alt animate-pulse" />
                           </td>
                         </tr>
@@ -2303,8 +2317,31 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                               </p>
                             </td>
                             <td className="px-5 py-4 align-top">
+                              {row.created_by &&
+                              (row.journey_status ?? "").toLowerCase() ===
+                                "execution_completed" ? (
+                                <div className="flex items-center gap-2">
+                                  {(row.created_by_first_name || row.created_by_last_name) ? (
+                                    <AssigneeInitials
+                                      name={`${row.created_by_first_name ?? ""} ${row.created_by_last_name ?? ""}`.trim()}
+                                    />
+                                  ) : null}
+                                  <p className="text-[13px] font-medium leading-5 text-text-primary">
+                                    {[row.created_by_first_name, row.created_by_last_name]
+                                      .filter(Boolean)
+                                      .join(" ") || row.created_by}
+                                  </p>
+                                </div>
+                              ) : (
+                                <span className="text-[13px] text-text-secondary">-</span>
+                              )}
+                            </td>
+                            <td className="px-5 py-4 align-top">
                               {(() => {
-                                const baseKind = getActionKind(row);
+                                const baseKind = getActionKind(row, currentUserId);
+                                // Journey created by a different user → no button,
+                                // regardless of hasInitiatedRemediation.
+                                if (baseKind === "none") return null;
                                 const isRemediating = isRemediatingRow;
                                 // `hasInitiatedRemediation` is computed at the
                                 // row level above (also drives the status

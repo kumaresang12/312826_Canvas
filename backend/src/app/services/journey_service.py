@@ -1667,7 +1667,8 @@ def find_latest_journeys_for_incidents(
     tenant_id: str,
     incident_ids: list[str],
 ) -> dict[str, dict]:
-    """Return {incident_id: {journey_id, status, chat_id}} for the latest
+    """Return {incident_id: {journey_id, status, chat_id, created_by,
+    created_by_first_name, created_by_last_name}} for the latest
     non-ARCHIVED ServiceNow-sourced journey per incident.
     """
     if not incident_ids:
@@ -1682,10 +1683,18 @@ def find_latest_journeys_for_incidents(
                     Journey.status,
                     JourneyChatSession.chat_id,
                     Journey.created_at,
+                    JourneyChatSession.user_id.label("created_by"),
+                    User.given_name.label("created_by_first_name"),
+                    User.family_name.label("created_by_last_name"),
                 )
                 .outerjoin(
                     JourneyChatSession,
                     JourneyChatSession.journey_id == Journey.journey_id,
+                )
+                .outerjoin(
+                    User,
+                    (User.user_id == JourneyChatSession.user_id)
+                    & (User.tenant_id == tenant_id),
                 )
                 .where(Journey.tenant_id == tenant_id)
                 .where(Journey.status != "ARCHIVED")
@@ -1696,13 +1705,25 @@ def find_latest_journeys_for_incidents(
             rows = session.exec(stmt).all()
 
             out: dict[str, dict] = {}
-            for incident_id, journey_id, status, chat_id, _created_at in rows:
+            for (
+                incident_id,
+                journey_id,
+                status,
+                chat_id,
+                _created_at,
+                created_by,
+                created_by_first_name,
+                created_by_last_name,
+            ) in rows:
                 if incident_id in out:
                     continue
                 out[incident_id] = {
                     "journey_id": str(journey_id),
                     "status": status,
                     "chat_id": str(chat_id) if chat_id else None,
+                    "created_by": created_by,
+                    "created_by_first_name": created_by_first_name,
+                    "created_by_last_name": created_by_last_name,
                 }
             return out
     except Exception as e:
