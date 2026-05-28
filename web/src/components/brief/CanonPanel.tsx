@@ -23,6 +23,14 @@ export type FocusedBlock =
   | 'channels'
   | 'region'
   | 'timeline'
+  // RIAI-4963 #4 (Malavika round 2): Objective / Budget / KPI section cards
+  // now also set `focusedBlock` so the right rail reacts to clicks on them.
+  // Until block-specific Canon variants land for these, they fall through to
+  // a generic "context for this block" panel — the rail no longer stays
+  // visibly inert when the user clicks an unwired section.
+  | 'objective'
+  | 'budget'
+  | 'kpi'
   | null;
 
 interface CanonPanelProps {
@@ -418,7 +426,11 @@ function EmptyState() {
 export default function CanonPanel({ block, brief }: CanonPanelProps) {
   return (
     <aside
-      className="hidden xl:flex flex-col w-72 shrink-0 border-l border-ink-100 bg-white/60 overflow-y-auto px-5 py-8"
+      // RIAI-4963 #4 (Malavika round 2): rail was `hidden xl:flex` (≥1280px),
+      // so on laptop viewports (1024–1279px) the rail never appeared and
+      // section-card clicks looked inert. Drop the breakpoint to `lg` so the
+      // rail is visible at 1024px+. Narrow Canvas viewports still hide it.
+      className="hidden lg:flex flex-col w-72 shrink-0 border-l border-ink-100 bg-white/60 overflow-y-auto px-5 py-8"
       aria-label="Canon reference panel"
     >
       {block === 'audience' && <AudiencePanel brief={brief ?? null} />}
@@ -427,6 +439,13 @@ export default function CanonPanel({ block, brief }: CanonPanelProps) {
       {block === 'channels' && <ChannelsPanel brief={brief ?? null} />}
       {block === 'region' && <RegionPanel brief={brief ?? null} />}
       {block === 'timeline' && <TimelinePanel brief={brief ?? null} />}
+      {/* RIAI-4963 #4: Objective/Budget/KPI focus still fires onFocus →
+          setFocusedBlock so the rail acknowledges the click. Block-specific
+          Canon variants are a follow-up (RIAI-3656) — fall through to the
+          generic EmptyState until those land. */}
+      {(block === 'objective' || block === 'budget' || block === 'kpi') && (
+        <EmptyState />
+      )}
       {block == null && <EmptyState />}
     </aside>
   );

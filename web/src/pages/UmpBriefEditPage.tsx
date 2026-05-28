@@ -24,7 +24,7 @@ import UploadPicker, { type UploadSource } from '../components/brief/UploadPicke
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
-import { formatBudgetAmount, getBrandPack, getBudget, getObjective } from '../utils/briefView';
+import { getBrandPack, getBudget, getObjective } from '../utils/briefView';
 import {
   CHANNEL_CATALOGUE,
   KPI_CALCULATIONS,
@@ -51,27 +51,17 @@ const REGION_STATS: Record<string, { customerBase: string; sales: string }> = {
   'North America': { customerBase: 'TBC', sales: 'TBC' },
 };
 
-// Inline UK silhouette SVG. Stylised blob shape — matches the Figma frame 22
-// map graphic which is itself a stylised silhouette, not an OS-grade map.
-// Kept inline (≪100 LOC) per orchestration plan; extract to RegionMap.tsx
-// only if this grows.
-const UK_SILHOUETTE_SVG = (
-  <svg
-    viewBox="0 0 200 260"
-    xmlns="http://www.w3.org/2000/svg"
-    aria-label="UK map"
-    role="img"
-    className="w-full h-auto max-h-48 mx-auto"
-  >
-    <path
-      d="M104 8 C112 12 116 22 114 32 C120 36 126 44 124 54 C130 60 134 70 130 80 C140 84 148 94 144 104 C152 110 156 122 150 132 C158 140 158 154 148 162 C156 172 152 188 140 194 C144 204 136 216 124 218 C124 230 114 240 102 240 C96 250 82 252 74 244 C64 248 52 244 48 234 C36 234 28 224 30 212 C20 208 16 196 22 186 C12 180 10 166 18 158 C10 150 12 134 22 128 C14 118 18 102 30 98 C24 88 30 74 42 72 C40 60 50 48 62 50 C62 38 74 30 86 34 C88 22 96 12 104 8 Z M156 78 C162 76 168 82 166 88 C164 94 156 94 154 88 C152 84 152 80 156 78 Z M52 248 C58 246 64 250 62 256 C60 260 52 260 50 254 C48 252 50 250 52 248 Z"
-      fill="#E5E7EB"
-      stroke="#111827"
-      strokeWidth="2"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
+// RIAI-4963 #6 (Malavika round 2): low-confidence chip removed from UI
+// per Figma. Flip this to `true` to bring the chip back without
+// reintroducing the markup. Data (brief.typeConfidence,
+// extractedFields[*].confidence) stays on the wire either way.
+const SHOW_LOW_CONFIDENCE_CHIP = false;
+
+// RIAI-4963 #8 (Malavika round 2): the stylised UK silhouette previously
+// rendered above the Region stats is not in Figma. Removed; the
+// per-region Customer Base + Sales table below is the canonical view.
+// If/when Figma adds a real map widget we'll bring it back as a
+// dedicated component, not an inline SVG.
 
 // Stub audience-segment detail keyed by segment name (lowercased). The UMP
 // seed (seed_being_demo_data) returns "Conscious 30s" / "Curl Conscious" /
@@ -247,6 +237,12 @@ export default function UmpBriefEditPage() {
   const [competitiveContext, setCompetitiveContext] = useState('');
   const [messaging, setMessaging] = useState('');
   const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
+  // RIAI-4963 #7 (Malavika round 2): channel selection now uses a draft
+  // buffer + explicit Submit, instead of auto-committing on every chip
+  // click. Mirrors the audienceDraft pattern (line ~246). `channelsDraft`
+  // diverges from `selectedChannels` while the user is mid-edit; Submit
+  // copies draft → selectedChannels + autoSave + phase advance.
+  const [channelsDraft, setChannelsDraft] = useState<string[]>([]);
   const [selectedKpis, setSelectedKpis] = useState<string[]>([]);
   const [customKpi, setCustomKpi] = useState('');
   const [customKpiUserMessage, setCustomKpiUserMessage] = useState('');
@@ -266,6 +262,29 @@ export default function UmpBriefEditPage() {
   const [objectiveDraft, setObjectiveDraft] = useState('');
   const [budgetEditing, setBudgetEditing] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState<{ amount: string; currency: string }>({ amount: '', currency: 'GBP' });
+  // RIAI-4963 #10 follow-up: when the user clicks the Pending Approval
+  // card on the Success screen, we keep `phase === 'submitted'` (the
+  // brief IS submitted — that's the truth) but flip this flag so the
+  // page renders the brief edit view in a read-only "Pending Approval"
+  // mode instead of the Success splash. Lets the user review what they
+  // submitted without exposing the Submit bar (which would let them
+  // double-submit) or Edit Sections (changes after submission would
+  // confuse the approver).
+  const [viewingSubmitted, setViewingSubmitted] = useState(false);
+  // Read-only review mode blocks edit entry across all section kebabs
+  // and the Edit Sections dropdown. Computed alongside viewingSubmitted
+  // so callers can `canEdit && startEdit()` uniformly rather than
+  // repeating the negation everywhere.
+  const canEdit = !viewingSubmitted;
+  // RIAI-4963 follow-up (Malavika round 2, in-session catch): in DIY mode
+  // `autoFillAllowed=false` clamps the displayed Objective / Budget values
+  // to empty so the card sits in "Waiting for input" until the user fills
+  // it in. Once the user DOES manually save a value, we have to stop
+  // clamping — otherwise their typed value gets hidden the instant Save
+  // closes the editor and the card snaps back to Waiting. These flags
+  // mark the section as "user-edited" so the DIY suppression bypasses.
+  const [userEditedObjective, setUserEditedObjective] = useState(false);
+  const [userEditedBudget, setUserEditedBudget] = useState(false);
   const [kpiRows, setKpiRows] = useState<KpiRow[]>([]);
   const [kpiEditing, setKpiEditing] = useState(false);
   const [kpiAddOpen, setKpiAddOpen] = useState(false);
@@ -472,7 +491,12 @@ export default function UmpBriefEditPage() {
         }
         if (b.competitiveContext) setCompetitiveContext(b.competitiveContext);
         if (b.messaging) setMessaging(b.messaging);
-        if (b.selectedChannels?.length) setSelectedChannels(b.selectedChannels);
+        if (b.selectedChannels?.length) {
+          setSelectedChannels(b.selectedChannels);
+          // RIAI-4963 #7: seed the draft from the committed selection so
+          // entering edit mode doesn't immediately look "dirty".
+          setChannelsDraft(b.selectedChannels);
+        }
         if (b.selectedKpis?.length) setSelectedKpis(b.selectedKpis);
         if (b.region?.length) setRegion(b.region);
       })
@@ -581,13 +605,34 @@ export default function UmpBriefEditPage() {
     setAudienceEditing(true);
   }
 
+  // RIAI-4963 #7 (Malavika round 2): toggle only the DRAFT while the
+  // grid is open. The Submit button at the bottom of the channels grid
+  // commits the draft via `commitChannelsDraft()` — that's what triggers
+  // autoSave + phase advance. Previously each chip click immediately
+  // saved + advanced the phase, surprising the user.
   function toggleChannel(id: string) {
-    const next = selectedChannels.includes(id)
-      ? selectedChannels.filter((x) => x !== id)
-      : [...selectedChannels, id];
+    setChannelsDraft((cur) =>
+      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
+    );
+  }
+
+  function commitChannelsDraft() {
+    const next = channelsDraft;
     setSelectedChannels(next);
     void autoSave({ selectedChannels: next });
+    setChannelsEditing(false);
     if (phase === 'channels') setPhase('kpi');
+  }
+
+  function cancelChannelsDraft() {
+    // Drop unsaved selections and roll back to whatever's committed.
+    setChannelsDraft(selectedChannels);
+    setChannelsEditing(false);
+  }
+
+  function startChannelsEdit() {
+    setChannelsDraft(selectedChannels);
+    setChannelsEditing(true);
   }
 
   function handleChatSubmit(text: string) {
@@ -684,7 +729,17 @@ export default function UmpBriefEditPage() {
         }
       } else {
         // DIY — no agent progress shown. Still persist the brief shell.
-        m.push({ text: 'Great — the brief shell is ready. Fill in each section when you are.' });
+        // RIAI-4963 #2 (Malavika round 2): gate the "ready" message on the
+        // shell actually existing (brief.id present, not still streaming).
+        // Before this guard the message rendered immediately on prefillChoice
+        // resolution, before the right pane had a brief to render against —
+        // user saw the message but no shell. Mirrors the prefill branch
+        // (line ~666) which already gates on briefStream.isRunning / brief?.id.
+        if (briefStream.isRunning || !brief?.id) {
+          m.push({ text: "Setting things up — one moment." });
+        } else {
+          m.push({ text: 'Great — the brief shell is ready. Fill in each section when you are.' });
+        }
       }
     }
 
@@ -702,15 +757,26 @@ export default function UmpBriefEditPage() {
   const backUrl = `/home/ump/projects/${projectId ?? ''}`;
 
   // Display name for the title bar + breadcrumb. Resolution order
-  // (RIAI-5033):
+  // (RIAI-5033, extended for RIAI-4963 #9 Malavika round 2):
   //   1. `brief.name` — explicit human-readable field. TODO(RIAI-3656):
   //      UMP API PR #20 follow-up to emit this; absent today.
   //   2. `extractedFields.campaign_name` — intent_extractor sometimes
   //      surfaces a campaign label inline with the other NLP fields.
-  //   3. Fallback — humanise the project slug
+  //   3. `extractedFields.campaign_objective` — when no explicit
+  //      campaign_name is present, the objective string is a better
+  //      proxy than the project slug (e.g. "Sustainability spring
+  //      campaign" beats "Spring 2025"). Truncated to a sensible
+  //      headline length so it fits the breadcrumb.
+  //   4. Fallback — humanise the project slug
   //      (e.g. "spring-2025" → "Spring 2025"). The streamed brief
   //      hasn't necessarily landed on first paint, so guard via optional
   //      chaining.
+  //
+  // Before #3 was added, the breadcrumb / header / approval card flipped
+  // between "Spring 2025" (slug fallback while stream pending) and the
+  // user-intended "Q3 campaign" (extractedFields populated after stream
+  // completes). Adding campaign_objective as a closer-to-user fallback
+  // keeps the name stable across the pre- and post-stream renders.
   const briefDisplayName = useMemo(() => {
     if (brief?.name && brief.name.trim().length > 0) return brief.name;
     const ef = (brief as unknown as {
@@ -719,6 +785,15 @@ export default function UmpBriefEditPage() {
     const campaignName = ef?.campaign_name?.value;
     if (typeof campaignName === 'string' && campaignName.trim().length > 0) {
       return campaignName;
+    }
+    const campaignObjective = ef?.campaign_objective?.value;
+    if (typeof campaignObjective === 'string' && campaignObjective.trim().length > 0) {
+      // Truncate at first sentence terminator or 48 chars, whichever first,
+      // so we don't render a paragraph in a breadcrumb.
+      const trimmed = campaignObjective.trim();
+      const cut = trimmed.search(/[.!?](\s|$)/);
+      const headline = (cut > 0 ? trimmed.slice(0, cut) : trimmed).slice(0, 48);
+      if (headline.length > 0) return headline;
     }
     const slug = brief?.projectId ?? projectId ?? '';
     if (!slug) return '…';
@@ -738,8 +813,11 @@ export default function UmpBriefEditPage() {
   const autoFillAllowed = prefillChoice !== 'diy';
   const sectionTOC = useMemo(() => {
     const items: { id: string; label: string; done: boolean }[] = [
-      { id: 'objective', label: 'Objective', done: autoFillAllowed && !!getObjective(brief) },
-      { id: 'budget', label: 'Budget', done: autoFillAllowed && !!getBudget(brief).amount },
+      // Copilot review on PR #517: TOC "done" mirrors the same
+      // (autoFillAllowed || userEdited*) gate as the card render so a
+      // manually-saved DIY value flips both the card dot AND the TOC.
+      { id: 'objective', label: 'Objective', done: (autoFillAllowed || userEditedObjective) && !!getObjective(brief) },
+      { id: 'budget', label: 'Budget', done: (autoFillAllowed || userEditedBudget) && !!getBudget(brief).amount },
       { id: 'audience', label: 'Audience', done: selectedAudiences.length >= 1 },
       { id: 'competitor-context', label: 'Competitor Context', done: competitiveContext.length > 0 },
       { id: 'messaging', label: 'Messaging Architecture', done: messaging.length > 0 },
@@ -749,7 +827,7 @@ export default function UmpBriefEditPage() {
       { id: 'region', label: 'Region', done: region.length > 0 },
     ];
     return items;
-  }, [brief, selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region, autoFillAllowed]);
+  }, [brief, selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region, autoFillAllowed, userEditedObjective, userEditedBudget]);
   const sectionsDoneCount = sectionTOC.filter((s) => s.done).length;
   const sectionsProgressPct = Math.round((sectionsDoneCount / sectionTOC.length) * 100);
 
@@ -774,12 +852,31 @@ export default function UmpBriefEditPage() {
   const channelsShimmer = isStreaming && !channelsReady;
   const kpisShimmer = isStreaming && !kpisReady;
 
-  if (phase === 'submitted') {
+  // Show the Success splash only on first arrival to 'submitted' phase —
+  // once the user clicks the Pending Approval card we flip into the
+  // read-only review view while keeping `phase === 'submitted'`.
+  if (phase === 'submitted' && !viewingSubmitted) {
     return (
       <SubmittedSuccess
         briefDisplayName={briefDisplayName}
         approverEmails={approverEmails}
-        onContinue={() => navigate('/home/briefs')}
+        // Copilot review on PR #517: the sidebar Briefs item now lands on
+        // the Hello-Amara intake (Sidebar.tsx). Align the Success-screen
+        // "Back to briefs" CTA with the same destination so users don't
+        // get bounced to /home/briefs (the legacy out-of-scope page).
+        onContinue={() => navigate(`/home/projects/${projectId ?? 'spring-2025'}/brief/new`)}
+        // RIAI-4963 #10 (Malavika round 2): clicking the Pending Approval
+        // card flips into the read-only "review what I submitted" view.
+        // Keeps phase='submitted' (the brief IS submitted) but suppresses
+        // the Success splash via `viewingSubmitted`. Submit + Edit Sections
+        // are hidden in this mode (see below) so the user can't double-
+        // submit or sneak changes past the approver.
+        onViewBrief={() => {
+          setViewingSubmitted(true);
+          if (briefId && briefId !== 'pending') {
+            navigate(`/home/projects/${projectId ?? ''}/brief/${briefId}`);
+          }
+        }}
       />
     );
   }
@@ -849,20 +946,38 @@ export default function UmpBriefEditPage() {
         </div>
       )}
 
-      {/* Canon degraded banner */}
-      {brief && brief.typeConfidence < 0.70 && (
+      {/* Canon degraded / low-confidence banner.
+          RIAI-4963 #6 (Malavika round 2): chip hidden from the UI per Figma
+          — the Figma frames don't show this banner and Malavika confirmed
+          we should remove it. The underlying `brief.typeConfidence` data
+          stays on the wire (extractedFields and the top-level field) so
+          downstream consumers + a future re-introduction of the chip can
+          read it without re-extracting. To bring this back, flip
+          `SHOW_LOW_CONFIDENCE_CHIP` to true. */}
+      {SHOW_LOW_CONFIDENCE_CHIP && brief && brief.typeConfidence < 0.70 && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-amber-100 text-amber-800 rounded-full text-xs border border-amber-300 shadow">
           ⚠ Low confidence ({Math.round(brief.typeConfidence * 100)}%) · NLP-only pre-population
         </div>
       )}
 
-      {phase === 'complete' && !bannerDismissed && (
+      {phase === 'complete' && !bannerDismissed && !viewingSubmitted && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-ink-900 text-white rounded-full text-xs shadow-lg">
           <LuBell size={14} strokeWidth={1.75} />
           <span>Your brief is completed! You can now submit it.</span>
           <button onClick={() => setBannerDismissed(true)} className="ml-2 text-white/70 hover:text-white" aria-label="Dismiss">
             <LuX size={14} />
           </button>
+        </div>
+      )}
+
+      {/* RIAI-4963 #10 follow-up: when reviewing an already-submitted brief
+          (clicked from the Pending Approval card on the Success screen),
+          show a persistent banner so the user knows this is a read-only
+          review view — the brief is in approval, no edits or resubmits. */}
+      {viewingSubmitted && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-xs shadow">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+          <span>Pending Approval — review only</span>
         </div>
       )}
 
@@ -909,6 +1024,11 @@ export default function UmpBriefEditPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-ink-500">Automated</span>
+                    {/* RIAI-4963 #10 follow-up: Edit Sections is the
+                        TOC entry-point to all per-section edit flows.
+                        Hide it in review-only mode so the user can't
+                        jump into editing via the dropdown. */}
+                    {canEdit && (
                     <div className="relative">
                       <button
                         type="button"
@@ -949,6 +1069,7 @@ export default function UmpBriefEditPage() {
                         </div>
                       )}
                     </div>
+                    )}
                   </div>
                 </div>
                 <h1 className="font-figma text-figma-4xl leading-[1.1] font-bold text-ink-900 tracking-tight">
@@ -990,7 +1111,7 @@ export default function UmpBriefEditPage() {
             {hasBriefShell && (() => {
               // RIAI-3656 (Stream G) — DIY suppresses the AG-UI auto-populated
               // value so the card sits in Waiting state until the user fills it.
-              const objective = autoFillAllowed ? getObjective(brief) : '';
+              const objective = (autoFillAllowed || userEditedObjective) ? getObjective(brief) : '';
               const done = !!objective;
               const startEdit = () => {
                 setObjectiveDraft(objective);
@@ -1003,12 +1124,18 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: objectiveEditing,
                     isSaving: false,
-                    hasContent: autoFillAllowed && !!getObjective(brief),
+                    // Copilot review on PR #517: mirror the (autoFillAllowed
+                    // || userEditedObjective) gate already used for the
+                    // rendered text so the card dot + Section TOC "done"
+                    // state match the visible content in DIY-after-save.
+                    hasContent: (autoFillAllowed || userEditedObjective) && !!getObjective(brief),
                   })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
                   saved={done && !objectiveEditing && !!autoSavedAt}
-                  onMenuClick={() => done && startEdit()}
+                  // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
+                  onFocus={() => setFocusedBlock('objective')}
+                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
                 >
                   {objectiveEditing ? (
                     <div>
@@ -1034,6 +1161,7 @@ export default function UmpBriefEditPage() {
                             const next = objectiveDraft.trim();
                             setBrief((b) => (b ? { ...b, objective: next } : b));
                             void autoSave({ objective: next });
+                            setUserEditedObjective(true);
                             setObjectiveEditing(false);
                           }}
                           disabled={objectiveDraft.trim().length === 0}
@@ -1051,7 +1179,7 @@ export default function UmpBriefEditPage() {
                       <div className="h-3 w-3/4 shimmer rounded" />
                     </div>
                   ) : (
-                    <WaitingForInput onClick={startEdit} />
+                    <WaitingForInput onClick={canEdit ? startEdit : undefined} />
                   )}
                 </SectionCard>
               );
@@ -1063,7 +1191,7 @@ export default function UmpBriefEditPage() {
             {hasBriefShell && (() => {
               // RIAI-3656 (Stream G) — DIY suppresses the auto-populated budget.
               const { amount: rawAmount, currency, envelope } = getBudget(brief);
-              const amount = autoFillAllowed ? rawAmount : 0;
+              const amount = (autoFillAllowed || userEditedBudget) ? rawAmount : 0;
               const done = !!amount;
               const startEdit = () => {
                 setBudgetDraft({ amount: amount ? String(amount) : '', currency: currency || 'GBP' });
@@ -1076,12 +1204,15 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: budgetEditing,
                     isSaving: false,
-                    hasContent: autoFillAllowed && !!getBudget(brief).amount,
+                    // Copilot review on PR #517: same alignment as Objective.
+                    hasContent: (autoFillAllowed || userEditedBudget) && !!getBudget(brief).amount,
                   })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
                   saved={done && !budgetEditing && !!autoSavedAt}
-                  onMenuClick={() => done && startEdit()}
+                  // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
+                  onFocus={() => setFocusedBlock('budget')}
+                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
                 >
                   {budgetEditing ? (
                     <div>
@@ -1137,6 +1268,7 @@ export default function UmpBriefEditPage() {
                             const nextBudget = { amount: n, currency: budgetDraft.currency, envelope: envelope || 0 };
                             setBrief((b) => (b ? { ...b, budget: nextBudget } : b));
                             void autoSave({ budget: nextBudget });
+                            setUserEditedBudget(true);
                             setBudgetEditing(false);
                           }}
                           disabled={
@@ -1173,7 +1305,7 @@ export default function UmpBriefEditPage() {
                       <div className="h-1.5 w-full shimmer rounded-full" />
                     </div>
                   ) : (
-                    <WaitingForInput onClick={startEdit} />
+                    <WaitingForInput onClick={canEdit ? startEdit : undefined} />
                   )}
                 </SectionCard>
               );
@@ -1226,7 +1358,16 @@ export default function UmpBriefEditPage() {
             {hasBriefShell && (() => {
               // RIAI-3656 (Stream G) — DIY hides AG-UI segments until user
               // enters editing; we still let them open the block to pick.
-              const allSegments = (autoFillAllowed ? (brief?.audienceOptions ?? []) : []);
+              //
+              // RIAI-4963 follow-up (Malavika round 2, in-session catch):
+              // Audience suggestions are ALWAYS shown — even in DIY mode.
+              // Unlike Budget / Objective (where DIY means "user types from
+              // scratch"), audience segments are Canon-sourced and can't be
+              // invented by the user. Hiding them in DIY left the section
+              // with a non-functional "Waiting for input" card and a kebab
+              // that did nothing. The autoFillAllowed contract for audience
+              // is now "don't auto-SELECT", not "hide everything".
+              const allSegments = brief?.audienceOptions ?? [];
               const segmentsFound = allSegments.length;
               const done = selectedAudiences.length >= 1;
               const inEditing = audienceEditing || (!done && segmentsFound > 0);
@@ -1243,7 +1384,7 @@ export default function UmpBriefEditPage() {
                   source={canonOffline ? 'nlp' : 'canon'}
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !audienceEditing && !!autoSavedAt}
-                  onMenuClick={() => done && startAudienceEditing()}
+                  onMenuClick={canEdit ? (() => done && startAudienceEditing()) : undefined}
                   onFocus={() => setFocusedBlock('audience')}
                 >
                   {audienceShimmer ? (
@@ -1253,7 +1394,11 @@ export default function UmpBriefEditPage() {
                       <div className="h-72 shimmer rounded-xl" />
                     </div>
                   ) : segmentsFound === 0 ? (
-                    <WaitingForInput />
+                    // RIAI-4963 follow-up: click to enter editing so the
+                    // kebab path is mirrored by a clearly clickable card.
+                    // (When segmentsFound > 0 the segment grid below is
+                    // already the entry surface.)
+                    <WaitingForInput onClick={canEdit ? startAudienceEditing : undefined} />
                   ) : (
                     <div>
                       <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
@@ -1410,7 +1555,7 @@ export default function UmpBriefEditPage() {
                   // TODO(RIAI-3656): swap for brief.lastEditedBy once UMP emits it.
                   attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
-                  onMenuClick={() => done && startEdit()}
+                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
                   onFocus={() => setFocusedBlock('competitor')}
                 >
                   {competitorShimmer ? (
@@ -1497,7 +1642,7 @@ export default function UmpBriefEditPage() {
                       )}
                     </div>
                   ) : (
-                    <WaitingForInput onClick={startEdit} />
+                    <WaitingForInput onClick={canEdit ? startEdit : undefined} />
                   )}
                 </SectionCard>
               );
@@ -1524,7 +1669,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
-                  onMenuClick={() => done && startEdit()}
+                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
                   onFocus={() => setFocusedBlock('messaging')}
                 >
                   {messagingEditing ? (
@@ -1603,7 +1748,7 @@ export default function UmpBriefEditPage() {
                       )}
                     </div>
                   ) : (
-                    <WaitingForInput onClick={startEdit} />
+                    <WaitingForInput onClick={canEdit ? startEdit : undefined} />
                   )}
                 </SectionCard>
               );
@@ -1614,15 +1759,21 @@ export default function UmpBriefEditPage() {
                   3×2 grid of the curated catalogue with a sparkle on the
                   AI-recommended primaries, Cancel/Submit footer.
                 - Done: condensed vertical list of selected channels only.
-                Single-select / multi-select handled by toggleChannel +
-                autoSave on every click; the explicit Cancel/Submit chrome
-                is presentational for now (TODO RIAI-3656: pending-edits
-                model + Regenerate action). */}
+
+                RIAI-4963 #7 (Malavika round 2): chip clicks now stage into
+                `channelsDraft` instead of committing immediately. Submit
+                copies draft → selectedChannels + autoSave + phase advance.
+                "Waiting for user input" pill appears while the draft has
+                uncommitted changes (or no committed selection yet). */}
             {hasBriefShell && (() => {
               const channelRefs = brief?.channels?.length ?? 0;
               const done = selectedChannels.length > 0;
               const showGrid = channelsEditing || !done;
-              const sel = (id: string) => selectedChannels.includes(id);
+              const sel = (id: string) => channelsDraft.includes(id);
+              const draftDirty =
+                channelsDraft.length !== selectedChannels.length ||
+                channelsDraft.some((id) => !selectedChannels.includes(id));
+              const waitingForInput = showGrid && (draftDirty || !done);
               return (
                 <SectionCard
                   label="Channels"
@@ -1642,7 +1793,7 @@ export default function UmpBriefEditPage() {
                         : undefined
                   }
                   saved={done && !channelsEditing && !!autoSavedAt}
-                  onMenuClick={() => done && setChannelsEditing(true)}
+                  onMenuClick={canEdit ? (() => done && startChannelsEdit()) : undefined}
                 >
                   {channelsShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -1655,7 +1806,15 @@ export default function UmpBriefEditPage() {
                     </div>
                   ) : showGrid ? (
                     <>
-                      <p className="text-xs text-ink-500 mb-3">Select channel(s).</p>
+                      <div className="flex items-center justify-between mb-3">
+                        <p className="text-xs text-ink-500">Select channel(s).</p>
+                        {waitingForInput && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded-full border border-amber-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            Waiting for user input
+                          </span>
+                        )}
+                      </div>
                       <div className="grid grid-cols-3 gap-3">
                         {CHANNEL_CATALOGUE.map((ch) => {
                           const isSelected = sel(ch.id);
@@ -1677,20 +1836,28 @@ export default function UmpBriefEditPage() {
                       </div>
                       <div className="flex items-center justify-between mt-5">
                         <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
-                          {selectedChannels.length}
+                          {channelsDraft.length}
                         </span>
                         <div className="flex items-center gap-3">
+                          {/* Copilot review on PR #517: only show Cancel
+                              when there's a committed selection to revert
+                              to. In the initial required state (grid
+                              forced open by !done), Cancel can't exit the
+                              grid and would just reset the draft, which is
+                              misleading. */}
+                          {done && (
+                            <button
+                              type="button"
+                              onClick={cancelChannelsDraft}
+                              className="text-[12px] text-ink-500 hover:text-ink-900 transition"
+                            >
+                              Cancel
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => setChannelsEditing(false)}
-                            className="text-[12px] text-ink-500 hover:text-ink-900 transition"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setChannelsEditing(false)}
-                            disabled={selectedChannels.length === 0}
+                            onClick={commitChannelsDraft}
+                            disabled={channelsDraft.length === 0}
                             className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                           >
                             Submit
@@ -1735,6 +1902,8 @@ export default function UmpBriefEditPage() {
               return (
                 <SectionCard
                   label="KPI"
+                  // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
+                  onFocus={() => setFocusedBlock('kpi')}
                   state={deriveCardState({
                     backendStatus: brief?.sectionStatus?.kpi?.status,
                     isEditing: kpiEditing,
@@ -1752,7 +1921,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !kpiEditing && !kpisShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !kpiEditing && !!autoSavedAt}
-                  onMenuClick={() => done && setKpiEditing(true)}
+                  onMenuClick={canEdit ? (() => done && setKpiEditing(true)) : undefined}
                 >
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -1924,7 +2093,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
-                  onMenuClick={() => done && setTimelineEditing(true)}
+                  onMenuClick={canEdit ? (() => done && setTimelineEditing(true)) : undefined}
                   onFocus={() => setFocusedBlock('timeline')}
                 >
                   {timelineEditing ? (
@@ -2083,7 +2252,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
-                  onMenuClick={() => done && setRegionEditing(true)}
+                  onMenuClick={canEdit ? (() => done && setRegionEditing(true)) : undefined}
                   onFocus={() => setFocusedBlock('region')}
                 >
                   {regionEditing || !done ? (
@@ -2168,17 +2337,11 @@ export default function UmpBriefEditPage() {
                       </div>
                     </div>
                   ) : (
-                    /* Done — Figma frame 22 shows a UK silhouette map above
-                       per-region Customer Base + Sales stats. Map only renders
-                       when UK is among the selected tags; other regions fall
-                       back to the label-only stats list.
-                       TODO(RIAI-3656): real Canon wiring for stats + map. */
+                    /* Done — per-region Customer Base + Sales stats. The
+                       UK silhouette previously shown above this table was
+                       removed for RIAI-4963 #8 (Malavika round 2) — not in
+                       Figma. Real map widget is a follow-up under RIAI-3656. */
                     <div className="space-y-4">
-                      {tags.some((r) => r.toUpperCase().includes('UK')) && (
-                        <div className="px-2 py-2 bg-cream-50 rounded-lg flex justify-center">
-                          {UK_SILHOUETTE_SVG}
-                        </div>
-                      )}
                       {tags.map((r) => {
                         const stats = REGION_STATS[r];
                         return (
@@ -2232,8 +2395,12 @@ export default function UmpBriefEditPage() {
         <CanonPanel block={focusedBlock} brief={brief} />
 
         {/* Bottom indicator — sticky progress pill while incomplete, full-width
-            Complete bar with Submit CTA when all required sections done. */}
-        {hasBriefShell && phase !== 'complete' && (
+            Complete bar with Submit CTA when all required sections done.
+            RIAI-4963 #10 follow-up: when reviewing an already-submitted
+            brief (viewingSubmitted) we hide BOTH the progress pill AND the
+            Submit bar — the brief is locked in approval; the user can read
+            but can't resubmit or edit. */}
+        {hasBriefShell && phase !== 'complete' && !viewingSubmitted && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-6 z-20">
             <button
               type="button"
@@ -2251,7 +2418,7 @@ export default function UmpBriefEditPage() {
             </button>
           </div>
         )}
-        {hasBriefShell && phase === 'complete' && (
+        {hasBriefShell && phase === 'complete' && !viewingSubmitted && (
           <div className="absolute left-0 right-0 bottom-4 z-20 px-8">
             <div className="ml-auto max-w-2xl flex items-center justify-between px-5 py-3 bg-ink-900 text-white rounded-2xl shadow-lg">
               <span className="flex items-center gap-2 text-[13px]">
@@ -2428,10 +2595,14 @@ function SubmittedSuccess({
   briefDisplayName,
   approverEmails,
   onContinue,
+  onViewBrief,
 }: {
   briefDisplayName: string;
   approverEmails: string[];
   onContinue: () => void;
+  // RIAI-4963 #10: fires when the Pending Approval card is clicked. The
+  // parent decides where to navigate (it owns projectId/briefId).
+  onViewBrief?: () => void;
 }) {
   return (
     <div className="min-h-screen flex flex-col bg-white" style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -2475,26 +2646,58 @@ function SubmittedSuccess({
             </span>
           ))}
         </div>
-        <div className="w-full max-w-sm bg-white border border-ink-100 rounded-2xl shadow-sm p-5">
-          <span className="inline-block px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded">
-            Pending Approval
-          </span>
-          <h3 className="text-base font-semibold text-ink-900 mt-2">{briefDisplayName}</h3>
-          <div className="flex -space-x-2 mt-3">
-            {[
-              { letter: 'A', bg: 'bg-violet-200', fg: 'text-violet-900' },
-              { letter: 'S', bg: 'bg-emerald-200', fg: 'text-emerald-900' },
-              { letter: 'M', bg: 'bg-rose-200', fg: 'text-rose-900' },
-            ].map((a) => (
-              <div
-                key={a.letter}
-                className={`w-5 h-5 rounded-full ${a.bg} ${a.fg} flex items-center justify-center text-[9px] font-semibold ring-2 ring-white`}
-              >
-                {a.letter}
-              </div>
-            ))}
+        {/* RIAI-4963 #10: card is now a clickable button that navigates
+            back to the brief edit page for review. Falls back to a
+            non-interactive <div> if no handler is supplied (e.g. unit
+            tests, storybook). */}
+        {onViewBrief ? (
+          <button
+            type="button"
+            onClick={onViewBrief}
+            className="w-full max-w-sm bg-white border border-ink-100 rounded-2xl shadow-sm p-5 text-left hover:border-ink-300 hover:shadow-md transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-ink-200"
+            aria-label={`Open ${briefDisplayName} brief`}
+          >
+            <span className="inline-block px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded">
+              Pending Approval
+            </span>
+            <h3 className="text-base font-semibold text-ink-900 mt-2">{briefDisplayName}</h3>
+            <div className="flex -space-x-2 mt-3">
+              {[
+                { letter: 'A', bg: 'bg-violet-200', fg: 'text-violet-900' },
+                { letter: 'S', bg: 'bg-emerald-200', fg: 'text-emerald-900' },
+                { letter: 'M', bg: 'bg-rose-200', fg: 'text-rose-900' },
+              ].map((a) => (
+                <div
+                  key={a.letter}
+                  className={`w-5 h-5 rounded-full ${a.bg} ${a.fg} flex items-center justify-center text-[9px] font-semibold ring-2 ring-white`}
+                >
+                  {a.letter}
+                </div>
+              ))}
+            </div>
+          </button>
+        ) : (
+          <div className="w-full max-w-sm bg-white border border-ink-100 rounded-2xl shadow-sm p-5">
+            <span className="inline-block px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-medium rounded">
+              Pending Approval
+            </span>
+            <h3 className="text-base font-semibold text-ink-900 mt-2">{briefDisplayName}</h3>
+            <div className="flex -space-x-2 mt-3">
+              {[
+                { letter: 'A', bg: 'bg-violet-200', fg: 'text-violet-900' },
+                { letter: 'S', bg: 'bg-emerald-200', fg: 'text-emerald-900' },
+                { letter: 'M', bg: 'bg-rose-200', fg: 'text-rose-900' },
+              ].map((a) => (
+                <div
+                  key={a.letter}
+                  className={`w-5 h-5 rounded-full ${a.bg} ${a.fg} flex items-center justify-center text-[9px] font-semibold ring-2 ring-white`}
+                >
+                  {a.letter}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
         <button
           type="button"
           onClick={onContinue}
