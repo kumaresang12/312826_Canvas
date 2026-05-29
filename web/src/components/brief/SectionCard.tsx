@@ -40,9 +40,11 @@ interface SectionCardProps {
   saved?: boolean;
   onMenuClick?: () => void;
   /**
-   * RIAI-4755 — fire when the user hovers or clicks anywhere on the card,
-   * so the parent can promote this block as the "focused" one and swap the
-   * right-rail Canon panel content. Optional — defaults to no-op.
+   * RIAI-4755 / RIAI-5278 — fire when the user SELECTS (clicks) the card, so
+   * the parent can promote this block as the "focused" one and swap the
+   * right-rail Canon panel content. Hover no longer triggers this: per
+   * RIAI-5278 the rail must only show Canon data for the card the user
+   * actively selects, never on incidental hover. Optional — defaults to no-op.
    */
   onFocus?: () => void;
   children: ReactNode;
@@ -115,7 +117,6 @@ export default function SectionCard({
   return (
     <section
       className={`${surface} border rounded-figma-lg p-10 font-figma transition-colors ${className}`}
-      onMouseEnter={onFocus}
       onClick={onFocus}
     >
       <header className="flex items-center justify-between mb-4">
