@@ -121,7 +121,9 @@ async def genwizard_webhook(
         json.dumps(payload.model_dump(mode="json", exclude_none=True), indent=2),
     )
 
-    testing_enabled = str(testing or "").strip().lower() in {"1", "true", "yes", "y"}
+    testing_mode = str(testing or "").strip().lower()
+    testing_enabled = testing_mode in {"1", "true", "yes", "y"}
+    partial_mode = testing_mode == "partial"
     if testing_enabled:
         payload_data = payload.model_dump(mode="json", exclude_none=True)
         chat_session_id_text = str(payload_data.get("chat_session_id") or "").strip()
@@ -230,13 +232,14 @@ async def genwizard_webhook(
             "message": "Testing payload accepted and notification queued.",
         }
 
-    # Full webhook processing (normal flow — testing header absent or false)
+    # Full webhook processing (normal flow — testing header absent/false/partial)
     try:
         service = GenWizardService()
         result = await service.handle_webhook(
             payload.model_dump(mode="json"),
             access_token=access_token,
             tenant_id=tenant_id,
+            include_started_status=partial_mode,
         )
         request_id = str(result.get("request_id") or "").strip()
         chat_session_id = str(result.get("conversation_id") or "").strip()

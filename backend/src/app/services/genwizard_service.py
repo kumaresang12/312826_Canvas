@@ -156,13 +156,15 @@ class GenWizardService:
         *,
         access_token: str,
         tenant_id: str,
+        include_started_status: bool = False,
     ) -> dict[str, Any]:
         """Process an incoming GenWizard webhook payload.
 
         Required behavior:
         1. Validate conversation_id and data block from payload.
         2. Resolve conversation_id -> chat session -> journey -> latest draft/flow_json.
-        3. Resolve the target step from journey_step_execution where status is hitl_awaiting.
+          3. Resolve the target step from journey_step_execution where status is hitl_awaiting.
+              When ``include_started_status`` is True, ``started`` is also eligible.
         4. Extract pre-signed URL from payload.data.output and fetch markdown.
         5. Persist markdown as visualization output for the resolved step UUID.
         6. Update step status to "completed" in journey_step_execution and draft flow_json.
@@ -170,7 +172,7 @@ class GenWizardService:
 
         Raises:
             ValueError: On missing or invalid fields in the request payload.
-            LookupError: When the chat session, journey, draft, or hitl_awaiting step cannot be found.
+            LookupError: When the chat session, journey, draft, or target step cannot be found.
         """
         tenant_id_text = str(tenant_id or "").strip()
         if not tenant_id_text:
@@ -244,14 +246,22 @@ class GenWizardService:
             if draft is None:
                 raise LookupError("No journey draft found for conversation_id")
 
-            # --- 4. Resolve HITL-awaiting step from journey_step_execution --------------
+            # --- 4. Resolve target step from journey_step_execution ---------------------
+            target_statuses = ["hitl_awaiting"]
+            if include_started_status:
+                target_statuses.append("started")
+
             hitl_step_execution = db_session.exec(
                 select(JourneyStepExecution)
                 .where(JourneyStepExecution.journey_id == journey_id)
-                .where(JourneyStepExecution.status == "hitl_awaiting")
+                .where(JourneyStepExecution.status.in_(target_statuses))
                 .order_by(desc(JourneyStepExecution.updated_at))
             ).first()
             if hitl_step_execution is None:
+                if include_started_status:
+                    raise LookupError(
+                        "No step with hitl_awaiting or started status found in journey_step_execution"
+                    )
                 raise LookupError("No step with hitl_awaiting status found in journey_step_execution")
 
             step_uuid = hitl_step_execution.step_id
@@ -271,10 +281,12 @@ class GenWizardService:
             step_title = resolve_step_title_from_flow_json(flow_json, str(step_uuid))
 
             logger.info(
-                "GenWizard webhook: resolved HITL step from journey_step_execution uuid=%s ih_step_id=%s journey_id=%s",
+                "GenWizard webhook: resolved target step from journey_step_execution "
+                "uuid=%s ih_step_id=%s journey_id=%s statuses=%s",
                 step_uuid,
                 ih_step_id,
                 journey_id,
+                target_statuses,
             )
 
             # --- 6. Fetch markdown from presigned URL -----------------------------------
