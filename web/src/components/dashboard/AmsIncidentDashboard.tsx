@@ -224,7 +224,8 @@ function AssigneeInitials({ name }: { name: string }) {
 }
 
 function getTicketType(id: string): string {
-  const prefix = (id ?? "").split("-")[0]?.toUpperCase() ?? "";
+  const normalized = (id ?? "").trim();
+  const prefix = (normalized.match(/^[A-Za-z]+/)?.[0] ?? "").toUpperCase();
   if (prefix === "CHG") return "Change request";
   if (prefix === "INC") return "Incident";
   if (prefix === "PRB") return "Problem";
