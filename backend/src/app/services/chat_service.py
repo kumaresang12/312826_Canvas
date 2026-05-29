@@ -2298,7 +2298,7 @@ async def stream_and_log_chat_completion(
                                                     "metadata": {
                                                         "event": "journey_created",
                                                         "journey_id": str(journey_id),
-                                                        "message": "Journey created successfully and event sent to browser",
+                                                        "message": "Journey created successfully",
                                                     },
                                                 }
                                                 # Update the journey message with system_event data
@@ -2493,7 +2493,7 @@ async def stream_and_log_chat_completion(
                             "metadata": {
                                 "event": "journey_created",
                                 "journey_id": str(journey_id),
-                                "message": "Journey created successfully and event sent to browser",
+                                "message": "Journey created successfully",
                             },
                         }
                         try:

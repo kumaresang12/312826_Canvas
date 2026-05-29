@@ -327,7 +327,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   ) {
     return (
       <div className="mcp-primitive">
-        <McpPrimitiveDispatch payload={parsed} />
+        <McpPrimitiveDispatch payload={parsed} initialValues={initialValues} />
       </div>
     );
   }
