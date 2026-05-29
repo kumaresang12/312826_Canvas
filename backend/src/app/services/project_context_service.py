@@ -616,6 +616,32 @@ def remove_chat_history_from_project_context(
 		}
 
 
+def get_chat_history_boundary(
+	*,
+	tenant_id: str,
+	project_id: UUID,
+	chat_id: UUID,
+) -> dict | None:
+	"""Return the persisted chat-history boundary for a project/chat pair.
+
+	Returns a dict with ``boundary_message_id`` if a boundary exists, or
+	``None`` when none has been saved.  Does NOT raise on missing boundary.
+	"""
+	with Session(engine) as session:
+		_get_project_for_tenant(session, tenant_id, project_id)
+		contexts_stmt = select(ProjectContext).where(ProjectContext.project_id == project_id)
+		for context in session.exec(contexts_stmt).all():
+			if _is_chat_history_boundary_context(context, chat_id):
+				metadata = _extract_chat_history_boundary_metadata(context)
+				boundary_message_id = str(metadata.get("boundary_message_id") or "").strip()
+				if boundary_message_id:
+					return {
+						"boundary_message_id": boundary_message_id,
+						"context_id": str(context.context_id),
+					}
+	return None
+
+
 def create_project_context(
 	tenant_id: str,
 	project_id: UUID,
