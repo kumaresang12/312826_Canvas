@@ -872,7 +872,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     if (!step) return null;
     return resolveStepUuid(step, stepUuidByStepKey);
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
-  const selectedStepRuntimeStatus = useMemo<StepStatus>(() => {
+  const selectedStepStatus = useMemo<StepStatus>(() => {
     if (!journeyDocument || !selectedStepId) return "default";
     const step = findStepByIdentifier(journeyDocument.steps, selectedStepId);
     if (!step) return "default";
@@ -918,9 +918,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     ].includes(selectedStepDocumentStatus);
   }, [selectedStepDocumentStatus]);
   const shouldSkipStepApiCalls =
-    selectedStepRuntimeStatus === "in_progress" ||
-    (selectedStepRuntimeStatus === "default" &&
-      !isSelectedStepDocumentExecuted);
+    selectedStepStatus === "in_progress" ||
+    (selectedStepStatus === "default" && !isSelectedStepDocumentExecuted);
   const canEditCacheKey = selectedStepUuid
     ? `${selectedStepUuid}:${projectSyncVersion}`
     : null;
@@ -1095,6 +1094,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setSourceCodeVisualization(null);
     setHeadings([]);
     setActiveHeadingId("");
+    setIsFetching(false);
     setNoPreview(false);
     setFetchError(null);
     lastFetchedUuidRef.current = null;
@@ -1134,12 +1134,12 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     // Do not call APIs for steps that are not yet execution-ready.
     // When runtime status changes to executed, this effect re-runs and fetches.
     if (shouldSkipStepApiCalls) {
+      setIsFetching(false);
       setFetchError(null);
       // Keep the in-progress state UI visible instead of "No preview found".
-      if (!cachedMarkdown && selectedStepRuntimeStatus === "in_progress") {
+      if (!cachedMarkdown && selectedStepStatus === "in_progress") {
         setNoPreview(false);
       }
-      lastFetchedUuidRef.current = selectedStepUuid;
       return;
     }
 
@@ -1258,7 +1258,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     apiMarkdown,
     noPreview,
     fetchError,
-    selectedStepRuntimeStatus,
+    selectedStepStatus,
     shouldSkipStepApiCalls,
   ]);
 
@@ -1671,29 +1671,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const isEditableVisualization =
     selectedVisualizationType === "html" ||
     selectedVisualizationType === "markdown";
-
-  // ── Header badge — dynamic based on selected step status ────────────────────
-  const selectedStepStatus = useMemo<StepStatus>(() => {
-    if (!journeyDocument || !selectedStepId) return "default";
-    const step = journeyDocument.steps.find((s) => s.id === selectedStepId);
-    if (!step) return "default";
-    return getStepStatus(
-      step,
-      completedSteps,
-      startedSteps,
-      currentStepId,
-      stepUuidByStepKey,
-      stepKeyByStepId,
-    );
-  }, [
-    journeyDocument,
-    selectedStepId,
-    completedSteps,
-    startedSteps,
-    currentStepId,
-    stepUuidByStepKey,
-    stepKeyByStepId,
-  ]);
 
   const workflowTitle = "Preview";
 
