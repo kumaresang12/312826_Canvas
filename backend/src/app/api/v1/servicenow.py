@@ -140,10 +140,10 @@ async def list_tickets_dashboard(
     query: str | None = Query(None),
     assignee: str | None = Query(None, description="'me', username, or sys_id."),
     active_only: bool = Query(True),
-    limit: int = Query(50, ge=1, le=1000),
+    limit: int = Query(20, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> list[dict]:
+) -> dict:
     """Dashboard-shaped incident rows, joined with the latest Canvas journey per incident."""
     try:
         tenant_id, _user_id, _ = extract_tenant_user_and_info(credentials)

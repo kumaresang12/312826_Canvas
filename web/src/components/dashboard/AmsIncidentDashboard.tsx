@@ -31,6 +31,7 @@ import {
 import { useAmsSessionHydrationStore } from "../../stores/useAmsSessionHydrationStore";
 import { useHitlStore } from "../../stores/useHitlStore";
 import { useRightPanel } from "../../stores";
+import { useAuth } from "../../auth/hooks/useAuth";
 
 function normalizeLinkedId(value: string | null | undefined): string | null {
   if (typeof value !== "string") {
@@ -86,7 +87,7 @@ function createInitialIncidentActionState(
   };
 }
 
-type ActionButtonKind = "remediate" | "execute" | "view";
+type ActionButtonKind = "remediate" | "execute" | "view" | "none";
 
 const EXECUTED_OR_RUNNING_STATUSES = new Set([
   "execution_started",
@@ -94,9 +95,32 @@ const EXECUTED_OR_RUNNING_STATUSES = new Set([
   "execution_failed",
 ]);
 
-function getActionKind(row: ServiceNowDashboardTicketItem): ActionButtonKind {
-  if ((row.status ?? "").trim().toLowerCase() === "new") return "remediate";
-  if (!row.chat_id || !row.journey_id) return "remediate";
+const NON_ACTIONABLE_TICKET_STATUSES = new Set([
+  "resolved",
+  "closed",
+  "completed",
+]);
+
+function getActionKind(
+  row: ServiceNowDashboardTicketItem,
+  currentUserId: string | undefined,
+): ActionButtonKind {
+  const normalizedTicketStatus = (row.status ?? "").trim().toLowerCase();
+  const isOwnedByCurrentUser =
+    Boolean(row.created_by) && row.created_by === currentUserId;
+
+  // Resolved/closed tickets show actions only when they belong to
+  // the current logged-in user.
+  if (NON_ACTIONABLE_TICKET_STATUSES.has(normalizedTicketStatus)) {
+    if (!isOwnedByCurrentUser) return "none";
+  }
+
+  // Tickets tied to another user should never expose row actions.
+  if (row.created_by && row.created_by !== currentUserId) return "none";
+
+  // No journey yet → always show Remediate
+  if (!row.journey_id) return "remediate";
+  // Journey created by current user → Open / Execute
   const normalized = (row.journey_status ?? "").toLowerCase();
   if (EXECUTED_OR_RUNNING_STATUSES.has(normalized)) return "view";
   return "execute";
@@ -263,6 +287,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     },
     [onActiveTabChange],
   );
+  const { user } = useAuth();
+  const currentUserId = user?.id;
   const getChatSessionById = useGetChatSessionById();
   const getServiceNowIncidentsSummary = useGetServiceNowIncidentsSummary();
   const getServiceNowIncidentsMttr = useGetServiceNowIncidentsMttr();
@@ -281,6 +307,10 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     ServiceNowDashboardTicketItem[]
   >([]);
   const [isTicketsLoading, setIsTicketsLoading] = useState(true);
+  const PAGE_SIZE = 20;
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalTickets, setTotalTickets] = useState(0);
+  const totalPages = Math.max(1, Math.ceil(totalTickets / PAGE_SIZE));
 
   const STATUS_FILTER_OPTIONS = useMemo(
     () => ["Resolved", "In Progress", "New", "On Hold"] as const,
@@ -335,16 +365,24 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   const mttrRequestRef = useRef<unknown>(null);
   const priorityRequestRef = useRef<unknown>(null);
   const ticketsRequestRef = useRef<unknown>(null);
+  const ticketsRequestSeqRef = useRef(0);
   const autoActivatedJourneyByIncidentRef = useRef<Record<string, string>>({});
   const activeStreamAbortRef = useRef<AbortController | null>(null);
 
   const refreshTickets = useCallback(async () => {
+    const seq = ++ticketsRequestSeqRef.current;
+    setIsTicketsLoading(true);
     try {
-      const result = await getServiceNowDashboardTickets(20);
-      setDashboardTickets(result);
+      const result = await getServiceNowDashboardTickets(
+        PAGE_SIZE,
+        (currentPage - 1) * PAGE_SIZE,
+      );
+      if (seq !== ticketsRequestSeqRef.current) return;
+      setDashboardTickets(result.items);
+      setTotalTickets(result.total);
       setIncidentActionStateByKey((prev) => {
         const next: Record<string, IncidentActionState> = {};
-        result.forEach((incident, index) => {
+        result.items.forEach((incident, index) => {
           const key = getIncidentKey(incident);
           if (!key) return;
           const existing = prev[key];
@@ -367,14 +405,17 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
         return next;
       });
     } catch (error) {
+      if (seq !== ticketsRequestSeqRef.current) return;
       console.error(
         "[AmsIncidentDashboard] Failed to load dashboard tickets",
         error,
       );
     } finally {
-      setIsTicketsLoading(false);
+      if (seq === ticketsRequestSeqRef.current) {
+        setIsTicketsLoading(false);
+      }
     }
-  }, [getServiceNowDashboardTickets]);
+  }, [getServiceNowDashboardTickets, currentPage, PAGE_SIZE]);
 
   const handleExecute = useCallback(
     async (
@@ -503,6 +544,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   const [isPriorityLoading, setIsPriorityLoading] = useState(true);
   const [selectedIncident, setSelectedIncident] =
     useState<ServiceNowDashboardTicketItem | null>(null);
+  const [isAskAiUnlocked, setIsAskAiUnlocked] = useState(forceAskAiTab);
   const handledInitialChatHydrationRef = useRef<string | null>(null);
   const [isInitialAskAiHydrationResolved, setIsInitialAskAiHydrationResolved] =
     useState(false);
@@ -1317,6 +1359,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       return;
     }
 
+    setIsAskAiUnlocked(true);
     void openHydratedIncidentSession(incident, index, actionState);
   };
 
@@ -1430,6 +1473,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
 
   useEffect(() => {
     if (forceAskAiTab) {
+      setIsAskAiUnlocked(true);
       updateActiveTab("ask-ai");
     }
   }, [forceAskAiTab, updateActiveTab]);
@@ -1748,6 +1792,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
         chat_id: normalizedInitialChatSessionId,
         journey_id: initialHydratedJourneyId,
         journey_status: null,
+        created_by: null,
+        created_by_first_name: null,
+        created_by_last_name: null,
       };
     }, [
       selectedIncident,
@@ -1796,8 +1843,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             </button>
             {(() => {
               const askAiEnabled =
-                Boolean(selectedIncident?.chat_id) ||
-                dashboardTickets.some((t) => Boolean(t.chat_id));
+                isAskAiUnlocked &&
+                (Boolean(selectedIncident?.chat_id) ||
+                  dashboardTickets.some((t) => Boolean(t.chat_id)));
               return (
                 <button
                   type="button"
@@ -2110,7 +2158,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                 style={{
                                   backgroundColor: "transparent",
                                   borderColor: isChecked
-                                    ? "#1B1F24"
+                                    ? "var(--color-primary)"
                                     : "var(--color-border-default)",
                                 }}
                                 aria-hidden
@@ -2118,7 +2166,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                 {isChecked ? (
                                   <span
                                     className="h-2 w-2 rounded-full"
-                                    style={{ backgroundColor: "#1B1F24" }}
+                                    style={{
+                                      backgroundColor: "var(--color-primary)",
+                                    }}
                                   />
                                 ) : null}
                               </span>
@@ -2156,6 +2206,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       <th className="px-5 py-3 font-medium">Priority</th>
                       <th className="px-5 py-3 font-medium">Completion</th>
                       <th className="px-5 py-3 font-medium">Last updated</th>
+                      <th className="px-5 py-3 font-medium">Resolved by</th>
                       <th className="px-5 py-3 font-medium">Action</th>
                     </tr>
                   </thead>
@@ -2169,7 +2220,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                           <td className="px-5 py-4">
                             <div className="h-4 w-4 rounded-[4px] bg-bg-muted-alt animate-pulse" />
                           </td>
-                          <td className="px-2 py-4" colSpan={8}>
+                          <td className="px-2 py-4" colSpan={9}>
                             <div className="h-4 w-full rounded bg-bg-muted-alt animate-pulse" />
                           </td>
                         </tr>
@@ -2303,8 +2354,40 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                               </p>
                             </td>
                             <td className="px-5 py-4 align-top">
+                              {row.created_by &&
+                              (row.journey_status ?? "").toLowerCase() ===
+                                "execution_completed" ? (
+                                <div className="flex items-center gap-2">
+                                  {row.created_by_first_name ||
+                                  row.created_by_last_name ? (
+                                    <AssigneeInitials
+                                      name={`${row.created_by_first_name ?? ""} ${row.created_by_last_name ?? ""}`.trim()}
+                                    />
+                                  ) : null}
+                                  <p className="text-[13px] font-medium leading-5 text-text-primary">
+                                    {[
+                                      row.created_by_first_name,
+                                      row.created_by_last_name,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" ") || row.created_by}
+                                  </p>
+                                </div>
+                              ) : (
+                                <span className="text-[13px] text-text-secondary">
+                                  -
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-5 py-4 align-top">
                               {(() => {
-                                const baseKind = getActionKind(row);
+                                const baseKind = getActionKind(
+                                  row,
+                                  currentUserId,
+                                );
+                                // Journey created by a different user → no button,
+                                // regardless of hasInitiatedRemediation.
+                                if (baseKind === "none") return null;
                                 const isRemediating = isRemediatingRow;
                                 // `hasInitiatedRemediation` is computed at the
                                 // row level above (also drives the status
@@ -2349,6 +2432,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                     type="button"
                                     onClick={(event) => {
                                       event.stopPropagation();
+                                      setIsAskAiUnlocked(true);
                                       onClick();
                                     }}
                                     disabled={disabled}
@@ -2366,6 +2450,78 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                   </tbody>
                 </table>
               </div>
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between border-t border-border-light px-5 py-3">
+                  <span className="text-sm text-text-secondary">
+                    {totalTickets === 0
+                      ? "No results"
+                      : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, totalTickets)} of ${totalTickets}`}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={currentPage === 1}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded border border-border-light text-sm text-text-secondary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label="Previous page"
+                    >
+                      ‹
+                    </button>
+                    {Array.from({ length: totalPages }, (_, i) => i + 1)
+                      .filter((page) => {
+                        if (totalPages <= 7) return true;
+                        if (page === 1 || page === totalPages) return true;
+                        return Math.abs(page - currentPage) <= 2;
+                      })
+                      .reduce<(number | "…")[]>((acc, page, i, arr) => {
+                        if (
+                          i > 0 &&
+                          typeof arr[i - 1] === "number" &&
+                          (arr[i - 1] as number) + 1 < page
+                        ) {
+                          acc.push("…");
+                        }
+                        acc.push(page);
+                        return acc;
+                      }, [])
+                      .map((item, i) =>
+                        item === "…" ? (
+                          <span
+                            key={`ellipsis-${i}`}
+                            className="px-1 text-sm text-text-tertiary"
+                          >
+                            …
+                          </span>
+                        ) : (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => setCurrentPage(item as number)}
+                            className={`inline-flex h-8 w-8 items-center justify-center rounded border text-sm transition-colors ${
+                              currentPage === item
+                                ? "border-[var(--color-primary)] bg-[color-mix(in_srgb,var(--color-primary)_10%,transparent)] font-medium text-[var(--color-primary)]"
+                                : "border-border-light text-text-secondary hover:bg-bg-muted"
+                            }`}
+                          >
+                            {item}
+                          </button>
+                        ),
+                      )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCurrentPage((p) => Math.min(totalPages, p + 1))
+                      }
+                      disabled={currentPage === totalPages}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded border border-border-light text-sm text-text-secondary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label="Next page"
+                    >
+                      ›
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           </>
         ) : (

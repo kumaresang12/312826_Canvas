@@ -19,6 +19,7 @@ class UserBase(BaseModel):
     roles: list[str] = []
     email_verified: bool = False
     region: Optional[str] = None
+    display_name: Optional[str] = None
 
 
 class UserCreate(UserBase):
