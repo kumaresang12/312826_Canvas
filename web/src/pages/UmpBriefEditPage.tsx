@@ -924,14 +924,16 @@ export default function UmpBriefEditPage() {
   // Section TOC — the dropdown anchored to "Edit Sections" in the sub-toolbar.
   // Each row mirrors a block on the canvas; status is derived from the same
   // signals the block headers use (Done = field populated / selection made).
-  // RIAI-3656 (Stream G) — DIY mode suppresses the auto-populated values
-  // on the cards. We only allow auto-fill signals to count as "done" when
-  // the user chose Pre-fill (or hasn't yet chosen, the default path).
-  const autoFillAllowed = prefillChoice !== 'diy';
+  // Gate Canon/AI-enriched content on user explicitly choosing Pre-fill
+  // (RIAI-5268). null (no choice yet) and 'diy' both suppress auto-populated
+  // values so cards show "Waiting for input" until the decision gate is passed.
+  // NLP-extracted fields (objective, budget) use `prefillChoice !== null`
+  // — they surface for both choices since they come from the user's own prompt.
+  const autoFillAllowed = prefillChoice === 'prefill';
   const sectionTOC = useMemo(() => {
     const items: { id: string; label: string; done: boolean }[] = [
-      { id: 'objective', label: 'Objective', done: !!getObjective(brief) },
-      { id: 'budget', label: 'Budget', done: !!getBudget(brief).amount },
+      { id: 'objective', label: 'Objective', done: prefillChoice !== null && !!getObjective(brief) },
+      { id: 'budget', label: 'Budget', done: prefillChoice !== null && !!getBudget(brief).amount },
       { id: 'audience', label: 'Audience', done: selectedAudiences.length >= 1 },
       { id: 'competitor-context', label: 'Competitor Context', done: competitiveContext.length > 0 },
       { id: 'messaging', label: 'Messaging Architecture', done: messaging.length > 0 },
@@ -1175,9 +1177,8 @@ export default function UmpBriefEditPage() {
             {hasBriefShell && (() => {
               // Objective is NLP-extracted from the user's own intent prompt — not
               // AI-generated Canon enrichment — so it must always show regardless
-              // of prefillChoice (fixes DIY mode showing "Waiting for input").
-              // autoFillAllowed only gates Canon-sourced audience segments etc.
-              const objective = getObjective(brief);
+              // Show once the decision gate is passed (either choice), not before.
+              const objective = prefillChoice !== null ? getObjective(brief) : '';
               const done = !!objective;
               const startEdit = () => {
                 setObjectiveDraft(objective);
@@ -1190,7 +1191,7 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: objectiveEditing,
                     isSaving: false,
-                    hasContent: !!getObjective(brief),
+                    hasContent: prefillChoice !== null && !!getObjective(brief),
                   })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
@@ -1251,10 +1252,9 @@ export default function UmpBriefEditPage() {
             {hasBriefShell && (() => {
               // Budget is NLP-extracted from the user's own intent prompt — not
               // AI-generated Canon enrichment — so it must always show regardless
-              // of prefillChoice (fixes RIAI-xxxx: budget blank in DIY mode).
-              // autoFillAllowed only gates Canon-sourced audience segments etc.
+              // Show once the decision gate is passed (either choice), not before.
               const { amount: rawAmount, currency, envelope } = getBudget(brief);
-              const amount = rawAmount;
+              const amount = prefillChoice !== null ? rawAmount : 0;
               const done = !!amount;
               const startEdit = () => {
                 setBudgetDraft({ amount: amount ? String(amount) : '', currency: currency || 'GBP' });
@@ -1267,7 +1267,7 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: budgetEditing,
                     isSaving: false,
-                    hasContent: !!getBudget(brief).amount,
+                    hasContent: prefillChoice !== null && !!getBudget(brief).amount,
                   })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
