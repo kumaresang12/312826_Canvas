@@ -17,6 +17,7 @@ import { LuChevronRight } from "react-icons/lu";
 import {
   API_BASE_URL,
   useAddChatHistoryProjectContext,
+  useGetChatHistoryBoundary,
   useGetChatSessionHistory,
   useGetJourneyVersion,
   useGetJourneyVersions,
@@ -738,6 +739,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
   const getChatSessionHistory = useGetChatSessionHistory();
+  const getChatHistoryBoundary = useGetChatHistoryBoundary();
   const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
   const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(
@@ -1100,7 +1102,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setChatContextBoundaryMessageId(null);
     setChatContextBoundaryUiMessageId(null);
     setChatContextUpdatingMessageId(null);
-  }, [chatSessionId, projectId]);
+
+    if (!chatSessionId || !projectId) return;
+
+    // Restore the persisted boundary so the sync icon shows correctly on navigation.
+    void getChatHistoryBoundary(projectId, chatSessionId).then((result) => {
+      if (!result?.boundary_message_id) return;
+      const boundaryId = result.boundary_message_id;
+      setChatContextBoundaryMessageId(boundaryId);
+      setChatContextBoundaryUiMessageId(boundaryId);
+    });
+  }, [chatSessionId, projectId, getChatHistoryBoundary]);
 
   const resolvePersistedBoundaryMessageId = useCallback(
     async (assistantMsg: ChatMessage): Promise<string | null> => {

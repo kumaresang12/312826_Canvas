@@ -1518,6 +1518,50 @@ export function useRemoveChatHistoryProjectContext() {
 }
 
 /**
+ * Get the persisted chat-history boundary message ID for a project/chat pair.
+ * GET /v1/projects/{project_id}/context/chat-boundary/{chat_id}
+ * Returns null when no boundary has been saved (404).
+ */
+export function useGetChatHistoryBoundary() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      projectId: string,
+      chatId: string,
+    ): Promise<{ boundary_message_id: string; context_id: string } | null> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/chat-boundary/${encodeURIComponent(chatId)}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (response.status === 404) {
+        return null;
+      }
+
+      if (!response.ok) {
+        // Non-404 errors are silently ignored so callers can treat them as "no boundary".
+        return null;
+      }
+
+      return response.json();
+    },
+    [user],
+  );
+}
+
+/**
  * Create a new project.
  * POST /v1/projects (multipart/form-data)
  * Payload: project_name, chat_session_id, client, industry, team_members (JSON),
