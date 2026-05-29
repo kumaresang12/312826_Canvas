@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useEffect, useRef, useState } from '
 
 import { ROUTE_PATHS } from '../../router/paths';
 import { STORAGE_KEYS } from '../authUtils';
+import { useIdleSessionManager } from '../hooks/useIdleSessionManager';
 import { buildLogoutUrl, getCurrentSessionUser, redirectToSsoLogin } from '../services/BffAuthAPI';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { AuthState, User } from '../types';
@@ -110,16 +111,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const fullPath = window.location.pathname;
     const currentPath =
       basename && fullPath.startsWith(basename) ? fullPath.slice(basename.length) || '/' : fullPath;
-    const normalizeRouterPath = (path: string): string => {
-      const normalizedPath =
-        basename && path.startsWith(basename) ? path.slice(basename.length) || '/' : path;
-      return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
-    };
     const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);
-    const normalizedSavedPath = savedPath ? normalizeRouterPath(savedPath) : null;
     const returnTo =
-      normalizedSavedPath && normalizedSavedPath !== ROUTE_PATHS.LOGIN
-        ? normalizedSavedPath
+      savedPath && savedPath !== ROUTE_PATHS.LOGIN
+        ? savedPath
         : currentPath !== ROUTE_PATHS.LOGIN
           ? currentPath
           : ROUTE_PATHS.HOME;
@@ -166,6 +161,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [setNotificationStoreUser]);
 
   const isAuthenticated = authState.status === 'authenticated';
+  useIdleSessionManager(isAuthenticated);
 
   return (
     <AuthContext.Provider
