@@ -300,6 +300,11 @@ export default function UmpBriefEditPage() {
     end: '',
   });
   const [regionEditing, setRegionEditing] = useState(false);
+  // RIAI-5539 / RIAI-5540 (Carlo QA): Region had no draft buffer, so chip
+  // clicks auto-committed (autoSave fired on every toggle) and Cancel had
+  // nothing to roll back to. Mirror the channelsDraft pattern — stage chip
+  // toggles in `regionDraft`, commit on Submit, restore on Cancel.
+  const [regionDraft, setRegionDraft] = useState<string[]>([]);
 
   // RIAI-3656 (Stream D) — Document upload UI. Attachments are persisted
   // to localStorage per (briefId, blockKey). The UploadPicker is anchored
@@ -498,7 +503,12 @@ export default function UmpBriefEditPage() {
           setChannelsDraft(b.selectedChannels);
         }
         if (b.selectedKpis?.length) setSelectedKpis(b.selectedKpis);
-        if (b.region?.length) setRegion(b.region);
+        if (b.region?.length) {
+          setRegion(b.region);
+          // Seed the draft alongside so re-entering edit mode doesn't
+          // immediately look dirty (mirrors channelsDraft seeding above).
+          setRegionDraft(b.region);
+        }
       })
       .catch((err: unknown) => {
         setLoadError(err instanceof Error ? err.message : 'Failed to load brief');
@@ -633,6 +643,35 @@ export default function UmpBriefEditPage() {
   function startChannelsEdit() {
     setChannelsDraft(selectedChannels);
     setChannelsEditing(true);
+  }
+
+  // RIAI-5539 / RIAI-5540 (Carlo QA): Region draft buffer — same shape as
+  // the channels functions above. Chip clicks stage into `regionDraft`;
+  // Submit commits (autoSave + phase advance), Cancel rolls back to the
+  // committed `region`. Fixes the auto-commit-on-click bug (5539) and the
+  // Cancel-does-nothing bug (5540) in one pass.
+  function toggleRegionDraft(name: string) {
+    setRegionDraft((cur) =>
+      cur.includes(name) ? cur.filter((x) => x !== name) : [...cur, name],
+    );
+  }
+
+  function commitRegionDraft() {
+    const next = regionDraft;
+    setRegion(next);
+    setBrief((b) => (b ? { ...b, region: next } : b));
+    void autoSave({ region: next });
+    setRegionEditing(false);
+  }
+
+  function cancelRegionDraft() {
+    setRegionDraft(region);
+    setRegionEditing(false);
+  }
+
+  function startRegionEdit() {
+    setRegionDraft(region);
+    setRegionEditing(true);
   }
 
   function handleChatSubmit(text: string) {
@@ -1370,7 +1409,12 @@ export default function UmpBriefEditPage() {
               const allSegments = brief?.audienceOptions ?? [];
               const segmentsFound = allSegments.length;
               const done = selectedAudiences.length >= 1;
-              const inEditing = audienceEditing || (!done && segmentsFound > 0);
+              // RIAI-5274 (Carlo QA): collapse on load. Previously a card
+              // with streamed segments but no selection (`!done &&
+              // segmentsFound > 0`) rendered the full grid pre-expanded.
+              // Now the grid opens only while editing; an un-filled card
+              // shows a clickable WaitingForInput entry (below).
+              const inEditing = audienceEditing;
               const activeIds = audienceEditing ? audienceDraft : selectedAudiences;
               return (
                 <SectionCard
@@ -1393,11 +1437,12 @@ export default function UmpBriefEditPage() {
                       <div className="h-72 shimmer rounded-xl" />
                       <div className="h-72 shimmer rounded-xl" />
                     </div>
-                  ) : segmentsFound === 0 ? (
+                  ) : segmentsFound === 0 || (!audienceEditing && !done) ? (
                     // RIAI-4963 follow-up: click to enter editing so the
                     // kebab path is mirrored by a clearly clickable card.
-                    // (When segmentsFound > 0 the segment grid below is
-                    // already the entry surface.)
+                    // RIAI-5274 (Carlo QA): also collapse to this entry when
+                    // segments exist but nothing is selected yet — was
+                    // pre-expanding the full grid on load.
                     <WaitingForInput onClick={canEdit ? startAudienceEditing : undefined} />
                   ) : (
                     <div>
@@ -1768,7 +1813,11 @@ export default function UmpBriefEditPage() {
             {hasBriefShell && (() => {
               const channelRefs = brief?.channels?.length ?? 0;
               const done = selectedChannels.length > 0;
-              const showGrid = channelsEditing || !done;
+              // RIAI-5225 (Carlo QA): collapse on load. The grid no longer
+              // opens just because the card is un-filled (`|| !done`) — it
+              // opens only while editing. An un-filled card shows a clickable
+              // WaitingForInput entry (below) instead of pre-expanding.
+              const showGrid = channelsEditing;
               const sel = (id: string) => channelsDraft.includes(id);
               const draftDirty =
                 channelsDraft.length !== selectedChannels.length ||
@@ -1804,6 +1853,8 @@ export default function UmpBriefEditPage() {
                       <div className="h-14 shimmer rounded-xl" />
                       <div className="h-14 shimmer rounded-xl" />
                     </div>
+                  ) : !showGrid && !done ? (
+                    <WaitingForInput onClick={canEdit ? startChannelsEdit : undefined} />
                   ) : showGrid ? (
                     <>
                       <div className="flex items-center justify-between mb-3">
@@ -2230,14 +2281,11 @@ export default function UmpBriefEditPage() {
               // so `brief?.region ?? region` falls through to `[]` and masks
               // the local `region` state. Prefer local state when it has
               // content; same pattern as Timeline's setBrief mirror.
-              const tags = region.length > 0 ? region : brief?.region ?? region;
-              const done = tags.length > 0;
-              const toggleRegion = (name: string) => {
-                const next = tags.includes(name) ? tags.filter((r) => r !== name) : [...tags, name];
-                setRegion(next);
-                setBrief((b) => (b ? { ...b, region: next } : b));
-                void autoSave({ region: next });
-              };
+              const committed = region.length > 0 ? region : brief?.region ?? region;
+              const done = committed.length > 0;
+              // RIAI-5539/5540: while editing, the pill row + chips reflect
+              // the uncommitted `regionDraft`; otherwise the committed set.
+              const tags = regionEditing ? regionDraft : committed;
               return (
                 <SectionCard
                   label="Region"
@@ -2245,17 +2293,22 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: regionEditing,
                     isSaving: false,
-                    hasContent: tags.length > 0,
+                    hasContent: done,
                   })}
                   source="canon"
                   meta={done ? '1 Regional reference found' : undefined}
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && setRegionEditing(true)) : undefined}
+                  onMenuClick={canEdit ? (() => done && startRegionEdit()) : undefined}
                   onFocus={() => setFocusedBlock('region')}
                 >
-                  {regionEditing || !done ? (
+                  {/* RIAI-5227 (Carlo QA): collapse on load. The grid only
+                      shows while editing; an un-filled card shows a clickable
+                      WaitingForInput entry instead of pre-expanding. */}
+                  {!regionEditing && !done ? (
+                    <WaitingForInput onClick={canEdit ? startRegionEdit : undefined} />
+                  ) : regionEditing ? (
                     <div>
                       <p className="text-sm text-ink-900 mb-4">Select region(s).</p>
                       {/* Selected pill row — matches the input-like row in Figma */}
@@ -2271,7 +2324,7 @@ export default function UmpBriefEditPage() {
                               {r}
                               <button
                                 type="button"
-                                onClick={() => toggleRegion(r)}
+                                onClick={() => toggleRegionDraft(r)}
                                 className="text-ink-400 hover:text-ink-900 transition"
                                 aria-label={`Remove ${r}`}
                               >
@@ -2289,7 +2342,7 @@ export default function UmpBriefEditPage() {
                             <button
                               key={r.id}
                               type="button"
-                              onClick={() => toggleRegion(r.name)}
+                              onClick={() => toggleRegionDraft(r.name)}
                               className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs transition ${
                                 sel
                                   ? 'bg-ink-900 text-white border-ink-900'
@@ -2320,15 +2373,15 @@ export default function UmpBriefEditPage() {
                         <div className="flex items-center gap-3">
                           <button
                             type="button"
-                            onClick={() => setRegionEditing(false)}
+                            onClick={cancelRegionDraft}
                             className="text-[12px] text-ink-500 hover:text-ink-900 transition"
                           >
                             Cancel
                           </button>
                           <button
                             type="button"
-                            onClick={() => setRegionEditing(false)}
-                            disabled={tags.length === 0}
+                            onClick={commitRegionDraft}
+                            disabled={regionDraft.length === 0}
                             className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                           >
                             Submit
