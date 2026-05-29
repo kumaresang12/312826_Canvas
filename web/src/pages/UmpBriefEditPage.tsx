@@ -303,6 +303,18 @@ export default function UmpBriefEditPage() {
   // RIAI-4755 — which section card is currently focused; drives the Canon
   // right-rail content. Set by hover or click on a SectionCard.
   const [focusedBlock, setFocusedBlock] = useState<FocusedBlock>(null);
+  // Which section was last clicked — drives the context chip in ChatPanel.
+  // null = no chip (initial state, or objective/budget clicked).
+  const [activeSection, setActiveSection] = useState<string | null>(null);
+  const SECTION_CONTEXT_LABEL: Record<string, string> = {
+    audience: 'Audience Strategy',
+    competitor: 'Competitive Context',
+    messaging: 'Messaging Architecture',
+    channels: 'Channel Mix',
+    kpi: 'KPI Review',
+    timeline: 'Timeline',
+    region: 'Region',
+  };
   const [phase, setPhase] = useState<Phase>('generating');
   // RIAI-3656 (Stream G) — Multi-select audience. Backend currently exposes
   // a singular `selectedAudience` field; we keep an array in UI state and
@@ -1046,15 +1058,7 @@ export default function UmpBriefEditPage() {
           onToggleCollapsed={() => setChatCollapsed((v) => !v)}
           onSubmit={isGenerating ? undefined : handleChatSubmit}
           isLoading={chatLoading}
-          contextLabel={
-            phase === 'selectAudience' ? 'Audience Strategy'
-            : phase === 'competitive' ? 'Competitive Context'
-            : phase === 'messaging' ? 'Messaging Architecture'
-            : phase === 'channels' ? 'Channel Mix'
-            : phase === 'kpi' ? 'KPI Review'
-            : phase === 'timeline' ? 'Timeline'
-            : undefined
-          }
+          contextLabel={activeSection ? SECTION_CONTEXT_LABEL[activeSection] : undefined}
           inputPlaceholder={
             phase === 'competitive' ? 'Write the competitive context…'
             : phase === 'messaging' ? 'Describe the messaging architecture…'
@@ -1192,6 +1196,7 @@ export default function UmpBriefEditPage() {
                   meta="Input from Amara O.'s prompt"
                   saved={done && !objectiveEditing && !!autoSavedAt}
                   onMenuClick={() => done && startEdit()}
+                  onSelect={() => { setActiveSection(null); setFocusedBlock(null); }}
                 >
                   {objectiveEditing ? (
                     <div>
@@ -1268,6 +1273,7 @@ export default function UmpBriefEditPage() {
                   meta="Input from Amara O.'s prompt"
                   saved={done && !budgetEditing && !!autoSavedAt}
                   onMenuClick={() => done && startEdit()}
+                  onSelect={() => { setActiveSection(null); setFocusedBlock(null); }}
                 >
                   {budgetEditing ? (
                     <div>
@@ -1430,7 +1436,7 @@ export default function UmpBriefEditPage() {
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !audienceEditing && !!autoSavedAt}
                   onMenuClick={() => done && startAudienceEditing()}
-                  onSelect={() => setFocusedBlock(null)}
+                  onSelect={() => { setActiveSection('audience'); setFocusedBlock(null); }}
                 >
                   {audienceShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -1605,7 +1611,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
                   onMenuClick={() => done && startEdit()}
-                  onSelect={() => setFocusedBlock('competitor')}
+                  onSelect={() => { setActiveSection('competitor'); setFocusedBlock('competitor'); }}
                 >
                   {competitorShimmer ? (
                     <div className="space-y-2">
@@ -1719,7 +1725,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
                   onMenuClick={() => done && startEdit()}
-                  onSelect={() => setFocusedBlock('messaging')}
+                  onSelect={() => { setActiveSection('messaging'); setFocusedBlock('messaging'); }}
                 >
                   {messagingEditing ? (
                     <div className="relative">
@@ -1827,7 +1833,7 @@ export default function UmpBriefEditPage() {
                     hasContent: selectedChannels.length > 0,
                   })}
                   source="canon"
-                  onSelect={() => setFocusedBlock(null)}
+                  onSelect={() => { setActiveSection('channels'); setFocusedBlock(null); }}
                   meta={
                     channelsShimmer
                       ? 'Ranking…'
@@ -1947,6 +1953,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !kpiEditing && !kpisShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !kpiEditing && !!autoSavedAt}
                   onMenuClick={() => done && setKpiEditing(true)}
+                  onSelect={() => { setActiveSection('kpi'); setFocusedBlock(null); }}
                 >
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -2119,7 +2126,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
                   onMenuClick={() => done && setTimelineEditing(true)}
-                  onSelect={() => setFocusedBlock(null)}
+                  onSelect={() => { setActiveSection('timeline'); setFocusedBlock(null); }}
                 >
                   {timelineEditing ? (
                     <div>
@@ -2278,7 +2285,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
                   onMenuClick={() => done && setRegionEditing(true)}
-                  onSelect={() => setFocusedBlock(null)}
+                  onSelect={() => { setActiveSection('region'); setFocusedBlock(null); }}
                 >
                   {regionEditing || !done ? (
                     <div>
