@@ -18,6 +18,7 @@ from app.db.engine import engine
 from app.db.models import (
     ChatSession,
     ConversationHistory,
+    Favorite,
     Journey,
     JourneyChatSession,
     Project,
@@ -41,6 +42,8 @@ from app.services.project_service import (
 
 
 logger = logging.getLogger(__name__)
+
+PROJECT_ACCESS_TOUCH_DEBOUNCE_SECONDS = 60
 
 _EM_PROJECT_ID_PATTERN = re.compile(r"^PR_\d{6}_\d{2}$")
 
@@ -161,9 +164,25 @@ def list_project_chat_sessions_for_project(
                 last_accessed=last_accessed,
             )
         )
+    
+    # Get favorite chat session IDs for the user (if user_id is provided)
+    favorite_chat_ids: set[UUID] = set()
+    if user_id is not None:
+        favorite_stmt = select(Favorite.chat_session_id).where(
+            Favorite.tenant_id == tenant_id,
+            Favorite.user_id == user_id,
+            Favorite.entity_type == "chat_session",
+            Favorite.chat_session_id.isnot(None),
+        )
+        favorite_results = session.exec(favorite_stmt).all()
+        favorite_chat_ids = set(favorite_results)
+    
+    # Sort: favorites first, then unfavorites, within each group by last_accessed
     items.sort(
-        key=lambda i: i.last_accessed or datetime.min.replace(tzinfo=timezone.utc),
-        reverse=True,
+        key=lambda i: (
+            not (i.chat_id in favorite_chat_ids),  # False (0) for favorites, True (1) for non-favorites
+            -(i.last_accessed.timestamp() if i.last_accessed else float('-inf')),  # Then by descending last_accessed
+        )
     )
     return items
 
@@ -580,6 +599,15 @@ def get_project_entity(
             if not _project_has_access(session, project, tenant_id, user_id):
                 raise ForbiddenError("Access to project denied")
 
+            now = datetime.now(timezone.utc)
+            last_updated = project.updated_at
+            if last_updated is not None and last_updated.tzinfo is None:
+                last_updated = last_updated.replace(tzinfo=timezone.utc)
+            should_touch_recency = (
+                last_updated is None
+                or (now - last_updated).total_seconds() >= PROJECT_ACCESS_TOUCH_DEBOUNCE_SECONDS
+            )
+
             payload = project.model_dump()
             if project.chat_session_id is not None:
                 linked_chat = session.get(ChatSession, project.chat_session_id)
@@ -591,6 +619,20 @@ def get_project_entity(
             payload["chat_sessions"] = list_project_chat_sessions_for_project(
                 session, project.project_id, tenant_id, user_id
             )
+
+            if should_touch_recency:
+                try:
+                    project.updated_at = now
+                    session.add(project)
+                    session.commit()
+                except Exception as update_error:
+                    session.rollback()
+                    logger.warning(
+                        "Failed to update access recency for project %s: %s",
+                        project_id,
+                        update_error,
+                    )
+
             return ProjectEntityResponse.model_validate(payload)
 
     except (ForbiddenError, NotFoundError, ValidationError):

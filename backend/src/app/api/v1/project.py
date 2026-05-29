@@ -1549,9 +1549,13 @@ async def get_archived_projects(
 ):
     """Return archived (soft-deleted) projects that belong to the authenticated tenant."""
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
 
-        return list_archived_projects_for_tenant(tenant_id, project_id=project_id)
+        return list_archived_projects_for_tenant(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=project_id,
+        )
 
     except HTTPException:
         raise
@@ -1570,8 +1574,12 @@ async def get_archived_project_by_id(
 ):
     """Return a specific archived (soft-deleted) project for the authenticated tenant."""
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
-        projects = list_archived_projects_for_tenant(tenant_id=tenant_id, project_id=project_id)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+        projects = list_archived_projects_for_tenant(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=project_id,
+        )
         if not projects:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

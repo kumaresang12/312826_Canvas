@@ -1614,6 +1614,14 @@ export default function ProjectDetailPage() {
     confirmDelete: confirmProjectDelete,
   } = useProjectDeleteConfirmation(performProjectArchive);
 
+  const sortedChatSessions = [...chatSessions].sort((left, right) => {
+    const leftIsFavorite = favoritedChatSessionIds.has(left.chat_id) ? 1 : 0;
+    const rightIsFavorite = favoritedChatSessionIds.has(right.chat_id) ? 1 : 0;
+
+    // Keep original relative order within each group, but always show favorites first.
+    return rightIsFavorite - leftIsFavorite;
+  });
+
   if (!projectId) {
     navigate(`${ROUTE_PATHS.HOME}/projects`);
     return null;
@@ -1837,7 +1845,7 @@ export default function ProjectDetailPage() {
           <div className="bg-[var(--color-bg-white)] rounded-2xl border border-[var(--color-border-default)] w-full overflow-hidden mb-5">
             <ChatSessionsList
               projectId={project.id}
-              chatSessions={chatSessions}
+              chatSessions={sortedChatSessions}
               favoritedChatSessionIds={favoritedChatSessionIds}
               onChatSessionFavoriteToggle={handleChatSessionFavoriteToggle}
               readOnly={isReadOnlyArchive}
