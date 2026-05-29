@@ -31,6 +31,7 @@ from app.services.project_context_service import (
 	update_project_context,
 	add_chat_history_to_project_context,
 	remove_chat_history_from_project_context,
+	get_chat_history_boundary,
 	_get_canvas_minio_client,
 )
 from app.services.audit_service import emit_audit_event
@@ -682,6 +683,43 @@ async def remove_chat_history_context_boundary(
 			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
 			detail="Failed to remove chat history from project context",
 		) from e
+
+
+@router.get("/{project_id}/context/chat-boundary/{chat_id}")
+async def get_chat_history_boundary_endpoint(
+	project_id: UUID,
+	chat_id: UUID,
+	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+	"""Return the persisted boundary_message_id for a chat session, or 404 if none exists."""
+	try:
+		tenant_id, _user_id = extract_tenant_and_user(credentials)
+		result = await run_in_threadpool(
+			get_chat_history_boundary,
+			tenant_id=tenant_id,
+			project_id=project_id,
+			chat_id=chat_id,
+		)
+		if result is None:
+			raise HTTPException(
+				status_code=status.HTTP_404_NOT_FOUND,
+				detail="No chat history boundary found for this chat session",
+			)
+		return result
+	except NotFoundError as e:
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else "Not found"),
+		) from e
+	except HTTPException:
+		raise
+	except Exception as e:
+		logger.error("Unexpected error fetching chat boundary: %s", e, exc_info=True)
+		raise HTTPException(
+			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+			detail="Failed to fetch chat history boundary",
+		) from e
+
 
 @router.put("/context/edit/{context_id}", response_model=ProjectContextUpdateResponse)
 async def edit_context(
