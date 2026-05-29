@@ -17,6 +17,7 @@ from app.db.engine import engine
 from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft
 from app.helpers import event_helper
 from app.helpers.notification_helper import fire_genwizard_step_output_received
+from app.services import remediation_events
 from app.services.genwizard_service import GenWizardService, resolve_step_title_from_flow_json
 from app.utils.keycloak import validate_access_token
 
@@ -232,11 +233,22 @@ async def genwizard_webhook(
     # Full webhook processing (normal flow — testing header absent or false)
     try:
         service = GenWizardService()
-        return await service.handle_webhook(
+        result = await service.handle_webhook(
             payload.model_dump(mode="json"),
             access_token=access_token,
             tenant_id=tenant_id,
         )
+        request_id = str(result.get("request_id") or "").strip()
+        chat_session_id = str(result.get("conversation_id") or "").strip()
+        if request_id and chat_session_id:
+            await remediation_events.release_hitl_events(
+                chat_session_id,
+                request_id,
+                step_id=str(result.get("ih_step_id") or "").strip() or None,
+                step_uuid=str(result.get("step_uuid") or "").strip() or None,
+                completion_status=str(result.get("step_status") or "completed").strip() or "completed",
+            )
+        return result
     except ValueError as exc:
         logger.warning("Bad GenWizard webhook request: %s", exc)
         raise HTTPException(

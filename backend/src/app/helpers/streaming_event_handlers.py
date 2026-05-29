@@ -23,6 +23,7 @@ from app.services.canvas_ui_service import (
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
 from app.services.hitl_service import register_request, attach_workflow_id_to_pending
+from app.services import remediation_events
 from app.helpers.conversation_helpers import log_conversation_message
 from app.services.hitl_ui_service import generate_hitl_mcp_ui
 
@@ -2708,6 +2709,7 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
     register the pending request so frontend responses can be correlated.
     """
     events: List[str] = []
+    req_id: str | None = None
     try:
         req_id = str(uuid.uuid4())
         try:
@@ -2844,7 +2846,14 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
             logger.exception("Failed to emit raw hitl_request event")
     except Exception:
         logger.exception("Failed to normalize hitl_request event")
-    return events, state
+    try:
+        chat_id = context.get("chat_id")
+        if chat_id and req_id and events:
+            await remediation_events.stage_hitl_events(str(chat_id), req_id, events)
+    except Exception:
+        logger.exception("Failed to stage HITL events for later release")
+
+    return [], state
 
 
 async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:

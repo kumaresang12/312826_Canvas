@@ -255,6 +255,12 @@ class GenWizardService:
                 raise LookupError("No step with hitl_awaiting status found in journey_step_execution")
 
             step_uuid = hitl_step_execution.step_id
+            request_id = None
+            hitl_metadata = hitl_step_execution.step_metadata if isinstance(hitl_step_execution.step_metadata, dict) else {}
+            hitl_state = hitl_metadata.get("_hitl") if isinstance(hitl_metadata, dict) else {}
+            if isinstance(hitl_state, dict):
+                request_id = hitl_state.get("request_id")
+            request_id_text = str(request_id or "").strip() or None
 
             # --- 5. Load flow_json step node for metadata/status sync (best-effort) -----
             flow_json = draft.flow_json if isinstance(draft.flow_json, dict) else {}
@@ -346,5 +352,6 @@ class GenWizardService:
             "draft_id": str(draft.draft_id),
             "ih_step_id": ih_step_id,
             "step_uuid": str(step_uuid),
+                "request_id": request_id_text,
             "step_status": "completed",
         }

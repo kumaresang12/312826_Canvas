@@ -10,12 +10,14 @@ change required to run locally.
 
 Redis keys (all with a 1-hour TTL to avoid leaking memory on failed runs):
   remediation:buffer:{chat_id}   Redis List   — replay buffer (RPUSH / LRANGE)
+    remediation:held:{chat_id}      Redis Hash   — staged HITL payloads keyed by request_id
   remediation:done:{chat_id}     Redis String — set to "1" when stream finishes
   Pub/Sub channel: remediation:events:{chat_id}
   Completion sentinel published to channel: ``\\x00DONE\\x00``
 """
 
 import asyncio
+import json
 import logging
 from collections import defaultdict
 from typing import AsyncGenerator
@@ -62,6 +64,9 @@ _queues: dict[str, list[asyncio.Queue]] = defaultdict(list)
 # chat_id -> ordered list of every raw SSE string emitted (replay buffer)
 _buffers: dict[str, list[str]] = defaultdict(list)
 
+# chat_id -> request_id -> list of raw SSE strings held until webhook release
+_held_buffers: dict[str, dict[str, list[str]]] = defaultdict(dict)
+
 # chat_id -> True once the background task has finished
 _done: dict[str, bool] = {}
 
@@ -85,6 +90,57 @@ async def emit(chat_id: str, event: str) -> None:
                 logger.warning("Remediation event queue full for chat %s — dropping event", chat_id)
 
 
+async def stage_hitl_events(chat_id: str, request_id: str, events: list[str]) -> None:
+    """Hold HITL SSE payloads until the webhook acknowledges completion."""
+    if not events:
+        return
+
+    r = _get_redis()
+    if r:
+        held_key = f"remediation:held:{chat_id}"
+        await r.hset(held_key, request_id, json.dumps(events))
+        await r.expire(held_key, _TTL)
+        return
+
+    _held_buffers[chat_id][request_id] = list(events)
+
+
+async def release_hitl_events(
+    chat_id: str,
+    request_id: str,
+    *,
+    step_id: str | None = None,
+    step_uuid: str | None = None,
+    completion_status: str = "completed",
+) -> None:
+    """Release staged HITL events and append a completion marker to the stream."""
+    r = _get_redis()
+    if r:
+        held_key = f"remediation:held:{chat_id}"
+        held_raw = await r.hget(held_key, request_id)
+        await r.hdel(held_key, request_id)
+        held_events = json.loads(held_raw) if held_raw else []
+    else:
+        held_events = list(_held_buffers.get(chat_id, {}).pop(request_id, []))
+
+    for event in held_events:
+        await emit(chat_id, event)
+
+    completion_event = {
+        "type": "system_generated",
+        "metadata": {
+            "event": "hitl_step_completed",
+            "chat_id": chat_id,
+            "request_id": request_id,
+            "step_id": step_id,
+            "step_uuid": step_uuid,
+            "step_status": completion_status,
+            "message": f"HITL step {step_id or step_uuid or request_id} {completion_status}",
+        },
+    }
+    await emit(chat_id, f"data: {json.dumps(completion_event)}\n\n")
+
+
 async def mark_done(chat_id: str) -> None:
     """Signal that the remediation stream has finished."""
     r = _get_redis()
@@ -103,6 +159,7 @@ async def mark_done(chat_id: str) -> None:
         async def _delayed_clear() -> None:
             await asyncio.sleep(300)
             _buffers.pop(chat_id, None)
+            _held_buffers.pop(chat_id, None)
             logger.debug("Remediation buffer cleared for chat %s", chat_id)
 
         try:
@@ -133,11 +190,13 @@ async def clear(chat_id: str) -> None:
     if r:
         await r.delete(
             f"remediation:buffer:{chat_id}",
+            f"remediation:held:{chat_id}",
             f"remediation:done:{chat_id}",
         )
     else:
         _queues.pop(chat_id, None)
         _buffers.pop(chat_id, None)
+        _held_buffers.pop(chat_id, None)
         _done.pop(chat_id, None)
 
 
