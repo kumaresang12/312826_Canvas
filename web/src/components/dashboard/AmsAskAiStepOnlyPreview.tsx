@@ -1,5 +1,6 @@
 import "github-markdown-css/github-markdown.css";
 import "../../styles/AmsAskAiStepOnlyPreview.scss";
+import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
@@ -347,6 +348,7 @@ export function AmsAskAiStepOnlyPreview({
     useState<VisualizationApiResponse | null>(null);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
   const [isPrDiffOpen, setIsPrDiffOpen] = useState(false);
+  const [isPrDiffFullscreen, setIsPrDiffFullscreen] = useState(false);
   const [visualizationError, setVisualizationError] = useState<string | null>(
     null,
   );
@@ -722,7 +724,10 @@ export function AmsAskAiStepOnlyPreview({
       const result = await checkAndUpdateStatusRef.current(currentStatuses);
       if (result.error) {
         console.warn("Status check error:", result.error);
-      } else if (Array.isArray(result.freshStatuses) && result.freshStatuses.length > 0) {
+      } else if (
+        Array.isArray(result.freshStatuses) &&
+        result.freshStatuses.length > 0
+      ) {
         setStepStatuses((prev) =>
           mergeStepStatusesForRealtimePersistence(prev, result.freshStatuses),
         );
@@ -740,7 +745,10 @@ export function AmsAskAiStepOnlyPreview({
   // For all other steps and content types (plain markdown, raw strings) render as-is.
   const visualizationContentForRender = useMemo(() => {
     const titleLower = (selectedStep?.title ?? "").toLowerCase();
-    if (!titleLower.includes("analyze repository") && !titleLower.includes("generate fix plan")) {
+    if (
+      !titleLower.includes("analyze repository") &&
+      !titleLower.includes("generate fix plan")
+    ) {
       return visualizationContent;
     }
     return (
@@ -766,7 +774,27 @@ export function AmsAskAiStepOnlyPreview({
 
   useEffect(() => {
     setIsPrDiffOpen(false);
+    setIsPrDiffFullscreen(false);
   }, [selectedStep?.id]);
+
+  useEffect(() => {
+    if (!isPrDiffFullscreen) return;
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsPrDiffFullscreen(false);
+      }
+    };
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [isPrDiffFullscreen]);
 
   const handleStepClick = async (step: AmsIncidentJourneyStep) => {
     const selectionKey = getStepSelectionKey(step);
@@ -775,9 +803,15 @@ export function AmsAskAiStepOnlyPreview({
     const statusNorm = toPreviewStepStatus(step.status);
     if (statusNorm === "default" && chatSessionId && stepStatuses) {
       const statusResult = await checkAndUpdateStatus(stepStatuses);
-      if (Array.isArray(statusResult.freshStatuses) && statusResult.freshStatuses.length > 0) {
+      if (
+        Array.isArray(statusResult.freshStatuses) &&
+        statusResult.freshStatuses.length > 0
+      ) {
         setStepStatuses((prev) =>
-          mergeStepStatusesForRealtimePersistence(prev, statusResult.freshStatuses),
+          mergeStepStatusesForRealtimePersistence(
+            prev,
+            statusResult.freshStatuses,
+          ),
         );
       }
       if (journeyId) {
@@ -908,7 +942,7 @@ export function AmsAskAiStepOnlyPreview({
         </ul>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-auto px-4 py-2">
+      <main className="min-w-0 flex-1 overflow-auto p-5">
         {/* Non-selectable step selected (pending or in-progress): show the
             same conic-gradient loader used elsewhere with the latest live
             stream message, instead of a clock-icon placeholder. */}
@@ -1009,19 +1043,12 @@ export function AmsAskAiStepOnlyPreview({
             selectedVisualization.visualization_type,
           ) === "amsticketdetails" ? (
           <>
-            <p className="text-lg font-normal text-text-primary bg-transparent mb-5">
-              {selectedStep && selectedStep.title}
-            </p>
             <AmsTicketDetails
               payload={selectedVisualization.data as AmsTicketDetailsPayload}
             />
           </>
         ) : pullRequestInfo ? (
           <>
-            <p className="text-lg font-normal text-text-primary bg-transparent mb-5">
-              {selectedStep && selectedStep.title}
-            </p>
-
             {!isPrDiffOpen ? (
               <section className="rounded-md border border-border-light bg-bg-white px-4 py-5">
                 <div className="mb-3 flex items-center justify-between">
@@ -1108,16 +1135,25 @@ export function AmsAskAiStepOnlyPreview({
                   <h3 className="text-base font-semibold text-text-primary">
                     Diff Editor
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setIsPrDiffOpen(false)}
-                    className="rounded-md border border-border-light px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-bg-muted"
-                  >
-                    Back To Summary
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsPrDiffFullscreen(true)}
+                      className="rounded-md border border-border-light px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-bg-muted"
+                    >
+                      Maximize
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsPrDiffOpen(false)}
+                      className="rounded-md border border-border-light px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-bg-muted"
+                    >
+                      Back To Summary
+                    </button>
+                  </div>
                 </div>
 
-                <div className="h-full overflow-hidden rounded-md border border-border-light">
+                <div className="h-[72vh] min-h-[420px] overflow-hidden rounded-md border border-border-light">
                   <CommitDiffViewer
                     key={`${pullRequestRepoInfo.owner}/${pullRequestRepoInfo.repo}:${pullRequestInfo.base_branch ?? ""}->${pullRequestInfo.branch}`}
                     repoOwner={pullRequestRepoInfo.owner}
@@ -1137,6 +1173,52 @@ export function AmsAskAiStepOnlyPreview({
                     }
                   />
                 </div>
+
+                {isPrDiffFullscreen && typeof document !== "undefined"
+                  ? createPortal(
+                      <div className="fixed inset-0 z-[2147483646] bg-black/45 p-4">
+                        <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-2xl">
+                          <div className="flex shrink-0 items-center justify-between border-b border-border-light px-4 py-3">
+                            <h3 className="text-base font-semibold text-text-primary">
+                              Diff Editor
+                            </h3>
+                            <button
+                              type="button"
+                              onClick={() => setIsPrDiffFullscreen(false)}
+                              className="rounded-md border border-border-light px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-bg-muted"
+                            >
+                              Minimize
+                            </button>
+                          </div>
+                          <div className="flex-1 min-h-0 p-3">
+                            <div className="h-full overflow-hidden rounded-md border border-border-light">
+                              <CommitDiffViewer
+                                key={`fullscreen:${pullRequestRepoInfo.owner}/${pullRequestRepoInfo.repo}:${pullRequestInfo.base_branch ?? ""}->${pullRequestInfo.branch}`}
+                                repoOwner={pullRequestRepoInfo.owner}
+                                repoName={pullRequestRepoInfo.repo}
+                                branchName={pullRequestInfo.branch}
+                                baseBranchName={pullRequestInfo.base_branch}
+                                compareFiles={pullRequestCompareFiles}
+                                stepId={
+                                  typeof selectedVisualization?.step_id ===
+                                  "string"
+                                    ? selectedVisualization.step_id
+                                    : undefined
+                                }
+                                journeyId={
+                                  typeof selectedVisualization?.journey_id ===
+                                  "string"
+                                    ? selectedVisualization.journey_id
+                                    : undefined
+                                }
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>,
+                      document.body,
+                    )
+                  : null}
               </section>
             ) : (
               <div className="rounded-md border border-border-light bg-bg-muted p-3 text-sm text-text-secondary">
@@ -1164,10 +1246,6 @@ export function AmsAskAiStepOnlyPreview({
                 Opened {incidentOpenedOn}
               </p>
             </section> */}
-
-            <p className="text-lg font-normal text-text-primary bg-transparent mb-5">
-              {selectedStep && selectedStep.title}
-            </p>
 
             {/* Visualization output rendered with ReactMarkdown (B flow only) */}
             <section className="rounded-md border border-border-light bg-bg-white px-4 py-5">
@@ -1202,7 +1280,8 @@ export function AmsAskAiStepOnlyPreview({
                 className="text-sm font-normal text-center"
                 style={{ color: "#74777A", letterSpacing: "0.01em" }}
               >
-                {journeyPrepMessage || "Waiting for the first step to complete..."}
+                {journeyPrepMessage ||
+                  "Waiting for the first step to complete..."}
               </span>
             </div>
           </div>
