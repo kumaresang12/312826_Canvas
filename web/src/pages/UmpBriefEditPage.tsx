@@ -252,7 +252,9 @@ export default function UmpBriefEditPage() {
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
-  const [editSectionsOpen, setEditSectionsOpen] = useState(false);
+  // RIAI-4963 fidelity: the section checklist lives in the bottom Progress
+  // pill (expands upward), per Figma — not in the Edit Sections control.
+  const [progressOpen, setProgressOpen] = useState(false);
   const [channelsEditing, setChannelsEditing] = useState(false);
   const [competitorEditing, setCompetitorEditing] = useState(false);
   const [competitorDraft, setCompetitorDraft] = useState('');
@@ -1064,51 +1066,21 @@ export default function UmpBriefEditPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-ink-500">Automated</span>
-                    {/* RIAI-4963 #10 follow-up: Edit Sections is the
-                        TOC entry-point to all per-section edit flows.
-                        Hide it in review-only mode so the user can't
-                        jump into editing via the dropdown. */}
+                    {/* RIAI-4963 fidelity: Edit Sections is a plain button per
+                        Figma (not a dropdown). The section-status checklist it
+                        used to host now lives in the bottom Progress pill. The
+                        section-management action is a follow-up — decorative
+                        for now, like Add Section. Hidden in review-only mode. */}
                     {canEdit && (
-                    <div className="relative">
                       <button
                         type="button"
-                        onClick={() => setEditSectionsOpen((v) => !v)}
                         className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 rounded-lg text-[11px] text-ink-700 hover:border-ink-300 transition"
                       >
                         <span className="w-3 h-3 rounded-sm border border-ink-400 flex items-center justify-center">
                           <span className="block w-1.5 h-1.5 bg-ink-400 rounded-[1px]" />
                         </span>
                         Edit Sections
-                        <LuChevronDown size={12} />
                       </button>
-                      {editSectionsOpen && (
-                        <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-ink-200 rounded-lg shadow-lg z-30 py-2">
-                          <div className="px-3 pb-2 border-b border-ink-100 flex items-center gap-2">
-                            <span className="text-[11px] uppercase tracking-wider text-ink-500">Progress</span>
-                            <div className="flex-1 h-1 bg-ink-100 rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-ink-900 transition-all duration-500"
-                                style={{ width: `${sectionsProgressPct}%` }}
-                              />
-                            </div>
-                            <span className="text-[11px] text-ink-700 font-medium">{sectionsProgressPct}%</span>
-                          </div>
-                          <ul className="py-1">
-                            {sectionTOC.map((s) => (
-                              <li key={s.id} className="flex items-center justify-between px-3 py-1.5 text-[12px] hover:bg-ink-50 transition cursor-pointer">
-                                <span className="flex items-center gap-2 text-ink-900">
-                                  <span className={`w-1.5 h-1.5 rounded-full ${s.done ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                                  {s.label}
-                                </span>
-                                <span className={`text-[10px] font-medium ${s.done ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                  {s.done ? 'Done' : 'Required'}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
                     )}
                   </div>
                 </div>
@@ -2445,10 +2417,35 @@ export default function UmpBriefEditPage() {
             brief (viewingSubmitted) we hide BOTH the progress pill AND the
             Submit bar — the brief is locked in approval; the user can read
             but can't resubmit or edit. */}
-        {hasBriefShell && phase !== 'complete' && !viewingSubmitted && (
+        {cardsReady && phase !== 'complete' && !viewingSubmitted && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-6 z-20">
+            {/* RIAI-4963 fidelity: the Progress pill expands UPWARD into the
+                section checklist (Figma frame). Clicking toggles the panel;
+                the chevron flips. This is the single home for the section
+                status list (moved out of the Edit Sections control). */}
+            {progressOpen && (
+              <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-72 bg-white border border-ink-200 rounded-xl shadow-lg py-2">
+                <ul className="py-1">
+                  {sectionTOC.map((s) => (
+                    <li
+                      key={s.id}
+                      className="flex items-center justify-between px-3 py-1.5 text-[12px] hover:bg-ink-50 transition cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 text-ink-900">
+                        <span className={`w-1.5 h-1.5 rounded-full ${s.done ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                        {s.label}
+                      </span>
+                      <span className={`text-[10px] font-medium ${s.done ? 'text-emerald-600' : 'text-amber-600'}`}>
+                        {s.done ? 'Done' : 'Waiting for input'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <button
               type="button"
+              onClick={() => setProgressOpen((v) => !v)}
               className="flex items-center gap-3 px-4 py-2 bg-white border border-ink-200 rounded-full shadow-md text-[12px]"
             >
               <span className="text-ink-500">Progress</span>
@@ -2459,7 +2456,10 @@ export default function UmpBriefEditPage() {
                 />
               </div>
               <span className="text-ink-900 font-medium">{sectionsProgressPct}%</span>
-              <LuChevronDown size={12} className="text-ink-400" />
+              <LuChevronDown
+                size={12}
+                className={`text-ink-400 transition-transform ${progressOpen ? 'rotate-180' : ''}`}
+              />
             </button>
           </div>
         )}
