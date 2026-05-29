@@ -942,7 +942,7 @@ export function AmsAskAiStepOnlyPreview({
         </ul>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-auto px-4 py-2">
+      <main className="min-w-0 flex-1 overflow-auto p-5">
         {/* Non-selectable step selected (pending or in-progress): show the
             same conic-gradient loader used elsewhere with the latest live
             stream message, instead of a clock-icon placeholder. */}
@@ -1043,19 +1043,12 @@ export function AmsAskAiStepOnlyPreview({
             selectedVisualization.visualization_type,
           ) === "amsticketdetails" ? (
           <>
-            <p className="text-lg font-normal text-text-primary bg-transparent mb-5">
-              {selectedStep && selectedStep.title}
-            </p>
             <AmsTicketDetails
               payload={selectedVisualization.data as AmsTicketDetailsPayload}
             />
           </>
         ) : pullRequestInfo ? (
           <>
-            <p className="text-lg font-normal text-text-primary bg-transparent mb-5">
-              {selectedStep && selectedStep.title}
-            </p>
-
             {!isPrDiffOpen ? (
               <section className="rounded-md border border-border-light bg-bg-white px-4 py-5">
                 <div className="mb-3 flex items-center justify-between">
@@ -1253,10 +1246,6 @@ export function AmsAskAiStepOnlyPreview({
                 Opened {incidentOpenedOn}
               </p>
             </section> */}
-
-            <p className="text-lg font-normal text-text-primary bg-transparent mb-5">
-              {selectedStep && selectedStep.title}
-            </p>
 
             {/* Visualization output rendered with ReactMarkdown (B flow only) */}
             <section className="rounded-md border border-border-light bg-bg-white px-4 py-5">
