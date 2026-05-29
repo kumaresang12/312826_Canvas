@@ -1,6 +1,8 @@
 /** Brief domain types — mirrored from UMP API models.py and prototype types/brief.ts */
 
-import type { SectionId, SectionStatus } from '../features/agui/types';
+import type { ContextProductStamp, SectionId, SectionStatus } from '../features/agui/types';
+
+export type { ContextProductStamp };
 
 export type BriefState = 'Draft' | 'InReview' | 'Approved' | 'Locked';
 
@@ -89,4 +91,13 @@ export interface Brief {
    * older briefs and unmigrated sections won't carry it.
    */
   sectionStatus?: Partial<Record<SectionId, SectionStatus>>;
+  /**
+   * RIAI-4017 — Context Product the UMP composer node picked for this
+   * run, stamped as productId@version. `null` when no Active Brand
+   * Policy Pack matched the brief's scope (composer skipped or no
+   * match). `undefined` when the Brief was created before RIAI-4017
+   * shipped (older rows persisted to Postgres). UI hides the pill in
+   * either case.
+   */
+  contextProduct?: ContextProductStamp | null;
 }

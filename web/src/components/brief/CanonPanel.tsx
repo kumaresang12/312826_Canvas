@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import type { Brief } from '../../types/brief';
 import { getBrandPack } from '../../utils/briefView';
+import ContextProductPill from './ContextProductPill';
 
 // RIAI-4755 — Canon right-rail panel
 //
@@ -433,6 +434,12 @@ export default function CanonPanel({ block, brief }: CanonPanelProps) {
       className="hidden lg:flex flex-col w-72 shrink-0 border-l border-ink-100 bg-white/60 overflow-y-auto px-5 py-8"
       aria-label="Canon reference panel"
     >
+      {/* RIAI-4017 — Context Product stamp pinned at the top of the rail.
+          Visible across every section variant so the user always knows
+          which Brand Policy Pack drove the run. Renders nothing when
+          the brief carries no stamp (composer skipped or pre-4017 row). */}
+      <ContextProductPill contextProduct={brief?.contextProduct ?? null} />
+
       {block === 'audience' && <AudiencePanel brief={brief ?? null} />}
       {block === 'messaging' && <MessagingPanel brief={brief ?? null} />}
       {block === 'competitor' && <CompetitorPanel brief={brief ?? null} />}
