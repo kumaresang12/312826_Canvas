@@ -42,6 +42,9 @@ from app.services.chat_service import (
 from app.helpers.conversation_helpers import (
     get_mode_switch_pending_meta,
     soft_delete_mode_switch_pending,
+    has_active_mode_switch_pending,
+    resolve_stale_mode_switch_pending,
+    get_session_ask_mode,
 )
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.artifact_service import ArtifactService
@@ -807,7 +810,62 @@ async def stream_chat_handler(
         
         # Extract project_id from chat session (can be None)
         project_id = chat_session.get("project_id")
-        ask_mode = bool(payload.ask_mode)
+        # Derive the current mode from DB history so the frontend ask_mode field is ignored.
+        ask_mode = get_session_ask_mode(str(chat_id), tenant_id)
+
+        # If the user re-sends a message while a mode-switch popup is still unresolved
+        # (e.g. they clicked a button that didn't go through the sentimental_analysis path,
+        # or the frontend re-sent the message without updating the mode toggle), auto-resolve
+        # the stale pending and honour the previous mode-switch direction immediately.
+        if not payload.sentimental_analysis:
+            _stale_meta = resolve_stale_mode_switch_pending(str(chat_id), tenant_id)
+            if _stale_meta and _stale_meta.get("original_message"):
+                _stale_direction = _stale_meta.get("switch_direction", "agent_to_ask")
+                # "proceed" means honour the switch; since we're resolving stale state on a
+                # re-send we treat it as the user implicitly accepting the suggested direction.
+                _stale_ask_mode = _stale_direction == "agent_to_ask"  # True → ask, False → agent
+                logger.info(
+                    "[MODE-SWITCH STALE] Resolving stale pending for chat=%s direction=%s "
+                    "→ re-issuing in ask_mode=%s",
+                    chat_id, _stale_direction, _stale_ask_mode,
+                )
+                _stale_message = _stale_meta["original_message"]
+                if not _stale_ask_mode:
+                    # Switching to agent: prefix with override marker to prevent IH from
+                    # bouncing back to ask mode on the retry.
+                    _stale_message = (
+                        "[MODE_SWITCH_OVERRIDE: The user wants to stay in Journey Builder / Agent mode. "
+                        "Please respond using the journey builder flow. Do NOT use the ask flow.]\n\n"
+                        + _stale_message
+                    )
+                # Log the user message before streaming so history is consistent.
+                _stale_user_msg_id = log_conversation_message(
+                    chat_id=chat_id,
+                    project_id=project_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    message=payload.message,
+                    raw_message=payload.message,
+                    role="User",
+                    message_type="chat_message",
+                    ask_mode=_stale_ask_mode,
+                )
+                chat_documents = ArtifactService.get_documents_for_chat(chat_id)
+                return StreamingResponse(
+                    stream_and_log_chat_completion(
+                        message=_stale_message,
+                        access_token=credentials.credentials,
+                        chat_id=chat_id,
+                        project_id=project_id,
+                        tenant_id=tenant_id,
+                        user_id=user_id,
+                        documents=chat_documents or None,
+                        model=payload.model or _stale_meta.get("model"),
+                        ask_mode=_stale_ask_mode,
+                        user_message_id=str(_stale_user_msg_id) if _stale_user_msg_id else None,
+                    ),
+                    media_type="text/event-stream",
+                )
 
         # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
@@ -881,9 +939,51 @@ async def stream_chat_handler(
             meta = get_mode_switch_pending_meta(payload.mode_switch_message_id)
             if meta and meta.get("original_message"):
                 soft_delete_mode_switch_pending(payload.mode_switch_message_id)
+                switch_direction = meta.get("switch_direction", "agent_to_ask")
                 if decision == "proceed_ask":
+                    if switch_direction == "ask_to_agent":
+                        logger.info(
+                            "[MODE-SWITCH SENTIMENT] → proceed (ask→agent) — re-issuing original_message=%r in Agent mode for chat=%s",
+                            meta["original_message"][:120], chat_id,
+                        )
+                        return StreamingResponse(
+                            stream_and_log_chat_completion(
+                                message=meta["original_message"],
+                                access_token=credentials.credentials,
+                                chat_id=chat_id,
+                                project_id=project_id,
+                                tenant_id=tenant_id,
+                                user_id=user_id,
+                                documents=chat_documents or None,
+                                model=payload.model or meta.get("model"),
+                                ask_mode=False,
+                                user_message_id=str(user_message_id) if user_message_id else None,
+                            ),
+                            media_type="text/event-stream",
+                        )
+                    else:
+                        logger.info(
+                            "[MODE-SWITCH SENTIMENT] → proceed_ask (agent→ask) — re-issuing original_message=%r in Ask mode for chat=%s",
+                            meta["original_message"][:120], chat_id,
+                        )
+                        return StreamingResponse(
+                            stream_and_log_chat_completion(
+                                message=meta["original_message"],
+                                access_token=credentials.credentials,
+                                chat_id=chat_id,
+                                project_id=project_id,
+                                tenant_id=tenant_id,
+                                user_id=user_id,
+                                documents=chat_documents or None,
+                                model=payload.model or meta.get("model"),
+                                ask_mode=True,
+                                user_message_id=str(user_message_id) if user_message_id else None,
+                            ),
+                            media_type="text/event-stream",
+                        )
+                if switch_direction == "ask_to_agent":
                     logger.info(
-                        "[MODE-SWITCH SENTIMENT] → proceed_ask — re-issuing original_message=%r in Ask mode for chat=%s",
+                        "[MODE-SWITCH SENTIMENT] → stay_ask — re-issuing original_message=%r in Ask mode for chat=%s",
                         meta["original_message"][:120], chat_id,
                     )
                     return StreamingResponse(
@@ -904,7 +1004,7 @@ async def stream_chat_handler(
                 # stay_agent: re-issue the original message with the mode-override prefix,
                 # matching the CTA button behaviour exactly.
                 logger.info(
-                    "[MODE-SWITCH SENTIMENT] → stay_agent — re-issuing original_message=%r in Agent mode for chat=%s",
+                    "[MODE-SWITCH SENTIMENT] → stay_agent (agent→ask) — re-issuing original_message=%r in Agent mode for chat=%s",
                     meta["original_message"][:120], chat_id,
                 )
                 stay_message = (

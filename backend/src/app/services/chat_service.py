@@ -30,6 +30,8 @@ from app.helpers.conversation_helpers import (
     update_conversation_mcp_ui,
     get_mode_switch_pending_meta,
     soft_delete_mode_switch_pending,
+    has_active_mode_switch_pending,
+    resolve_stale_mode_switch_pending,
     tenant_exists,
     create_tenant,
     get_conversation_history,
@@ -1964,24 +1966,18 @@ async def stream_and_log_chat_completion(
     # temporary model override
     model_for_payload = "bedrock-claude-sonnet-4-5"
 
-    # Build the request payload
     payload = {
         "messages": messages,
         "stream": True,
-        "agentic_mode": not ask_mode,
         "journey_builder_mode": "conversational",
         "model": model_for_payload,
     }
     if itsm_mode:
         payload["itsm_mode"] = True
         payload["planning_mode"] = True
-        payload["ask_mode"] = False
 
     if documents:
         payload["documents"] = documents
-
-    if ask_mode:
-        payload["ask_mode"] = True
 
     logger.info("\n\nPayload: %s\n\n", payload)
 
@@ -2075,6 +2071,7 @@ async def stream_and_log_chat_completion(
         "summary_pending_trigger_keys": set(),
         "summary_trigger_detection_enabled": summary_trigger_detection_enabled,
         "workflow_id_from_stream": None,
+        "journey_source_received": False,
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
@@ -2211,12 +2208,16 @@ async def stream_and_log_chat_completion(
                                             logger.exception("Failed to yield journey_source system_generated SSE")
 
                                         try:
+                                            # flow_name is the authoritative mode signal from IH.
+                                            # "ask" or absent/empty → ask mode; any other value (itsm*, nond*, …) → agent mode.
+                                            _flow_name_lc = (event_data.get("flow_name") or "").strip().lower() if isinstance(event_data, dict) else ""
                                             if (
                                                 not ask_mode
                                                 and not itsm_mode
                                                 and not _stream_state.get("mode_switch_detected")
                                                 and isinstance(event_data, dict)
-                                                and (event_data.get("flow_name") or "").strip().lower() == "ask"
+                                                and (_flow_name_lc == "ask" or not _flow_name_lc)
+                                                and not has_active_mode_switch_pending(str(chat_id), tenant_id)
                                             ):
                                                 _stream_state["mode_switch_detected"] = True
                                                 _override_count = message.count("[MODE_SWITCH_OVERRIDE")
@@ -2266,7 +2267,7 @@ async def stream_and_log_chat_completion(
 
                                                 else:
                                                     # Normal case (no override prefix) — show the popup.
-                                                    logger.info("Mode switch to ask detected for chat=%s", chat_id)
+                                                    logger.info("Mode switch agent→ask detected for chat=%s", chat_id)
                                                     _ms_ui: dict = {
                                                         "uiKind": "button",
                                                         "title": (
@@ -2296,6 +2297,7 @@ async def stream_and_log_chat_completion(
                                                                         "user_message_id": str(user_message_id) if user_message_id else None,
                                                                         "model": model_for_payload,
                                                                         "project_id": str(project_id) if project_id else None,
+                                                                        "switch_direction": "agent_to_ask",
                                                                     }
                                                                 },
                                                             )
@@ -2332,6 +2334,85 @@ async def stream_and_log_chat_completion(
                                                     yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
                                                     yield "data: [DONE]\n\n"
                                                     return
+
+                                            elif (
+                                                ask_mode
+                                                and not itsm_mode
+                                                and not _stream_state.get("mode_switch_detected")
+                                                and isinstance(event_data, dict)
+                                                and _flow_name_lc
+                                                and _flow_name_lc != "ask"
+                                                and not has_active_mode_switch_pending(str(chat_id), tenant_id)
+                                            ):
+                                                # User is in ask mode but IH routed to an agent flow (itsm*, nond*, etc.)
+                                                _stream_state["mode_switch_detected"] = True
+                                                logger.info("Mode switch ask→agent detected for chat=%s flow_name=%r", chat_id, _flow_name_lc)
+                                                _ms_ui_a2a: dict = {
+                                                    "uiKind": "button",
+                                                    "title": (
+                                                        "IH wants to respond in Agent / Journey Builder Mode for this question. "
+                                                        "Switch to Agent Mode, or stay in Ask Mode?"
+                                                    ),
+                                                    "fields": [],
+                                                }
+                                                _ms_pending_id_a2a: str | None = None
+                                                try:
+                                                    _ms_pending_id_a2a = log_conversation_message(
+                                                        chat_id=chat_id,
+                                                        project_id=project_id,
+                                                        tenant_id=tenant_id,
+                                                        user_id=user_id,
+                                                        message="[mode_switch_pending]",
+                                                        raw_message="[mode_switch_pending]",
+                                                        role="assistant",
+                                                        message_type="mode_switch_pending",
+                                                    )
+                                                    if _ms_pending_id_a2a:
+                                                        update_conversation_system_event(
+                                                            _ms_pending_id_a2a,
+                                                            {
+                                                                "mode_switch": {
+                                                                    "original_message": message,
+                                                                    "user_message_id": str(user_message_id) if user_message_id else None,
+                                                                    "model": model_for_payload,
+                                                                    "project_id": str(project_id) if project_id else None,
+                                                                    "switch_direction": "ask_to_agent",
+                                                                }
+                                                            },
+                                                        )
+                                                except Exception:
+                                                    logger.exception("Mode-switch ask→agent: failed to log pending message to DB")
+                                                _ms_ref_id_a2a = _ms_pending_id_a2a or str(uuid.uuid4())
+                                                _ms_ui_a2a["fields"] = [
+                                                    {
+                                                        "type": "button",
+                                                        "label": "Yes, switch to Agent Mode",
+                                                        "action": "refresh",
+                                                        "value": f"__MODE_SWITCH_PROCEED__:{_ms_ref_id_a2a}:{chat_id}",
+                                                    },
+                                                    {
+                                                        "type": "button",
+                                                        "label": "No, stay in Ask Mode",
+                                                        "action": "refresh",
+                                                        "value": f"__MODE_SWITCH_STAY__:{_ms_ref_id_a2a}:{chat_id}",
+                                                    },
+                                                ]
+                                                if _ms_pending_id_a2a:
+                                                    try:
+                                                        update_conversation_mcp_ui(_ms_pending_id_a2a, json.dumps(_ms_ui_a2a))
+                                                    except Exception:
+                                                        logger.exception("Mode-switch ask→agent: failed to update mcp_ui in DB")
+                                                yield (
+                                                    "data: "
+                                                    + json.dumps({"type": "mcp-ui", "content": json.dumps(_ms_ui_a2a)})
+                                                    + "\n\n"
+                                                )
+                                                logger.info("Mode switch ask→agent button emitted for chat=%s message_id=%s", chat_id, _ms_ref_id_a2a)
+                                                _stream_state["stream_ended"] = True
+                                                _stream_state["ih_handled"] = True
+                                                yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
+                                                yield "data: [DONE]\n\n"
+                                                return
                                         except Exception:
                                             logger.exception("Mode-switch detection failed")
                                 except Exception:
@@ -2727,6 +2808,22 @@ async def stream_and_log_chat_completion(
             logger.debug("Failed to yield IH debug logger events")
 
         # ensure stream_end and final [DONE] are emitted if handlers didn't
+        try:
+            if (
+                not ask_mode
+                and not itsm_mode
+                and not _stream_state.get("mode_switch_detected")
+                and not _stream_state.get("journey_source_received")
+            ):
+                logger.info(
+                    "Post-stream implicit ask mode detected for chat=%s "
+                    "(no journey_source event received — IH responded in ask mode)",
+                    chat_id,
+                )
+                _stream_state["implicit_ask_mode_accepted"] = True
+        except Exception:
+            logger.debug("Post-stream implicit-ask detection failed")
+
         try:
             if not _stream_state.get("stream_ended"):
                 _total_ms = int((time.monotonic() - _stream_start_time) * 1000)

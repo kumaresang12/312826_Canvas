@@ -212,6 +212,87 @@ def soft_delete_mode_switch_pending(message_id: str) -> None:
         logger.error("Failed to soft-delete mode_switch_pending %s: %s", message_id, e, exc_info=True)
 
 
+def has_active_mode_switch_pending(chat_id: str, tenant_id: str) -> bool:
+    """Return True if there is already an unresolved mode_switch_pending record for this chat.
+
+    Used to prevent duplicate mode-switch popups when the frontend re-sends the same message
+    (e.g. after a button click) before the user has dismissed the first popup.
+    """
+    try:
+        with Session(engine) as session:
+            record = session.exec(
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.type == "mode_switch_pending")
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .limit(1)
+            ).first()
+            return record is not None
+    except Exception as e:
+        logger.error("Failed to check active mode_switch_pending for chat %s: %s", chat_id, e, exc_info=True)
+        return False
+
+
+def resolve_stale_mode_switch_pending(chat_id: str, tenant_id: str) -> dict | None:
+    """Soft-delete any unresolved mode_switch_pending record for this chat and return its meta.
+
+    Called at the start of a new stream when the user re-sends a message without going through
+    the normal sentiment-analysis / button-click resolution path.  Cleaning up the stale record
+    unblocks the deduplication guard so the correct mode-switch decision can be made fresh.
+
+    Returns the mode_switch meta dict from the stale record, or None if none was found.
+    """
+    try:
+        with Session(engine) as session:
+            record = session.exec(
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.type == "mode_switch_pending")
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .limit(1)
+            ).first()
+            if not record:
+                return None
+            meta = (record.system_event or {}).get("mode_switch")
+            record.is_deleted = True
+            record.deleted_at = datetime.now(timezone.utc)
+            session.add(record)
+            session.commit()
+            return meta
+    except Exception as e:
+        logger.error("Failed to resolve stale mode_switch_pending for chat %s: %s", chat_id, e, exc_info=True)
+        return None
+
+
+def get_session_ask_mode(chat_id: str, tenant_id: str) -> bool:
+    """Return the current ask_mode for a chat session derived from the last persisted message.
+
+    Queries the most-recent non-deleted, non-pending message that has a mode column value.
+    Returns True (ask mode) when that message has mode='ask', False (agent mode) otherwise.
+    Falls back to False when the chat has no history yet.
+
+    This is used so the backend never trusts the ask_mode field sent by the frontend.
+    """
+    try:
+        with Session(engine) as session:
+            record = session.exec(
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .where(ConversationHistory.type != "mode_switch_pending")
+                .where(ConversationHistory.mode != None)  # noqa: E711
+                .order_by(ConversationHistory.created_at.desc())
+                .limit(1)
+            ).first()
+            return record.mode == "ask" if record else False
+    except Exception as e:
+        logger.error("Failed to get session ask_mode for chat %s: %s", chat_id, e, exc_info=True)
+        return False
+
+
 def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
     try:
         with Session(engine) as session:

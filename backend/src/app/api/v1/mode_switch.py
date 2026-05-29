@@ -61,8 +61,21 @@ async def mode_switch_resume(
 
     logger.info("Mode switch %s for chat=%s message_id=%s", decision, chat_id, message_id)
 
+    # switch_direction tells us which way the mode switch was proposed:
+    #   "agent_to_ask"  (default) — user was in agent mode, IH wants ask
+    #   "ask_to_agent"             — user was in ask mode, IH wants agent
+    switch_direction = meta.get("switch_direction", "agent_to_ask")
+
+    if switch_direction == "ask_to_agent":
+        # "proceed_ask" here means the user agrees to switch TO agent mode.
+        # "stay_agent"  here means the user wants to stay in ask mode.
+        is_ask = decision != "proceed_ask"  # proceed → agent (False), stay → ask (True)
+    else:
+        # Original agent_to_ask semantics:
+        # "proceed_ask" → switch to ask (True), "stay_agent" → remain agent (False)
+        is_ask = decision == "proceed_ask"
+
     stream_message = original_message
-    is_ask = decision == "proceed_ask"
     if not is_ask:
         stream_message = (
             "[MODE_SWITCH_OVERRIDE: The user wants to stay in Journey Builder / Agent mode. "
