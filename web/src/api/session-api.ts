@@ -1318,7 +1318,11 @@ export function useEditProjectContext() {
         project_id: string;
         context_title?: string;
         context_description?: string;
-        document_list: Array<{ filename: string; document_id?: string }>;
+        document_list: Array<{
+          filename: string;
+          document_id?: string;
+          status?: string;
+        }>;
         files: File[];
       },
     ): Promise<Record<string, unknown>> => {
@@ -1379,6 +1383,8 @@ export function useEditProjectContext() {
 
 export interface ChatHistoryContextToggleRequest {
   contextTitle?: string;
+  contextDescription?: string;
+  markdownFile?: File;
 }
 
 export interface ChatHistoryContextToggleResponse {
@@ -1422,11 +1428,24 @@ export function useAddChatHistoryProjectContext() {
         {
           method: "POST",
           headers: {
-            "Content-Type": "application/json",
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
+            ...(payload?.markdownFile ? {} : { "Content-Type": "application/json" }),
           },
-          body: JSON.stringify(payload ?? {}),
+          body: (() => {
+            if (payload?.markdownFile) {
+              const formData = new FormData();
+              if (payload.contextTitle) {
+                formData.append("context_title", payload.contextTitle);
+              }
+              if (payload.contextDescription) {
+                formData.append("context_description", payload.contextDescription);
+              }
+              formData.append("file", payload.markdownFile, payload.markdownFile.name);
+              return formData;
+            }
+            return JSON.stringify(payload ?? {});
+          })(),
         },
       );
 
@@ -2241,6 +2260,57 @@ export function useGetArchivedChatSessionHistory() {
 export interface PresignedArtifactUrlResponse {
   presigned_url: string;
   object_name: string;
+}
+
+/** Params for presigned context attachment URL */
+export interface PresignedContextAttachmentUrlParams {
+  project_id: string;
+  context_id: string;
+  object_path: string;
+}
+
+/**
+ * Get a short-lived presigned download URL for a canvas-only context attachment.
+ * GET /v1/projects/{project_id}/context/{context_id}/attachment-url?object_path=...
+ */
+export function useGetContextAttachmentUrl() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      params: PresignedContextAttachmentUrlParams,
+    ): Promise<PresignedArtifactUrlResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      const searchParams = new URLSearchParams({
+        object_path: params.object_path,
+      });
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(params.project_id)}/context/${encodeURIComponent(params.context_id)}/attachment-url?${searchParams.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+      return response.json() as Promise<PresignedArtifactUrlResponse>;
+    },
+    [user],
+  );
 }
 
 /** Params for presigned artifact URL (chat_id is mandatory) */
