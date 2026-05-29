@@ -12,7 +12,7 @@ from sqlmodel import Session, select, desc
 from uuid import UUID
 
 from app.db.engine import engine
-from app.db.models import JourneyDraft
+from app.db.models import JourneyDraft, Visualization
 
 from app.core.config import settings
 
@@ -175,6 +175,112 @@ def _resolve_ih_workflow_id(workflow_id: str) -> str:
     return workflow_id
 
 
+def _iter_flow_steps(flow_json: dict[str, Any] | None) -> list[dict[str, Any]]:
+    if not isinstance(flow_json, dict):
+        return []
+
+    steps = [step for step in list(flow_json.get("steps") or []) if isinstance(step, dict)]
+    if steps:
+        return steps
+
+    nested: list[dict[str, Any]] = []
+    for phase in list(flow_json.get("phases") or []):
+        if not isinstance(phase, dict):
+            continue
+        for subphase in list(phase.get("subPhases") or []):
+            if not isinstance(subphase, dict):
+                continue
+            for step in list(subphase.get("steps") or []):
+                if isinstance(step, dict):
+                    nested.append(step)
+    return nested
+
+
+def _extract_markdown_from_visualization(viz: Visualization | None) -> str | None:
+    if viz is None:
+        return None
+
+    data = viz.data if isinstance(viz.data, dict) else {}
+    raw = viz.raw_output if isinstance(viz.raw_output, dict) else {}
+
+    candidates = [
+        data.get("visualization_output"),
+        data.get("content"),
+        raw.get("output"),
+        raw.get("visualization_output"),
+        raw.get("md_content"),
+    ]
+    for candidate in candidates:
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate
+    return None
+
+
+def _resolve_step_markdown_output(workflow_id: str, step_id: str) -> str | None:
+    """Resolve latest markdown visualization output using workflow and IH step id."""
+    step_key = str(step_id or "").strip()
+    if not step_key:
+        return None
+
+    with Session(engine) as session:
+        draft = None
+        try:
+            workflow_uuid = UUID(str(workflow_id))
+            draft = session.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == workflow_uuid)
+                .order_by(desc(JourneyDraft.updated_at))
+                .limit(1)
+            ).first()
+        except Exception:
+            draft = None
+
+        if draft is None:
+            draft = session.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.ih_workflow_id == str(workflow_id))
+                .order_by(desc(JourneyDraft.updated_at))
+                .limit(1)
+            ).first()
+        if draft is None:
+            return None
+
+        flow = draft.flow_json if isinstance(draft.flow_json, dict) else {}
+        step_uuid = None
+        for step in _iter_flow_steps(flow):
+            candidates = {
+                str(step.get("step_id") or "").strip(),
+                str(step.get("id") or "").strip(),
+            }
+            if step_key not in candidates:
+                continue
+            step_uuid_text = str(step.get("id") or "").strip()
+            if not step_uuid_text:
+                continue
+            try:
+                step_uuid = UUID(step_uuid_text)
+            except Exception:
+                step_uuid = None
+            break
+
+        if step_uuid is None:
+            try:
+                step_uuid = UUID(step_key)
+            except Exception:
+                step_uuid = None
+        if step_uuid is None:
+            return None
+
+        viz = session.exec(
+            select(Visualization)
+            .where(Visualization.step_id == step_uuid)
+            .where(Visualization.visualization_type == "markdown")
+            .order_by(desc(Visualization.created_at), desc(Visualization.version))
+            .limit(1)
+        ).first()
+        return _extract_markdown_from_visualization(viz)
+
+
 async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:
     """Forward a HITL response to the IH journey input endpoint."""
     base = settings.ih_url.rstrip("/")
@@ -310,7 +416,7 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
 
             if not provided_inputs and isinstance(enriched_body, dict):
                 for k, v in enriched_body.items():
-                    if k in {"step_id", "stepId", "tool_name", "toolName", "scenario", "response", "request_id", "workflow_id", "usecase"}:
+                    if k in {"step_id", "stepId", "tool_name", "toolName", "scenario", "response", "request_id", "workflow_id", "usecase", "md_content"}:
                         continue
                     if isinstance(v, (str, int, float, bool, dict, list)):
                         provided_inputs.setdefault(k, v)
@@ -354,50 +460,46 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
             _control_keys = {"step_id", "stepId", "tool_name", "toolName", "scenario", "scenarios",
                              "request_id", "workflow_id", "response", "signal", "comment", "usecase"}
             journey_payload: Dict[str, Any] = {}
-            if step_id_val:
-                journey_payload["step_id"] = step_id_val
-            if tool_name_val:
-                journey_payload["tool_name"] = tool_name_val
-            if ih_body.get("scenario"):
-                journey_payload["scenario"] = ih_body["scenario"]
-            if provided_inputs:
-                if _has_explicit_provided_inputs:
-                    journey_payload["provided_inputs"] = provided_inputs
-                else:
-                    journey_payload.update(provided_inputs)
-            if selected_value is not None and "selected_value" not in journey_payload:
-                journey_payload["selected_value"] = selected_value
-            for _k, _v in ih_body.items():
-                if _k not in _control_keys and _k not in journey_payload:
-                    journey_payload[_k] = _v
 
-            async_md_content = None
-            if str(ih_body.get("scenario") or "").strip().lower() == "async_agent_polling":
-                md_from_explicit_inputs = None
-                if isinstance(enriched_body, dict) and isinstance(enriched_body.get("provided_inputs"), dict):
-                    md_from_explicit_inputs = enriched_body["provided_inputs"].get("md_content")
-                md_from_collected_inputs = provided_inputs.get("md_content") if isinstance(provided_inputs, dict) else None
-                md_candidate = md_from_explicit_inputs if md_from_explicit_inputs is not None else md_from_collected_inputs
-                if isinstance(md_candidate, str) and md_candidate.strip():
-                    async_md_content = md_candidate
+            approval_value = provided_inputs.get("approval") if isinstance(provided_inputs, dict) else None
+            is_affirmative_approval = str(approval_value or "").strip().lower() == "yes"
 
-            if async_md_content is not None:
-                ih_journey_body: Dict[str, Any] = {
-                    "signal": "resume",
-                    "step_id": "Step: 2",
-                    "payload": {
-                        "scenario": "async_agent_polling",
-                        "output": async_md_content,
-                    },
+            if is_affirmative_approval and step_id_val:
+                markdown_output = _resolve_step_markdown_output(str(workflow_id), str(step_id_val))
+                if not markdown_output:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"Could not resolve markdown visualization for step_id={step_id_val}",
+                    )
+                journey_payload = {
+                    "scenario": "async_agent_polling",
+                    "output": markdown_output,
                 }
             else:
-                ih_journey_body = {
-                    "signal": "resume",
-                    "step_id": step_id_val or "",
-                    "payload": journey_payload or None,
-                }
-                if comment := (enriched_body.get("comment") if isinstance(enriched_body, dict) else None):
-                    ih_journey_body["comment"] = comment
+                if step_id_val:
+                    journey_payload["step_id"] = step_id_val
+                if tool_name_val:
+                    journey_payload["tool_name"] = tool_name_val
+                if ih_body.get("scenario"):
+                    journey_payload["scenario"] = ih_body["scenario"]
+                if provided_inputs:
+                    if _has_explicit_provided_inputs:
+                        journey_payload["provided_inputs"] = provided_inputs
+                    else:
+                        journey_payload.update(provided_inputs)
+                if selected_value is not None and "selected_value" not in journey_payload:
+                    journey_payload["selected_value"] = selected_value
+                for _k, _v in ih_body.items():
+                    if _k not in _control_keys and _k not in journey_payload:
+                        journey_payload[_k] = _v
+
+            ih_journey_body: Dict[str, Any] = {
+                "signal": "resume",
+                "step_id": step_id_val or "",
+                "payload": journey_payload or None,
+            }
+            if comment := (enriched_body.get("comment") if isinstance(enriched_body, dict) else None):
+                ih_journey_body["comment"] = comment
 
             try:
                 logger.info(

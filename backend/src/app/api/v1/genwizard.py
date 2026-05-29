@@ -17,6 +17,7 @@ from app.db.engine import engine
 from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft
 from app.helpers import event_helper
 from app.helpers.notification_helper import fire_genwizard_step_output_received
+from app.services import remediation_events
 from app.services.genwizard_service import GenWizardService, resolve_step_title_from_flow_json
 from app.utils.keycloak import validate_access_token
 
@@ -120,7 +121,9 @@ async def genwizard_webhook(
         json.dumps(payload.model_dump(mode="json", exclude_none=True), indent=2),
     )
 
-    testing_enabled = str(testing or "").strip().lower() in {"1", "true", "yes", "y"}
+    testing_mode = str(testing or "").strip().lower()
+    testing_enabled = testing_mode in {"1", "true", "yes", "y"}
+    partial_mode = testing_mode == "partial"
     if testing_enabled:
         payload_data = payload.model_dump(mode="json", exclude_none=True)
         chat_session_id_text = str(payload_data.get("chat_session_id") or "").strip()
@@ -229,14 +232,27 @@ async def genwizard_webhook(
             "message": "Testing payload accepted and notification queued.",
         }
 
-    # Full webhook processing (normal flow — testing header absent or false)
+    # Full webhook processing (normal flow — testing header absent/false/partial)
     try:
         service = GenWizardService()
-        return await service.handle_webhook(
+        result = await service.handle_webhook(
             payload.model_dump(mode="json"),
             access_token=access_token,
             tenant_id=tenant_id,
+            include_started_status=partial_mode,
         )
+        request_id = str(result.get("request_id") or "").strip()
+        chat_session_id = str(result.get("conversation_id") or "").strip()
+        markdown_persisted = bool(result.get("markdown_persisted"))
+        if markdown_persisted and request_id and chat_session_id:
+            await remediation_events.release_hitl_events(
+                chat_session_id,
+                request_id,
+                step_id=str(result.get("ih_step_id") or "").strip() or None,
+                step_uuid=str(result.get("step_uuid") or "").strip() or None,
+                completion_status=str(result.get("step_status") or "completed").strip() or "completed",
+            )
+        return result
     except ValueError as exc:
         logger.warning("Bad GenWizard webhook request: %s", exc)
         raise HTTPException(
