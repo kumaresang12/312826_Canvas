@@ -2555,7 +2555,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             ) : resolvedIncidentForAskAi ? (
               <div className="h-full min-h-[420px]">
                 {/* Ticket details banner */}
-                <div className="flex items-center gap-4 border-b border-border-light bg-bg-white pl-0 pr-5 py-4">
+                <div className="flex items-center gap-4 border-b border-border-light pl-0 pr-5 py-4">
                   <button
                     type="button"
                     onClick={() => updateActiveTab("dashboard")}
