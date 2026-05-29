@@ -841,7 +841,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(false);
   const [noPreview, setNoPreview] = useState(false);
-  const lastFetchedUuidRef = useRef<string | null>(null);
+  const lastFetchAttemptKeyRef = useRef<string | null>(null);
   const inFlightMarkdownFetchKeyRef = useRef<string | null>(null);
 
   // ── Heading / scroll-spy state ─────────────────────────────────────────────
@@ -872,6 +872,32 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     if (!step) return null;
     return resolveStepUuid(step, stepUuidByStepKey);
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
+
+  const selectedStepProgressTrigger = useMemo(() => {
+    if (!journeyDocument || !selectedStepId) return "";
+
+    const step = findStepByIdentifier(journeyDocument.steps, selectedStepId);
+    if (!step) return "";
+
+    const status = getStepStatus(
+      step,
+      completedSteps,
+      startedSteps,
+      currentStepId,
+      stepUuidByStepKey,
+      stepKeyByStepId,
+    );
+
+    return `${status}:${currentStepId ?? ""}`;
+  }, [
+    journeyDocument,
+    selectedStepId,
+    completedSteps,
+    startedSteps,
+    currentStepId,
+    stepUuidByStepKey,
+    stepKeyByStepId,
+  ]);
   const canEditCacheKey = selectedStepUuid
     ? `${selectedStepUuid}:${projectSyncVersion}`
     : null;
@@ -1048,7 +1074,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setActiveHeadingId("");
     setNoPreview(false);
     setFetchError(null);
-    lastFetchedUuidRef.current = null;
+    lastFetchAttemptKeyRef.current = null;
     inFlightMarkdownFetchKeyRef.current = null;
   }, [selectedStepId]);
 
@@ -1065,7 +1091,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       _setApiMarkdown(cachedMarkdown);
       setNoPreview(false);
       setFetchError(null);
-      lastFetchedUuidRef.current = selectedStepUuid;
       // For markdown-type cached results, a paired source-code visualization may
       // also exist (reverse-engineering steps). Don't short-circuit — let the
       // full fetch below run so sourceCodeVisualization is hydrated correctly.
@@ -1082,16 +1107,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       setNoPreview(true);
     }
 
-    // Dedup: skip if already fetched this UUID and have a result
+    const fetchAttemptKey = `${chatSessionId}:${selectedStepUuid}:${selectedStepProgressTrigger}`;
+
+    // Dedup: avoid duplicate calls for the same step at the same progress state.
     if (
-      lastFetchedUuidRef.current === selectedStepUuid &&
+      lastFetchAttemptKeyRef.current === fetchAttemptKey &&
       (apiMarkdown || noPreview || fetchError)
     ) {
       return;
     }
-    lastFetchedUuidRef.current = selectedStepUuid;
+    lastFetchAttemptKeyRef.current = fetchAttemptKey;
 
-    const fetchKey = `${chatSessionId}:${selectedStepUuid}`;
+    const fetchKey = fetchAttemptKey;
     if (
       inFlightMarkdownFetchKeyRef.current === fetchKey ||
       inFlightVisualizationFetchKeys.has(fetchKey)
@@ -1186,7 +1213,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       }
     };
     void fetchData();
-  }, [selectedStepUuid, chatSessionId, getAllVisualizationsByStepId]);
+  }, [
+    selectedStepUuid,
+    selectedStepProgressTrigger,
+    chatSessionId,
+    apiMarkdown,
+    noPreview,
+    fetchError,
+    getAllVisualizationsByStepId,
+    getMarkdownPreviewForStep,
+    setMarkdownPreviewForStep,
+    getNoMarkdownPreviewForStep,
+    setNoMarkdownPreviewForStep,
+  ]);
 
   useEffect(() => {
     if (!selectedStepUuid || !canEditCacheKey) {
@@ -1601,7 +1640,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   // ── Header badge — dynamic based on selected step status ────────────────────
   const selectedStepStatus = useMemo<StepStatus>(() => {
     if (!journeyDocument || !selectedStepId) return "default";
-    const step = journeyDocument.steps.find((s) => s.id === selectedStepId);
+    const step = findStepByIdentifier(journeyDocument.steps, selectedStepId);
     if (!step) return "default";
     return getStepStatus(
       step,
