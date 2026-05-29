@@ -1035,12 +1035,15 @@ export default function UmpBriefEditPage() {
 
         <div className={`flex-1 overflow-y-auto p-8 ${chatCollapsed ? 'pl-14' : ''}`}>
           <div className="space-y-8 max-w-3xl">
-            {/* Initial loading state — STATE_SNAPSHOT hasn't landed yet, so
-                hasBriefShell is false and none of the real cards render.
-                Show the Figma "Delivery V0.1" loading frame: large rounded
-                grey rectangles standing in for the section cards. Replaced
-                in-place by the populated cards on first STATE_DELTA. */}
-            {!hasBriefShell && isStreaming && (
+            {/* Loading / pre-choice state — show the Figma "Delivery V0.1"
+                loading frame (large rounded grey shimmer rectangles) whenever
+                the canvas isn't ready to render cards yet. This covers BOTH
+                the initial stream (before the brief shell lands) AND the
+                RIAI-5268 decision-gate window (shell has streamed in but the
+                user hasn't picked Pre-fill / DIY): the centre stays a clean
+                loading frame instead of flashing to blank. Replaced in-place
+                by the populated cards once `cardsReady` flips true. */}
+            {!cardsReady && (isStreaming || hasBriefShell) && (
               <div className="space-y-4">
                 <div className="h-40 bg-ink-100/70 rounded-2xl shimmer" />
                 <div className="h-72 bg-ink-100/70 rounded-2xl shimmer" />
@@ -2429,8 +2432,12 @@ export default function UmpBriefEditPage() {
         </div>
 
         {/* RIAI-4755 — Canon right-rail panel. Third lane from Figma frames 03,
-            11, 15. Content swaps based on which section card is focused. */}
-        <CanonPanel block={focusedBlock} brief={brief} />
+            11, 15. Content swaps based on which section card is focused.
+            RIAI-5268 follow-up: the rail is part of the canvas, so it stays
+            hidden until the user makes the Pre-fill / DIY choice — same gate
+            as the cards. (RIAI-5278: once shown it only carries Canon data for
+            the focused card, never Audience-on-load.) */}
+        {cardsReady && <CanonPanel block={focusedBlock} brief={brief} />}
 
         {/* Bottom indicator — sticky progress pill while incomplete, full-width
             Complete bar with Submit CTA when all required sections done.
