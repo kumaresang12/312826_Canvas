@@ -223,6 +223,26 @@ function AssigneeInitials({ name }: { name: string }) {
   );
 }
 
+function getTicketType(id: string): string {
+  const prefix = (id ?? "").split("-")[0]?.toUpperCase() ?? "";
+  if (prefix === "CHG") return "Change request";
+  if (prefix === "INC") return "Incident";
+  if (prefix === "PRB") return "Problem";
+  if (prefix === "SCTASK" || prefix === "TASK") return "Task";
+  return "Ticket";
+}
+
+function formatTicketDate(value: string): string {
+  if (!value) return "";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const day = parsed.getDate();
+  const month = parsed.toLocaleString("en-US", { month: "short" });
+  const hours = String(parsed.getHours()).padStart(2, "0");
+  const minutes = String(parsed.getMinutes()).padStart(2, "0");
+  return `${day} ${month}, ${hours}:${minutes}`;
+}
+
 function splitLastUpdated(value: string): { time: string; date: string } {
   const normalized = value.trim();
   if (!normalized) return { time: "-", date: "-" };
@@ -1806,7 +1826,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
 
   return (
     <section className="h-full min-h-0 w-full overflow-auto py-5">
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5 px-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-[16px] font-medium leading-tight text-text-primary">
@@ -1825,6 +1845,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           </button>
         </div>
 
+        <div className="flex flex-col gap-5">
         <div className="text-sm">
           <div className="flex items-center gap-6 pb-2">
             <button
@@ -1882,7 +1903,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
         </div>
 
         {activeTab === "dashboard" ? (
-          <>
+          <div className="flex flex-col gap-5">
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
               {isSummaryLoading ? (
                 <article
@@ -2206,7 +2227,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       <th className="px-5 py-3 font-medium">Priority</th>
                       <th className="px-5 py-3 font-medium">Completion</th>
                       <th className="px-5 py-3 font-medium">Last updated</th>
-                      <th className="px-5 py-3 font-medium">Resolved by</th>
+                      <th className="px-5 py-3 font-medium">Owned By</th>
                       <th className="px-5 py-3 font-medium">Action</th>
                     </tr>
                   </thead>
@@ -2354,9 +2375,10 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                               </p>
                             </td>
                             <td className="px-5 py-4 align-top">
-                              {row.created_by &&
-                              (row.journey_status ?? "").toLowerCase() ===
-                                "execution_completed" ? (
+                              {row.chat_id &&
+                              (row.created_by_first_name ||
+                                row.created_by_last_name ||
+                                row.created_by) ? (
                                 <div className="flex items-center gap-2">
                                   {row.created_by_first_name ||
                                   row.created_by_last_name ? (
@@ -2523,7 +2545,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                 </div>
               )}
             </section>
-          </>
+          </div>
         ) : (
           <section className="min-h-[420px]">
             {isAskAiInitialLoading ? (
@@ -2532,6 +2554,54 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               </div>
             ) : resolvedIncidentForAskAi ? (
               <div className="h-full min-h-[420px]">
+                {/* Ticket details banner */}
+                <div className="flex items-center gap-4 border-b border-border-light bg-bg-white pl-0 pr-5 py-4">
+                  <button
+                    type="button"
+                    onClick={() => updateActiveTab("dashboard")}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border-light text-sm text-text-secondary transition-colors hover:bg-bg-muted"
+                    aria-label="Back to dashboard"
+                  >
+                    ←
+                  </button>
+                  <div className="min-w-0">
+                    <p className="truncate text-body-md-large font-semibold leading-snug text-text-primary">
+                      {resolvedIncidentForAskAi.summary || resolvedIncidentForAskAi.id}
+                    </p>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0 text-body-sm text-text-secondary">
+                      <span>{getTicketType(resolvedIncidentForAskAi.id)}</span>
+                      {resolvedIncidentForAskAi.id && (
+                        <>
+                          <span aria-hidden className="text-border-default">•</span>
+                          <span>{resolvedIncidentForAskAi.id}</span>
+                        </>
+                      )}
+                      {resolvedIncidentForAskAi.last_updated && (
+                        <>
+                          <span aria-hidden className="text-border-default">•</span>
+                          <span>{formatTicketDate(resolvedIncidentForAskAi.last_updated)}</span>
+                        </>
+                      )}
+                      {(() => {
+                        const ownerName = [
+                          resolvedIncidentForAskAi.created_by_first_name,
+                          resolvedIncidentForAskAi.created_by_last_name,
+                        ]
+                          .filter(Boolean)
+                          .join(" ") ||
+                          resolvedIncidentForAskAi.created_by ||
+                          resolvedIncidentForAskAi.assigned_to_name ||
+                          null;
+                        return ownerName ? (
+                          <>
+                            <span aria-hidden className="text-border-default">•</span>
+                            <span>Owner {ownerName}</span>
+                          </>
+                        ) : null;
+                      })()}
+                    </p>
+                  </div>
+                </div>
                 <AmsAskAiStepOnlyPreview
                   incident={resolvedIncidentForAskAi}
                   stepStatuses={
@@ -2553,6 +2623,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             )}
           </section>
         )}
+        </div>
       </div>
       {remediateToast && (
         <Toast
