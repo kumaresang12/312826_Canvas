@@ -408,9 +408,39 @@
 
   &.fmp-toc-list-item--h3 {
     counter-increment: toc-h3;
+    counter-reset: toc-h4;
     padding-left: 60px;
     .fmp-toc-sub-item__text::before {
       content: counter(toc-h1) '.' counter(toc-h2) '.' counter(toc-h3) ' ';
+    }
+  }
+
+  // Deeper levels — markdown commonly nests "1.1.1.1"-style headings
+  // as h4/h5/h6. Indent further and keep the dotted counter prefix so
+  // they remain readable in the sidebar.
+  &.fmp-toc-list-item--h4 {
+    counter-increment: toc-h4;
+    counter-reset: toc-h5;
+    padding-left: 72px;
+    .fmp-toc-sub-item__text::before {
+      content: counter(toc-h1) '.' counter(toc-h2) '.' counter(toc-h3) '.' counter(toc-h4) ' ';
+    }
+  }
+
+  &.fmp-toc-list-item--h5 {
+    counter-increment: toc-h5;
+    counter-reset: toc-h6;
+    padding-left: 84px;
+    .fmp-toc-sub-item__text::before {
+      content: counter(toc-h1) '.' counter(toc-h2) '.' counter(toc-h3) '.' counter(toc-h4) '.' counter(toc-h5) ' ';
+    }
+  }
+
+  &.fmp-toc-list-item--h6 {
+    counter-increment: toc-h6;
+    padding-left: 96px;
+    .fmp-toc-sub-item__text::before {
+      content: counter(toc-h1) '.' counter(toc-h2) '.' counter(toc-h3) '.' counter(toc-h4) '.' counter(toc-h5) '.' counter(toc-h6) ' ';
     }
   }
 }

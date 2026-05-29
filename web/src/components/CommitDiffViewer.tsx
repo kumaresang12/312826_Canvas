@@ -9,6 +9,7 @@ import {
 } from "react-icons/md";
 
 import { API_BASE_URL, authFetch } from "../api/auth-fetch";
+import { useTheme } from "../contexts/ThemeProvider";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -100,6 +101,9 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
   journeyId,
   autoLoad = true,
 }) => {
+  const { mode } = useTheme();
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const [resolvedHeightPx, setResolvedHeightPx] = useState<number | null>(null);
   const [diffOriginalContent, setDiffOriginalContent] = useState<string | null>(
     null,
   );
@@ -627,6 +631,43 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
     if (autoLoad) void handleLoad();
   }, [autoLoad, handleLoad]);
 
+  useEffect(() => {
+    const updateResolvedHeight = () => {
+      if (!containerRef.current) return;
+      const parent = containerRef.current.parentElement;
+      const parentHeight = parent?.clientHeight ?? 0;
+
+      // In embedded/minimized mode, lock to the parent box to avoid editor/container mismatch.
+      if (parentHeight > 0) {
+        setResolvedHeightPx(parentHeight);
+        return;
+      }
+
+      const rect = containerRef.current.getBoundingClientRect();
+      const viewportHeight =
+        window.visualViewport?.height ?? document.documentElement.clientHeight;
+      const available = Math.max(0, Math.floor(viewportHeight - rect.top));
+      setResolvedHeightPx(available);
+    };
+
+    updateResolvedHeight();
+    window.addEventListener("resize", updateResolvedHeight);
+
+    let observer: ResizeObserver | null = null;
+    if (
+      typeof ResizeObserver !== "undefined" &&
+      containerRef.current?.parentElement
+    ) {
+      observer = new ResizeObserver(() => updateResolvedHeight());
+      observer.observe(containerRef.current.parentElement);
+    }
+
+    return () => {
+      window.removeEventListener("resize", updateResolvedHeight);
+      observer?.disconnect();
+    };
+  }, []);
+
   // -------------------------------------------------------------------------
   // Tree renderer
   // -------------------------------------------------------------------------
@@ -717,22 +758,13 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
 
   return (
     <div
+      ref={containerRef}
       className="h-full overflow-hidden relative flex flex-col"
-      style={{ minHeight: 0 }}
+      style={{
+        minHeight: 0,
+        height: resolvedHeightPx ? `${resolvedHeightPx}px` : "100%",
+      }}
     >
-      {/* Branch commit SHAs info bar */}
-      {branchCommitShas && (
-        <div className="shrink-0 px-4 py-2 text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-subtle)] border-b border-[var(--color-border-default)]">
-          <span className="font-medium">Branch:</span> {branchCommitShas.branch}
-          {" · "}
-          <span className="font-medium">Current:</span>{" "}
-          {branchCommitShas.current_commit_sha}
-          {" · "}
-          <span className="font-medium">Previous:</span>{" "}
-          {branchCommitShas.previous_commit_sha ?? "N/A"}
-        </div>
-      )}
-
       {/* Error banner */}
       {diffError && (
         <div className="shrink-0 px-4 py-2 text-xs text-red-600 bg-red-50 border-b border-red-200">
@@ -742,12 +774,15 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
 
       {/* File tree + Monaco diff */}
       <div
-        className="flex-1 overflow-x-auto overflow-y-hidden"
+        className="flex-1 h-full overflow-x-auto overflow-y-hidden"
         style={{ minHeight: 0 }}
       >
-        <div className="flex h-full min-w-[640px]" style={{ minHeight: 0 }}>
+        <div
+          className="flex h-full min-w-[640px] items-stretch"
+          style={{ minHeight: 0 }}
+        >
           {/* Left: source-tree sidebar */}
-          <div className="w-[clamp(140px,20vw,240px)] min-w-[140px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
+          <div className="h-full w-[clamp(140px,20vw,240px)] min-w-[140px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
             {diffFileTree.length > 0 ? (
               <ul className="py-1 px-1">{renderTree(diffFileTree)}</ul>
             ) : (
@@ -758,11 +793,12 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
           </div>
 
           {/* Right: diff editor */}
-          <div className="min-w-[420px] flex-1" style={{ minHeight: 0 }}>
+          <div className="h-full min-w-[420px] flex-1" style={{ minHeight: 0 }}>
             {diffOriginalContent !== null && diffModifiedContent !== null ? (
               <DiffEditor
                 height="100%"
                 language="plaintext"
+                theme={mode === "dark" ? "vs-dark" : "vs"}
                 original={diffOriginalContent}
                 modified={diffModifiedContent}
                 options={{

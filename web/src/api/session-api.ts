@@ -948,6 +948,9 @@ export interface ServiceNowDashboardTicketItem {
   chat_id: string | null;
   journey_id: string | null;
   journey_status: string | null;
+  created_by: string | null;
+  created_by_first_name: string | null;
+  created_by_last_name: string | null;
 }
 
 /** Response from `POST /v1/servicenow/incidents/{id}/remediate`. */
@@ -1245,11 +1248,17 @@ export function useGetServiceNowIncidentsByPriority() {
 
 /**
  * Fetch ServiceNow dashboard ticket list for table.
- * GET /v1/servicenow/tickets/dashboard/list?limit=20
+ * GET /v1/servicenow/tickets/dashboard/list?limit=20&offset=0
  */
+export interface ServiceNowDashboardTicketListResponse {
+  total: number;
+  items: ServiceNowDashboardTicketItem[];
+}
+
 export async function fetchServiceNowDashboardTickets(
   limit: number = 20,
-): Promise<ServiceNowDashboardTicketItem[]> {
+  offset: number = 0,
+): Promise<ServiceNowDashboardTicketListResponse> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
     // BFF auth: backend validates cookie-backed session.
@@ -1257,6 +1266,7 @@ export async function fetchServiceNowDashboardTickets(
 
   const params = new URLSearchParams();
   params.set("limit", String(limit));
+  params.set("offset", String(offset));
 
   const response = await authFetch(
     `${API_BASE_URL}/v1/servicenow/tickets/dashboard/list?${params.toString()}`,
@@ -1280,10 +1290,12 @@ export async function fetchServiceNowDashboardTickets(
     throw new Error(errorMessage);
   }
 
-  const data = (await response.json()) as ServiceNowDashboardTicketItem[];
-  if (!Array.isArray(data)) return [];
+  const data = (await response.json()) as { total?: number; items?: unknown[] };
+  const rawItems = Array.isArray(data.items) ? data.items : [];
 
-  return data.map((item) => ({
+  return {
+    total: typeof data.total === "number" ? data.total : 0,
+    items: (rawItems as ServiceNowDashboardTicketItem[]).map((item) => ({
     id: String(item?.id ?? ""),
     sys_id: String(item?.sys_id ?? ""),
     summary: String(item?.summary ?? ""),
@@ -1298,7 +1310,11 @@ export async function fetchServiceNowDashboardTickets(
     chat_id: item?.chat_id ? String(item.chat_id) : null,
     journey_id: item?.journey_id ? String(item.journey_id) : null,
     journey_status: item?.journey_status ? String(item.journey_status) : null,
-  }));
+    created_by: item?.created_by ? String(item.created_by) : null,
+    created_by_first_name: item?.created_by_first_name ? String(item.created_by_first_name) : null,
+    created_by_last_name: item?.created_by_last_name ? String(item.created_by_last_name) : null,
+  })),
+  };
 }
 
 /**
@@ -1564,9 +1580,9 @@ export function useExecuteJourneyAllSteps() {
  */
 export function useGetServiceNowDashboardTickets() {
   return useCallback(
-    async (limit: number = 20): Promise<ServiceNowDashboardTicketItem[]> => {
+    async (limit: number = 20, offset: number = 0): Promise<ServiceNowDashboardTicketListResponse> => {
       // BFF auth: backend validates cookie-backed session via authFetch.
-      return fetchServiceNowDashboardTickets(limit);
+      return fetchServiceNowDashboardTickets(limit, offset);
     },
     [],
   );
