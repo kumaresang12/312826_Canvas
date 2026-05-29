@@ -25,8 +25,13 @@ export interface CanvasStepLandingRouteState {
   project_id: string;
   projectId: string;
   step_id: string;
+  isViewTask?: boolean;
+  step_name?: string;
   chatType?: string;
   created_from?: string;
+  /** Set for ITSM remediate sessions — opens AMS Dashboard tab with its dedicated journey/step view */
+  openAmsRemediateChat?: boolean;
+  amsChatSessionId?: string;
 }
 
 export interface CanvasStepLandingData {
@@ -284,6 +289,11 @@ export async function buildCanvasStepLandingPlan(
     );
   }
 
+  const stepName =
+    typeof stepVisualization.step_name === "string"
+      ? stepVisualization.step_name
+      : undefined;
+
   const routeState: CanvasStepLandingRouteState = {
     sessionId: chatId,
     conversationTitle: chatSession.title ?? undefined,
@@ -291,12 +301,24 @@ export async function buildCanvasStepLandingPlan(
     project_id: chatSession.project_id ?? "",
     projectId: chatSession.project_id ?? "",
     step_id: stepId,
+    isViewTask: true,
+    step_name: stepName,
     chatType: chatSession.type ?? undefined,
     created_from: chatSession.created_from ?? undefined,
+    // ITSM remediate sessions use the dedicated AMS Dashboard tab which
+    // renders AmsIncidentDashboard with proper journey/step view.
+    ...(isItsmRemediate && {
+      openAmsRemediateChat: true,
+      amsChatSessionId: chatId,
+    }),
   };
 
   return {
-    routePath: `${ROUTE_PATHS.PLAYGROUND}/${chatId}`,
+    // ITSM remediate: navigate to /playground (not /playground/{chatId}) so
+    // the openAmsRemediateChat intent triggers the AMS Dashboard tab handler.
+    routePath: isItsmRemediate
+      ? ROUTE_PATHS.PLAYGROUND
+      : `${ROUTE_PATHS.PLAYGROUND}/${chatId}`,
     routeState,
     resolvedIds: { chatId, journeyId, stepId },
     flags: {

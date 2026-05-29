@@ -248,7 +248,9 @@ class GenWizardService:
             hitl_step_execution = db_session.exec(
                 select(JourneyStepExecution)
                 .where(JourneyStepExecution.journey_id == journey_id)
-                .where(JourneyStepExecution.status == "hitl_awaiting")
+                .where(
+                    JourneyStepExecution.status.in_(["hitl_awaiting", "started"])
+                )
                 .order_by(desc(JourneyStepExecution.updated_at))
             ).first()
             if hitl_step_execution is None:

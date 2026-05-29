@@ -228,6 +228,8 @@ type AmsIncidentDashboardProps = {
   initialChatSessionId?: string;
   forceAskAiTab?: boolean;
   disableDashboardTab?: boolean;
+  /** Step ID to auto-focus in the step preview when the dashboard opens (e.g. from a notification). */
+  initialStepId?: string;
   onSelectChatSession?: (chatSessionId: string) => void;
   onActiveTabChange?: (tab: "dashboard" | "ask-ai") => void;
   /** Called when remediation starts and the backend returns a chat_id. */
@@ -247,6 +249,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   initialChatSessionId,
   forceAskAiTab = false,
   disableDashboardTab: _disableDashboardTab = false,
+  initialStepId,
   onSelectChatSession,
   onActiveTabChange,
   onRemediationStarted,
@@ -503,6 +506,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   const [isPriorityLoading, setIsPriorityLoading] = useState(true);
   const [selectedIncident, setSelectedIncident] =
     useState<ServiceNowDashboardTicketItem | null>(null);
+  const [notificationSelectedStepId, setNotificationSelectedStepId] =
+    useState<string | undefined>(undefined);
   const handledInitialChatHydrationRef = useRef<string | null>(null);
   const [isInitialAskAiHydrationResolved, setIsInitialAskAiHydrationResolved] =
     useState(false);
@@ -1629,6 +1634,120 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     return getIncidentActionState(selectedIncident, selectedIndex);
   }, [dashboardTickets, selectedIncident, incidentActionStateByKey]);
 
+  const activeAskAiChatSessionId =
+    normalizeLinkedId(selectedIncidentActionState?.chatSessionId) ??
+    normalizeLinkedId(initialChatSessionId);
+
+  useEffect(() => {
+    setNotificationSelectedStepId(undefined);
+  }, [activeAskAiChatSessionId]);
+
+  useEffect(() => {
+    const handleGenWizardStepOutputReceived = async (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          chatSessionId?: string;
+          journeyId?: string;
+          stepId?: string;
+        }>
+      ).detail;
+
+      const notifiedChatSessionId = normalizeLinkedId(detail?.chatSessionId);
+      const currentChatSessionId = normalizeLinkedId(activeAskAiChatSessionId);
+      const notifiedStepId = normalizeLinkedId(detail?.stepId);
+
+      console.info(
+        "[AmsIncidentDashboard] GenWizard notification chat comparison",
+        {
+          notificationChatSessionId: notifiedChatSessionId,
+          activeChatSessionId: currentChatSessionId,
+          matchesActiveChat: Boolean(
+            notifiedChatSessionId &&
+              currentChatSessionId &&
+              notifiedChatSessionId === currentChatSessionId,
+          ),
+        },
+      );
+
+      if (
+        !notifiedChatSessionId ||
+        !currentChatSessionId ||
+        notifiedChatSessionId !== currentChatSessionId ||
+        !notifiedStepId
+      ) {
+        return;
+      }
+
+      try {
+        const hydratedContext = await hydrateStandaloneChatSession(
+          notifiedChatSessionId,
+        );
+        const hydratedJourneyId =
+          hydratedContext?.journeyId ?? normalizeLinkedId(detail?.journeyId);
+        const hydratedStepStatuses = hydratedContext?.journeyStepStatuses ?? null;
+
+        if (selectedIncident) {
+          const incidentKey = getIncidentKey(selectedIncident);
+          const selectedIndex = dashboardTickets.findIndex(
+            (ticket) =>
+              ticket.sys_id === selectedIncident.sys_id ||
+              ticket.id === selectedIncident.id,
+          );
+
+          if (incidentKey && selectedIndex >= 0) {
+            setIncidentActionStateByKey((prev) => ({
+              ...prev,
+              [incidentKey]: {
+                ...(prev[incidentKey] ??
+                  createInitialIncidentActionState(
+                    selectedIncident,
+                    selectedIndex,
+                  )),
+                chatSessionId: notifiedChatSessionId,
+                journeyId: hydratedJourneyId,
+                journeyStepStatuses: hydratedStepStatuses,
+                isHydrationEnabled: true,
+              },
+            }));
+          }
+        } else {
+          setInitialHydratedJourneyId(hydratedJourneyId ?? null);
+          setInitialHydratedStepStatuses(hydratedStepStatuses);
+        }
+
+        if (hydratedJourneyId) {
+          setInitialHydratedJourneyId(hydratedJourneyId);
+        }
+        if (hydratedStepStatuses) {
+          setInitialHydratedStepStatuses(hydratedStepStatuses);
+        }
+
+        setNotificationSelectedStepId(notifiedStepId);
+      } catch (error) {
+        console.warn(
+          "[AmsIncidentDashboard] Failed to refresh AMS session after genwizard notification",
+          error,
+        );
+      }
+    };
+
+    window.addEventListener(
+      "genwizard-step-output-received",
+      handleGenWizardStepOutputReceived,
+    );
+    return () =>
+      window.removeEventListener(
+        "genwizard-step-output-received",
+        handleGenWizardStepOutputReceived,
+      );
+  }, [
+    activeAskAiChatSessionId,
+    dashboardTickets,
+    hydrateStandaloneChatSession,
+    initialChatSessionId,
+    selectedIncident,
+  ]);
+
   const openCount = summaryByState.open ?? 0;
   const pendingCount = summaryByState.pending ?? 0;
   const onHoldCount = summaryByState.onhold ?? 0;
@@ -2387,6 +2506,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                     selectedIncidentActionState?.journeyId ??
                     initialHydratedJourneyId ??
                     undefined
+                  }
+                  initialSelectedStepId={
+                    notificationSelectedStepId ?? initialStepId
                   }
                 />
               </div>

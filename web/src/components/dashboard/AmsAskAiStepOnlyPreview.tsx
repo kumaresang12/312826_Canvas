@@ -24,6 +24,8 @@ interface AmsAskAiStepOnlyPreviewProps {
   incident: ServiceNowDashboardTicketItem;
   stepStatuses?: JourneyStepStatusFromApi[];
   journeyId?: string;
+  /** Step ID (step_id or step_uuid) to auto-focus when the preview loads (e.g. from a notification). */
+  initialSelectedStepId?: string;
 }
 
 interface AmsIncidentJourneyStep {
@@ -120,7 +122,7 @@ const toPreviewStepStatus = (status: string): StepVisualStatus => {
   return "default";
 };
 
-/** Only completed + error steps have visualization output ready to show. */
+/** Only completed/error steps can show viz. */
 const isStepSelectable = (status: string): boolean => {
   const s = toPreviewStepStatus(status);
   return s === "completed" || s === "error";
@@ -194,8 +196,7 @@ const normalizeVisualizationType = (value: unknown): string =>
     ? value.trim().toLowerCase().replace(/_/g, "-")
     : "";
 
-// Aligned with FullScreenMarkdownPreview's getMarkdownFromPreviewResponse so every
-// field path is covered including raw.result.output and raw.step_output.
+  // Keep extraction aligned with FullScreenMarkdownPreview.
 const getVisualizationContent = (
   response: VisualizationApiResponse | null | undefined,
 ): string => {
@@ -298,7 +299,7 @@ const getPullRequestCompareFilesFromVisualization = (
     files.push({ filename, status });
   }
 
-  // Keep unique files in input order.
+  // Deduplicate while preserving order.
   const seen = new Set<string>();
   return files.filter((f) => {
     if (seen.has(f.filename)) return false;
@@ -336,6 +337,7 @@ export function AmsAskAiStepOnlyPreview({
   incident,
   stepStatuses: initialStepStatuses,
   journeyId,
+  initialSelectedStepId,
 }: AmsAskAiStepOnlyPreviewProps) {
   const chatSessionId =
     typeof incident?.chat_id === "string" && incident.chat_id.trim()
@@ -358,8 +360,10 @@ export function AmsAskAiStepOnlyPreview({
   const selectedStepIdRef = useRef<string | null>(null);
   const prevStepStatusesRef = useRef<typeof initialStepStatuses>(undefined);
   const userHasManuallySelectedRef = useRef(false);
-  // Tracks whether the one-time mount status check has already run for the
-  // current chatSessionId so we never poll in a loop.
+  // Tracks the last initialSelectedStepId that was successfully applied,
+  // so re-focus works when a new notification arrives for the same open tab.
+  const lastAppliedInitialStepIdRef = useRef<string | null>(null);
+  // One-time mount check per chat session.
   const mountCheckDoneRef = useRef<string | null>(null);
   const checkAndUpdateStatusRef = useRef(checkAndUpdateStatus);
   const stepStatusesRef = useRef(stepStatuses);
@@ -410,11 +414,27 @@ export function AmsAskAiStepOnlyPreview({
 
   const selectedStep = useMemo(() => {
     if (!selectedStepId) return defaultSelectableStep;
-    return (
-      orderedSteps.find(
-        (step) => getStepSelectionKey(step) === selectedStepId,
-      ) ?? defaultSelectableStep
+    // Match canonical key first.
+    const byKey = orderedSteps.find(
+      (step) => getStepSelectionKey(step) === selectedStepId,
     );
+    if (byKey) return byKey;
+    // Then match step.id or step.stepId.
+    const byAltId = orderedSteps.find(
+      (step) => step.id === selectedStepId || step.stepId === selectedStepId,
+    );
+    if (byAltId) return byAltId;
+    // If needed, fall back to a synthetic UUID step.
+    if (UUID_REGEX.test(selectedStepId)) {
+      return {
+        id: selectedStepId,
+        title: "Step",
+        stepId: selectedStepId,
+        stepIndex: -1,
+        status: "completed",
+      } satisfies AmsIncidentJourneyStep;
+    }
+    return defaultSelectableStep;
   }, [orderedSteps, selectedStepId, defaultSelectableStep]);
 
   useEffect(() => {
@@ -438,6 +458,42 @@ export function AmsAskAiStepOnlyPreview({
       setSelectedStepId(getStepSelectionKey(selectedStep));
     }
   }, [selectedStep, selectedStepId]);
+
+  // Focus the step specified by initialSelectedStepId (e.g. from a notification).
+  // Applies whenever a new, different stepId arrives (supports re-focus on the
+  // same already-open tab when a second notification comes in).
+  // Strategy:
+  //   1. If found in orderedSteps and selectable → select via canonical key.
+  //   2. If found but not yet selectable → set the ID anyway; selectedStep's
+  //      synthetic-step fallback will call the viz API once it is ready.
+  //   3. If not found in orderedSteps at all but is a valid UUID → set the ID
+  //      directly; the synthetic-step fallback handles the viz API call.
+  useEffect(() => {
+    if (!initialSelectedStepId) return;
+    const normalized = initialSelectedStepId.trim();
+    if (!normalized || !UUID_REGEX.test(normalized)) return;
+    // Skip duplicate IDs.
+    if (lastAppliedInitialStepIdRef.current === normalized) return;
+    // Wait for step statuses.
+    if (orderedSteps.length === 0) return;
+
+    lastAppliedInitialStepIdRef.current = normalized;
+    // Keep auto-jump enabled for notification focus.
+
+    // Prefer a real step match.
+    const target = orderedSteps.find(
+      (step) => step.stepId === normalized || step.id === normalized,
+    );
+    // Clear cached viz before refetch.
+    visualizationCacheRef.current.delete(normalized);
+    if (target) {
+      visualizationCacheRef.current.delete(getStepSelectionKey(target));
+      setSelectedStepId(getStepSelectionKey(target));
+    } else {
+      // Use the raw UUID if no step matches.
+      setSelectedStepId(normalized);
+    }
+  }, [initialSelectedStepId, orderedSteps]);
 
   // Fetch visualization only for selectable (completed/error) steps
   useEffect(() => {

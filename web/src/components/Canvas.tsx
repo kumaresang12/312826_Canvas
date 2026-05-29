@@ -135,6 +135,7 @@ type DocTab = {
   amsForceAskAi?: boolean;
   amsDisableDashboardTab?: boolean;
   amsInitialChatSessionId?: string;
+  amsInitialStepId?: string;
   isAgentCreation?: boolean;
   isAgents?: boolean;
 };
@@ -513,6 +514,10 @@ const Canvas: React.FC<CanvasProps> = ({
   const locationState = location.state as {
     sessionId?: string;
     conversationTitle?: string;
+    journey_ids?: string[];
+    step_id?: string;
+    step_name?: string;
+    isViewTask?: boolean;
     openProjectConfiguration?: boolean;
     openAgentCreation?: boolean;
     projectConfigMode?: ProjectConfigPanelMode;
@@ -539,6 +544,11 @@ const Canvas: React.FC<CanvasProps> = ({
         : false),
   );
   const isAmsRemediateIntent = locationState?.openAmsRemediateChat === true;
+  const isStepFocusIntent =
+    locationState?.isViewTask === true &&
+    typeof locationState?.step_id === "string" &&
+    locationState.step_id.trim().length > 0;
+  const shouldUseCanvasWorkspace = isCanvasWorkspace && !isStepFocusIntent;
   const requestedSidebarChatId = locationState?.sessionId;
 
   // Check if location state targets the active chat session
@@ -851,6 +861,7 @@ const Canvas: React.FC<CanvasProps> = ({
       forceAskAi?: boolean;
       disableDashboardTab?: boolean;
       replaceDefaultIfOnlyTab?: boolean;
+      initialStepId?: string;
     }) => {
       const tabId = detail.tabId;
       const chatSessionId = detail.chatSessionId;
@@ -876,6 +887,16 @@ const Canvas: React.FC<CanvasProps> = ({
             )
           : undefined;
       if (existingAmsTabForChat) {
+        // Update amsInitialStepId so an already-open dashboard re-focuses the new step.
+        if (detail.initialStepId) {
+          setDocTabs((prev) =>
+            prev.map((tab) =>
+              tab.id === existingAmsTabForChat.id
+                ? { ...tab, amsInitialStepId: detail.initialStepId }
+                : tab,
+            ),
+          );
+        }
         activateAmsTab(existingAmsTabForChat.id, chatSessionId);
         return;
       }
@@ -911,6 +932,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   amsInitialChatSessionId: chatSessionId,
                   amsForceAskAi: forceAskAi,
                   amsDisableDashboardTab: shouldDisableDashboardTab,
+                  amsInitialStepId: detail.initialStepId,
                 }
               : tab,
           ),
@@ -948,6 +970,7 @@ const Canvas: React.FC<CanvasProps> = ({
             amsInitialChatSessionId: chatSessionId,
             amsForceAskAi: forceAskAi,
             amsDisableDashboardTab: shouldDisableDashboardTab,
+            amsInitialStepId: detail.initialStepId,
           },
         ];
       });
@@ -1182,6 +1205,12 @@ const Canvas: React.FC<CanvasProps> = ({
       setConversationTitle(routeConversationTitle, resolvedAmsChatSessionId);
     }
 
+    const resolvedInitialStepId =
+      typeof locationState?.step_id === "string" &&
+      locationState.step_id.trim().length > 0
+        ? locationState.step_id.trim()
+        : undefined;
+
     openAmsDashboardTab({
       tabId: `ams-dashboard-${resolvedAmsChatSessionId}`,
       chatSessionId: resolvedAmsChatSessionId,
@@ -1189,6 +1218,7 @@ const Canvas: React.FC<CanvasProps> = ({
       forceNew: true,
       forceAskAi: true,
       replaceDefaultIfOnlyTab: true,
+      initialStepId: resolvedInitialStepId,
     });
 
     // Defer the intent-consuming navigate until AFTER the setDocTabs update from
@@ -3310,6 +3340,7 @@ const Canvas: React.FC<CanvasProps> = ({
                 initialChatSessionId={activeTab?.amsInitialChatSessionId}
                 forceAskAiTab={activeTab?.amsForceAskAi}
                 disableDashboardTab={activeTab?.amsDisableDashboardTab}
+                initialStepId={activeTab?.amsInitialStepId}
                 onActiveTabChange={handleAmsDashboardActiveTabChange}
                 onSelectChatSession={handleAmsIncidentChatSessionChange}
               />
@@ -3473,7 +3504,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               Loading journey flow...
                             </Typography>
                           </div>
-                        ) : pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
+                        ) : pendingChatBindingTabRef.current ? null : shouldUseCanvasWorkspace ? (
                           <CanvasWorkspaceView />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView

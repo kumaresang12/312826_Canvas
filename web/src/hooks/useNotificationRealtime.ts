@@ -140,6 +140,21 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
   };
 }
 
+function extractNotificationValue(
+  raw: Record<string, unknown>,
+  keyDetails: NotificationKeyDetail[],
+  labels: string[],
+): string {
+  for (const label of labels) {
+    const detailValue = keyDetailValue(keyDetails, label);
+    if (detailValue) return detailValue;
+    const rawKey = label.trim().toLowerCase().replace(/\s+/g, '_');
+    const rawValue = String(raw[rawKey] ?? '').trim();
+    if (rawValue) return rawValue;
+  }
+  return '';
+}
+
 function normalizeWsUrl(value: string): string {
   const normalized = value.trim();
   if (normalized.startsWith('wss://') || normalized.startsWith('ws://')) {
@@ -237,6 +252,35 @@ export function useNotificationRealtime() {
           unreadCount: nextUnreadCount,
         };
       });
+
+      if (incoming.type === 'genwizard_step_output_received') {
+        const raw = incoming.raw ?? {};
+        const chatSessionId = extractNotificationValue(raw, incoming.keyDetails ?? [], [
+          'Chat Session ID',
+          'Chat ID',
+          'Conversation ID',
+        ]);
+        const journeyId = extractNotificationValue(raw, incoming.keyDetails ?? [], [
+          'Journey ID',
+        ]);
+        const stepId = extractNotificationValue(raw, incoming.keyDetails ?? [], [
+          'Step ID',
+          'Step',
+        ]);
+
+        if (chatSessionId && stepId) {
+          window.dispatchEvent(
+            new CustomEvent('genwizard-step-output-received', {
+              detail: {
+                notificationId: incoming.id,
+                chatSessionId,
+                journeyId: journeyId || undefined,
+                stepId,
+              },
+            }),
+          );
+        }
+      }
     };
 
     const runBackfill = async () => {
