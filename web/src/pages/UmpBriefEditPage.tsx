@@ -11,7 +11,7 @@ import {
 } from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, patchBrief, sectionChat, submitBrief } from '../api/ump-api';
+import { getBrief, getUmpBaseUrl, patchBrief, sectionChat, submitBrief } from '../api/ump-api';
 import type { WrtSectionContext } from '../api/ump-api';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CalendarPicker from '../components/brief/CalendarPicker';
@@ -183,6 +183,10 @@ const DEMO_AUDIENCE_DETAIL: Record<
 // Alembic migration.
 const AGUI_TENANT_SLUG = 'being-global';
 
+// Flip to `true` to re-enable the low-confidence chip in the UI.
+// Data (brief.typeConfidence, extractedFields[*].confidence) stays on the wire either way.
+const SHOW_LOW_CONFIDENCE_CHIP = false;
+
 type Phase =
   | 'generating'
   | 'selectAudience'
@@ -349,6 +353,14 @@ export default function UmpBriefEditPage() {
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
   const [editSectionsOpen, setEditSectionsOpen] = useState(false);
   const [channelsEditing, setChannelsEditing] = useState(false);
+  const [channelsDraft, setChannelsDraft] = useState<string[]>([]);
+  // Flip to true when the user clicks "Pending Approval" on the Success screen
+  // to review the submitted brief in read-only mode.
+  const [viewingSubmitted, setViewingSubmitted] = useState(false);
+  const canEdit = !viewingSubmitted;
+  // Track manual edits so DIY suppression doesn't hide user-typed values.
+  const [userEditedObjective, setUserEditedObjective] = useState(false);
+  const [userEditedBudget, setUserEditedBudget] = useState(false);
   const [competitorEditing, setCompetitorEditing] = useState(false);
   const [competitorDraft, setCompetitorDraft] = useState('');
   const [messagingEditing, setMessagingEditing] = useState(false);
@@ -535,7 +547,7 @@ export default function UmpBriefEditPage() {
   const initialPrompt = searchParams.get('prompt') || brief?.prompt || '';
 
   const briefStream = useBriefStream({
-    url: '/v1/briefs:stream',
+    url: `${getUmpBaseUrl()}/v1/briefs:stream`,
     projectId: projectId ?? '',
     tenantId: AGUI_TENANT_SLUG,
   });
@@ -567,7 +579,10 @@ export default function UmpBriefEditPage() {
         }
         if (b.competitiveContext) setCompetitiveContext(b.competitiveContext);
         if (b.messaging) setMessaging(b.messaging);
-        if (b.selectedChannels?.length) setSelectedChannels(b.selectedChannels);
+        if (b.selectedChannels?.length) {
+          setSelectedChannels(b.selectedChannels);
+          setChannelsDraft(b.selectedChannels);
+        }
         if (b.selectedKpis?.length) setSelectedKpis(b.selectedKpis);
         if (b.region?.length) setRegion(b.region);
       })
@@ -597,9 +612,14 @@ export default function UmpBriefEditPage() {
     );
   }, [briefStream.brief.id, briefId, projectId]);
 
-  // Bubble streaming errors into the page's existing loadError banner.
+  // Bubble streaming errors into the page's existing loadError banner;
+  // clear the banner when the stream recovers.
   useEffect(() => {
-    if (briefStream.error) setLoadError(briefStream.error);
+    if (briefStream.error) {
+      setLoadError(briefStream.error);
+    } else {
+      setLoadError(null);
+    }
   }, [briefStream.error]);
 
   // Transition out of generating once the stream has finished AND the brief
@@ -668,12 +688,27 @@ export default function UmpBriefEditPage() {
   }
 
   function toggleChannel(id: string) {
-    const next = selectedChannels.includes(id)
-      ? selectedChannels.filter((x) => x !== id)
-      : [...selectedChannels, id];
+    setChannelsDraft((cur) =>
+      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
+    );
+  }
+
+  function commitChannelsDraft() {
+    const next = channelsDraft;
     setSelectedChannels(next);
     void autoSave({ selectedChannels: next });
+    setChannelsEditing(false);
     if (phase === 'channels') setPhase('kpi');
+  }
+
+  function cancelChannelsDraft() {
+    setChannelsDraft(selectedChannels);
+    setChannelsEditing(false);
+  }
+
+  function startChannelsEdit() {
+    setChannelsDraft(selectedChannels);
+    setChannelsEditing(true);
   }
 
   async function handleChatSubmit(text: string) {

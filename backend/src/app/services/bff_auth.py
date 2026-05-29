@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import logging
+import os
 import secrets
 import time
 from collections.abc import Awaitable, Callable
@@ -85,6 +86,23 @@ def _normalize_roles(payload: dict) -> list[str]:
     return sorted(role for role in roles if role)
 
 
+def _normalize_groups(payload: dict) -> list[str]:
+    """Extract Keycloak group memberships from the JWT payload.
+
+    Keycloak emits groups as full paths (e.g. ``/312826-RIAI-ump-N-marketeer``).
+    We strip the leading slash so the frontend can compare plain group names
+    (e.g. ``312826-RIAI-ump-N-marketeer``) without any path prefix gymnastics.
+    """
+    raw_groups = payload.get("groups")
+    if not isinstance(raw_groups, list):
+        return []
+    return sorted(
+        stripped
+        for g in raw_groups
+        if isinstance(g, str) and (stripped := g.lstrip("/").strip())
+    )
+
+
 class BFFAuthError(Exception):
     """Raised when the BFF cannot complete or refresh an auth session."""
 
@@ -96,6 +114,7 @@ class SessionUser(BaseModel):
     preferred_username: str | None = None
     tenant: str | None = None
     roles: list[str] = Field(default_factory=list)
+    groups: list[str] = Field(default_factory=list)
 
 
 class AuthSession(BaseModel):
@@ -426,6 +445,12 @@ def build_user(payload: dict) -> SessionUser:
         or payload.get("realm")
         or (issuer.rstrip("/").split("/realms/")[-1] if "/realms/" in issuer else None)
     )
+    jwt_groups = _normalize_groups(payload)
+    # UMP_EXTRA_GROUPS — comma-separated groups injected server-side for
+    # environments where the Keycloak client lacks a groups mapper.
+    # Safe for sandbox: the UMP API still enforces its own group gate.
+    extra = [g.strip() for g in os.getenv("UMP_EXTRA_GROUPS", "").split(",") if g.strip()]
+    merged_groups = sorted(set(jwt_groups) | set(extra))
     return SessionUser(
         sub=str(payload.get("sub") or ""),
         email=str(payload.get("email") or "") or None,
@@ -433,6 +458,7 @@ def build_user(payload: dict) -> SessionUser:
         preferred_username=str(payload.get("preferred_username") or "") or None,
         tenant=str(tenant) if tenant else None,
         roles=_normalize_roles(payload),
+        groups=merged_groups,
     )
 
 

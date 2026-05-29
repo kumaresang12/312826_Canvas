@@ -127,60 +127,82 @@ export default function UmpBriefNewPage() {
   }, [navigate]);
 
   return (
-    <div ref={popoverRootRef} className="min-h-screen flex bg-white" style={{ fontFamily: 'Inter, sans-serif' }}>
-      {/* Being-app sidebar rail. RIAI-3656: icons wired to stub destinations
-          ahead of the Being shell integration. */}
-      <aside className="w-14 flex flex-col items-center py-5 gap-5 border-r border-ink-100 relative">
-        <button
-          type="button"
-          onClick={() => navigate('/home/archive')}
-          className="text-ink-500 hover:text-ink-900 transition"
-          aria-label="Archive"
-        >
-          <LuArchive size={18} strokeWidth={1.5} />
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate('/home/settings')}
-          className="text-ink-500 hover:text-ink-900 transition"
-          aria-label="Settings"
-        >
-          <LuSettings size={18} strokeWidth={1.5} />
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate('/home')}
-          className="text-ink-500 hover:text-ink-900 transition"
-          aria-label="Home"
-        >
-          <LuHouse size={18} strokeWidth={1.5} />
-        </button>
-        <div className="mt-auto relative">
+    // Outer wrapper is forced to flex-direction: column by the global
+    // `.app-root > *` rule in styles/index.scss — so we add an INNER
+    // wrapper that explicitly uses flex-row for the sidebar | main
+    // layout. Without this, the w-14 aside stacks ABOVE the main column
+    // instead of beside it, which made the icons look mid-page and the
+    // hero look pushed down.
+    <div
+      ref={popoverRootRef}
+      className="min-h-screen bg-white"
+      style={{ fontFamily: 'Inter, sans-serif' }}
+    >
+      <div className="flex flex-row min-h-screen">
+      {/* Being-app sidebar rail.
+          RIAI-4963 #1 (Malavika round 2): match Figma layout — B. brand
+          mark at TOP, divider, then the 4 nav icons stacked at BOTTOM.
+          Previously the B. logo sat in the main content column and the
+          icons were stacked from the top. */}
+      <aside className="w-14 min-h-screen flex flex-col items-center justify-between py-5 border-r border-ink-100 relative">
+        {/* Brand mark + divider — anchored to the TOP via justify-between */}
+        <div className="flex flex-col items-center">
+          <span className="text-base font-semibold text-ink-900 tracking-tight">B.</span>
+          <div className="w-6 border-t border-ink-200 mt-8" />
+        </div>
+        {/* Nav icons — anchored to the BOTTOM via justify-between */}
+        <div className="flex flex-col items-center gap-5 pb-1">
           <button
             type="button"
-            onClick={() => toggle('profile')}
-            className="w-7 h-7 rounded-full bg-ink-100 flex items-center justify-center text-[11px] font-medium text-ink-700 hover:bg-ink-200 transition"
-            aria-label="Profile menu"
-            aria-haspopup="menu"
-            aria-expanded={openPopover === 'profile'}
+            onClick={() => navigate('/home/archive')}
+            className="text-ink-500 hover:text-ink-900 transition"
+            aria-label="Archive"
           >
-            S
+            <LuArchive size={18} strokeWidth={1.5} />
           </button>
-          {openPopover === 'profile' && (
-            <div
-              role="menu"
-              className="absolute left-10 bottom-0 w-40 bg-white border border-ink-200 rounded-md shadow-lg py-1 text-xs text-ink-700 z-50"
+          <button
+            type="button"
+            onClick={() => navigate('/home/settings')}
+            className="text-ink-500 hover:text-ink-900 transition"
+            aria-label="Settings"
+          >
+            <LuSettings size={18} strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/home')}
+            className="text-ink-500 hover:text-ink-900 transition"
+            aria-label="Home"
+          >
+            <LuHouse size={18} strokeWidth={1.5} />
+          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => toggle('profile')}
+              className="w-7 h-7 rounded-full bg-ink-100 flex items-center justify-center text-[11px] font-medium text-ink-700 hover:bg-ink-200 transition"
+              aria-label="Profile menu"
+              aria-haspopup="menu"
+              aria-expanded={openPopover === 'profile'}
             >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleSignOut}
-                className="w-full text-left px-3 py-2 hover:bg-ink-50 transition"
+              S
+            </button>
+            {openPopover === 'profile' && (
+              <div
+                role="menu"
+                className="absolute left-10 bottom-0 w-40 bg-white border border-ink-200 rounded-md shadow-lg py-1 text-xs text-ink-700 z-50"
               >
-                Sign out
-              </button>
-            </div>
-          )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleSignOut}
+                  className="w-full text-left px-3 py-2 hover:bg-ink-50 transition"
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </aside>
 
@@ -202,13 +224,10 @@ export default function UmpBriefNewPage() {
         </div>
       )}
 
-      {/* Main content column */}
+      {/* Main content column. RIAI-4963 #1: the B. brand mark used to sit
+          here at the top of the column. It now lives in the sidebar (per
+          Figma) so the hero gets the vertical real estate it expects. */}
       <div className="flex-1 flex flex-col">
-        {/* Being brand mark — top-left */}
-        <div className="px-8 py-6">
-          <span className="text-xl font-semibold text-ink-900 tracking-tight">B.</span>
-        </div>
-
         {/* Hero — centered */}
         <main className="flex-1 flex flex-col items-center justify-center px-6">
           <div className="w-full max-w-2xl text-center">
@@ -267,21 +286,31 @@ export default function UmpBriefNewPage() {
         </main>
 
         {/* Bottom strip — Project list (left) + Apps quick access (right).
-            RIAI-3656: chevrons toggle real popovers anchored above. */}
-        <footer className="px-8 pt-4 pb-5 flex items-end justify-between text-xs text-ink-500">
+            RIAI-4963 #1 (Malavika round 2): match Figma layout — each side
+            now shows `Label  See all ›`, with a centered chevron-down
+            "discover more" indicator between them. The label itself is the
+            popover trigger (was a separate chevron button); "See all ›"
+            navigates to the full list page. */}
+        <footer className="px-8 pt-4 pb-5 grid grid-cols-3 items-end text-xs text-ink-500">
           {/* Project list — bottom-left */}
-          <div className="relative flex items-center gap-2">
-            <span>Project list</span>
+          <div className="relative flex items-center gap-3 justify-self-start">
             <button
               type="button"
               onClick={() => toggle('projects')}
-              className="w-6 h-6 rounded-full bg-white border border-ink-200 flex items-center justify-center text-ink-400 hover:text-ink-700 hover:border-ink-300 transition"
-              aria-label="Expand project list"
+              className="text-ink-500 hover:text-ink-900 transition"
               aria-haspopup="menu"
               aria-expanded={openPopover === 'projects'}
             >
-              <LuChevronDown size={12} />
+              Project list
             </button>
+            <Link
+              to="/home/projects"
+              onClick={() => setOpenPopover(null)}
+              className="inline-flex items-center gap-1 text-ink-400 hover:text-ink-700 transition"
+            >
+              See all
+              <LuChevronRight size={12} />
+            </Link>
             {openPopover === 'projects' && (
               <div
                 role="menu"
@@ -317,19 +346,37 @@ export default function UmpBriefNewPage() {
             )}
           </div>
 
+          {/* Centered "discover more" chevron — Figma decoration between the
+              two corner groups. Acts as a soft scroll-hint; no click action
+              today. RIAI-4963 #1. */}
+          <div className="justify-self-center">
+            <span
+              aria-hidden
+              className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-ink-200 text-ink-400"
+            >
+              <LuChevronDown size={14} />
+            </span>
+          </div>
+
           {/* Apps — bottom-right */}
-          <div className="relative flex items-center gap-2">
-            <span>Apps</span>
+          <div className="relative flex items-center gap-3 justify-self-end">
             <button
               type="button"
               onClick={() => toggle('apps')}
-              className="w-6 h-6 rounded-full bg-white border border-ink-200 flex items-center justify-center text-ink-400 hover:text-ink-700 hover:border-ink-300 transition"
-              aria-label="Open apps launcher"
+              className="text-ink-500 hover:text-ink-900 transition"
               aria-haspopup="menu"
               aria-expanded={openPopover === 'apps'}
             >
-              <LuChevronDown size={12} />
+              Apps
             </button>
+            <Link
+              to="/home/apps"
+              onClick={() => setOpenPopover(null)}
+              className="inline-flex items-center gap-1 text-ink-400 hover:text-ink-700 transition"
+            >
+              See all
+              <LuChevronRight size={12} />
+            </Link>
             {openPopover === 'apps' && (
               <div
                 role="menu"
@@ -370,6 +417,7 @@ export default function UmpBriefNewPage() {
             )}
           </div>
         </footer>
+      </div>
       </div>
     </div>
   );
