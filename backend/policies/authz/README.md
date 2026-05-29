@@ -4,8 +4,8 @@ The Rego policy that backs project RBAC has moved to the centralized OPA
 repository and is no longer maintained in this repo.
 
 - **Source of truth:** `312826_OPA` →
-  `opa/policies/authz/v1/access/project.rego` (package
-  `authz.v1.access.project`).
+  `opa/policies/authz/v1/access/canvas_project.rego` (package
+  `authz.v1.access.canvas_project`).
 - **Decision endpoint:** `POST /v1/data/authz/v1/decision/decision` on the
   central OPA service.  The pipeline aggregates twelve policy modules,
   including `project_access`.

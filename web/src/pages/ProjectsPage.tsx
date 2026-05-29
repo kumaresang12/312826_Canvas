@@ -48,7 +48,7 @@ interface Project {
   // OPA capability `project.metadata.edit` (owner + editor only). Used to
   // gate the card's "Edit" action so Members don't get a 403 from the
   // backend after clicking through. See LOCAL_KEYCLOAK_SETUP.md / Rego
-  // policy at 312826_OPA/opa/policies/authz/v1/access/project.rego.
+  // policy at 312826_OPA/opa/policies/authz/v1/access/canvas_project.rego.
   canEdit: boolean;
 }
 

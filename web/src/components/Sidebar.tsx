@@ -1284,7 +1284,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   // Rename requires `project.metadata.edit` (owner OR editor). Members must
   // see the row disabled. Mirrors OPA `role_permissions` in
-  // 312826_OPA/opa/policies/authz/v1/access/project.rego — keeping the UI
+  // 312826_OPA/opa/policies/authz/v1/access/canvas_project.rego — keeping the UI
   // in sync avoids a 403 round-trip after the user clicks through.
   const isContextMenuProjectEditable =
     sidebarContextMenu?.kind !== "project" ||

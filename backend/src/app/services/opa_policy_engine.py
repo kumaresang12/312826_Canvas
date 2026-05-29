@@ -1,7 +1,7 @@
 """OPA-backed policy engine for project RBAC decisions.
 
 The role → permission matrix lives in the centralized OPA repo
-(``312826_OPA``) under ``opa/policies/authz/v1/access/project.rego``.  This
+(``312826_OPA``) under ``opa/policies/authz/v1/access/canvas_project.rego``.  This
 module is a thin HTTP client that builds the standard decision-endpoint
 input contract and ships it to OPA.
 
@@ -28,8 +28,8 @@ _EDITOR = "editor"
 _MEMBER = "member"
 
 
-# Fallback matrix — MUST stay in sync with the central project.rego in
-# 312826_OPA (opa/policies/authz/v1/access/project.rego).  Kept here only
+# Fallback matrix — MUST stay in sync with the central canvas_project.rego in
+# 312826_OPA (opa/policies/authz/v1/access/canvas_project.rego).  Kept here only
 # so dev/test envs without an OPA sidecar still behave correctly.
 _FALLBACK_ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     _OWNER: frozenset(

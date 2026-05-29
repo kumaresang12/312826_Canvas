@@ -6,7 +6,7 @@ Flow
 The Canvas BFF owns the *role* of a user on a project (stored in Postgres on
 ``Project.team_members`` JSONB and the ``project_team_member`` table).  All
 *policy* decisions — which role can perform which action — live in OPA in the
-centralized ``312826_OPA`` repo (``opa/policies/authz/v1/access/project.rego``).
+centralized ``312826_OPA`` repo (``opa/policies/authz/v1/access/canvas_project.rego``).
 
 For every project-scoped action the BFF therefore:
 
@@ -76,7 +76,7 @@ class ProjectPermission(str, Enum):
     """Project-scoped permissions enforced by OPA.
 
     Values must stay in lockstep with the role → permission matrix in
-    ``312826_OPA/opa/policies/authz/v1/access/project.rego``.
+    ``312826_OPA/opa/policies/authz/v1/access/canvas_project.rego``.
     """
 
     METADATA_VIEW = "project.metadata.view"
