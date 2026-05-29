@@ -5486,6 +5486,40 @@ export interface HitlResponsePayload {
  *
  * For AMS workflows set `body.usecase = "ams"` — tool_name is then optional.
  */
+const _MCP_UI_AFFIRMATIVE_VALUE = "yes";
+
+export interface HitlScenarioResolutionContext {
+  source?: "mcp_quick_actions";
+  hitlFieldName?: string | null;
+}
+
+/**
+ * When provided_inputs contains an affirmative "approval" value, the backend
+ * switches to the async_agent_polling flow.  This helper makes the intent
+ * explicit by overriding the scenario on the frontend side as well so both
+ * layers agree on the scenario that is sent to IH.
+ */
+export function resolveHitlScenario(
+  scenario: string | undefined,
+  providedInputs?: Record<string, unknown>,
+  context?: HitlScenarioResolutionContext,
+): string {
+  const isQuickActionsApprovalField =
+    context?.source === "mcp_quick_actions" &&
+    String(context?.hitlFieldName ?? "").trim().toLowerCase() === "approval";
+
+  if (
+    isQuickActionsApprovalField &&
+    typeof providedInputs === "object" &&
+    providedInputs !== null &&
+    "approval" in providedInputs &&
+    String(providedInputs["approval"] ?? "").trim().toLowerCase() === _MCP_UI_AFFIRMATIVE_VALUE
+  ) {
+    return "async_agent_polling";
+  }
+  return scenario ?? "missing_input";
+}
+
 export async function postHitlResponse(
   body: HitlResponsePayload,
   file?: File,
