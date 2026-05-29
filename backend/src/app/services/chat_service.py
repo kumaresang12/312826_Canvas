@@ -2194,7 +2194,19 @@ async def stream_and_log_chat_completion(
                                                     model=model_for_payload,
                                                     ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
                                                     ):
-                                                        if kind == "chat":
+                                                        if kind == "project_init":
+                                                            formatted_chat_response += value
+                                                            yield (
+                                                                "data: "
+                                                                + json.dumps({"type": "content", "content": value})
+                                                                + "\n\n"
+                                                            )
+                                                            yield (
+                                                                "data: "
+                                                                + json.dumps({"type": "system_generated", "metadata": {"event": "project_init_response", "message": "User initiated project save"}})
+                                                                + "\n\n"
+                                                            )
+                                                        elif kind == "chat":
                                                             formatted_chat_response += value
                                                             yield (
                                                                 "data: "
@@ -2442,7 +2454,19 @@ async def stream_and_log_chat_completion(
                             chat_response_for_formatting,
                             ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
                             ):
-                                if kind == "chat":
+                                if kind == "project_init":
+                                    formatted_chat_response += value
+                                    yield (
+                                        "data: "
+                                        + json.dumps({"type": "content", "content": value})
+                                        + "\n\n"
+                                    )
+                                    yield (
+                                        "data: "
+                                        + json.dumps({"type": "system_generated", "metadata": {"event": "project_init_response", "message": "User initiated project save"}})
+                                        + "\n\n"
+                                    )
+                                elif kind == "chat":
                                     formatted_chat_response += value
                                     yield (
                                         "data: "

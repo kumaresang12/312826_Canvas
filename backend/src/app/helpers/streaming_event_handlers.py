@@ -14,6 +14,53 @@ logger = logging.getLogger(__name__)
 
 
 _ASK_MODE_ICON_BASE_PATH = os.getenv("ASK_MODE_ICON_BASE_PATH", "/assets").strip() or "/assets"
+
+_PROJECT_SAVE_CANNED_RESPONSE = (
+    "Got it, converting your ongoing sessions into a project.\n\n"
+    "Conversion complete - you can now save it as a project."
+)
+
+
+async def _is_project_save_intent_llm(user_question: str) -> bool:
+    """LLM-based fallback to detect project-save intent missed by the regex.
+
+    Uses a tiny classification prompt (max 5 tokens) with a 3-second timeout so
+    it adds minimal latency.  Returns False on any failure so the caller always
+    degrades gracefully to the normal Ask Mode flow.
+    """
+    from app.core.llm_client import LLMClient  # local import avoids circular deps
+    try:
+        client = LLMClient(timeout=3)
+        if not client._is_configured():
+            return False
+        result = await client.complete(
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a binary classifier. "
+                        "Reply with exactly YES if the user wants to save, create, or "
+                        "organise the current chat/conversation as a project. "
+                        "Reply with exactly NO otherwise."
+                    ),
+                },
+                {"role": "user", "content": user_question},
+            ],
+            extra_body={"max_tokens": 5},
+        )
+        intent = (result or "").strip().upper().startswith("YES")
+        logger.info(
+            "LLM project-intent classifier: question=%r  raw_response=%r  intent=%s",
+            user_question[:120],
+            (result or "").strip(),
+            intent,
+        )
+        return intent
+    except Exception:
+        logger.debug("_is_project_save_intent_llm failed, skipping", exc_info=True)
+        return False
+
+
 if not _ASK_MODE_ICON_BASE_PATH.startswith("/"):
     _ASK_MODE_ICON_BASE_PATH = f"/{_ASK_MODE_ICON_BASE_PATH}"
 _ASK_MODE_ICON_BASE_PATH = _ASK_MODE_ICON_BASE_PATH.rstrip("/")
@@ -1403,11 +1450,18 @@ async def generate_ask_mode_output(
     - Canvas call: full structured document, runs in parallel as a background task
 
     Yields:
-      ("chat", chunk)        — chat tokens streamed to UI as generated (~5s)
-      ("canvas", full_md)    — canvas document once complete (~12s, runs in parallel)
+      ("chat", chunk)          — chat tokens streamed to UI as generated (~5s)
+      ("canvas", full_md)      — canvas document once complete (~12s, runs in parallel)
+      ("project_init", text)   — project-save intent detected; caller should emit project_init_response SSE
     """
     from app.core.llm_client import LLMClient  # local import avoids circular deps
     import asyncio
+
+    # Short-circuit: if the user's message is a project-save intent, emit a canned
+    # acknowledgement + signal the caller to open the project config panel.
+    if await _is_project_save_intent_llm(user_question):
+        yield "project_init", _PROJECT_SAVE_CANNED_RESPONSE
+        return
 
     system_prompt = (
         "You are a business intelligence assistant for Accenture's sales and advisory teams. "

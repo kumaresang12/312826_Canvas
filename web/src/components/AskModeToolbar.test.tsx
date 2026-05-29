@@ -4,34 +4,57 @@ import { describe, expect, it, vi } from "vitest";
 import { AskModeToolbar } from "./AskModeToolbar";
 
 describe("AskModeToolbar", () => {
-  it("renders Save as Project action when project is not linked", () => {
-    const onOpenProject = vi.fn();
+  it("renders Save button as enabled by default", () => {
+    render(<AskModeToolbar isProjectLinked={false} />);
 
-    render(
-      <AskModeToolbar isProjectLinked={false} onOpenProject={onOpenProject} />,
-    );
-
-    const openProjectButton = screen.getByRole("button", {
-      name: "Save as Project",
+    const saveButton = screen.getByRole("button", {
+      name: "Save",
     });
-    expect(openProjectButton).toBeTruthy();
-    expect(openProjectButton.hasAttribute("disabled")).toBe(false);
-
-    fireEvent.click(openProjectButton);
-    expect(onOpenProject).toHaveBeenCalledTimes(1);
+    expect(saveButton).toBeTruthy();
+    expect(saveButton.hasAttribute("disabled")).toBe(false);
   });
 
-  it("renders Open Project action when project is linked", () => {
+  it("renders Save button as enabled when isSaveAsProjectEnabled is true", () => {
+    const onSaveAsProject = vi.fn();
+
+    render(
+      <AskModeToolbar
+        isProjectLinked={false}
+        isSaveAsProjectEnabled={true}
+        onSaveAsProject={onSaveAsProject}
+      />,
+    );
+
+    const saveButton = screen.getByRole("button", {
+      name: "Save",
+    });
+    expect(saveButton.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(saveButton);
+    expect(onSaveAsProject).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders Project Settings button as enabled when project is linked", () => {
     const onOpenProject = vi.fn();
 
     render(<AskModeToolbar isProjectLinked onOpenProject={onOpenProject} />);
 
-    const openProjectButton = screen.getByRole("button", {
-      name: "Open Project",
+    const projectSettingsButton = screen.getByRole("button", {
+      name: "Project Settings",
     });
-    expect(openProjectButton).toBeTruthy();
+    expect(projectSettingsButton).toBeTruthy();
+    expect(projectSettingsButton.hasAttribute("disabled")).toBe(false);
 
-    fireEvent.click(openProjectButton);
+    fireEvent.click(projectSettingsButton);
     expect(onOpenProject).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders Project Settings button as disabled when project is not linked", () => {
+    render(<AskModeToolbar isProjectLinked={false} />);
+
+    const projectSettingsButton = screen.getByRole("button", {
+      name: "Project Settings",
+    });
+    expect(projectSettingsButton.hasAttribute("disabled")).toBe(true);
   });
 });

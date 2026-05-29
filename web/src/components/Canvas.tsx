@@ -1735,6 +1735,15 @@ const Canvas: React.FC<CanvasProps> = ({
     return () => window.removeEventListener("llm-system-event", stableHandler);
   }, []); // empty — listener is stable; latest handler logic lives in the ref above
 
+  // Listen for save-as-project requests dispatched by the chat panel reaction bar.
+  useEffect(() => {
+    const handleSaveAsProject = () => {
+      openProjectConfigurationForActiveChat("save");
+    };
+    window.addEventListener("canvas-save-as-project-requested", handleSaveAsProject);
+    return () => window.removeEventListener("canvas-save-as-project-requested", handleSaveAsProject);
+  }, [openProjectConfigurationForActiveChat]);
+
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
   // restore from zustand cache first and only fetch draft if cache is missing.
   const draftLoadedForChatKeyRef = useRef<string | null>(null);
@@ -2663,11 +2672,10 @@ const Canvas: React.FC<CanvasProps> = ({
                                 effectiveProjectId ?? sessionProjectId,
                               )}
                               onOpenProject={() =>
-                                openProjectConfigurationForActiveChat(
-                                  effectiveProjectId ?? sessionProjectId
-                                    ? "view"
-                                    : "save",
-                                )
+                                openProjectConfigurationForActiveChat("view")
+                              }
+                              onSaveAsProject={() =>
+                                openProjectConfigurationForActiveChat("save")
                               }
                               onCopy={async () => {
                                 const el = askModePanelBodyRef.current;
