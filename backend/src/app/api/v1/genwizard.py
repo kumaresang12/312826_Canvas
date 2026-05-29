@@ -243,7 +243,8 @@ async def genwizard_webhook(
         )
         request_id = str(result.get("request_id") or "").strip()
         chat_session_id = str(result.get("conversation_id") or "").strip()
-        if request_id and chat_session_id:
+        markdown_persisted = bool(result.get("markdown_persisted"))
+        if markdown_persisted and request_id and chat_session_id:
             await remediation_events.release_hitl_events(
                 chat_session_id,
                 request_id,

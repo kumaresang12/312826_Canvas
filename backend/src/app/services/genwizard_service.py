@@ -204,6 +204,8 @@ class GenWizardService:
             conversation_id_text,
         )
 
+        markdown_persisted = False
+
         with Session(engine) as db_session:
             # --- 1. Resolve chat session -----------------------------------------------
             chat_session = db_session.exec(
@@ -327,6 +329,7 @@ class GenWizardService:
             db_session.add(draft)
             db_session.commit()
             db_session.refresh(draft)
+            markdown_persisted = True
 
         # --- 8. Fire notification/event to user (best-effort, non-blocking) ---------
         try:
@@ -364,6 +367,7 @@ class GenWizardService:
             "draft_id": str(draft.draft_id),
             "ih_step_id": ih_step_id,
             "step_uuid": str(step_uuid),
-                "request_id": request_id_text,
+            "request_id": request_id_text,
+            "markdown_persisted": markdown_persisted,
             "step_status": "completed",
         }

@@ -79,6 +79,8 @@ export const McpQuickActions: React.FC<{
         window.dispatchEvent(
           new CustomEvent("mcp-hitl-submit", {
             detail: {
+              source: "mcp_quick_actions",
+              hitl_field_name: hitlFieldName,
               provided_inputs: { [hitlFieldName]: value },
               hitl,
             },

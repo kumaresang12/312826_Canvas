@@ -17,6 +17,7 @@ import { LuChevronRight } from "react-icons/lu";
 import {
   API_BASE_URL,
   postHitlResponse,
+  resolveHitlScenario,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
@@ -1124,6 +1125,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const handler = (e: Event) => {
       const detail = (
         e as CustomEvent<{
+          source?: string;
+          hitl_field_name?: string | null;
           provided_inputs?: Record<string, unknown>;
           hitl?: {
             request_id?: string | null;
@@ -1143,7 +1146,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         workflow_id: hitl.workflow_id ?? undefined,
         step_id: hitl.step_id ?? undefined,
         tool_name: hitl.tool_name ?? undefined,
-        scenario: hitl.scenario ?? "missing_input",
+        scenario: resolveHitlScenario(hitl.scenario ?? undefined, providedInputs, {
+          source:
+            detail?.source === "mcp_quick_actions"
+              ? "mcp_quick_actions"
+              : undefined,
+          hitlFieldName: detail?.hitl_field_name ?? undefined,
+        }),
         usecase: "ams",
         provided_inputs: providedInputs,
       }).then(

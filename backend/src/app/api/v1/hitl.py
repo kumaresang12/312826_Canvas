@@ -305,7 +305,7 @@ async def post_hitl_response(
             if k in {"workflow_id", "workflowId", "request_id", "requestId", "step_id", "stepId",
                      "tool_name", "toolName", "mcp_tool_name", "mcpToolName", "scenario",
                      "usecase", "response", "signal", "decision", "comment", "user_message",
-                     "file_content", "fileContent", "file_name", "fileName",
+                     "file_content", "fileContent", "file_name", "fileName", "md_content",
                      "content_type", "contentType"}:
                 continue
             submitted_inputs[k] = v

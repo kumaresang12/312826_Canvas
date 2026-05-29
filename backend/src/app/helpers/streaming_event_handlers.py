@@ -164,8 +164,12 @@ def _emit_project_init_if_json_detected(state: Dict[str, Any], new_chunk: str) -
 def _extract_journey_id_from_state_or_event(state: Dict, event_data: Dict[str, Any]) -> UUID | None:
     for candidate in (
         event_data.get("journey_id"),
+        event_data.get("workflow_id"),
         (event_data.get("metadata") or {}).get("journey_id"),
+        (event_data.get("metadata") or {}).get("workflow_id"),
         state.get("journey_building_journey_id"),
+        state.get("workflow_id"),
+        state.get("workflow_id_from_stream"),
     ):
         if candidate is None:
             continue
@@ -177,10 +181,18 @@ def _extract_journey_id_from_state_or_event(state: Dict, event_data: Dict[str, A
 
 
 def _extract_step_identifier(event_type: str | None, event_data: Dict[str, Any]) -> str | int | None:
+    step_obj = event_data.get("step") if isinstance(event_data.get("step"), dict) else {}
     for candidate in (
         event_data.get("step_id"),
+        event_data.get("stepId"),
+        step_obj.get("step_id"),
+        step_obj.get("stepId"),
+        step_obj.get("step_number"),
         event_data.get("stepName"),
+        event_data.get("step_name"),
+        step_obj.get("name"),
         event_data.get("stepIndex"),
+        event_data.get("step_index"),
         event_data.get("step_number"),
     ):
         if candidate is not None and str(candidate).strip() != "":
@@ -191,6 +203,39 @@ def _extract_step_identifier(event_type: str | None, event_data: Dict[str, Any])
         if m:
             return int(m.group(1))
     return None
+
+
+def _extract_step_identifier_candidates(
+    event_type: str | None,
+    event_data: Dict[str, Any],
+) -> list[str | int]:
+    """Return unique step identifier candidates in matching priority order."""
+    candidates: list[str | int] = []
+    step_obj = event_data.get("step") if isinstance(event_data.get("step"), dict) else {}
+    for candidate in (
+        event_data.get("step_id"),
+        event_data.get("stepId"),
+        step_obj.get("step_id"),
+        step_obj.get("stepId"),
+        event_data.get("stepName"),
+        event_data.get("step_name"),
+        step_obj.get("name"),
+        event_data.get("stepIndex"),
+        event_data.get("step_index"),
+        event_data.get("step_number"),
+        step_obj.get("step_number"),
+    ):
+        if candidate is None:
+            continue
+        if isinstance(candidate, str) and not candidate.strip():
+            continue
+        if candidate not in candidates:
+            candidates.append(candidate)
+
+    derived = _extract_step_identifier(event_type, event_data)
+    if derived is not None and derived not in candidates:
+        candidates.append(derived)
+    return candidates
 
 
 def _has_step_hint(event_data: Dict[str, Any]) -> bool:
@@ -351,8 +396,8 @@ def _persist_step_execution_status(
     if not callable(update_fn):
         return None
 
-    step_identifier = _extract_step_identifier(event_type, event_data)
-    if step_identifier is None:
+    step_candidates = _extract_step_identifier_candidates(event_type, event_data)
+    if not step_candidates:
         logger.debug("Could not resolve step identifier for status=%s event=%s", status, event_type)
         return None
 
@@ -361,23 +406,38 @@ def _persist_step_execution_status(
         chat_id = _to_uuid(context.get("chat_id"))
         if chat_id is None:
             return None
-        result = update_fn(
-            chat_id=chat_id,
-            step_identifier=step_identifier,
-            status=status,
-            journey_id=journey_id,
-        )
-        # Back-compat: old callers may return UUID | None.
-        if isinstance(result, tuple):
-            persisted_journey_id, step_uuid = result
-        else:
-            persisted_journey_id, step_uuid = result, None
+        persisted_journey_id = None
+        step_uuid = None
+        step_identifier = None
+        for candidate in step_candidates:
+            result = update_fn(
+                chat_id=chat_id,
+                step_identifier=candidate,
+                status=status,
+                journey_id=journey_id,
+            )
+            # Back-compat: old callers may return UUID | None.
+            if isinstance(result, tuple):
+                persisted_journey_id, step_uuid = result
+            else:
+                persisted_journey_id, step_uuid = result, None
+
+            step_identifier = candidate
+            if step_uuid is not None:
+                break
 
         if persisted_journey_id:
             try:
                 state["journey_building_journey_id"] = str(persisted_journey_id)
             except Exception:
                 pass
+
+            if step_uuid is None and len(step_candidates) > 1:
+                logger.warning(
+                    "Step status persisted for journey=%s but step could not be matched; tried candidates=%s",
+                    persisted_journey_id,
+                    step_candidates,
+                )
 
             if step_uuid is not None:
                 try:
@@ -398,12 +458,19 @@ def _persist_step_execution_status(
                         "record_step_execution failed for journey=%s step=%s status=%s",
                         persisted_journey_id, step_uuid, status,
                     )
+        else:
+            logger.warning(
+                "Failed to persist step status=%s; no journey resolved for chat=%s candidates=%s",
+                status,
+                chat_id,
+                step_candidates,
+            )
         return persisted_journey_id
     except Exception:
         logger.exception(
-            "Failed to persist step status=%s for step_identifier=%s",
+            "Failed to persist step status=%s for step_candidates=%s",
             status,
-            step_identifier,
+            step_candidates,
         )
         return None
 
