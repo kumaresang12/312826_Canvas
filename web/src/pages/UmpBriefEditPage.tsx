@@ -1143,7 +1143,7 @@ export default function UmpBriefEditPage() {
                   saved={done && !objectiveEditing && !!autoSavedAt}
                   // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
                   onFocus={() => setFocusedBlock('objective')}
-                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
+                  onMenuClick={canEdit ? startEdit : undefined}
                 >
                   {objectiveEditing ? (
                     <div>
@@ -1218,7 +1218,7 @@ export default function UmpBriefEditPage() {
                   saved={done && !budgetEditing && !!autoSavedAt}
                   // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
                   onFocus={() => setFocusedBlock('budget')}
-                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
+                  onMenuClick={canEdit ? startEdit : undefined}
                 >
                   {budgetEditing ? (
                     <div>
@@ -1388,7 +1388,7 @@ export default function UmpBriefEditPage() {
                   source={canonOffline ? 'nlp' : 'canon'}
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !audienceEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && startAudienceEditing()) : undefined}
+                  onMenuClick={canEdit ? startAudienceEditing : undefined}
                   onFocus={() => setFocusedBlock('audience')}
                 >
                   {audienceShimmer ? (
@@ -1562,7 +1562,7 @@ export default function UmpBriefEditPage() {
                   // TODO(RIAI-3656): swap for brief.lastEditedBy once UMP emits it.
                   attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
+                  onMenuClick={canEdit ? startEdit : undefined}
                   onFocus={() => setFocusedBlock('competitor')}
                 >
                   {competitorShimmer ? (
@@ -1676,7 +1676,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
+                  onMenuClick={canEdit ? startEdit : undefined}
                   onFocus={() => setFocusedBlock('messaging')}
                 >
                   {messagingEditing ? (
@@ -1804,7 +1804,7 @@ export default function UmpBriefEditPage() {
                         : undefined
                   }
                   saved={done && !channelsEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && startChannelsEdit()) : undefined}
+                  onMenuClick={canEdit ? startChannelsEdit : undefined}
                 >
                   {channelsShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -1934,7 +1934,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !kpiEditing && !kpisShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !kpiEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && setKpiEditing(true)) : undefined}
+                  onMenuClick={canEdit ? () => setKpiEditing(true) : undefined}
                 >
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -2106,7 +2106,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && setTimelineEditing(true)) : undefined}
+                  onMenuClick={canEdit ? () => setTimelineEditing(true) : undefined}
                   onFocus={() => setFocusedBlock('timeline')}
                 >
                   {timelineEditing ? (
@@ -2262,7 +2262,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && startRegionEdit()) : undefined}
+                  onMenuClick={canEdit ? startRegionEdit : undefined}
                   onFocus={() => setFocusedBlock('region')}
                 >
                   {/* RIAI-5227 (Carlo QA): collapse on load. The grid only
