@@ -1504,9 +1504,11 @@ export default function UmpBriefEditPage() {
                           Only shown while editing the selection. */}
                       {audienceEditing && (
                         <div className="flex items-center justify-between mt-4 pt-3 border-t border-ink-100">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-cream-100 border border-ink-200 rounded-full text-[11px] text-ink-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-ink-900" />
-                            {audienceDraft.length} selected
+                          {/* RIAI-4963 fidelity: count badge matches the other
+                              cards' edit footers (Channels/Region/Timeline) —
+                              a number circle, not a "{n} selected" pill. */}
+                          <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
+                            {audienceDraft.length}
                           </span>
                           <div className="flex items-center gap-3">
                             <button
@@ -2270,7 +2272,7 @@ export default function UmpBriefEditPage() {
                     <WaitingForInput onClick={canEdit ? startRegionEdit : undefined} />
                   ) : regionEditing ? (
                     <div>
-                      <p className="text-sm text-ink-900 mb-4">Select region(s).</p>
+                      <p className="text-xs text-ink-500 mb-3">Select region(s).</p>
                       {/* Selected pill row — matches the input-like row in Figma */}
                       <div className="min-h-[40px] px-3 py-2 bg-white border border-ink-200 rounded-lg mb-4 flex flex-wrap items-center gap-2">
                         {tags.length === 0 ? (

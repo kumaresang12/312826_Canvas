@@ -103,10 +103,18 @@ export default function SectionCard({
     : LEGACY_DOT[status ?? 'editing'];
   const showSaved = visual ? visual.showSavedPill : !!saved;
   const effectiveMeta = meta ?? visual?.defaultMeta;
+  // RIAI-4963 fidelity: in edit mode the card sits on a white surface (per
+  // Figma edit frames) so the inputs/options read against white; the resting
+  // card keeps the muted surface. Driven off the unified `editing` state
+  // (with a legacy `status` fallback) so every card flips consistently.
+  const isEditing = state === 'editing' || status === 'editing';
+  const surface = isEditing
+    ? 'bg-white border-figma-border-default'
+    : 'bg-figma-surface-muted border-figma-border-subtle';
 
   return (
     <section
-      className={`bg-figma-surface-muted border border-figma-border-subtle rounded-figma-lg p-10 font-figma ${className}`}
+      className={`${surface} border rounded-figma-lg p-10 font-figma transition-colors ${className}`}
       onMouseEnter={onFocus}
       onClick={onFocus}
     >
