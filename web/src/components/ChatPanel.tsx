@@ -43,8 +43,10 @@ import thumbsUpIcon from "../icons/thumbs-up.svg";
 import copyIcon from "../icons/copy.svg";
 import downloadIcon from "../icons/download.svg";
 import fileIcon from "../icons/file.svg";
-import folderOpenIcon from "../icons/folderOpen.svg";
+import correctIcon from "../icons/correct.svg";
+import folderCheckIcon from "../icons/folder-check.svg";
 import loaderIcon from "../icons/loader.svg";
+import startNewChatIcon from "../icons/StartNewChat.svg";
 import plusIcon from "../icons/plus.svg";
 import sendIcon from "../icons/send.svg";
 // import sendIcon from '../icons/send.svg';
@@ -131,21 +133,7 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
-const ASK_MODE_PROJECT_COMMAND_PATTERNS = [
-  /\bsave\s+(?:this\s+sessions?\s+)?as\s+(?:a\s+)?project\b/i,
-  /\bconvert\s+(?:this|the|my|ongoing)?\s*sessions?\s+(?:into|to)\s+(?:a\s+)?project\b/i,
-  /\bconvert\s+ongoing\s+sessions?\s+into\s+(?:a\s+)?project\b/i,
-  /\bcreate\s+(?:a\s+)?project\s+from\s+(?:this|the|my)\s+sessions?\b/i,
-  /\bmake\s+(?:this|the|my)\s+sessions?\s+(?:a\s+)?project\b/i,
-];
 
-function isAskModeProjectCommand(input: string): boolean {
-  const normalized = input.trim().replace(/\s+/g, " ");
-  if (!normalized) return false;
-  return ASK_MODE_PROJECT_COMMAND_PATTERNS.some((pattern) =>
-    pattern.test(normalized),
-  );
-}
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -726,6 +714,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     useState<string | null>(null);
   const [chatContextUpdatingMessageId, setChatContextUpdatingMessageId] =
     useState<string | null>(null);
+  const [contextActionToast, setContextActionToast] = useState<{
+    messageId: string;
+    type: "added" | "removed";
+  } | null>(null);
+  const contextActionToastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copySuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -1165,6 +1158,130 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     [chatSessionId, getChatSessionHistory],
   );
 
+  const getLatestAskCanvasMarkdownFromHistory = useCallback(async () => {
+    if (!chatSessionId) return null;
+
+    try {
+      const history = await getChatSessionHistory(chatSessionId);
+      const historyMsgs = history.messages ?? [];
+
+      for (let i = historyMsgs.length - 1; i >= 0; i--) {
+        const msg = historyMsgs[i];
+        const mcpRaw = (msg["mcp-ui"] ?? msg.mcp_ui ?? "").trim();
+        if (!mcpRaw) continue;
+
+        try {
+          const parsed = JSON.parse(mcpRaw) as {
+            uiKind?: string;
+            title?: string;
+            data?: { markdown?: string };
+          };
+          const md = parsed.data?.markdown;
+          if (parsed.uiKind !== "mdRenderer" || typeof md !== "string") {
+            continue;
+          }
+          const markdown = md.trim();
+          if (!markdown) continue;
+
+          return {
+            title: (parsed.title || "").trim() || "Canvas Document",
+            markdown,
+          };
+        } catch {
+          // Ignore malformed MCP payloads and keep scanning older rows.
+        }
+      }
+    } catch (error) {
+      console.warn("Failed to load ask-mode markdown from history", error);
+    }
+
+    return null;
+  }, [chatSessionId, getChatSessionHistory]);
+
+  const extractContextDescriptionFromMarkdown = useCallback(
+    (markdown: string): string | undefined => {
+      const lines = markdown.split("\n");
+      const metadataLineRegex = /^(project\s*name|project\s*id|status)\s*:/i;
+      const stripProjectIdFragments = (value: string): string =>
+        value
+          // Remove parenthesized project-id fragments, e.g. "(Project ID: PR_123)".
+          .replace(/\(\s*project\s*id\s*:[^)]+\)/gi, "")
+          // Remove inline project-id fragments, e.g. "Project ID: PR_123".
+          .replace(/\bproject\s*id\s*:\s*[^,.;)\]\n]+/gi, "")
+          .replace(/\s{2,}/g, " ")
+          .replace(/\s+([,.;:)])/g, "$1")
+          .trim();
+      const isHeadingLine = (line: string) => /^#{1,6}\s+/.test(line.trim());
+      const normalizeLineText = (line: string) =>
+        line
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\*\*/g, "")
+          .replace(/[*_`~]/g, "")
+          .replace(/\[(.*?)\]\((.*?)\)/g, "$1")
+          .replace(/\s+/g, " ")
+          .trim();
+      const isMetadataLine = (line: string) => {
+        const normalized = normalizeLineText(line);
+        return metadataLineRegex.test(normalized);
+      };
+      const normalizeHeading = (line: string) =>
+        line
+          .replace(/^#{1,6}\s+/, "")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/[*_`~]/g, "")
+          .trim()
+          .toLowerCase();
+
+      const overviewHeadingIdx = lines.findIndex((line) => {
+        if (!isHeadingLine(line)) return false;
+        return normalizeHeading(line).includes("overview");
+      });
+
+      const scanStart = overviewHeadingIdx >= 0 ? overviewHeadingIdx + 1 : 0;
+      let paragraphLines: string[] = [];
+      let inParagraph = false;
+
+      for (let i = scanStart; i < lines.length; i++) {
+        const line = lines[i].trim();
+
+        if (overviewHeadingIdx >= 0 && isHeadingLine(lines[i])) {
+          break;
+        }
+        if (!line) {
+          if (inParagraph) break;
+          continue;
+        }
+        if (isHeadingLine(lines[i])) {
+          continue;
+        }
+        if (isMetadataLine(line)) {
+          continue;
+        }
+
+        inParagraph = true;
+        paragraphLines.push(line);
+      }
+
+      if (paragraphLines.length > 0) {
+        const cleaned = stripProjectIdFragments(paragraphLines.join(" ").trim());
+        return cleaned || undefined;
+      }
+
+      // Fallback: first non-heading, non-metadata line in the full document.
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        if (isHeadingLine(rawLine)) continue;
+        if (isMetadataLine(line)) continue;
+        const cleaned = stripProjectIdFragments(normalizeLineText(line));
+        if (cleaned) return cleaned;
+      }
+
+      return undefined;
+    },
+    [],
+  );
+
   const handleFileUploadClick = () => {
     if (isChatMessageSendBlocked) return;
     fileInputRef.current?.click();
@@ -1200,11 +1317,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const handleToggleChatHistoryContext = useCallback(
     async (assistantMsg: ChatMessage) => {
       if (!chatSessionId || !projectId) {
-        setCopyToast({
-          title: "Project required",
-          message: "Save this Ask session as a project to add chat history context.",
-          variant: "info",
-        });
         return;
       }
 
@@ -1214,15 +1326,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       setChatContextUpdatingMessageId(assistantMsg.id);
       try {
+        // If this message is already the boundary → toggle it off (DELETE).
         if (chatContextBoundaryUiMessageId === assistantMsg.id) {
           await removeChatHistoryProjectContext(projectId, chatSessionId);
           setChatContextBoundaryMessageId(null);
           setChatContextBoundaryUiMessageId(null);
-          setCopyToast({
-            title: "Context removed",
-            message: "Chat history was removed from project context.",
-            variant: "info",
-          });
+          window.dispatchEvent(new CustomEvent("project-saved", { detail: { projectId } }));
+          if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
+          setContextActionToast({ messageId: assistantMsg.id, type: "removed" });
+          contextActionToastTimeoutRef.current = setTimeout(() => setContextActionToast(null), 1500);
           return;
         }
 
@@ -1239,19 +1351,54 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           return;
         }
 
+        let markdownFile: File | undefined;
+        let contextTitle: string | undefined;
+        let contextDescription: string | undefined;
+
+        // Prefer persisted history (chat_id scoped) so the attachment survives reloads.
+        const historyCanvas = await getLatestAskCanvasMarkdownFromHistory();
+        const fallbackCanvasMsg = [...messages]
+          .reverse()
+          .find(
+            (m) =>
+              m.role === "assistant" &&
+              m.canvasData?.kind === "ask" &&
+              m.canvasData.markdown,
+          );
+
+        const markdownSource =
+          historyCanvas?.markdown ?? fallbackCanvasMsg?.canvasData?.markdown;
+
+        if (markdownSource) {
+          const md = markdownSource;
+          contextTitle =
+            historyCanvas?.title ||
+            fallbackCanvasMsg?.canvasData?.title ||
+            "Canvas Document";
+          contextDescription = extractContextDescriptionFromMarkdown(md);
+          const fileName = `${contextTitle.replace(/[^a-z0-9_\- ]/gi, "_")}.md`;
+          markdownFile = new File([md], fileName, { type: "text/markdown" });
+        }
+
         const response = await addChatHistoryProjectContext(
           projectId,
           chatSessionId,
           boundaryMessageId,
-          { contextTitle: "Ask Mode Chat History" },
+          {
+            contextTitle: contextTitle ?? "Ask Mode Chat History",
+            contextDescription,
+            markdownFile,
+          },
         );
         setChatContextBoundaryMessageId(response.boundary_message_id);
         setChatContextBoundaryUiMessageId(assistantMsg.id);
-        setCopyToast({
-          title: "Context updated",
-          message: `Added ${response.messages_included} messages to project context.`,
-          variant: "success",
-        });
+        // Notify the Project Details panel to re-fetch so the new context appears.
+        window.dispatchEvent(
+          new CustomEvent("project-saved", { detail: { projectId } }),
+        );
+        if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
+        setContextActionToast({ messageId: assistantMsg.id, type: "added" });
+        contextActionToastTimeoutRef.current = setTimeout(() => setContextActionToast(null), 1500);
       } catch (error) {
         const message =
           error instanceof Error
@@ -1271,6 +1418,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       chatContextBoundaryUiMessageId,
       chatContextUpdatingMessageId,
       chatSessionId,
+      contextActionToast,
+      messages,
+      extractContextDescriptionFromMarkdown,
+      getLatestAskCanvasMarkdownFromHistory,
       resolvePersistedBoundaryMessageId,
       projectId,
       removeChatHistoryProjectContext,
@@ -1429,22 +1580,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       return;
 
     const resolvedInput = resolveInputForSend(inputText).trim();
-
-    if (isAskModeProjectCommand(resolvedInput)) {
-      window.dispatchEvent(
-        new CustomEvent("project-configuration", {
-          detail: {
-            action: "show",
-            mode: projectId ? "view" : "save",
-          },
-        }),
-      );
-      resetInputText();
-      if (chatSessionId) {
-        setChatInputDraft(chatSessionId, "");
-      }
-      return;
-    }
 
     // Ask mode + files: upload first (with SSE), then stream after upload completes
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
@@ -1740,17 +1875,28 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const thumbVote = thumbVoteByMessageId[assistantMsg.id];
     const isBoundarySelected = chatContextBoundaryUiMessageId === assistantMsg.id;
     const isContextUpdating = chatContextUpdatingMessageId === assistantMsg.id;
-    const contextTooltip = !hasProjectCreated
-      ? "Save as Project to enable context boundary"
-      : isContextUpdating
-        ? "Updating project context..."
+    const isContextJustAdded = contextActionToast?.messageId === assistantMsg.id && contextActionToast.type === "added";
+    const isContextJustRemoved = contextActionToast?.messageId === assistantMsg.id && contextActionToast.type === "removed";
+
+    // Icon: loader while API in flight → correct.svg briefly after add → folder-check.svg when selected → StartNewChat.svg by default
+    const contextIconSrc = isContextUpdating
+      ? loaderIcon
+      : isContextJustAdded
+        ? correctIcon
         : isBoundarySelected
-          ? "Remove chat history from project context"
-          : "Add chat history to project context";
+          ? folderCheckIcon
+          : startNewChatIcon;
+
+    const contextTooltip = isContextUpdating
+      ? "Updating project context..."
+      : isBoundarySelected
+        ? "Remove from project context"
+        : "Add chat history to project context";
     const durationSeconds = assistantMsg.timeTakenSeconds;
     const showDuration =
       typeof durationSeconds === "number" && durationSeconds > 0;
     return (
+      <>
       <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
         <span
           className={`reactionTime${showDuration ? "" : " reactionTime--icon-only"}`}
@@ -1785,45 +1931,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             )}
           </button>
         </AppTooltip>
-        {shouldShowProjectContextAction && (
-          <AppTooltip content={contextTooltip}>
-            <button
-              type="button"
-              className={`reactionBtn${isBoundarySelected ? " reactionBtn--context-selected" : ""}`}
-              aria-label={
-                isBoundarySelected
-                  ? "Remove chat history from project context"
-                  : "Add chat history to project context"
-              }
-              aria-pressed={isBoundarySelected}
-              disabled={isContextUpdating}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                void handleToggleChatHistoryContext(assistantMsg);
-              }}
-            >
-              {isContextUpdating ? (
-                <img
-                  src={loaderIcon}
-                  alt=""
-                  width={16}
-                  height={16}
-                  className="spin"
-                  aria-hidden
-                />
-              ) : (
-                <img
-                  src={folderOpenIcon}
-                  alt=""
-                  width={16}
-                  height={16}
-                  aria-hidden
-                />
-              )}
-            </button>
-          </AppTooltip>
-        )}
         <AppTooltip
           content={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
         >
@@ -1872,7 +1979,42 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             />
           </button>
         </AppTooltip>
+        {shouldShowProjectContextAction && (
+          <AppTooltip content={contextTooltip}>
+            <button
+              type="button"
+              className={`reactionBtn${isBoundarySelected ? " reactionBtn--context-selected" : ""}`}
+              aria-label={
+                isBoundarySelected
+                  ? "Remove chat history from project context"
+                  : "Add chat history to project context"
+              }
+              aria-pressed={isBoundarySelected}
+              disabled={isContextUpdating}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                void handleToggleChatHistoryContext(assistantMsg);
+              }}
+            >
+              <img
+                src={contextIconSrc}
+                alt=""
+                width={16}
+                height={16}
+                className={isContextUpdating ? "spin" : undefined}
+                aria-hidden
+              />
+            </button>
+          </AppTooltip>
+        )}
       </div>
+      {(isContextJustAdded || isContextJustRemoved) && (
+        <div className="reactionBar__contextToast">
+          {isContextJustAdded ? "✓ Added to project source" : "Removed from project source"}
+        </div>
+      )}
+      </>
     );
   };
 

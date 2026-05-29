@@ -2160,8 +2160,45 @@ async def stream_and_log_chat_completion(
                                                     model=model_for_payload,
                                                     ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
                                                 ):
-                                                    if kind == "chat":
+                                                    if kind == "project_init":
                                                         formatted_chat_response += value
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "content", "content": value})
+                                                            + "\n\n"
+                                                        )
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "system_generated", "metadata": {"event": "project_init_response", "message": "User initiated project save"}})
+                                                            + "\n\n"
+                                                        )
+                                                    elif kind == "chat":
+                                                        formatted_chat_response += value
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "content", "content": value})
+                                                            + "\n\n"
+                                                        )
+                                                    elif kind == "link":
+                                                        formatted_chat_response += f"\n\n{value}"
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "link", "content": value})
+                                                            + "\n\n"
+                                                        )
+                                                    elif kind == "status":
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
+                                                            + "\n\n"
+                                                        )
+                                                    elif kind == "canvas":
+                                                        canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
+                                                        if canvas_sse:
+                                                            yield canvas_sse
+                                                else:
+                                                    async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                        formatted_chat_response += chunk
                                                         yield (
                                                             "data: "
                                                             + json.dumps({"type": "content", "content": value})
@@ -2366,8 +2403,45 @@ async def stream_and_log_chat_completion(
                             chat_response_for_formatting,
                             ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
                         ):
-                            if kind == "chat":
+                            if kind == "project_init":
                                 formatted_chat_response += value
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "content", "content": value})
+                                    + "\n\n"
+                                )
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "system_generated", "metadata": {"event": "project_init_response", "message": "User initiated project save"}})
+                                    + "\n\n"
+                                )
+                            elif kind == "chat":
+                                formatted_chat_response += value
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "content", "content": value})
+                                    + "\n\n"
+                                )
+                            elif kind == "link":
+                                formatted_chat_response += f"\n\n{value}"
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "link", "content": value})
+                                    + "\n\n"
+                                )
+                            elif kind == "status":
+                                yield (
+                                    "data: "
+                                    + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
+                                    + "\n\n"
+                                )
+                            elif kind == "canvas":
+                                canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
+                                if canvas_sse:
+                                    yield canvas_sse
+                        else:
+                            async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                formatted_chat_response += chunk
                                 yield (
                                     "data: "
                                     + json.dumps({"type": "content", "content": value})

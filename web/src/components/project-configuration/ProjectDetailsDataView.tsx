@@ -9,6 +9,7 @@ import React, {
 import {
   FiArrowRight,
   FiBookmark,
+  FiCopy,
   FiEdit2,
   FiMessageSquare,
   FiMoreVertical,
@@ -204,10 +205,12 @@ function teamMemberName(member: GetProjectTeamMember): string {
 
 interface ContextViewItem {
   id: string;
+  contextId: string;
   title: string;
   description: string;
   dateLabel: string;
   attachmentLabels: string[];
+  status: string;
 }
 
 function formatAttachmentSize(bytes: number): string {
@@ -254,6 +257,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function normalizeContextDescriptionText(value: string): string {
+  return value.replace(/\*\*/g, "").replace(/\s{2,}/g, " ").trim();
+}
+
 function normalizeProjectContextItems(
   project: GetProjectResponse | null,
 ): ContextViewItem[] {
@@ -293,13 +300,18 @@ function normalizeProjectContextItems(
 
       return {
         id: `context-${String(contextIdRaw)}`,
+        contextId: String(contextIdRaw),
         title:
           typeof titleRaw === "string" && titleRaw.trim().length > 0
             ? titleRaw.trim()
             : `Context ${index + 1}`,
-        description: typeof descRaw === "string" ? descRaw.trim() : "",
+        description: typeof descRaw === "string" ? normalizeContextDescriptionText(descRaw.trim()) : "",
         dateLabel: formatContextDate(dateRaw),
         attachmentLabels,
+        status:
+          typeof contextObj.status === 'string' && contextObj.status.trim().length > 0
+            ? contextObj.status.trim().toLowerCase()
+            : 'active',
       };
     })
     .filter((item): item is ContextViewItem => item !== null);
@@ -648,18 +660,102 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const renderContextTab = () => {
     if (!project) return renderEmpty();
 
+    const handleAddContextClick = () => {
+      if (!onEdit) return;
+      const pendingDetail = { projectId, openAddPanel: true };
+      (window as Window & { __pendingProjectContextAction?: unknown }).__pendingProjectContextAction =
+        pendingDetail;
+      onEdit();
+      if (projectId) {
+        window.setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('project-open-context-tab', {
+              detail: pendingDetail,
+            }),
+          );
+        }, 0);
+      }
+    };
+
+    const handleOpenContextEditTab = (context: ContextViewItem) => {
+      if (!onEdit) return;
+      const pendingDetail = {
+        projectId,
+        openEditPanel: true,
+        contextId: context.contextId,
+        contextTitle: context.title,
+      };
+      (window as Window & { __pendingProjectContextAction?: unknown }).__pendingProjectContextAction =
+        pendingDetail;
+      onEdit();
+      if (projectId) {
+        window.setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('project-open-context-tab', {
+              detail: pendingDetail,
+            }),
+          );
+        }, 0);
+      }
+    };
+
+    const handleCopyContext = async (context: ContextViewItem) => {
+      const copyPayload = [
+        context.title,
+        context.description,
+        context.attachmentLabels.join(', '),
+      ]
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0)
+        .join('\n');
+
+      if (!copyPayload) return;
+      try {
+        await navigator.clipboard.writeText(copyPayload);
+      } catch {
+        // Intentionally no-op: clipboard may be unavailable in restricted browser contexts.
+      }
+    };
+
     if (contextItems.length === 0) {
       return (
-        <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
-          No contexts available for this project yet.
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-medium text-[color:var(--color-text-primary)]">Contexts (0)</div>
+            {onEdit && (
+              <button
+                type="button"
+                onClick={handleAddContextClick}
+                className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
+              >
+                <span aria-hidden>+</span>
+                <span>Add Context</span>
+              </button>
+            )}
+          </div>
+          <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
+            No contexts available for this project yet.
+          </div>
         </div>
       );
     }
 
     return (
       <div className="space-y-3">
-        <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
-          Contexts ({contextItems.length})
+        <div className="flex items-center justify-between">
+          <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
+            Contexts ({contextItems.length})
+          </div>
+          {onEdit && (
+            <button
+              type="button"
+              onClick={handleAddContextClick}
+              className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
+            >
+              <span aria-hidden>+</span>
+              <span>Add Context</span>
+            </button>
+          )}
         </div>
         {contextItems.map((context) => (
           <div
@@ -667,7 +763,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
             className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-3"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 min-w-0">
                   <p className="truncate text-sm font-semibold text-[color:var(--color-text-primary)]">
                     {context.title}
@@ -677,7 +773,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                   </span>
                 </div>
                 {context.description.length > 0 && (
-                  <p className="mt-0.5 text-xs text-[color:var(--color-text-secondary)]">
+                  <p className="mt-0.5 max-w-full truncate text-xs text-[color:var(--color-text-secondary)]">
                     {context.description}
                   </p>
                 )}
@@ -696,6 +792,40 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                     ))}
                   </div>
                 )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={context.status !== 'inactive'}
+                  aria-label={`Toggle ${context.title}`}
+                  disabled
+                  className="relative inline-flex h-[10px] w-[26px] items-center rounded-full bg-[var(--color-border-default)] transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <span
+                    className={`inline-block h-[12px] w-[12px] rounded-full bg-[var(--color-text-secondary)] shadow-[0_0_0_1px_var(--color-border-default)] transition-transform duration-150 ${
+                      context.status !== 'inactive' ? 'translate-x-[14px]' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+                <span className="h-5 w-px bg-[var(--color-border-default)]" aria-hidden />
+                <button
+                  type="button"
+                  onClick={() => handleOpenContextEditTab(context)}
+                  disabled={!onEdit}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                  aria-label={`Edit ${context.title}`}
+                >
+                  <FiEdit2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyContext(context)}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
+                  aria-label={`Copy ${context.title}`}
+                >
+                  <FiCopy className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
           </div>

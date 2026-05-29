@@ -1,28 +1,35 @@
 import { BsCheck } from "react-icons/bs";
 
 import copyIcon from "../icons/copy.svg";
-import folderOpenIcon from "../icons/folderOpen.svg";
 import menuIcon from "../icons/three-dots-menu.svg";
 import timeIcon from "../icons/time.svg";
+import { img } from "../utils/assets";
 import AppTooltip from "./AppTooltip";
+
+const projectSettingsIcon = img("file-explorer-journey.svg");
+const journeySaveIcon = img("journey-save.svg");
 
 interface AskModeToolbarProps {
   isCopied?: boolean;
   isProjectLinked?: boolean;
+  isSaveAsProjectEnabled?: boolean;
   onCopy?: () => void;
   onHistory?: () => void;
   onOpenProject?: () => void;
+  onSaveAsProject?: () => void;
   onMenu?: () => void;
 }
 
-type ActionKey = "copy" | "history" | "open-project" | "menu";
+type ActionKey = "copy" | "history" | "open-project" | "save-as-project" | "menu";
 
 export function AskModeToolbar({
   isCopied = false,
   isProjectLinked = false,
+  isSaveAsProjectEnabled = true,
   onCopy,
   onHistory,
   onOpenProject,
+  onSaveAsProject,
   onMenu,
 }: AskModeToolbarProps) {
   const toolbarActions: {
@@ -35,9 +42,15 @@ export function AskModeToolbar({
     { key: "history", src: timeIcon, ariaLabel: "History", disabled: true },
     {
       key: "open-project",
-      src: folderOpenIcon,
-      ariaLabel: isProjectLinked ? "Open Project" : "Save as Project",
-      disabled: !onOpenProject,
+      src: projectSettingsIcon,
+      ariaLabel: "Project Settings",
+      disabled: !isProjectLinked || !onOpenProject,
+    },
+    {
+      key: "save-as-project",
+      src: journeySaveIcon,
+      ariaLabel: "Save",
+      disabled: !isSaveAsProjectEnabled,
     },
     { key: "menu", src: menuIcon, ariaLabel: "Menu", disabled: true },
   ];
@@ -46,6 +59,7 @@ export function AskModeToolbar({
     if (key === "copy") onCopy?.();
     else if (key === "history") onHistory?.();
     else if (key === "open-project") onOpenProject?.();
+    else if (key === "save-as-project") onSaveAsProject?.();
     else if (key === "menu") onMenu?.();
   };
 
