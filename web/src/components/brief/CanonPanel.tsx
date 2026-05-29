@@ -416,18 +416,17 @@ function EmptyState() {
 // ---------------------------------------------------------------------------
 
 export default function CanonPanel({ block, brief }: CanonPanelProps) {
+  // Only surface the Canon rail for Competitor Context and Messaging Architecture.
+  // All other sections (audience, channels, region, timeline) hide the rail entirely.
+  if (block !== 'competitor' && block !== 'messaging') return null;
+
   return (
     <aside
       className="hidden xl:flex flex-col w-72 shrink-0 border-l border-ink-100 bg-white/60 overflow-y-auto px-5 py-8"
       aria-label="Canon reference panel"
     >
-      {block === 'audience' && <AudiencePanel brief={brief ?? null} />}
       {block === 'messaging' && <MessagingPanel brief={brief ?? null} />}
       {block === 'competitor' && <CompetitorPanel brief={brief ?? null} />}
-      {block === 'channels' && <ChannelsPanel brief={brief ?? null} />}
-      {block === 'region' && <RegionPanel brief={brief ?? null} />}
-      {block === 'timeline' && <TimelinePanel brief={brief ?? null} />}
-      {block == null && <EmptyState />}
     </aside>
   );
 }

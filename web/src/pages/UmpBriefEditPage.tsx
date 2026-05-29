@@ -918,8 +918,8 @@ export default function UmpBriefEditPage() {
   const autoFillAllowed = prefillChoice !== 'diy';
   const sectionTOC = useMemo(() => {
     const items: { id: string; label: string; done: boolean }[] = [
-      { id: 'objective', label: 'Objective', done: autoFillAllowed && !!getObjective(brief) },
-      { id: 'budget', label: 'Budget', done: autoFillAllowed && !!getBudget(brief).amount },
+      { id: 'objective', label: 'Objective', done: !!getObjective(brief) },
+      { id: 'budget', label: 'Budget', done: !!getBudget(brief).amount },
       { id: 'audience', label: 'Audience', done: selectedAudiences.length >= 1 },
       { id: 'competitor-context', label: 'Competitor Context', done: competitiveContext.length > 0 },
       { id: 'messaging', label: 'Messaging Architecture', done: messaging.length > 0 },
@@ -1047,7 +1047,9 @@ export default function UmpBriefEditPage() {
           onSubmit={isGenerating ? undefined : handleChatSubmit}
           isLoading={chatLoading}
           contextLabel={
-            phase === 'selectAudience' || phase === 'competitive' ? 'Audience Strategy'
+            phase === 'selectAudience' ? 'Audience Strategy'
+            : phase === 'competitive' ? 'Competitive Context'
+            : phase === 'messaging' ? 'Messaging Architecture'
             : phase === 'channels' ? 'Channel Mix'
             : phase === 'kpi' ? 'KPI Review'
             : phase === 'timeline' ? 'Timeline'
@@ -1063,12 +1065,11 @@ export default function UmpBriefEditPage() {
 
         <div className={`flex-1 overflow-y-auto p-8 ${chatCollapsed ? 'pl-14' : ''}`}>
           <div className="space-y-8 max-w-3xl">
-            {/* Initial loading state — STATE_SNAPSHOT hasn't landed yet, so
-                hasBriefShell is false and none of the real cards render.
-                Show the Figma "Delivery V0.1" loading frame: large rounded
-                grey rectangles standing in for the section cards. Replaced
-                in-place by the populated cards on first STATE_DELTA. */}
-            {!hasBriefShell && isStreaming && (
+            {/* Initial loading state — show as soon as the user picks Pre-fill or
+                Do it myself (prefillChoice !== null) and the brief shell hasn't
+                arrived yet. Large shimmer cards stand in for the section cards
+                until the first STATE_DELTA lands and hasBriefShell becomes true. */}
+            {!hasBriefShell && prefillChoice !== null && (
               <div className="space-y-4">
                 <div className="h-40 bg-ink-100/70 rounded-2xl shimmer" />
                 <div className="h-72 bg-ink-100/70 rounded-2xl shimmer" />
@@ -1168,9 +1169,11 @@ export default function UmpBriefEditPage() {
                 upstream node didn't surface a value (current state for many
                 prompts). Kebab re-enters editing on the done card. */}
             {hasBriefShell && (() => {
-              // RIAI-3656 (Stream G) — DIY suppresses the AG-UI auto-populated
-              // value so the card sits in Waiting state until the user fills it.
-              const objective = autoFillAllowed ? getObjective(brief) : '';
+              // Objective is NLP-extracted from the user's own intent prompt — not
+              // AI-generated Canon enrichment — so it must always show regardless
+              // of prefillChoice (fixes DIY mode showing "Waiting for input").
+              // autoFillAllowed only gates Canon-sourced audience segments etc.
+              const objective = getObjective(brief);
               const done = !!objective;
               const startEdit = () => {
                 setObjectiveDraft(objective);
@@ -1183,7 +1186,7 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: objectiveEditing,
                     isSaving: false,
-                    hasContent: autoFillAllowed && !!getObjective(brief),
+                    hasContent: !!getObjective(brief),
                   })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
@@ -1241,9 +1244,12 @@ export default function UmpBriefEditPage() {
                 intent_extractor surfaces brief.budget.amount, otherwise
                 click-to-edit. Currency dropdown for GBP/USD/EUR. */}
             {hasBriefShell && (() => {
-              // RIAI-3656 (Stream G) — DIY suppresses the auto-populated budget.
+              // Budget is NLP-extracted from the user's own intent prompt — not
+              // AI-generated Canon enrichment — so it must always show regardless
+              // of prefillChoice (fixes RIAI-xxxx: budget blank in DIY mode).
+              // autoFillAllowed only gates Canon-sourced audience segments etc.
               const { amount: rawAmount, currency, envelope } = getBudget(brief);
-              const amount = autoFillAllowed ? rawAmount : 0;
+              const amount = rawAmount;
               const done = !!amount;
               const startEdit = () => {
                 setBudgetDraft({ amount: amount ? String(amount) : '', currency: currency || 'GBP' });
@@ -1256,7 +1262,7 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: budgetEditing,
                     isSaving: false,
-                    hasContent: autoFillAllowed && !!getBudget(brief).amount,
+                    hasContent: !!getBudget(brief).amount,
                   })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
@@ -1424,7 +1430,7 @@ export default function UmpBriefEditPage() {
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !audienceEditing && !!autoSavedAt}
                   onMenuClick={() => done && startAudienceEditing()}
-                  onFocus={() => setFocusedBlock('audience')}
+                  onSelect={() => setFocusedBlock(null)}
                 >
                   {audienceShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -1599,7 +1605,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
                   onMenuClick={() => done && startEdit()}
-                  onFocus={() => setFocusedBlock('competitor')}
+                  onSelect={() => setFocusedBlock('competitor')}
                 >
                   {competitorShimmer ? (
                     <div className="space-y-2">
@@ -1713,7 +1719,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
                   onMenuClick={() => done && startEdit()}
-                  onFocus={() => setFocusedBlock('messaging')}
+                  onSelect={() => setFocusedBlock('messaging')}
                 >
                   {messagingEditing ? (
                     <div className="relative">
@@ -1821,7 +1827,7 @@ export default function UmpBriefEditPage() {
                     hasContent: selectedChannels.length > 0,
                   })}
                   source="canon"
-                  onFocus={() => setFocusedBlock('channels')}
+                  onSelect={() => setFocusedBlock(null)}
                   meta={
                     channelsShimmer
                       ? 'Ranking…'
@@ -2113,7 +2119,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
                   onMenuClick={() => done && setTimelineEditing(true)}
-                  onFocus={() => setFocusedBlock('timeline')}
+                  onSelect={() => setFocusedBlock(null)}
                 >
                   {timelineEditing ? (
                     <div>
@@ -2272,7 +2278,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
                   onMenuClick={() => done && setRegionEditing(true)}
-                  onFocus={() => setFocusedBlock('region')}
+                  onSelect={() => setFocusedBlock(null)}
                 >
                   {regionEditing || !done ? (
                     <div>

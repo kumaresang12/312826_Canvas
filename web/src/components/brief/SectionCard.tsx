@@ -45,6 +45,12 @@ interface SectionCardProps {
    * right-rail Canon panel content. Optional — defaults to no-op.
    */
   onFocus?: () => void;
+  /**
+   * Fire only on click (not hover). Use this for the Canon rail on sections
+   * where the rail should appear on explicit selection only (e.g. Competitor
+   * Context, Messaging Architecture).
+   */
+  onSelect?: () => void;
   children: ReactNode;
   className?: string;
 }
@@ -75,6 +81,7 @@ export default function SectionCard({
   saved,
   onMenuClick,
   onFocus,
+  onSelect,
   children,
   className = '',
 }: SectionCardProps) {
@@ -108,7 +115,7 @@ export default function SectionCard({
     <section
       className={`bg-figma-surface-muted border border-figma-border-subtle rounded-figma-lg p-10 font-figma ${className}`}
       onMouseEnter={onFocus}
-      onClick={onFocus}
+      onClick={onSelect ?? onFocus}
     >
       <header className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2 text-figma-base min-w-0">
