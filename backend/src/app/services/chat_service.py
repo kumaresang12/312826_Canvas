@@ -2309,13 +2309,13 @@ async def stream_and_log_chat_completion(
                                                             "type": "button",
                                                             "label": "Yes, proceed with Ask Mode",
                                                             "action": "refresh",
-                                                            "value": f"__MODE_SWITCH_PROCEED__:{_ms_ref_id}:{chat_id}",
+                                                            "value": f"__MODE_SWITCH_PROCEED__:agent_to_ask:{_ms_ref_id}:{chat_id}",
                                                         },
                                                         {
                                                             "type": "button",
                                                             "label": "No, stay in Agent Mode",
                                                             "action": "refresh",
-                                                            "value": f"__MODE_SWITCH_STAY__:{_ms_ref_id}:{chat_id}",
+                                                            "value": f"__MODE_SWITCH_STAY__:agent_to_ask:{_ms_ref_id}:{chat_id}",
                                                         },
                                                     ]
                                                     if _ms_pending_id:
@@ -2388,13 +2388,13 @@ async def stream_and_log_chat_completion(
                                                         "type": "button",
                                                         "label": "Yes, switch to Agent Mode",
                                                         "action": "refresh",
-                                                        "value": f"__MODE_SWITCH_PROCEED__:{_ms_ref_id_a2a}:{chat_id}",
+                                                        "value": f"__MODE_SWITCH_PROCEED__:ask_to_agent:{_ms_ref_id_a2a}:{chat_id}",
                                                     },
                                                     {
                                                         "type": "button",
                                                         "label": "No, stay in Ask Mode",
                                                         "action": "refresh",
-                                                        "value": f"__MODE_SWITCH_STAY__:{_ms_ref_id_a2a}:{chat_id}",
+                                                        "value": f"__MODE_SWITCH_STAY__:ask_to_agent:{_ms_ref_id_a2a}:{chat_id}",
                                                     },
                                                 ]
                                                 if _ms_pending_id_a2a:

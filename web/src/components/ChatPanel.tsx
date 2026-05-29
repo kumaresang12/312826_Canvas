@@ -1855,20 +1855,25 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 responseText.startsWith("__MODE_SWITCH_STAY__:")
               ) {
                 const parts = responseText.split(":");
-                // format: __MODE_SWITCH_{DECISION}__:{message_id}:{chat_id}
+                // format: __MODE_SWITCH_{DECISION}__:{switch_direction}:{message_id}:{chat_id}
                 const decision = responseText.startsWith("__MODE_SWITCH_PROCEED__")
                   ? "proceed_ask"
                   : "stay_agent";
-                const message_id = parts[1];
-                const chat_id = parts[2];
+                const switch_direction = parts[1]; // "agent_to_ask" | "ask_to_agent"
+                const message_id = parts[2];
+                const chat_id = parts[3];
 
-                // If the user chose to proceed with Ask mode, update the dropdown
-                // immediately so the next message is sent as ask_mode=True.
-                // This prevents the popup from reappearing on every subsequent
-                // message that IH classifies as ask-intent.
+                // Update the mode toggle immediately so the UI reflects the confirmed mode.
                 if (decision === "proceed_ask") {
-                  setSelectedAgent("Ask");
-                  if (chatSessionId) setTabSelectedAgent(chatSessionId, "Ask");
+                  if (switch_direction === "ask_to_agent") {
+                    // User was in Ask mode and agreed to switch to Agent mode.
+                    setSelectedAgent("Agent");
+                    if (chatSessionId) setTabSelectedAgent(chatSessionId, "Agent");
+                  } else {
+                    // User was in Agent mode and agreed to switch to Ask mode.
+                    setSelectedAgent("Ask");
+                    if (chatSessionId) setTabSelectedAgent(chatSessionId, "Ask");
+                  }
                 }
 
                 window.dispatchEvent(
