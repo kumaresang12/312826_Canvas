@@ -92,6 +92,7 @@ class BFFAuthError(Exception):
 class SessionUser(BaseModel):
     sub: str
     email: str | None = None
+    email_verified: bool = False
     name: str | None = None
     preferred_username: str | None = None
     given_name: str | None = None
@@ -433,6 +434,7 @@ def build_user(payload: dict) -> SessionUser:
     return SessionUser(
         sub=str(payload.get("sub") or ""),
         email=str(payload.get("email") or "") or None,
+        email_verified=bool(payload.get("email_verified", False)),
         name=str(payload.get("name") or "") or None,
         preferred_username=str(payload.get("preferred_username") or "") or None,
         given_name=str(payload.get("given_name") or "") or None,

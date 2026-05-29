@@ -365,16 +365,19 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   const mttrRequestRef = useRef<unknown>(null);
   const priorityRequestRef = useRef<unknown>(null);
   const ticketsRequestRef = useRef<unknown>(null);
+  const ticketsRequestSeqRef = useRef(0);
   const autoActivatedJourneyByIncidentRef = useRef<Record<string, string>>({});
   const activeStreamAbortRef = useRef<AbortController | null>(null);
 
   const refreshTickets = useCallback(async () => {
+    const seq = ++ticketsRequestSeqRef.current;
     setIsTicketsLoading(true);
     try {
       const result = await getServiceNowDashboardTickets(
         PAGE_SIZE,
         (currentPage - 1) * PAGE_SIZE,
       );
+      if (seq !== ticketsRequestSeqRef.current) return;
       setDashboardTickets(result.items);
       setTotalTickets(result.total);
       setIncidentActionStateByKey((prev) => {
@@ -402,12 +405,15 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
         return next;
       });
     } catch (error) {
+      if (seq !== ticketsRequestSeqRef.current) return;
       console.error(
         "[AmsIncidentDashboard] Failed to load dashboard tickets",
         error,
       );
     } finally {
-      setIsTicketsLoading(false);
+      if (seq === ticketsRequestSeqRef.current) {
+        setIsTicketsLoading(false);
+      }
     }
   }, [getServiceNowDashboardTickets, currentPage, PAGE_SIZE]);
 
@@ -1467,6 +1473,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
 
   useEffect(() => {
     if (forceAskAiTab) {
+      setIsAskAiUnlocked(true);
       updateActiveTab("ask-ai");
     }
   }, [forceAskAiTab, updateActiveTab]);
