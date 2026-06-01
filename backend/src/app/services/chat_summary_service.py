@@ -93,6 +93,7 @@ def _get_journey_summary_state(chat_id: str) -> tuple[str | None, datetime | Non
 		(summary, summary_updated_at) when available, otherwise (None, None).
 	"""
 	try:
+		logger.info("[JOURNEY_SUMMARY_FETCH] chat_id=%s", chat_id)
 		chat_uuid = UUID(chat_id)
 		with Session(engine) as session:
 			link = session.exec(
