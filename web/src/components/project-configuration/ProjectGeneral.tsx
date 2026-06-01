@@ -50,9 +50,10 @@ export function validateProjectGeneral(
   // Important: only include keys with actual error messages.
   // ProjectConfigurationTabs currently checks Object.keys(errors).length to decide if validation failed.
   const mapped: ProjectGeneralErrors = {};
+  const trimmedDescription = input.description.trim();
   if (errors.projectName) mapped.projectName = errors.projectName;
-  if (input.description.length > MAX_PROJECT_DESCRIPTION_LENGTH) {
-    mapped.description = `Description must be no more than ${MAX_PROJECT_DESCRIPTION_LENGTH} characters`;
+  if (trimmedDescription.length > MAX_PROJECT_DESCRIPTION_LENGTH) {
+    mapped.description = `Description must be no more than ${MAX_PROJECT_DESCRIPTION_LENGTH} characters.`;
   }
   if (errors.startDate) mapped.startDate = errors.startDate;
   if (errors.endDate) mapped.endDate = errors.endDate;

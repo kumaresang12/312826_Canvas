@@ -214,7 +214,14 @@ export default function ProjectsPage() {
     }
 
     // Apply search
-    const q = normalizeSearchText(searchQuery.trim());
+    const rawQuery = searchQuery.trim();
+    const q = normalizeSearchText(rawQuery);
+
+    // If user typed only punctuation/symbols (e.g. "---"), treat it as an explicit query with no matches.
+    if (rawQuery.length > 0 && q.length === 0) {
+      return [];
+    }
+
     if (q) {
       filtered = filtered.filter((p) => {
         const searchableFields = [
