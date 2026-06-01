@@ -4,6 +4,7 @@ import base64
 import hashlib
 import logging
 import os
+import random
 import re
 from datetime import datetime, timezone
 from typing import Optional
@@ -52,6 +53,22 @@ _EM_PROJECT_ID_PATTERN = re.compile(r"^PR_\d{6}_\d{2}$")
 _ENCRYPTED_SECRET_PREFIX = "enc:v1:"
 _PAT_CIPHER_UNINITIALIZED = object()
 _pat_cipher: Fernet | None | object = _PAT_CIPHER_UNINITIALIZED
+
+
+def _build_local_em_project_id() -> str:
+    """Create a synthetic EM-style project id for local fallback mode."""
+    now = datetime.now(timezone.utc)
+    return f"PR_{now.strftime('%y%m%d')}_{random.randint(0, 99):02d}"
+
+
+def _allow_em_init_fallback() -> bool:
+    """Whether to allow local project creation when EM init cannot run."""
+    return os.getenv("ALLOW_EM_INIT_FALLBACK", "false").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
 
 
 def _get_pat_cipher() -> Fernet | None:
@@ -363,6 +380,14 @@ def _initialize_em_project(
         )
     except HTTPException as e:
         logger.error("Failed to exchange token for EM audience: %s", e.detail)
+        detail_text = str(e.detail).lower()
+        if _allow_em_init_fallback() and "unsupported_grant_type" in detail_text:
+            fallback_id = _build_local_em_project_id()
+            logger.warning(
+                "EM token exchange unsupported by Keycloak; using local fallback EM project id=%s",
+                fallback_id,
+            )
+            return {"project_id": fallback_id}
         detail = e.detail if isinstance(e.detail, (dict, list, str)) else str(e.detail)
         raise ValidationError("Failed to create project")
     except Exception as e:

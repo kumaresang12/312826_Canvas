@@ -119,10 +119,16 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
 
         with patch.object(
             project_api,
-            "extract_tenant_and_user",
+            "extract_tenant_and_user_from_cookie_or_bearer",
             return_value=("tenant-1", "user-active"),
         ), patch.object(project_api, "get_connection", return_value=fake_connection):
-            response = asyncio.run(project_api.get_project_audit_events(project_id, credentials=None))
+            response = asyncio.run(
+                project_api.get_project_audit_events(
+                    project_id,
+                    request=object(),
+                    credentials=None,
+                )
+            )
 
         users_map = {user.username: user.active for user in response.users}
 
@@ -166,10 +172,16 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
 
         with patch.object(
             project_api,
-            "extract_tenant_and_user",
+            "extract_tenant_and_user_from_cookie_or_bearer",
             return_value=("tenant-1", "user-active"),
         ), patch.object(project_api, "get_connection", return_value=fake_connection):
-            response = asyncio.run(project_api.get_project_audit_events(project_id, credentials=None))
+            response = asyncio.run(
+                project_api.get_project_audit_events(
+                    project_id,
+                    request=object(),
+                    credentials=None,
+                )
+            )
 
         users_map = {user.username: user.active for user in response.users}
 
@@ -221,10 +233,16 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
 
         with patch.object(
             project_api,
-            "extract_tenant_and_user",
+            "extract_tenant_and_user_from_cookie_or_bearer",
             return_value=("tenant-1", "user-active"),
         ), patch.object(project_api, "get_connection", return_value=fake_connection):
-            response = asyncio.run(project_api.get_project_audit_events(project_id, credentials=None))
+            response = asyncio.run(
+                project_api.get_project_audit_events(
+                    project_id,
+                    request=object(),
+                    credentials=None,
+                )
+            )
 
         general_messages = [entry.message for entry in response.audit_events.general]
 

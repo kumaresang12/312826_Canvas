@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile, status, Query
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile, status, Query, Request
 from pydantic import ValidationError as PydanticValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from minio.error import S3Error
@@ -25,7 +25,12 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.core.config import settings
-from app.core.security import extract_tenant_and_user,  extract_tenant_user_and_info, require_any_role
+from app.core.security import (
+    extract_tenant_and_user,
+    extract_tenant_and_user_from_cookie_or_bearer,
+    extract_tenant_user_and_info,
+    require_any_role,
+)
 from app.db.postgres import get_connection
 from app.models.project import (
     ProjectAgentSelectionPolicyDropdownResponse,
@@ -1886,6 +1891,7 @@ async def get_keycloak_users(
 @router.get("/{project_id}/audit-events", response_model=ProjectAuditLogResponse)
 async def get_project_audit_events(
     project_id: UUID,
+    request: Request | None = None,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     """Return the activity log for a project grouped by category.
@@ -1894,7 +1900,14 @@ async def get_project_audit_events(
     Entries are ordered most-recent first within each category.
     """
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        if request is not None:
+            tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(
+                request,
+                credentials,
+            )
+        else:
+            # Backward-compatible path for direct function calls in unit tests.
+            tenant_id, user_id = extract_tenant_and_user(credentials)
 
         events_sql = """
             SELECT
