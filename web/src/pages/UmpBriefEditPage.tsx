@@ -1963,7 +1963,7 @@ export default function UmpBriefEditPage() {
                   ) : kpiEditing ? (
                     <div>
                       <p className="text-sm text-ink-900 mb-4">Edit metric(s).</p>
-                      <div className="grid grid-cols-[1fr_180px_180px_auto] gap-3 mb-2 text-[10px] uppercase tracking-wider text-ink-400">
+                      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,180px)_minmax(0,180px)_auto] gap-3 mb-2 text-[10px] uppercase tracking-wider text-ink-400">
                         <span>Metric</span>
                         <span>Calculation</span>
                         <span>Display As</span>
@@ -1975,7 +1975,7 @@ export default function UmpBriefEditPage() {
                           return (
                             <div
                               key={`${row.metricId}-${idx}`}
-                              className="grid grid-cols-[1fr_180px_180px_auto] gap-3 items-center"
+                              className="grid grid-cols-[minmax(0,1fr)_minmax(0,180px)_minmax(0,180px)_auto] gap-3 items-center"
                             >
                               <div className="flex items-center justify-between px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900">
                                 <span className="flex items-center gap-1.5">
@@ -1987,7 +1987,7 @@ export default function UmpBriefEditPage() {
                               <select
                                 value={row.calculation}
                                 onChange={(e) => updateKpiRow(idx, { calculation: e.target.value as KpiCalculation })}
-                                className="appearance-none px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 cursor-pointer"
+                                className="min-w-0 appearance-none px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 cursor-pointer"
                               >
                                 {KPI_CALCULATIONS.map((c) => (
                                   <option key={c} value={c}>
@@ -1998,7 +1998,7 @@ export default function UmpBriefEditPage() {
                               <input
                                 value={row.displayAs}
                                 onChange={(e) => updateKpiRow(idx, { displayAs: e.target.value })}
-                                className="px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                                className="min-w-0 px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
                               />
                               <button
                                 type="button"

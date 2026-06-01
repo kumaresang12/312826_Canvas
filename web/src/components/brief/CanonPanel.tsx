@@ -413,7 +413,10 @@ function EmptyState() {
     <div>
       <RailLabel>Canon</RailLabel>
       <p className="text-[11px] text-ink-500 leading-relaxed">
-        Hover or click a section card to see Canon context for that block —
+        {/* RIAI-5700: drop "Hover" — since RIAI-5278 the rail only reacts to
+            an explicit card SELECT (click), never hover, so the copy must not
+            invite a hover that does nothing. */}
+        Click a section card to see Canon context for that block —
         brand pack, comparisons, audience insights, and per-region stats.
       </p>
     </div>
