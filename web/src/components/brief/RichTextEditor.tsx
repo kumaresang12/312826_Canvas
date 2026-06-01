@@ -106,7 +106,10 @@ export function RichTextEditor({
       >
         <button
           type="button"
-          className={`${btn} gap-1 px-2 w-auto text-[11px] font-medium`}
+          // RIAI-5697: Rewrite is the primary AI action — persistently purple
+          // in Figma, not just on hover. Pin bg-violet-500 (hover:bg-violet-600
+          // for a subtle press affordance).
+          className={`${btn} bg-violet-500 hover:bg-violet-600 text-white gap-1 px-2 w-auto text-[11px] font-medium`}
           // TODO(RIAI-3656) — wire to LLM rewrite endpoint.
           onClick={() => {
             /* decorative */
