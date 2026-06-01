@@ -897,6 +897,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     getProject(existingProjectId)
       .then((project: GetProjectResponse) => {
         if (isCancelled) return;
+        setSaveError(null);
         setEditProjectId(project.project_id);
         setIsEditMode(true);
         const nextProjectName = project.project_name ?? "";
@@ -989,6 +990,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     editBaselineRef.current = null;
     setEditProjectId(null);
     setIsEditMode(false);
+    setSaveError(null);
     setProjectName("");
     setDescription("");
     setStartDate("");

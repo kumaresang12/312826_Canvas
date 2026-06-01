@@ -20,6 +20,10 @@ _PROJECT_SAVE_CANNED_RESPONSE = (
     "Conversion complete - you can now save it as a project."
 )
 
+_PROJECT_ALREADY_EXISTS_CANNED_RESPONSE = (
+    "It looks like this conversation already has a project — opening it for you now."
+)
+
 
 async def _is_project_save_intent_llm(user_question: str) -> bool:
     """LLM-based fallback to detect project-save intent missed by the regex.
@@ -1446,6 +1450,7 @@ async def generate_ask_mode_output(
     ih_content: str,
     model: str | None = None,
     ask_mode_context_data: Dict[str, Any] | None = None,
+    project_already_exists: bool = False,
 ) -> AsyncIterator[tuple[str, str]]:
     """Stream ask-mode output using two parallel LLM calls.
 
@@ -1463,7 +1468,8 @@ async def generate_ask_mode_output(
     # Short-circuit: if the user's message is a project-save intent, emit a canned
     # acknowledgement + signal the caller to open the project config panel.
     if await _is_project_save_intent_llm(user_question):
-        yield "project_init", _PROJECT_SAVE_CANNED_RESPONSE
+        canned = _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE if project_already_exists else _PROJECT_SAVE_CANNED_RESPONSE
+        yield "project_init", canned
         return
 
     system_prompt = (

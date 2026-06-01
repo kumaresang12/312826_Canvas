@@ -13,6 +13,7 @@ interface AskModeToolbarProps {
   isCopied?: boolean;
   isProjectLinked?: boolean;
   isSaveAsProjectEnabled?: boolean;
+  isAskMode?: boolean;
   onCopy?: () => void;
   onHistory?: () => void;
   onOpenProject?: () => void;
@@ -26,17 +27,19 @@ export function AskModeToolbar({
   isCopied = false,
   isProjectLinked = false,
   isSaveAsProjectEnabled = true,
+  isAskMode = true,
   onCopy,
   onHistory,
   onOpenProject,
   onSaveAsProject,
   onMenu,
 }: AskModeToolbarProps) {
-  const toolbarActions: {
+  const allToolbarActions: {
     key: ActionKey;
     src: string;
     ariaLabel: string;
     disabled?: boolean;
+    askModeOnly?: boolean;
   }[] = [
     { key: "copy", src: copyIcon, ariaLabel: "Copy" },
     { key: "history", src: timeIcon, ariaLabel: "History", disabled: true },
@@ -45,15 +48,20 @@ export function AskModeToolbar({
       src: projectSettingsIcon,
       ariaLabel: "Project Settings",
       disabled: !isProjectLinked || !onOpenProject,
+      askModeOnly: true,
     },
     {
       key: "save-as-project",
       src: journeySaveIcon,
       ariaLabel: "Save",
       disabled: !isSaveAsProjectEnabled,
+      askModeOnly: true,
     },
     { key: "menu", src: menuIcon, ariaLabel: "Menu", disabled: true },
   ];
+  const toolbarActions = allToolbarActions.filter(
+    (action) => !action.askModeOnly || isAskMode,
+  );
 
   const handleClick = (key: ActionKey) => {
     if (key === "copy") onCopy?.();

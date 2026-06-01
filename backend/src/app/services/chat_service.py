@@ -2159,6 +2159,7 @@ async def stream_and_log_chat_completion(
                                                     chat_response_for_formatting,
                                                     model=model_for_payload,
                                                     ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
+                                                    project_already_exists=_chat_session_has_project_id(chat_id, tenant_id),
                                                 ):
                                                     if kind == "project_init":
                                                         formatted_chat_response += value
@@ -2402,6 +2403,7 @@ async def stream_and_log_chat_completion(
                             message,
                             chat_response_for_formatting,
                             ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
+                            project_already_exists=_chat_session_has_project_id(chat_id, tenant_id),
                         ):
                             if kind == "project_init":
                                 formatted_chat_response += value
