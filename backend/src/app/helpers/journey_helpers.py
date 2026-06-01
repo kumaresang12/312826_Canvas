@@ -1924,12 +1924,16 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
     Rules:
     - Match steps by `id` when present, otherwise by numeric `stepIndex`/`order`.
     - Classify operations into: Add, Delete, Edit, Reorder.
+        - Phase/subphase labels in output prefer human-readable *_title/title/name fields
+            (e.g., `phaseTitle`, `phase_name`, `phase.phaseName`, `subPhaseTitle`, `subphaseTitle`, `subPhase.subPhaseName`).
+    - Numeric-only and id-like phase/subphase values are not used as display labels.
+    - If no title-like label is available, fall back to "Unspecified Phase" / "Unspecified Subphase".
 
     Returns a list of strings like:
-    - Add step {Step Name} at {Step Number} position in phase "{Phase}" / subphase "{Subphase}" with description as {Step Description}
-    - Delete step {Step Name} at {Step Number} in phase "{Phase}" / subphase "{Subphase}"
-    - Edit step {Step Name} at {Step Number} in phase "{Phase}" / subphase "{Subphase}": changed description from "..." to "..."
-    - Reorder step {Step Name} from {OldPos} to {NewPos} in phase "{Phase}" / subphase "{Subphase}"
+        - Add step {Step Name} at {Step Number} position in phase "{Phase Title}" / subphase "{Subphase Title}" with description as {Step Description}
+        - Delete step {Step Name} at {Step Number} in phase "{Phase Title}" / subphase "{Subphase Title}"
+        - Edit step {Step Name} at {Step Number} in phase "{Phase Title}" / subphase "{Subphase Title}": changed description from "..." to "..."
+        - Reorder step {Step Name} from {OldPos} to {NewPos} in phase "{Phase Title}" / subphase "{Subphase Title}"
     """
     try:
         existing_steps = list((existing_flow or {}).get("steps") or [])
@@ -1956,22 +1960,36 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
         pos = s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order")
         return str(pos) if pos is not None else "?"
 
+    def _clean_title(v) -> str:
+        """Return human-readable title text and ignore numeric/id-like values."""
+        if v is None:
+            return ""
+        text = str(v).strip()
+        if not text:
+            return ""
+        # Skip pure numeric values like "1" or "2.0".
+        if re.fullmatch(r"\d+(?:\.\d+)?", text):
+            return ""
+        # Skip UUID-like identifiers.
+        if re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", text):
+            return ""
+        return text
+
     def step_phase(s: dict | None) -> str:
         if not isinstance(s, dict):
             return ""
         phase = s.get("phase")
         if isinstance(phase, dict):
-            phase_name = phase.get("phaseName") or phase.get("title") or phase.get("name")
+            phase_name = _clean_title(phase.get("phaseName") or phase.get("title") or phase.get("name"))
             if phase_name:
-                return str(phase_name).strip()
-        if isinstance(phase, str) and phase.strip():
-            return phase.strip()
-        phase_name = s.get("phaseTitle") or s.get("phase_name") or s.get("phaseName")
+                return phase_name
+        if isinstance(phase, str):
+            phase_name = _clean_title(phase)
+            if phase_name:
+                return phase_name
+        phase_name = _clean_title(s.get("phaseTitle") or s.get("phase_name") or s.get("phaseName"))
         if phase_name:
-            return str(phase_name).strip()
-        phase_id = s.get("phaseId")
-        if phase_id:
-            return str(phase_id).strip()
+            return phase_name
         return ""
 
     def step_subphase(s: dict | None) -> str:
@@ -1979,28 +1997,27 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
             return ""
         subphase_obj = s.get("subPhase") or s.get("subphase")
         if isinstance(subphase_obj, dict):
-            subphase_name = (
+            subphase_name = _clean_title(
                 subphase_obj.get("title")
                 or subphase_obj.get("name")
                 or subphase_obj.get("subPhaseName")
-                or subphase_obj.get("id")
             )
             if subphase_name:
-                return str(subphase_name).strip()
-        if isinstance(subphase_obj, str) and subphase_obj.strip():
-            return subphase_obj.strip()
+                return subphase_name
+        if isinstance(subphase_obj, str):
+            subphase_name = _clean_title(subphase_obj)
+            if subphase_name:
+                return subphase_name
 
-        subphase_name = (
+        subphase_name = _clean_title(
             s.get("subPhaseTitle")
             or s.get("sub_phase_title")
             or s.get("subPhaseName")
             or s.get("subphaseTitle")
             or s.get("subphase_name")
-            or s.get("subPhaseDescription")
-            or s.get("subPhaseId")
         )
         if subphase_name:
-            return str(subphase_name).strip()
+            return subphase_name
         return ""
 
     def _build_phase_subphase_lookup(
@@ -2014,13 +2031,11 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
         raw_phases = [p for p in list(flow.get("phases") or []) if isinstance(p, dict)]
         for phase in raw_phases:
             phase_name = (
-                str(
+                _clean_title(
                     phase.get("title")
                     or phase.get("phaseTitle")
                     or phase.get("phaseName")
-                    or phase.get("id")
-                    or ""
-                ).strip()
+                )
                 or "Unspecified Phase"
             )
 
@@ -2031,14 +2046,12 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
 
             for subphase in subphases:
                 subphase_name = (
-                    str(
+                    _clean_title(
                         subphase.get("title")
                         or subphase.get("subPhaseTitle")
                         or subphase.get("name")
                         or subphase.get("subPhaseName")
-                        or subphase.get("id")
-                        or ""
-                    ).strip()
+                    )
                     or "Unspecified Subphase"
                 )
 

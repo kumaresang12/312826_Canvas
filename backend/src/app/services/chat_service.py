@@ -2029,6 +2029,7 @@ async def stream_and_log_chat_completion(
                         # Parse the JSON and log every IH stream event to stdout
                         try:
                             event_data = json.loads(data_str)
+                            logger.info("[IH raw response]:\n\n %s", event_data)
                         except Exception:
                             continue
 
