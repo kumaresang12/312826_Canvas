@@ -28,14 +28,10 @@ const SUGGESTIONS = [
   'Mood board, Brand1 spring, earthy minimal',
 ];
 
-// Stub data for Being-shell quick-access popovers (RIAI-3656 demo).
-// Replaced with real project list + app registry once the Being shell ships.
-const STUB_PROJECTS = [
-  { id: 'brand-1-spring-2025', name: 'Brand 1 — Spring 2025' },
-  { id: 'brand-2-summer-2025', name: 'Brand 2 — Summer 2025' },
-  { id: 'being-q3-2026', name: 'Being — Q3 2026' },
-];
-
+// Stub data for Being-shell Apps quick-access popover (RIAI-3656 demo).
+// Replaced with a real app registry once the Being shell ships. (The former
+// STUB_PROJECTS list was dropped in RIAI-5585 — the bottom-left affordance is
+// now the on-page Brief list, not a project route.)
 const STUB_APPS = [
   { name: 'Briefing', path: '/home', current: true },
   { name: 'Memory', path: '/home/memory', current: false },
@@ -61,6 +57,14 @@ export default function UmpBriefNewPage() {
   // them while creating a new one.
   const [briefs, setBriefs] = useState<Brief[]>([]);
   const [briefsLoading, setBriefsLoading] = useState(true);
+  // RIAI-5585: scroll target for the footer "Brief list" affordance. The
+  // bottom strip + centre chevron are scroll hints down to the list below,
+  // NOT a route change — the briefs live on this same page now.
+  const briefListRef = useRef<HTMLElement | null>(null);
+  function scrollToBriefList() {
+    setOpenPopover(null);
+    briefListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   // Close any open popover on outside click / Escape.
   useEffect(() => {
@@ -330,70 +334,40 @@ export default function UmpBriefNewPage() {
             popover trigger (was a separate chevron button); "See all ›"
             navigates to the full list page. */}
         <footer className="px-8 pt-4 pb-5 grid grid-cols-3 items-end text-xs text-ink-500">
-          {/* Project list — bottom-left */}
+          {/* Brief list — bottom-left. RIAI-5585: renamed from "Project list"
+              and rewired from a route change (/home/projects, a Canvas-specific
+              page that broke the single-page intake → review demo) to a smooth
+              scroll down to the Brief list section on THIS page. */}
           <div className="relative flex items-center gap-3 justify-self-start">
             <button
               type="button"
-              onClick={() => toggle('projects')}
+              onClick={scrollToBriefList}
               className="text-ink-500 hover:text-ink-900 transition"
-              aria-haspopup="menu"
-              aria-expanded={openPopover === 'projects'}
             >
-              Project list
+              Brief list
             </button>
-            <Link
-              to="/home/projects"
-              onClick={() => setOpenPopover(null)}
+            <button
+              type="button"
+              onClick={scrollToBriefList}
               className="inline-flex items-center gap-1 text-ink-400 hover:text-ink-700 transition"
             >
               See all
               <LuChevronRight size={12} />
-            </Link>
-            {openPopover === 'projects' && (
-              <div
-                role="menu"
-                className="absolute left-0 bottom-9 w-64 bg-white border border-ink-200 rounded-md shadow-lg z-50"
-              >
-                <ul className="divide-y divide-ink-100">
-                  {STUB_PROJECTS.map((p) => (
-                    <li key={p.id}>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setOpenPopover(null);
-                          navigate(`/home/projects/${p.id}`);
-                        }}
-                        className="w-full text-left px-3 py-2 text-xs text-ink-700 hover:bg-ink-50 transition"
-                      >
-                        {p.name}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="border-t border-ink-100 px-3 py-2 text-right">
-                  <Link
-                    to="/home/projects"
-                    onClick={() => setOpenPopover(null)}
-                    className="text-[11px] text-ink-600 hover:text-ink-900 underline underline-offset-2"
-                  >
-                    See all
-                  </Link>
-                </div>
-              </div>
-            )}
+            </button>
           </div>
 
           {/* Centered "discover more" chevron — Figma decoration between the
-              two corner groups. Acts as a soft scroll-hint; no click action
-              today. RIAI-4963 #1. */}
+              two corner groups. RIAI-5585: now an active scroll-hint down to
+              the Brief list below. */}
           <div className="justify-self-center">
-            <span
-              aria-hidden
-              className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-ink-200 text-ink-400"
+            <button
+              type="button"
+              onClick={scrollToBriefList}
+              aria-label="Scroll to brief list"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-ink-200 text-ink-400 hover:text-ink-700 hover:border-ink-300 transition"
             >
               <LuChevronDown size={14} />
-            </span>
+            </button>
           </div>
 
           {/* Apps — bottom-right */}
@@ -464,7 +438,11 @@ export default function UmpBriefNewPage() {
           per AC. Lists Draft / In Review / Approved briefs for this project
           with name, version and status; clicking opens the brief — read-only
           (?view=submitted) once it's In Review / Approved, editable for Draft. */}
-      <section className="border-t border-ink-100 bg-white px-6 py-12">
+      <section
+        ref={briefListRef}
+        id="brief-list"
+        className="border-t border-ink-100 bg-white px-6 py-12 scroll-mt-4"
+      >
         <div className="max-w-2xl mx-auto">
           <h2 className="text-[20px] font-semibold text-ink-900 mb-1">Brief list</h2>
           <p className="text-[13px] text-ink-500 mb-6">
