@@ -90,7 +90,9 @@ export function RichTextEditor({
 
   const btn =
     'inline-flex items-center justify-center h-7 w-7 rounded-full text-white/90 hover:bg-white/15 transition';
-  const btnActive = 'bg-white/20 text-white';
+  // RIAI-5697: active formatting control is the brand purple in Figma (the same
+  // violet accent as the ✨ Rewrite action), not a faint white wash.
+  const btnActive = 'bg-violet-500 text-white';
   const divider = <span className="h-4 w-px bg-white/20" />;
 
   return (
