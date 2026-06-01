@@ -88,10 +88,12 @@ export function RichTextEditor({
     return <div className="min-h-[8rem]" />;
   }
 
+  // RIAI-5697: toolbar controls highlight in the brand purple (the same violet
+  // accent as the ✨ Rewrite action) — on hover AND when the format is active —
+  // matching the Figma toolbar. Previously hover was a faint white wash and the
+  // active state barely read.
   const btn =
-    'inline-flex items-center justify-center h-7 w-7 rounded-full text-white/90 hover:bg-white/15 transition';
-  // RIAI-5697: active formatting control is the brand purple in Figma (the same
-  // violet accent as the ✨ Rewrite action), not a faint white wash.
+    'inline-flex items-center justify-center h-7 w-7 rounded-full text-white/90 hover:bg-violet-500 hover:text-white transition';
   const btnActive = 'bg-violet-500 text-white';
   const divider = <span className="h-4 w-px bg-white/20" />;
 
