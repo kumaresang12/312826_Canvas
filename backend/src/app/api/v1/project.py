@@ -1894,7 +1894,7 @@ async def get_project_audit_events(
     Entries are ordered most-recent first within each category.
     """
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
 
         events_sql = """
             SELECT
@@ -1912,6 +1912,62 @@ async def get_project_audit_events(
         connection = None
         try:
             connection = get_connection()
+
+            # --- Project existence and membership check ---
+            project_member_sql = """
+                SELECT user_id AS owner_id, created_by, team_members
+                FROM project
+                WHERE tenant_id = %s
+                  AND project_id = %s::uuid
+                  AND deleted_at IS NULL
+                LIMIT 1
+            """
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(project_member_sql, (tenant_id, str(project_id)))
+                project_row = cursor.fetchone()
+
+            if project_row is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Project not found",
+                )
+
+            owner_id = str(project_row.get("owner_id") or "").strip()
+            created_by_id = str(project_row.get("created_by") or "").strip()
+            team_members_payload = project_row.get("team_members")
+            active_members = team_members_payload if isinstance(team_members_payload, list) else []
+
+            is_authorized = bool(user_id) and (
+                user_id == owner_id
+                or user_id == created_by_id
+                or any(
+                    str(m.get("user_id") or m.get("id") or "").strip() == user_id
+                    for m in active_members
+                    if isinstance(m, dict)
+                )
+            )
+
+            if not is_authorized and user_id:
+                with connection.cursor(row_factory=dict_row) as cursor:
+                    cursor.execute(
+                        """
+                        SELECT 1 FROM project_team_member
+                        WHERE tenant_id = %s
+                          AND project_id = %s::uuid
+                          AND user_id = %s
+                        LIMIT 1
+                        """,
+                        (tenant_id, str(project_id), user_id),
+                    )
+                    is_authorized = cursor.fetchone() is not None
+
+            if not is_authorized:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Access to project audit events denied",
+                )
+            # --- End membership check ---
+
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(events_sql, (tenant_id, str(project_id)))
                 rows = cursor.fetchall()
@@ -1950,21 +2006,7 @@ async def get_project_audit_events(
                     if r.get("user_id") and r.get("username")
                 }
 
-            # Fetch current project team members from Project.team_members JSON.
-            active_member_sql = """
-                SELECT team_members
-                FROM project
-                WHERE tenant_id = %s
-                  AND project_id = %s::uuid
-                  AND deleted_at IS NULL
-                LIMIT 1
-            """
-            with connection.cursor(row_factory=dict_row) as cursor:
-                cursor.execute(active_member_sql, (tenant_id, str(project_id)))
-                project_row = cursor.fetchone() or {}
-
-            team_members_payload = project_row.get("team_members")
-            active_members = team_members_payload if isinstance(team_members_payload, list) else []
+            # active_members was already populated during the membership check above.
 
             active_user_ids = sorted(
                 {

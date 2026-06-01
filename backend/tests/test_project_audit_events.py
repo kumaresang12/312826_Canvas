@@ -39,8 +39,9 @@ class _FakeCursor:
         return []
 
     def fetchone(self):
-        if "SELECT team_members" in self._last_sql:
-            return {"team_members": self._team_members}
+        # Project details query used for membership check and active members
+        if "owner_id" in self._last_sql:
+            return {"owner_id": None, "created_by": None, "team_members": self._team_members}
         return None
 
 
