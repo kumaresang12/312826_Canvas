@@ -3,6 +3,7 @@ import re
 from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, desc, select
 
@@ -420,7 +421,7 @@ def _get_assistant_message_count(chat_id: str, tenant_id: str, user_id: str) -> 
     try:
         with Session(engine) as session:
             stmt = (
-                select(ConversationHistory)
+                select(func.count())
                 .where(ConversationHistory.chat_id == UUID(chat_id))
                 .where(ConversationHistory.tenant_id == tenant_id)
                 .where(ConversationHistory.user_id == user_id)
@@ -428,7 +429,7 @@ def _get_assistant_message_count(chat_id: str, tenant_id: str, user_id: str) -> 
                 .where(ConversationHistory.type == "chat_message")
                 .where(ConversationHistory.is_deleted == False)  # noqa: E712
             )
-            return len(session.exec(stmt).all())
+            return int(session.exec(stmt).one() or 0)
     except Exception as exc:
         logger.error(
             "Error counting assistant messages for chat %s: %s", chat_id, exc, exc_info=True
@@ -445,6 +446,12 @@ def get_latest_summary_message(
 ) -> dict | None:
     """Return the most recent ``conversation_summary`` row, or ``None``."""
     try:
+        logger.info(
+            "[CHAT_SUMMARY_FETCH] chat_id=%s tenant_id=%s user_id=%s",
+            chat_id,
+            tenant_id,
+            user_id,
+        )
         with Session(engine) as session:
             stmt = (
                 select(ConversationHistory)
