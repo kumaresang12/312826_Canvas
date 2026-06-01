@@ -429,6 +429,7 @@ def list_favorites(
                     ChatSession.tenant_id == tenant_id,
                     ChatSession.user_id == user_id,
                     col(ChatSession.chat_id).in_(chat_session_ids),
+                    ChatSession.is_deleted == False,  # noqa: E712
                 )
                 chat_rows = session.exec(chat_stmt).all()
                 chat_to_project = {
@@ -476,6 +477,14 @@ def list_favorites(
                     if row.entity_type == "chat_session"
                     else None
                 )
+
+                # Exclude stale favorites that point to missing or soft-deleted chats.
+                if (
+                    row.entity_type == "chat_session"
+                    and effective_chat_session_id is not None
+                    and effective_chat_session_id not in chat_metadata
+                ):
+                    continue
 
                 project_info = (
                     project_metadata.get(resolved_project_id, (None, None, None, None, None))
