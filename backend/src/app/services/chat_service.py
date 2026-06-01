@@ -697,13 +697,16 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
             if latest_draft:
                 step_statuses = _extract_step_statuses_from_flow(latest_draft.flow_json)
 
-            # Backward-compatible fallback for runs completed before step-level
-            # status persistence was fully wired.
             if journey_status == JOURNEY_STATUS_EXECUTION_COMPLETED:
-                for step_row in step_statuses:
-                    status_val = str(step_row.get("status") or "").strip()
-                    if not status_val or status_val.lower() == "pending":
-                        step_row["status"] = "completed"
+                has_any_explicit_status = any(
+                    str(s.get("status") or "").strip() in {"completed", "failed"}
+                    for s in step_statuses
+                )
+                if not has_any_explicit_status:
+                    for step_row in step_statuses:
+                        status_val = str(step_row.get("status") or "").strip()
+                        if not status_val or status_val.lower() == "pending":
+                            step_row["status"] = "completed"
 
             # If IH reported execution_failed but some steps already completed,
             # surface a more accurate "partially_executed" status to the frontend.
@@ -2295,7 +2298,7 @@ async def stream_and_log_chat_completion(
                                                     "metadata": {
                                                         "event": "journey_created",
                                                         "journey_id": str(journey_id),
-                                                        "message": "Journey created successfully and event sent to browser",
+                                                        "message": "Journey created successfully",
                                                     },
                                                 }
                                                 # Update the journey message with system_event data
@@ -2490,7 +2493,7 @@ async def stream_and_log_chat_completion(
                             "metadata": {
                                 "event": "journey_created",
                                 "journey_id": str(journey_id),
-                                "message": "Journey created successfully and event sent to browser",
+                                "message": "Journey created successfully",
                             },
                         }
                         try:

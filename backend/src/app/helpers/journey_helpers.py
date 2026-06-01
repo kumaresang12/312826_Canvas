@@ -1173,7 +1173,7 @@ def persist_flow_json_and_emit_event(
                 "metadata": {
                     "event": "journey_created",
                     "journey_id": str(existing_journey_id),
-                    "message": "Journey updated successfully and event sent to browser",
+                    "message": "Journey updated successfully",
                 },
             }
             return existing_journey_id, system_event
@@ -1212,7 +1212,7 @@ def persist_flow_json_and_emit_event(
             "metadata": {
                 "event": "journey_created",
                 "journey_id": str(new_jid),
-                "message": "Journey created successfully and event sent to browser",
+                "message": "Journey created successfully",
             },
         }
 

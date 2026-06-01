@@ -62,8 +62,8 @@ def list_dashboard_tickets(
     active_only: bool,
     limit: int,
     offset: int,
-) -> list[dict]:
-    """Return flat dashboard-shaped incident rows enriched with journey links."""
+) -> dict:
+    """Return paginated dashboard-shaped incident rows enriched with journey links."""
     clauses: list[str] = []
     if active_only:
         clauses.append("active=true")
@@ -91,7 +91,12 @@ def list_dashboard_tickets(
         row["journey_id"] = link["journey_id"] if link else None
         row["journey_status"] = link["status"] if link else None
         row["chat_id"] = link["chat_id"] if link else None
-    return rows
+        row["created_by"] = link["created_by"] if link else None
+        row["created_by_first_name"] = link["created_by_first_name"] if link else None
+        row["created_by_last_name"] = link["created_by_last_name"] if link else None
+
+    total = client.count_tickets(table="incident", query=encoded_query)
+    return {"total": total, "items": rows}
 
 
 def get_ticket_detail(

@@ -693,6 +693,9 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     # Only honor completed if we previously emitted a journey_run_started
     if not state.get("journey_run_started_emitted"):
         logger.debug("Skipping journey_run_completed: no prior journey_run_started emitted")
+        # Persist terminal lifecycle defensively. Upstream providers can emit a
+        # completion event even when the started event was dropped/out-of-order.
+        _persist_journey_execution_status(event_data, state, context, status="execution_completed")
         return [], state
 
     if state.get("journey_run_completed_flag"):
@@ -2261,6 +2264,8 @@ def _build_ask_mode_links_markdown(
     if not candidates:
         return ""
 
+    original_candidates = list(candidates)
+
     # Filter URLs that already appear in the streamed chat text
     lowered_exclude = str(exclude_text or "").lower()
     if lowered_exclude:
@@ -2272,6 +2277,16 @@ def _build_ask_mode_links_markdown(
         user_question=user_question,
         max_links=max_links,
     )
+
+    # If chat-text exclusion removed every link, fall back to original candidates
+    # so the UI still receives a link event when IH provided valid URLs.
+    if not ranked and lowered_exclude:
+        ranked = _rank_ask_mode_links(
+            candidates=original_candidates,
+            ih_content=ih_content,
+            user_question=user_question,
+            max_links=max_links,
+        )
 
     if not ranked:
         return ""

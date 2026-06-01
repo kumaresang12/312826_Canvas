@@ -1,12 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 
-// Use the bundled worker from pdfjs-dist (avoids CDN fetch which would need connect-src)
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  /* @vite-ignore */ 'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
-  import.meta.url,
-).toString();
+// Resolve worker through Vite so deployed base paths are handled correctly.
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface PdfPreviewProps {
   objectKey?: string;
