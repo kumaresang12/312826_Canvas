@@ -251,6 +251,20 @@ class Settings(BaseSettings):
     tool_extract_model: str = Field(default="gpt-5.1-chat", description="Model to use for information extraction in tools")
     tool_fallback_model: str = Field(default="gpt-5.1-chat", description="Fallback model to use in tools if primary models fail")
 
+    # ServiceNow settings
+    servicenow_instance_url: str = Field(
+        default="",
+        description="ServiceNow instance base URL",
+    )
+    servicenow_username: str = Field(
+        default="",
+        description="ServiceNow username",
+    )
+    servicenow_password: str = Field(
+        default="",
+        description="ServiceNow password",
+    )
+
     # Canvas LLM layer — LiteLLM proxy (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
