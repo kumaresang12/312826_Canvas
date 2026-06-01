@@ -733,11 +733,28 @@ export default function UmpBriefEditPage() {
     setChatLoading(true);
     streamingTextRef.current = '';
 
-    // Build section context with current field snapshot (RIAI-4685 AC4)
-    const sectionCtx = buildSectionContext(phase, brief, {
-      selectedAudience: selectedAudiences[0],
-      competitiveContext,
-      messaging,
+    // Build section context with current field snapshot (RIAI-4685 AC4).
+    // Fix #1 (Copilot): use activeSection → phase mapping so the sectionId
+    // sent to the backend always matches the context chip shown in ChatPanel.
+    // Fix #2 (Copilot): pass the submitted `text` as the value for the active
+    // section's field so the agent sees what the user just typed, not the
+    // stale pre-update state value.
+    const SECTION_TO_PHASE: Record<string, Phase> = {
+      audience:   'selectAudience',
+      competitor: 'competitive',
+      messaging:  'messaging',
+      channels:   'channels',
+      kpi:        'kpi',
+      timeline:   'timeline',
+      region:     'timeline',
+    };
+    const effectivePhase = (activeSection && SECTION_TO_PHASE[activeSection]) ?? phase;
+    const sectionCtx = buildSectionContext(effectivePhase, brief, {
+      selectedAudience:   selectedAudiences[0],
+      // Include submitted text for whichever section is active so the agent
+      // sees the value the user just entered (state update hasn't flushed yet).
+      competitiveContext: phase === 'competitive' ? text : competitiveContext,
+      messaging:          phase === 'messaging'   ? text : messaging,
       selectedChannels,
       selectedKpis,
       region,
@@ -824,7 +841,17 @@ export default function UmpBriefEditPage() {
         },
       );
     } catch (err) {
+      // Fix #3 (Copilot): surface fetch/non-2xx errors to the user — previously
+      // only console.error'd, leaving the spinner with no visible failure message.
       console.error('[sectionChat] unexpected error', err);
+      setLiveMessages((prev) => [
+        ...prev,
+        {
+          from: 'agent' as const,
+          text: 'Sorry, the request failed. Please check your connection and try again.',
+          timestamp: new Date().toISOString(),
+        },
+      ]);
     } finally {
       // Safety net: always clear loading state even if the stream closes
       // without firing onDone/onError (e.g. empty body on server error).
