@@ -841,7 +841,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(false);
   const [noPreview, setNoPreview] = useState(false);
-  const lastFetchedUuidRef = useRef<string | null>(null);
+  const lastFetchAttemptKeyRef = useRef<string | null>(null);
   const inFlightMarkdownFetchKeyRef = useRef<string | null>(null);
 
   // ── Heading / scroll-spy state ─────────────────────────────────────────────
@@ -872,11 +872,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     if (!step) return null;
     return resolveStepUuid(step, stepUuidByStepKey);
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
-  const selectedStepStatus = useMemo<StepStatus>(() => {
-    if (!journeyDocument || !selectedStepId) return "default";
+
+  const selectedStepProgressTrigger = useMemo(() => {
+    if (!journeyDocument || !selectedStepId) return "";
+
     const step = findStepByIdentifier(journeyDocument.steps, selectedStepId);
-    if (!step) return "default";
-    return getStepStatus(
+    if (!step) return "";
+
+    const status = getStepStatus(
       step,
       completedSteps,
       startedSteps,
@@ -884,6 +887,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       stepUuidByStepKey,
       stepKeyByStepId,
     );
+
+    return `${status}:${currentStepId ?? ""}`;
   }, [
     journeyDocument,
     selectedStepId,
@@ -893,33 +898,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     stepUuidByStepKey,
     stepKeyByStepId,
   ]);
-  const selectedStepDocumentStatus = useMemo(() => {
-    if (!journeyDocument || !selectedStepId) return "";
-    const step = findStepByIdentifier(journeyDocument.steps, selectedStepId);
-    if (!step) return "";
-    const rawStatus = (step as unknown as { status?: unknown }).status;
-    return typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
-  }, [journeyDocument, selectedStepId]);
-  const isSelectedStepDocumentExecuted = useMemo(() => {
-    if (!selectedStepDocumentStatus) return false;
-    return [
-      "completed",
-      "complete",
-      "execution_completed",
-      "execution complete",
-      "execution-completed",
-      "failed",
-      "error",
-      "execution_failed",
-      "resolved",
-      "success",
-      "done",
-      "blocked",
-    ].includes(selectedStepDocumentStatus);
-  }, [selectedStepDocumentStatus]);
-  const shouldSkipStepApiCalls =
-    selectedStepStatus === "in_progress" ||
-    (selectedStepStatus === "default" && !isSelectedStepDocumentExecuted);
   const canEditCacheKey = selectedStepUuid
     ? `${selectedStepUuid}:${projectSyncVersion}`
     : null;
@@ -1094,10 +1072,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setSourceCodeVisualization(null);
     setHeadings([]);
     setActiveHeadingId("");
-    setIsFetching(false);
     setNoPreview(false);
     setFetchError(null);
-    lastFetchedUuidRef.current = null;
+    lastFetchAttemptKeyRef.current = null;
     inFlightMarkdownFetchKeyRef.current = null;
   }, [selectedStepId]);
 
@@ -1114,7 +1091,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       _setApiMarkdown(cachedMarkdown);
       setNoPreview(false);
       setFetchError(null);
-      lastFetchedUuidRef.current = selectedStepUuid;
       // For markdown-type cached results, a paired source-code visualization may
       // also exist (reverse-engineering steps). Don't short-circuit — let the
       // full fetch below run so sourceCodeVisualization is hydrated correctly.
@@ -1131,28 +1107,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       setNoPreview(true);
     }
 
-    // Do not call APIs for steps that are not yet execution-ready.
-    // When runtime status changes to executed, this effect re-runs and fetches.
-    if (shouldSkipStepApiCalls) {
-      setIsFetching(false);
-      setFetchError(null);
-      // Keep the in-progress state UI visible instead of "No preview found".
-      if (!cachedMarkdown && selectedStepStatus === "in_progress") {
-        setNoPreview(false);
-      }
-      return;
-    }
+    const fetchAttemptKey = `${chatSessionId}:${selectedStepUuid}:${selectedStepProgressTrigger}`;
 
-    // Dedup: skip if already fetched this UUID and have a result
+    // Dedup: avoid duplicate calls for the same step at the same progress state.
     if (
-      lastFetchedUuidRef.current === selectedStepUuid &&
+      lastFetchAttemptKeyRef.current === fetchAttemptKey &&
       (apiMarkdown || noPreview || fetchError)
     ) {
       return;
     }
-    lastFetchedUuidRef.current = selectedStepUuid;
+    lastFetchAttemptKeyRef.current = fetchAttemptKey;
 
-    const fetchKey = `${chatSessionId}:${selectedStepUuid}`;
+    const fetchKey = fetchAttemptKey;
     if (
       inFlightMarkdownFetchKeyRef.current === fetchKey ||
       inFlightVisualizationFetchKeys.has(fetchKey)
@@ -1249,30 +1215,20 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     void fetchData();
   }, [
     selectedStepUuid,
+    selectedStepProgressTrigger,
     chatSessionId,
+    apiMarkdown,
+    noPreview,
+    fetchError,
     getAllVisualizationsByStepId,
     getMarkdownPreviewForStep,
     setMarkdownPreviewForStep,
     getNoMarkdownPreviewForStep,
     setNoMarkdownPreviewForStep,
-    apiMarkdown,
-    noPreview,
-    fetchError,
-    selectedStepStatus,
-    shouldSkipStepApiCalls,
   ]);
 
   useEffect(() => {
     if (!selectedStepUuid || !canEditCacheKey) {
-      return;
-    }
-
-    // Permission checks are unnecessary for in-progress and unexecuted steps.
-    if (shouldSkipStepApiCalls) {
-      setCanEditSelectedStep(false);
-      setCanManageSelectedStep(false);
-      setSelectedStepEditMode(null);
-      setStepCollaborators([]);
       return;
     }
 
@@ -1339,12 +1295,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [
-    canEditVisualization,
-    selectedStepUuid,
-    canEditCacheKey,
-    shouldSkipStepApiCalls,
-  ]);
+  }, [canEditVisualization, selectedStepUuid, canEditCacheKey]);
 
   // ── Collect headings after content renders ─────────────────────────────────
   // Walk every heading level (h1–h6) so deep document outlines like
@@ -1464,6 +1415,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   // ── Phase accordion: phases expand/collapse independently ─
   const togglePhase = useCallback(
     (phaseId: string) => {
+      if (isFetching) {
+        return;
+      }
+
       if (isEditMode && hasUnsavedEdits) {
         window.alert(
           "You have unsaved changes. Please Save or Discard the changes before proceeding.",
@@ -1496,6 +1451,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     [
       journeyDocument,
       expandedPhaseIds,
+      isFetching,
       isEditMode,
       hasUnsavedEdits,
       isStepSelectable,
@@ -1504,6 +1460,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const handleStepSelect = useCallback(
     (stepId: string, phaseId: string) => {
+      if (isFetching && stepId !== selectedStepId) {
+        return;
+      }
+
       if (isEditMode && hasUnsavedEdits && stepId !== selectedStepId) {
         window.alert(
           "You have unsaved changes. Please Save or Discard the changes before proceeding.",
@@ -1524,7 +1484,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         return next;
       });
     },
-    [isEditMode, hasUnsavedEdits, selectedStepId, isStepSelectable],
+    [isFetching, isEditMode, hasUnsavedEdits, selectedStepId, isStepSelectable],
   );
 
   // ── Derived data ───────────────────────────────────────────────────────────
@@ -1585,6 +1545,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       ) ?? null
     );
   }, [journeyDocument, selectedStep]);
+
+  const selectedStepLabel = useMemo(() => {
+    const title = selectedStep?.title?.trim();
+    return title && title.length > 0 ? title : "this step";
+  }, [selectedStep]);
 
   const expandedVisiblePhaseCount = useMemo(
     () =>
@@ -1672,6 +1637,29 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     selectedVisualizationType === "html" ||
     selectedVisualizationType === "markdown";
 
+  // ── Header badge — dynamic based on selected step status ────────────────────
+  const selectedStepStatus = useMemo<StepStatus>(() => {
+    if (!journeyDocument || !selectedStepId) return "default";
+    const step = findStepByIdentifier(journeyDocument.steps, selectedStepId);
+    if (!step) return "default";
+    return getStepStatus(
+      step,
+      completedSteps,
+      startedSteps,
+      currentStepId,
+      stepUuidByStepKey,
+      stepKeyByStepId,
+    );
+  }, [
+    journeyDocument,
+    selectedStepId,
+    completedSteps,
+    startedSteps,
+    currentStepId,
+    stepUuidByStepKey,
+    stepKeyByStepId,
+  ]);
+
   const workflowTitle = "Preview";
 
   const badgeLabel =
@@ -1682,8 +1670,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         : selectedStepStatus === "error"
           ? "Error"
           : "Not Started";
-
-  const selectedStepLabel = selectedStep?.title?.trim() || "this step";
 
   const isCanEditLoading =
     Boolean(selectedStepUuid) && canEditSelectedStep === null;
@@ -1793,6 +1779,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   type="button"
                   className="fmp-phase-header"
                   onClick={() => togglePhase(phase.id)}
+                  disabled={isFetching}
                   aria-expanded={isExpanded}
                 >
                   <AppTooltip
@@ -1822,7 +1809,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   <ul className="fmp-steps-list" role="list">
                     {phaseSteps.map((step) => {
                       const isActive = selectedStepId === step.id;
-                      const isStepDisabled = !isStepSelectable(step.id);
+                      const isStepDisabled =
+                        !isStepSelectable(step.id) || (isFetching && !isActive);
                       const status = isActive
                         ? selectedStepStatus
                         : getStepStatus(
@@ -2095,14 +2083,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
             {isAllPhasesCollapsed ? null : shouldShowLoadingState ? (
               selectedStepStatus === "in_progress" ? (
                 <div className="fmp-state-error" aria-live="polite">
-                  <h4>Execution in progress: {selectedStepLabel}</h4>
+                  <h4>Execution in progress</h4>
                   <p>
-                    {`We are still running ${selectedStepLabel}. The output will appear here shortly.`}
+                    Please wait while {selectedStepLabel} is being executed. The
+                    output will be displayed here shortly.
                   </p>
                 </div>
               ) : (
                 <div className="fmp-loading" aria-live="polite">
-                  {`Preparing preview for ${selectedStepLabel}...`}
+                  Loading content for {selectedStepLabel}, please wait...
                 </div>
               )
             ) : shouldShowErrorState ? (
