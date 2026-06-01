@@ -92,8 +92,11 @@ export function RichTextEditor({
   // accent as the ✨ Rewrite action) — on hover AND when the format is active —
   // matching the Figma toolbar. Previously hover was a faint white wash and the
   // active state barely read.
+  // RIAI-5697: two states, per Figma — controls always show as white icons
+  // (so the strip is always legible), and turn brand-purple on hover. Active
+  // formats stay purple so the applied state reads.
   const btn =
-    'inline-flex items-center justify-center h-7 w-7 rounded-full text-white/90 hover:bg-violet-500 hover:text-white transition';
+    'inline-flex items-center justify-center h-7 w-7 rounded-full text-white hover:bg-violet-500 hover:text-white transition';
   const btnActive = 'bg-violet-500 text-white';
   const divider = <span className="h-4 w-px bg-white/20" />;
 
@@ -106,10 +109,9 @@ export function RichTextEditor({
       >
         <button
           type="button"
-          // RIAI-5697: Rewrite is the primary AI action — persistently purple
-          // in Figma, not just on hover. Pin bg-violet-500 (hover:bg-violet-600
-          // for a subtle press affordance).
-          className={`${btn} bg-violet-500 hover:bg-violet-600 text-white gap-1 px-2 w-auto text-[11px] font-medium`}
+          // Rewrite follows the same two-state rule as the rest: white by
+          // default, purple on hover (the wider pill just fits the label).
+          className={`${btn} gap-1 px-2 w-auto text-[11px] font-medium`}
           // TODO(RIAI-3656) — wire to LLM rewrite endpoint.
           onClick={() => {
             /* decorative */
