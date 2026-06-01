@@ -15,7 +15,7 @@ metadata:
     # - Health endpoints are for pod probes/internal checks only.
     # - Early-access endpoints are intentionally internal-only.
     "nginx.ingress.kubernetes.io/configuration-snippet": |
-      if ($request_uri ~* "^/riai/canvas-backend(?:/health(?:/|$)|/v1/health(?:/|$)|/v1/early-access/(?:request|requests)(?:/|$))") {
+      if ($uri ~* "^/riai/canvas-backend(?:/health(?:/|$)|/v1/health(?:/|$)|/v1/early-access/(?:request|requests)(?:/|$))") {
         return 404;
       }
     "nginx.ingress.kubernetes.io/limit-connections": "100"
