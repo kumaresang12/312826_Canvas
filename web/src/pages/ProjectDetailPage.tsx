@@ -617,8 +617,7 @@ function apiTeamMembersToTeamMemberFormat(
 }
 
 function apiProjectToDisplay(api: GetProjectResponse) {
-  const resolvedIndustry =
-    api.industry?.find((industry) => (industry ?? "").trim().length > 0)?.trim() ?? "";
+  const resolvedIndustry = normalizeIndustry(api.industry);
   const teamMembers =
     api.team_members?.map((m) => ({
       id: m.id ?? m.user_id ?? "",
@@ -652,6 +651,25 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     hasPatToken: Boolean(api.external_config?.itsm?.has_github_token),
     patToken: "",
   };
+}
+
+function normalizeIndustry(value: GetProjectResponse["industry"]): string {
+  if (typeof value === "string") {
+    return value.trim();
+  }
+
+  if (!Array.isArray(value)) {
+    return "";
+  }
+
+  for (const industry of value) {
+    const nextIndustry = (industry ?? "").trim();
+    if (nextIndustry) {
+      return nextIndustry;
+    }
+  }
+
+  return "";
 }
 
 function teamMembersToProjectDisplay(members: TeamMember[]) {
@@ -1000,7 +1018,6 @@ export default function ProjectDetailPage() {
     });
     setEditingContextId(item.id);
     setSaveError(null);
-    setIsAddContextModalOpen(true);
   }, []);
 
   const handleCopyContext = useCallback((item: ContextItem) => {
@@ -1367,22 +1384,20 @@ export default function ProjectDetailPage() {
 
           await editProjectContext(rawContextId, payload);
 
+          closeAddContextModal();
+
           // Refresh from server so item.attachments (document_id list) is always up-to-date
           if (projectId) {
-            const fresh = await getProject(projectId);
-            applyProjectApiToDetailState(fresh);
+            try {
+              const fresh = await getProject(projectId);
+              applyProjectApiToDetailState(fresh);
+            } catch (refreshErr) {
+              console.warn(
+                "[ProjectDetailPage] Failed to refresh project after context edit",
+                refreshErr,
+              );
+            }
           }
-
-          setAddContextForm({
-            title: "",
-            description: "",
-            attachment: null,
-            files: [],
-            existingAttachmentLabels: [],
-            existingAttachments: [],
-          });
-          setEditingContextId(null);
-          setIsAddContextModalOpen(false);
         } catch (err: unknown) {
           setSaveError(err instanceof Error ? err.message : String(err));
           return;
@@ -1416,20 +1431,18 @@ export default function ProjectDetailPage() {
               files: filesToUpload,
             });
 
-            // Refresh project data from server and update UI
-            const fresh = await getProject(projectId);
-            applyProjectApiToDetailState(fresh);
+            closeAddContextModal();
 
-            setAddContextForm({
-              title: "",
-              description: "",
-              attachment: null,
-              files: [],
-              existingAttachmentLabels: [],
-              existingAttachments: [],
-            });
-            setEditingContextId(null);
-            setIsAddContextModalOpen(false);
+            // Refresh project data from server and update UI
+            try {
+              const fresh = await getProject(projectId);
+              applyProjectApiToDetailState(fresh);
+            } catch (refreshErr) {
+              console.warn(
+                "[ProjectDetailPage] Failed to refresh project after context create",
+                refreshErr,
+              );
+            }
           } catch (err: unknown) {
             setSaveError(err instanceof Error ? err.message : String(err));
             return;
@@ -1446,16 +1459,7 @@ export default function ProjectDetailPage() {
           };
           setContextItems((prev) => [...prev, newItem]);
           setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
-          setAddContextForm({
-            title: "",
-            description: "",
-            attachment: null,
-            files: [],
-            existingAttachmentLabels: [],
-            existingAttachments: [],
-          });
-          setEditingContextId(null);
-          setIsAddContextModalOpen(false);
+          closeAddContextModal();
         }
       }
     },
@@ -2183,7 +2187,7 @@ export default function ProjectDetailPage() {
                     : section === "activity-log"
                       ? "Activity log"
                       : section === "context"
-                        ? isAddContextModalOpen
+                        ? isGeneralEditing && isAddContextModalOpen
                           ? editingContextId
                             ? "Update Context"
                             : "Add New Context"
@@ -2464,7 +2468,7 @@ export default function ProjectDetailPage() {
                         )}
                         {section === "context" && (
                           <div className="py-4">
-                            {isAddContextModalOpen ? (
+                            {isGeneralEditing && isAddContextModalOpen ? (
                               <div className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] p-4">
                                 <div className="flex flex-col gap-6 w-full">
                                   <div className="flex flex-col w-full">
