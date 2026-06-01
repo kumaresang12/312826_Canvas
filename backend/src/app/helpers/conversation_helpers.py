@@ -2,13 +2,53 @@ import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError
 from app.db.engine import engine
-from app.db.models import ConversationHistory, Tenant
+from app.db.models import ConversationHistory, Tenant, User
 
 logger = logging.getLogger(__name__)
+
+
+def ensure_tenant_and_user(session: Session, tenant_id: str, user_id: str) -> None:
+    """Ensure tenant/user rows exist without failing on concurrent insert races."""
+    tenant = session.exec(select(Tenant).where(Tenant.tenant_id == tenant_id)).first()
+    if tenant is None:
+        try:
+            # Isolate insert races so concurrent requests do not abort the parent transaction.
+            with session.begin_nested():
+                session.add(Tenant(tenant_id=tenant_id, name=tenant_id))
+                session.flush()
+        except IntegrityError:
+            pass
+        tenant = session.exec(select(Tenant).where(Tenant.tenant_id == tenant_id)).first()
+        if tenant is None:
+            raise RuntimeError(f"Unable to ensure tenant exists: {tenant_id}")
+
+    user = session.exec(
+        select(User).where(User.tenant_id == tenant_id, User.user_id == user_id)
+    ).first()
+    if user is None:
+        try:
+            # Isolate insert races so concurrent requests do not abort the parent transaction.
+            with session.begin_nested():
+                session.add(
+                    User(
+                        tenant_id=tenant_id,
+                        user_id=user_id,
+                        email=f"{user_id}@local.invalid",
+                    )
+                )
+                session.flush()
+        except IntegrityError:
+            pass
+        user = session.exec(
+            select(User).where(User.tenant_id == tenant_id, User.user_id == user_id)
+        ).first()
+        if user is None:
+            raise RuntimeError(f"Unable to ensure user exists: tenant={tenant_id} user={user_id}")
 
 
 def tenant_exists(tenant_id: str) -> bool:
@@ -71,7 +111,8 @@ def log_conversation_message(
                     details=f"chat_id={chat_id}"
                 )
 
-            resolved_mode = mode
+            # Keep DB schema stable: persist boolean ask_mode into existing string mode column.
+            resolved_mode = "ask" if ask_mode is True else mode
 
             conversation_message = ConversationHistory(
                 chat_id=chat_id,
@@ -151,38 +192,6 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
     except Exception as e:
         logger.error("Error retrieving conversation history for chat %s and tenant %s: %s", chat_id, tenant_id, e, exc_info=True)
         raise DatabaseError(message="Failed to retrieve conversation history", details=str(e)) from e
-
-
-def get_latest_non_null_mode_for_chat(
-    chat_id: str,
-    tenant_id: str,
-    user_id: str | None = None,
-) -> str | None:
-    """Return the latest non-null mode value for a chat history lane."""
-    try:
-        with Session(engine) as session:
-            statement = (
-                select(ConversationHistory.mode)
-                .where(ConversationHistory.chat_id == UUID(chat_id))
-                .where(ConversationHistory.tenant_id == tenant_id)
-                .where(ConversationHistory.is_deleted == False)
-                .where(ConversationHistory.mode.is_not(None))
-            )
-
-            if user_id is not None:
-                statement = statement.where(ConversationHistory.user_id == user_id)
-
-            statement = statement.order_by(getattr(ConversationHistory, "created_at").desc()).limit(1)
-            return session.exec(statement).first()
-    except Exception as e:
-        logger.error(
-            "Error retrieving latest non-null mode for chat %s and tenant %s: %s",
-            chat_id,
-            tenant_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(message="Failed to retrieve latest mode for conversation history", details=str(e)) from e
 
 
 def get_conversation_history_with_raw_content(

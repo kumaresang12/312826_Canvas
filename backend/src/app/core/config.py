@@ -123,14 +123,6 @@ class Settings(BaseSettings):
         default=600,
         description="TTL for pre-auth PKCE/state transactions",
     )
-    auth_session_ttl_seconds: int = Field(
-        default=3600,
-        description="Authentication session TTL in seconds",
-    )
-    auth_refresh_token_ttl_seconds: int = Field(
-        default=86400,
-        description="Authentication refresh token TTL in seconds",
-    )
 
     # Integration Hub settings
     ih_url: str = Field(default="", description="Integration Hub API URL")
@@ -284,6 +276,11 @@ class Settings(BaseSettings):
     mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
     mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
     mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
+
+    # ServiceNow settings
+    servicenow_instance_url: str = Field(default="",description="ServiceNow instance base URL (e.g. https://<instance>.service-now.com)",)
+    servicenow_username: str = Field(default="",description="ServiceNow username for Basic authentication",)
+    servicenow_password: str = Field(default="",description="ServiceNow password for Basic authentication",)
 
     # Notification settings
     notification_enabled: bool = Field(

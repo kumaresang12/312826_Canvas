@@ -1,42 +1,104 @@
+import { lazy, useEffect } from 'react';
 import type { RouteObject } from 'react-router-dom';
 
-import { AuthCallback } from '../auth/components/AuthCallback';
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
+import AmsDashboardPage from '../pages/AmsDashboardPage';
 import Layout from '../components/Layout';
 import Loader from '../components/Loader';
-import { ReviewAndPublish } from '../components/agent-creation/ReviewAndPublish';
-import SuccessToastExample from '../components/successToastExample';
-import AuthLogoutPage from '../pages/AuthLogoutPage';
-import CanvasPage from '../pages/CanvasPage';
-import CollectionsPage from '../pages/CollectionsPage';
-import DashboardPage from '../pages/DashboardPage';
-import DropdownDemo from '../pages/DropdownDemo';
-import ExampleScreen from '../pages/ExampleScreen';
-import EarlyPreviewPage from '../pages/EarlyPreviewPage';
-import FavoritesPage from '../pages/FavoritesPage';
-import HomePage from '../pages/HomePage';
-import HelpSupportPage from '../pages/HelpSupportPage';
-import IconShowcasePage from '../pages/IconShowcasePage';
-import JourneyPage from '../pages/JourneyPage';
-import LoginPage from '../pages/LoginPage';
-import MarketplacePage from '../pages/MarketplacePage';
-import NotFoundPage from '../pages/NotFoundPage';
-import AgentDetailPage from '../pages/AgentDetailPage';
-import AgentsPage from '../pages/AgentsPage';
-import AgentNewPage from '../pages/AgentNewPage';
-import ProjectDetailPage from '../pages/ProjectDetailPage';
-import ProjectsPage from '../pages/ProjectsPage';
-import PromptLibrary from '../pages/PromptLibrary';
-import TypographyDemo from '../pages/TypographyDemo';
-import { UnauthorizedPage } from '../pages/UnauthorizedPage';
-import WorklistPage from '../pages/WorklistPage';
 import { ROUTE_PATHS, type RoutePath } from './paths';
+
+const AuthCallback = lazy(() =>
+  import('../auth/components/AuthCallback').then((module) => ({
+    default: module.AuthCallback,
+  }))
+);
+const ReviewAndPublish = lazy(() =>
+  import('../components/agent-creation/ReviewAndPublish').then((module) => ({
+    default: module.ReviewAndPublish,
+  }))
+);
+const LoginPage = lazy(() => import('../pages/LoginPage'));
+const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
+const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
+
+let hasPreloadedJourneyPage = false;
+const preloadJourneyPage = () => {
+  if (hasPreloadedJourneyPage) {
+    return;
+  }
+  hasPreloadedJourneyPage = true;
+  void import('../pages/JourneyPage');
+};
+
+const HomePage = lazy(() => import('../pages/HomePage'));
+const HomePageWithJourneyPreload = () => {
+  useEffect(() => {
+    const schedulePreload = () => {
+      if ('requestIdleCallback' in window) {
+        const idleId = window.requestIdleCallback(() => {
+          preloadJourneyPage();
+        });
+
+        return () => window.cancelIdleCallback(idleId);
+      }
+
+      const timeoutId = setTimeout(() => {
+        preloadJourneyPage();
+      }, 0);
+
+      return () => clearTimeout(timeoutId);
+    };
+
+    if (document.readyState === 'complete') {
+      return schedulePreload();
+    }
+
+    let cleanup: (() => void) | undefined;
+    const onWindowLoad = () => {
+      cleanup = schedulePreload();
+    };
+
+    window.addEventListener('load', onWindowLoad, { once: true });
+
+    return () => {
+      window.removeEventListener('load', onWindowLoad);
+      cleanup?.();
+    };
+  }, []);
+
+  return <HomePage />;
+};
+const CanvasPage = lazy(() => import('../pages/CanvasPage'));
+const ExampleScreen = lazy(() => import('../pages/ExampleScreen'));
+const TypographyDemo = lazy(() => import('../pages/TypographyDemo'));
+const SuccessToastExample = lazy(() => import('../components/successToastExample'));
+const DropdownDemo = lazy(() => import('../pages/DropdownDemo'));
+const IconShowcasePage = lazy(() => import('../pages/IconShowcasePage'));
+const MarketplacePage = lazy(() => import('../pages/MarketplacePage'));
+const CollectionsPage = lazy(() => import('../pages/CollectionsPage'));
+const ProjectsPage = lazy(() => import('../pages/ProjectsPage'));
+const ProjectDetailPage = lazy(() => import('../pages/ProjectDetailPage'));
+const AgentsPage = lazy(() => import('../pages/AgentsPage'));
+const AgentNewPage = lazy(() => import('../pages/AgentNewPage'));
+const AgentDetailPage = lazy(() => import('../pages/AgentDetailPage'));
+const WorklistPage = lazy(() => import('../pages/WorklistPage'));
+const FavoritesPage = lazy(() => import('../pages/FavoritesPage'));
+const HelpSupportPage = lazy(() => import('../pages/HelpSupportPage'));
+const JourneyPage = lazy(() => import('../pages/JourneyPage'));
+const PromptLibrary = lazy(() => import('../pages/PromptLibrary'));
+const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
+const UnauthorizedPage = lazy(() =>
+  import('../pages/UnauthorizedPage').then((module) => ({
+    default: module.UnauthorizedPage,
+  }))
+);
 
 export { ROUTE_PATHS };
 export type { RoutePath };
 
 export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.LOGIN, element: <LoginPage /> },
+  { path: '/login', element: <LoginPage /> },
   { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
   { path: ROUTE_PATHS.LOGOUT, element: <AuthLogoutPage /> },
   { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },
@@ -55,7 +117,7 @@ export const routes: RouteObject[] = [
       </ProtectedRoute>
     ),
     children: [
-      { index: true, element: <HomePage /> },
+      { index: true, element: <HomePageWithJourneyPreload /> },
       { path: 'canvas', element: <CanvasPage /> },
       { path: 'example', element: <ExampleScreen /> },
       { path: 'typography-demo', element: <TypographyDemo /> },
@@ -64,7 +126,7 @@ export const routes: RouteObject[] = [
       { path: 'success-toast', element: <SuccessToastExample /> },
       { path: 'dropdown-demo', element: <DropdownDemo /> },
       { path: 'marketplace', element: <MarketplacePage /> },
-      { path: 'dashboard', element: <DashboardPage /> },
+      { path: 'ams-incidents', element: <AmsDashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
@@ -123,12 +185,38 @@ export const routes: RouteObject[] = [
     },
   },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
-  { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
+  {
+    path: ROUTE_PATHS.DASHBOARD,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  {
+    path: `${ROUTE_PATHS.HOME}${ROUTE_PATHS.DASHBOARD}`,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  { path: ROUTE_PATHS.AMS_INCIDENTS, element: <AmsDashboardPage /> },
   {
     path: ROUTE_PATHS.REVIEW_AND_PUBLISH,
     element: (
       <ProtectedRoute>
-        <ReviewAndPublish />
+        <ReviewAndPublish
+          agentState={{
+            agentName: '',
+            agentIcon: '',
+            agentDescription: '',
+            protocol: 'http',
+          }}
+          onNavigateTo={() => {}}
+        />
       </ProtectedRoute>
     ),
     handle: {

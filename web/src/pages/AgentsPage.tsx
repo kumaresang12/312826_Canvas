@@ -7,7 +7,7 @@ import noActivityLogIcon from '../icons/No_activity_log.svg';
 import SearchSvg from '../icons/search.svg';
 import agentIcon from '../icons/bot.svg';
 import DotsVerticalIcon from '../icons/dots-vertical.svg';
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 
 type StatusFilter = 'all' | 'ready' | 'published' | 'failed';
 
@@ -133,7 +133,7 @@ export default function AgentsPage() {
         <button
           className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90"
           style={{ background: 'var(--gradient-reinvent)' }}
-          onClick={() => navigate(`${ROUTE_PATHS.HOME}/agents/new`)}
+          onClick={() => navigate(ROUTE_PATHS.STRATEGY, { state: { openAgentCreation: true } })}
         >
           <img src={agentIcon} className="w-4 h-4 brightness-0 invert" alt="agent" />
           <span className="text-white text-sm font-medium font-['Inter'] leading-5">

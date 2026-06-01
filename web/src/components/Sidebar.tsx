@@ -176,16 +176,24 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState("NewChat");
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
+  const [isAmsRemediateChatsOpen, setIsAmsRemediateChatsOpen] = useState(true);
   const [isCollabChatsOpen, setIsCollabChatsOpen] = useState(true);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
+  const visibleAmsRemediateChats = recentChats.filter(
+    (chat) =>
+      chat.created_from === "servicenow_remediate" &&
+      chat.type !== "collab-chat",
+  );
   const visibleCollabChats = recentChats.filter(
     (chat) =>
       chat.created_from !== "worklist" && chat.type === "collab-chat",
   );
   const visibleRecentChats = recentChats.filter(
     (chat) =>
-      chat.created_from !== "worklist" && chat.type !== "collab-chat",
+      chat.created_from !== "worklist" &&
+      chat.created_from !== "servicenow_remediate" &&
+      chat.type !== "collab-chat",
   );
   const [archivedProjects, setArchivedProjects] = useState<ListProjectItem[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
@@ -606,6 +614,10 @@ const Sidebar: React.FC<SidebarProps> = ({
       setActiveItem("Dashboard");
       return;
     }
+    if (pathname.endsWith("/ams-incidents")) {
+      setActiveItem("AmsDashboard");
+      return;
+    }
     if (pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith("/worklist")) {
       setActiveItem("Worklist");
     }
@@ -677,9 +689,90 @@ const Sidebar: React.FC<SidebarProps> = ({
     setIsRecentChatsOpen((prev) => !prev);
   };
 
+  const handleAmsRemediateChatsToggle = () => {
+    setIsAmsRemediateChatsOpen((prev) => !prev);
+  };
+
   const handleCollabChatsToggle = () => {
     setIsCollabChatsOpen((prev) => !prev);
   };
+
+  const isCanvasShellRoute =
+    pathname === ROUTE_PATHS.PLAYGROUND ||
+    pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+
+  const openChatFromSidebar = useCallback(
+    (chat: ChatSessionData & { chat_id: string }) => {
+      const normalizedConversationTitle =
+        typeof chat.title === "string" && chat.title.trim().length > 0
+          ? chat.title.trim()
+          : undefined;
+
+      if (isCanvasShellRoute) {
+        window.dispatchEvent(
+          new CustomEvent("open-chat-tab", {
+            detail: {
+              tabId: `chat-${chat.chat_id}`,
+              chatSessionId: chat.chat_id,
+              chatTitle: normalizedConversationTitle,
+            },
+          }),
+        );
+        return;
+      }
+
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        state: {
+          sessionId: chat.chat_id,
+          conversationTitle: normalizedConversationTitle,
+          journey_ids: chat.journey_ids ?? [],
+          project_id: chat.project_id ?? undefined,
+          projectId: chat.project_id,
+          chatType: chat.type,
+        },
+      });
+    },
+    [isCanvasShellRoute, navigate],
+  );
+
+  const openAmsRemediateChat = useCallback(
+    (chat: ChatSessionData & { chat_id: string }) => {
+      const normalizedConversationTitle =
+        typeof chat.title === "string" && chat.title.trim().length > 0
+          ? chat.title.trim()
+          : undefined;
+
+      if (isCanvasShellRoute) {
+        window.dispatchEvent(
+          new CustomEvent("open-ams-dashboard", {
+            detail: {
+              tabId: `ams-dashboard-${chat.chat_id}`,
+              chatSessionId: chat.chat_id,
+              chatTitle: normalizedConversationTitle,
+              forceNew: true,
+              forceAskAi: true,
+              replaceDefaultIfOnlyTab: true,
+            },
+          }),
+        );
+        return;
+      }
+
+      const query = new URLSearchParams({
+        openAmsRemediateChat: "1",
+        amsChatSessionId: chat.chat_id,
+      });
+
+      navigate(`${ROUTE_PATHS.PLAYGROUND}?${query.toString()}`, {
+        state: {
+          conversationTitle: normalizedConversationTitle,
+          openAmsRemediateChat: true,
+          amsChatSessionId: chat.chat_id,
+        },
+      });
+    },
+    [isCanvasShellRoute, navigate],
+  );
 
   const handleArchiveToggle = () => {
     setIsArchiveOpen((prev) => !prev);
@@ -881,15 +974,18 @@ const Sidebar: React.FC<SidebarProps> = ({
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
         location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
-      if (isOnPlayground) {
-        window.dispatchEvent(
-          new CustomEvent("open-dashboard", {
-            detail: { tabId: `dashboard-${Date.now()}` },
-          }),
-        );
-      } else {
-        navigate(`${ROUTE_PATHS.HOME}/dashboard`);
-      }
+      (
+        window as Window & {
+          __openDashboardIntent?: boolean;
+        }
+      ).__openDashboardIntent = true;
+
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        replace: isOnPlayground,
+        state: {
+          openDashboard: true,
+        },
+      });
     }
 
     if (itemId === "Worklist") {
@@ -905,6 +1001,22 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/worklist`);
+      }
+    }
+
+    if (itemId === "AmsDashboard") {
+      const isOnPlayground =
+        location.pathname === ROUTE_PATHS.PLAYGROUND ||
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent("open-ams-dashboard", {
+            detail: { tabId: `ams-dashboard-${Date.now()}` },
+          }),
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/ams-incidents`);
       }
     }
 
@@ -1484,66 +1596,67 @@ const Sidebar: React.FC<SidebarProps> = ({
           `}
         >
           {menuItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="menuitem"
-              tabIndex={0}
-              aria-current={activeItem === item.id ? "page" : undefined}
-              data-active={activeItem === item.id}
-              className={`
-                group/top-nav sidebar-nav-item grid grid-cols-[var(--size-sidebar-icon-bg)_minmax(0,1fr)] gap-x-[var(--spacing-sm)] gap-y-0 items-center rounded-[var(--radius-md)] cursor-pointer
-                transition-colors duration-[var(--transition-base)] bg-transparent border-none text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
-                min-h-[var(--size-sidebar-item-collapsed)] py-0 px-[var(--size-sidebar-nav-inline-padding)] justify-start
-                ${activeItem === item.id ? "bg-transparent" : "hover:bg-[var(--color-bg-muted)]"}
-              `}
-              onClick={() => handleMenuItemClick(item.id)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleMenuItemClick(item.id);
-                }
-              }}
-            >
-              <div
+            <React.Fragment key={item.id}>
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={0}
+                aria-current={activeItem === item.id ? "page" : undefined}
+                data-active={activeItem === item.id}
                 className={`
-                  flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[var(--spacing-2xs)]
-                  transition-colors duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
-                  ${
-                    activeItem === item.id
-                      ? "rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]"
-                      : "text-[var(--color-icon-default)]"
-                  }
+                  group/top-nav sidebar-nav-item grid grid-cols-[var(--size-sidebar-icon-bg)_minmax(0,1fr)] gap-x-[var(--spacing-sm)] gap-y-0 items-center rounded-[var(--radius-md)] cursor-pointer
+                  transition-colors duration-[var(--transition-base)] bg-transparent border-none text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
+                  min-h-[var(--size-sidebar-item-collapsed)] py-0 px-[var(--size-sidebar-nav-inline-padding)] justify-start
+                  ${activeItem === item.id ? "bg-transparent" : "hover:bg-[var(--color-bg-muted)]"}
                 `}
-              >
-                <img
-                  src={item.iconSrc}
-                  alt=""
-                  className="sidebar-nav-item__icon svg-icon justify-self-center w-[14px] h-[14px]"
-                  style={
-                    activeItem === item.id
-                      ? { filter: "brightness(0) invert(1)" }
-                      : undefined
+                onClick={() => handleMenuItemClick(item.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleMenuItemClick(item.id);
                   }
-                />
-              </div>
-              <span
-                className={`sidebar-nav-item__label
-                  min-w-0 text-[14px] whitespace-nowrap overflow-hidden transition-[max-width,opacity,transform] duration-[var(--transition-base)] ease-in-out
-                  ${
-                    activeItem === item.id
-                      ? "font-medium text-[var(--color-text-primary)]"
-                      : `font-normal ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/top-nav:text-[var(--color-text-primary)]`
-                  }
-                  ${isCollapsed ? "max-w-0 opacity-0 -translate-x-1" : "max-w-[12rem] opacity-100 translate-x-0"}
-                `}
+                }}
               >
-                {item.label}
-              </span>
-              {isCollapsed && (
-                <span className="sidebar-nav-item__tooltip app-uniform-tooltip app-uniform-tooltip--nowrap">{item.label}</span>
-              )}
-            </button>
+                <div
+                  className={`
+                    flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[var(--spacing-2xs)]
+                    transition-colors duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
+                    ${
+                      activeItem === item.id
+                        ? "rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]"
+                        : "text-[var(--color-icon-default)]"
+                    }
+                  `}
+                >
+                  <img
+                    src={item.iconSrc}
+                    alt=""
+                    className="sidebar-nav-item__icon svg-icon justify-self-center w-[14px] h-[14px]"
+                    style={
+                      activeItem === item.id
+                        ? { filter: "brightness(0) invert(1)" }
+                        : undefined
+                    }
+                  />
+                </div>
+                <span
+                  className={`sidebar-nav-item__label
+                    min-w-0 text-[14px] whitespace-nowrap overflow-hidden transition-[max-width,opacity,transform] duration-[var(--transition-base)] ease-in-out
+                    ${
+                      activeItem === item.id
+                        ? "font-medium text-[var(--color-text-primary)]"
+                        : `font-normal ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/top-nav:text-[var(--color-text-primary)]`
+                    }
+                    ${isCollapsed ? "max-w-0 opacity-0 -translate-x-1" : "max-w-[12rem] opacity-100 translate-x-0"}
+                  `}
+                >
+                  {item.label}
+                </span>
+                {isCollapsed && (
+                  <span className="sidebar-nav-item__tooltip app-uniform-tooltip app-uniform-tooltip--nowrap">{item.label}</span>
+                )}
+              </button>
+            </React.Fragment>
           ))}
         </div>
 
@@ -1761,21 +1874,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                                             : "py-[var(--spacing-6)]"
                                         }`}
                                         onClick={() => {
-                                          navigate(
-                                            `/playground/${chat.chat_id}`,
-                                            {
-                                              state: {
-                                                sessionId: chat.chat_id,
-                                                conversationTitle:
-                                                  chat.title ?? undefined,
-                                                journey_ids:
-                                                  chat.journey_ids ?? [],
-                                                project_id:
-                                                  chat.project_id ?? undefined,
-                                                projectId: chat.project_id,
-                                              },
-                                            },
-                                          );
+                                          if (!chat.chat_id) return;
+                                          openChatFromSidebar(chat);
                                         }}
                                       >
                                         {chatRename?.chatId === chat.chat_id &&
@@ -1962,18 +2062,176 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   }`}
                                   onClick={() => {
                                     if (!chat.chat_id) return;
-                                    navigate(`/playground/${chat.chat_id}`, {
-                                      state: {
-                                        sessionId: chat.chat_id,
-                                        conversationTitle:
-                                          chat.title ?? undefined,
-                                        journey_ids: chat.journey_ids ?? [],
-                                        project_id:
-                                          chat.project_id ?? undefined,
-                                        projectId: chat.project_id,
-                                        chatType: chat.type,
-                                      },
+                                    openChatFromSidebar(chat);
+                                  }}
+                                >
+                                  {chatRename?.chatId === chat.chat_id &&
+                                  chatRename.source === "recent" ? (
+                                    <input
+                                      ref={chatRenameInputRef}
+                                      type="text"
+                                      className="sidebar-project-rename-input text-left"
+                                      value={chatRename.draft}
+                                      onChange={(event) => {
+                                        const value = event.target.value;
+                                        setChatRename((prev) =>
+                                          prev
+                                            ? { ...prev, draft: value }
+                                            : prev,
+                                        );
+                                      }}
+                                      onKeyDown={(event) => {
+                                        if (event.key === "Enter") {
+                                          event.preventDefault();
+                                          void finalizeChatRename();
+                                        } else if (event.key === "Escape") {
+                                          event.preventDefault();
+                                          skipChatRenameBlurRef.current = true;
+                                          setChatRename(null);
+                                        }
+                                      }}
+                                      onBlur={() => {
+                                        if (skipChatRenameBlurRef.current) {
+                                          skipChatRenameBlurRef.current = false;
+                                          return;
+                                        }
+                                        void finalizeChatRename();
+                                      }}
+                                      aria-label="Chat name"
+                                    />
+                                  ) : (
+                                    <AppTooltip
+                                      content={chat.title || "Untitled"}
+                                      wrapperClassName="block min-w-0"
+                                    >
+                                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
+                                        {chat.title || "Untitled"}
+                                      </span>
+                                    </AppTooltip>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${
+                                    sidebarContextMenu?.kind === "chat" &&
+                                    sidebarContextMenu.chatId === chat.chat_id
+                                      ? "opacity-100"
+                                      : "opacity-0 group-hover/chat-item:opacity-100"
+                                  }`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openSidebarContextMenuFromButton(e, {
+                                      kind: "chat",
+                                      chatId: chat.chat_id,
+                                      chatTitle: chat.title ?? "",
+                                      source: "recent",
                                     });
+                                  }}
+                                  aria-label="More options"
+                                >
+                                  <MoreHorizontalIcon />
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
+
+              {/* ServiceNow Chats Accordion */}
+              <div className="mt-[var(--spacing-xs)] px-[var(--size-sidebar-nav-inline-padding)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
+                <button
+                  type="button"
+                  className={sidebarSectionHeaderClass}
+                  onClick={handleAmsRemediateChatsToggle}
+                  aria-label="Toggle ServiceNow chats"
+                  aria-expanded={isAmsRemediateChatsOpen}
+                >
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>
+                    ServiceNow Chats
+                  </span>
+                  <svg
+                    className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
+                      isAmsRemediateChatsOpen ? "rotate-180" : ""
+                    }`}
+                    viewBox="0 0 20 20"
+                    width={18}
+                    height={18}
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M5 7.5L10 12.5L15 7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                {isAmsRemediateChatsOpen && (
+                  <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-5)]">
+                    {isLoadingRecentChats && (
+                      <Typography
+                        variant="caption"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
+                        as="div"
+                      >
+                        Loading...
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats && recentChatsError && (
+                      <Typography
+                        variant="caption"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-danger)]`}
+                        as="div"
+                      >
+                        {recentChatsError}
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats &&
+                      !recentChatsError &&
+                      visibleAmsRemediateChats.length === 0 && (
+                        <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-xs)] text-[var(--color-text-tertiary)]">
+                          <IoAlertCircleOutline
+                            className="w-[16px] h-[16px] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="text-[14px] font-normal leading-[20px]">
+                            No ServiceNow chats
+                          </span>
+                        </div>
+                      )}
+                    {!isLoadingRecentChats &&
+                      !recentChatsError &&
+                      visibleAmsRemediateChats.length > 0 && (
+                        <div className="flex flex-col gap-[var(--spacing-5)]">
+                          {visibleAmsRemediateChats
+                            .filter(
+                              (
+                                chat,
+                              ): chat is ChatSessionData & {
+                                chat_id: string;
+                              } => Boolean(chat.chat_id),
+                            )
+                            .map((chat) => (
+                              <div
+                                key={chat.chat_id}
+                                className="group/chat-item relative grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-[8px] w-full rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
+                              >
+                                <img src={recentChatIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
+                                <button
+                                  type="button"
+                                  className={`min-w-0 text-left bg-transparent border-none cursor-pointer ${
+                                    chatRename?.chatId === chat.chat_id &&
+                                    chatRename.source === "recent"
+                                      ? "flex items-center py-0"
+                                      : "py-[var(--spacing-6)]"
+                                  }`}
+                                  onClick={() => {
+                                    if (!chat.chat_id) return;
+                                    openAmsRemediateChat(chat);
                                   }}
                                 >
                                   {chatRename?.chatId === chat.chat_id &&
@@ -2142,18 +2400,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   }`}
                                   onClick={() => {
                                     if (!chat.chat_id) return;
-                                    navigate(`/playground/${chat.chat_id}`, {
-                                      state: {
-                                        sessionId: chat.chat_id,
-                                        conversationTitle:
-                                          chat.title ?? undefined,
-                                        journey_ids: chat.journey_ids ?? [],
-                                        project_id:
-                                          chat.project_id ?? undefined,
-                                        projectId: chat.project_id,
-                                        chatType: chat.type,
-                                      },
-                                    });
+                                    openChatFromSidebar(chat);
                                   }}
                                 >
                                   {chatRename?.chatId === chat.chat_id &&

@@ -54,16 +54,25 @@ import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
-import type { SSEMessage } from "../../hooks/useSSE";
+import { useCanvasStore } from "../../stores/useCanvasStore";
+import { useFlowKindStore } from "../../stores/useFlowKindStore";
+import { useHitlStore } from "../../stores/useHitlStore";
+import { getAccessToken } from "../../auth/authUtils";
+import { HitlActionModal } from "./HitlActionModal";
 import {
   API_BASE_URL,
   PublishedCodeSource,
+  type JourneyExecutionTimingResponse,
   useGetJourneyDraft,
   useUpdateJourneyDraft,
+  postHitlResponse,
 } from "@/api/session-api";
+import { authFetch } from "../../api/auth-fetch";
 
+import JourneyElapsedTimer from "./JourneyElapsedTimer";
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import "@xyflow/react/dist/style.css";
+import { DiffEditor } from "@monaco-editor/react";
 
 // Sub-Activity Input UI (matches NewActivityDraftCard design)
 const SubActivityInput: React.FC<{
@@ -77,9 +86,9 @@ const SubActivityInput: React.FC<{
   primaryColor = "#0079D3",
   colorWithOpacityFn = colorWithOpacity,
 }) => {
-  const [name, setName] = useState("Capacity Validation Check");
+  const [name, setName] = useState("");
   const [desc, setDesc] = useState(
-    "Ensures tasks or workflows do not exceed available system",
+    "",
   );
 
   return (
@@ -121,11 +130,11 @@ const SubActivityInput: React.FC<{
         />
       </div>
 
-      <div className="absolute bottom-0 right-4 z-40 translate-y-1/2 pointer-events-auto">
+      <div className="absolute right-4 z-40 pointer-events-auto flex items-center gap-2" style={{ bottom: '10px' }}>
         <AppTooltip content="Save Activity">
           <button
             type="button"
-            className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)]"
+            className="inline-flex items-center justify-center w-6 h-6 rounded border bg-[var(--color-bg-white)]"
             style={{ borderColor: primaryColor }}
             onClick={() => onSave?.(name.trim(), desc.trim())}
           >
@@ -146,17 +155,19 @@ const SubActivityInput: React.FC<{
             </svg>
           </button>
         </AppTooltip>
+        <AppTooltip content="Cancel">
+          <button
+            type="button"
+            className="inline-flex items-center justify-center w-6 h-6 rounded border bg-[var(--color-bg-white)]"
+            style={{ borderColor: primaryColor }}
+            onClick={() => onCancel?.()}
+          >
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M1 1L13 13M13 1L1 13" stroke={primaryColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </AppTooltip>
       </div>
-
-      <AppTooltip content="Cancel">
-        <button
-          type="button"
-          className="absolute top-1 right-1 text-xs text-[var(--color-text-muted)]"
-          onClick={() => onCancel?.()}
-        >
-          ✕
-        </button>
-      </AppTooltip>
     </div>
   );
 };
@@ -167,6 +178,8 @@ const SubActivityInput: React.FC<{
 
 interface HierarchicalJourneyFlowViewProps {
   document: StrategyFlowDocumentV3;
+  journeyId?: string;
+  journeyTiming?: JourneyExecutionTimingResponse | null;
   journeyTitle?: string;
   journeyStatus?: string;
   onStepClick?: (
@@ -180,6 +193,8 @@ interface HierarchicalJourneyFlowViewProps {
   ) => void;
   onFileExplorerClick?: () => void;
   onSaveJourney?: () => void;
+  /** Called after a draft PUT+GET completes so the parent can reload the authoritative document. */
+  onDraftUpdated?: () => void;
   isReadOnly?: boolean;
   isCollabChat?: boolean;
   journeyRunStarted?: boolean;
@@ -188,7 +203,7 @@ interface HierarchicalJourneyFlowViewProps {
   onShowNotificationToast?: (payload: {
     title: string;
     message: string;
-    variant: "success" | "error";
+    variant: "success" | "error" | "info" | "warning";
   }) => void;
   onOpenPublishedCode?: (request: {
     source: PublishedCodeSource;
@@ -1011,13 +1026,20 @@ function parseApiErrorDetail(payload: unknown): string | null {
   return null;
 }
 
+interface ExecuteStepsSseResult {
+  errorMessage: string | null;
+  journeyCompleted: boolean;
+}
+
 async function consumeExecuteStepsSse(
   response: Response,
+  onHitlRequest: (payload: Record<string, unknown>) => void,
   streamHandlers?: DraftStreamHandlers | null,
-): Promise<string | null> {
+  chatSessionId?: string | null,
+): Promise<ExecuteStepsSseResult> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("text/event-stream") || !response.body) {
-    return null;
+    return { errorMessage: null, journeyCompleted: false };
   }
 
   const reader = response.body.getReader();
@@ -1026,94 +1048,190 @@ async function consumeExecuteStepsSse(
   let didFail = false;
 
   streamHandlers?.startUploadStream();
+  let journeyCompleted = false;
+  let hitlMcpHandled = false;
 
-  const processDataLine = (line: string): string | null | undefined => {
-    const trimmedLine = line.trim();
-    if (!trimmedLine.startsWith("data:")) {
-      return undefined;
-    }
+  const processLine = (line: string): { errorMessage?: string; done?: boolean } => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data:")) return {};
 
-    const data = trimmedLine.slice(5).trim();
-    if (!data || data === "[DONE]") {
-      return null;
-    }
+    const data = trimmed.slice(5).trim();
+    if (!data || data === "[DONE]") return { done: true };
 
+    let payload: Record<string, unknown>;
     try {
-      const payload = JSON.parse(data) as SSEMessage & Record<string, unknown>;
-
-      streamHandlers?.processSSEMessage(payload);
-
-      const eventType = (payload as { type?: string }).type ?? "";
-      if (eventType === "stream_end" || eventType === "strem_end") {
-        return null;
-      }
-
-      if (eventType !== "error") {
-        return undefined;
-      }
-
-      didFail = true;
-
-      const metadata = payload.metadata;
-      if (!metadata || typeof metadata !== "object") {
-        return undefined;
-      }
-
-      const metadataRecord = metadata as Record<string, unknown>;
-      if (metadataRecord.event !== "execute_steps_error") {
-        return undefined;
-      }
-
-      const message = metadataRecord.message;
-      if (typeof message === "string" && message.trim().length > 0) {
-        return message.trim();
-      }
-
-      return "Unable to run selected steps.";
+      payload = JSON.parse(data) as Record<string, unknown>;
     } catch {
-      return undefined;
+      return {};
     }
+
+    const eventType = String(payload.type ?? "");
+
+    if (eventType === "stream_end") return { done: true };
+
+    // Forward `system_generated` events as a global `llm-system-event`.
+    // The Run-button path bypasses the Ask-AI useSSE machinery, so without
+    // this bridge `StepProgressEffects` never sees `Step: N_started` /
+    // `Step: N_completed` / `Step: N_failed` and the step icons never
+    // transition from "Ready for Execution" → "Execution in Progress" →
+    // "Execution Completed" / "Cannot Be Executed" during a run.
+    if (eventType === "system_generated" && payload.metadata) {
+      const metadata =
+        typeof payload.metadata === "object" && payload.metadata !== null
+          ? (payload.metadata as Record<string, unknown>)
+          : {};
+      window.dispatchEvent(
+        new CustomEvent("llm-system-event", {
+          detail: {
+            ...metadata,
+            chatSessionId: chatSessionId ?? undefined,
+          },
+        }),
+      );
+      return {};
+    }
+
+    // Forward streamed assistant text into the chat panel. The Run-button
+    // path bypasses the Ask-AI useSSE machinery, so without this dispatch
+    // every `{type:"content"}` chunk from /v1/journeys/execute/step would
+    // be silently dropped. `useSession` listens for this event and lazily
+    // creates a single streaming assistant bubble that gets appended to.
+    if (eventType === "content") {
+      const content =
+        typeof payload.content === "string" ? payload.content : "";
+      if (content) {
+        window.dispatchEvent(
+          new CustomEvent("journey-execute-content", {
+            detail: { content },
+          }),
+        );
+      }
+      return {};
+    }
+
+    if (eventType === "hitl-mcp-ui") {
+      hitlMcpHandled = true;
+      onHitlRequest(payload);
+      return {};
+    }
+
+    if (eventType === "mcp-ui") {
+      const content = typeof payload.content === "string" ? payload.content : "";
+      let hasHitl = false;
+      if (content) {
+        try {
+          const parsed = JSON.parse(content) as Record<string, unknown>;
+          hasHitl = parsed && typeof parsed === "object" && "_hitl" in parsed;
+        } catch {
+          hasHitl = false;
+        }
+      }
+      if (hasHitl || (payload as Record<string, unknown>).hitl === true) {
+        hitlMcpHandled = true;
+        onHitlRequest(payload);
+        return {};
+      }
+    }
+
+    if (eventType === "mcp-ui" && payload.placement === "canvas") {
+      const content = typeof payload.content === "string" ? payload.content : null;
+      if (content) {
+        const meta = {
+          step_id:
+            typeof payload.step_id === "string" ? (payload.step_id as string) : null,
+          step_name:
+            typeof payload.step_name === "string" ? (payload.step_name as string) : null,
+          workflow_id:
+            typeof payload.workflow_id === "string"
+              ? (payload.workflow_id as string)
+              : null,
+          kind:
+            typeof (payload as Record<string, unknown>).kind === "string"
+              ? ((payload as Record<string, unknown>).kind as string)
+              : null,
+        };
+        useCanvasStore.getState().push({
+          id: `canvas-${Date.now()}`,
+          content,
+          meta,
+        });
+      }
+      return {};
+    }
+
+    // Legacy HITL request fallback — only fire if no hitl-mcp-ui was already handled
+    const eventName = String(payload.eventName ?? "").toLowerCase();
+    if (eventName === "hitl_request" && !hitlMcpHandled) {
+      onHitlRequest(payload);
+      return {};
+    }
+
+    // Capture flow_name signal for AMS render-mode routing.
+    if (eventName === "journey_source") {
+      const flowName =
+        typeof payload.flow_name === "string"
+          ? (payload.flow_name as string)
+          : typeof (payload as Record<string, unknown>).flowName === "string"
+            ? ((payload as Record<string, unknown>).flowName as string)
+            : null;
+      if (flowName) {
+        useFlowKindStore.getState().setFlowName(flowName);
+      }
+      return {};
+    }
+
+    // Journey completed
+    if (
+      eventType === "event" &&
+      (payload.eventStatus === "journey_run_completed" ||
+        (payload.data as Record<string, unknown> | undefined)?.status === "completed")
+    ) {
+      journeyCompleted = true;
+      return {};
+    }
+
+    // Execute error
+    if (eventType === "error") {
+      const metadata = payload.metadata as Record<string, unknown> | undefined;
+      if (metadata?.event === "execute_steps_error") {
+        const msg = String(metadata.message ?? "").trim();
+        return { errorMessage: msg || "Unable to run selected steps." };
+      }
+    }
+
+    return {};
   };
 
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
+      if (done) break;
 
       buffered += decoder.decode(value, { stream: true });
       const lines = buffered.split(/\r?\n/);
       buffered = lines.pop() ?? "";
 
       for (const line of lines) {
-        const parsedMessage = processDataLine(line);
-        if (typeof parsedMessage === "string" && parsedMessage.length > 0) {
-          try {
-            await reader.cancel();
-          } catch {
-            // Ignore cancel errors; we've already extracted the message.
-          }
-          return parsedMessage;
+        const result = processLine(line);
+        if (result.errorMessage) {
+          try { await reader.cancel(); } catch { /* ignore */ }
+          return { errorMessage: result.errorMessage, journeyCompleted };
         }
-
-        if (parsedMessage === null) {
-          return null;
+        if (result.done) {
+          return { errorMessage: null, journeyCompleted };
         }
       }
     }
 
-    if (buffered.length > 0) {
-      const parsedMessage = processDataLine(buffered);
-      if (typeof parsedMessage === "string" && parsedMessage.length > 0) {
-        return parsedMessage;
-      }
+    if (buffered) {
+      const result = processLine(buffered);
+      if (result.errorMessage) return { errorMessage: result.errorMessage, journeyCompleted };
     }
 
-    return null;
+    return { errorMessage: null, journeyCompleted };
   } catch {
     didFail = true;
-    return null;
+    return { errorMessage: null, journeyCompleted: false };
   } finally {
     if (didFail) {
       streamHandlers?.failUploadStream();
@@ -1121,6 +1239,10 @@ async function consumeExecuteStepsSse(
       streamHandlers?.clearUploadStreaming();
     }
     reader.releaseLock();
+    // Always finalize the chat-panel streaming bubble (success, error, or
+    // cancel) so the user never sees a perpetually-streaming message after
+    // the SSE connection terminates.
+    window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
   }
 }
 
@@ -1639,10 +1761,10 @@ const StepItem: React.FC<StepItemProps> = ({
 
   const handleSaveActivity = useCallback(
     async (title: string, description: string) => {
-      const nextTitle = title || "Capacity Validation Check";
+      const nextTitle = title || "";
       const nextDescription =
         description ||
-        "Ensures tasks or workflows do not exceed available system";
+        "";
 
       if (onAddStep) {
         setShowAddActivityInput(false);
@@ -2279,7 +2401,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
         </div>
 
         {/* Steps List - Expandable */}
-        <div className="flex-1 p-2 pb-5 space-y-2 max-h-[400px]">
+        <div className="flex-1 p-2 space-y-2 max-h-[400px]">
           {subPhase.steps && subPhase.steps.length > 0 ? (
             (() => {
               // Group consecutive selected steps
@@ -2889,9 +3011,9 @@ interface SectionPhaseNodeData {
 const SECTION_DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
 const SECTION_PHASE_NODE_WIDTH = 1200;
 const SECTION_PHASE_NODE_X = 24;
-const SECTION_PHASE_NODE_GAP = 24;
+const SECTION_PHASE_NODE_GAP = 16;
 const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
-const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 390;
+const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 180;
 const SECTION_SUBPHASE_COLUMNS = 3;
 
 function rectanglesIntersect(
@@ -3238,6 +3360,46 @@ const JourneySectionReactFlowView: React.FC<
   }, [document.phases]);
 
   useEffect(() => {
+    const validSubPhaseIds = new Set<string>();
+    const validStepIds = new Set<string>();
+
+    (document.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        validSubPhaseIds.add(subPhase.id);
+        (subPhase.steps ?? []).forEach((step) => {
+          validStepIds.add(step.id);
+        });
+      });
+    });
+
+    setSelectedSubPhaseIds((previous) => {
+      let changed = false;
+      const next = new Set<string>();
+      previous.forEach((subPhaseId) => {
+        if (validSubPhaseIds.has(subPhaseId)) {
+          next.add(subPhaseId);
+          return;
+        }
+        changed = true;
+      });
+      return changed ? next : previous;
+    });
+
+    setSelectedStepIds((previous) => {
+      let changed = false;
+      const next = new Set<string>();
+      previous.forEach((stepId) => {
+        if (validStepIds.has(stepId)) {
+          next.add(stepId);
+          return;
+        }
+        changed = true;
+      });
+      return changed ? next : previous;
+    });
+  }, [document.phases]);
+
+  useEffect(() => {
     onSelectedStepIdsChange?.(Array.from(selectedStepIds));
   }, [onSelectedStepIdsChange, selectedStepIds]);
 
@@ -3251,7 +3413,10 @@ const JourneySectionReactFlowView: React.FC<
         (document.phases ?? []).forEach((phase) => {
           const cardNode = phaseCardRefs.current[phase.id];
           if (!cardNode) return;
-          nextHeights[phase.id] = Math.ceil(cardNode.getBoundingClientRect().height);
+          // Measure the closest ReactFlow node wrapper to capture full height including any expanded inputs
+          const rfNode = cardNode.closest('.react-flow__node-sectionPhase') as HTMLElement | null;
+          const measureTarget = rfNode ?? cardNode;
+          nextHeights[phase.id] = Math.ceil(measureTarget.getBoundingClientRect().height);
         });
 
         const previousKeys = Object.keys(previousHeights);
@@ -3279,6 +3444,11 @@ const JourneySectionReactFlowView: React.FC<
         syncMeasuredHeights();
       });
       resizeObserver.observe(cardNode);
+      // Also observe the ReactFlow node wrapper to catch full height changes (e.g. Add Activity input)
+      const rfNodeWrapper = cardNode.closest('.react-flow__node-sectionPhase') as HTMLElement | null;
+      if (rfNodeWrapper && rfNodeWrapper !== cardNode) {
+        resizeObserver.observe(rfNodeWrapper);
+      }
       observers.push(resizeObserver);
     });
 
@@ -3344,11 +3514,24 @@ const JourneySectionReactFlowView: React.FC<
       const next: Record<string, { x: number; y: number }> = {};
 
       Object.entries(previous).forEach(([nodeId, position]) => {
-        if (validIds.has(nodeId)) {
-          next[nodeId] = position;
-        } else {
+        if (!validIds.has(nodeId)) {
           changed = true;
+          return;
         }
+        // If a node position was overridden by drag but the base position has since changed
+        // (e.g. due to a preceding node growing), clear the drag override so the node
+        // follows the recalculated layout position.
+        const baseNode = baseSectionNodes.find((n) => n.id === nodeId);
+        if (
+          baseNode &&
+          !activelyDraggedNodeIdsRef.current.has(nodeId) &&
+          (Math.abs(position.y - baseNode.position.y) > 1 ||
+            Math.abs(position.x - baseNode.position.x) > 1)
+        ) {
+          changed = true;
+          return;
+        }
+        next[nodeId] = position;
       });
 
       return changed ? next : previous;
@@ -3671,12 +3854,15 @@ const HierarchicalJourneyFlowView: React.FC<
   HierarchicalJourneyFlowViewProps
 > = ({
   document,
+  journeyId: journeyIdProp,
+  journeyTiming,
   journeyTitle,
   journeyStatus,
   onStepClick,
   onSubStepClick,
   onFileExplorerClick,
   onSaveJourney,
+  onDraftUpdated,
   isReadOnly: _isReadOnly = false,
   isCollabChat = false,
   journeyRunStarted = false,
@@ -3685,12 +3871,16 @@ const HierarchicalJourneyFlowView: React.FC<
   onShowNotificationToast,
   onOpenPublishedCode,
 }) => {
-  const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
+  const rawJourneyId = journeyIdProp ?? storeJourneyId;
+  const journeyId: string | undefined =
+    typeof rawJourneyId === "string" && rawJourneyId.trim().length > 0
+      ? rawJourneyId
+      : undefined;
   const getJourneyDraft = useGetJourneyDraft();
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
-  const flowRevision = useStrategyFlowStore((s) => s.flowRevision);
   const [currentDocument, setCurrentDocument] = useState(document);
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
@@ -3699,6 +3889,128 @@ const HierarchicalJourneyFlowView: React.FC<
   // Track if Plan Approved event is received in this session
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
+  const setJourneyInterrupted = useStepProgressStore((s) => s.setJourneyInterrupted);
+  const pendingHitl = useHitlStore((s) => s.pending);
+  const setPendingHitl = useHitlStore((s) => s.setPending);
+
+  // ── Diff tab state ──────────────────────────────────────────────────────────
+  type DiffCommitFile = {
+    sha?: string;
+    filename: string;
+    status: string;
+    patch?: string | null;
+    previous_filename?: string | null;
+    raw_url?: string;
+  };
+
+  type DiffCommitResponse = {
+    sha: string;
+    html_url: string;
+    files: DiffCommitFile[];
+  };
+
+  type DiffSidebarFile = {
+    filename: string;
+    status: string;
+    previous_filename?: string | null;
+    baseRawUrl?: string;
+    headRawUrl?: string;
+  };
+
+  type DiffTreeNode = {
+    name: string;
+    fullPath: string;
+    isFile: boolean;
+    file?: DiffSidebarFile;
+    children: DiffTreeNode[];
+  };
+
+  type BranchCommitShasResponse = {
+    branch: string;
+    current_commit_sha: string;
+    previous_commit_sha: string | null;
+  };
+
+  type DiffContentResponse = {
+    type: string;
+    path: string;
+    content?: string | null;
+    encoding?: string | null;
+  };
+
+  // TODO: move to runtime config/env once keys are finalized.
+  const DIFF_REPO_OWNER = "Accenture-NEU";
+  const DIFF_REPO_NAME = "312826_Canvas";
+  const DIFF_BRANCH_NAME = "feat/RIAI-7654-new-journey-flow";
+
+  // Hardcoded commit responses (JSON-only mode; no API calls)
+  const _BASE_COMMIT_RESPONSE: DiffCommitResponse = {
+    sha: "45c89b74e28b3f907710b53787c28b2a5507c182",
+    html_url:
+      "https://github.com/Accenture-NEU/312826_Reinvention.AI/commit/45c89b74e28b3f907710b53787c28b2a5507c182",
+    files: [
+      {
+        sha: "8ba2cce5eb04605c554dc3149d7a0fbb42e41a80",
+        filename: "packages/canvas/backend/k8s/deployment.yaml",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/45c89b74e28b3f907710b53787c28b2a5507c182/packages%2Fcanvas%2Fbackend%2Fk8s%2Fdeployment.yaml",
+        patch:
+          "@@ -50,7 +50,30 @@ spec:\n                   matchLabels:\n                     app.kubernetes.io/name: canvas-backend\n                 topologyKey: kubernetes.io/hostname\n-\n+      initContainers:\n+        - name: alembic-migration\n+          image: reinvention-ai/canvas-backend:latest\n+          imagePullPolicy: Always\n+          command: [\"alembic\", \"upgrade\", \"head\"]\n+          workingDir: /app\n+          envFrom:\n+            - configMapRef:\n+                name: canvas-backend-config\n+            - secretRef:\n+                name: canvas-backend-secrets\n+          resources:\n+            requests:\n+              cpu: 100m\n+              memory: 256Mi\n+            limits:\n+              cpu: 300m\n+              memory: 512Mi\n+          securityContext:\n+            allowPrivilegeEscalation: false\n+            readOnlyRootFilesystem: true\n+            capabilities:\n+              drop:\n+                - ALL\n       containers:\n         - name: api\n           image: reinvention-ai/canvas-backend:latest",
+      },
+    ],
+  };
+
+  const _HEAD_COMMIT_RESPONSE: DiffCommitResponse = {
+    sha: "e0a8d6342603f8592e470b0b41fc802ff6680c04",
+    html_url:
+      "https://github.com/Accenture-NEU/312826_Reinvention.AI/commit/e0a8d6342603f8592e470b0b41fc802ff6680c04",
+    files: [
+      {
+        sha: "c96f52fe227544124c2b39c6e539ed49a5ae0fa8",
+        filename: "packages/canvas/web/src/components/Header.tsx",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fcomponents%2FHeader.tsx",
+        patch:
+          "@@ -2,11 +2,10 @@ import React from 'react';\n import { Link } from 'react-router-dom';\n \n import { useTheme } from '../contexts/ThemeProvider';\n+import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n import { ROUTE_PATHS } from '../router/routes';\n import { useNotificationStore } from '../stores/notificationStore';\n import { img } from '../utils/assets';\n-\n-import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n interface HeaderProps {\n   isFixed?: boolean;\n   className?: string;",
+      },
+      {
+        sha: "9a4b7863a1f06ca27db3be38ef14fb86acb4c4d0",
+        filename: "packages/canvas/web/src/components/dashboard/MarketplaceDashboard.tsx",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fcomponents%2Fdashboard%2FMarketplaceDashboard.tsx",
+        patch:
+          "@@ -1,8 +1,7 @@\n import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';\n-import { Link, useLocation } from 'react-router-dom';\n import { IoBookmarkOutline } from 'react-icons/io5';\n+import { Link, useLocation } from 'react-router-dom';\n \n-import FolderOpenIcon from '../../icons/folder-green.svg';\n import {\n   fetchFavorites,\n   fetchListProjects,\n@@ -13,13 +12,15 @@ import {\n   type ListProjectItem,\n   type ListProjectItemWithMetadata,\n } from '../../api/session-api';\n-import { useAuth } from '../../auth/hooks/useAuth';\n import { getStoredUserData } from '../../auth/authUtils';\n+import { useAuth } from '../../auth/hooks/useAuth';\n import { useOpenFavoriteNavigation } from '../../hooks/useOpenFavoriteNavigation';\n+import FolderOpenIcon from '../../icons/folder-green.svg';\n import {\n   useMarketplaceAgentsStore,\n   type MarketplaceAgentRecord,\n } from '../../stores/marketplaceAgentsStore';\n+\n import {\n   buildMarketplaceDashboardStatsFromAgents,\n   countForSummaryStat,\n@@ -529,7 +530,7 @@ export const MarketplaceDashboard: React.FC = () => {\n         const filtered = rows.filter((r) => r.is_favorite);\n         if (import.meta.env.DEV && filtered.length > 0) {\n           const sample = filtered[0];\n-          console.debug(\n+          console.info(\n             '[MarketplaceDashboard] /v1/favorites first item keys (expect project_name, description, client_name when API is enriched):',\n             Object.keys(sample as unknown as Record<string, unknown>),\n           );",
+      },
+      {
+        sha: "778dd1b543ba0eefa3d42a08fc0092289e6e2079",
+        filename: "packages/canvas/web/src/pages/LoginPage.tsx",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fpages%2FLoginPage.tsx",
+        patch:
+          "@@ -4,11 +4,10 @@ import { Link, Navigate } from 'react-router-dom';\n \n import { useAuth } from '../auth/hooks/useAuth';\n import Loader from '../components/Loader';\n+import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n import { ROUTE_PATHS } from '../router/routes';\n import { img } from '../utils/assets';\n \n-import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n-\n const LoginPage: React.FC = () => {\n   const { login, status, isAuthenticated } = useAuth();\n ",
+      },
+    ],
+  };
+
+  const [diffOriginalContent, setDiffOriginalContent] = useState<string | null>(null);
+  const [diffModifiedContent, setDiffModifiedContent] = useState<string | null>(null);
+  // List of changed files (merged from both commits)
+  const [diffFiles, setDiffFiles] = useState<DiffSidebarFile[]>([]);
+  const [selectedDiffFilename, setSelectedDiffFilename] = useState<string | null>(null);
+  const [isComparingCommits, setIsComparingCommits] = useState(false);
+  const [isLoadingDiffFile, setIsLoadingDiffFile] = useState(false);
+  const [diffError, setDiffError] = useState<string | null>(null);
+  const [branchCommitShas, setBranchCommitShas] =
+    useState<BranchCommitShasResponse | null>(null);
+  const [expandedFolderPaths, setExpandedFolderPaths] = useState<Set<string>>(
+    new Set(),
+  );
+
+
   const location = useLocation();
 
 
@@ -3733,7 +4045,419 @@ const HierarchicalJourneyFlowView: React.FC<
     };
   }, [chatSessionId]);
 
-  // Sync local state with prop (initial load)
+  const diffFileTree = useMemo<DiffTreeNode[]>(() => {
+    const root: DiffTreeNode[] = [];
+
+    const findOrCreateFolder = (
+      nodes: DiffTreeNode[],
+      name: string,
+      fullPath: string,
+    ) => {
+      const existing = nodes.find(
+        (candidate) => !candidate.isFile && candidate.name === name,
+      );
+      if (existing) {
+        return existing;
+      }
+
+      const created: DiffTreeNode = {
+        name,
+        fullPath,
+        isFile: false,
+        children: [],
+      };
+      nodes.push(created);
+      return created;
+    };
+
+    const sortedFiles = [...diffFiles].sort((left, right) =>
+      left.filename.localeCompare(right.filename),
+    );
+
+    sortedFiles.forEach((file) => {
+      const segments = file.filename.split("/").filter(Boolean);
+      if (segments.length === 0) return;
+
+      let currentNodes = root;
+      let currentPath = "";
+
+      segments.forEach((segment, index) => {
+        currentPath = currentPath ? `${currentPath}/${segment}` : segment;
+        const isLeaf = index === segments.length - 1;
+
+        if (isLeaf) {
+          currentNodes.push({
+            name: segment,
+            fullPath: file.filename,
+            isFile: true,
+            file,
+            children: [],
+          });
+          return;
+        }
+
+        const folder = findOrCreateFolder(currentNodes, segment, currentPath);
+        currentNodes = folder.children;
+      });
+    });
+
+    return root;
+  }, [diffFiles]);
+
+  const allFolderPaths = useMemo(() => {
+    const folderPaths: string[] = [];
+    const walk = (nodes: DiffTreeNode[]) => {
+      nodes.forEach((node) => {
+        if (!node.isFile) {
+          folderPaths.push(node.fullPath);
+          if (node.children.length > 0) {
+            walk(node.children);
+          }
+        }
+      });
+    };
+
+    walk(diffFileTree);
+    return folderPaths;
+  }, [diffFileTree]);
+
+  useEffect(() => {
+    setExpandedFolderPaths(new Set(allFolderPaths));
+  }, [allFolderPaths]);
+
+  const getDiffStatusBadge = useCallback((status: string) => {
+    const normalized = status.toLowerCase();
+    if (normalized === "added") return { label: "A", color: "#22c55e" };
+    if (normalized === "removed") return { label: "D", color: "#ef4444" };
+    if (normalized === "renamed") return { label: "R", color: "#a855f7" };
+    return { label: "M", color: "#eab308" };
+  }, []);
+
+  const toggleDiffFolder = useCallback((folderPath: string) => {
+    setExpandedFolderPaths((previous) => {
+      const next = new Set(previous);
+      if (next.has(folderPath)) {
+        next.delete(folderPath);
+      } else {
+        next.add(folderPath);
+      }
+      return next;
+    });
+  }, []);
+
+  const _parsePatchToSideBySide = useCallback((patch: string) => {
+    const originalLines: string[] = [];
+    const modifiedLines: string[] = [];
+
+    patch.split("\n").forEach((line) => {
+      if (line.startsWith("@@")) {
+        return;
+      }
+      if (line.startsWith("\\ No newline at end of file")) {
+        return;
+      }
+      if (line.startsWith("+") && !line.startsWith("+++")) {
+        originalLines.push("");
+        modifiedLines.push(line.slice(1));
+        return;
+      }
+      if (line.startsWith("-") && !line.startsWith("---")) {
+        originalLines.push(line.slice(1));
+        modifiedLines.push("");
+        return;
+      }
+      if (line.startsWith(" ")) {
+        const content = line.slice(1);
+        originalLines.push(content);
+        modifiedLines.push(content);
+        return;
+      }
+
+      originalLines.push(line);
+      modifiedLines.push(line);
+    });
+
+    return {
+      original: originalLines.join("\n"),
+      modified: modifiedLines.join("\n"),
+    };
+  }, []);
+
+  const _buildMissingContent = useCallback(
+    (file: DiffCommitFile | undefined, label: "Base" | "Head") => {
+      if (!file) {
+        return `// ${label}: file not present in this commit`;
+      }
+      return `// ${label}: ${file.filename}\n// No patch available in commit response.`;
+    },
+    [],
+  );
+
+  const fetchContentAtRef = useCallback(
+    async (path: string, ref: string) => {
+      const accessToken = getAccessToken();
+      const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+        DIFF_REPO_OWNER,
+      )}/${encodeURIComponent(DIFF_REPO_NAME)}/contents/${path
+        .split("/")
+        .map((segment) => encodeURIComponent(segment))
+        .join("/")}?ref=${encodeURIComponent(ref)}`;
+
+      const response = await fetch(endpoint, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        credentials: "include",
+      });
+
+      if (response.status === 404) {
+        return null;
+      }
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch file content: HTTP ${response.status}`);
+      }
+
+      const data = (await response.json()) as DiffContentResponse;
+      return data.type === "file" ? data.content ?? "" : null;
+    },
+    [],
+  );
+
+  const handleSelectDiffFile = useCallback(
+    async (filename: string, filesOverride?: typeof diffFiles) => {
+      const fileList = filesOverride ?? diffFiles;
+      const fileInfo = fileList.find((f) => f.filename === filename);
+      if (!fileInfo) return;
+
+      setSelectedDiffFilename(filename);
+      setDiffError(null);
+      setDiffOriginalContent(null);
+      setDiffModifiedContent(null);
+      setIsLoadingDiffFile(true);
+
+      try {
+        if (!branchCommitShas) {
+          return;
+        }
+
+        const basePath = fileInfo.previous_filename || fileInfo.filename;
+        const headPath = fileInfo.filename;
+
+        const [baseContent, headContent] = await Promise.all([
+          branchCommitShas.previous_commit_sha
+            ? fetchContentAtRef(basePath, branchCommitShas.previous_commit_sha)
+            : Promise.resolve(null),
+          fetchContentAtRef(headPath, branchCommitShas.current_commit_sha),
+        ]);
+
+        setDiffOriginalContent(
+          baseContent ?? `// Base: ${basePath}\n// File not present in this commit.`,
+        );
+        setDiffModifiedContent(
+          headContent ?? `// Head: ${headPath}\n// File not present in this commit.`,
+        );
+      } catch (err) {
+        setDiffError(err instanceof Error ? err.message : "Failed to load file diff.");
+      } finally {
+        setIsLoadingDiffFile(false);
+      }
+    },
+    [branchCommitShas, diffFiles, fetchContentAtRef],
+  );
+
+  const handleCompareCommits = useCallback(
+    async (commitShas: BranchCommitShasResponse) => {
+      setIsComparingCommits(true);
+      setDiffError(null);
+      setDiffFiles([]);
+      setSelectedDiffFilename(null);
+      setDiffOriginalContent(null);
+      setDiffModifiedContent(null);
+
+      try {
+        if (!commitShas) {
+          return;
+        }
+
+        if (!commitShas.previous_commit_sha) {
+          setDiffError(
+            "Previous commit SHA not available (may be the first commit).",
+          );
+          return;
+        }
+
+        // Fetch base commit (previous_commit_sha)
+        const baseEndpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+          DIFF_REPO_OWNER,
+        )}/${encodeURIComponent(
+          DIFF_REPO_NAME,
+        )}/commits/${encodeURIComponent(commitShas.previous_commit_sha)}`;
+
+        const baseResponse = await fetch(baseEndpoint, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${await getAccessToken()}`,
+          },
+        });
+
+        if (!baseResponse.ok) {
+          throw new Error(
+            `Failed to fetch base commit: HTTP ${baseResponse.status}`,
+          );
+        }
+
+        const baseData = (await baseResponse.json()) as DiffCommitResponse;
+
+        // Fetch head commit (current_commit_sha)
+        const headEndpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+          DIFF_REPO_OWNER,
+        )}/${encodeURIComponent(
+          DIFF_REPO_NAME,
+        )}/commits/${encodeURIComponent(commitShas.current_commit_sha)}`;
+
+        const headResponse = await fetch(headEndpoint, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${await getAccessToken()}`,
+          },
+        });
+
+        if (!headResponse.ok) {
+          throw new Error(
+            `Failed to fetch head commit: HTTP ${headResponse.status}`,
+          );
+        }
+
+        const headData = (await headResponse.json()) as DiffCommitResponse;
+
+        const baseFilesMap = new Map<string, DiffCommitFile>();
+        baseData.files.forEach((file) => baseFilesMap.set(file.filename, file));
+
+        const headFilesMap = new Map<string, DiffCommitFile>();
+        headData.files.forEach((file) => headFilesMap.set(file.filename, file));
+
+        const allFilenames = new Set([
+          ...baseData.files.map((file) => file.filename),
+          ...headData.files.map((file) => file.filename),
+        ]);
+
+        const mergedFiles: DiffSidebarFile[] = [];
+
+        for (const filename of allFilenames) {
+          const baseFile = baseFilesMap.get(filename);
+          const headFile = headFilesMap.get(filename);
+
+          if (baseFile && headFile) {
+            mergedFiles.push({
+              filename,
+              status: headFile.status || "modified",
+              previous_filename: headFile.previous_filename,
+              baseRawUrl: baseFile.raw_url,
+              headRawUrl: headFile.raw_url,
+            });
+          } else if (!baseFile && headFile) {
+            mergedFiles.push({
+              filename,
+              status: "added",
+              previous_filename: headFile.previous_filename,
+              headRawUrl: headFile.raw_url,
+            });
+          } else if (baseFile && !headFile) {
+            mergedFiles.push({
+              filename,
+              status: "removed",
+              previous_filename: baseFile.previous_filename,
+              baseRawUrl: baseFile.raw_url,
+            });
+          }
+        }
+
+        if (mergedFiles.length === 0) {
+          setDiffError("No changed files found between the selected commits.");
+          return;
+        }
+
+        setDiffFiles(mergedFiles);
+        await handleSelectDiffFile(mergedFiles[0].filename, mergedFiles);
+      } catch (err) {
+        setDiffError(
+          err instanceof Error ? err.message : "Failed to load commit diff.",
+        );
+      } finally {
+        setIsComparingCommits(false);
+      }
+    },
+    [handleSelectDiffFile],
+  );
+
+  const fetchBranchCommitShas = useCallback(async () => {
+    const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+      DIFF_REPO_OWNER,
+    )}/${encodeURIComponent(DIFF_REPO_NAME)}/branches/commit-shas?branch=${encodeURIComponent(
+      DIFF_BRANCH_NAME,
+    )}`;
+
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+      credentials: "include",
+    });
+
+    if (!response.ok) {
+      let message = `Failed to fetch commit SHAs: HTTP ${response.status}`;
+      try {
+        const errorData = (await response.json()) as {
+          detail?: string;
+          message?: string;
+        };
+        message = errorData.detail || errorData.message || message;
+      } catch {
+        // keep default message
+      }
+      throw new Error(message);
+    }
+
+    const data = (await response.json()) as BranchCommitShasResponse;
+    setBranchCommitShas(data);
+    return data;
+  }, []);
+
+  // Kept-for-future entry point into the Diff tab. The visible "Diff"
+  // button (above "Collapse all") and the corresponding tab in the tab
+  // bar were removed by request, which leaves this handler — and its
+  // dependencies (`fetchBranchCommitShas`, `handleCompareCommits`) and
+  // the `activeTab === "Diff"` JSX panel below — orphaned but
+  // intentionally preserved so the feature can be re-wired without
+  // resurrecting from git. The leading underscore is the project's
+  // ESLint-sanctioned marker for intentionally-unused identifiers
+  // (`Allowed unused vars must match /^_/u`).
+  const _handleOpenDiffTab = useCallback(async () => {
+    setDiffError(null);
+
+    try {
+      const commitShas = await fetchBranchCommitShas();
+      await handleCompareCommits(commitShas);
+    } catch (err) {
+      setDiffError(
+        err instanceof Error ? err.message : "Failed to load Diff details.",
+      );
+    }
+  }, [fetchBranchCommitShas, handleCompareCommits]);
+
+  // Sync local state with prop (initial load).
+  // Guard against transient empty prop overwriting a richer currentDocument.
+  // When journeyId becomes briefly undefined (during stream / location change),
+  // the parent hook resets `document` to EMPTY_V3_DOCUMENT; we don't want that
+  // empty doc to blank a canvas that's already populated.
+  // Sync local state with prop — skip if incoming document has no phases
+  // (prevents transient EMPTY_V3_DOCUMENT from blanking an already-populated canvas).
   useEffect(() => {
     if ((document?.phases?.length ?? 0) > 0) {
       setCurrentDocument(document);
@@ -3747,28 +4471,25 @@ const HierarchicalJourneyFlowView: React.FC<
     });
   }, [document]);
 
-  // After PUT API stream completes, useUpdateJourneyDraft calls GET /draft and updates useStrategyFlowStore.
-  // Subscribe to store changes and refresh the view with the latest draft from server.
   useEffect(() => {
     if (!storeDocument) return;
+    if ((storeDocument.phases?.length ?? 0) === 0) return;
 
-    // Only sync if document has content (avoid overwriting with empty docs)
-    if (storeDocument.phases && storeDocument.phases.length > 0) {
-      // Migrate flat store document to hierarchical V3 format for rendering
-      const migratedDoc = migrateToV3({
+    setCurrentDocument((prev) => {
+      // Only apply if the canvas is currently empty — never overwrite existing phases.
+      if ((prev?.phases?.length ?? 0) > 0) return prev;
+
+      return migrateToV3({
         phases: storeDocument.phases?.map((phase) => ({ ...phase })),
         steps: storeDocument.steps?.map((step) => ({ ...step })),
         edges: storeDocument.edges,
         workflow: storeDocument.workflow,
-        execution:
-          storeDocument.execution as StrategyFlowDocumentV3["execution"],
+        execution: storeDocument.execution as StrategyFlowDocumentV3["execution"],
         journey_description: storeDocument.journey_description,
       });
-      if ((migratedDoc?.phases?.length ?? 0) > 0) {
-        setCurrentDocument(migratedDoc);
-      }
-    }
+    });
   }, [storeDocument]);
+
   const locationState = (location.state as JourneyLocationState | null) ?? null;
   const isViewTask = locationState?.isViewTask === true;
   const targetStepId =
@@ -3807,18 +4528,59 @@ const HierarchicalJourneyFlowView: React.FC<
     currentDocument.phases.forEach((phase) => ids.add(phase.id));
     return ids;
   });
-  const hasHydratedInitialExpandedPhases = useRef(
-    (currentDocument.phases?.length ?? 0) > 0,
+  const isCollapseAllExplicitRef = useRef(false);
+  const knownPhaseIdsRef = useRef<Set<string>>(
+    new Set(currentDocument.phases.map((phase) => phase.id)),
   );
-
   useEffect(() => {
-    if (hasHydratedInitialExpandedPhases.current) return;
-    if ((currentDocument.phases?.length ?? 0) === 0) return;
+    const phaseIds = currentDocument.phases.map((phase) => phase.id);
+    const nextIdSet = new Set(phaseIds);
+    const previouslyKnownIds = knownPhaseIdsRef.current;
+    const isInitialHydration = previouslyKnownIds.size === 0 && phaseIds.length > 0;
+    const isFullIdReplacement =
+      previouslyKnownIds.size > 0 &&
+      phaseIds.length > 0 &&
+      phaseIds.every((phaseId) => !previouslyKnownIds.has(phaseId));
+    const newlyAddedPhaseIds = phaseIds.filter(
+      (phaseId) => !previouslyKnownIds.has(phaseId),
+    );
 
-    const ids = new Set<string>();
-    currentDocument.phases.forEach((phase) => ids.add(phase.id));
-    setExpandedPhases(ids);
-    hasHydratedInitialExpandedPhases.current = true;
+    setExpandedPhases((previous) => {
+      // Keep explicit "collapse all" intact across document refreshes.
+      if (previous.size === 0 && isCollapseAllExplicitRef.current) {
+        return previous;
+      }
+
+      const retained = new Set<string>();
+      previous.forEach((phaseId) => {
+        if (nextIdSet.has(phaseId)) {
+          retained.add(phaseId);
+        }
+      });
+
+      // If IDs were replaced entirely (common during streamed draft refresh),
+      // expand all current phases so the canvas does not appear empty.
+      if (
+        retained.size === 0 &&
+        phaseIds.length > 0 &&
+        (isInitialHydration || isFullIdReplacement)
+      ) {
+        return new Set(phaseIds);
+      }
+
+      if (newlyAddedPhaseIds.length === 0) {
+        return retained.size === previous.size ? previous : retained;
+      }
+
+      const nextExpanded = new Set(retained);
+      newlyAddedPhaseIds.forEach((phaseId) => {
+        nextExpanded.add(phaseId);
+      });
+
+      return nextExpanded;
+    });
+
+    knownPhaseIdsRef.current = nextIdSet;
   }, [currentDocument.phases]);
 
   // Description expand/collapse state
@@ -3923,56 +4685,196 @@ const HierarchicalJourneyFlowView: React.FC<
     return map;
   }, [currentDocument.phases]);
 
-  const selectedGroupedStepNumbers = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          selectedGroupedStepIds
-            .map((stepId) => selectedStepNumberById.get(stepId))
-            .filter(
-              (stepNumber): stepNumber is string =>
-                typeof stepNumber === "string" && stepNumber.trim().length > 0,
-            ),
-        ),
-      ),
-    [selectedGroupedStepIds, selectedStepNumberById],
-  );
-
   // True when journeyStatus prop is already "APPROVED" (e.g. reopening an approved journey)
   const isStaticallyApproved =
     typeof journeyStatus === "string" &&
     journeyStatus.trim().toLowerCase() === "approved";
 
+  const normalizedJourneyStatus =
+    typeof journeyStatus === "string" ? journeyStatus.trim() : "";
+
+  // Journey statuses that allow `/v1/journeys/execute/step` to fire on a
+  // hydrated (re-opened) journey. Mirrors backend `JourneyStatus`:
+  //   APPROVED            — plan approved, never executed → run all pending
+  //   execution_started   — interrupted run → resume pending
+  //   execution_completed — end state, Run is allowed as a Re-run that
+  //                         re-executes every step.
+  //   execution_failed    — end state, same Re-run semantics; lets the
+  //                         user retry the whole flow.
+  // Excluded by design:
+  //   DRAFT/PUBLISHED/ARCHIVED — pre-approval, nothing to execute
+  // The actual "Re-Run" label and rerun-mode guards inside
+  // `executeStepsById` are derived from per-step terminal status (see
+  // `isRerunMode` defined further down), not from the journey-level
+  // status — so a partially-failed journey (e.g. 4/5 completed + 1
+  // failed) is also treated as Re-Run even if the backend hasn't yet
+  // rolled the journey-level status up.
+  const HYDRATION_RUNNABLE_STATUSES = [
+    "APPROVED",
+    "execution_started",
+    "execution_completed",
+    "execution_failed",
+  ];
+
+  // Hydration gate: case-aware match against the backend enum, plus a
+  // defensive lowercase fallback for "approved" (legacy data may still flow
+  // through with that casing).
+  const isStaticallyRunnable =
+    HYDRATION_RUNNABLE_STATUSES.includes(normalizedJourneyStatus) ||
+    normalizedJourneyStatus.toLowerCase() === "approved";
+
+  // Approval-equivalent flag — kept for the legacy toast wording inside
+  // executeStepsById and any downstream component that still reads this.
   const isJourneyApproved = isStaticallyApproved || isPlanApprovedInSession;
 
-  // When already approved via prop, skip the stream-response check (no new stream fires on reopen).
-  // When approved via in-session stream event, hasReceivedSystemStreamResponse will already be true.
-  const isStreamCheckPassed = isStaticallyApproved || hasReceivedSystemStreamResponse;
+  // Runnable = either hydrated into a runnable status OR the live planning
+  // stream just emitted `Plan Approved`. Encodes both scenarios the user
+  // asked for (hydrated journey + runtime stream) in a single predicate.
+  const isJourneyRunnable = isStaticallyRunnable || isPlanApprovedInSession;
 
+  // Stream-response gate: only meaningful while a live planning stream is
+  // in flight. Skip the check entirely when the journey is hydrated into
+  // any runnable status (APPROVED / execution_started) — for those, the
+  // planning stream already finished in a prior session and no fresh
+  // stream events will arrive on reopen. Live sessions still rely on
+  // hasReceivedSystemStreamResponse (flipped by the system-event listener).
+  const isStreamCheckPassed =
+    isStaticallyRunnable || hasReceivedSystemStreamResponse;
+
+  // Run-button policy:
+  //   • Disabled in collab/read-only mode.
+  //   • Disabled while a run is mid-flight (prevents double-fire).
+  //   • Disabled when the journey isn't in a runnable state. Runnable =
+  //     hydrated into APPROVED / execution_started / execution_completed
+  //     / execution_failed, or live Plan Approved arrived. Completed and
+  //     Failed unlock Re-run; the rerun-mode branch in `executeStepsById`
+  //     skips the completed-filter so the whole journey re-executes.
+  //   • Disabled when session/journey context isn't ready.
   const isRunButtonEnabled =
-    isJourneyApproved &&
-    isStreamCheckPassed &&
-    selectedGroupedStepNumbers.length > 0 &&
-    !isExecutingRun &&
-    !!chatSessionId &&
-    !!journeyId;
+    !isExecutingRun && isJourneyRunnable && !!chatSessionId && !!journeyId;
 
-  const handleRunSelectedSteps = useCallback(async () => {
+  const executeStepsById = useCallback(async (stepIds: string[]) => {
 
-    if (!isJourneyApproved) {
+    // Already running: silent no-op — the button is disabled during an
+    // active run, so this branch only triggers for keyboard fast-clicks.
+    if (isExecutingRun) {
+      return;
+    }
+
+    const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
+    if (allExecutableStepIds.length === 0) {
       onShowNotificationToast?.({
         title: "Run unavailable",
-        message: "Run is enabled only after journey approval.",
+        message: "No executable steps were found for this journey.",
         variant: "error",
       });
       return;
     }
 
-    if (
-      isExecutingRun ||
-      selectedGroupedStepNumbers.length === 0 ||
-      !isStreamCheckPassed
-    ) {
+    const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
+    const hasStepCompleted = (stepId: string) =>
+      liveStatusRecord[stepId] === "completed";
+    const hasStepFailed = (stepId: string) =>
+      liveStatusRecord[stepId] === "failed";
+    const hasStepReachedTerminal = (stepId: string) =>
+      hasStepCompleted(stepId) || hasStepFailed(stepId);
+
+    const hasManualSelection = stepIds.length > 0;
+
+    // Re-run mode (snapshot at click time): every executable step has
+    // reached a terminal status (completed or failed). This subsumes the
+    // journey-level statuses `execution_completed` and `execution_failed`
+    // and also catches the in-between case the user described — e.g.
+    // 4/5 completed + 1 failed — even when the backend hasn't yet
+    // rolled the journey-level status up. When in re-run mode:
+    //   • the journey-state gate below is bypassed (so a `partially_
+    //     executed` or status-lagging journey still re-runs),
+    //   • the "all steps already executed" guard is suppressed (the user
+    //     is intentionally re-executing them), and
+    //   • the completed-filter is skipped, so completed/failed steps are
+    //     included in the request body alongside any manually-selected
+    //     subset.
+    const isRerunModeAtClick =
+      allExecutableStepIds.length > 0 &&
+      allExecutableStepIds.every(hasStepReachedTerminal);
+
+    // Journey-state gate: only allowed when the journey is in a runnable
+    // state — APPROVED / execution_started / execution_completed /
+    // execution_failed on hydration, or live Plan Approved received —
+    // OR we're in step-level re-run mode (every step already terminal).
+    // Anything else (DRAFT / PUBLISHED / ARCHIVED) is pre-approval, with
+    // nothing to execute.
+    if (!isJourneyRunnable && !isRerunModeAtClick) {
+      const message = !isJourneyApproved
+        ? "Run is enabled only after journey approval."
+        : "Run is unavailable for this journey state.";
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message,
+        variant: "error",
+      });
+      return;
+    }
+
+    // Stream-check is meaningful only while a planning stream is in
+    // flight. In re-run mode the planning stream is long since done, so
+    // skip the check (otherwise a status-lagging journey would always
+    // toast "Journey is still initializing.").
+    if (!isStreamCheckPassed && !isRerunModeAtClick) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message:
+          "Journey is still initializing. Please wait for the planning stream to finish before running.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const isAllStepsAlreadyExecuted = allExecutableStepIds.every(hasStepCompleted);
+    if (!hasManualSelection && isAllStepsAlreadyExecuted && !isRerunModeAtClick) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "All steps are already executed.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const candidateStepIds = hasManualSelection
+      ? stepIds
+      : allExecutableStepIds;
+
+    // Manual selection → run exactly what the user picked.
+    // Re-run mode (no selection) → run every executable step including
+    //   already-completed and failed ones, so the journey re-runs
+    //   end-to-end.
+    // Otherwise → run only the not-yet-completed steps (resume semantics).
+    const executableStepIds =
+      hasManualSelection || isRerunModeAtClick
+        ? candidateStepIds
+        : candidateStepIds.filter((stepId) => !hasStepCompleted(stepId));
+
+    const stepsToExecute = Array.from(
+      new Set(
+        executableStepIds
+          .map((stepId) => selectedStepNumberById.get(stepId))
+          .filter(
+            (stepNumber): stepNumber is string =>
+              typeof stepNumber === "string" && stepNumber.trim().length > 0,
+          ),
+      ),
+    );
+
+    // No selected/all steps resolved to executable step numbers.
+    if (stepsToExecute.length === 0) {
+      onShowNotificationToast?.({
+        title: hasManualSelection ? "Nothing to run" : "Already executed",
+        message:
+          hasManualSelection
+            ? "No executable selected step(s) were found."
+            : "All steps are already executed.",
+        variant: "error",
+      });
       return;
     }
 
@@ -3987,11 +4889,30 @@ const HierarchicalJourneyFlowView: React.FC<
 
     try {
       setIsExecutingRun(true);
+
+      // Enable the Deliverables tab the moment Run is clicked. Canvas.tsx
+      // listens for `llm-system-event` and flips `journeyRunStarted` to
+      // `true` whenever it sees `event === "journey_run_started"`, which
+      // ungates the Deliverables tab and lets `FullScreenMarkdownPreview`
+      // start streaming visualizations as steps emit content. The backend
+      // /v1/journeys/execute/step stream emits `Step: N_started` per
+      // step but no synthetic top-level `journey_run_started`, so we
+      // dispatch one here so the tab unlocks immediately rather than only
+      // after the first step finishes (or never, if execution stalls).
+      window.dispatchEvent(
+        new CustomEvent("llm-system-event", {
+          detail: {
+            event: "journey_run_started",
+            chatSessionId: chatSessionId ?? undefined,
+          },
+        }),
+      );
+
       // const token = getAccessToken();
       // if (!token) {
       //   throw new Error("Missing access token");
       // }
-      const response = await fetch(
+      const response = await authFetch(
         `${API_BASE_URL}/v1/journeys/execute/step`,
         {
           method: "POST",
@@ -3999,11 +4920,10 @@ const HierarchicalJourneyFlowView: React.FC<
             "Content-Type": "application/json",
             // Authorization: `Bearer ${token}`,
           },
-          credentials: 'include',
           body: JSON.stringify({
             chat_id: chatSessionId,
             journey_id: journeyId,
-            steps: selectedGroupedStepNumbers,
+            steps: stepsToExecute,
           }),
         },
       );
@@ -4034,8 +4954,59 @@ const HierarchicalJourneyFlowView: React.FC<
         );
       }
 
-      const executeStepsErrorMessage =
-        await consumeExecuteStepsSse(response, draftStreamHandlers);
+      const { errorMessage: executeStepsErrorMessage, journeyCompleted } =
+        await consumeExecuteStepsSse(
+          response,
+          (payload) => {
+            const mcpContent =
+              payload.type === "hitl-mcp-ui" && payload.content
+                ? String(payload.content)
+                : null;
+            const pending = {
+              request_id: String(payload.request_id ?? ""),
+              message: String(
+                payload.message ?? "An action is required to continue.",
+              ),
+              options: Array.isArray(payload.options)
+                ? (payload.options as string[])
+                : ["retry", "skip", "abort"],
+              input_type: String(payload.input_type ?? ""),
+              scenario: String(payload.scenario ?? ""),
+              step_id: payload.step_id != null ? String(payload.step_id) : null,
+              step_name:
+                payload.stepName != null ? String(payload.stepName) : null,
+              tool_name:
+                payload.tool_name != null ? String(payload.tool_name) : null,
+              workflow_id:
+                payload.workflow_id != null
+                  ? String(payload.workflow_id)
+                  : null,
+              mcpContent,
+            };
+            setPendingHitl(pending);
+
+            // If the BFF provided a MCP UI payload, inject it into the chat
+            // as an MCP_UI message
+            if (mcpContent) {
+              window.dispatchEvent(
+                new CustomEvent("hitl-mcp-message", {
+                  detail: { content: mcpContent },
+                }),
+              );
+            }
+          },
+          null,
+          chatSessionId,
+        );
+
+      if (journeyCompleted) {
+        setJourneyInterrupted(false);
+      } else if (!executeStepsErrorMessage) {
+        // Stream ended without completion event and without an explicit error —
+        // the connection was likely dropped.
+        setJourneyInterrupted(true);
+      }
+
       if (executeStepsErrorMessage) {
         onShowNotificationToast?.({
           title: "Run failed",
@@ -4045,6 +5016,7 @@ const HierarchicalJourneyFlowView: React.FC<
       }
     } catch (error) {
       console.error("[HierarchicalJourneyFlowView] Failed to execute selected steps", error);
+      setJourneyInterrupted(true);
       onShowNotificationToast?.({
         title: "Run failed",
         message:
@@ -4060,13 +5032,51 @@ const HierarchicalJourneyFlowView: React.FC<
     chatSessionId,
     isStreamCheckPassed,
     isExecutingRun,
+    isJourneyApproved,
+    isJourneyRunnable,
     journeyId,
     journeyStatus,
+    normalizedJourneyStatus,
     isPlanApprovedInSession,
     onShowNotificationToast,
-    draftStreamHandlers,
-    selectedGroupedStepNumbers,
+    selectedStepNumberById,
+    setJourneyInterrupted,
+    setPendingHitl,
   ]);
+
+  const handleHitlDecision = useCallback(async (decision: string) => {
+    if (!pendingHitl) return;
+    try {
+      await postHitlResponse({
+        request_id: pendingHitl.request_id,
+        workflow_id: pendingHitl.workflow_id ?? undefined,
+        step_id: pendingHitl.step_id ?? undefined,
+        tool_name: pendingHitl.tool_name ?? undefined,
+        scenario: pendingHitl.scenario || undefined,
+        decision,
+        usecase: "ams",
+      });
+    } catch (err) {
+      console.error("[HierarchicalJourneyFlowView] HITL response failed", err);
+      onShowNotificationToast?.({
+        title: "Action failed",
+        message: err instanceof Error ? err.message : "Failed to send your decision.",
+        variant: "error",
+      });
+    } finally {
+      setPendingHitl(null);
+    }
+  }, [onShowNotificationToast, pendingHitl, setPendingHitl]);
+
+  const handleRunSelectedSteps = useCallback(async () => {
+    // Skip only when a run is already mid-flight (the button is also
+    // disabled in that case, this is just a defensive double-click guard).
+    // Every other failure mode — missing session/journey, not yet approved,
+    // all steps already executed, etc. — is handled (and toasted) inside
+    // executeStepsById so the user always gets feedback for the click.
+    if (isExecutingRun) return;
+    await executeStepsById(selectedGroupedStepIds);
+  }, [executeStepsById, isExecutingRun, selectedGroupedStepIds]);
 
   const togglePhaseExpand = useCallback((phaseId: string) => {
     setExpandedPhases((prev) => {
@@ -4076,9 +5086,21 @@ const HierarchicalJourneyFlowView: React.FC<
       } else {
         next.add(phaseId);
       }
+      isCollapseAllExplicitRef.current = false;
       return next;
     });
   }, []);
+
+  // Listen for resume requests dispatched by PreviewMarkdown after backfill completes
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ step_ids: string[] }>).detail;
+      if (!detail?.step_ids?.length) return;
+      void executeStepsById(detail.step_ids);
+    };
+    window.addEventListener("journey-resume-requested", handler);
+    return () => window.removeEventListener("journey-resume-requested", handler);
+  }, [executeStepsById]);
 
   const isSectionAllCollapsed = expandedPhases.size === 0;
   const isAllCollapsed = isJourneyModeView
@@ -4093,8 +5115,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
     setExpandedPhases((prev) => {
       if (prev.size === 0) {
+        isCollapseAllExplicitRef.current = false;
         return new Set(currentDocument.phases.map((phase) => phase.id));
       }
+      isCollapseAllExplicitRef.current = true;
       return new Set<string>();
     });
   }, [currentDocument.phases, isJourneyModeView]);
@@ -4120,31 +5144,53 @@ const HierarchicalJourneyFlowView: React.FC<
     return agentNames.size;
   }, [currentDocument.phases]);
 
+  // Bumped on every `journey-execute-stream-end` so the Section view
+  // remounts. Without this, `JourneySectionReactFlowView` keeps stale
+  // internal state after a run completes — `measuredPhaseHeights`,
+  // `sectionNodePositions`, and ReactFlow's internal node store can all
+  // collapse to zero-height layout when the streamed document update
+  // re-renders the inner cards faster than the ResizeObserver can re-
+  // measure. The visible symptom is that the canvas appears empty until
+  // the user toggles to Flow mode and back, which forces a fresh mount.
+  // Bumping this key on stream end gives us that fresh-mount behavior
+  // automatically, scoped to exactly the moment things go stale.
+  const [sectionStreamRemountTick, setSectionStreamRemountTick] = useState(0);
+
+  useEffect(() => {
+    const handleStreamEnd = () => {
+      setSectionStreamRemountTick((tick) => tick + 1);
+    };
+    window.addEventListener("journey-execute-stream-end", handleStreamEnd);
+    return () => {
+      window.removeEventListener(
+        "journey-execute-stream-end",
+        handleStreamEnd,
+      );
+    };
+  }, []);
+
   const sectionViewRefreshKey = useMemo(() => {
     const phaseSignature = (currentDocument.phases ?? [])
       .map((phase) => {
         const subPhaseSignature = (phase.subPhases ?? [])
-          .map((subPhase) => `${subPhase.id}:${subPhase.steps?.length ?? 0}`)
+          .map(
+            (subPhase) =>
+              `${subPhase.order ?? 0}:${subPhase.steps?.length ?? 0}`,
+          )
           .join(",");
-        return `${phase.id}[${subPhaseSignature}]`;
+        return `${phase.order ?? 0}[${subPhaseSignature}]`;
       })
       .join("|");
 
-    return `${currentDocument.phases?.length ?? 0}:${phaseSignature}`;
-  }, [currentDocument.phases]);
-
-  const [sectionViewRemountVersion, setSectionViewRemountVersion] = useState(0);
-
-  useEffect(() => {
-    setSectionViewRemountVersion((previous) => previous + 1);
-  }, [currentDocument]);
+    return `${currentDocument.phases?.length ?? 0}:${phaseSignature}#${sectionStreamRemountTick}`;
+  }, [currentDocument.phases, sectionStreamRemountTick]);
 
   useEffect(() => {
     if (activeTab !== "Journey" || isJourneyModeView) {
       return;
     }
     setSectionFitViewRequest((previous) => previous + 1);
-  }, [activeTab, isJourneyModeView, flowRevision]);
+  }, [activeTab, isJourneyModeView]);
 
   // Keep dropdown dependency selection in sync with the actual rendered view
   useEffect(() => {
@@ -4300,6 +5346,62 @@ const HierarchicalJourneyFlowView: React.FC<
     useStepProgressStore.getState().setLiveStatusByStepId(record);
   }, [liveStatusByStepId]);
 
+  // Determine if ALL steps in the journey have completed execution
+  const isAllStepsCompleted = useMemo(() => {
+    const stepIds: string[] = [];
+    (currentDocument.phases ?? []).forEach((phase) => {
+      (phase.subPhases ?? []).forEach((subPhase) => {
+        (subPhase.steps ?? []).forEach((step) => {
+          const subSteps = step.subSteps ?? [];
+          if (step.stepType === "container" && subSteps.length > 0) {
+            subSteps.forEach((ss) => stepIds.push(ss.id));
+          } else {
+            stepIds.push(step.id);
+          }
+        });
+      });
+    });
+    if (stepIds.length === 0) return false;
+    return stepIds.every((id) => liveStatusByStepId.get(id) === "completed");
+  }, [currentDocument.phases, liveStatusByStepId]);
+
+  // Drives the Run-button label: "Re-Run" iff every executable step is
+  // in a terminal state (completed OR failed). This is intentionally
+  // step-level — the journey-level status (`execution_completed` /
+  // `execution_failed`) is just one signal; we also want "Re-Run" for
+  // partially-failed end states like 4 completed + 1 failed where the
+  // backend's journey-level rollup may lag or be ambiguous. Mirrors the
+  // rerun-mode check inside `executeStepsById` (which uses a snapshot of
+  // the same map at click time).
+  const isRerunMode = useMemo(() => {
+    if (selectedStepNumberById.size === 0) return false;
+    let everyTerminal = true;
+    selectedStepNumberById.forEach((_value, stepId) => {
+      if (!everyTerminal) return;
+      const status = liveStatusByStepId.get(stepId);
+      if (status !== "completed" && status !== "failed") {
+        everyTerminal = false;
+      }
+    });
+    return everyTerminal;
+  }, [selectedStepNumberById, liveStatusByStepId]);
+
+  // Effective enable predicate for the Run/Re-Run button. Merges:
+  //   1. `isRunButtonEnabled` — the journey-status-based gate (covers
+  //      APPROVED / execution_started / execution_completed / execution_
+  //      failed and the live `Plan Approved` flag).
+  //   2. `isRerunMode` — the step-level rerun signal. We OR this in so a
+  //      journey whose status hasn't been rolled up to a runnable value
+  //      (e.g. `partially_executed`, or any backend lag right after the
+  //      last `Step: N_completed` SSE event) STILL keeps the button
+  //      clickable as long as every step is in a terminal state. Without
+  //      this, the label flips to "Re-Run" but the button stays grayed.
+  // Other guardrails — collab/read-only, mid-flight runs, missing
+  // session/journey context — are preserved.
+  const isRunOrRerunEnabled =
+    isRunButtonEnabled ||
+    (isRerunMode && !isExecutingRun && !!chatSessionId && !!journeyId);
+
   const handleDeleteStep = useCallback(
     async (
       step: StrategyFlowStep,
@@ -4340,6 +5442,7 @@ const HierarchicalJourneyFlowView: React.FC<
           undefined,
           draftStreamHandlers ?? undefined,
         );
+        onDraftUpdated?.();
       } catch (err) {
         setCurrentDocument(previousDoc);
         console.warn(
@@ -4355,6 +5458,7 @@ const HierarchicalJourneyFlowView: React.FC<
       getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
+      onDraftUpdated,
     ],
   );
 
@@ -4407,6 +5511,7 @@ const HierarchicalJourneyFlowView: React.FC<
           undefined,
           draftStreamHandlers ?? undefined,
         );
+        onDraftUpdated?.();
       } catch (err) {
         setCurrentDocument(previousDoc);
         console.warn(
@@ -4422,6 +5527,7 @@ const HierarchicalJourneyFlowView: React.FC<
       getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
+      onDraftUpdated,
     ],
   );
 
@@ -4532,40 +5638,65 @@ const HierarchicalJourneyFlowView: React.FC<
             </AppTooltip>
           </div>
 
-          {/* Run Button - enabled only for approved journey with selected steps */}
-          <button
-            className="ml-3 flex items-center justify-center"
-            disabled={isCollabChat || !isRunButtonEnabled}
-            aria-disabled={isCollabChat || !isRunButtonEnabled}
-            style={{
-              background:
-                !isCollabChat && isRunButtonEnabled
-                  ? '#46AFB8'
-                  : 'rgb(167, 216, 222)',
-              color: 'rgb(255, 255, 255)',
-              fontWeight: 400,
-              // fontSize: '64px', // commented as per user
-              borderRadius: '12px',
-              width: '64px',
-              height: '42px',
-              lineHeight: 1,
-              borderWidth: 'medium',
-              borderStyle: 'none',
-              borderColor: 'currentcolor',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-              letterSpacing: 0,
-              padding: 0,
-              cursor:
-                !isCollabChat && isRunButtonEnabled
-                  ? 'pointer'
-                  : 'not-allowed',
-              transition: 'background 0.2s',
-              opacity: !isCollabChat && isRunButtonEnabled ? 1 : 0.75,
-            }}
-            onClick={handleRunSelectedSteps}
+          {/* Run / Re-Run button. Label is step-level (every step in a
+              terminal state ⇒ "Re-Run"). Enable predicate (`isRunOrRerunEnabled`)
+              ORs the journey-status gate with the same step-level rerun
+              signal so the button stays clickable when all steps are
+              terminal even if the backend hasn't rolled the journey-level
+              status up to a value our whitelist recognizes. The disabled-
+              state tooltip is context-aware so the user knows exactly why
+              it's not clickable instead of just guessing. */}
+          <AppTooltip
+            content={
+              isCollabChat
+                ? "Run isn't available in shared / read-only view."
+                : isExecutingRun
+                  ? "A run is already in progress."
+                  : !chatSessionId || !journeyId
+                    ? "Open a journey to enable Run."
+                    : !isRunOrRerunEnabled && !isJourneyApproved
+                      ? "Approve the journey plan to enable Run."
+                      : !isRunOrRerunEnabled && !isStreamCheckPassed
+                        ? "Run will be available once planning finishes."
+                        : !isRunOrRerunEnabled
+                          ? "Run isn't available for the current journey state."
+                          : ""
+            }
           >
-            Run
-          </button>
+            <button
+              className="ml-3 flex items-center justify-center"
+              disabled={isCollabChat || !isRunOrRerunEnabled}
+              aria-disabled={isCollabChat || !isRunOrRerunEnabled}
+              style={{
+                background:
+                  !isCollabChat && isRunOrRerunEnabled
+                    ? '#46AFB8'
+                    : 'rgb(167, 216, 222)',
+                color: 'rgb(255, 255, 255)',
+                fontWeight: 400,
+                borderRadius: '12px',
+                minWidth: '64px',
+                height: '42px',
+                lineHeight: 1,
+                borderWidth: 'medium',
+                borderStyle: 'none',
+                borderColor: 'currentcolor',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                letterSpacing: 0,
+                paddingInline: '14px',
+                paddingBlock: 0,
+                cursor:
+                  !isCollabChat && isRunOrRerunEnabled
+                    ? 'pointer'
+                    : 'not-allowed',
+                transition: 'background 0.2s',
+                opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
+              }}
+              onClick={handleRunSelectedSteps}
+            >
+              {isRerunMode ? 'Re-Run' : 'Run'}
+            </button>
+          </AppTooltip>
         </div>
       </div>
 
@@ -4581,7 +5712,7 @@ const HierarchicalJourneyFlowView: React.FC<
             {["Journey", "Deliverables"].map((tab) => {
               const isJourneyDisabled = isCollabChat && tab === "Journey";
               const isDeliverablesDisabled =
-                !isCollabChat && tab === "Deliverables" && !journeyRunStarted;
+                !isCollabChat && (tab === "Deliverables" && !journeyRunStarted);
               const isDisabled = isJourneyDisabled || isDeliverablesDisabled;
               return (
                 <div key={tab} className="relative group">
@@ -4722,10 +5853,152 @@ const HierarchicalJourneyFlowView: React.FC<
         </div>
       )}
 
+      {/* Diff tab — commit-compare powered by local JSON responses */}
+      {activeTab === "Diff" && (
+        <div className="flex-1 overflow-hidden relative flex flex-col" style={{ minHeight: 0 }}>
+
+          {/* Branch commit SHAs */}
+          {branchCommitShas && (
+            <div className="shrink-0 px-4 py-2 text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-subtle)] border-b border-[var(--color-border-default)]">
+              <span className="font-medium">Branch:</span> {branchCommitShas.branch}
+              {" · "}
+              <span className="font-medium">Current:</span> {branchCommitShas.current_commit_sha}
+              {" · "}
+              <span className="font-medium">Previous:</span> {branchCommitShas.previous_commit_sha ?? "N/A"}
+            </div>
+          )}
+
+          {/* Error */}
+          {diffError && (
+            <div className="shrink-0 px-4 py-2 text-xs text-red-600 bg-red-50 border-b border-red-200">
+              {diffError}
+            </div>
+          )}
+
+          {/* Source-tree-like changed files + Monaco Diff */}
+          <div className="flex-1 flex overflow-hidden" style={{ minHeight: 0 }}>
+            <div className="w-72 shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
+              {diffFileTree.length > 0 ? (
+                <ul className="py-1">
+                  {(() => {
+                    const renderTree = (
+                      nodes: DiffTreeNode[],
+                      depth: number,
+                    ): React.ReactNode =>
+                      nodes.map((node) => {
+                        if (!node.isFile) {
+                          const isExpanded = expandedFolderPaths.has(node.fullPath);
+
+                          return (
+                            <li key={node.fullPath}>
+                              <button
+                                type="button"
+                                className="w-full text-left py-1.5 pr-3 text-xs hover:bg-[var(--color-bg-subtle)] transition-colors"
+                                style={{
+                                  paddingLeft: `${8 + depth * 14}px`,
+                                  color: "var(--color-text-muted)",
+                                }}
+                                onClick={() => toggleDiffFolder(node.fullPath)}
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <span className="inline-block w-3 text-center text-[10px]">
+                                    {isExpanded ? "▾" : "▸"}
+                                  </span>
+                                  <span className="inline-block w-3 text-center">📁</span>
+                                  <span className="truncate font-medium">{node.name}</span>
+                                </div>
+                              </button>
+
+                              {isExpanded && node.children.length > 0 ? (
+                                <ul>{renderTree(node.children, depth + 1)}</ul>
+                              ) : null}
+                            </li>
+                          );
+                        }
+
+                        const file = node.file;
+                        if (!file) return null;
+
+                        const isSelected = selectedDiffFilename === file.filename;
+                        const statusBadge = getDiffStatusBadge(file.status);
+
+                        return (
+                          <li key={node.fullPath}>
+                            <button
+                              type="button"
+                              className="w-full text-left py-1.5 pr-2 text-xs border-l-2 transition-colors"
+                              style={{
+                                paddingLeft: `${22 + depth * 14}px`,
+                                borderLeftColor: isSelected ? "#46AFB8" : "transparent",
+                                backgroundColor: isSelected
+                                  ? "rgba(70, 175, 184, 0.08)"
+                                  : "transparent",
+                                color: "var(--color-text-default)",
+                              }}
+                              onClick={() => handleSelectDiffFile(file.filename)}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="inline-block w-3 text-center text-[10px]">📄</span>
+                                <span className="truncate flex-1">{node.name}</span>
+                                <span
+                                  className="text-[10px] font-semibold"
+                                  style={{ color: statusBadge.color }}
+                                >
+                                  {statusBadge.label}
+                                </span>
+                              </div>
+                            </button>
+                          </li>
+                        );
+                      });
+
+                    return renderTree(diffFileTree, 0);
+                  })()}
+                </ul>
+              ) : (
+                <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
+                  Changed files will appear here after comparing commits.
+                </div>
+              )}
+            </div>
+
+            <div className="flex-1" style={{ minHeight: 0 }}>
+              {diffOriginalContent !== null && diffModifiedContent !== null ? (
+                <DiffEditor
+                  height="100%"
+                  language="typescript"
+                  original={diffOriginalContent}
+                  modified={diffModifiedContent}
+                  options={{
+                    readOnly: true,
+                    renderSideBySide: true,
+                    minimap: { enabled: false },
+                    scrollBeyondLastLine: false,
+                    fontSize: 13,
+                    wordWrap: 'on',
+                  }}
+                />
+              ) : isLoadingDiffFile || isComparingCommits ? (
+                <div className="h-full flex items-center justify-center text-sm text-[var(--color-text-muted)]">
+                  Loading diff…
+                </div>
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                  <span className="text-sm">Paste two commit links and click Compare.</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Phases List - with zoom transform and dot background */}
       {activeTab === "Journey" && isJourneyModeView ? (
         <HierarchicalJourneyFlowMode
           document={currentDocument}
+          journeyId={journeyId}
+          journeyTiming={journeyTiming}
           onStepClick={onStepClick}
           onSubStepClick={onSubStepClick}
           onAddStep={handleAddStep}
@@ -4744,7 +6017,7 @@ const HierarchicalJourneyFlowView: React.FC<
         />
       ) : activeTab === "Journey" ? (
         <JourneySectionReactFlowView
-          key={`${sectionViewRefreshKey}:${sectionViewRemountVersion}:${flowRevision}`}
+          key={sectionViewRefreshKey}
           document={currentDocument}
           expandedPhases={expandedPhases}
           focusedPhaseId={focusedPhaseId}
@@ -4881,6 +6154,21 @@ const HierarchicalJourneyFlowView: React.FC<
             />
           </div>
         </>
+      )}
+
+      {/* Fallback modal: shown only when BFF MCP UI generation failed and no chat UI is available */}
+      {pendingHitl && !pendingHitl.mcpContent && (
+        <HitlActionModal
+          request={pendingHitl}
+          onDecision={handleHitlDecision}
+        />
+      )}
+
+      {/* Journey Elapsed Timer – always visible bottom-right */}
+      {journeyId && (
+        <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
+          <JourneyElapsedTimer journeyId={journeyId} journeyTiming={journeyTiming} isExecutionCompleted={isAllStepsCompleted} />
+        </div>
       )}
     </div>
   );

@@ -12,7 +12,8 @@ from sqlmodel import Session, select, desc
 from app.api.exceptions import DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import Agent
+from app.db.models import Agent, Tenant, User
+from app.helpers.conversation_helpers import ensure_tenant_and_user
 from app.models.agent import AgentCreateRequest, AgentKnowledgeFileMetadata, AgentToolInput
 from app.utils.file_validation import (
     read_upload_file_bytes,
@@ -25,6 +26,7 @@ from app.utils.keycloak import exchange_token_for_access
 from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
+
 
 def _normalize_optional_text(value: str | None) -> str | None:
     if value is None:
@@ -290,6 +292,7 @@ def create_agent_for_user(
         logger.info("   Status: Saved to Database\n\n")
 
         with Session(engine) as session:
+            ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
             agent = Agent(
                 tenant_id=tenant_id,
                 user_id=user_id,

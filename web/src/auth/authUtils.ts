@@ -22,6 +22,9 @@ const STORAGE_KEYS = {
   PKCE_TIMESTAMP: 'pkce_timestamp',
   AUTH_REDIRECT: 'auth_redirect_path',
   LOGOUT_IN_PROGRESS: 'auth_logout_in_progress',
+  SESSION_EXPIRED_TOAST: 'auth_session_expired_toast',
+  ACCESS_TOKEN_EXPIRES_AT: 'auth_access_token_expires_at',
+  REFRESH_TOKEN_EXPIRES_AT: 'auth_refresh_token_expires_at',
 } as const;
 
 export { STORAGE_KEYS };

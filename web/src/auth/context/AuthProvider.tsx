@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
 
-import { ROUTE_PATHS } from '../../router/routes';
+import { ROUTE_PATHS } from '../../router/paths';
 import { STORAGE_KEYS } from '../authUtils';
+import { useIdleSessionManager } from '../hooks/useIdleSessionManager';
 import { buildLogoutUrl, getCurrentSessionUser, redirectToSsoLogin } from '../services/BffAuthAPI';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { AuthState, User } from '../types';
@@ -19,6 +20,13 @@ export const AuthContext = createContext<AuthContextValue | undefined>(undefined
 
 interface AuthProviderProps {
   children: React.ReactNode;
+}
+
+function isPublicAuthRoute(pathname: string): boolean {
+  return (
+    pathname === ROUTE_PATHS.LOGOUT ||
+    pathname === ROUTE_PATHS.AUTH_CALLBACK
+  );
 }
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
@@ -42,8 +50,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     // Guard to avoid duplicate /v1/auth/me calls and long initial loading.
     if (didInitializeRef.current) return;
     didInitializeRef.current = true;
+
+    const isLogoutInProgress = sessionStorage.getItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS) === '1';
+    if (isLogoutInProgress && isPublicAuthRoute(window.location.pathname)) {
+      setAuthState({
+        status: 'unauthenticated',
+        user: null,
+        error: null,
+      });
+      setNotificationStoreUser(null);
+      return;
+    }
+
     void initializeAuth();
-  }, []);
+  }, [setNotificationStoreUser]);
 
   const initializeAuth = async () => {
     try {
@@ -137,10 +157,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     sessionStorage.setItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS, '1');
     setNotificationStoreUser(null);
     // Navigate immediately to backend logout endpoint to clear server session/cookie.
-    window.location.assign(buildLogoutUrl(ROUTE_PATHS.LOGIN));
+    window.location.assign(buildLogoutUrl(ROUTE_PATHS.LOGOUT));
   }, [setNotificationStoreUser]);
 
   const isAuthenticated = authState.status === 'authenticated';
+  useIdleSessionManager(isAuthenticated);
 
   return (
     <AuthContext.Provider
