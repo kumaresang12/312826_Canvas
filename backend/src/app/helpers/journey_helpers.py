@@ -1926,10 +1926,10 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
     - Classify operations into: Add, Delete, Edit, Reorder.
 
     Returns a list of strings like:
-    - Add step {Step Name} at {Step Number} position with description as {Step Description}
-    - Delete step {Step Name} at {Step Number}
-    - Edit step {Step Name} at {Step Number}: changed description from "..." to "..."
-    - Reorder step {Step Name} from {OldPos} to {NewPos}
+    - Add step {Step Name} at {Step Number} position in phase "{Phase}" / subphase "{Subphase}" with description as {Step Description}
+    - Delete step {Step Name} at {Step Number} in phase "{Phase}" / subphase "{Subphase}"
+    - Edit step {Step Name} at {Step Number} in phase "{Phase}" / subphase "{Subphase}": changed description from "..." to "..."
+    - Reorder step {Step Name} from {OldPos} to {NewPos} in phase "{Phase}" / subphase "{Subphase}"
     """
     try:
         existing_steps = list((existing_flow or {}).get("steps") or [])
@@ -1955,6 +1955,171 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
             return ""
         pos = s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order")
         return str(pos) if pos is not None else "?"
+
+    def step_phase(s: dict | None) -> str:
+        if not isinstance(s, dict):
+            return ""
+        phase = s.get("phase")
+        if isinstance(phase, dict):
+            phase_name = phase.get("phaseName") or phase.get("title") or phase.get("name")
+            if phase_name:
+                return str(phase_name).strip()
+        if isinstance(phase, str) and phase.strip():
+            return phase.strip()
+        phase_name = s.get("phaseTitle") or s.get("phase_name") or s.get("phaseName")
+        if phase_name:
+            return str(phase_name).strip()
+        phase_id = s.get("phaseId")
+        if phase_id:
+            return str(phase_id).strip()
+        return ""
+
+    def step_subphase(s: dict | None) -> str:
+        if not isinstance(s, dict):
+            return ""
+        subphase_obj = s.get("subPhase") or s.get("subphase")
+        if isinstance(subphase_obj, dict):
+            subphase_name = (
+                subphase_obj.get("title")
+                or subphase_obj.get("name")
+                or subphase_obj.get("subPhaseName")
+                or subphase_obj.get("id")
+            )
+            if subphase_name:
+                return str(subphase_name).strip()
+        if isinstance(subphase_obj, str) and subphase_obj.strip():
+            return subphase_obj.strip()
+
+        subphase_name = (
+            s.get("subPhaseTitle")
+            or s.get("sub_phase_title")
+            or s.get("subPhaseName")
+            or s.get("subphaseTitle")
+            or s.get("subphase_name")
+            or s.get("subPhaseDescription")
+            or s.get("subPhaseId")
+        )
+        if subphase_name:
+            return str(subphase_name).strip()
+        return ""
+
+    def _build_phase_subphase_lookup(
+        flow: dict | None,
+    ) -> tuple[dict[str, tuple[str, str]], dict[int, tuple[str, str]]]:
+        by_id: dict[str, tuple[str, str]] = {}
+        by_index: dict[int, tuple[str, str]] = {}
+        if not isinstance(flow, dict):
+            return by_id, by_index
+
+        raw_phases = [p for p in list(flow.get("phases") or []) if isinstance(p, dict)]
+        for phase in raw_phases:
+            phase_name = (
+                str(
+                    phase.get("title")
+                    or phase.get("phaseTitle")
+                    or phase.get("phaseName")
+                    or phase.get("id")
+                    or ""
+                ).strip()
+                or "Unspecified Phase"
+            )
+
+            subphases = [sp for sp in list(phase.get("subPhases") or []) if isinstance(sp, dict)]
+            if not subphases:
+                fallback_steps = [s for s in list(phase.get("steps") or []) if isinstance(s, dict)]
+                subphases = [{"title": "Unspecified Subphase", "steps": fallback_steps}]
+
+            for subphase in subphases:
+                subphase_name = (
+                    str(
+                        subphase.get("title")
+                        or subphase.get("subPhaseTitle")
+                        or subphase.get("name")
+                        or subphase.get("subPhaseName")
+                        or subphase.get("id")
+                        or ""
+                    ).strip()
+                    or "Unspecified Subphase"
+                )
+
+                for step in [s for s in list(subphase.get("steps") or []) if isinstance(s, dict)]:
+                    sid = step.get("id")
+                    if sid is not None and str(sid).strip():
+                        by_id[str(sid)] = (phase_name, subphase_name)
+                    try:
+                        idx = int(
+                            step.get("stepIndex")
+                            if step.get("stepIndex") is not None
+                            else step.get("order")
+                        )
+                        by_index[idx] = (phase_name, subphase_name)
+                    except Exception:
+                        pass
+
+        return by_id, by_index
+
+    existing_phase_by_id, existing_phase_by_index = _build_phase_subphase_lookup(existing_flow)
+    incoming_phase_by_id, incoming_phase_by_index = _build_phase_subphase_lookup(incoming_flow)
+
+    def _lookup_phase_subphase(
+        s: dict | None,
+        by_id: dict[str, tuple[str, str]],
+        by_index: dict[int, tuple[str, str]],
+    ) -> tuple[str, str]:
+        if not isinstance(s, dict):
+            return "", ""
+
+        sid = s.get("id")
+        if sid is not None and str(sid).strip():
+            found = by_id.get(str(sid))
+            if found:
+                return found
+
+        try:
+            idx = int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
+        except Exception:
+            idx = None
+        if idx is not None:
+            found = by_index.get(idx)
+            if found:
+                return found
+
+        return "", ""
+
+    def step_location(s: dict | None, fallback: dict | None = None) -> str:
+        phase = step_phase(s)
+        subphase = step_subphase(s)
+
+        if not phase or not subphase:
+            lookup_phase, lookup_subphase = _lookup_phase_subphase(
+                s,
+                incoming_phase_by_id,
+                incoming_phase_by_index,
+            )
+            if not phase:
+                phase = lookup_phase
+            if not subphase:
+                subphase = lookup_subphase
+
+        if (not phase or not subphase) and fallback is not None:
+            fallback_lookup_phase, fallback_lookup_subphase = _lookup_phase_subphase(
+                fallback,
+                existing_phase_by_id,
+                existing_phase_by_index,
+            )
+            if not phase:
+                phase = fallback_lookup_phase
+            if not subphase:
+                subphase = fallback_lookup_subphase
+
+        if not phase and fallback is not None:
+            phase = step_phase(fallback)
+        if not subphase and fallback is not None:
+            subphase = step_subphase(fallback)
+
+        phase = phase or "Unspecified Phase"
+        subphase = subphase or "Unspecified Subphase"
+        return f' in phase "{phase}" / subphase "{subphase}"'
 
     # Index existing and incoming by id where available
     existing_by_id: dict[str, dict] = {}
@@ -2019,11 +2184,13 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
             except Exception:
                 pos_in = None
             if pos_ex is not None and pos_in is not None and pos_ex != pos_in:
-                changes.append(f"Reorder step {name_in or sid} from {pos_ex} to {pos_in}")
+                location = step_location(ins, ex)
+                changes.append(f"Reorder step {name_in or sid} from {pos_ex} to {pos_in}{location}")
 
             if edits:
                 pos = step_pos(ins) or step_pos(ex)
-                changes.append(f"Edit step {name_in or sid} at {pos}: {', '.join(edits)}")
+                location = step_location(ins, ex)
+                changes.append(f"Edit step {name_in or sid} at {pos}{location}: {', '.join(edits)}")
 
     # 2) Match by numeric index for those without ids
     # Look for incoming entries that match existing_by_index
@@ -2049,7 +2216,8 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
             if desc_ex != desc_in:
                 edits.append(f"changed description from \"{desc_ex}\" to \"{desc_in}\"")
             if edits:
-                changes.append(f"Edit step {name_in or idx} at {idx}: {', '.join(edits)}")
+                location = step_location(ins, ex)
+                changes.append(f"Edit step {name_in or idx} at {idx}{location}: {', '.join(edits)}")
             # mark matched
             if ex.get("id"):
                 matched_existing_keys.add(str(ex.get("id")))
@@ -2064,10 +2232,11 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
         name = step_name(ins) or key
         pos = step_pos(ins)
         desc = step_desc(ins)
+        location = step_location(ins)
         if desc:
-            changes.append(f"Add step {name} at {pos} position with description as {desc}")
+            changes.append(f"Add step {name} at {pos} position{location} with description as {desc}")
         else:
-            changes.append(f"Add step {name} at {pos} position")
+            changes.append(f"Add step {name} at {pos} position{location}")
 
     # 4) Detect Deletes: existing items not present in incoming
     for ex in existing_steps:
@@ -2088,6 +2257,7 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
             continue
         name = step_name(ex) or key
         pos = step_pos(ex)
-        changes.append(f"Delete step {name} at {pos}")
+        location = step_location(ex)
+        changes.append(f"Delete step {name} at {pos}{location}")
 
     return changes
