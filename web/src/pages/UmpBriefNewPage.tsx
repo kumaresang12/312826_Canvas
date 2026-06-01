@@ -180,6 +180,13 @@ export default function UmpBriefNewPage() {
       className="min-h-screen bg-white"
       style={{ fontFamily: 'Inter, sans-serif' }}
     >
+      {/* RIAI-5585: the global `.app-root > *` rule forces this page's root to
+          `overflow: hidden`, so the Brief list section below the hero was
+          clipped — only reachable via programmatic scrollIntoView and impossible
+          to wheel back up from. This inner wrapper is the real scroll container:
+          the hero fills the first viewport, the Brief list scrolls in below, and
+          the footer "Brief list" affordance smooth-scrolls to it both ways. */}
+      <div className="flex-1 min-h-0 overflow-y-auto">
       <div className="flex flex-row min-h-screen">
       {/* Being-app sidebar rail.
           RIAI-4963 #1 (Malavika round 2): match Figma layout — B. brand
@@ -491,6 +498,7 @@ export default function UmpBriefNewPage() {
           )}
         </div>
       </section>
+      </div>
     </div>
   );
 }
