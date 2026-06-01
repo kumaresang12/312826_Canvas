@@ -2,15 +2,26 @@ import asyncio
 import unittest
 from uuid import uuid4
 from unittest.mock import patch
+from fastapi import HTTPException
 
 from app.api.v1 import project as project_api
 
 
 class _FakeCursor:
-    def __init__(self, *, audit_rows, user_rows_by_id, team_members):
+    def __init__(
+        self,
+        *,
+        audit_rows,
+        user_rows_by_id,
+        team_members,
+        project_row,
+        project_team_member_exists,
+    ):
         self._audit_rows = audit_rows
         self._user_rows_by_id = user_rows_by_id
         self._team_members = team_members
+        self._project_row = project_row
+        self._project_team_member_exists = project_team_member_exists
         self._last_sql = ""
         self._last_params = ()
 
@@ -41,21 +52,37 @@ class _FakeCursor:
     def fetchone(self):
         # Project details query used for membership check and active members
         if "owner_id" in self._last_sql:
-            return {"owner_id": None, "created_by": None, "team_members": self._team_members}
+            return self._project_row
+        if "FROM project_team_member" in self._last_sql:
+            return {"exists": 1} if self._project_team_member_exists else None
         return None
 
 
 class _FakeConnection:
-    def __init__(self, *, audit_rows, user_rows_by_id, team_members):
+    def __init__(
+        self,
+        *,
+        audit_rows,
+        user_rows_by_id,
+        team_members,
+        project_row=None,
+        project_team_member_exists=False,
+    ):
         self._audit_rows = audit_rows
         self._user_rows_by_id = user_rows_by_id
         self._team_members = team_members
+        self._project_row = project_row
+        self._project_team_member_exists = project_team_member_exists
 
     def cursor(self, row_factory=None):
         return _FakeCursor(
             audit_rows=self._audit_rows,
             user_rows_by_id=self._user_rows_by_id,
             team_members=self._team_members,
+            project_row=self._project_row
+            if self._project_row is not None
+            else {"owner_id": None, "created_by": None, "team_members": self._team_members},
+            project_team_member_exists=self._project_team_member_exists,
         )
 
     def close(self):
@@ -249,6 +276,64 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
         self.assertNotIn("The journey has been successfully saved", general_messages)
         self.assertNotIn("The step has been successfully updated", general_messages)
         self.assertIn("Project description updated", general_messages)
+
+    def test_non_member_user_gets_403(self):
+        project_id = uuid4()
+
+        fake_connection = _FakeConnection(
+            audit_rows=[],
+            user_rows_by_id={},
+            team_members=[],
+            project_row={
+                "owner_id": "owner-1",
+                "created_by": "creator-1",
+                "team_members": [{"user_id": "member-1"}],
+            },
+            project_team_member_exists=False,
+        )
+
+        with patch.object(
+            project_api,
+            "extract_tenant_and_user_from_cookie_or_bearer",
+            return_value=("tenant-1", "outsider-1"),
+        ), patch.object(project_api, "get_connection", return_value=fake_connection):
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(
+                    project_api.get_project_audit_events(
+                        project_id,
+                        request=object(),
+                        credentials=None,
+                    )
+                )
+
+        self.assertEqual(raised.exception.status_code, 403)
+
+    def test_unknown_project_gets_404(self):
+        project_id = uuid4()
+
+        fake_connection = _FakeConnection(
+            audit_rows=[],
+            user_rows_by_id={},
+            team_members=[],
+            project_row=None,
+            project_team_member_exists=False,
+        )
+
+        with patch.object(
+            project_api,
+            "extract_tenant_and_user_from_cookie_or_bearer",
+            return_value=("tenant-1", "user-1"),
+        ), patch.object(project_api, "get_connection", return_value=fake_connection):
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(
+                    project_api.get_project_audit_events(
+                        project_id,
+                        request=object(),
+                        credentials=None,
+                    )
+                )
+
+        self.assertEqual(raised.exception.status_code, 404)
 
 
 if __name__ == "__main__":

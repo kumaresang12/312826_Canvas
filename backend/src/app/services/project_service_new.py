@@ -195,17 +195,39 @@ def _extract_owner_user_id(team_members: list[dict]) -> Optional[str]:
     return None
 
 
-def _project_has_access(session: Session, project: Project, tenant_id: str, user_id: str) -> bool:
-    """Return True when the user can access the project."""
-    if project.user_id == user_id or project.created_by == user_id:
+def project_membership_matches(
+    *,
+    user_id: str,
+    owner_id: str | None,
+    created_by: str | None,
+    team_members: list[dict] | None,
+) -> bool:
+    """Return True when user matches owner/creator/team-members JSON payload."""
+    owner = str(owner_id or "").strip()
+    creator = str(created_by or "").strip()
+
+    if user_id == owner or user_id == creator:
         return True
 
-    for member in project.team_members or []:
+    for member in team_members or []:
         if not isinstance(member, dict):
             continue
         member_user_id = member.get("user_id") or member.get("id")
-        if member_user_id is not None and str(member_user_id) == user_id:
+        if member_user_id is not None and str(member_user_id).strip() == user_id:
             return True
+
+    return False
+
+
+def _project_has_access(session: Session, project: Project, tenant_id: str, user_id: str) -> bool:
+    """Return True when the user can access the project."""
+    if project_membership_matches(
+        user_id=user_id,
+        owner_id=project.user_id,
+        created_by=project.created_by,
+        team_members=project.team_members,
+    ):
+        return True
 
     team_member_stmt = select(ProjectTeamMemberRecord).where(
         ProjectTeamMemberRecord.project_id == project.project_id,
