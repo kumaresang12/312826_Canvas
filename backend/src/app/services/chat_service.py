@@ -15,12 +15,13 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, Tenant, JourneyChatSession, JourneyCollaborator
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, ProjectTeamMember, Tenant, JourneyChatSession, JourneyCollaborator
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
 from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
+    build_ih_payload_context_with_summary,
     format_conversation_context,
     prune_latest_project_context_replay,
     log_conversation_message,
@@ -45,7 +46,7 @@ from app.helpers.response_formatter import (
     stream_formatted_response,
     transform_json_to_mcp_ui,
 )
-from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, generate_ask_mode_output, handle_stream_event
+from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, flush_deferred_chat_mcp_ui, generate_ask_mode_output, handle_stream_event
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import append_chain_of_thought
 from app.core.llm_client import LLMClient
@@ -388,6 +389,10 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
         return True
     if name_lc.startswith("step"):
         return True
+    if name_lc == "hitl_request":
+        return True
+    if name_lc == "canvas_view":
+        return True
     return False
 
 
@@ -693,13 +698,16 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
             if latest_draft:
                 step_statuses = _extract_step_statuses_from_flow(latest_draft.flow_json)
 
-            # Backward-compatible fallback for runs completed before step-level
-            # status persistence was fully wired.
             if journey_status == JOURNEY_STATUS_EXECUTION_COMPLETED:
-                for step_row in step_statuses:
-                    status_val = str(step_row.get("status") or "").strip()
-                    if not status_val or status_val.lower() == "pending":
-                        step_row["status"] = "completed"
+                has_any_explicit_status = any(
+                    str(s.get("status") or "").strip() in {"completed", "failed"}
+                    for s in step_statuses
+                )
+                if not has_any_explicit_status:
+                    for step_row in step_statuses:
+                        status_val = str(step_row.get("status") or "").strip()
+                        if not status_val or status_val.lower() == "pending":
+                            step_row["status"] = "completed"
 
             # If IH reported execution_failed but some steps already completed,
             # surface a more accurate "partially_executed" status to the frontend.
@@ -782,11 +790,15 @@ def update_journey_step_status(
     step_identifier: str | int | None,
     status: str,
     journey_id: UUID | None = None,
-) -> UUID | None:
-    """Persist per-step execution status in latest draft flow_json, and additionally in JourneyStepExecution."""
+) -> tuple[UUID | None, UUID | None]:
+    """Persist per-step execution status in latest draft flow_json.
+
+    Returns (journey_id, step_uuid). Either may be None when the journey or
+    step couldn't be resolved.
+    """
     if status not in _VALID_STEP_EXECUTION_STATUSES:
         logger.warning("Ignoring invalid step status: %s", status)
-        return None
+        return None, None
 
     try:
         with Session(engine) as session:
@@ -798,7 +810,7 @@ def update_journey_step_status(
                     status,
                     step_identifier,
                 )
-                return None
+                return None, None
 
             draft_stmt = (
                 select(JourneyDraft)
@@ -808,7 +820,7 @@ def update_journey_step_status(
             draft = session.exec(draft_stmt).first()
             if not draft:
                 logger.info("No draft found for journey %s while setting step status", target_journey_id)
-                return target_journey_id
+                return target_journey_id, None
 
             flow = _coerce_flow_dict(draft.flow_json)
             steps = list(flow.get("steps") or [])
@@ -859,7 +871,7 @@ def update_journey_step_status(
                     target_journey_id,
                     step_identifier,
                 )
-                return target_journey_id
+                return target_journey_id, None
 
             now = datetime.now(timezone.utc)
             matched_step["status"] = status
@@ -867,9 +879,9 @@ def update_journey_step_status(
 
             execution = dict(flow.get("execution") or {})
             step_states = dict(execution.get("stepStates") or {})
-            step_uuid_val = matched_step.get("id")
-            if step_uuid_val:
-                step_states[str(step_uuid_val)] = {
+            step_uuid_raw = matched_step.get("id")
+            if step_uuid_raw:
+                step_states[str(step_uuid_raw)] = {
                     "status": status,
                     "updatedAt": now.isoformat(),
                     "stepIndex": matched_step.get("stepIndex") if matched_step.get("stepIndex") is not None else matched_step.get("order"),
@@ -885,7 +897,7 @@ def update_journey_step_status(
 
             # Additional persistence: dedicated per-step execution lifecycle row.
             try:
-                step_uuid = UUID(str(step_uuid_val)) if step_uuid_val else None
+                step_uuid = UUID(str(step_uuid_raw)) if step_uuid_raw else None
             except Exception:
                 step_uuid = None
 
@@ -919,11 +931,16 @@ def update_journey_step_status(
                 logger.info(
                     "Skipping JourneyStepExecution upsert for journey %s: non-UUID step id=%s",
                     target_journey_id,
-                    step_uuid_val,
+                    step_uuid_raw,
                 )
 
             session.commit()
-            return target_journey_id
+
+            try:
+                step_uuid = UUID(str(step_uuid_raw)) if step_uuid_raw else None
+            except (ValueError, TypeError):
+                step_uuid = None
+            return target_journey_id, step_uuid
     except Exception:
         logger.exception(
             "Failed to update step status for chat=%s step=%s status=%s",
@@ -931,7 +948,7 @@ def update_journey_step_status(
             step_identifier,
             status,
         )
-        return None
+        return None, None
 
 
 def create_chat_session(
@@ -1210,6 +1227,10 @@ def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
 def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
     """Retrieve a single chat_session by chat_id, tenant_id, and user_id.
 
+    For servicenow_remediate sessions, project team members are also granted
+    read access so that any member of the ITSM project can open a remediation
+    chat started by another user.
+
     Args:
         chat_id: Chat session identifier
         tenant_id: Tenant identifier
@@ -1223,7 +1244,7 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
     """
     try:
         with Session(engine) as session:
-            # Query for specific chat session
+            # Primary check: session owned by this user.
             statement = (
                 select(ChatSession)
                 .where(ChatSession.chat_id == UUID(chat_id))
@@ -1231,9 +1252,28 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
                 .where(ChatSession.user_id == user_id)
                 .where(ChatSession.is_deleted == False)
             )
-            result = session.exec(statement)
-            chat_session = result.first()
-            
+            chat_session = session.exec(statement).first()
+
+            if not chat_session:
+                remediate_stmt = (
+                    select(ChatSession)
+                    .where(ChatSession.chat_id == UUID(chat_id))
+                    .where(ChatSession.tenant_id == tenant_id)
+                    .where(ChatSession.created_from == "servicenow_remediate")
+                    .where(ChatSession.is_deleted == False)
+                )
+                candidate = session.exec(remediate_stmt).first()
+                if candidate and candidate.project_id is not None:
+                    is_member = session.exec(
+                        select(ProjectTeamMember)
+                        .where(ProjectTeamMember.project_id == candidate.project_id)
+                        .where(ProjectTeamMember.tenant_id == tenant_id)
+                        .where(ProjectTeamMember.user_id == user_id)
+                        .limit(1)
+                    ).first()
+                    if is_member:
+                        chat_session = candidate
+
             if not chat_session:
                 return None
 
@@ -1771,6 +1811,8 @@ async def stream_and_log_chat_completion(
     draft_update_context: dict | None = None,
     model: str | None = None,
     ask_mode: bool = False,
+    external_ref: dict | None = None,
+    itsm_mode: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1806,28 +1848,47 @@ async def stream_and_log_chat_completion(
     if documents and not message.strip():
         message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
 
-    # Build messages array from conversation history with robust fallbacks.
+    # Build messages array using rolling summarization.
+    # Falls back to full history if summarization raises an unexpected error.
     messages = []
-
-    # 1) Prefer raw history for this authenticated user only.
-    # This avoids mixing messages from other users in shared chat sessions.
+    conversation_summary = {
+        "summary": "",
+        "recent_messages": [],
+        "current_prompt": {"role": "user", "content": message},
+    }
     try:
-        history_records = get_conversation_history_with_raw_content(
-            str(chat_id),
+        payload_context = await build_ih_payload_context_with_summary(
+            message,
+            chat_id,
             tenant_id,
-            user_id=user_id,
+            user_id,
         )
-        if history_records:
-            for msg in history_records:
-                if not should_include_in_ih_replay(msg):
-                    continue
-                role = (msg.get("role") or "").lower()
-                content = msg.get("raw_content") or msg.get("content") or ""
-                messages.append({"role": role, "content": content})
-    except Exception as e:
-        logger.debug("get_conversation_history_with_raw_content failed: %s", e)
+        messages = payload_context.get("messages") or []
+        candidate_summary = payload_context.get("conversation_summary")
+        if isinstance(candidate_summary, dict):
+            conversation_summary = candidate_summary
+    except Exception as _summary_err:
+        logger.warning(
+            "build_ih_payload_context_with_summary failed for chat %s, falling back to full history: %s",
+            chat_id, _summary_err,
+        )
 
-    # 2) If no messages from raw history, try formatted helper which also appends current message
+    # Full-history fallback — mirrors the original 3-level strategy
+    if not messages:
+        try:
+            history_records = get_conversation_history_with_raw_content(
+                str(chat_id), tenant_id, user_id=user_id
+            )
+            if history_records:
+                for msg in history_records:
+                    if not should_include_in_ih_replay(msg):
+                        continue
+                    role = (msg.get("role") or "").lower()
+                    content = msg.get("raw_content") or msg.get("content") or ""
+                    messages.append({"role": role, "content": content})
+        except Exception as e:
+            logger.debug("get_conversation_history_with_raw_content failed: %s", e)
+
     if not messages:
         try:
             messages = format_conversation_context(message, chat_id, tenant_id, user_id)
@@ -1835,14 +1896,9 @@ async def stream_and_log_chat_completion(
             logger.debug("format_conversation_context failed: %s", e)
             messages = []
 
-    # 3) As a further fallback, try the non-raw history fetch
     if not messages:
         try:
-            simple_history = get_conversation_history(
-                str(chat_id),
-                tenant_id,
-                user_id=user_id,
-            )
+            simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=user_id)
             if simple_history:
                 for msg in simple_history:
                     if not should_include_in_ih_replay(msg):
@@ -1855,6 +1911,8 @@ async def stream_and_log_chat_completion(
 
     # On injection turns, project context already exists in the current user
     # marker-formatted message, so skip replaying the latest system context row.
+    # (build_ih_messages_with_summary handles this internally; this covers the
+    #  fallback path.)
     messages = prune_latest_project_context_replay(messages, message)
 
     # Ensure we always include the current user message as the last entry
@@ -1871,12 +1929,18 @@ async def stream_and_log_chat_completion(
 
     # Build the request payload
     payload = {
+        "chat_id": str(chat_id),
         "messages": messages,
         "stream": True,
         "agentic_mode": True,
         "journey_builder_mode": "conversational",
         "model": model_for_payload,
+        "conversation_summary": conversation_summary,
     }
+    if itsm_mode:
+        payload["itsm_mode"] = True
+        payload["planning_mode"] = True
+        payload["ask_mode"] = False
 
     if documents:
         payload["documents"] = documents
@@ -2007,10 +2071,15 @@ async def stream_and_log_chat_completion(
         "update_chat_session_title": update_chat_session_title,
         "prefer_agentic_metadata": True,
         "draft_update_context": draft_update_context,
+        "external_ref": external_ref,
+        "itsm_mode": itsm_mode,
+        "incident_id": (external_ref or {}).get("incident_id", "") if itsm_mode else "",
     }
 
     try:
-        async with httpx.AsyncClient(timeout=900.0) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0),
+        ) as client:
             async with client.stream(
                 "POST", url, json=payload, headers=headers
             ) as response:
@@ -2239,6 +2308,7 @@ async def stream_and_log_chat_completion(
                                                 journey_description=_stream_state.get("journey_description"),
                                                 journey_title=_stream_state.get("journey_title"),
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                                                external_ref=_stream_context.get("external_ref"),
                                             )
 
                                             if journey_id:
@@ -2247,7 +2317,7 @@ async def stream_and_log_chat_completion(
                                                     "metadata": {
                                                         "event": "journey_created",
                                                         "journey_id": str(journey_id),
-                                                        "message": "Journey created successfully and event sent to browser",
+                                                        "message": "Journey created successfully",
                                                     },
                                                 }
                                                 # Update the journey message with system_event data
@@ -2432,6 +2502,7 @@ async def stream_and_log_chat_completion(
                         journey_description=_stream_state.get("journey_description"),
                         journey_title=_stream_state.get("journey_title"),
                         ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                        external_ref=_stream_context.get("external_ref"),
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -2441,7 +2512,7 @@ async def stream_and_log_chat_completion(
                             "metadata": {
                                 "event": "journey_created",
                                 "journey_id": str(journey_id),
-                                "message": "Journey created successfully and event sent to browser",
+                                "message": "Journey created successfully",
                             },
                         }
                         try:
@@ -2543,6 +2614,23 @@ def update_chat_session_title(chat_id: str, title: str):
             e,
             exc_info=True,
         )
+
+
+_WORKFLOW_ID_COMMENT_RE = re.compile(
+    r"<!--\s*workflow_id:\s*`([^`]+)`\s*-->",
+    re.IGNORECASE,
+)
+
+
+def _extract_workflow_id_from_raw(raw: str | None) -> str | None:
+    """Extract the workflow_id value from a ``<!-- workflow_id: `xxx` -->`` comment.
+
+    Returns the bare ID string (e.g. ``j-851deeda90e6``) or ``None`` if not found.
+    """
+    if not raw:
+        return None
+    m = _WORKFLOW_ID_COMMENT_RE.search(raw)
+    return m.group(1) if m else None
 
 
 def _extract_execution_payload_blocks(raw: str | None) -> list[tuple[int, int, str]]:
@@ -2736,6 +2824,7 @@ async def handleIHResponse(
     journey_description: str | None = None,
     journey_title: str | None = None,
     ih_workflow_id: str | None = None,
+    external_ref: dict | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -2874,6 +2963,59 @@ async def handleIHResponse(
                         update_conversation_system_event(msg_id, {"workflow_step_generation_complete": workflow_event})
                     except Exception:
                         logger.exception("Failed to attach workflow_event to assistant message")
+
+                # ----------------------------------------------------------
+                # Save workflow_id and execution_payload as dedicated rows so
+                # the next IH request can replay them without regex-parsing
+                # raw_content.  raw_content stores the exact IH HTML-comment
+                # string; content stores the plain value / JSON.
+                # ----------------------------------------------------------
+                try:
+                    _wf_id = _extract_workflow_id_from_raw(rawChatResponse)
+                    if _wf_id:
+                        log_conversation_message(
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            message=_wf_id,
+                            raw_message=f"<!-- workflow_id: `{_wf_id}` -->",
+                            role="system",
+                            message_type="workflow_id",
+                        )
+                        logger.debug("Saved workflow_id row: %s", _wf_id)
+                except Exception:
+                    logger.exception("Failed to save workflow_id row")
+
+                try:
+                    _ep_dict = _parse_ih_execution_payload_from_raw(rawChatResponse)
+                    if _ep_dict:
+                        _ep_blocks = _extract_execution_payload_blocks(rawChatResponse)
+                        _ep_raw = (
+                            rawChatResponse[_ep_blocks[0][0]:_ep_blocks[0][1]]
+                            if _ep_blocks
+                            else ""
+                        )
+                        # Strip marketplaceInfo from the stored content (not from raw)
+                        try:
+                            _ep_clean = _remove_marketplace_info_recursive(_ep_dict)
+                            _ep_content = json.dumps(_ep_clean, ensure_ascii=False, indent=2)
+                        except Exception:
+                            _ep_content = json.dumps(_ep_dict, ensure_ascii=False, indent=2)
+
+                        log_conversation_message(
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            message=_ep_content,
+                            raw_message=_ep_raw,
+                            role="system",
+                            message_type="execution_payload",
+                        )
+                        logger.debug("Saved execution_payload row for chat %s", chat_id)
+                except Exception:
+                    logger.exception("Failed to save execution_payload row")
                 # If pending chain events were stashed during IH streaming (e.g., journey_source),
                 # persist them attached to this assistant message so ordering is preserved.
                 try:
@@ -2996,6 +3138,7 @@ async def handleIHResponse(
                     draft_update_context=draft_update_context,
                     tenant_id=tenant_id,
                     ih_workflow_id=ih_workflow_id,
+                    external_ref=external_ref,
                 )
                 if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
                     journey_id = res[0]
@@ -3257,4 +3400,3 @@ def delete_chat_session(
         raise DatabaseError(
             message="Failed to delete chat_session", details=str(e)
         ) from e
-
