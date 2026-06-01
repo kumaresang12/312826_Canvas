@@ -2185,6 +2185,12 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
     const closingTab = docTabs.find((tab) => tab.id === tabId);
+
+    // Clear agent creation session flag when its tab is closed
+    if (closingTab?.isAgentCreation) {
+      sessionStorage.removeItem("agentCreationActive");
+    }
+
     const hasSiblingTabForChat =
       closingTab?.chatSessionId != null
         ? docTabs.some(
@@ -2495,7 +2501,8 @@ const Canvas: React.FC<CanvasProps> = ({
     return currentTitle;
   })();
   useEffect(() => {
-    const isJourneyTab = !!activeTab?.chatSessionId;
+    const isJourneyTab =
+      !!activeTab?.chatSessionId && activeTab?.isAgentCreation !== true;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
   }, [activeDocTabId, docTabs, onActiveTabChange]);
