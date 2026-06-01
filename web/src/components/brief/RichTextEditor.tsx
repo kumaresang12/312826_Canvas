@@ -56,7 +56,11 @@ export function RichTextEditor({
     editorProps: {
       attributes: {
         class:
-          'tiptap-editor w-full min-h-[8rem] text-sm text-ink-900 placeholder:text-ink-300 bg-transparent outline-none leading-relaxed',
+          // RIAI-5697: editor body text was text-ink-900 (near-black) while the
+          // saved/done render uses text-ink-700 — so text visibly darkened on
+          // entering edit mode and lightened again on save. Match the done-state
+          // colour (the Figma-approved resting colour) so it stays consistent.
+          'tiptap-editor w-full min-h-[8rem] text-sm text-ink-700 placeholder:text-ink-300 bg-transparent outline-none leading-relaxed',
         'data-placeholder': placeholder ?? '',
       },
     },
