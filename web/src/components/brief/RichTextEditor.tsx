@@ -60,7 +60,11 @@ export function RichTextEditor({
           // saved/done render uses text-ink-700 — so text visibly darkened on
           // entering edit mode and lightened again on save. Match the done-state
           // colour (the Figma-approved resting colour) so it stays consistent.
-          'tiptap-editor w-full min-h-[8rem] text-sm text-ink-700 placeholder:text-ink-300 bg-transparent outline-none leading-relaxed',
+          // (Copilot review PR #561: dropped `placeholder:text-ink-300` — the
+          // Tiptap placeholder is a contenteditable, styled via SCSS
+          // `.tiptap-editor p.is-editor-empty…::before`, so that Tailwind class
+          // never applied here and was misleading.)
+          'tiptap-editor w-full min-h-[8rem] text-sm text-ink-700 bg-transparent outline-none leading-relaxed',
         'data-placeholder': placeholder ?? '',
       },
     },
