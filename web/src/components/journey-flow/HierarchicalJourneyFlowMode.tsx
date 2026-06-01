@@ -57,6 +57,115 @@ const isInProgressExecutionStatus = (status?: string): boolean => {
 	);
 };
 
+const isFailedExecutionStatus = (status?: string): boolean => {
+	const normalizedStatus = normalizeExecutionStatus(status);
+	// Mirrors the `isFailed` predicate inside JourneyInfoCard so the
+	// stat row and the corner badge agree on what counts as a failed
+	// step (e.g. plain "failed" plus suffix variants like
+	// "execution_failed", "agent_failed", etc.).
+	return (
+		normalizedStatus === 'failed' ||
+		(normalizedStatus.length > 0 && normalizedStatus.endsWith('_failed'))
+	);
+};
+
+const isReadyExecutionStatus = (status?: string): boolean => {
+	const normalizedStatus = normalizeExecutionStatus(status);
+	return normalizedStatus === 'ready' || normalizedStatus === 'pending';
+};
+
+// Canonical activity-status labels — match the corner badges rendered
+// in JourneyInfoCard / DiagramStepNode / StepNode so the bottom stat
+// row of an Activity card never disagrees with the badge in its
+// top-right corner. Returning "Yet to start" preserves the existing
+// gray-dot styling in JourneyInfoCard for the unknown-status fallback.
+const resolveActivityStatusLabel = (status?: string): string => {
+	if (isCompletedExecutionStatus(status)) return 'Execution Completed';
+	if (isFailedExecutionStatus(status)) return 'Cannot Be Executed';
+	if (isInProgressExecutionStatus(status)) return 'Execution in Progress';
+	if (isReadyExecutionStatus(status)) return 'Ready for Execution';
+	return 'Yet to start';
+};
+
+// Inline glyph config for a status stat-row entry. Mirrors the
+// top-right corner badges on Activity cards (see lines 776–876 in
+// this file and the matching badge code in DiagramStepNode /
+// StepNode / HierarchicalJourneyFlowView) so a card's stat row and
+// its corner badge always show the same icon family in the same
+// colour. Returning `null` falls through to the existing default
+// rendering — used for "Yet to start" (the unknown-state fallback,
+// rendered as the gray muted dot) and for non-status stats like
+// "Activities" / "Sub-Activities" / "Agents".
+type StatusGlyphConfig = {
+	kind: 'check' | 'refresh' | 'svg';
+	color: string;
+	src?: string;
+};
+
+const getStatusGlyphConfig = (label: string): StatusGlyphConfig | null => {
+	switch (label) {
+		case 'Execution Completed':
+			return {
+				kind: 'check',
+				color: 'var(--color-journey-badge-completed)',
+			};
+		case 'Execution in Progress':
+			return {
+				kind: 'refresh',
+				color: 'var(--color-journey-badge-in-progress)',
+			};
+		case 'Ready for Execution':
+			return {
+				kind: 'svg',
+				src: readyForExecutionIcon,
+				color: 'var(--color-journey-badge-ready)',
+			};
+		case 'Cannot Be Executed':
+			return {
+				kind: 'svg',
+				src: xCloseIcon,
+				color: 'var(--color-journey-badge-failed)',
+			};
+		default:
+			return null;
+	}
+};
+
+// Aggregate child-activity statuses into a single sub-phase label so
+// the sub-phase card mirrors the granular state of its constituent
+// steps instead of showing a generic "Yet to start" whenever the
+// sub-phase's own backend status is missing or raw.
+//
+// Precedence (highest first):
+//   1. The sub-phase's own status if it already maps to a non-default
+//      label — backend rolls execution state up here on hydrate.
+//   2. Any child failed → "Cannot Be Executed" (a single failure
+//      surfaces, even amongst completed/in-progress siblings).
+//   3. Any child in-progress → "Execution in Progress".
+//   4. Any child ready/pending → "Ready for Execution" (covers the
+//      common partial-completion case where some steps have run and
+//      the next ones are waiting).
+//   5. Every child completed → "Execution Completed".
+//   6. Otherwise → "Yet to start".
+const resolveSubPhaseStatusLabel = (
+	subPhaseStatus: string | undefined,
+	childActivityStatuses: ReadonlyArray<string | undefined>,
+): string => {
+	const ownLabel = resolveActivityStatusLabel(subPhaseStatus);
+	if (ownLabel !== 'Yet to start') return ownLabel;
+	if (childActivityStatuses.length === 0) return 'Yet to start';
+
+	if (childActivityStatuses.some(isFailedExecutionStatus))
+		return 'Cannot Be Executed';
+	if (childActivityStatuses.some(isInProgressExecutionStatus))
+		return 'Execution in Progress';
+	if (childActivityStatuses.some(isReadyExecutionStatus))
+		return 'Ready for Execution';
+	if (childActivityStatuses.every(isCompletedExecutionStatus))
+		return 'Execution Completed';
+	return 'Yet to start';
+};
+
 function rectanglesIntersect(
 	rect1: { left: number; right: number; top: number; bottom: number },
 	rect2: DOMRect,
@@ -918,19 +1027,54 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 				</p>
 
 				<div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 justify-start text-[var(--color-text-muted)] text-xs font-normal font-['Inter'] leading-4">
-					{stats.map(item => (
-						item.text.toLowerCase() === 'yet to start' ? (
-							<span key={item.text} className="inline-flex items-center gap-1.5">
-								<span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--color-text-muted)' }} />
-								<span className="justify-start text-[var(--color-text-default)] text-xs font-normal font-['Inter']">Yet to start</span>
-							</span>
-						) : (
+					{stats.map(item => {
+						// "Yet to start" — the unknown-state fallback. Keep the
+						// existing muted gray dot since there is no canonical
+						// step icon for "no status".
+						if (item.text.toLowerCase() === 'yet to start') {
+							return (
+								<span key={item.text} className="inline-flex items-center gap-1.5">
+									<span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--color-text-muted)' }} />
+									<span className="justify-start text-[var(--color-text-default)] text-xs font-normal font-['Inter']">Yet to start</span>
+								</span>
+							);
+						}
+
+						// Status stat with a concrete state — render the same
+						// icon used by the step's corner badge, tinted with the
+						// matching badge colour, so the stat row mirrors the
+						// step status visually instead of showing a generic
+						// rows icon.
+						const statusGlyph = item.alt === 'Status' ? getStatusGlyphConfig(item.text) : null;
+						if (statusGlyph) {
+							return (
+								<span key={item.text} className="inline-flex items-center gap-1.5">
+									{statusGlyph.kind === 'check' ? (
+										<MdCheck size={14} style={{ color: statusGlyph.color }} className="shrink-0" />
+									) : statusGlyph.kind === 'refresh' ? (
+										<MdOutlineRefresh size={14} style={{ color: statusGlyph.color }} className="shrink-0" />
+									) : (
+										<ColoredIcon
+											src={statusGlyph.src!}
+											alt={item.alt}
+											color={statusGlyph.color}
+											mode="mask"
+										/>
+									)}
+									<span className="justify-start text-[var(--color-text-default)] text-xs font-normal font-['Inter']">{item.text}</span>
+								</span>
+							);
+						}
+
+						// Default: counts and other non-status stats keep the
+						// phase-coloured generic icon.
+						return (
 							<div key={item.text} className="inline-flex items-center gap-1">
 								<ColoredIcon src={item.icon} alt={item.alt} color={color} />
 								{renderStatText(item.text, item.alt)}
 							</div>
-						)
-					))}
+						);
+					})}
 				</div>
 
 			</button>
@@ -1361,8 +1505,10 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	const baseSubPhaseActivityCount = subPhase.steps?.reduce((sum, step) => sum + getActivityCountForStep(step), 0) ?? 0;
 	const addedActivitiesCount = Math.max(0, localActivities.length - baseActivityCards.length);
 	const subPhaseActivityCount = baseSubPhaseActivityCount + addedActivitiesCount;
-	const subPhaseStatusText = isInProgressExecutionStatus(subPhase.status) ? 'In Progress' :
-		isCompletedExecutionStatus(subPhase.status) ? 'Completed' : 'Yet to start';
+	const subPhaseStatusText = resolveSubPhaseStatusLabel(
+		subPhase.status,
+		baseActivityCards.map((activity) => activity.status),
+	);
 
 	return (
 		<div
@@ -1426,7 +1572,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 													...(activity.subActivityCount > 0
 														? [{ icon: gitMergeIcon, alt: 'Sub-Activities', text: `${String(activity.subActivityCount)} ${activity.subActivityCount === 1 ? 'Sub-Activity' : 'Sub-Activities'}` }]
 														: []),
-													{ icon: rowsIcon, alt: 'Status', text: isInProgressExecutionStatus(activity.status) ? 'In Progress' : isCompletedExecutionStatus(activity.status) ? 'Completed' : 'Yet to start' },
+													{ icon: rowsIcon, alt: 'Status', text: resolveActivityStatusLabel(activity.status) },
 												]}
 											/>
 										</div>
@@ -1632,7 +1778,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, jou
 							order={1}
 							stats={[
 								{ icon: gitMergeIcon, alt: 'Activities', text: '0 Activities' },
-								{ icon: rowsIcon, alt: 'Status', text: isInProgressExecutionStatus(phase.status) ? 'In Progress' : isCompletedExecutionStatus(phase.status) ? 'Completed' : 'Yet to start' },
+								{ icon: rowsIcon, alt: 'Status', text: resolveActivityStatusLabel(phase.status) },
 							]}
 						/>
 					</div>

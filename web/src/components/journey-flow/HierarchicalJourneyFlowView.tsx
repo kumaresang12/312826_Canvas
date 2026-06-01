@@ -68,6 +68,158 @@ import JourneyElapsedTimer from "./JourneyElapsedTimer";
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import "@xyflow/react/dist/style.css";
 
+// =============================================================================
+// Section-view status helpers — keep the StepCard / SubPhaseCard stat rows
+// aligned with the canonical step labels used by the corner badges
+// (Execution Completed / Cannot Be Executed / Execution in Progress /
+// Ready for Execution / Yet to start). The Section view used to render
+// "In Progress / Completed / Yet to start" with a generic gray dot, which
+// disagreed with the badges and never reflected ready/failed states.
+//
+// Mirrors `HierarchicalJourneyFlowMode.tsx` so a step looks the same
+// whether the user is in Section Mode or Flow Mode.
+// =============================================================================
+
+const normalizeExecutionStatus = (status?: string): string =>
+  typeof status === "string" ? status.trim().toLowerCase() : "";
+
+const isCompletedExecutionStatus = (status?: string): boolean => {
+  const n = normalizeExecutionStatus(status);
+  return n === "completed" || n === "execution_completed" || n === "journey_completed";
+};
+
+const isInProgressExecutionStatus = (status?: string): boolean => {
+  const n = normalizeExecutionStatus(status);
+  return (
+    n === "active" ||
+    n === "running" ||
+    n === "in_progress" ||
+    n === "started" ||
+    n === "execution_started" ||
+    n === "journey_started"
+  );
+};
+
+const isFailedExecutionStatus = (status?: string): boolean => {
+  const n = normalizeExecutionStatus(status);
+  return n === "failed" || (n.length > 0 && n.endsWith("_failed"));
+};
+
+const isReadyExecutionStatus = (status?: string): boolean => {
+  const n = normalizeExecutionStatus(status);
+  return n === "ready" || n === "pending";
+};
+
+const resolveActivityStatusLabel = (status?: string): string => {
+  if (isCompletedExecutionStatus(status)) return "Execution Completed";
+  if (isFailedExecutionStatus(status)) return "Cannot Be Executed";
+  if (isInProgressExecutionStatus(status)) return "Execution in Progress";
+  if (isReadyExecutionStatus(status)) return "Ready for Execution";
+  return "Yet to start";
+};
+
+// Roll up a sub-phase's effective status from its child step statuses.
+// Precedence: own non-default label > any failed > any in-progress >
+// any ready/pending > all completed > yet-to-start. Used by the
+// SubPhaseCard so a sub-phase whose backend status lags behind its
+// children (or is missing entirely) still surfaces the right state.
+const resolveSubPhaseStatusLabel = (
+  ownStatus: string | undefined,
+  childStatuses: ReadonlyArray<string | undefined>,
+): string => {
+  const ownLabel = resolveActivityStatusLabel(ownStatus);
+  if (ownLabel !== "Yet to start") return ownLabel;
+  if (childStatuses.length === 0) return "Yet to start";
+
+  if (childStatuses.some(isFailedExecutionStatus)) return "Cannot Be Executed";
+  if (childStatuses.some(isInProgressExecutionStatus))
+    return "Execution in Progress";
+  if (childStatuses.some(isReadyExecutionStatus)) return "Ready for Execution";
+  if (childStatuses.every(isCompletedExecutionStatus))
+    return "Execution Completed";
+  return "Yet to start";
+};
+
+const STATUS_GLYPH_SIZE = 12;
+
+// Inline status-glyph renderer for the Section-view stat rows. Mirrors
+// the corner-badge icon family + colour palette so a card's stat row
+// and corner badge always agree visually.
+const StatusGlyph: React.FC<{ label: string }> = ({ label }) => {
+  switch (label) {
+    case "Execution Completed":
+      return (
+        <MdCheck
+          size={STATUS_GLYPH_SIZE}
+          style={{ color: "var(--color-journey-badge-completed)" }}
+          className="shrink-0"
+        />
+      );
+    case "Execution in Progress":
+      return (
+        <MdOutlineRefresh
+          size={STATUS_GLYPH_SIZE}
+          style={{ color: "var(--color-journey-badge-in-progress)" }}
+          className="shrink-0"
+        />
+      );
+    case "Ready for Execution":
+      return (
+        <span
+          role="img"
+          aria-label="Ready for Execution"
+          className="inline-block shrink-0"
+          style={{
+            width: STATUS_GLYPH_SIZE,
+            height: STATUS_GLYPH_SIZE,
+            backgroundColor: "var(--color-journey-badge-ready)",
+            maskImage: `url(${readyForExecutionIcon})`,
+            WebkitMaskImage: `url(${readyForExecutionIcon})`,
+            maskRepeat: "no-repeat",
+            WebkitMaskRepeat: "no-repeat",
+            maskPosition: "center",
+            WebkitMaskPosition: "center",
+            maskSize: "contain",
+            WebkitMaskSize: "contain",
+          }}
+        />
+      );
+    case "Cannot Be Executed":
+      return (
+        <span
+          role="img"
+          aria-label="Cannot Be Executed"
+          className="inline-block shrink-0"
+          style={{
+            width: STATUS_GLYPH_SIZE,
+            height: STATUS_GLYPH_SIZE,
+            backgroundColor: "var(--color-journey-badge-failed)",
+            maskImage: `url(${xCloseIcon})`,
+            WebkitMaskImage: `url(${xCloseIcon})`,
+            maskRepeat: "no-repeat",
+            WebkitMaskRepeat: "no-repeat",
+            maskPosition: "center",
+            WebkitMaskPosition: "center",
+            maskSize: "contain",
+            WebkitMaskSize: "contain",
+          }}
+        />
+      );
+    default:
+      // "Yet to start" — keep the existing muted gray dot.
+      return (
+        <span
+          className="rounded-full shrink-0"
+          style={{
+            width: "0.5rem",
+            height: "0.5rem",
+            backgroundColor: "#C3D3D5",
+          }}
+        />
+      );
+  }
+};
+
 // Sub-Activity Input UI (matches NewActivityDraftCard design)
 const SubActivityInput: React.FC<{
   onSave?: (name: string, desc: string) => void;
@@ -1567,12 +1719,7 @@ const StepItem: React.FC<StepItemProps> = ({
     ((step as Record<string, unknown>).definitionStatus as string | undefined);
   const hasAgent = Boolean(step.agent?.name);
 
-  const statusText =
-    effectiveStatus === "active" || effectiveStatus === "running"
-      ? "In Progress"
-      : effectiveStatus === "completed"
-        ? "Completed"
-        : "Yet to start";
+  const statusText = resolveActivityStatusLabel(effectiveStatus);
 
   const phaseState: PhaseState =
     effectiveStatus === "completed"
@@ -1998,10 +2145,7 @@ const StepItem: React.FC<StepItemProps> = ({
           </span>
           <span className="text-[var(--color-text-muted)]">|</span>
           <span className="flex items-center gap-1.5">
-            <span
-              className="w-3 h-3 rounded-full"
-              style={{ backgroundColor: "#C3D3D5" }}
-            />
+            <StatusGlyph label={statusText} />
             {statusText}
           </span>
         </div>
@@ -2178,12 +2322,20 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
     return subPhase.steps?.length ?? 0;
   }, [subPhase]);
 
-  const statusText =
-    subPhase.status === "active"
-      ? "In Progress"
-      : subPhase.status === "completed"
-        ? "Completed"
-        : "Yet to start";
+  // Roll up from the child steps' effective statuses (live-override
+  // wins over the static `step.status`, mirroring StepCard's own
+  // `effectiveStatus`) so the sub-phase mirrors what the user sees on
+  // the activity badges. Without this, the sub-phase would still read
+  // "Yet to start" even when every child step is completed if the
+  // backend hadn't yet rolled up the sub-phase's own status field.
+  const childStatuses = useMemo<Array<string | undefined>>(
+    () =>
+      (subPhase.steps ?? []).map(
+        (step) => liveStatusByStepId.get(step.id) ?? step.status,
+      ),
+    [subPhase.steps, liveStatusByStepId],
+  );
+  const statusText = resolveSubPhaseStatusLabel(subPhase.status, childStatuses);
 
   const phaseState: PhaseState =
     subPhase.status === "completed"
@@ -2254,7 +2406,10 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
           <p className="text-xs text-[var(--color-text-muted)] line-clamp-2">
             {subPhase.description}
           </p>
-          <div className="flex items-center gap-2 mt-1 text-xs text-[var(--color-text-muted)]">
+          <div
+            className="flex items-center mt-1 text-xs text-[var(--color-text-muted)]"
+            style={{ gap: "0.2rem" }}
+          >
             <span className="flex items-center gap-1">
               <img
                 src={img("journey-hierarchy.svg")}
@@ -2272,14 +2427,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
               |
             </span>
             <span className="flex items-center gap-1">
-              <span
-                className="rounded-full"
-                style={{
-                  width: "0.5rem",
-                  height: "0.5rem",
-                  backgroundColor: "#C3D3D5",
-                }}
-              />
+              <StatusGlyph label={statusText} />
               {statusText}
             </span>
           </div>
