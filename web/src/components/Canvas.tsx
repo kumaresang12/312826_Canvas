@@ -1098,6 +1098,11 @@ const Canvas: React.FC<CanvasProps> = ({
   const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
   const activeStepIdForCurrentChat =
     activeStepConfigForCurrentChat?.stepId ?? undefined;
+  const [projectConfigInitialTab, setProjectConfigInitialTab] = useState<
+    "general" | "context" | "team-members" | "properties" | "activity-log"
+  >("general");
+  const [projectConfigInitialTabVersion, setProjectConfigInitialTabVersion] =
+    useState(0);
 
   useEffect(() => {
     if (!activeChatSessionId) return;
@@ -1116,10 +1121,22 @@ const Canvas: React.FC<CanvasProps> = ({
   );
 
   const openProjectConfigurationForActiveChat = useCallback(
-    (mode: ProjectConfigPanelMode) => {
+    (
+      mode: ProjectConfigPanelMode,
+      initialTab?:
+        | "general"
+        | "context"
+        | "team-members"
+        | "properties"
+        | "activity-log",
+    ) => {
       const activeTabProjectId = activeTabSessionSnapshot?.projectId ?? null;
       const normalizedMode =
         mode === "view" && !activeTabProjectId ? "save" : mode;
+      if (initialTab) {
+        setProjectConfigInitialTab(initialTab);
+        setProjectConfigInitialTabVersion((version) => version + 1);
+      }
       setShowProjectConfigurationForActiveChat(true, normalizedMode);
       resetActivityLogState();
     },
@@ -2958,6 +2975,8 @@ const Canvas: React.FC<CanvasProps> = ({
                                     onSave={handleProjectSave}
                                     onClose={handleProjectClose}
                                     existingProjectId={resolvedProjectId}
+                                    initialTab={projectConfigInitialTab}
+                                    initialTabVersion={projectConfigInitialTabVersion}
                                   />
                                 </div>
                                 <div
@@ -2971,9 +2990,12 @@ const Canvas: React.FC<CanvasProps> = ({
                                     projectId={resolvedProjectId}
                                     onClose={handleProjectClose}
                                     isReadOnly={isReadOnly}
-                                    onEdit={() =>
+                                    onEdit={(tabId) =>
                                       openProjectConfigurationForActiveChat(
                                         "save",
+                                        tabId === "chat-sessions"
+                                          ? "general"
+                                          : tabId,
                                       )
                                     }
                                   />
