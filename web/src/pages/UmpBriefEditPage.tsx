@@ -272,7 +272,14 @@ export default function UmpBriefEditPage() {
   // submitted without exposing the Submit bar (which would let them
   // double-submit) or Edit Sections (changes after submission would
   // confuse the approver).
-  const [viewingSubmitted, setViewingSubmitted] = useState(false);
+  //
+  // RIAI-5585: arriving from the Create Brief page's Brief list with
+  // `?view=submitted` opens this read-only review view directly (same locked
+  // state) instead of re-showing the Success splash. The success card still
+  // sets it imperatively via setViewingSubmitted for the in-session flow.
+  const [viewingSubmitted, setViewingSubmitted] = useState(
+    searchParams.get('view') === 'submitted',
+  );
   // Read-only review mode blocks edit entry across all section kebabs
   // and the Edit Sections dropdown. Computed alongside viewingSubmitted
   // so callers can `canEdit && startEdit()` uniformly rather than
