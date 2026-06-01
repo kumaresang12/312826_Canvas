@@ -288,12 +288,24 @@ const ProjectContext: FC<ProjectContextProps> = ({
   // Component is remounted via key={existingProjectId} when the project changes, so one-time init is safe.
   const hasInitializedRef = useRef(false);
   const prevRefreshDataNonceRef = useRef(refreshDataNonce);
+  // When the nonce changes, data.contexts is still stale (parent re-fetch hasn't completed).
+  // We must NOT re-init from stale data (it would set hasInitializedRef=true, blocking the
+  // fresh data that arrives one render later). Instead we skip that render and wait.
+  const awaitingFreshDataRef = useRef(false);
   useEffect(() => {
     if (!existingProjectId) return;
-    // refreshDataNonce increment signals a forced reload; reset the init guard to accept fresh data.
+    // refreshDataNonce increment signals a forced reload; skip this render and wait for
+    // the parent's re-fetch to complete so data.contexts is actually fresh.
     if (prevRefreshDataNonceRef.current !== refreshDataNonce) {
       prevRefreshDataNonceRef.current = refreshDataNonce;
       hasInitializedRef.current = false;
+      awaitingFreshDataRef.current = true;
+      setPresetContexts([]);  // clear stale list while re-fetch is in progress
+      return;
+    }
+    // If we're waiting for fresh data, this render has the updated data.contexts — proceed.
+    if (awaitingFreshDataRef.current) {
+      awaitingFreshDataRef.current = false;
     }
     if (hasInitializedRef.current) return;
     const apiContexts = data.contexts;

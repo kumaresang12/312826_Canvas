@@ -1123,6 +1123,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return assistantMsg.id;
       }
 
+      // Message has a temporary frontend ID (e.g. "assistant-1706000000000") — it is
+      // a freshly streamed message whose DB UUID was never pushed back to the UI.
       const history = await getChatSessionHistory(chatSessionId);
       const assistantHistory = history.messages.filter(
         (message) => message.role === "assistant" && isUuid(message.message_id),
@@ -1131,6 +1133,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return null;
       }
 
+      // 1. Try exact content match (most reliable when content is available).
       const targetText = normalizeMessageText(
         getAssistantMessageCopyText(assistantMsg),
       );
@@ -1146,25 +1149,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return contentMatches[contentMatches.length - 1].message_id;
       }
 
-      const targetTs = assistantMsg.timestamp?.getTime();
-      if (!Number.isFinite(targetTs)) {
-        return null;
-      }
-
-      let nearest: { messageId: string; deltaMs: number } | null = null;
-      for (const message of assistantHistory) {
-        const createdAtTs = new Date(message.created_at).getTime();
-        if (!Number.isFinite(createdAtTs)) continue;
-        const deltaMs = Math.abs(createdAtTs - targetTs);
-        if (nearest == null || deltaMs < nearest.deltaMs) {
-          nearest = { messageId: message.message_id, deltaMs };
-        }
-      }
-
-      if (nearest && nearest.deltaMs <= 120000) {
-        return nearest.messageId;
-      }
-      return null;
+      // 2. For a fresh streaming message, the correct DB entry is always the MOST
+      //    RECENT one.  Timestamp-based nearest-match is intentionally avoided here
+      //    because assistantMsg.timestamp captures when streaming STARTED while the
+      //    DB created_at is set when the message is SAVED (after streaming ends).
+      //    This delta causes the second-to-last message to be picked instead.
+      const lastAssistantMessage = assistantHistory[assistantHistory.length - 1];
+      return lastAssistantMessage?.message_id ?? null;
     },
     [chatSessionId, getChatSessionHistory],
   );
@@ -1323,7 +1314,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const isAskModeSelected = selectedAgent === "Ask";
   const isAskOriginSession = initialAgent?.trim() === "Ask";
   const shouldShowProjectContextAction =
-    hasProjectCreated && (isAskModeSelected || isAskOriginSession);
+    hasProjectCreated && isAskModeSelected;
 
   const handleToggleChatHistoryContext = useCallback(
     async (assistantMsg: ChatMessage) => {

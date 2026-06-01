@@ -2776,6 +2776,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               isProjectLinked={Boolean(
                                 effectiveProjectId ?? sessionProjectId,
                               )}
+                              isAskMode={isAskModeSession}
                               onOpenProject={() =>
                                 openProjectConfigurationForActiveChat("view")
                               }
