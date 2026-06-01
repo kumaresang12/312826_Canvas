@@ -298,19 +298,32 @@ const StepsList: FC<StepsListProps> = ({
 
       // No saved draft — first time seeing this step. Initialize from live step data.
       const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
-      const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : 'agent';
+      const validExecutionMode: 'agent' | 'human' = executionModeValue === 'human' ? 'human' : 'agent';
 
-      setOverviewFormData({
+      const initialFormData = {
         stepName: getStepDisplayTitle(step),
         description: getStepDisplayDescription(step),
         stepType: step.stepType || "",
         execution_mode: validExecutionMode,
         mappedStepId: step.mapStepId || undefined,
         selectedFile: null,
-      });
-      setStepUsers(step.users ?? []);
+      };
+      const initialUsers = step.users ?? [];
+      setOverviewFormData(initialFormData);
+      setStepUsers(initialUsers);
       setPendingMappedAgent(undefined);
       setShowAgentMarketplace(false);
+      // Sync currentDraftRef immediately so that if the effect re-fires (due to step
+      // object reference change) before the ref-sync effect runs, the "same-key save"
+      // path won't persist stale initial state (execution_mode: 'agent') over the
+      // correct value from the API.
+      currentDraftRef.current = {
+        overviewFormData: initialFormData,
+        stepUsers: initialUsers,
+        pendingMappedAgent: undefined,
+        activeTab,
+        showAgentMarketplace: false,
+      };
       initializedForKeyRef.current = currentStepKey;
     } else {
       initializedForKeyRef.current = null;
