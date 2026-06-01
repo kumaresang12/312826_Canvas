@@ -267,14 +267,7 @@ const Canvas: React.FC<CanvasProps> = ({
     const routeState = (
       window.history.state as { usr?: Record<string, unknown> } | null
     )?.usr;
-    const shouldResumeAgentCreation =
-      sessionStorage.getItem("agentCreationActive") === "true";
-    const isAgentCreation =
-      routeState?.openAgentCreation === true || shouldResumeAgentCreation;
-
-    if (shouldResumeAgentCreation) {
-      sessionStorage.removeItem("agentCreationActive");
-    }
+    const isAgentCreation = routeState?.openAgentCreation === true;
 
     if (isAgentCreation) {
       return [
@@ -757,7 +750,6 @@ const Canvas: React.FC<CanvasProps> = ({
     handledAgentCreationLocationKeyRef.current = location.key;
 
     // Mark the default tab as agent-creation (or activate existing agent-creation tab).
-    sessionStorage.setItem("agentCreationActive", "true");
     const existingAgentCreationTab = docTabs.find((tab) => tab.isAgentCreation);
     if (existingAgentCreationTab) {
       setActiveDocTabId(existingAgentCreationTab.id);
@@ -2186,11 +2178,6 @@ const Canvas: React.FC<CanvasProps> = ({
     e.stopPropagation();
     const closingTab = docTabs.find((tab) => tab.id === tabId);
 
-    // Clear agent creation session flag when its tab is closed
-    if (closingTab?.isAgentCreation) {
-      sessionStorage.removeItem("agentCreationActive");
-    }
-
     const hasSiblingTabForChat =
       closingTab?.chatSessionId != null
         ? docTabs.some(
@@ -2694,7 +2681,6 @@ const Canvas: React.FC<CanvasProps> = ({
             >
               <CreateAgentPage
                 onClose={() => {
-                  sessionStorage.removeItem("agentCreationActive");
                   const tabId = activeTab?.id;
                   if (tabId) {
                     handleCloseDocTab(
@@ -2703,9 +2689,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     );
                   }
                 }}
-                onPublish={() => {
-                  sessionStorage.removeItem("agentCreationActive");
-                }}
+                onPublish={() => {}}
               />
             </div>
           ) : (
