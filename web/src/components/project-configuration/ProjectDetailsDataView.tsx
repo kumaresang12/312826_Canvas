@@ -74,7 +74,7 @@ interface ProjectDetailsViewProps {
   className?: string;
   projectId?: string;
   onClose?: () => void;
-  onEdit?: () => void;
+  onEdit?: (tabId: TabId) => void;
   isReadOnly?: boolean;
 }
 
@@ -856,7 +856,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
             <>
               <button
                 type="button"
-                onClick={onEdit}
+                onClick={() => onEdit?.(activeTab)}
                 aria-label="Edit project"
                 className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
               >

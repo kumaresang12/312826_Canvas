@@ -617,6 +617,7 @@ function apiTeamMembersToTeamMemberFormat(
 }
 
 function apiProjectToDisplay(api: GetProjectResponse) {
+  const resolvedIndustry = normalizeIndustry(api.industry);
   const teamMembers =
     api.team_members?.map((m) => ({
       id: m.id ?? m.user_id ?? "",
@@ -642,7 +643,7 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     date: formatDate(api.project_end_date ?? api.created_at),
     createdFormatted,
     teamMembers,
-    industry: api.industry?.[0] ?? "Healthcare",
+    industry: resolvedIndustry,
     projectStartDate: api.project_start_date,
     projectEndDate: api.project_end_date,
     githubRepoLink: api.external_config?.itsm?.github_url ?? "",
@@ -650,6 +651,25 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     hasPatToken: Boolean(api.external_config?.itsm?.has_github_token),
     patToken: "",
   };
+}
+
+function normalizeIndustry(value: GetProjectResponse["industry"]): string {
+  if (typeof value === "string") {
+    return value.trim();
+  }
+
+  if (!Array.isArray(value)) {
+    return "";
+  }
+
+  for (const industry of value) {
+    const nextIndustry = (industry ?? "").trim();
+    if (nextIndustry) {
+      return nextIndustry;
+    }
+  }
+
+  return "";
 }
 
 function teamMembersToProjectDisplay(members: TeamMember[]) {
@@ -825,7 +845,7 @@ export default function ProjectDetailPage() {
   const [editForm, setEditForm] = useState<GeneralEditForm>({
     title: "",
     projectType: "",
-    industry: "Healthcare",
+    industry: "",
     description: "",
     associatedEntity: "",
     projectStartDate: "",
@@ -998,7 +1018,6 @@ export default function ProjectDetailPage() {
     });
     setEditingContextId(item.id);
     setSaveError(null);
-    setIsAddContextModalOpen(true);
   }, []);
 
   const handleCopyContext = useCallback((item: ContextItem) => {
@@ -1124,7 +1143,7 @@ export default function ProjectDetailPage() {
       const nextEditForm = {
         title: project.title,
         projectType: project.projectType ?? "",
-        industry: project.industry ?? "Healthcare",
+        industry: project.industry ?? "",
         description: project.description ?? "",
         associatedEntity: project.associatedEntity ?? "",
         projectStartDate: project.projectStartDate
@@ -1365,22 +1384,20 @@ export default function ProjectDetailPage() {
 
           await editProjectContext(rawContextId, payload);
 
+          closeAddContextModal();
+
           // Refresh from server so item.attachments (document_id list) is always up-to-date
           if (projectId) {
-            const fresh = await getProject(projectId);
-            applyProjectApiToDetailState(fresh);
+            try {
+              const fresh = await getProject(projectId);
+              applyProjectApiToDetailState(fresh);
+            } catch (refreshErr) {
+              console.warn(
+                "[ProjectDetailPage] Failed to refresh project after context edit",
+                refreshErr,
+              );
+            }
           }
-
-          setAddContextForm({
-            title: "",
-            description: "",
-            attachment: null,
-            files: [],
-            existingAttachmentLabels: [],
-            existingAttachments: [],
-          });
-          setEditingContextId(null);
-          setIsAddContextModalOpen(false);
         } catch (err: unknown) {
           setSaveError(err instanceof Error ? err.message : String(err));
           return;
@@ -1414,20 +1431,18 @@ export default function ProjectDetailPage() {
               files: filesToUpload,
             });
 
-            // Refresh project data from server and update UI
-            const fresh = await getProject(projectId);
-            applyProjectApiToDetailState(fresh);
+            closeAddContextModal();
 
-            setAddContextForm({
-              title: "",
-              description: "",
-              attachment: null,
-              files: [],
-              existingAttachmentLabels: [],
-              existingAttachments: [],
-            });
-            setEditingContextId(null);
-            setIsAddContextModalOpen(false);
+            // Refresh project data from server and update UI
+            try {
+              const fresh = await getProject(projectId);
+              applyProjectApiToDetailState(fresh);
+            } catch (refreshErr) {
+              console.warn(
+                "[ProjectDetailPage] Failed to refresh project after context create",
+                refreshErr,
+              );
+            }
           } catch (err: unknown) {
             setSaveError(err instanceof Error ? err.message : String(err));
             return;
@@ -1444,16 +1459,7 @@ export default function ProjectDetailPage() {
           };
           setContextItems((prev) => [...prev, newItem]);
           setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
-          setAddContextForm({
-            title: "",
-            description: "",
-            attachment: null,
-            files: [],
-            existingAttachmentLabels: [],
-            existingAttachments: [],
-          });
-          setEditingContextId(null);
-          setIsAddContextModalOpen(false);
+          closeAddContextModal();
         }
       }
     },
@@ -1523,7 +1529,7 @@ export default function ProjectDetailPage() {
     const nextEditForm = {
       title: project.title,
       projectType: project.projectType ?? "",
-      industry: project.industry ?? "Healthcare",
+      industry: project.industry ?? "",
       description: project.description ?? "",
       associatedEntity: project.associatedEntity ?? "",
       projectStartDate: project.projectStartDate
@@ -1556,7 +1562,7 @@ export default function ProjectDetailPage() {
     const baseline = editFormBaselineRef.current ?? {
       title: project.title,
       projectType: project.projectType ?? "",
-      industry: project.industry ?? "Healthcare",
+      industry: project.industry ?? "",
       description: project.description ?? "",
       associatedEntity: project.associatedEntity ?? "",
       projectStartDate: normalizeEditDate(project.projectStartDate),
@@ -1744,7 +1750,7 @@ export default function ProjectDetailPage() {
       setEditForm({
         title: project.title,
         projectType: project.projectType ?? "",
-        industry: project.industry ?? "Healthcare",
+        industry: project.industry ?? "",
         description: project.description ?? "",
         associatedEntity: project.associatedEntity ?? "",
         projectStartDate: project.projectStartDate
@@ -2181,7 +2187,7 @@ export default function ProjectDetailPage() {
                     : section === "activity-log"
                       ? "Activity log"
                       : section === "context"
-                        ? isAddContextModalOpen
+                        ? isGeneralEditing && isAddContextModalOpen
                           ? editingContextId
                             ? "Update Context"
                             : "Add New Context"
@@ -2281,7 +2287,7 @@ export default function ProjectDetailPage() {
                                   />
                                 ) : (
                                   <p className="text-[15px] text-[color:var(--color-text-primary)]">
-                                    {project.industry ?? "Healthcare"}
+                                    {project.industry || "—"}
                                   </p>
                                 )}
                               </div>
@@ -2462,7 +2468,7 @@ export default function ProjectDetailPage() {
                         )}
                         {section === "context" && (
                           <div className="py-4">
-                            {isAddContextModalOpen ? (
+                            {isGeneralEditing && isAddContextModalOpen ? (
                               <div className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] p-4">
                                 <div className="flex flex-col gap-6 w-full">
                                   <div className="flex flex-col w-full">
