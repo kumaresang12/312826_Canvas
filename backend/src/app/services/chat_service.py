@@ -1811,7 +1811,7 @@ async def stream_and_log_chat_completion(
     # Falls back to full history if summarization raises an unexpected error.
     messages = []
     conversation_summary = {
-        "summary": None,
+        "summary": "",
         "recent_messages": [],
         "current_prompt": {"role": "user", "content": message},
     }
@@ -1888,6 +1888,7 @@ async def stream_and_log_chat_completion(
 
     # Build the request payload
     payload = {
+        "chat_id": str(chat_id),
         "messages": messages,
         "stream": True,
         "agentic_mode": True,
