@@ -586,6 +586,22 @@ async def build_ih_messages_with_summary(
     tenant_id: str,
     user_id: str,
 ) -> list[dict]:
+    """Build only the IH ``messages`` array using summary-aware payload context."""
+    payload_context = await build_ih_payload_context_with_summary(
+        message,
+        chat_id,
+        tenant_id,
+        user_id,
+    )
+    return payload_context["messages"]
+
+
+async def build_ih_payload_context_with_summary(
+    message: str,
+    chat_id: UUID,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
     """Build the IH ``messages`` array using rolling 5-exchange summarization.
 
     Payload shape sent to IH::
@@ -745,4 +761,22 @@ async def build_ih_messages_with_summary(
         len(recent_messages),
     )
 
-    return messages
+    recent_messages_for_summary = list(recent_messages)
+    # Keep current prompt only in conversation_summary.current_prompt to avoid duplication.
+    if (
+        recent_messages_for_summary
+        and (recent_messages_for_summary[-1].get("role") or "").lower() == "user"
+        and recent_messages_for_summary[-1].get("content") == message
+    ):
+        recent_messages_for_summary.pop()
+
+    conversation_summary = {
+        "summary": summary_row.get("content") if summary_row else "",
+        "recent_messages": recent_messages_for_summary,
+        "current_prompt": {"role": "user", "content": message},
+    }
+
+    return {
+        "messages": messages,
+        "conversation_summary": conversation_summary,
+    }

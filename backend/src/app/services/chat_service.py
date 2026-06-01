@@ -21,7 +21,7 @@ from app.helpers.utils import _estimate_token_count, determine_message_type, par
 from app.helpers.visualization_helpers import save_visualization_for_step
 from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
-    build_ih_messages_with_summary,
+    build_ih_payload_context_with_summary,
     format_conversation_context,
     prune_latest_project_context_replay,
     log_conversation_message,
@@ -1810,11 +1810,25 @@ async def stream_and_log_chat_completion(
     # Build messages array using rolling summarization.
     # Falls back to full history if summarization raises an unexpected error.
     messages = []
+    conversation_summary = {
+        "summary": None,
+        "recent_messages": [],
+        "current_prompt": {"role": "user", "content": message},
+    }
     try:
-        messages = await build_ih_messages_with_summary(message, chat_id, tenant_id, user_id)
+        payload_context = await build_ih_payload_context_with_summary(
+            message,
+            chat_id,
+            tenant_id,
+            user_id,
+        )
+        messages = payload_context.get("messages") or []
+        candidate_summary = payload_context.get("conversation_summary")
+        if isinstance(candidate_summary, dict):
+            conversation_summary = candidate_summary
     except Exception as _summary_err:
         logger.warning(
-            "build_ih_messages_with_summary failed for chat %s, falling back to full history: %s",
+            "build_ih_payload_context_with_summary failed for chat %s, falling back to full history: %s",
             chat_id, _summary_err,
         )
 
@@ -1879,6 +1893,7 @@ async def stream_and_log_chat_completion(
         "agentic_mode": True,
         "journey_builder_mode": "conversational",
         "model": model_for_payload,
+        "conversation_summary": conversation_summary,
     }
 
     if documents:
