@@ -431,7 +431,17 @@ export default function CanonPanel({ block, brief }: CanonPanelProps) {
       // so on laptop viewports (1024–1279px) the rail never appeared and
       // section-card clicks looked inert. Drop the breakpoint to `lg` so the
       // rail is visible at 1024px+. Narrow Canvas viewports still hide it.
-      className="hidden lg:flex flex-col w-72 shrink-0 border-l border-ink-100 bg-white/60 overflow-y-auto px-5 py-8"
+      //
+      // Dry-run fixes:
+      //  - Horizontal scroll: the rail constrained width (w-72) but never
+      //    clamped overflow on the x-axis, so wide children (segment bars,
+      //    long Canon labels) pushed a horizontal scrollbar inside the column.
+      //    `overflow-x-hidden` + `min-w-0` lets fl*/truncate children shrink to
+      //    the column instead of overflowing it.
+      //  - Responsive width: a single fixed w-72 didn't track the layout — it
+      //    crowded the canvas on laptop widths and looked thin on wide screens.
+      //    Step the width by breakpoint (lg 18rem → xl 20rem → 2xl 22rem).
+      className="hidden lg:flex flex-col w-72 xl:w-80 2xl:w-[22rem] shrink-0 min-w-0 border-l border-ink-100 bg-white/60 overflow-y-auto overflow-x-hidden px-5 py-8"
       aria-label="Canon reference panel"
     >
       {/* RIAI-4017 — Context Product stamp pinned at the top of the rail.

@@ -558,15 +558,26 @@ export default function UmpBriefEditPage() {
   }, [briefStream.isRunning, brief, phase]);
 
   const completeness = useMemo(() => {
-    let n = 0;
-    if (selectedAudiences.length >= 1) n++;
-    if (competitiveContext.trim().length > 0) n++;
-    if (messaging.trim().length > 0) n++;
-    if (selectedChannels.length > 0) n++;
-    if (selectedKpis.length >= 2) n++;
-    if (region.length > 0) n++;
-    return Math.round((n / 6) * 100);
-  }, [selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
+    // Dry-run fix (validation gate): this previously counted only 6 sections
+    // and OMITTED Objective, Budget and Timeline — so a brief with those three
+    // empty still reached 100%, flipped phase → 'complete', and exposed the
+    // Submit CTA while the progress pill (which counts all 9) still read ~67%.
+    // Count every required section so Complete is gated on all 9 being done,
+    // matching `sectionTOC` exactly (single definition of "done").
+    const checks = [
+      !!getObjective(brief),
+      !!getBudget(brief).amount,
+      selectedAudiences.length >= 1,
+      competitiveContext.trim().length > 0,
+      messaging.trim().length > 0,
+      selectedChannels.length > 0,
+      selectedKpis.length >= 2,
+      !!brief?.timeline?.launch,
+      region.length > 0,
+    ];
+    const n = checks.filter(Boolean).length;
+    return Math.round((n / checks.length) * 100);
+  }, [brief, selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
 
   useEffect(() => {
     if (completeness === 100 && phase !== 'complete' && phase !== 'submitted') setPhase('complete');
