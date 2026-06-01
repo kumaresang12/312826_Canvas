@@ -617,6 +617,8 @@ function apiTeamMembersToTeamMemberFormat(
 }
 
 function apiProjectToDisplay(api: GetProjectResponse) {
+  const resolvedIndustry =
+    api.industry?.find((industry) => (industry ?? "").trim().length > 0)?.trim() ?? "";
   const teamMembers =
     api.team_members?.map((m) => ({
       id: m.id ?? m.user_id ?? "",
@@ -642,7 +644,7 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     date: formatDate(api.project_end_date ?? api.created_at),
     createdFormatted,
     teamMembers,
-    industry: api.industry?.[0] ?? "Healthcare",
+    industry: resolvedIndustry,
     projectStartDate: api.project_start_date,
     projectEndDate: api.project_end_date,
     githubRepoLink: api.external_config?.itsm?.github_url ?? "",
@@ -825,7 +827,7 @@ export default function ProjectDetailPage() {
   const [editForm, setEditForm] = useState<GeneralEditForm>({
     title: "",
     projectType: "",
-    industry: "Healthcare",
+    industry: "",
     description: "",
     associatedEntity: "",
     projectStartDate: "",
@@ -1124,7 +1126,7 @@ export default function ProjectDetailPage() {
       const nextEditForm = {
         title: project.title,
         projectType: project.projectType ?? "",
-        industry: project.industry ?? "Healthcare",
+        industry: project.industry ?? "",
         description: project.description ?? "",
         associatedEntity: project.associatedEntity ?? "",
         projectStartDate: project.projectStartDate
@@ -1523,7 +1525,7 @@ export default function ProjectDetailPage() {
     const nextEditForm = {
       title: project.title,
       projectType: project.projectType ?? "",
-      industry: project.industry ?? "Healthcare",
+      industry: project.industry ?? "",
       description: project.description ?? "",
       associatedEntity: project.associatedEntity ?? "",
       projectStartDate: project.projectStartDate
@@ -1556,7 +1558,7 @@ export default function ProjectDetailPage() {
     const baseline = editFormBaselineRef.current ?? {
       title: project.title,
       projectType: project.projectType ?? "",
-      industry: project.industry ?? "Healthcare",
+      industry: project.industry ?? "",
       description: project.description ?? "",
       associatedEntity: project.associatedEntity ?? "",
       projectStartDate: normalizeEditDate(project.projectStartDate),
@@ -1744,7 +1746,7 @@ export default function ProjectDetailPage() {
       setEditForm({
         title: project.title,
         projectType: project.projectType ?? "",
-        industry: project.industry ?? "Healthcare",
+        industry: project.industry ?? "",
         description: project.description ?? "",
         associatedEntity: project.associatedEntity ?? "",
         projectStartDate: project.projectStartDate
@@ -2281,7 +2283,7 @@ export default function ProjectDetailPage() {
                                   />
                                 ) : (
                                   <p className="text-[15px] text-[color:var(--color-text-primary)]">
-                                    {project.industry ?? "Healthcare"}
+                                    {project.industry || "—"}
                                   </p>
                                 )}
                               </div>
