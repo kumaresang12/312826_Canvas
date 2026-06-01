@@ -3100,10 +3100,10 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     const isAmsAskAiContext =
       activeTab?.isAmsDashboard === true && isAmsAskAiTabActive;
-    const isAgentCreation = activeTab?.isAgentCreation === true;
     const isJourneyTab =
-      (!!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true && !isAgentCreation) ||
+      (!!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true && activeTab?.isAgentCreation !== true) ||
       isAmsAskAiContext;
+    const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
   }, [activeDocTabId, docTabs, isAmsAskAiTabActive, onActiveTabChange]);
 
