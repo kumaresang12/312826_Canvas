@@ -3026,6 +3026,16 @@ export const useSession = (
       // 2️⃣ Upload API only — single batched request for all files; the
       // backend yields one ingestion_id covering the batch and streams the
       // upload + IH chat completion as a unified SSE response.
+      // When the chat was created via the "Create new project" snap-back
+      // path, carry forward the confidential/context-switch consent so
+      // the user isn't re-prompted on a doc they already approved.
+      const carryConfirmations =
+        chatInitiator === "context-switch-new-chat"
+          ? {
+              guardrailsConfirmed: true,
+              confidentialConfirmed: true,
+            }
+          : undefined;
       startUploadStream();
       (async () => {
         try {
@@ -3036,6 +3046,7 @@ export const useSession = (
             content || undefined,
             initialAskMode ?? false,
             initialModel,
+            carryConfirmations,
           );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
@@ -3103,6 +3114,13 @@ export const useSession = (
       const content = "";
       const filesList = files ?? [];
       addFileUploadMessages(filesList, content);
+      const filesOnlyConfirmations =
+        chatInitiator === "context-switch-new-chat"
+          ? {
+              guardrailsConfirmed: true,
+              confidentialConfirmed: true,
+            }
+          : undefined;
       startUploadStream();
       (async () => {
         try {
@@ -3112,6 +3130,8 @@ export const useSession = (
             session.projectId,
             undefined,
             initialAskMode ?? false,
+            undefined,
+            filesOnlyConfirmations,
           );
         } catch (err) {
           console.error("Failed to upload initial files:", err);

@@ -816,6 +816,23 @@ async def check_document(
         rule_set="document",
     )
 
+    # Confidential clearance has to run BEFORE the project-scoped
+    # context-switch check below — otherwise a confidential doc gets a
+    # ``doc_client_confidential`` decision (``allowed=False``) that
+    # skips the context-switch gate, and once the user clicks "Proceed"
+    # we drop straight into the allow-and-fall-through branch without
+    # ever asking whether the doc is actually on-topic for the project.
+    if decision.rule_violated == "doc_client_confidential" and confidential_confirmed:
+        decision = RailDecision(
+            allowed=True,
+            rule_violated=None,
+            message="",
+            latency_ms=decision.latency_ms,
+            block=False,
+            activated_rails=decision.activated_rails,
+            reason=decision.reason,
+        )
+
     # Project-scoped context-switch check for uploads (Phase 1b). Skipped
     # entirely when no project is attached. Compares the document's
     # extracted text against the project context only — not against
@@ -914,35 +931,26 @@ async def check_document(
             )
 
     # Confidential document detected — soft confirmation, not a hard block.
+    # The confirmed case is cleared earlier (before the context-switch
+    # check); here we only handle the unconfirmed prompt.
     if decision.rule_violated == "doc_client_confidential":
-        if confidential_confirmed:
-            decision = RailDecision(
-                allowed=True,
-                rule_violated=None,
-                message="",
-                latency_ms=decision.latency_ms,
-                block=False,
-                activated_rails=decision.activated_rails,
-                reason=decision.reason,
-            )
-        else:
-            _audit(rule_set="document", rule="doc_client_confidential", action="confirm_required",
-                   allowed=False, soft_warning=False, latency_ms=decision.latency_ms,
-                   reason=decision.reason, chat_id=chat_id)
-            return RailDecision(
-                allowed=False,
-                rule_violated="doc_client_confidential",
-                message="",
-                latency_ms=decision.latency_ms,
-                block=False,
-                activated_rails=decision.activated_rails,
-                reason=decision.reason,
-                requires_confirmation=True,
-                confirmation_message=(
-                    "This document is marked as confidential. Do you want to proceed with uploading it? "
-                    "Make sure you have the necessary permissions to work with this document."
-                ),
-            )
+        _audit(rule_set="document", rule="doc_client_confidential", action="confirm_required",
+               allowed=False, soft_warning=False, latency_ms=decision.latency_ms,
+               reason=decision.reason, chat_id=chat_id)
+        return RailDecision(
+            allowed=False,
+            rule_violated="doc_client_confidential",
+            message="",
+            latency_ms=decision.latency_ms,
+            block=False,
+            activated_rails=decision.activated_rails,
+            reason=decision.reason,
+            requires_confirmation=True,
+            confirmation_message=(
+                "This document is marked as confidential. Do you want to proceed with uploading it? "
+                "Make sure you have the necessary permissions to work with this document."
+            ),
+        )
 
     _audit(rule_set="document", rule=decision.rule_violated,
            action="block" if decision.block else "allow",

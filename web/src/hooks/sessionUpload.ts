@@ -51,6 +51,10 @@ export interface SessionUploadActions {
     message?: string,
     askMode?: boolean,
     model?: string,
+    confirmations?: {
+      guardrailsConfirmed?: boolean;
+      confidentialConfirmed?: boolean;
+    },
   ) => Promise<void>;
   failUploadStream: () => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
@@ -162,6 +166,10 @@ export function createSessionUploadActions(
     message?: string,
     askMode?: boolean,
     model?: string,
+    confirmations?: {
+      guardrailsConfirmed?: boolean;
+      confidentialConfirmed?: boolean;
+    },
   ): Promise<void> {
     if (files.length === 0) return;
     const formData = new FormData();
@@ -175,6 +183,12 @@ export function createSessionUploadActions(
     if (message) params.set("message", message);
     if (askMode) params.set("ask_mode", "true");
     if (model) params.set("model", model);
+    if (confirmations?.guardrailsConfirmed) {
+      params.set("guardrails_confirmed", "true");
+    }
+    if (confirmations?.confidentialConfirmed) {
+      params.set("confidential_confirmed", "true");
+    }
     const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
     const res = await fetch(url, {
       method: "POST",

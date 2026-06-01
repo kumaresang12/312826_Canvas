@@ -1706,9 +1706,40 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         );
       } catch (error) {
         console.error("File upload retry failed", error);
-        const errorMessage =
-          error instanceof Error ? error.message : "File upload failed.";
-        onFailUploadStream?.(errorMessage);
+        // A second 409 can land here when confirming confidentiality on
+        // an off-topic doc — the backend clears the confidential rule
+        // and then surfaces the doc_context_switch warning. Re-extract
+        // ``contextSwitchConfirmation`` and push the new warning so the
+        // user sees Snap back / Create new project buttons.
+        const chained = (
+          error as Error & {
+            contextSwitchConfirmation?: {
+              warningMessage: string;
+              originalMessage: string;
+              reason: string;
+              confirmationCode?:
+                | "context_switch_confirmation_required"
+                | "confidential_confirmation_required";
+              actions?: string[];
+              rule?: string;
+            };
+          }
+        ).contextSwitchConfirmation;
+        if (chained) {
+          setContextSwitchWarnings((prev) => [
+            ...prev,
+            {
+              id: `ctx-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+              ...chained,
+              files: effectiveWarning.files,
+              createdAt: Date.now(),
+            },
+          ]);
+        } else {
+          const errorMessage =
+            error instanceof Error ? error.message : "File upload failed.";
+          onFailUploadStream?.(errorMessage);
+        }
       } finally {
         clearUploadStreaming?.();
       }
@@ -1890,22 +1921,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           );
         }
 
-        // Seed the input box of the new chat so the user can refine the
-        // message before sending — we deliberately do not auto-send so
-        // guardrails get a clean run against the freshly-created project
-        // context.
-        if (seedMessage) {
-          ensureTabUi(newChatId);
-          setChatInputDraft(newChatId, seedMessage);
-        }
-
+        // Hand the seed message (and any rejected files from the
+        // doc_context_switch warning) off via navigation state so
+        // ``useSession`` auto-sends them through the normal chat flow.
+        // The original upload was aborted by the 409, so the doc never
+        // landed in storage — carrying ``initialFiles`` re-uploads them
+        // against the new project's chat session, and backend's
+        // first-message gate injects the new project's context for an
+        // IH canvas/markdown response.
+        const carryFiles = effectiveWarning.files ?? [];
         navigate(ROUTE_PATHS.PLAYGROUND, {
           state: {
             sessionId: newChatId,
             projectId: created.project_id,
             project_id: created.project_id,
             chatInitiator: "context-switch-new-chat",
+            askMode: isAskModeSelected,
             ...(seedMessage ? { initialMessage: seedMessage } : {}),
+            ...(carryFiles.length > 0 ? { initialFiles: carryFiles } : {}),
           },
         });
       } catch (err) {
@@ -1919,11 +1952,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       clearUploadStreaming,
       createChatSession,
       createProject,
-      ensureTabUi,
+      isAskModeSelected,
       latestContextSwitchWarning,
       markContextSwitchWarningResolved,
       navigate,
-      setChatInputDraft,
     ],
   );
 
