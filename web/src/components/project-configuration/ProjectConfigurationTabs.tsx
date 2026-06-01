@@ -1,5 +1,11 @@
 import type { FC } from "react";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { MdCheck } from "react-icons/md";
 
 import {
@@ -56,6 +62,16 @@ type TabId =
   | "properties"
   | "activity-log";
 
+function isTabId(value: string): value is TabId {
+  return (
+    value === "general" ||
+    value === "context" ||
+    value === "team-members" ||
+    value === "properties" ||
+    value === "activity-log"
+  );
+}
+
 interface TabDef {
   id: TabId;
   label: string;
@@ -75,6 +91,8 @@ interface ProjectConfigurationTabsProps {
   onSave?: (projectId?: string) => void;
   onClose?: () => void;
   chatSessionId?: string;
+  initialTab?: TabId;
+  initialTabVersion?: number;
   /** When set, the panel fetches existing project details and opens in edit mode. */
   existingProjectId?: string;
 }
@@ -543,12 +561,19 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   onSave,
   onClose,
   chatSessionId,
+  initialTab,
+  initialTabVersion,
   existingProjectId,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabId>("general");
-  // Tracks whether the user has explicitly clicked a tab so the project-load
-  // effect does not yank them back to "general" mid-navigation.
-  const userSelectedTabRef = useRef(false);
+  const tabStorageKey = `project-config-active-tab:${chatSessionId ?? "default"}:${existingProjectId ?? "new"}`;
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    if (typeof window === "undefined") return "general";
+    const savedTab = window.sessionStorage.getItem(tabStorageKey) ?? "";
+    return isTabId(savedTab) ? savedTab : "general";
+  });
+  const previousTabStorageKeyRef = useRef(tabStorageKey);
+  const skipNextTabStorageWriteRef = useRef(false);
+  const lastInitialTabVersionRef = useRef<number | undefined>(undefined);
   const DEFAULT_HEIGHT_PX = 340;
   const MIN_HEIGHT_PX = 70;
   const MAX_HEIGHT_RATIO = 0.75;
@@ -644,6 +669,40 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       prefillingProjectIdRef.current = null;
     }
   }, [existingProjectId]);
+
+  useLayoutEffect(() => {
+    if (typeof window === "undefined") return;
+
+    if (
+      initialTabVersion !== undefined &&
+      lastInitialTabVersionRef.current !== initialTabVersion
+    ) {
+      lastInitialTabVersionRef.current = initialTabVersion;
+      if (initialTab && isTabId(initialTab)) {
+        skipNextTabStorageWriteRef.current = true;
+        setActiveTab(initialTab);
+      }
+      return;
+    }
+
+    if (previousTabStorageKeyRef.current !== tabStorageKey) {
+      const savedTab = window.sessionStorage.getItem(tabStorageKey) ?? "";
+      skipNextTabStorageWriteRef.current = true;
+      setActiveTab(isTabId(savedTab) ? savedTab : "general");
+      previousTabStorageKeyRef.current = tabStorageKey;
+    }
+  }, [initialTab, initialTabVersion, tabStorageKey]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    if (skipNextTabStorageWriteRef.current) {
+      skipNextTabStorageWriteRef.current = false;
+      return;
+    }
+
+    window.sessionStorage.setItem(tabStorageKey, activeTab);
+  }, [activeTab, tabStorageKey]);
 
   // --- Dropdown data from API ---
   const [clientOptions, setClientOptions] = useState<ProjectClientOption[]>([]);

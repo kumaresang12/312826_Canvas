@@ -546,6 +546,10 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
         logger.exception("handle_journey_run_started: building metadata")
         metadata = {"event": "journey_run_started", "message": "Journey run has started"}
 
+    # Persist latest workflow_id into state so it can be saved to DB after stream ends
+    if event_data.get("workflow_id"):
+        state["latest_workflow_id"] = event_data["workflow_id"]
+
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
 
     _persist_journey_execution_status(event_data, state, context, status="execution_started")
@@ -813,6 +817,10 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
         logger.exception("handle_journey_run_completed: building metadata")
         metadata = {"event": "journey_run_completed", "message": "Journey run has completed"}
 
+    # Persist latest workflow_id into state so it can be saved to DB after stream ends
+    if event_data.get("workflow_id"):
+        state["latest_workflow_id"] = event_data["workflow_id"]
+
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
     _persist_journey_execution_status(event_data, state, context, status="execution_completed")
     # Do not finalize persistence here; some IH providers emit additional
@@ -871,6 +879,10 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
     except Exception:
         logger.exception("handle_journey_run_failed: building metadata")
         metadata = {"event": "journey_run_failed", "message": "Journey run has failed"}
+
+    # Persist latest workflow_id into state so it can be saved to DB after stream ends
+    if event_data.get("workflow_id"):
+        state["latest_workflow_id"] = event_data["workflow_id"]
 
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
     _persist_journey_execution_status(event_data, state, context, status="execution_failed")
@@ -2472,6 +2484,10 @@ def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict
     except Exception:
         logger.exception("handle_agent_activity: building metadata")
         metadata = {"event": "agent_activity", "message": "Agent activity"}
+
+    # Persist latest workflow_id into state so it can be saved to DB after stream ends
+    if event_data.get("workflow_id"):
+        state["latest_workflow_id"] = event_data["workflow_id"]
 
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
     return events, state
