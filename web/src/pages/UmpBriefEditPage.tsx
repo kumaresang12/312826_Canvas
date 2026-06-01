@@ -568,8 +568,12 @@ export default function UmpBriefEditPage() {
       !!getObjective(brief),
       !!getBudget(brief).amount,
       selectedAudiences.length >= 1,
-      competitiveContext.trim().length > 0,
-      messaging.trim().length > 0,
+      // Copilot review (PR #554): use the same predicate as sectionTOC and the
+      // per-card `done` checks (plain `.length > 0`, no trim) so the progress
+      // pill and the Complete/Submit gate can't disagree on whitespace-only
+      // values. sectionTOC remains the single definition of "done".
+      competitiveContext.length > 0,
+      messaging.length > 0,
       selectedChannels.length > 0,
       selectedKpis.length >= 2,
       !!brief?.timeline?.launch,

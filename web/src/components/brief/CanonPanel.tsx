@@ -439,8 +439,8 @@ export default function CanonPanel({ block, brief }: CanonPanelProps) {
       //  - Horizontal scroll: the rail constrained width (w-72) but never
       //    clamped overflow on the x-axis, so wide children (segment bars,
       //    long Canon labels) pushed a horizontal scrollbar inside the column.
-      //    `overflow-x-hidden` + `min-w-0` lets fl*/truncate children shrink to
-      //    the column instead of overflowing it.
+      //    `overflow-x-hidden` + `min-w-0` lets flex/truncate children shrink
+      //    to the column instead of overflowing it.
       //  - Responsive width: a single fixed w-72 didn't track the layout — it
       //    crowded the canvas on laptop widths and looked thin on wide screens.
       //    Step the width by breakpoint (lg 18rem → xl 20rem → 2xl 22rem).
