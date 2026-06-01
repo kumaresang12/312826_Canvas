@@ -40,9 +40,11 @@ interface SectionCardProps {
   saved?: boolean;
   onMenuClick?: () => void;
   /**
-   * RIAI-4755 — fire when the user hovers or clicks anywhere on the card,
-   * so the parent can promote this block as the "focused" one and swap the
-   * right-rail Canon panel content. Optional — defaults to no-op.
+   * RIAI-4755 / RIAI-5278 — fire when the user SELECTS (clicks) the card, so
+   * the parent can promote this block as the "focused" one and swap the
+   * right-rail Canon panel content. Hover no longer triggers this: per
+   * RIAI-5278 the rail must only show Canon data for the card the user
+   * actively selects, never on incidental hover. Optional — defaults to no-op.
    */
   onFocus?: () => void;
   children: ReactNode;
@@ -103,11 +105,18 @@ export default function SectionCard({
     : LEGACY_DOT[status ?? 'editing'];
   const showSaved = visual ? visual.showSavedPill : !!saved;
   const effectiveMeta = meta ?? visual?.defaultMeta;
+  // RIAI-4963 fidelity: in edit mode the card sits on a white surface (per
+  // Figma edit frames) so the inputs/options read against white; the resting
+  // card keeps the muted surface. Driven off the unified `editing` state
+  // (with a legacy `status` fallback) so every card flips consistently.
+  const isEditing = state === 'editing' || status === 'editing';
+  const surface = isEditing
+    ? 'bg-white border-figma-border-default'
+    : 'bg-figma-surface-muted border-figma-border-subtle';
 
   return (
     <section
-      className={`bg-figma-surface-muted border border-figma-border-subtle rounded-figma-lg p-10 font-figma ${className}`}
-      onMouseEnter={onFocus}
+      className={`${surface} border rounded-figma-lg p-10 font-figma transition-colors ${className}`}
       onClick={onFocus}
     >
       <header className="flex items-center justify-between mb-4">

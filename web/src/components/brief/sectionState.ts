@@ -123,7 +123,13 @@ export function deriveCardState({
   if (backendStatus === 'streaming') return 'streaming';
   if (backendStatus === 'error') return 'error';
   if (backendStatus === 'clarifying') return 'clarifying';
-  if (backendStatus === 'streamed') return 'streamed';
+  // RIAI-5235 (Carlo QA): a 'streamed' status means the agent produced Canon
+  // suggestions for the section — NOT that the user has completed it. The
+  // green "done" dot must reflect actual content (user selection / value), so
+  // a streamed-but-empty card (Audience/Competitor/Channels/KPI on load) falls
+  // through to idle (grey) instead of falsely showing complete. This also
+  // keeps the dots consistent with the 0% progress indicator.
+  if (backendStatus === 'streamed') return hasContent ? 'streamed' : 'idle';
   if (hasContent) return 'saved';
   return 'idle';
 }

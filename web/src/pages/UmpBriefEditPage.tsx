@@ -252,7 +252,9 @@ export default function UmpBriefEditPage() {
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
-  const [editSectionsOpen, setEditSectionsOpen] = useState(false);
+  // RIAI-4963 fidelity: the section checklist lives in the bottom Progress
+  // pill (expands upward), per Figma — not in the Edit Sections control.
+  const [progressOpen, setProgressOpen] = useState(false);
   const [channelsEditing, setChannelsEditing] = useState(false);
   const [competitorEditing, setCompetitorEditing] = useState(false);
   const [competitorDraft, setCompetitorDraft] = useState('');
@@ -276,15 +278,13 @@ export default function UmpBriefEditPage() {
   // so callers can `canEdit && startEdit()` uniformly rather than
   // repeating the negation everywhere.
   const canEdit = !viewingSubmitted;
-  // RIAI-4963 follow-up (Malavika round 2, in-session catch): in DIY mode
-  // `autoFillAllowed=false` clamps the displayed Objective / Budget values
-  // to empty so the card sits in "Waiting for input" until the user fills
-  // it in. Once the user DOES manually save a value, we have to stop
-  // clamping — otherwise their typed value gets hidden the instant Save
-  // closes the editor and the card snaps back to Waiting. These flags
-  // mark the section as "user-edited" so the DIY suppression bypasses.
-  const [userEditedObjective, setUserEditedObjective] = useState(false);
-  const [userEditedBudget, setUserEditedBudget] = useState(false);
+  // RIAI-5272 / RIAI-5273 (Carlo QA, scope reversal approved by Malavika):
+  // Objective and Budget are intent-derived (the user already typed them in
+  // the prompt), so they are ALWAYS pre-populated from the NLP-extracted
+  // brief values — in both Pre-fill and "Do it myself" modes. The previous
+  // DIY suppression (#517 `autoFillAllowed` clamp + per-field userEdited
+  // bypass) is removed: getObjective/getBudget(brief) now drive the cards
+  // directly, and a manual edit simply updates brief.objective/budget.
   const [kpiRows, setKpiRows] = useState<KpiRow[]>([]);
   const [kpiEditing, setKpiEditing] = useState(false);
   const [kpiAddOpen, setKpiAddOpen] = useState(false);
@@ -300,6 +300,11 @@ export default function UmpBriefEditPage() {
     end: '',
   });
   const [regionEditing, setRegionEditing] = useState(false);
+  // RIAI-5539 / RIAI-5540 (Carlo QA): Region had no draft buffer, so chip
+  // clicks auto-committed (autoSave fired on every toggle) and Cancel had
+  // nothing to roll back to. Mirror the channelsDraft pattern — stage chip
+  // toggles in `regionDraft`, commit on Submit, restore on Cancel.
+  const [regionDraft, setRegionDraft] = useState<string[]>([]);
 
   // RIAI-3656 (Stream D) — Document upload UI. Attachments are persisted
   // to localStorage per (briefId, blockKey). The UploadPicker is anchored
@@ -498,7 +503,12 @@ export default function UmpBriefEditPage() {
           setChannelsDraft(b.selectedChannels);
         }
         if (b.selectedKpis?.length) setSelectedKpis(b.selectedKpis);
-        if (b.region?.length) setRegion(b.region);
+        if (b.region?.length) {
+          setRegion(b.region);
+          // Seed the draft alongside so re-entering edit mode doesn't
+          // immediately look dirty (mirrors channelsDraft seeding above).
+          setRegionDraft(b.region);
+        }
       })
       .catch((err: unknown) => {
         setLoadError(err instanceof Error ? err.message : 'Failed to load brief');
@@ -633,6 +643,35 @@ export default function UmpBriefEditPage() {
   function startChannelsEdit() {
     setChannelsDraft(selectedChannels);
     setChannelsEditing(true);
+  }
+
+  // RIAI-5539 / RIAI-5540 (Carlo QA): Region draft buffer — same shape as
+  // the channels functions above. Chip clicks stage into `regionDraft`;
+  // Submit commits (autoSave + phase advance), Cancel rolls back to the
+  // committed `region`. Fixes the auto-commit-on-click bug (5539) and the
+  // Cancel-does-nothing bug (5540) in one pass.
+  function toggleRegionDraft(name: string) {
+    setRegionDraft((cur) =>
+      cur.includes(name) ? cur.filter((x) => x !== name) : [...cur, name],
+    );
+  }
+
+  function commitRegionDraft() {
+    const next = regionDraft;
+    setRegion(next);
+    setBrief((b) => (b ? { ...b, region: next } : b));
+    void autoSave({ region: next });
+    setRegionEditing(false);
+  }
+
+  function cancelRegionDraft() {
+    setRegionDraft(region);
+    setRegionEditing(false);
+  }
+
+  function startRegionEdit() {
+    setRegionDraft(region);
+    setRegionEditing(true);
   }
 
   function handleChatSubmit(text: string) {
@@ -807,17 +846,12 @@ export default function UmpBriefEditPage() {
   // Section TOC — the dropdown anchored to "Edit Sections" in the sub-toolbar.
   // Each row mirrors a block on the canvas; status is derived from the same
   // signals the block headers use (Done = field populated / selection made).
-  // RIAI-3656 (Stream G) — DIY mode suppresses the auto-populated values
-  // on the cards. We only allow auto-fill signals to count as "done" when
-  // the user chose Pre-fill (or hasn't yet chosen, the default path).
-  const autoFillAllowed = prefillChoice !== 'diy';
+  // RIAI-5272/5273: Objective + Budget count as done whenever the brief
+  // carries an NLP-extracted value (no DIY suppression — see note above).
   const sectionTOC = useMemo(() => {
     const items: { id: string; label: string; done: boolean }[] = [
-      // Copilot review on PR #517: TOC "done" mirrors the same
-      // (autoFillAllowed || userEdited*) gate as the card render so a
-      // manually-saved DIY value flips both the card dot AND the TOC.
-      { id: 'objective', label: 'Objective', done: (autoFillAllowed || userEditedObjective) && !!getObjective(brief) },
-      { id: 'budget', label: 'Budget', done: (autoFillAllowed || userEditedBudget) && !!getBudget(brief).amount },
+      { id: 'objective', label: 'Objective', done: !!getObjective(brief) },
+      { id: 'budget', label: 'Budget', done: !!getBudget(brief).amount },
       { id: 'audience', label: 'Audience', done: selectedAudiences.length >= 1 },
       { id: 'competitor-context', label: 'Competitor Context', done: competitiveContext.length > 0 },
       { id: 'messaging', label: 'Messaging Architecture', done: messaging.length > 0 },
@@ -827,7 +861,7 @@ export default function UmpBriefEditPage() {
       { id: 'region', label: 'Region', done: region.length > 0 },
     ];
     return items;
-  }, [brief, selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region, autoFillAllowed, userEditedObjective, userEditedBudget]);
+  }, [brief, selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
   const sectionsDoneCount = sectionTOC.filter((s) => s.done).length;
   const sectionsProgressPct = Math.round((sectionsDoneCount / sectionTOC.length) * 100);
 
@@ -843,6 +877,11 @@ export default function UmpBriefEditPage() {
   // STATE_DELTA lands. Blocks appear as soon as the brief id exists so
   // shimmer has a place to live.
   const hasBriefShell = !!brief?.id;
+  // RIAI-5268 (Carlo QA): the Pre-fill / "Do it myself" choice is a real
+  // decision gate. The canvas must stay EMPTY until the user picks a mode —
+  // the brief shell streaming in (brief.id) is not enough on its own.
+  // Cards render only once both the shell exists AND a choice has been made.
+  const cardsReady = hasBriefShell && prefillChoice !== null;
   const audienceReady = (brief?.audienceOptions?.length ?? 0) > 0;
   const competitorReady = (brief?.competitorRefs?.length ?? 0) > 0;
   const channelsReady = (brief?.channels?.length ?? 0) > 0;
@@ -998,12 +1037,15 @@ export default function UmpBriefEditPage() {
 
         <div className={`flex-1 overflow-y-auto p-8 ${chatCollapsed ? 'pl-14' : ''}`}>
           <div className="space-y-8 max-w-3xl">
-            {/* Initial loading state — STATE_SNAPSHOT hasn't landed yet, so
-                hasBriefShell is false and none of the real cards render.
-                Show the Figma "Delivery V0.1" loading frame: large rounded
-                grey rectangles standing in for the section cards. Replaced
-                in-place by the populated cards on first STATE_DELTA. */}
-            {!hasBriefShell && isStreaming && (
+            {/* Loading / pre-choice state — show the Figma "Delivery V0.1"
+                loading frame (large rounded grey shimmer rectangles) whenever
+                the canvas isn't ready to render cards yet. This covers BOTH
+                the initial stream (before the brief shell lands) AND the
+                RIAI-5268 decision-gate window (shell has streamed in but the
+                user hasn't picked Pre-fill / DIY): the centre stays a clean
+                loading frame instead of flashing to blank. Replaced in-place
+                by the populated cards once `cardsReady` flips true. */}
+            {!cardsReady && (isStreaming || hasBriefShell) && (
               <div className="space-y-4">
                 <div className="h-40 bg-ink-100/70 rounded-2xl shimmer" />
                 <div className="h-72 bg-ink-100/70 rounded-2xl shimmer" />
@@ -1014,7 +1056,7 @@ export default function UmpBriefEditPage() {
             {/* Title block — sub-toolbar (version + last-edited / Automated +
                 Edit Sections) above the campaign name + author + auto-save +
                 collaborator avatars row. */}
-            {hasBriefShell && (
+            {cardsReady && (
               <div>
                 <div className="flex items-center justify-between text-[11px] text-ink-400 mb-2">
                   <div className="flex items-center gap-2">
@@ -1024,51 +1066,21 @@ export default function UmpBriefEditPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-ink-500">Automated</span>
-                    {/* RIAI-4963 #10 follow-up: Edit Sections is the
-                        TOC entry-point to all per-section edit flows.
-                        Hide it in review-only mode so the user can't
-                        jump into editing via the dropdown. */}
+                    {/* RIAI-4963 fidelity: Edit Sections is a plain button per
+                        Figma (not a dropdown). The section-status checklist it
+                        used to host now lives in the bottom Progress pill. The
+                        section-management action is a follow-up — decorative
+                        for now, like Add Section. Hidden in review-only mode. */}
                     {canEdit && (
-                    <div className="relative">
                       <button
                         type="button"
-                        onClick={() => setEditSectionsOpen((v) => !v)}
                         className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-ink-200 rounded-lg text-[11px] text-ink-700 hover:border-ink-300 transition"
                       >
                         <span className="w-3 h-3 rounded-sm border border-ink-400 flex items-center justify-center">
                           <span className="block w-1.5 h-1.5 bg-ink-400 rounded-[1px]" />
                         </span>
                         Edit Sections
-                        <LuChevronDown size={12} />
                       </button>
-                      {editSectionsOpen && (
-                        <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-ink-200 rounded-lg shadow-lg z-30 py-2">
-                          <div className="px-3 pb-2 border-b border-ink-100 flex items-center gap-2">
-                            <span className="text-[11px] uppercase tracking-wider text-ink-500">Progress</span>
-                            <div className="flex-1 h-1 bg-ink-100 rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-ink-900 transition-all duration-500"
-                                style={{ width: `${sectionsProgressPct}%` }}
-                              />
-                            </div>
-                            <span className="text-[11px] text-ink-700 font-medium">{sectionsProgressPct}%</span>
-                          </div>
-                          <ul className="py-1">
-                            {sectionTOC.map((s) => (
-                              <li key={s.id} className="flex items-center justify-between px-3 py-1.5 text-[12px] hover:bg-ink-50 transition cursor-pointer">
-                                <span className="flex items-center gap-2 text-ink-900">
-                                  <span className={`w-1.5 h-1.5 rounded-full ${s.done ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                                  {s.label}
-                                </span>
-                                <span className={`text-[10px] font-medium ${s.done ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                  {s.done ? 'Done' : 'Required'}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
                     )}
                   </div>
                 </div>
@@ -1108,10 +1120,10 @@ export default function UmpBriefEditPage() {
                 writes to brief.objective. Falls back to click-to-edit when the
                 upstream node didn't surface a value (current state for many
                 prompts). Kebab re-enters editing on the done card. */}
-            {hasBriefShell && (() => {
-              // RIAI-3656 (Stream G) — DIY suppresses the AG-UI auto-populated
-              // value so the card sits in Waiting state until the user fills it.
-              const objective = (autoFillAllowed || userEditedObjective) ? getObjective(brief) : '';
+            {cardsReady && (() => {
+              // RIAI-5272: Objective is always pre-populated from the NLP
+              // intent extraction (brief.objective), in both Pre-fill and DIY.
+              const objective = getObjective(brief);
               const done = !!objective;
               const startEdit = () => {
                 setObjectiveDraft(objective);
@@ -1124,18 +1136,14 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: objectiveEditing,
                     isSaving: false,
-                    // Copilot review on PR #517: mirror the (autoFillAllowed
-                    // || userEditedObjective) gate already used for the
-                    // rendered text so the card dot + Section TOC "done"
-                    // state match the visible content in DIY-after-save.
-                    hasContent: (autoFillAllowed || userEditedObjective) && !!getObjective(brief),
+                    hasContent: !!getObjective(brief),
                   })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
                   saved={done && !objectiveEditing && !!autoSavedAt}
                   // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
                   onFocus={() => setFocusedBlock('objective')}
-                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
+                  onMenuClick={canEdit ? startEdit : undefined}
                 >
                   {objectiveEditing ? (
                     <div>
@@ -1161,7 +1169,6 @@ export default function UmpBriefEditPage() {
                             const next = objectiveDraft.trim();
                             setBrief((b) => (b ? { ...b, objective: next } : b));
                             void autoSave({ objective: next });
-                            setUserEditedObjective(true);
                             setObjectiveEditing(false);
                           }}
                           disabled={objectiveDraft.trim().length === 0}
@@ -1188,10 +1195,10 @@ export default function UmpBriefEditPage() {
             {/* Budget — same pattern as Objective: NLP-pre-populated when
                 intent_extractor surfaces brief.budget.amount, otherwise
                 click-to-edit. Currency dropdown for GBP/USD/EUR. */}
-            {hasBriefShell && (() => {
-              // RIAI-3656 (Stream G) — DIY suppresses the auto-populated budget.
-              const { amount: rawAmount, currency, envelope } = getBudget(brief);
-              const amount = (autoFillAllowed || userEditedBudget) ? rawAmount : 0;
+            {cardsReady && (() => {
+              // RIAI-5273: Budget is always pre-populated from the NLP intent
+              // extraction (brief.budget.amount), in both Pre-fill and DIY.
+              const { amount, currency, envelope } = getBudget(brief);
               const done = !!amount;
               const startEdit = () => {
                 setBudgetDraft({ amount: amount ? String(amount) : '', currency: currency || 'GBP' });
@@ -1204,15 +1211,14 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: budgetEditing,
                     isSaving: false,
-                    // Copilot review on PR #517: same alignment as Objective.
-                    hasContent: (autoFillAllowed || userEditedBudget) && !!getBudget(brief).amount,
+                    hasContent: !!getBudget(brief).amount,
                   })}
                   source="nlp"
                   meta="Input from Amara O.'s prompt"
                   saved={done && !budgetEditing && !!autoSavedAt}
                   // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
                   onFocus={() => setFocusedBlock('budget')}
-                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
+                  onMenuClick={canEdit ? startEdit : undefined}
                 >
                   {budgetEditing ? (
                     <div>
@@ -1268,7 +1274,6 @@ export default function UmpBriefEditPage() {
                             const nextBudget = { amount: n, currency: budgetDraft.currency, envelope: envelope || 0 };
                             setBrief((b) => (b ? { ...b, budget: nextBudget } : b));
                             void autoSave({ budget: nextBudget });
-                            setUserEditedBudget(true);
                             setBudgetEditing(false);
                           }}
                           disabled={
@@ -1314,7 +1319,7 @@ export default function UmpBriefEditPage() {
             {/* Brand context — Canon-enriched (RIAI-4147). Hidden when Canon is
                 offline or no brand-pack data present; not in the always-on
                 section TOC. */}
-            {hasBriefShell && (() => {
+            {cardsReady && (() => {
               const pack = getBrandPack(brief);
               const hasAny = pack.keyMessage || pack.toneOfVoice || pack.competitiveContext || pack.campaignInsights;
               if (!hasAny || canonOffline) return null;
@@ -1355,22 +1360,21 @@ export default function UmpBriefEditPage() {
                 Submit commits + autoSaves (with array→singular fallback);
                 Cancel discards the draft.
                 Done mode: only selected cards shown (filtered grid). */}
-            {hasBriefShell && (() => {
-              // RIAI-3656 (Stream G) — DIY hides AG-UI segments until user
-              // enters editing; we still let them open the block to pick.
-              //
-              // RIAI-4963 follow-up (Malavika round 2, in-session catch):
-              // Audience suggestions are ALWAYS shown — even in DIY mode.
-              // Unlike Budget / Objective (where DIY means "user types from
-              // scratch"), audience segments are Canon-sourced and can't be
-              // invented by the user. Hiding them in DIY left the section
-              // with a non-functional "Waiting for input" card and a kebab
-              // that did nothing. The autoFillAllowed contract for audience
-              // is now "don't auto-SELECT", not "hide everything".
+            {cardsReady && (() => {
+              // Audience suggestions are Canon-sourced and always shown once
+              // the user has entered the canvas (both Pre-fill and DIY) —
+              // they can't be invented by the user. DIY just means we don't
+              // auto-SELECT them; the user picks. (Objective/Budget differ:
+              // those are intent-derived and pre-populated — see RIAI-5272/3.)
               const allSegments = brief?.audienceOptions ?? [];
               const segmentsFound = allSegments.length;
               const done = selectedAudiences.length >= 1;
-              const inEditing = audienceEditing || (!done && segmentsFound > 0);
+              // RIAI-5274 (Carlo QA): collapse on load. Previously a card
+              // with streamed segments but no selection (`!done &&
+              // segmentsFound > 0`) rendered the full grid pre-expanded.
+              // Now the grid opens only while editing; an un-filled card
+              // shows a clickable WaitingForInput entry (below).
+              const inEditing = audienceEditing;
               const activeIds = audienceEditing ? audienceDraft : selectedAudiences;
               return (
                 <SectionCard
@@ -1384,7 +1388,7 @@ export default function UmpBriefEditPage() {
                   source={canonOffline ? 'nlp' : 'canon'}
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !audienceEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && startAudienceEditing()) : undefined}
+                  onMenuClick={canEdit ? startAudienceEditing : undefined}
                   onFocus={() => setFocusedBlock('audience')}
                 >
                   {audienceShimmer ? (
@@ -1393,11 +1397,12 @@ export default function UmpBriefEditPage() {
                       <div className="h-72 shimmer rounded-xl" />
                       <div className="h-72 shimmer rounded-xl" />
                     </div>
-                  ) : segmentsFound === 0 ? (
+                  ) : segmentsFound === 0 || (!audienceEditing && !done) ? (
                     // RIAI-4963 follow-up: click to enter editing so the
                     // kebab path is mirrored by a clearly clickable card.
-                    // (When segmentsFound > 0 the segment grid below is
-                    // already the entry surface.)
+                    // RIAI-5274 (Carlo QA): also collapse to this entry when
+                    // segments exist but nothing is selected yet — was
+                    // pre-expanding the full grid on load.
                     <WaitingForInput onClick={canEdit ? startAudienceEditing : undefined} />
                   ) : (
                     <div>
@@ -1499,9 +1504,11 @@ export default function UmpBriefEditPage() {
                           Only shown while editing the selection. */}
                       {audienceEditing && (
                         <div className="flex items-center justify-between mt-4 pt-3 border-t border-ink-100">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-cream-100 border border-ink-200 rounded-full text-[11px] text-ink-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-ink-900" />
-                            {audienceDraft.length} selected
+                          {/* RIAI-4963 fidelity: count badge matches the other
+                              cards' edit footers (Channels/Region/Timeline) —
+                              a number circle, not a "{n} selected" pill. */}
+                          <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
+                            {audienceDraft.length}
                           </span>
                           <div className="flex items-center gap-3">
                             <button
@@ -1532,7 +1539,7 @@ export default function UmpBriefEditPage() {
                 during stream → WaitingForInput (click to edit) → inline
                 textarea editor with Save/Cancel → saved paragraph. Kebab
                 re-enters editing. Rich-text toolbar deferred to RIAI-3656. */}
-            {hasBriefShell && (() => {
+            {cardsReady && (() => {
               const refsCount = brief?.competitorRefs?.length ?? 0;
               const done = competitiveContext.length > 0;
               const startEdit = () => {
@@ -1555,7 +1562,7 @@ export default function UmpBriefEditPage() {
                   // TODO(RIAI-3656): swap for brief.lastEditedBy once UMP emits it.
                   attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
+                  onMenuClick={canEdit ? startEdit : undefined}
                   onFocus={() => setFocusedBlock('competitor')}
                 >
                   {competitorShimmer ? (
@@ -1651,7 +1658,7 @@ export default function UmpBriefEditPage() {
             {/* Messaging Architecture — Figma frame 10. Inline textarea
                 editor with Save/Cancel. Canon brand-pack right panel
                 deferred to RIAI-3656. */}
-            {hasBriefShell && (() => {
+            {cardsReady && (() => {
               const done = messaging.length > 0;
               const startEdit = () => {
                 setMessagingDraft(messaging);
@@ -1669,7 +1676,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && startEdit()) : undefined}
+                  onMenuClick={canEdit ? startEdit : undefined}
                   onFocus={() => setFocusedBlock('messaging')}
                 >
                   {messagingEditing ? (
@@ -1765,10 +1772,14 @@ export default function UmpBriefEditPage() {
                 copies draft → selectedChannels + autoSave + phase advance.
                 "Waiting for user input" pill appears while the draft has
                 uncommitted changes (or no committed selection yet). */}
-            {hasBriefShell && (() => {
+            {cardsReady && (() => {
               const channelRefs = brief?.channels?.length ?? 0;
               const done = selectedChannels.length > 0;
-              const showGrid = channelsEditing || !done;
+              // RIAI-5225 (Carlo QA): collapse on load. The grid no longer
+              // opens just because the card is un-filled (`|| !done`) — it
+              // opens only while editing. An un-filled card shows a clickable
+              // WaitingForInput entry (below) instead of pre-expanding.
+              const showGrid = channelsEditing;
               const sel = (id: string) => channelsDraft.includes(id);
               const draftDirty =
                 channelsDraft.length !== selectedChannels.length ||
@@ -1793,7 +1804,7 @@ export default function UmpBriefEditPage() {
                         : undefined
                   }
                   saved={done && !channelsEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && startChannelsEdit()) : undefined}
+                  onMenuClick={canEdit ? startChannelsEdit : undefined}
                 >
                   {channelsShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -1804,6 +1815,8 @@ export default function UmpBriefEditPage() {
                       <div className="h-14 shimmer rounded-xl" />
                       <div className="h-14 shimmer rounded-xl" />
                     </div>
+                  ) : !showGrid && !done ? (
+                    <WaitingForInput onClick={canEdit ? startChannelsEdit : undefined} />
                   ) : showGrid ? (
                     <>
                       <div className="flex items-center justify-between mb-3">
@@ -1893,7 +1906,7 @@ export default function UmpBriefEditPage() {
                 - Select metric(s): list of saved rows with an Edit row that
                   re-enters editing.
                 - Done: bare list, "Last edited by …" meta. */}
-            {hasBriefShell && (() => {
+            {cardsReady && (() => {
               const metricRefs = brief?.kpiSuggestions?.length ?? 0;
               const done = kpiRows.length > 0;
               const availableForAdd = KPI_METRIC_CATALOGUE.filter(
@@ -1921,7 +1934,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !kpiEditing && !kpisShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !kpiEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && setKpiEditing(true)) : undefined}
+                  onMenuClick={canEdit ? () => setKpiEditing(true) : undefined}
                 >
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -2066,7 +2079,7 @@ export default function UmpBriefEditPage() {
                 (Launch, Start, End). Native HTML date inputs used for now;
                 TODO(RIAI-3656) custom calendar popover matching the Figma
                 month-grid picker. */}
-            {hasBriefShell && (() => {
+            {cardsReady && (() => {
               const launch = brief?.timeline?.launch;
               const start = brief?.timeline?.start;
               const end = brief?.timeline?.end;
@@ -2093,7 +2106,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && setTimelineEditing(true)) : undefined}
+                  onMenuClick={canEdit ? () => setTimelineEditing(true) : undefined}
                   onFocus={() => setFocusedBlock('timeline')}
                 >
                   {timelineEditing ? (
@@ -2225,19 +2238,16 @@ export default function UmpBriefEditPage() {
             })()}
 
             {/* Region — Figma row 11. Curated chip selector. */}
-            {hasBriefShell && (() => {
+            {cardsReady && (() => {
               // brief.region from the streamed snapshot is an empty array,
               // so `brief?.region ?? region` falls through to `[]` and masks
               // the local `region` state. Prefer local state when it has
               // content; same pattern as Timeline's setBrief mirror.
-              const tags = region.length > 0 ? region : brief?.region ?? region;
-              const done = tags.length > 0;
-              const toggleRegion = (name: string) => {
-                const next = tags.includes(name) ? tags.filter((r) => r !== name) : [...tags, name];
-                setRegion(next);
-                setBrief((b) => (b ? { ...b, region: next } : b));
-                void autoSave({ region: next });
-              };
+              const committed = region.length > 0 ? region : brief?.region ?? region;
+              const done = committed.length > 0;
+              // RIAI-5539/5540: while editing, the pill row + chips reflect
+              // the uncommitted `regionDraft`; otherwise the committed set.
+              const tags = regionEditing ? regionDraft : committed;
               return (
                 <SectionCard
                   label="Region"
@@ -2245,19 +2255,24 @@ export default function UmpBriefEditPage() {
                     backendStatus: undefined,
                     isEditing: regionEditing,
                     isSaving: false,
-                    hasContent: tags.length > 0,
+                    hasContent: done,
                   })}
                   source="canon"
                   meta={done ? '1 Regional reference found' : undefined}
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? (() => done && setRegionEditing(true)) : undefined}
+                  onMenuClick={canEdit ? startRegionEdit : undefined}
                   onFocus={() => setFocusedBlock('region')}
                 >
-                  {regionEditing || !done ? (
+                  {/* RIAI-5227 (Carlo QA): collapse on load. The grid only
+                      shows while editing; an un-filled card shows a clickable
+                      WaitingForInput entry instead of pre-expanding. */}
+                  {!regionEditing && !done ? (
+                    <WaitingForInput onClick={canEdit ? startRegionEdit : undefined} />
+                  ) : regionEditing ? (
                     <div>
-                      <p className="text-sm text-ink-900 mb-4">Select region(s).</p>
+                      <p className="text-xs text-ink-500 mb-3">Select region(s).</p>
                       {/* Selected pill row — matches the input-like row in Figma */}
                       <div className="min-h-[40px] px-3 py-2 bg-white border border-ink-200 rounded-lg mb-4 flex flex-wrap items-center gap-2">
                         {tags.length === 0 ? (
@@ -2271,7 +2286,7 @@ export default function UmpBriefEditPage() {
                               {r}
                               <button
                                 type="button"
-                                onClick={() => toggleRegion(r)}
+                                onClick={() => toggleRegionDraft(r)}
                                 className="text-ink-400 hover:text-ink-900 transition"
                                 aria-label={`Remove ${r}`}
                               >
@@ -2289,7 +2304,7 @@ export default function UmpBriefEditPage() {
                             <button
                               key={r.id}
                               type="button"
-                              onClick={() => toggleRegion(r.name)}
+                              onClick={() => toggleRegionDraft(r.name)}
                               className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs transition ${
                                 sel
                                   ? 'bg-ink-900 text-white border-ink-900'
@@ -2320,15 +2335,15 @@ export default function UmpBriefEditPage() {
                         <div className="flex items-center gap-3">
                           <button
                             type="button"
-                            onClick={() => setRegionEditing(false)}
+                            onClick={cancelRegionDraft}
                             className="text-[12px] text-ink-500 hover:text-ink-900 transition"
                           >
                             Cancel
                           </button>
                           <button
                             type="button"
-                            onClick={() => setRegionEditing(false)}
-                            disabled={tags.length === 0}
+                            onClick={commitRegionDraft}
+                            disabled={regionDraft.length === 0}
                             className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                           >
                             Submit
@@ -2378,7 +2393,7 @@ export default function UmpBriefEditPage() {
             {/* Add Section — Figma row 11/12 footer. Decorative for now;
                 TODO(RIAI-3656): custom user-defined sections beyond the
                 fixed nine-section model. */}
-            {hasBriefShell && (
+            {cardsReady && (
               <button
                 type="button"
                 className="w-full py-3 border border-dashed border-ink-200 rounded-xl text-[12px] text-ink-500 hover:text-ink-900 hover:border-ink-300 transition flex items-center justify-center gap-2"
@@ -2391,8 +2406,12 @@ export default function UmpBriefEditPage() {
         </div>
 
         {/* RIAI-4755 — Canon right-rail panel. Third lane from Figma frames 03,
-            11, 15. Content swaps based on which section card is focused. */}
-        <CanonPanel block={focusedBlock} brief={brief} />
+            11, 15. Content swaps based on which section card is focused.
+            RIAI-5268 follow-up: the rail is part of the canvas, so it stays
+            hidden until the user makes the Pre-fill / DIY choice — same gate
+            as the cards. (RIAI-5278: once shown it only carries Canon data for
+            the focused card, never Audience-on-load.) */}
+        {cardsReady && <CanonPanel block={focusedBlock} brief={brief} />}
 
         {/* Bottom indicator — sticky progress pill while incomplete, full-width
             Complete bar with Submit CTA when all required sections done.
@@ -2400,10 +2419,35 @@ export default function UmpBriefEditPage() {
             brief (viewingSubmitted) we hide BOTH the progress pill AND the
             Submit bar — the brief is locked in approval; the user can read
             but can't resubmit or edit. */}
-        {hasBriefShell && phase !== 'complete' && !viewingSubmitted && (
+        {cardsReady && phase !== 'complete' && !viewingSubmitted && (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-6 z-20">
+            {/* RIAI-4963 fidelity: the Progress pill expands UPWARD into the
+                section checklist (Figma frame). Clicking toggles the panel;
+                the chevron flips. This is the single home for the section
+                status list (moved out of the Edit Sections control). */}
+            {progressOpen && (
+              <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-72 bg-white border border-ink-200 rounded-xl shadow-lg py-2">
+                <ul className="py-1">
+                  {sectionTOC.map((s) => (
+                    <li
+                      key={s.id}
+                      className="flex items-center justify-between px-3 py-1.5 text-[12px] hover:bg-ink-50 transition cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 text-ink-900">
+                        <span className={`w-1.5 h-1.5 rounded-full ${s.done ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                        {s.label}
+                      </span>
+                      <span className={`text-[10px] font-medium ${s.done ? 'text-emerald-600' : 'text-amber-600'}`}>
+                        {s.done ? 'Done' : 'Waiting for input'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <button
               type="button"
+              onClick={() => setProgressOpen((v) => !v)}
               className="flex items-center gap-3 px-4 py-2 bg-white border border-ink-200 rounded-full shadow-md text-[12px]"
             >
               <span className="text-ink-500">Progress</span>
@@ -2414,7 +2458,10 @@ export default function UmpBriefEditPage() {
                 />
               </div>
               <span className="text-ink-900 font-medium">{sectionsProgressPct}%</span>
-              <LuChevronDown size={12} className="text-ink-400" />
+              <LuChevronDown
+                size={12}
+                className={`text-ink-400 transition-transform ${progressOpen ? 'rotate-180' : ''}`}
+              />
             </button>
           </div>
         )}

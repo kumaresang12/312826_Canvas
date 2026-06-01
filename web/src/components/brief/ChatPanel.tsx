@@ -106,7 +106,7 @@ export default function ChatPanel({
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
         <div>
           <div className="flex justify-end">
-            <div className="bg-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs text-ink-900 max-w-[85%] shadow-sm">
+            <div className="bg-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs text-ink-900 max-w-[85%] shadow-sm break-words whitespace-pre-wrap">
               {prompt}
             </div>
           </div>
@@ -128,7 +128,7 @@ export default function ChatPanel({
           return m.from === 'user' ? (
             <div key={i} className="fade-up">
               <div className="flex justify-end">
-                <div className="bg-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs text-ink-900 max-w-[85%] shadow-sm">
+                <div className="bg-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs text-ink-900 max-w-[85%] shadow-sm break-words whitespace-pre-wrap">
                   {m.text}
                 </div>
               </div>

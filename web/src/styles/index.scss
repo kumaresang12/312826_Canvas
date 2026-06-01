@@ -725,6 +725,36 @@ body.login-no-scroll::-webkit-scrollbar {
   }
 }
 
+// Generic loading-shimmer utility. Placeholder blocks (the brief-canvas
+// loading frame and the section-card skeletons) carry `className="shimmer"`
+// plus their own base colour + radius via Tailwind; this adds the moving
+// highlight gradient that resembles the Figma loading state. Previously
+// `.shimmer` was referenced but never defined, so those blocks sat static.
+.shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    color-mix(in srgb, var(--color-bg-white) 82%, transparent) 48%,
+    transparent 100%
+  );
+  animation: auth-skeleton-shimmer 1.15s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer::after {
+    animation: none;
+  }
+}
+
 @keyframes auth-skeleton-float {
   0%,
   100% {
