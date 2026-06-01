@@ -73,7 +73,6 @@ from app.services.project_service_new import (
     create_project,
     get_project_entity,
     is_duplicate_project_name,
-    project_membership_matches,
     update_project as update_project_new,
 )
 from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse, ProjectAuditUser
@@ -1951,14 +1950,17 @@ async def get_project_audit_events(
             team_members_payload = project_row.get("team_members")
             active_members = team_members_payload if isinstance(team_members_payload, list) else []
 
-            is_authorized = project_membership_matches(
-                user_id=user_id,
-                owner_id=owner_id,
-                created_by=created_by_id,
-                team_members=active_members,
+            is_authorized = bool(user_id) and (
+                user_id == owner_id
+                or user_id == created_by_id
+                or any(
+                    str(m.get("user_id") or m.get("id") or "").strip() == user_id
+                    for m in active_members
+                    if isinstance(m, dict)
+                )
             )
 
-            if not is_authorized:
+            if not is_authorized and user_id:
                 with connection.cursor(row_factory=dict_row) as cursor:
                     cursor.execute(
                         """
