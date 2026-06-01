@@ -278,7 +278,9 @@ export default function UmpBriefEditPage() {
   // state) instead of re-showing the Success splash. The success card still
   // sets it imperatively via setViewingSubmitted for the in-session flow.
   const [viewingSubmitted, setViewingSubmitted] = useState(
-    searchParams.get('view') === 'submitted',
+    // Lazy initializer (Copilot review, PR #555): read the param once on mount
+    // rather than re-evaluating the expression on every render.
+    () => searchParams.get('view') === 'submitted',
   );
   // Read-only review mode blocks edit entry across all section kebabs
   // and the Edit Sections dropdown. Computed alongside viewingSubmitted
