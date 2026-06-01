@@ -1,7 +1,6 @@
 import { Dropdown } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 import { useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { FiAlertCircle, FiCalendar, FiCheck, FiSearch, FiTrash2 } from 'react-icons/fi';
 
 import type { AssignMembersProps, MemberRole } from './shared';
@@ -20,8 +19,8 @@ const AssignMembers: FC<AssignMembersProps> = ({
     inputId,
     members,
     availableUsers,
-    showNoProjectModal,
-    setShowNoProjectModal,
+    hasProjectContext,
+    openCreateProjectConfiguration,
     updateMembers,
     handleRoleChange,
     handleRemove,
@@ -54,6 +53,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   });
 
   const teamMembers = members;
+  const isProjectMissing = !hasProjectContext;
 
   return (
     <div className="flex flex-col bg-[var(--color-bg-white)] font-sans">
@@ -66,44 +66,24 @@ const AssignMembers: FC<AssignMembersProps> = ({
         style={{ pointerEvents: 'auto' }}
       />
 
-      {showNoProjectModal &&
-        createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div className="relative w-full max-w-sm rounded-2xl bg-white px-8 py-8 shadow-xl text-center">
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setShowNoProjectModal(false)}
-                className="absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-full border border-[#e1e6ea] text-[#75787a] hover:bg-[#f3f4f6] transition-colors"
-              >
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                  <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
-              </button>
-
-              <div className="mb-4 flex justify-center">
-                <FiAlertCircle className="h-10 w-10 text-[#f59e0b]" />
-              </div>
-
-              <h2 className="mb-2 text-[17px] font-semibold text-[#1b203c]">No Project Found</h2>
-              <p className="text-sm leading-relaxed text-[#75787a]">
-                You need to create a project before assigning team members. Please create a
-                project first and then come back to assign tasks.
-              </p>
-
-              <button
-                type="button"
-                onClick={() => setShowNoProjectModal(false)}
-                className="mt-6 w-full rounded-lg bg-[#1b203c] py-2.5 text-body-sm font-medium text-white transition-opacity hover:opacity-90"
-              >
-                Close
-              </button>
+      <div className="flex flex-col">
+        {isProjectMissing && (
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-3 py-2.5">
+            <div className="flex items-center gap-2 text-body-sm text-[color:var(--color-text-primary)]">
+              <FiAlertCircle className="h-4 w-4 text-[color:var(--color-text-secondary)]" />
+              <span>Project creation is required to enable reassignment</span>
             </div>
-          </div>,
-          document.body
+            <button
+              type="button"
+              onClick={openCreateProjectConfiguration}
+              className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-3 text-helper font-medium text-white transition-opacity hover:opacity-90"
+            >
+              Create Project
+              <span aria-hidden>→</span>
+            </button>
+          </div>
         )}
 
-      <div className="flex flex-col">
         <div className="mb-3">
           <h3 className="text-body-sm font-semibold text-[color:var(--color-text-primary)]">
             Team Members ({teamMembers.length})
@@ -119,19 +99,22 @@ const AssignMembers: FC<AssignMembersProps> = ({
             <input
               id={inputId}
               value={query}
+              disabled={isProjectMissing}
               onChange={(event) => {
+                if (isProjectMissing) return;
                 setQuery(event.target.value);
                 if (event.target.value.trim() !== '') setShowDropdown(true);
               }}
               onFocus={() => {
+                if (isProjectMissing) return;
                 if (query.trim() !== '' || filteredUsers.length > 0) setShowDropdown(true);
               }}
               placeholder="Search by name or email"
-              className="h-10 w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] pl-9 pr-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
+              className="h-10 w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] pl-9 pr-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-muted)] disabled:text-[var(--color-text-tertiary)]"
             />
           </div>
 
-          {showDropdown && (
+          {!isProjectMissing && showDropdown && (
             <div className="absolute top-full left-0 right-0 z-50 mt-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-lg overflow-hidden">
               <div className="flex max-h-48 flex-col gap-1 overflow-y-auto p-2">
                 {filteredUsers.length === 0 ? (
@@ -223,23 +206,26 @@ const AssignMembers: FC<AssignMembersProps> = ({
                       onChange={(value) => handleRoleChange(member.id, value as MemberRole)}
                       className="w-full"
                       placeholder="Select Role"
+                      disabled={isProjectMissing}
                     />
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      disabled={isProjectMissing}
                       aria-label={`Set due date for ${member.name}`}
                       onClick={(event) => openDatePicker(event, member)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#1b203c]"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-[var(--color-bg-muted-alt)] hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     >
                       <FiCalendar className="h-4 w-4" />
                     </button>
                   </div>
                   <button
                     type="button"
+                    disabled={isProjectMissing}
                     onClick={() => handleRemove(member.id)}
                     aria-label={`Remove ${member.name}`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#dc2626]"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-[var(--color-bg-muted-alt)] hover:text-danger disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
                   >
                     <FiTrash2 className="h-4 w-4" />
                   </button>

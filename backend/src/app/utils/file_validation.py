@@ -87,8 +87,10 @@ def _is_csv(data: bytes) -> bool:
 
 # Register validators for every allowed MIME type
 _MIME_VALIDATORS["application/pdf"] = _is_pdf
+_MIME_VALIDATORS["application/msword"] = _is_ole2
 _MIME_VALIDATORS["application/vnd.ms-excel"] = _is_ole2
 _MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = _is_zip
+_MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = _is_zip
 _MIME_VALIDATORS["text/csv"] = _is_csv
 
 
@@ -106,13 +108,80 @@ def _is_plain_text(data: bytes) -> bool:
     return True
 
 
+def _is_html(data: bytes) -> bool:
+    """Heuristic check for HTML content.
+
+    Accepts files beginning with an HTML doctype declaration or an opening
+    ``<html`` tag (case-insensitive).  Both UTF-8 and Latin-1 encodings are
+    tolerated because HTML files are not always well-labelled.
+    """
+    sample = data[:8192]
+    if b"\x00" in sample:
+        return False
+    try:
+        text = sample.decode("utf-8").lstrip()
+    except UnicodeDecodeError:
+        try:
+            text = sample.decode("latin-1").lstrip()
+        except UnicodeDecodeError:
+            return False
+    lower = text.lower()
+    return lower.startswith("<!doctype html") or lower.startswith("<html") or "<html" in lower[:512]
+
+
+def _is_xml(data: bytes) -> bool:
+    """Heuristic check for XML-based content (covers BPMN and generic XML).
+
+    Accepts files starting with an XML declaration (``<?xml``) or any opening
+    element tag.  BPMN files are always well-formed XML, so this validator
+    doubles for both ``application/xml`` and ``text/xml``.
+    """
+    sample = data[:8192]
+    if b"\x00" in sample:
+        return False
+    try:
+        text = sample.decode("utf-8").lstrip()
+    except UnicodeDecodeError:
+        try:
+            text = sample.decode("latin-1").lstrip()
+        except UnicodeDecodeError:
+            return False
+    return text.startswith("<?xml") or text.startswith("<")
+
+
 _MIME_VALIDATORS["text/plain"] = _is_plain_text
+_MIME_VALIDATORS["text/html"] = _is_html
+_MIME_VALIDATORS["application/xml"] = _is_xml
+_MIME_VALIDATORS["text/xml"] = _is_xml
+
+# PowerPoint validators
+_MIME_VALIDATORS["application/vnd.ms-powerpoint"] = _is_ole2
+_MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.presentationml.presentation"] = _is_zip
+
+# Macro-enabled and binary Excel variants (both use the ZIP container)
+_MIME_VALIDATORS["application/vnd.ms-excel.sheet.macroenabled.12"] = _is_zip
+_MIME_VALIDATORS["application/vnd.ms-excel.sheet.binary.macroenabled.12"] = _is_zip
 
 _EXTENSION_TO_VALIDATION_MIME: dict[str, str] = {
+    # PDF
     ".pdf": "application/pdf",
-    ".csv": "text/csv",
+    # Word
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    # Excel
     ".xls": "application/vnd.ms-excel",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".xlsm": "application/vnd.ms-excel.sheet.macroenabled.12",
+    ".xlsb": "application/vnd.ms-excel.sheet.binary.macroenabled.12",
+    ".csv": "text/csv",
+    # PowerPoint
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    # Web / markup
+    ".html": "text/html",
+    ".htm": "text/html",
+    ".bpmn": "application/xml",
+    # Plain text
     ".txt": "text/plain",
 }
 

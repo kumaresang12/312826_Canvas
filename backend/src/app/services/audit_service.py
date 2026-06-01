@@ -8,6 +8,8 @@ from uuid import UUID, uuid4
 
 from psycopg.rows import dict_row
 
+from app.utils.otel_helper import current_otel_trace_hex
+
 logger = logging.getLogger(__name__)
 
 _CONFIGURATION_EVENT_TYPE_MARKERS = (
@@ -171,6 +173,18 @@ def emit_audit_event(
     """
     connection = None
     try:
+        _caller_trace_id = trace_id
+        if trace_id is None:
+            trace_id = current_otel_trace_hex()
+        logger.info(
+            "OTEL-TRACE site=audit_service event_type=%s resource_type=%s "
+            "resource_id=%s | caller_trace_id=%s | final_trace_id=%s",
+            event_type,
+            resource_type,
+            str(resource_id),
+            _caller_trace_id or "<none>",
+            trace_id or "<none>",
+        )
         normalized_event_data = dict(event_data or {})
         event_category = _derive_event_category(
             event_type=event_type,

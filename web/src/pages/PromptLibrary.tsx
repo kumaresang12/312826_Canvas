@@ -1,16 +1,22 @@
-import { Toast, Typography } from "@reinvention-ai/canvas-core";
+import { EllipseLoader, Toast, Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
-import { LuArrowLeft, LuChevronDown, LuSearch } from "react-icons/lu";
+import {
+  LuArrowLeft,
+  LuChevronDown,
+  LuArrowDown,
+  LuSearch,
+} from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 
 import {
   fetchJourneyTemplates,
   type JourneyTemplateItem,
+  type JourneyTemplatesResponse,
+  type FetchJourneyTemplatesParams,
   useCreateChatSession,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
-import { excelPromptData } from "../data/promptData";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from '../router/paths';
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 
@@ -239,6 +245,7 @@ type PromptLibraryCardItem = {
   templateId?: string;
   promptName: string;
   prompt: string;
+  mode: "ask" | "agent";
   industry: IndustryFilter;
   reinventionPartner: ReinventionPartnerFilter;
   sellerRole: SellerRoleFilter;
@@ -277,22 +284,6 @@ const _resolveFirstString = (value: unknown): string => {
   return resolveStringValue(value[0], "");
 };
 
-const groupPromptLibraryItems = (
-  items: typeof excelPromptData,
-): PromptLibraryCardItem[] => {
-  return items.map((item) => ({
-    promptId: item.promptId,
-    promptName: item.promptName,
-    prompt: item.prompt,
-    industry: item.industry as IndustryFilter,
-    reinventionPartner: item.reinventionPartner as ReinventionPartnerFilter,
-    sellerRole: item.sellerRole as SellerRoleFilter,
-    cxoPersonas: item.cxoPersonas,
-    vpPersonas: item.vpPersonas,
-    variant: "prompt",
-  }));
-};
-
 const mapJourneyTemplateToCardItem = (
   item: JourneyTemplateItem,
 ): PromptLibraryCardItem => {
@@ -302,12 +293,15 @@ const mapJourneyTemplateToCardItem = (
   const sellerRole = item.role[0];
   const cxoPersonas = buyerPersonaData?.cxo_level || [];
   const vpPersonas = buyerPersonaData?.vp_level || [];
+  const variant = item.template_type === "prompt" ? "prompt" : "journey";
+  const mode = item.mode === "ask" ? "ask" : "agent";
 
   return {
     promptId: resolveStringValue(item.template_id, ""),
     templateId: resolveStringValue(item.template_id, ""),
     promptName: item.title,
     prompt: item.template_prompt,
+    mode,
     industry: industry && isIndustryFilter(industry) ? industry : "Others",
     reinventionPartner:
       reinventionPartner && isReinventionPartnerFilter(reinventionPartner)
@@ -317,7 +311,7 @@ const mapJourneyTemplateToCardItem = (
       sellerRole && isSellerRoleFilter(sellerRole) ? sellerRole : "CAL",
     cxoPersonas: cxoPersonas,
     vpPersonas: vpPersonas,
-    variant: "journey",
+    variant,
   };
 };
 
@@ -358,9 +352,9 @@ const MultiSelectDropdown = <T extends string>({
       }
     };
 
-    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("click", handleClickOutside);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("click", handleClickOutside);
     };
   }, []);
 
@@ -469,9 +463,9 @@ const BuyerPersonaDropdown = ({
       }
     };
 
-    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("click", handleClickOutside);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("click", handleClickOutside);
     };
   }, []);
 
@@ -622,33 +616,187 @@ const PromptLibrary: React.FC = () => {
   >([]);
   const [selectedSellerRoles, setSelectedSellerRoles] =
     React.useState<SellerRoleFilter[]>(sellerRoles);
+  const [debouncedActiveTab, setDebouncedActiveTab] =
+    React.useState<PromptTab>("ALL");
+  const [debouncedSelectedIndustries, setDebouncedSelectedIndustries] =
+    React.useState<IndustryFilter[]>(industries);
+  const [debouncedSelectedBuyerPersonas, setDebouncedSelectedBuyerPersonas] =
+    React.useState<string[]>([]);
+  const [debouncedSelectedSellerRoles, setDebouncedSelectedSellerRoles] =
+    React.useState<SellerRoleFilter[]>(sellerRoles);
   const [searchValue, setSearchValue] = React.useState("");
+  const [debouncedSearchValue, setDebouncedSearchValue] = React.useState("");
   const [isCreatingSession, setIsCreatingSession] = React.useState(false);
   const [isLibraryTypeOpen, setIsLibraryTypeOpen] = React.useState(true);
   const [errorToast, setErrorToast] = React.useState<{
     title: string;
     message: string;
   } | null>(null);
-  const [apiTemplates, setApiTemplates] = React.useState<JourneyTemplateItem[]>(
+  const [apiResponse, setApiResponse] =
+    React.useState<JourneyTemplatesResponse | null>(null);
+  const [allPrompts, setAllPrompts] = React.useState<PromptLibraryCardItem[]>(
     [],
   );
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [isLoading, setIsLoading] = React.useState(false);
+  const [isInitialLoad, setIsInitialLoad] = React.useState(true);
 
   React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setCurrentPage(1);
+      setAllPrompts([]);
+      setApiResponse(null);
+      setIsInitialLoad(true);
+      setDebouncedSearchValue(searchValue);
+    }, 500);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [searchValue]);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setCurrentPage(1);
+      setAllPrompts([]);
+      setApiResponse(null);
+      setIsInitialLoad(true);
+      setDebouncedActiveTab(activeTab);
+      setDebouncedSelectedIndustries(selectedIndustries);
+      setDebouncedSelectedBuyerPersonas(selectedBuyerPersonas);
+      setDebouncedSelectedSellerRoles(selectedSellerRoles);
+    }, 500);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    activeTab,
+    selectedIndustries,
+    selectedBuyerPersonas,
+    selectedSellerRoles,
+  ]);
+
+  // Memoized fetch params builder
+  const fetchParams = React.useMemo((): FetchJourneyTemplatesParams => {
+    const params: FetchJourneyTemplatesParams = {
+      page: currentPage,
+      pageSize: 50,
+    };
+
+    // Add template type filter based on active tab
+    if (debouncedActiveTab === "Journey") {
+      params.templateType = "journey";
+    } else if (debouncedActiveTab === "Prompts") {
+      params.templateType = "prompt";
+    }
+
+    // Add selected filters
+    if (
+      debouncedSelectedSellerRoles.length > 0 &&
+      debouncedSelectedSellerRoles.length !== sellerRoles.length
+    ) {
+      params.roles = debouncedSelectedSellerRoles;
+    }
+
+    if (
+      debouncedSelectedIndustries.length > 0 &&
+      debouncedSelectedIndustries.length !== industries.length
+    ) {
+      params.industries = debouncedSelectedIndustries;
+    }
+
+    // Add buyer persona filters
+    if (debouncedSelectedBuyerPersonas.length > 0) {
+      // Check if any selected values are groups
+      const selectedGroups = debouncedSelectedBuyerPersonas.filter((p) =>
+        buyerPersonaGroups.some((g) => g.partner === p),
+      );
+      const selectedPersonas = debouncedSelectedBuyerPersonas.filter(
+        (p) => !buyerPersonaGroups.some((g) => g.partner === p),
+      );
+
+      if (selectedGroups.length > 0) {
+        params.buyerPersonaGroup = selectedGroups[0];
+      }
+
+      if (selectedPersonas.length > 0) {
+        const persona = selectedPersonas[0];
+        // Try to infer if it's CxO or VP level
+        const groupForPersona = buyerPersonaGroups.find((g) =>
+          g.levels["CxO Level"].includes(persona),
+        );
+        if (groupForPersona) {
+          params.cxoLevel = persona;
+          params.buyerPersonaGroup = groupForPersona.partner;
+        } else {
+          params.vpLevel = persona;
+          const groupForVp = buyerPersonaGroups.find((g) =>
+            g.levels["VP Level"].includes(persona),
+          );
+          if (groupForVp) {
+            params.buyerPersonaGroup = groupForVp.partner;
+          }
+        }
+      }
+    }
+
+    // Add search as description filter
+    if (debouncedSearchValue.trim().length > 0) {
+      params.description = debouncedSearchValue;
+    }
+
+    return params;
+  }, [
+    currentPage,
+    debouncedActiveTab,
+    debouncedSelectedSellerRoles,
+    debouncedSelectedIndustries,
+    debouncedSelectedBuyerPersonas,
+    debouncedSearchValue,
+  ]);
+
+  // Fetch templates whenever params change
+  React.useEffect(() => {
     let cancelled = false;
-    fetchJourneyTemplates()
-      .then((data) => {
+    setIsLoading(true);
+
+    fetchJourneyTemplates(fetchParams)
+      .then((response) => {
         if (!cancelled) {
-          setApiTemplates(data);
+          const mappedItems = response.items.map(mapJourneyTemplateToCardItem);
+          setApiResponse(response);
+          setAllPrompts((previousItems) => {
+            if (response.page <= 1) {
+              return mappedItems;
+            }
+
+            const seenIds = new Set(previousItems.map((item) => item.promptId));
+            const nextItems = mappedItems.filter(
+              (item) => !seenIds.has(item.promptId),
+            );
+
+            return [...previousItems, ...nextItems];
+          });
+          setIsLoading(false);
+          setIsInitialLoad(false);
         }
       })
-      .catch((err) => {
-        console.error("Failed to fetch journey templates:", err);
+      .catch(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+          setIsInitialLoad(false);
+          setErrorToast({
+            title: "Failed to load templates",
+            message: "Unable to fetch templates. Please try again.",
+          });
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [fetchParams]);
 
   const activeRoleFilterCount =
     selectedSellerRoles.length === sellerRoles.length
@@ -665,76 +813,26 @@ const PromptLibrary: React.FC = () => {
     activeIndustryFilterCount;
   const hasActiveSearch = searchValue.trim().length > 0;
   const hasActiveFilters = totalSelectedFilters > 0 || activeTab !== "ALL";
-  const shouldShowResultsCount = hasActiveSearch || hasActiveFilters;
+  const shouldShowResultsCount =
+    (hasActiveSearch || hasActiveFilters || apiResponse) &&
+    (!isLoading || allPrompts.length > 0);
 
-  const allPrompts = React.useMemo(() => {
-    const localPrompts = groupPromptLibraryItems(excelPromptData);
+  const hasNextPage = React.useMemo(() => {
+    if (!apiResponse) {
+      return false;
+    }
+    return currentPage < apiResponse.total_pages;
+  }, [apiResponse, currentPage]);
 
-    if (apiTemplates.length === 0) {
-      return localPrompts;
+  const handleLoadMore = (): void => {
+    if (!hasNextPage || isLoading) {
+      return;
     }
 
-    const journeyItems = apiTemplates.map(mapJourneyTemplateToCardItem);
-    return [...journeyItems, ...localPrompts];
-  }, [apiTemplates]);
+    setCurrentPage((page) => page + 1);
+  };
 
-  const filteredPrompts = React.useMemo(() => {
-    const normalizedSearch = searchValue.trim().toLowerCase();
-
-    const matchingItems = allPrompts.filter((item) => {
-      const matchesTab =
-        activeTab === "ALL" ||
-        (activeTab === "Journey" && item.variant === "journey") ||
-        (activeTab === "Prompts" && item.variant === "prompt");
-
-      const matchesIndustry =
-        selectedIndustries.length === 0 ||
-        selectedIndustries.includes(item.industry);
-
-      const matchesBuyerPersona =
-        selectedBuyerPersonas.length === 0 ||
-        selectedBuyerPersonas.some((selectedPersona) => {
-          // Check if it's a domain/partner name
-          if (selectedPersona === item.reinventionPartner) {
-            return true;
-          }
-          // Check if it's in cxoPersonas or vpPersonas
-          return (
-            item.cxoPersonas.includes(selectedPersona) ||
-            item.vpPersonas.includes(selectedPersona)
-          );
-        });
-
-      const matchesSellerRole =
-        selectedSellerRoles.length === 0 ||
-        selectedSellerRoles.includes(item.sellerRole);
-
-      const matchesSearch =
-        normalizedSearch.length === 0 ||
-        item.prompt.toLowerCase().includes(normalizedSearch) ||
-        item.industry.toLowerCase().includes(normalizedSearch) ||
-        item.promptName.toLowerCase().includes(normalizedSearch) ||
-        item.sellerRole.toLowerCase().includes(normalizedSearch) ||
-        item.reinventionPartner.toLowerCase().includes(normalizedSearch);
-
-      return (
-        matchesTab &&
-        matchesIndustry &&
-        matchesBuyerPersona &&
-        matchesSellerRole &&
-        matchesSearch
-      );
-    });
-
-    return matchingItems;
-  }, [
-    activeTab,
-    allPrompts,
-    searchValue,
-    selectedBuyerPersonas,
-    selectedIndustries,
-    selectedSellerRoles,
-  ]);
+  // Note: filteredPrompts is no longer needed - API now returns only the requested template type
 
   const handlePromptClick = async (
     prompt: PromptLibraryCardItem,
@@ -750,13 +848,14 @@ const PromptLibrary: React.FC = () => {
       const navState = {
         sessionId: response.chat_id,
         initialMessage: prompt.prompt,
-        ...(prompt.templateId && { templateId: prompt.templateId }),
+        askMode: prompt.mode === "ask",
+        ...(prompt.variant === "journey" &&
+          prompt.templateId && { templateId: prompt.templateId }),
       };
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {
         state: navState,
       });
-    } catch (error) {
-      console.error("Failed to create session:", error);
+    } catch {
       setIsCreatingSession(false);
       setErrorToast({
         title: "Failed to start session",
@@ -769,6 +868,16 @@ const PromptLibrary: React.FC = () => {
     setSelectedBuyerPersonas([]);
     setSelectedSellerRoles(sellerRoles);
     setSelectedIndustries(industries);
+    setDebouncedSelectedBuyerPersonas([]);
+    setDebouncedSelectedSellerRoles(sellerRoles);
+    setDebouncedSelectedIndustries(industries);
+    setDebouncedActiveTab(activeTab);
+    setCurrentPage(1);
+    setAllPrompts([]);
+    setApiResponse(null);
+    setIsInitialLoad(true);
+    setSearchValue("");
+    setDebouncedSearchValue("");
   };
 
   return (
@@ -933,16 +1042,41 @@ const PromptLibrary: React.FC = () => {
                   className="prompt-library-search-input"
                 />
               </label>
-              {shouldShowResultsCount && (
+              {shouldShowResultsCount && apiResponse && (
                 <p className="prompt-library-results-count" aria-live="polite">
-                  Showing {filteredPrompts.length} result
-                  {filteredPrompts.length !== 1 ? "s" : ""}
+                  Showing {allPrompts.length} of {apiResponse.total} result
+                  {apiResponse.total !== 1 ? "s" : ""} (Page {apiResponse.page}{" "}
+                  of {apiResponse.total_pages})
                 </p>
               )}
             </div>
 
             <section className="prompt-library-grid" aria-label="Prompt cards">
-              {filteredPrompts.map((prompt) => (
+              {isLoading && isInitialLoad && (
+                <div
+                  style={{
+                    gridColumn: "1 / -1",
+                    minHeight: "45vh",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <EllipseLoader size={56} speed={2} />
+                </div>
+              )}
+              {!isLoading && allPrompts.length === 0 && apiResponse && (
+                <div
+                  style={{
+                    gridColumn: "1 / -1",
+                    textAlign: "center",
+                    padding: "2rem",
+                  }}
+                >
+                  <p>No templates found. Try adjusting your filters.</p>
+                </div>
+              )}
+              {allPrompts.map((prompt) => (
                 <PromptCard
                   key={prompt.promptId}
                   variant={prompt.variant}
@@ -952,6 +1086,23 @@ const PromptLibrary: React.FC = () => {
                   onClick={() => handlePromptClick(prompt)}
                 />
               ))}
+
+              {apiResponse && hasNextPage && (
+                <div className="prompt-library-load-more-row">
+                  <button
+                    type="button"
+                    className="prompt-library-load-more"
+                    onClick={handleLoadMore}
+                    disabled={isLoading}
+                  >
+                    <span>{isLoading ? "Loading more..." : "Load more"}</span>
+                    <LuArrowDown
+                      className="prompt-library-load-more-icon"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              )}
             </section>
           </div>
         </div>

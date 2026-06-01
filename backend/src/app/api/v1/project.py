@@ -72,6 +72,7 @@ from app.services.project_service_new import (
 )
 from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse, ProjectAuditUser
 from app.services.audit_service import emit_audit_event
+from app.helpers import event_helper
 from app.helpers.notification_helper import (
     fire_project_archived,
     fire_project_details_updated,
@@ -94,6 +95,11 @@ security = HTTPBearer(auto_error=False)
 
 router = APIRouter()
 
+_PROJECT_GENERAL_MESSAGE_EXCLUSIONS = {
+    "the journey has been successfully saved",
+    "the step has been successfully updated",
+}
+
 
 CLIENT_DROPDOWN_VALUES = [
     {"client_id": 101, "client_name": "Acme Corporation"},
@@ -115,7 +121,8 @@ PROJECT_TYPE_DROPDOWN_VALUES = [
     "Research",
     "Pre Opportunity",
     "Opportunity",
-    "Delivery"
+    "Delivery",
+    "ITSM"
 ]
 
 TEAM_MEMBERS_DROPDOWN_VALUES = [
@@ -663,6 +670,9 @@ async def create(
     files: list[UploadFile] | None = File(None),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
+    tenant_id = ""
+    user_id = ""
+    actor_name = ""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
@@ -725,6 +735,15 @@ async def create(
                 "message": "Project created.",
             },
         )
+        event_helper.fire_project_created(
+            tenant_id=tenant_id,
+            project_id=str(created_project_id),
+            project_name=payload.project_name,
+            actor_id=str(user_id),
+            actor_name=actor_name,
+            owner_user_id=str(user_id),
+            access_token=credentials.credentials if credentials else None,
+        )
         _emit_project_field_level_audits(
             tenant_id=tenant_id,
             user_id=str(user_id),
@@ -747,6 +766,34 @@ async def create(
             previous_members=[],
             current_members=payload.team_members,
         )
+
+        # ── Notifications (fire-and-forget) ──────────────────────────────
+        if payload.team_members:
+            _curr_idx = _index_team_members(payload.team_members)
+            for _mid in sorted(_curr_idx.keys()):
+                fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(created_project_id),
+                    project_name=payload.project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=str(user_id),
+                    access_token=credentials.credentials if credentials else None,
+                )
+                event_helper.fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(created_project_id),
+                    project_name=payload.project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=str(user_id),
+                    access_token=credentials.credentials if credentials else None,
+                )
+        # ─────────────────────────────────────────────────────────────────
         
         if payload.chat_session_id:
             emit_audit_event(
@@ -793,6 +840,20 @@ async def create(
         raise
     except Exception as e:
         logger.error("Unexpected error in create project: %s", e, exc_info=True)
+        if tenant_id and user_id:
+            try:
+                event_helper.fire_project_failed(
+                    tenant_id=tenant_id,
+                    project_id="",
+                    project_name=project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    owner_user_id=str(user_id),
+                    error_message=str(e),
+                    access_token=credentials.credentials if credentials else None,
+                )
+            except Exception:
+                logger.debug("Failed to fire project.failed event for /create endpoint", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to create project",
@@ -818,6 +879,7 @@ async def create_project_handler(
     x_api_key: str | None = Header(default=None, alias="x-api-key"),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
     chat_session_id: str | None = Form(None),
+    itsm_config: str | None = Form(None),
 ):
     """Create a new project with team members.
     
@@ -837,6 +899,9 @@ async def create_project_handler(
         credentials: Authorization token
     
     """
+    tenant_id = ""
+    user_id = ""
+    actor_name = ""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         
@@ -883,6 +948,15 @@ async def create_project_handler(
             except json.JSONDecodeError as e:
                 raise ValidationError(f"team_members must be valid JSON: {str(e)}") from e
         
+        parsed_itsm_config = None
+        if itsm_config and str(itsm_config).strip():
+            try:
+                parsed_itsm_config = json.loads(itsm_config)
+                if not isinstance(parsed_itsm_config, dict):
+                    raise ValidationError("itsm_config must be a JSON object")
+            except json.JSONDecodeError as e:
+                raise ValidationError(f"itsm_config must be valid JSON: {e}") from e
+
         # Build request object
         request = CreateProjectRequest(
             project_name=project_name,
@@ -896,6 +970,7 @@ async def create_project_handler(
             models=parsed_models,
             agent_selection_policy=agent_selection_policy,
             chat_session_id=UUID(chat_session_id) if chat_session_id else None,
+            itsm_config=parsed_itsm_config,
         )
         
         # Create project
@@ -917,6 +992,15 @@ async def create_project_handler(
             event_data={
                 "message": "Project created.",
             },
+        )
+        event_helper.fire_project_created(
+            tenant_id=tenant_id,
+            project_id=str(project_id),
+            project_name=request.project_name,
+            actor_id=str(user_id),
+            actor_name=actor_name,
+            owner_user_id=str(user_id),
+            access_token=credentials.credentials if credentials else None,
         )
         _emit_project_field_level_audits(
             tenant_id=tenant_id,
@@ -941,6 +1025,34 @@ async def create_project_handler(
             previous_members=[],
             current_members=request.team_members,
         )
+
+        # ── Notifications (fire-and-forget) ──────────────────────────────
+        if request.team_members:
+            _curr_idx = _index_team_members(request.team_members)
+            for _mid in sorted(_curr_idx.keys()):
+                fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(project_id),
+                    project_name=request.project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=str(user_id),
+                    access_token=credentials.credentials if credentials else None,
+                )
+                event_helper.fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(project_id),
+                    project_name=request.project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=str(user_id),
+                    access_token=credentials.credentials if credentials else None,
+                )
+        # ─────────────────────────────────────────────────────────────────
         
         if request.chat_session_id:
             emit_audit_event(
@@ -974,6 +1086,20 @@ async def create_project_handler(
         raise
     except Exception as e:
         logger.error("Unexpected error in create project: %s", e, exc_info=True)
+        if tenant_id and user_id:
+            try:
+                event_helper.fire_project_failed(
+                    tenant_id=tenant_id,
+                    project_id="",
+                    project_name=project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    owner_user_id=str(user_id),
+                    error_message=str(e),
+                    access_token=credentials.credentials if credentials else None,
+                )
+            except Exception:
+                logger.debug("Failed to fire project.failed event for / endpoint", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to create project",
@@ -1127,6 +1253,7 @@ async def edit_project_handler(
     team_members: str | None = Form(None),
     models: str | None = Form(None),
     agent_selection_policy: str | None = Form(None),
+    itsm_config: str | None = Form(None),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     """Edit an existing project without context updates.
@@ -1158,6 +1285,8 @@ async def edit_project_handler(
             provided_fields.add("models")
         if agent_selection_policy is not None:
             provided_fields.add("agent_selection_policy")
+        if itsm_config is not None:
+            provided_fields.add("itsm_config")
 
         previous_team_members = (
             existing_project.get("team_members")
@@ -1227,6 +1356,15 @@ async def edit_project_handler(
                 except json.JSONDecodeError as e:
                     raise ValidationError(f"team_members must be valid JSON: {str(e)}")
 
+        parsed_itsm_config = None
+        if itsm_config is not None and str(itsm_config).strip():
+            try:
+                parsed_itsm_config = json.loads(itsm_config)
+                if not isinstance(parsed_itsm_config, dict):
+                    raise ValidationError("itsm_config must be a JSON object")
+            except json.JSONDecodeError as e:
+                raise ValidationError(f"itsm_config must be valid JSON: {e}") from e
+
         request = UpdateProjectRequest(
             project_name=normalized_project_name,
             project_type=normalized_project_type,
@@ -1238,6 +1376,7 @@ async def edit_project_handler(
             team_members=parsed_team_members,
             models=parsed_models,
             agent_selection_policy=normalized_agent_selection_policy,
+            itsm_config=parsed_itsm_config,
         )
 
         updated_project_id = update_project_new(
@@ -1318,6 +1457,16 @@ async def edit_project_handler(
                 actor_id=str(user_id),
                 actor_name=actor_name,
                 owner_user_id=_owner_id,
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_project_details_updated(
+                tenant_id=tenant_id,
+                project_id=str(updated_project_id),
+                project_name=_proj_name,
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_owner_id,
+                access_token=credentials.credentials if credentials else None,
             )
 
         if request.team_members is not None:
@@ -1333,6 +1482,18 @@ async def edit_project_handler(
                     added_user_id=_mid,
                     added_user_name=_curr_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
+                )
+                event_helper.fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
                 )
             for _mid in sorted(set(_prev_idx.keys()) - set(_curr_idx.keys())):
                 fire_team_member_removed(
@@ -1344,6 +1505,18 @@ async def edit_project_handler(
                     removed_user_id=_mid,
                     removed_user_name=_prev_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
+                )
+                event_helper.fire_team_member_removed(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    removed_user_id=_mid,
+                    removed_user_name=_prev_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
                 )
         # ─────────────────────────────────────────────────────────────────
 
@@ -1401,9 +1574,13 @@ async def get_archived_projects(
 ):
     """Return archived (soft-deleted) projects that belong to the authenticated tenant."""
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
 
-        return list_archived_projects_for_tenant(tenant_id, project_id=project_id)
+        return list_archived_projects_for_tenant(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=project_id,
+        )
 
     except HTTPException:
         raise
@@ -1422,8 +1599,12 @@ async def get_archived_project_by_id(
 ):
     """Return a specific archived (soft-deleted) project for the authenticated tenant."""
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
-        projects = list_archived_projects_for_tenant(tenant_id=tenant_id, project_id=project_id)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+        projects = list_archived_projects_for_tenant(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=project_id,
+        )
         if not projects:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -1475,6 +1656,17 @@ async def restore_project_by_id(
                 actor_name=actor_name,
                 owner_user_id=_creator_id,
                 all_member_user_ids=_member_ids,
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_project_restored(
+                tenant_id=tenant_id,
+                project_id=str(project_id),
+                project_name=_proj_name or str(project_id),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_creator_id,
+                all_member_user_ids=_member_ids,
+                access_token=credentials.credentials if credentials else None,
             )
         # ─────────────────────────────────────────────────────────────────
 
@@ -1839,6 +2031,10 @@ async def get_project_audit_events(
             # Determine category
             category = _classify_audit_event(event_type, event_data)
 
+            # Hide case-specific journey/step updates from project-level general events.
+            if category == "general" and _should_exclude_project_general_message(message):
+                continue
+
             entry = ProjectAuditEntry(
                 message=message,
                 timestamp=occurred_at,
@@ -1940,6 +2136,11 @@ def _classify_audit_event(event_type: str, event_data: dict) -> str:
         if "team member" in message:
             return "team-members"
     return "general"
+
+
+def _should_exclude_project_general_message(message: str) -> bool:
+    normalized = str(message or "").strip().lower()
+    return normalized in _PROJECT_GENERAL_MESSAGE_EXCLUSIONS
 
 
 @router.get("/{project_id}", response_model=ProjectEntityResponse)
@@ -2080,6 +2281,16 @@ async def update_project_by_id(
                 actor_id=str(user_id),
                 actor_name=actor_name,
                 owner_user_id=_owner_id,
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_project_details_updated(
+                tenant_id=tenant_id,
+                project_id=str(updated_project_id),
+                project_name=_proj_name,
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_owner_id,
+                access_token=credentials.credentials if credentials else None,
             )
 
         if request.team_members is not None:
@@ -2095,6 +2306,18 @@ async def update_project_by_id(
                     added_user_id=_mid,
                     added_user_name=_curr_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
+                )
+                event_helper.fire_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    added_user_id=_mid,
+                    added_user_name=_curr_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
                 )
             for _mid in sorted(set(_prev_idx.keys()) - set(_curr_idx.keys())):
                 fire_team_member_removed(
@@ -2106,6 +2329,18 @@ async def update_project_by_id(
                     removed_user_id=_mid,
                     removed_user_name=_prev_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
+                )
+                event_helper.fire_team_member_removed(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    removed_user_id=_mid,
+                    removed_user_name=_prev_idx[_mid]["display_name"],
+                    owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
                 )
         # ─────────────────────────────────────────────────────────────────
 
@@ -2173,6 +2408,17 @@ async def delete_project_by_id(
                 actor_name=actor_name,
                 owner_user_id=_creator_id,
                 all_member_user_ids=_member_ids,
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_project_archived(
+                tenant_id=tenant_id,
+                project_id=str(project_id),
+                project_name=_proj_name or str(project_id),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                owner_user_id=_creator_id,
+                all_member_user_ids=_member_ids,
+                access_token=credentials.credentials if credentials else None,
             )
         # ─────────────────────────────────────────────────────────────────
 

@@ -1,6 +1,7 @@
-import type { FormMetadata } from '../llm-form-engine/types';
+import type { FormMetadata } from "../llm-form-engine/types";
+import type { CollabStepAccessFromApi } from "../api/session-api";
 
-import type { SSEMessage } from './useSSE';
+import type { SSEMessage } from "./useSSE";
 
 /**
  * Session state types (used by useSession and consumers).
@@ -10,6 +11,10 @@ export interface SessionData {
   sessionId: string;
   journeyId?: string;
   projectId?: string;
+  /** Chat session type (e.g. collab-chat) from chat session APIs. */
+  chatType?: string | null;
+  /** Per-step collaboration access for collab chats. */
+  collab?: CollabStepAccessFromApi[] | null;
   /** Journey/conversation title (e.g. from GET chat-session or draft); used for app-canvas__doc-tab-title. */
   title?: string | null;
   /** Journey status: journey_started, journey_completed, etc. */
@@ -20,15 +25,23 @@ export interface SessionData {
 }
 
 export interface StepItem {
-  'Step No.': string;
-  'Step Name': string;
+  "Step No.": string;
+  "Step Name": string;
   Description: string;
-  'Pre-Requisite': string | null;
+  "Pre-Requisite": string | null;
+}
+
+export interface LinkItem {
+  label: string;
+  url: string;
+  badge?: string;
+  description?: string;
 }
 
 export type MessagePart =
-  | { type: 'text'; value: string }
-  | { type: 'metadata'; value: FormMetadata };
+  | { type: "text"; value: string }
+  | { type: "metadata"; value: FormMetadata }
+  | { type: "link"; value: LinkItem[] };
 
 /** File upload item for user messages (file-only flow) */
 export interface FileUploadItem {
@@ -45,13 +58,13 @@ export interface FileUploadItem {
 
 export interface ChatMessage {
   id: string;
-  role: 'user' | 'assistant' | 'system';
+  role: "user" | "assistant" | "system";
   content: string; // Kept for backward compatibility, but parts is the source of truth
   parts?: MessagePart[]; // Sequential parts preserving stream order (text + metadata)
   fileUploads?: FileUploadItem[]; // File upload bubbles (file-only flow)
   /** Artifact or MCP UI message */
-  type?: 'artifact' | 'MCP_UI';
-  artifactType?: 'ppt';
+  type?: "artifact" | "MCP_UI";
+  artifactType?: string;
   url?: string;
   fileName?: string;
   /** For PPT artifact messages from history: MinIO bucket name for on-demand presigned URL */
@@ -71,14 +84,25 @@ export interface ChatMessage {
   isFinal?: boolean; // Indicates if message is complete (streaming finished, no pending metadata)
   metadataSubmitted?: boolean; // Indicates if metadata form has been submitted
   hasMetadata?: boolean; // Indicates if message contains metadata forms
+  submittedInputs?: Record<string, unknown>;
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
-  reasoningThread?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
+  reasoningThread?: Array<{
+    subject: string;
+    content: string;
+    kind?: "journey_source";
+    /** For journey_source entries: mode from flow_name */
+    mode?: string;
+    /** For journey_source entries: model name */
+    model?: string;
+    /** For journey_source entries: links to show in expanded state */
+    links?: LinkItem[];
+  }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
     /** 'ask' for mdRenderer markdown canvas, 'journey' for agent journey canvas */
-    kind: 'ask' | 'journey';
+    kind: "ask" | "journey";
     /** Display title (cropped in UI) */
     title: string;
     /** For ask mode: the raw markdown content to download */
@@ -93,7 +117,7 @@ export interface SendMessageOptions {
   askMode?: boolean | null;
 }
 
-export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
+export type SessionStatus = "idle" | "loading" | "ready" | "error";
 
 /** Return type of the useSession hook. */
 export interface UseSessionReturn {
@@ -108,7 +132,11 @@ export interface UseSessionReturn {
   isStreaming: boolean;
   activeStreams: number;
   handleMetadataSubmit: (messageId: string) => void;
-  addFileUploadMessages: (files: File[], content?: string, isInitialCombined?: boolean) => void;
+  addFileUploadMessages: (
+    files: File[],
+    content?: string,
+    isInitialCombined?: boolean,
+  ) => void;
   startTextStreamOnly: (content: string, onStreamComplete?: () => void) => void;
   startUploadStream: () => void;
   processSSEMessage: (event: SSEMessage) => void;

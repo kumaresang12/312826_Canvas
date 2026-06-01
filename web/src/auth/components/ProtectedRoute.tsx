@@ -2,7 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
 import Loader from '../../components/Loader';
-import { ROUTE_PATHS } from '../../router/routes';
+import { ROUTE_PATHS } from '../../router/paths';
 import { STORAGE_KEYS } from '../authUtils';
 import { useAuth } from '../hooks/useAuth';
 
@@ -15,6 +15,21 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
   const { status, user } = useAuth();
   const location = useLocation();
 
+  React.useEffect(() => {
+    const isLogoutInProgress = sessionStorage.getItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS) === '1';
+    if (status === 'authenticated') {
+      return;
+    }
+    if (status === 'loading' || status === 'error') {
+      return;
+    }
+
+    const returnTo = `${location.pathname}${location.search}${location.hash}`;
+    if (!isLogoutInProgress) {
+      localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, returnTo);
+    }
+  }, [status, location.pathname, location.search, location.hash]);
+
   if (status === 'loading') {
     return <Loader text="Loading..." />;
   }
@@ -22,8 +37,6 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
     return <Navigate to={ROUTE_PATHS.UNAUTHORIZED} replace />;
   }
   if (status !== 'authenticated') {
-    // Save current location for redirect after login
-    localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, location.pathname);
     return <Navigate to={ROUTE_PATHS.LOGIN} replace />;
   }
 

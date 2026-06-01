@@ -51,7 +51,7 @@ function truncateStepTitle(title: string, maxChars: number): string {
   return `${title.slice(0, maxChars)}...`;
 }
 
-const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
+const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) => {
   const d = data as DiagramStepNodeData;
   const location = useLocation();
   const stateAny = (location.state ?? {});
@@ -60,7 +60,8 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
   const isTaskView = task_id != null && step_id != null;
   const taskDisabled = Boolean((d as unknown as Record<string, unknown>)?.disabled === true);
   const { openStepConfig, activeStepId } = useRightPanel();
-  const selected = activeStepId === d.id;
+  // selected = active in right-panel OR selected via RF marquee grouping
+  const selected = activeStepId === d.id || rfSelected === true;
   const [isHovered, setIsHovered] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [dropdownAnchorEl, setDropdownAnchorEl] = useState<HTMLElement | null>(null);
@@ -338,7 +339,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
           <div className="journey-flow-diagram__step-node-actions nodrag">
             <button
               type="button"
-              className="journey-flow-diagram__step-node-action"
+              className="journey-flow-diagram__step-node-action journey-flow-diagram__drag-handle"
               aria-label="Move"
               onClick={(e) => e.stopPropagation()}
             >

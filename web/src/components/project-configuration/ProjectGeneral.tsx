@@ -1,15 +1,19 @@
-import { Dropdown, type DropdownOption } from '@reinvention-ai/canvas-core';
-import type { FC } from 'react';
-import React, { useMemo, useRef } from 'react';
+import { Dropdown, type DropdownOption } from "@reinvention-ai/canvas-core";
+import type { FC } from "react";
+import React, { useMemo, useRef } from "react";
 
 import type {
   ProjectClientOption,
   ProjectIndustryOption,
   ProjectTypeOption,
-} from '../../api/session-api';
-import AppTooltip from '../AppTooltip';
-import calendarIcon from '../../icons/calendar.svg';
-import { fromNativeDate, toNativeDate, validateProject } from '../../utils/validation';
+} from "../../api/session-api";
+import AppTooltip from "../AppTooltip";
+import calendarIcon from "../../icons/calendar.svg";
+import {
+  fromNativeDate,
+  toNativeDate,
+  validateProject,
+} from "../../utils/validation";
 
 export interface ProjectGeneralErrors {
   projectName?: string;
@@ -36,23 +40,20 @@ export interface ProjectGeneralValidationInput {
  */
 export function validateProjectGeneral(
   input: ProjectGeneralValidationInput,
-  existingProjectNames: string[] = []
+  existingProjectNames: string[] = [],
 ): ProjectGeneralErrors {
   // Description is intentionally not mandatory on save (do not validate here).
   const errors = validateProject(
     input.projectName,
     input.startDate,
     input.endDate,
-    existingProjectNames
+    existingProjectNames,
   );
 
   // Important: only include keys with actual error messages.
   // ProjectConfigurationTabs currently checks Object.keys(errors).length to decide if validation failed.
   const mapped: ProjectGeneralErrors = {};
   if (errors.projectName) mapped.projectName = errors.projectName;
-  if (input.description.trim().length > 100) {
-    mapped.description = 'Project description must be no more than 100 characters';
-  }
   if (errors.startDate) mapped.startDate = errors.startDate;
   if (errors.endDate) mapped.endDate = errors.endDate;
   return mapped;
@@ -66,6 +67,9 @@ interface ProjectGeneralProps {
   endDate?: string;
   client?: string;
   industry?: string;
+  githubRepoLink?: string;
+  branchName?: string;
+  patToken?: string;
   projectTypeOptions?: ProjectTypeOption[];
   clientOptions?: ProjectClientOption[];
   industryOptions?: ProjectIndustryOption[];
@@ -77,16 +81,22 @@ interface ProjectGeneralProps {
   onEndDateChange?: (date: string) => void;
   onClientChange?: (value: string) => void;
   onIndustryChange?: (value: string) => void;
+  onGithubRepoLinkChange?: (value: string) => void;
+  onBranchNameChange?: (value: string) => void;
+  onPatTokenChange?: (value: string) => void;
 }
 
 const ProjectGeneral: FC<ProjectGeneralProps> = ({
-  projectName = '',
-  projectType = '',
-  description = '',
-  startDate = '',
-  endDate = '',
-  client = '',
-  industry = '',
+  projectName = "",
+  projectType = "",
+  description = "",
+  startDate = "",
+  endDate = "",
+  client = "",
+  industry = "",
+  githubRepoLink = "",
+  branchName = "",
+  patToken = "",
   projectTypeOptions = [],
   clientOptions = [],
   industryOptions = [],
@@ -98,6 +108,9 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
   onEndDateChange,
   onClientChange,
   onIndustryChange,
+  onGithubRepoLinkChange,
+  onBranchNameChange,
+  onPatTokenChange,
 }) => {
   const startDateInputRef = useRef<HTMLInputElement>(null);
   const endDateInputRef = useRef<HTMLInputElement>(null);
@@ -109,7 +122,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
         label: c.client_name,
         value: c.client_name,
       })),
-    [clientOptions]
+    [clientOptions],
   );
 
   const industryDropdownOptions: DropdownOption[] = useMemo(
@@ -121,28 +134,30 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           label: i.value,
           value: i.value,
         })),
-    [industryOptions]
+    [industryOptions],
   );
 
   const projectTypeDropdownOptions: DropdownOption[] = useMemo(() => {
     const mapped = projectTypeOptions
-      .filter((opt) => (typeof opt === 'string' ? true : opt.is_active !== false))
+      .filter((opt) =>
+        typeof opt === "string" ? true : opt.is_active !== false,
+      )
       .map((opt, index) => {
         const value =
-          (typeof opt === 'string' ? opt : null)?.trim() ||
-          (typeof opt === 'string' ? '' : opt.value?.trim()) ||
-          (typeof opt === 'string' ? '' : opt.label?.trim()) ||
-          (typeof opt === 'string' ? '' : opt.name?.trim()) ||
-          (typeof opt === 'string' ? '' : opt.project_type?.trim()) ||
-          (typeof opt === 'string' ? '' : opt.key?.trim()) ||
-          '';
+          (typeof opt === "string" ? opt : null)?.trim() ||
+          (typeof opt === "string" ? "" : opt.value?.trim()) ||
+          (typeof opt === "string" ? "" : opt.label?.trim()) ||
+          (typeof opt === "string" ? "" : opt.name?.trim()) ||
+          (typeof opt === "string" ? "" : opt.project_type?.trim()) ||
+          (typeof opt === "string" ? "" : opt.key?.trim()) ||
+          "";
         if (!value) return null;
 
         return {
           id: String(
-            typeof opt === 'string'
+            typeof opt === "string"
               ? value
-              : (opt.id ?? opt.key ?? value ?? `project-type-${index + 1}`)
+              : (opt.id ?? opt.key ?? value ?? `project-type-${index + 1}`),
           ),
           label: value,
           value,
@@ -157,11 +172,13 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
   const openEndDatePicker = () => endDateInputRef.current?.showPicker?.();
 
   const onDateFieldKeyDown = (e: React.KeyboardEvent, open: () => void) => {
-    if (e.key === 'Enter' || e.key === ' ') {
+    if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       open();
     }
   };
+
+  const isItsmProject = (projectType ?? "").trim().toUpperCase() === "ITSM";
 
   return (
     <div className="flex flex-col gap-4">
@@ -193,8 +210,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             aria-required="true"
             className={`w-full h-10 border rounded-md px-3 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
               errors.projectName
-                ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
-                : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
+                ? "border-[var(--color-danger)] focus:ring-[var(--color-danger)]"
+                : "border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]"
             }`}
           />
           {errors.projectName && (
@@ -239,8 +256,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           aria-required="true"
           className={`w-full min-h-10 border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
             errors.description
-              ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
-              : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
+              ? "border-[var(--color-danger)] focus:ring-[var(--color-danger)]"
+              : "border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]"
           }`}
         />
         {errors.description && (
@@ -253,7 +270,9 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
       {/* Client and Industry */}
       <div className="flex flex-row gap-4 w-full">
         <div className="flex flex-col flex-1 min-w-0">
-          <label className="text-xs text-[color:var(--color-text-secondary)] mb-1">Client</label>
+          <label className="text-xs text-[color:var(--color-text-secondary)] mb-1">
+            Client
+          </label>
           <div className="w-full">
             <Dropdown
               options={clientDropdownOptions}
@@ -266,7 +285,9 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
         </div>
 
         <div className="flex flex-col flex-1 min-w-0">
-          <label className="text-xs text-[color:var(--color-text-secondary)] mb-1">Industry</label>
+          <label className="text-xs text-[color:var(--color-text-secondary)] mb-1">
+            Industry
+          </label>
           <div className="w-full">
             <Dropdown
               options={industryDropdownOptions}
@@ -278,6 +299,62 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           </div>
         </div>
       </div>
+
+      {/* ITSM-Specific Fields */}
+      {isItsmProject && (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col flex-1">
+            <label
+              htmlFor="github-repo-link"
+              className="text-xs text-[color:var(--color-text-secondary)] mb-1"
+            >
+              GitHub Repository Link
+            </label>
+            <input
+              id="github-repo-link"
+              type="text"
+              value={githubRepoLink}
+              onChange={(e) => onGithubRepoLinkChange?.(e.target.value)}
+              placeholder="https://github.com/owner/repo"
+              className="w-full h-10 border rounded-md px-3 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]"
+            />
+          </div>
+          <div className="flex flex-row gap-4 w-full">
+            <div className="flex flex-col flex-1">
+              <label
+                htmlFor="branch-name"
+                className="text-xs text-[color:var(--color-text-secondary)] mb-1"
+              >
+                Branch Name
+              </label>
+              <input
+                id="branch-name"
+                type="text"
+                value={branchName}
+                onChange={(e) => onBranchNameChange?.(e.target.value)}
+                placeholder="main"
+                className="w-full h-10 border rounded-md px-3 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]"
+              />
+            </div>
+            <div className="flex flex-col flex-1">
+              <label
+                htmlFor="pat-token"
+                className="text-xs text-[color:var(--color-text-secondary)] mb-1"
+              >
+                PAT Token
+              </label>
+              <input
+                id="pat-token"
+                type="password"
+                value={patToken}
+                onChange={(e) => onPatTokenChange?.(e.target.value)}
+                placeholder="Personal Access Token"
+                className="w-full h-10 border rounded-md px-3 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]"
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Date Section */}
       <div className="flex gap-4">
@@ -297,7 +374,9 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               tabIndex={-1}
               className="absolute opacity-0 w-0 h-0 pointer-events-none"
               value={toNativeDate(startDate)}
-              onChange={(e) => onStartDateChange?.(fromNativeDate(e.target.value))}
+              onChange={(e) =>
+                onStartDateChange?.(fromNativeDate(e.target.value))
+              }
             />
             <input
               id="start-date"
@@ -309,8 +388,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               onKeyDown={(e) => onDateFieldKeyDown(e, openStartDatePicker)}
               className={`w-full h-10 border rounded-md px-3 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
                 errors.startDate
-                  ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
-                  : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
+                  ? "border-[var(--color-danger)] focus:ring-[var(--color-danger)]"
+                  : "border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]"
               }`}
             />
             <img
@@ -343,7 +422,9 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               tabIndex={-1}
               className="absolute opacity-0 w-0 h-0 pointer-events-none"
               value={toNativeDate(endDate)}
-              onChange={(e) => onEndDateChange?.(fromNativeDate(e.target.value))}
+              onChange={(e) =>
+                onEndDateChange?.(fromNativeDate(e.target.value))
+              }
             />
             <input
               id="end-date"
@@ -355,8 +436,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               onKeyDown={(e) => onDateFieldKeyDown(e, openEndDatePicker)}
               className={`w-full h-10 border rounded-md px-3 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
                 errors.endDate
-                  ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
-                  : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
+                  ? "border-[var(--color-danger)] focus:ring-[var(--color-danger)]"
+                  : "border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]"
               }`}
             />
             <img

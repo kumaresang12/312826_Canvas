@@ -1,11 +1,14 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-api';
-import { ROUTE_PATHS } from '../../router/routes';
+import { exportAndDownloadArtifact } from '../../api/artifacts-api';
+import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
+import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
 import AppTooltip from '../AppTooltip';
 
+import { handleNotificationInviteResponse } from './inviteResponse';
 import { NotificationIcon } from './notificationIcons';
 
 function formatRelativeTime(createdAt: string | number): string {
@@ -22,6 +25,10 @@ function formatRelativeTime(createdAt: string | number): string {
   return d.toLocaleDateString();
 }
 
+function isTechnicalIdDetailLabel(label: string): boolean {
+  return /\bid\b/i.test(label.trim());
+}
+
 interface NotificationDetailProps {
   notification: Notification | null;
 }
@@ -29,9 +36,15 @@ interface NotificationDetailProps {
 export function NotificationDetail({ notification }: NotificationDetailProps) {
   const closePanel = useNotificationStore((s) => s.closePanel);
   const markAsRead = useNotificationStore((s) => s.markAsRead);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
+  const markInviteResponded = useNotificationStore((s) => s.markInviteResponded);
+  const respondedInviteIds = useNotificationStore((s) => s.respondedInviteIds);
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const respondToCollabInvite = useRespondToCollabInvite();
   const patchWorklistTask = useUpdateWorklistTask();
+  const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   if (!notification) {
     return (
@@ -43,9 +56,28 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
+  const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const detailBody = notification.detailBody?.trim();
   const keyDetails = notification.keyDetails ?? [];
-  const hasKeyDetails = keyDetails.length > 0;
+  const keyDetailValue = (label: string): string => {
+    const target = label.trim().toLowerCase();
+    return keyDetails.find((detail) => detail.label.trim().toLowerCase() === target)?.value?.trim() ?? '';
+  };
+  const collabInviteStepId =
+    String(notification.raw?.step_id ?? '').trim() ||
+    keyDetailValue('Step ID') ||
+    keyDetailValue('Step') ||
+    String(notification.relatedObject?.id ?? '').trim();
+  const collabInviteCollabId =
+    String(notification.raw?.collab_id ?? '').trim() ||
+    keyDetailValue('Collaboration') ||
+    keyDetailValue('Collab ID');
+  const hasCollabInviteAction =
+    notification.type === 'collaboration_invited' &&
+    Boolean(collabInviteStepId && collabInviteCollabId) &&
+    !respondedInviteIds.has(notification.id);
+  const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
+  const hasKeyDetails = visibleKeyDetails.length > 0;
 
   const handleViewTask = async () => {
     if (!notification.taskContext) return;
@@ -88,6 +120,60 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     }
   };
 
+  const handleDownload = async () => {
+    if (!notification.exportContext) return;
+    const { artifactId, fileName, exportFormat } = notification.exportContext;
+
+    try {
+      setIsDownloading(true);
+      const format = exportFormat ?? 'json';
+      const downloadFileName = fileName || `document.${format}`;
+
+      await exportAndDownloadArtifact(
+        artifactId,
+        downloadFileName,
+        {
+          format,
+          options: {
+            watermark: true,
+            include_metadata: true,
+          },
+        }
+      );
+
+      if (notification.status === 'unread') {
+        markAsRead(notification.id);
+      }
+    } catch (error) {
+      console.error('Failed to download document:', error);
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const handleInviteResponse = async (_action: 'accept' | 'decline') => {
+    if (!hasCollabInviteAction) return;
+
+    try {
+      setIsSubmittingInviteResponse(true);
+      await handleNotificationInviteResponse({
+        action: _action,
+        hasCollabInviteAction,
+        collabInviteStepId,
+        collabInviteCollabId,
+        notificationId: notification.id,
+        isUnread: notification.status === 'unread',
+        respondToCollabInvite,
+        setInviteResponseToast,
+        markInviteResponded,
+        markAsRead,
+        onSuccess: closePanel,
+      });
+    } finally {
+      setIsSubmittingInviteResponse(false);
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Header block: icon + title row (Figma / list alignment) */}
@@ -116,30 +202,60 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
             {detailBody}
           </p>
         )}
-        <div className="mt-4 flex min-w-0 items-center gap-1 text-notification-caption text-[var(--color-text-tertiary)]">
-          <span className="shrink-0">{formatRelativeTime(notification.createdAt)}</span>
-          {relatedLabel && (
-            <>
-              <span className="shrink-0"> · </span>
-              <AppTooltip content={relatedLabel} multiline>
-                <span className="min-w-0 truncate">
-                  {relatedLabel}
-                </span>
-              </AppTooltip>
-            </>
-          )}
-        </div>
-        {hasTaskAction && (
-          <div className="mt-2 flex w-full justify-end">
+        <div className="mt-4 flex min-w-0 items-center justify-between gap-3">
+          <span className="flex min-w-0 items-center gap-1 text-notification-caption text-[var(--color-text-tertiary)]">
+            <span className="shrink-0">{formatRelativeTime(notification.createdAt)}</span>
+            {relatedLabel && (
+              <>
+                <span className="shrink-0"> · </span>
+                <AppTooltip content={relatedLabel} multiline>
+                  <span className="min-w-0 truncate">
+                    {relatedLabel}
+                  </span>
+                </AppTooltip>
+              </>
+            )}
+          </span>
+          {hasTaskAction && (
             <button
               type="button"
               onClick={handleViewTask}
-              className="notification-view-task-btn px-2 py-1 text-notification-caption font-medium hover:underline"
+              className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline"
             >
-              View <span className="notification-view-task-arrow" aria-hidden>→</span>
+              View Task <span className="notification-view-task-arrow" aria-hidden>→</span>
             </button>
-          </div>
-        )}
+          )}
+          {hasExportAction && (
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={isDownloading}
+              className="notification-download-btn shrink-0 px-2 py-1 text-notification-caption font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
+            </button>
+          )}
+          {hasCollabInviteAction && (
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleInviteResponse('accept')}
+                disabled={isSubmittingInviteResponse}
+                className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSubmittingInviteResponse ? 'Processing…' : 'Accept'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleInviteResponse('decline')}
+                disabled={isSubmittingInviteResponse}
+                className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSubmittingInviteResponse ? 'Processing…' : 'Decline'}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {(hasKeyDetails || notification.taskContext) && (
@@ -149,7 +265,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
           </h4>
           <ul className="list-inside list-disc space-y-1 text-notification-body text-[var(--color-text-secondary)]">
             {hasKeyDetails
-              ? keyDetails.map((detail, idx) => (
+              ? visibleKeyDetails.map((detail, idx) => (
                   <li key={`${detail.label}-${detail.value}-${idx}`}>
                     {detail.label}: {detail.value}
                   </li>

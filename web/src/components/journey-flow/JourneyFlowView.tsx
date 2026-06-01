@@ -3,7 +3,9 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  PanOnScrollMode,
   ReactFlow,
+  SelectionMode,
   useReactFlow,
   useViewport,
   type Edge,
@@ -36,14 +38,13 @@ import type { StrategyFlowStep } from '../../utils/journeyFlowTypes';
 
 import FinishNode from './FinishNode';
 import PhaseNode from './PhaseNode';
+import JourneyFlowEmptyState from './JourneyFlowEmptyState';
 import SingleLineEdge from './SingleLineEdge';
 import StartNode from './StartNode';
 import StepNode from './StepNode';
 
 import '@xyflow/react/dist/style.css';
 
-const JOURNEY_LOADER_BG = img('journey-loader-text.svg');
-const JOURNEY_HEXAGON_ICON = img('journey-hexagon.svg');
 const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
 const JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
@@ -275,9 +276,11 @@ function FitViewAfterLoad({
 function PhaseBackgroundsPortal({
   phaseBackgrounds,
   mountRef,
+  onPhaseSelect,
 }: {
   phaseBackgrounds: PhaseBackgroundItem[];
   mountRef: React.RefObject<HTMLDivElement | null>;
+  onPhaseSelect?: (phase: PhaseBackgroundItem) => void;
 }) {
   const { x, y, zoom } = useViewport();
   const mount = mountRef.current;
@@ -331,6 +334,8 @@ function PhaseBackgroundsPortal({
                 borderColor: headerBorderColor,
                 pointerEvents: 'auto',
               }}
+              onPointerDown={() => onPhaseSelect?.(p)}
+              onClick={() => onPhaseSelect?.(p)}
             >
               <div className="journey-flow-phase-node__label-row">
                 <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
@@ -424,6 +429,36 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
   // Rightmost extent of phase backgrounds (used to compute fit width)
   const phaseRightmost =
     phaseBackgrounds.length > 0 ? Math.max(...phaseBackgrounds.map((p) => p.x + p.width)) : 0;
+
+  const handlePhaseSelect = useCallback((phase: PhaseBackgroundItem) => {
+    console.log('Selected phase:', phase);
+  }, []);
+
+  const handleSelectionChange = useCallback(
+    ({ nodes: selectedNodes }: { nodes: Node[] }) => {
+      const selectedSteps: StepNodeData[] = [];
+      const selectedSubSteps: StepNodeData[] = [];
+
+      selectedNodes.forEach((selectedNode) => {
+        if (selectedNode.type !== 'stepNode') return;
+        const stepData = selectedNode.data as StepNodeData;
+        // A sub-step has a non-null parentStepId
+        if (stepData?.parentStepId) {
+          selectedSubSteps.push(stepData);
+        } else {
+          selectedSteps.push(stepData);
+        }
+      });
+
+      if (selectedSteps.length > 0) {
+        console.log('Selected steps:', selectedSteps.map((s) => ({ id: s.id, title: s.title, phaseId: s.phaseId })));
+      }
+      if (selectedSubSteps.length > 0) {
+        console.log('Selected sub-steps:', selectedSubSteps.map((s) => ({ id: s.id, title: s.title, parentStepId: s.parentStepId })));
+      }
+    },
+    []
+  );
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -565,6 +600,8 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
       if (n.type === 'stepNode') {
         return {
           ...n,
+          dragHandle: '.journey-flow-step-node__move-icon',
+          selectable: true,
           data: {
             ...n.data,
             onCopyStep: handleCopyStep,
@@ -785,23 +822,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
 
   // No flow loaded yet: show journey loader only (no content-actions until flow is loaded)
   if (doc === null) {
-    return (
-      <div
-        className="journey-flow-view journey-flow-view--empty"
-        data-state="empty"
-        style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
-      >
-        <div className="journey-flow-empty__content">
-          <div className="journey-flow-empty__icon" aria-hidden>
-            <img src={JOURNEY_HEXAGON_ICON} alt="" className="svg-icon" width={20} height={20} />
-          </div>
-          <h2 className="journey-flow-empty__title">Start your reinvention journey</h2>
-          <p className="journey-flow-empty__subtitle">
-            Leverage intelligence, signals, and agents to drive change
-          </p>
-        </div>
-      </div>
-    );
+    return <JourneyFlowEmptyState />;
   }
 
   return (
@@ -838,6 +859,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
+          onSelectionChange={handleSelectionChange}
           onNodeClick={handleNodeClick}
           onNodeDragStop={onNodeDragStop}
           nodeTypes={nodeTypes}
@@ -848,13 +870,24 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           fitViewOptions={{ padding: 0.2, maxZoom: 1, minZoom: 0.25 }}
           minZoom={0.25}
           maxZoom={1.5}
+          elementsSelectable
+          panOnDrag={[1, 2]}
           panOnScroll
+          panOnScrollMode={PanOnScrollMode.Vertical}
+          zoomOnScroll={false}
+          preventScrolling
+          selectionOnDrag
+          selectionMode={SelectionMode.Partial}
           defaultEdgeOptions={{ type: 'singleLine' }}
           proOptions={{ hideAttribution: true }}
           className="journey-flow-react-flow"
         >
           {phaseBackgrounds.length > 0 && (
-            <PhaseBackgroundsPortal phaseBackgrounds={phaseBackgrounds} mountRef={phaseLayerRef} />
+            <PhaseBackgroundsPortal
+              phaseBackgrounds={phaseBackgrounds}
+              mountRef={phaseLayerRef}
+              onPhaseSelect={handlePhaseSelect}
+            />
           )}
           <FitViewAfterLoad
             flowLayoutKey={flowLayoutKey}
@@ -880,7 +913,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
               className="journey-flow-phase-layer"
               aria-hidden
               style={{
-                zIndex: -1,
+                zIndex: 2,
                 position: 'absolute',
                 left: 0,
                 top: 0,

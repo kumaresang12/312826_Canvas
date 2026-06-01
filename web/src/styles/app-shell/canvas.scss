@@ -480,7 +480,16 @@
   display: flex;
   justify-content: center;
   align-items: flex-start;
+}
 
+.app-canvas__ask-mode-panel-content {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 960px);
+  gap: 32px;
+}
+
+.app-canvas__ask-mode-panel-body {
   .markdown-content {
     width: min(100%, 960px);
     min-height: calc(100% - 8px);

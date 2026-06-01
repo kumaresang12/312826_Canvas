@@ -1,16 +1,20 @@
-import { Button, Typography } from "@reinvention-ai/canvas-core";
+import { Button, Toast, Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
 import { Link, Navigate } from "react-router-dom";
-
 import { useAuth } from "../auth/hooks/useAuth";
-import Loader from "../components/Loader";
+import { STORAGE_KEYS } from "../auth/authUtils";
+import AuthSkeletonScreen from "../auth/components/AuthSkeletonScreen";
 import { useTheme } from "../contexts/ThemeProvider";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from '../router/paths';
 import { img } from "../utils/assets";
+
+const AUTH_TRANSITION_LOADING_KEY = "auth_transition_loading";
 
 const LoginPage: React.FC = () => {
   const { login, status, isAuthenticated, userInfo } = useAuth();
   const { mode } = useTheme();
+  const [isSigningIn, setIsSigningIn] = React.useState(false);
+  const [showSessionExpiredNotice, setShowSessionExpiredNotice] = React.useState(false);
 
   React.useEffect(() => {
     document.documentElement.classList.add("login-no-scroll");
@@ -21,8 +25,20 @@ const LoginPage: React.FC = () => {
     };
   }, []);
 
+  React.useEffect(() => {
+    const shouldShowNotice = sessionStorage.getItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST) === "1";
+    if (shouldShowNotice) {
+      setShowSessionExpiredNotice(true);
+    }
+  }, []);
+
+  const dismissSessionExpiredNotice = () => {
+    setShowSessionExpiredNotice(false);
+    sessionStorage.removeItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST);
+  };
+
   if (status === "loading") {
-    return <Loader text="Loading..." />;
+    return <AuthSkeletonScreen />;
   }
 
   if (isAuthenticated) {
@@ -32,8 +48,27 @@ const LoginPage: React.FC = () => {
     return <Navigate to={redirectTo} replace />;
   }
 
+  const handleLoginClick = () => {
+    sessionStorage.removeItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST);
+    setIsSigningIn(true);
+    sessionStorage.setItem(AUTH_TRANSITION_LOADING_KEY, "1");
+    login();
+  };
+
+  if (isSigningIn) {
+    return <AuthSkeletonScreen />;
+  }
+
   return (
     <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
+      {showSessionExpiredNotice && (
+        <Toast
+          title="Session expired"
+          message="Please sign in again."
+          variant="error"
+          onClose={dismissSessionExpiredNotice}
+        />
+      )}
       <div className="absolute left-spacing-xl top-spacing-lg z-20">
         <Link to={ROUTE_PATHS.LOGIN} className="login-brand flex items-center">
           <img
@@ -90,7 +125,7 @@ const LoginPage: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={login}
+                    onClick={handleLoginClick}
                     className="login-sso-btn w-full transition-all btn-login-gradient"
                   >
                     Login with SSO
@@ -99,7 +134,7 @@ const LoginPage: React.FC = () => {
                   <p className="mt-6 text-[13px] text-text-secondary">
                     Having trouble signing in?{" "}
                     <a
-                      href="#"
+                      href="mailto:riai.demo.support@accenture.com?subject=Reinvention.ai%20support"
                       className="font-medium text-primary hover:underline"
                     >
                       Contact IT Support

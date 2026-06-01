@@ -25,7 +25,8 @@ import FolderOpenIcon from '../icons/folder-green.svg';
 import FolderIcon from '../icons/folder.svg';
 import ArrowRightIcon from '../icons/right-arrow.svg';
 import SearchSvg from '../icons/search.svg';
-import { ROUTE_PATHS } from '../router/routes';
+import noActivityLogIcon from '../icons/No_activity_log.svg';
+import { ROUTE_PATHS } from '../router/paths';
 
 interface TeamMember {
   id: string;
@@ -379,8 +380,34 @@ export default function ProjectsPage() {
               <p className="text-red-500">Error: {error}</p>
             </div>
           ) : filteredProjects.length === 0 ? (
-            <div className="flex items-center justify-center py-12">
-              <p className="text-text-secondary">No projects found</p>
+            <div className="flex flex-col items-center justify-center py-20 text-center">
+              {searchQuery.trim().length > 0 ? (
+                <>
+                  <img
+                    src={noActivityLogIcon}
+                    alt="No projects"
+                    width={80}
+                    height={80}
+                    className="mb-6 mx-auto"
+                  />
+                  <p className="text-[15px] font-semibold text-text-primary">No results found!</p>
+                  <p className="mt-1 text-sm text-text-secondary">
+                    We couldn&apos;t find any results for &apos;{searchQuery.trim()}&apos;
+                  </p>
+                </>
+              ) : (
+                <>
+                  <img
+                    src={noActivityLogIcon}
+                    alt="No projects"
+                    width={80}
+                    height={80}
+                    className="mb-6 mx-auto"
+                  />
+                  <p className="text-[15px] font-semibold text-text-primary">No projects yet</p>
+                  <p className="mt-1 text-sm text-text-secondary">Create a new project to get started</p>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -398,6 +425,7 @@ export default function ProjectsPage() {
                       aria-label="View project"
                       onClick={(e) => {
                         e.stopPropagation();
+                        e.preventDefault();
                         navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`);
                       }}
                     >

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { getAccessToken } from '../auth/authUtils';
+import { useAuth } from '../auth/hooks/useAuth';
 import { getConfig } from '../config/runtime';
 import { useNotificationStore } from '../stores/notificationStore';
 import type {
@@ -164,13 +164,19 @@ function resolveWsUrl(): string {
   return 'ws://localhost:8001/ws/v1/notifications';
 }
 
+function buildWebSocketUrl(baseUrl: string): URL {
+  const wsOrigin = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
+  return new URL(baseUrl, wsOrigin);
+}
+
 export function useNotificationRealtime() {
+  const { isAuthenticated } = useAuth();
   const [status, setStatus] = useState<NotificationSocketStatus>('idle');
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectAttemptsRef = useRef(0);
   const backfillRef = useRef(false);
-  const maxReconnectAttempts = 10;
+  const maxReconnectAttempts = 2;
 
   const wsUrl = useMemo(() => resolveWsUrl(), []);
 
@@ -254,19 +260,18 @@ export function useNotificationRealtime() {
       reconnectTimerRef.current = setTimeout(connect, delay);
     };
 
-    const connect = () => {
+    const connect = async () => {
       clearReconnectTimer();
       closeSocket();
 
-      const token = getAccessToken();
-      if (!token) {
+      if (!isAuthenticated) {
+        reconnectAttemptsRef.current = 0;
         setStatus('idle');
         return;
       }
 
       setStatus('connecting');
-      const url = new URL(wsUrl);
-      url.searchParams.set('access_token', token);
+      const url = buildWebSocketUrl(wsUrl);
       const ws = new WebSocket(url.toString());
       wsRef.current = ws;
 
@@ -294,8 +299,14 @@ export function useNotificationRealtime() {
         setStatus('error');
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         setStatus('closed');
+        console.warn('Notification websocket closed', {
+          code: event.code,
+          reason: event.reason,
+          wasClean: event.wasClean,
+        });
+
         scheduleReconnect();
       };
     };
@@ -313,7 +324,7 @@ export function useNotificationRealtime() {
       clearReconnectTimer();
       closeSocket();
     };
-  }, [wsUrl]);
+  }, [wsUrl, isAuthenticated]);
 
   return { status };
 }

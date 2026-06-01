@@ -1,7 +1,7 @@
 import logging
 import json
 import copy
-from typing import Any
+from typing import Any, Optional
 from uuid import UUID
 import uuid
 from datetime import datetime, timezone
@@ -10,9 +10,213 @@ import re
 from sqlmodel import Session, select, desc
 
 from app.db.engine import engine
-from app.db.models import JourneyDraft
+from app.db.models import JourneyDraft, JourneyCollaborator
 
 logger = logging.getLogger(__name__)
+
+
+def ensure_owner_registered_as_step_collaborator(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+    user_id: str,
+    journey_id: Optional[UUID] = None,
+    project_id: Optional[UUID] = None,
+) -> bool:
+    """Ensure journey owner has a collaborator entry for the given step.
+
+    Behavior:
+    - If requester is not the journey owner for the step, do nothing.
+    - If owner already exists in journey_collaborator for the step, do nothing.
+    - Otherwise add an owner row with role=editor and status=accepted.
+
+    The function mutates the active session (adds a pending row) but does not commit.
+    Returns True only when a new row was added.
+    """
+    step_id_text = str(step_id or "").strip()
+    if not step_id_text or not tenant_id or not user_id:
+        return False
+
+    try:
+        step_uuid = UUID(step_id_text)
+    except Exception:
+        return False
+
+    # Keep import local to avoid circular import at module load time.
+    from app.helpers.authorization_helpers import (
+        get_journey_id_linked_to_step,
+        get_project_id_linked_to_step,
+        is_user_journey_owner,
+    )
+
+    if journey_id is None:
+        journey_id = get_journey_id_linked_to_step(
+            db,
+            step_id=step_uuid,
+            tenant_id=tenant_id,
+        )
+    if journey_id is None:
+        return False
+
+    if not is_user_journey_owner(
+        db,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        journey_id=journey_id,
+    ):
+        return False
+
+    existing = db.exec(
+        select(JourneyCollaborator).where(
+            JourneyCollaborator.journey_id == journey_id,
+            JourneyCollaborator.step_id == step_uuid,
+            JourneyCollaborator.user_id == user_id,
+        )
+    ).first()
+    if existing is not None:
+        return False
+
+    if project_id is None:
+        project_id = get_project_id_linked_to_step(
+            db,
+            step_id=step_uuid,
+            tenant_id=tenant_id,
+        )
+
+    db.add(
+        JourneyCollaborator(
+            journey_id=journey_id,
+            step_id=step_uuid,
+            user_id=user_id,
+            project_id=project_id,
+            collab_role="owner",
+            collab_status="accepted",
+            invited_by=None,
+            invited_at=datetime.now(timezone.utc),
+        )
+    )
+    return True
+
+
+def invite_step_collaborators(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+    invited_by: str,
+    invitees: list[dict],
+    journey_id: Optional[UUID] = None,
+    project_id: Optional[UUID] = None,
+) -> list[dict]:
+    """Upsert invite state for each invitee in journey_collaborator.
+
+    Each invitee dict must contain 'user_id' and optionally 'collab_role' (default 'viewer').
+    Returns a list of result dicts: {user_id, collab_role, collab_status, detail, action}.
+    Action values: invited_new | already_invited | already_accepted | reinvited | error.
+    """
+    from app.helpers.authorization_helpers import (
+        get_journey_id_linked_to_step,
+        get_project_id_linked_to_step,
+    )
+
+    step_id_text = str(step_id or "").strip()
+    if not step_id_text:
+        return [{"collab_id": None, "user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
+                 "collab_status": "error", "detail": "Invalid step_id", "action": "error"} for i in invitees]
+
+    try:
+        step_uuid = UUID(step_id_text)
+    except Exception:
+        return [{"collab_id": None, "user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
+                 "collab_status": "error", "detail": "Invalid step_id format", "action": "error"} for i in invitees]
+
+    if journey_id is None:
+        journey_id = get_journey_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
+    if project_id is None and journey_id is not None:
+        project_id = get_project_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
+
+    results = []
+    for invitee in invitees:
+        user_id = str(invitee.get("user_id") or "").strip()
+        collab_role = str(invitee.get("collab_role") or "viewer").strip()
+        if not user_id:
+            results.append({"collab_id": None, "user_id": user_id, "collab_role": collab_role,
+                             "collab_status": "error", "detail": "user_id is required", "action": "error"})
+            continue
+        if journey_id is None:
+            results.append({"collab_id": None, "user_id": user_id, "collab_role": collab_role,
+                             "collab_status": "error", "detail": "Could not resolve journey for step", "action": "error"})
+            continue
+
+        existing = db.exec(
+            select(JourneyCollaborator).where(
+                JourneyCollaborator.journey_id == journey_id,
+                JourneyCollaborator.step_id == step_uuid,
+                JourneyCollaborator.user_id == user_id,
+            )
+        ).first()
+
+        if existing is not None:
+            existing_status = str(getattr(existing, "collab_status", "") or "").strip().lower()
+
+            if existing_status == "accepted":
+                results.append(
+                    {
+                        "collab_id": getattr(existing, "id", None),
+                        "user_id": user_id,
+                        "collab_role": str(getattr(existing, "collab_role", collab_role) or collab_role),
+                        "collab_status": "accepted",
+                        "detail": "User is already invited and has accepted the invitation.",
+                        "action": "already_accepted",
+                    }
+                )
+                continue
+
+            if existing_status == "invited":
+                results.append(
+                    {
+                        "collab_id": getattr(existing, "id", None),
+                        "user_id": user_id,
+                        "collab_role": str(getattr(existing, "collab_role", collab_role) or collab_role),
+                        "collab_status": "invited",
+                        "detail": "User is already invited.",
+                        "action": "already_invited",
+                    }
+                )
+                continue
+
+            existing.collab_status = "invited"
+            existing.invited_by = invited_by
+            existing.invited_at = datetime.now(timezone.utc)
+            results.append(
+                {
+                    "collab_id": getattr(existing, "id", None),
+                    "user_id": user_id,
+                    "collab_role": str(getattr(existing, "collab_role", collab_role) or collab_role),
+                    "collab_status": "invited",
+                    "detail": f"Existing collaborator status changed from '{existing_status or 'unknown'}' to 'invited'.",
+                    "action": "reinvited",
+                }
+            )
+            continue
+
+        collaborator = JourneyCollaborator(
+            journey_id=journey_id,
+            step_id=step_uuid,
+            user_id=user_id,
+            project_id=project_id,
+            collab_role=collab_role,
+            collab_status="invited",
+            invited_by=invited_by,
+            invited_at=datetime.now(timezone.utc),
+        )
+        db.add(collaborator)
+        results.append({"collab_id": getattr(collaborator, "id", None), "user_id": user_id, "collab_role": collab_role,
+                         "collab_status": "invited", "detail": None, "action": "invited_new"})
+
+    db.commit()
+    return results
 
 
 def _normalize_text(value: Any) -> str:
@@ -809,6 +1013,69 @@ def patch_draft_top_level_fields(journey_id: UUID, fields: dict) -> bool:
         return False
 
 
+def patch_draft_flow_metadata(journey_id: UUID, fields: dict) -> bool:
+    """Merge ``fields`` into the latest draft's ``flow_metadata`` and save a new draft row.
+
+    Same in-place-via-new-row pattern as :func:`patch_draft_top_level_fields`, but
+    targets the ``flow_metadata`` JSONB column. Only the provided keys are written;
+    existing keys are preserved. ``None`` values are skipped.
+    """
+    if not fields:
+        return False
+    try:
+        _jid = UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id
+    except Exception:
+        return False
+
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == _jid)
+                .order_by(
+                    desc(JourneyDraft.updated_at),
+                    desc(JourneyDraft.draft_id),
+                )
+            )
+            draft = session.exec(stmt).first()
+            if not draft:
+                return False
+
+            existing_meta = draft.flow_metadata or {}
+            if isinstance(existing_meta, str):
+                try:
+                    existing_meta = json.loads(existing_meta)
+                except Exception:
+                    existing_meta = {}
+
+            updated_meta = dict(existing_meta)
+            for k, v in fields.items():
+                if v is not None:
+                    updated_meta[k] = v
+
+            if updated_meta == existing_meta:
+                return True
+
+            new_draft = JourneyDraft(
+                journey_id=_jid,
+                project_id=draft.project_id,
+                flow_json=draft.flow_json or {},
+                execution_payload=draft.execution_payload,
+                flow_metadata=updated_meta,
+                version=1,
+                status="ACTIVE",
+                is_auto_save=True,
+                updated_at=datetime.now(timezone.utc),
+            )
+            session.add(new_draft)
+            session.commit()
+            logger.debug("patch_draft_flow_metadata: patched journey %s with keys %s", _jid, list(fields.keys()))
+            return True
+    except Exception:
+        logger.debug("patch_draft_flow_metadata failed for journey %s", journey_id, exc_info=True)
+        return False
+
+
 def persist_flow_json_and_emit_event(
     chat_id: UUID,
     project_id: UUID | None,
@@ -817,6 +1084,8 @@ def persist_flow_json_and_emit_event(
     existing_journey_id: UUID | None = None,
     draft_update_context: dict | None = None,
     tenant_id: str | None = None,
+    ih_workflow_id: str | None = None,
+    external_ref: dict | None = None,
 ) -> tuple[UUID | None, dict | None]:
     """Create or update a journey's flow_json and return (journey_id, system_event).
 
@@ -894,6 +1163,7 @@ def persist_flow_json_and_emit_event(
                     status="ACTIVE",
                     is_auto_save=True,
                     updated_at=datetime.now(timezone.utc),
+                    ih_workflow_id=ih_workflow_id,
                 )
                 session.add(new_draft)
                 session.commit()
@@ -903,7 +1173,7 @@ def persist_flow_json_and_emit_event(
                 "metadata": {
                     "event": "journey_created",
                     "journey_id": str(existing_journey_id),
-                    "message": "Journey updated successfully and event sent to browser",
+                    "message": "Journey updated successfully",
                 },
             }
             return existing_journey_id, system_event
@@ -929,8 +1199,10 @@ def persist_flow_json_and_emit_event(
             execution_payload=execution_payload,
             project_id=str(project_id) if project_id else None,
             tenant_id=tenant_id,
-            source_type="gitlab",
+            source_type=None,
             repo_config=None,
+            ih_workflow_id=ih_workflow_id,
+            external_ref=external_ref,
         )
 
         new_jid = UUID(journey_dict["journey_id"])
@@ -940,7 +1212,7 @@ def persist_flow_json_and_emit_event(
             "metadata": {
                 "event": "journey_created",
                 "journey_id": str(new_jid),
-                "message": "Journey created successfully and event sent to browser",
+                "message": "Journey created successfully",
             },
         }
 
@@ -960,7 +1232,7 @@ def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: 
         flow_json=flow_json,
         project_id=str(project_id) if project_id else None,
         tenant_id=tenant_id,
-        source_type="gitlab",
+        source_type=None,
         repo_config=None,
     )
     return UUID(journey_dict["journey_id"])
@@ -1027,6 +1299,8 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
                     compat["step_id"] = compat.get("step_id") or compat["Step No."]
                     compat["phaseId"] = compat.get("phaseId") or phase_id
                     compat["phaseTitle"] = compat.get("phaseTitle") or phase_title
+                    compat["phaseDescription"] = compat.get("phaseDescription") or phase.get("description") or ""
+                    compat["subPhaseDescription"] = compat.get("subPhaseDescription") or subphase.get("description") or ""
                     compat["phase"] = compat.get("phase") or {
                         "phaseNum": phase_num,
                         "phaseName": phase_title,
@@ -1059,7 +1333,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
     phases_order: list[str] = []
     phases_data: dict[str, dict] = {}
 
-    def _get_or_create_phase(pid: str, phase_num: int | None, phase_title: str) -> dict:
+    def _get_or_create_phase(pid: str, phase_num: int | None, phase_title: str, phase_description: str = "") -> dict:
         if pid not in phases_data:
             idx = phase_num if phase_num is not None else (len(phases_data) + 1)
             phases_data[pid] = {
@@ -1067,11 +1341,14 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
                 "order": idx,
                 "phaseIndex": idx,
                 "title": phase_title or f"Phase {idx}",
-                "description": "",
+                "description": phase_description,
                 "step_counter": 0,
                 "steps": [],
             }
             phases_order.append(pid)
+        else:
+            if not phases_data[pid].get("description") and phase_description:
+                phases_data[pid]["description"] = phase_description
         return phases_data[pid]
 
     for s in sorted(flat_steps, key=lambda x: x.get("order") or x.get("stepIndex") or 0):
@@ -1091,7 +1368,13 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             or f"Phase {phase_num if phase_num else (len(phases_data) + 1)}"
         )
 
-        phase = _get_or_create_phase(pid, phase_num, phase_title)
+        phase_description = (
+            s.get("phaseDescription")
+            or (s.get("phase") or {}).get("phaseDescription")
+            or ""
+        )
+
+        phase = _get_or_create_phase(pid, phase_num, phase_title, phase_description)
         phase["step_counter"] += 1
         seq = phase["step_counter"]
         p_idx = phase["phaseIndex"]
@@ -1146,16 +1429,24 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             _get_or_create_phase(pid, phase_num, phase_title)
 
     # --- Assemble final v2.5 phases with subPhases ---
+    # Collect subPhaseDescription from steps to propagate to the subPhase level
     final_phases: list[dict] = []
     for pid in phases_order:
         p = phases_data[pid]
         subphase_id = f"subphase-{p['phaseIndex']}-1"
+        # Derive subPhaseDescription from the first step that has one
+        sub_phase_desc = ""
+        for st in p["steps"]:
+            candidate = st.get("subPhaseDescription") or ""
+            if candidate:
+                sub_phase_desc = candidate
+                break
         subphase = {
             "id": subphase_id,
             "parentPhaseId": p["id"],
             "title": p["title"],
             "order": 1,
-            "description": "",
+            "description": sub_phase_desc,
             "steps": p["steps"],
         }
         final_phases.append({
@@ -1163,7 +1454,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             "order": p["order"],
             "title": p["title"],
             "phaseIndex": p["phaseIndex"],
-            "description": "",
+            "description": p.get("description") or "",
             "subPhases": [subphase],
         })
 

@@ -19,7 +19,9 @@ export type NotificationType =
   | 'phase_review_complete'
   | 'resource_conflict'
   | 'delivery_blocker'
-  | 'mention_or_collaboration';
+  | 'mention_or_collaboration'
+  | 'collaboration_invited'
+  | 'tool_completed';
 
 /** Priority for display and sorting */
 export type NotificationPriority = 'High' | 'Medium' | 'Low';
@@ -44,6 +46,14 @@ export interface NotificationTaskContext {
   taskId?: string;
   /** If task is completed or reassigned, backend can set this so UI shows status instead of action */
   taskStatus?: 'pending' | 'in_progress' | 'completed' | 'reassigned' | 'cancelled';
+}
+
+/** Context for document/artifact export and download */
+export interface NotificationExportContext {
+  artifactId: string;
+  fileName?: string;
+  fileSize?: number;
+  exportFormat?: 'pdf' | 'markdown' | 'json' | 'yaml' | 'csv' | 'zip' | 'ppt' | 'pptx' | 'doc' | 'docx';
 }
 
 export interface NotificationKeyDetail {
@@ -76,6 +86,8 @@ export interface Notification {
   };
   /** Present for task-related notifications; enables "Go to Task" and context restore */
   taskContext?: NotificationTaskContext;
+  /** Present for document/artifact export notifications; enables "Download Now" and export workflow */
+  exportContext?: NotificationExportContext;
   /** Optional actor (e.g. "Sarah Chen") for display */
   actor?: string;
   /** Extended detail text from backend event payload. */

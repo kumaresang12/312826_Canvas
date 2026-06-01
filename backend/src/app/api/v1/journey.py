@@ -1,20 +1,28 @@
 """Journey endpoints."""
 import logging
 import json
+import time
 import difflib
 import httpx
+from collections.abc import AsyncGenerator
+from typing import AsyncIterator
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
     JourneyCreateRequest,
+    TemplateType,
     JourneyTemplateRequest,
+    PromptTemplateSeedResponse,
     JourneyUpdateDraftRequest,
     JourneyUpdateDraftRequiredRequest,
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
-    JourneyTemplateDraftRequest
+    JourneyTemplateDraftRequest,
+    JourneyStepExecutionRequest,
+    IHJourneyStatusResponse,
+    BackfillCompletedStepsResponse,
 )
 from app.core.config import settings
 
@@ -23,13 +31,16 @@ from app.core.security import extract_tenant_and_user, extract_tenant_user_and_i
 from app.services.audit_service import emit_audit_event
 from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
+    get_workflowid_for_journey,
     create_journey,
     create_journey_template_for_user,
+    create_prompt_template_for_user,
     delete_template,
     get_journey_for_user,
     get_journey_draft_for_user,
     get_journey_template_for_user,
     get_journey_template_details,
+    seed_prompt_templates_from_json_content,
     update_journey_draft_for_user,
     get_journey_draft_context_for_user,
     create_journey_version_for_user,
@@ -37,9 +48,15 @@ from app.services.journey_service import (
     get_journey_version_for_user,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
-from app.services.chat_service import stream_and_log_chat_completion
+from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
 from app.helpers.journey_helpers import format_flow_changes_plain_english
+from app.helpers.streaming_event_handlers import handle_stream_event
+from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
+from app.services.ih_service import get_ih_journey_status, get_ih_step_output
+from app.services.visualization_service import VisualizationService
+from app.db.engine import engine
+from sqlmodel import Session
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -219,6 +236,7 @@ def _emit_step_phase_audits(
     journey_id: UUID,
     current_flow: dict,
     incoming_flow: dict,
+    access_token: str | None = None,
 ) -> None:
     """Emit granular step/phase audit events from a current->incoming flow diff."""
     try:
@@ -262,6 +280,20 @@ def _emit_step_phase_audits(
                     "message": f"The step has been successfully added",
                 },
             )
+            event_helper.fire_journey_step_added(
+                tenant_id=tenant_id,
+                project_id=str(project_id or ""),
+                project_name=str(project_id or ""),
+                journey_id=str(journey_id),
+                phase_id=str(step.get("phaseId") or ""),
+                phase_name=str(step.get("phaseTitle") or ""),
+                step_id=str(step.get("id") or ""),
+                step_name=str(step_name),
+                step_index=step.get("stepIndex", step.get("order")),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                access_token=access_token,
+            )
 
         for step_key, step in current_steps.items():
             if step_key in incoming_steps:
@@ -283,6 +315,19 @@ def _emit_step_phase_audits(
                     },
                     "message": f"The step has been successfully deleted",
                 },
+            )
+            event_helper.fire_journey_step_removed(
+                tenant_id=tenant_id,
+                project_id=str(project_id or ""),
+                project_name=str(project_id or ""),
+                journey_id=str(journey_id),
+                phase_id=str(step.get("phaseId") or ""),
+                phase_name=str(step.get("phaseTitle") or ""),
+                step_id=str(step.get("id") or ""),
+                step_name=str(step_name),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                access_token=access_token,
             )
 
         for step_id, old_step in current_steps_by_id.items():
@@ -323,6 +368,21 @@ def _emit_step_phase_audits(
                         "message": summary,
                     },
                 )
+                event_helper.fire_journey_step_updated(
+                    tenant_id=tenant_id,
+                    project_id=str(project_id or ""),
+                    project_name=str(project_id or ""),
+                    journey_id=str(journey_id),
+                    phase_id=str(new_step.get("phaseId") or old_step.get("phaseId") or ""),
+                    phase_name=str(new_step.get("phaseTitle") or old_step.get("phaseTitle") or ""),
+                    step_id=str(step_id),
+                    step_name=str(step_name),
+                    changed_fields=list(section_changes.keys()),
+                    changes=section_changes,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    access_token=access_token,
+                )
 
         current_phases_raw = [p for p in current_flow.get("phases", []) if isinstance(p, dict)]
         incoming_phases_raw = [p for p in incoming_flow.get("phases", []) if isinstance(p, dict)]
@@ -362,6 +422,18 @@ def _emit_step_phase_audits(
                     "message": f"The phase has been successfully added",
                 },
             )
+            event_helper.fire_journey_phase_added(
+                tenant_id=tenant_id,
+                project_id=str(project_id or ""),
+                project_name=str(project_id or ""),
+                journey_id=str(journey_id),
+                phase_id=str(phase.get("id") or ""),
+                phase_name=str(phase_name),
+                phase_order=phase.get("phaseIndex", phase.get("order")),
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                access_token=access_token,
+            )
 
         for phase_id, old_phase in current_phases_by_id.items():
             new_phase = incoming_phases_by_id.get(phase_id)
@@ -400,6 +472,19 @@ def _emit_step_phase_audits(
                         "message": summary,
                     },
                 )
+                event_helper.fire_journey_phase_updated(
+                    tenant_id=tenant_id,
+                    project_id=str(project_id or ""),
+                    project_name=str(project_id or ""),
+                    journey_id=str(journey_id),
+                    phase_id=str(phase_id),
+                    phase_name=str(phase_name),
+                    changed_fields=list(section_changes.keys()),
+                    changes=section_changes,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    access_token=access_token,
+                )
     except Exception:
         logger.exception("Failed to emit granular step/phase audit events for journey_id=%s", journey_id)
 
@@ -437,12 +522,14 @@ async def api_create_journey(
             chat_id=request.chat_id,
             flow_json=request.flow_json,
             tenant_id=tenant_id,
-            source_type="gitlab",
+            source_type=None,
             repo_config=None
         )
 
         journey_id = journey.get("journey_id") if isinstance(journey, dict) else None
         if journey_id is not None:
+            step_count = len(request.flow_json.get("steps", [])) if isinstance(request.flow_json, dict) else 0
+            phase_count = len(request.flow_json.get("phases", [])) if isinstance(request.flow_json, dict) else 0
             emit_audit_event(
                 event_type="journey.created",
                 resource_type="journey",
@@ -454,11 +541,23 @@ async def api_create_journey(
                 event_data={
                     "fields_audited": {
                         "chat_id": str(request.chat_id),
-                        "step_count": len(request.flow_json.get("steps", [])) if isinstance(request.flow_json, dict) else 0,
-                        "phase_count": len(request.flow_json.get("phases", [])) if isinstance(request.flow_json, dict) else 0,
+                        "step_count": step_count,
+                        "phase_count": phase_count,
                     },
                     "message": f"The journey has been successfully created",
                 },
+            )
+            event_helper.fire_journey_created(
+                tenant_id=tenant_id,
+                project_id=str(journey.get("project_id") or ""),
+                project_name=str(journey.get("project_id") or ""),
+                journey_id=str(journey_id),
+                chat_id=str(request.chat_id),
+                phase_count=phase_count,
+                step_count=step_count,
+                actor_id=str(user_id),
+                actor_name=actor_name,
+                access_token=credentials.credentials if credentials else None,
             )
         
         return journey
@@ -487,15 +586,62 @@ async def api_create_journey(
             detail="Failed to create journey",
         ) from e
 
-@router.get("/template", response_model=list[dict])
+@router.get("/template", response_model=dict)
 async def api_get_journey_template(
+    page: int = Query(default=1, ge=1, description="1-based page number"),
+    page_size: int = Query(default=20, ge=1, le=100, description="Number of templates per page"),
+    template_type: TemplateType | None = Query(default=None, description="Optional template type filter"),
+    role: list[str] | None = Query(default=None, description="Filter templates containing all provided roles"),
+    industry: list[str] | None = Query(default=None, description="Filter templates containing all provided industries"),
+    buyer_persona_group: str | None = Query(
+        default=None,
+        max_length=200,
+        description=(
+            "Strict buyer persona object match: group value in the same object as cxo_level/vp_level filters. "
+            "Example: ?buyer_persona_group=Cybersecurity&cxo_level=Chief%20Information%20Security%20Office"
+        ),
+    ),
+    cxo_level: str | None = Query(
+        default=None,
+        max_length=200,
+        description=(
+            "Strict buyer persona object match for cxo_level entry. "
+            "Works with buyer_persona_group/vp_level on the same buyer_persona object."
+        ),
+    ),
+    vp_level: str | None = Query(
+        default=None,
+        max_length=200,
+        description=(
+            "Strict buyer persona object match for vp_level entry. "
+            "Works with buyer_persona_group/cxo_level on the same buyer_persona object."
+        ),
+    ),
+    description: str | None = Query(
+        default=None,
+        max_length=500,
+        description=(
+            "Case-insensitive substring search on template_prompt. "
+            "Example: ?description=prog matches programme"
+        ),
+    ),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Get all journey templates."""
+    """Get paginated journey templates."""
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
 
-        templates = get_journey_template_for_user()
+        templates = get_journey_template_for_user(
+            page=page,
+            page_size=page_size,
+            template_type=template_type.value if template_type is not None else None,
+            role=role,
+            industry=industry,
+            buyer_persona_group=buyer_persona_group,
+            cxo_level=cxo_level,
+            vp_level=vp_level,
+            description=description,
+        )
 
         return templates
 
@@ -684,6 +830,7 @@ async def api_update_journey_draft(
                 journey_id=journey_id,
                 current_flow=current_flow,
                 incoming_flow=request.flow_json,
+                access_token=credentials.credentials if credentials else None,
             )
 
             removed_step_ids = _extract_removed_step_ids(current_flow, request.flow_json)
@@ -719,6 +866,7 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
+            draft_update_context={"requested_flow": request.flow_json},
             model=request.model if request.model is not None else None,
         )
 
@@ -914,22 +1062,40 @@ async def api_get_journey_version(
 
 
 @router.post("/save/template")
-async def api_save_journey_template(
+async def api_save_promptlibrary_template(
     request: JourneyTemplateRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Save a journey as a template for reuse."""
+    """Save a journey or prompt as a template for reuse."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
-        template = create_journey_template_for_user(
-            draft_id=str(request.draft_id),
-            template_title=request.template_title,
-            template_prompt=request.template_prompt,
-            role=request.role,
-            buyer_persona=[item.model_dump() for item in request.buyer_persona],
-            industry=request.industry,
-        )
+        if request.template_type == TemplateType.JOURNEY:
+            template = create_journey_template_for_user(
+                draft_id=str(request.draft_id),
+                template_title=request.template_title,
+                template_prompt=request.template_prompt,
+                mode=request.mode.value,
+                role=request.role,
+                buyer_persona=[item.model_dump() for item in request.buyer_persona],
+                industry=request.industry,
+                template_type=request.template_type.value,
+            )
+        elif request.template_type == TemplateType.PROMPT:
+            template = create_prompt_template_for_user(
+                template_title=request.template_title,
+                template_prompt=request.template_prompt,
+                mode=request.mode.value,
+                role=request.role,
+                buyer_persona=[item.model_dump() for item in request.buyer_persona],
+                industry=request.industry,
+                template_type=request.template_type.value,
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Unsupported template_type",
+            )
 
         template_id = template.get("template_id") if isinstance(template, dict) else None
         if template_id is not None:
@@ -942,8 +1108,9 @@ async def api_save_journey_template(
                 event_data={
                     "fields_audited": {
                         "template_title": request.template_title,
+                        "template_type": request.template_type.value,
                     },
-                    "message": f"{actor_name} created a journey template",
+                    "message": f"{actor_name} created a template",
                 },
             )
 
@@ -977,6 +1144,97 @@ async def api_save_journey_template(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to save journey template",
         ) from e       
+
+
+@router.post("/template/seed/prompts", response_model=PromptTemplateSeedResponse)
+async def api_seed_prompt_templates(
+    file: UploadFile = File(...),
+    dry_run: bool | None = Form(default=True),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Seed prompt templates from an uploaded JSON file into journey_template."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        resolved_dry_run = bool(dry_run) if dry_run is not None else True
+
+        filename = (file.filename or "").strip()
+        if not filename.lower().endswith(".json"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file must be a .json file",
+            )
+
+        raw_content = await file.read()
+        if not raw_content:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file is empty",
+            )
+
+        try:
+            json_content = raw_content.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded JSON file must be UTF-8 encoded",
+            ) from e
+
+        result = seed_prompt_templates_from_json_content(
+            json_content=json_content,
+            source_name=filename or "uploaded_prompt_templates.json",
+            dry_run=resolved_dry_run,
+        )
+
+        emit_audit_event(
+            event_type="journey_template.seeded",
+            resource_type="journey_template",
+            resource_id="prompt-template-seed",
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            event_data={
+                "fields_audited": {
+                    "source_path": result.get("source_path"),
+                    "total": result.get("total"),
+                    "inserted": result.get("inserted"),
+                    "skipped": result.get("skipped"),
+                    "skipped_objects": result.get("skipped_objects"),
+                    "dry_run": result.get("dry_run"),
+                },
+                "message": f"{actor_name} seeded prompt templates",
+            },
+        )
+
+        return PromptTemplateSeedResponse.model_validate(result)
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+
+    except DatabaseError as e:
+        logger.error("Database error seeding prompt templates: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+
+    except Exception as e:
+        logger.error("Unexpected error seeding prompt templates: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to seed prompt templates",
+        ) from e
 
 @router.post("/draft")
 async def api_draft_for_journey_template(
@@ -1156,3 +1414,494 @@ async def call_create_journey_api_with_template(
     except Exception as e:
         logger.error("Error calling create journey API with template: %s", e, exc_info=True)
         raise
+
+@router.post("/execute/step")
+async def api_execute_journey_step(
+    request: JourneyStepExecutionRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> StreamingResponse:
+    """Execute a specific step within a journey."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+        # Normalize and validate step identifiers early to fail fast on bad input.
+        normalized_steps = [
+            str(step_id).strip()
+            for step_id in request.steps
+            if str(step_id).strip()
+        ]
+        
+        # Preserve order while removing duplicates.
+        steps_to_execute = list(dict.fromkeys(normalized_steps))
+
+        # Validate if chat session exists and belongs to the user before proceeding with step execution
+        chat_session = get_chat_session_by_id(str(request.chat_id), tenant_id, user_id)
+        if not chat_session:
+            raise NotFoundError(
+                message=f"Chat session {request.chat_id} not found",
+                resource="chat_session",
+            )
+
+        # Validate if Journey exists
+        workflow_id, flow_json = get_workflowid_for_journey(
+            journey_id=str(request.journey_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+        if not workflow_id or not isinstance(flow_json, dict) or not flow_json:
+            raise NotFoundError(
+                message=f"Journey {request.journey_id} does not have an associated workflow or flow JSON in Journey Handler",
+                resource="journey_draft",
+            )
+            
+        valid_step_ids = {
+            str(s.get("step_id")) for s in flow_json.get("steps", [])
+            if isinstance(s, dict) and s.get("step_id")
+        }
+        invalid_steps = [step for step in steps_to_execute if step not in valid_step_ids]
+        if invalid_steps:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Invalid step(s) provided: {', '.join(invalid_steps)}",
+            )
+
+        steps_by_step_id: dict[str, dict] = {}
+        steps_by_uuid: dict[str, dict] = {}
+        for step in flow_json.get("steps", []):
+            if isinstance(step, dict):
+                if step.get("step_id"):
+                    steps_by_step_id[str(step["step_id"])] = step
+                if step.get("id"):
+                    steps_by_uuid[str(step["id"])] = step
+
+        for step_id in steps_to_execute:
+            step_def = steps_by_step_id.get(step_id)
+            if not step_def:
+                continue
+            depends_on = step_def.get("dependsOn", [])
+            if not depends_on or not isinstance(depends_on, list):
+                continue
+            pending_deps = [
+                dep_uuid
+                for dep_uuid in depends_on
+                if isinstance(dep_uuid, str)
+                and dep_uuid in steps_by_uuid
+                and steps_by_uuid[dep_uuid].get("status") == "pending"
+            ]
+            if pending_deps:
+                dep_names = [
+                    steps_by_uuid[d].get("step_id") or steps_by_uuid[d].get("title") or d
+                    for d in pending_deps
+                ]
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=(
+                        f"Step '{step_def.get('step_id') or step_id}' depends on pending step(s): "
+                        f"{', '.join(dep_names)}. Execute them first."
+                    ),
+                )
+
+        logger.info(
+            "Streaming journey step execution (journey=%s, workflow_id=%s, step_count=%d)",
+            request.journey_id,
+            workflow_id,
+            len(steps_to_execute),
+        )
+
+        stream = stream_execute_steps(
+            access_token=credentials.credentials,
+            journey_id=workflow_id,
+            steps=steps_to_execute,
+            chat_id=request.chat_id,
+            canvas_journey_id=request.journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        return StreamingResponse(
+            stream,
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error executing journey step: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to execute journey step",
+        ) from e
+
+
+async def stream_execute_steps(
+    access_token: str,
+    journey_id: str,
+    steps: list[str],
+    chat_id: UUID,
+    canvas_journey_id: UUID,
+    tenant_id: str,
+    user_id: str,
+) -> AsyncGenerator[str, None]:
+    """Stream step execution events from IH, parse each SSE line, persist
+    step/journey status, and yield SSE events to the frontend.
+
+    Mirrors the streaming pattern used by ``stream_and_log_chat_completion``.
+    """
+    _stream_start_time = time.monotonic()
+    _stream_state: dict = {
+        "stream_started": False,
+        "stream_ended": False,
+        "journey_building_journey_id": str(canvas_journey_id),
+    }
+    _stream_context: dict = {
+        "chat_id": chat_id,
+        "tenant_id": tenant_id,
+        "user_id": user_id,
+        "update_journey_execution_status": update_journey_execution_status,
+        "update_journey_step_status": update_journey_step_status,
+    }
+
+    # --- TOKEN EXCHANGE FOR IH ---
+    ih_access_token = None
+    if access_token:
+        ih_access_token = await exchange_token_for_access(access_token, audience=settings.ih_audience)
+    if not ih_access_token:
+        logger.warning("Could not obtain IH access token via token exchange; proceeding without Authorization header.")
+
+    headers = {
+        "accept": "text/event-stream",
+        "tenant-id": settings.ih_tenant_id,
+        "Content-Type": "application/json",
+    }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
+
+    payload = {"step_ids": steps}
+
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
+    timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
+
+    # Emit stream_start so the frontend knows streaming began
+    try:
+        yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+        _stream_state["stream_started"] = True
+    except Exception:
+        logger.debug("Failed to yield initial stream_start event")
+
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream(
+                "POST", url, json=payload, headers=headers,
+            ) as response:
+                # Handle non-2xx before the stream body is consumed
+                if response.status_code >= 400:
+                    await response.aread()
+                    error_text = (response.text or "").strip()
+                    if len(error_text) > 500:
+                        error_text = error_text[:500]
+                    logger.error(
+                        "IH execute steps API failed with status %s: %s",
+                        response.status_code,
+                        error_text,
+                    )
+                    # Extract human-readable message from IH error JSON.
+                    error_message = f"IH execute steps API returned {response.status_code}"
+                    try:
+                        error_data = json.loads(error_text)
+                        ih_msg = (
+                            error_data.get("error", {}).get("message", "")
+                            if isinstance(error_data, dict)
+                            else ""
+                        )
+                        if ih_msg:
+                            error_message = ih_msg
+                    except Exception:
+                        pass
+                    yield "data: " + json.dumps({
+                        "type": "error",
+                        "metadata": {
+                            "event": "execute_steps_error",
+                            "message": error_message,
+                            "status_code": response.status_code,
+                        },
+                    }) + "\n\n"
+                    return
+
+                # Stream body — parse each SSE line exactly like stream_and_log_chat_completion
+                async for line in response.aiter_lines():
+                    if not line.startswith("data: "):
+                        continue
+
+                    data_str = line[6:]
+
+                    if data_str.strip() == "[DONE]":
+                        break
+
+                    try:
+                        event_data = json.loads(data_str)
+                    except Exception:
+                        # Forward unparseable lines as-is so the frontend can decide
+                        yield line + "\n\n"
+                        continue
+
+                    event_type = event_data.get("type")
+
+                    # Route through handle_stream_event for step/journey lifecycle persistence
+                    try:
+                        sse_events, _stream_state = await handle_stream_event(
+                            event_type, event_data, _stream_state, _stream_context,
+                        )
+                        if sse_events:
+                            for ev in sse_events:
+                                yield ev
+                        else:
+                            # Handler returned no SSE events — forward the original event
+                            yield "data: " + json.dumps(event_data) + "\n\n"
+                    except Exception:
+                        logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
+                        yield "data: " + json.dumps(event_data) + "\n\n"
+
+    except httpx.TimeoutException as e:
+        logger.error("Timeout calling IH execute steps API: %s", e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "execute_steps_error",
+                "message": "IH execute steps API request timed out",
+                "status_code": 504,
+            },
+        }) + "\n\n"
+    except httpx.RequestError as e:
+        logger.error("HTTP error calling IH execute steps API: %s", e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "execute_steps_error",
+                "message": "Failed to communicate with IH execute steps API",
+                "status_code": 502,
+            },
+        }) + "\n\n"
+    except Exception as e:
+        logger.error("Unexpected error in stream_execute_steps: %s", e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "execute_steps_error",
+                "message": "Failed to execute steps in Journey Handler",
+                "status_code": 500,
+            },
+        }) + "\n\n"
+    finally:
+        # Always emit stream_end + [DONE] so the frontend terminates cleanly
+        try:
+            if not _stream_state.get("stream_ended"):
+                _total_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _total_ms}) + "\n\n"
+                yield "data: [DONE]\n\n"
+                _stream_state["stream_ended"] = True
+        except Exception:
+            logger.debug("Failed to yield final stream_end/[DONE]")
+
+
+@router.get("/{journey_id}/ih-status", response_model=IHJourneyStatusResponse)
+async def api_get_ih_journey_status(
+    journey_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> IHJourneyStatusResponse:
+    """Proxy the IH journey execution status for a Canvas journey."""
+    try:
+        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
+
+        workflow_id, _flow_json = get_workflowid_for_journey(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        ih_access_token = await exchange_token_for_access(
+            credentials.credentials, audience=settings.ih_audience
+        )
+
+        data = await get_ih_journey_status(
+            workflow_id=workflow_id,
+            ih_access_token=ih_access_token,
+            tenant_id=settings.ih_tenant_id,
+        )
+
+        return IHJourneyStatusResponse(**data)
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error fetching IH journey status: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch IH journey status",
+        ) from e
+
+
+@router.post("/{journey_id}/backfill-completed-steps", response_model=BackfillCompletedStepsResponse)
+async def api_backfill_completed_steps(
+    journey_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> BackfillCompletedStepsResponse:
+    """Fetch outputs for IH-completed steps that are missing from our visualizations table.
+
+    For each step that IH reports as completed but has no visualization stored,
+    this endpoint calls the IH step-output API and persists the result.
+    Returns which steps were backfilled and which still need to be executed.
+    """
+    try:
+        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
+
+        workflow_id, flow_json = get_workflowid_for_journey(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        ih_access_token = await exchange_token_for_access(
+            credentials.credentials, audience=settings.ih_audience
+        )
+
+        ih_status_data = await get_ih_journey_status(
+            workflow_id=workflow_id,
+            ih_access_token=ih_access_token,
+            tenant_id=settings.ih_tenant_id,
+        )
+
+        steps_completed_count: int = int(ih_status_data.get("steps_completed", 0))
+        ih_journey_status: str = str(ih_status_data.get("status", "unknown"))
+
+        # Build step_id → step UUID map from flow_json
+        steps_in_flow: list[dict] = flow_json.get("steps", []) if isinstance(flow_json, dict) else []
+        step_id_to_uuid: dict[str, str] = {}
+        all_step_ids: list[str] = []
+        for step in steps_in_flow:
+            if not isinstance(step, dict):
+                continue
+            sid = str(step.get("step_id") or "").strip()
+            uuid_val = str(step.get("id") or "").strip()
+            if sid:
+                all_step_ids.append(sid)
+            if sid and uuid_val:
+                step_id_to_uuid[sid] = uuid_val
+
+        # IH step IDs are 1-indexed: step_1 … step_N
+        ih_completed_step_ids = [f"step_{i}" for i in range(1, steps_completed_count + 1)]
+
+        backfilled_steps: list[str] = []
+
+        with Session(engine) as db_session:
+            viz_service = VisualizationService(db_session)
+
+            for step_id in ih_completed_step_ids:
+                step_uuid_str = step_id_to_uuid.get(step_id)
+                if not step_uuid_str:
+                    logger.debug(
+                        "No UUID mapping for step_id=%s in flow_json (journey=%s); skipping backfill",
+                        step_id, journey_id,
+                    )
+                    continue
+
+                try:
+                    step_uuid = UUID(step_uuid_str)
+                except ValueError:
+                    logger.warning("Invalid UUID %s for step_id=%s; skipping", step_uuid_str, step_id)
+                    continue
+
+                existing = viz_service.get_latest_visualization_by_step_id(step_uuid)
+                if existing:
+                    logger.debug("Visualization already exists for step_id=%s; skipping backfill", step_id)
+                    continue
+
+                try:
+                    step_data = await get_ih_step_output(
+                        workflow_id=workflow_id,
+                        step_id=step_id,
+                        ih_access_token=ih_access_token,
+                        tenant_id=settings.ih_tenant_id,
+                    )
+                except HTTPException as exc:
+                    logger.warning(
+                        "Could not fetch IH step output for step_id=%s (status=%s); skipping",
+                        step_id, exc.status_code,
+                    )
+                    continue
+
+                output_text: str | None = step_data.get("output")
+                if not output_text:
+                    logger.debug("IH returned no output for step_id=%s; skipping backfill", step_id)
+                    continue
+
+                raw_output = {
+                    "step_id": step_id,
+                    "status": step_data.get("status"),
+                    "output": output_text,
+                    "error": step_data.get("error"),
+                    "duration_ms": step_data.get("duration_ms"),
+                    "agent_used": step_data.get("agent_used"),
+                    "started_at": step_data.get("started_at"),
+                    "completed_at": step_data.get("completed_at"),
+                }
+
+                try:
+                    journey_uuid = UUID(journey_id)
+                except ValueError:
+                    journey_uuid = None
+
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=output_text,
+                    journey_id=journey_uuid,
+                    raw_output=raw_output,
+                    visualization_type="markdown",
+                )
+                backfilled_steps.append(step_id)
+                logger.info(
+                    "Backfilled visualization for step_id=%s (journey=%s)",
+                    step_id, journey_id,
+                )
+
+        # Remaining steps: those in flow_json that are NOT in the IH-completed set
+        ih_completed_set = set(ih_completed_step_ids)
+        remaining_steps = [sid for sid in all_step_ids if sid not in ih_completed_set]
+
+        return BackfillCompletedStepsResponse(
+            backfilled_steps=backfilled_steps,
+            remaining_steps=remaining_steps,
+            ih_status=ih_journey_status,
+        )
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in backfill completed steps: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to backfill completed steps",
+        ) from e      

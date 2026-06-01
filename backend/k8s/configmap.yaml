@@ -23,6 +23,19 @@ data:
   LOG_LEVEL: "INFO"
 
   # =========================
+  # OpenTelemetry
+  # =========================
+  OTEL_SERVICE_NAME: "canvas-backend"
+  OTEL_AUTO_INSTRUMENTATION_ENABLED: "true"
+  OTEL_TRACES_EXPORTER: "otlp"
+  OTEL_METRICS_EXPORTER: "otlp"
+  OTEL_LOGS_EXPORTER: "otlp"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.control-tower.svc.cluster.local:4317"
+  OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+  OTEL_RESOURCE_ATTRIBUTES: "service.namespace=reinvention-ai,deployment.environment=dev"
+  OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "true"
+
+  # =========================
   # Docs / OpenAPI protection
   # =========================
   VALID_API_KEYS: ""
@@ -48,10 +61,18 @@ data:
   KEYCLOAK_URL: "${KEYCLOAK_URL}"
   KEYCLOAK_REALM: "${KEYCLOAK_REALM}"
   KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID}"
+  KEYCLOAK_BFF_CLIENT_ID: "${KEYCLOAK_BFF_CLIENT_ID}"
   KEYCLOAK_ADMIN_CLIENT_ID: "${KEYCLOAK_ADMIN_CLIENT_ID}"
   KEYCLOAK_CLIENT_AUDIENCE: "${KEYCLOAK_CLIENT_AUDIENCE}"
-  REDIRECT_URI: "${REDIRECT_URI}"
-  POST_LOGOUT_REDIRECT_URI: "${POST_LOGOUT_REDIRECT_URI}"
+  KEYCLOAK_IDENTITY_PROVIDER: "${KEYCLOAK_IDENTITY_PROVIDER}"
+  FRONTEND_APP_URL: "${ENVIRONMENT_URL}/riai/canvas-web"
+  REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/auth/callback"
+  POST_LOGOUT_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/auth/logout"
+  REDIS_URL: "${REDIS_URL}"
+  # AUTH_SESSION_STORE_BACKEND: "memory"
+  AUTH_SESSION_STORE_BACKEND: "redis"
+  AUTH_SESSION_COOKIE_NAME: "canvas_bff_session"
+  AUTH_SESSION_COOKIE_SECURE: "true"
 
   # ==========================================================================
   # Integration Hub
@@ -69,15 +90,10 @@ data:
   EM_AUDIENCE: "${EM_AUDIENCE}"
 
   # ==========================================================================
-  # Notifications (shared Kafka/Redis infrastructure)
+  # Notifications
   # ==========================================================================
   NOTIFICATION_ENABLED: "true"
-  NOTIFICATION_KAFKA_BROKERS: "${KAFKA_BROKERS}"
-  NOTIFICATION_KAFKA_SECURITY_PROTOCOL: "PLAINTEXT"
-  REDIS_HOST: "redis"
-  REDIS_PORT: "6379"
-  REDIS_DB: "0"
-  REDIS_SSL: "false"
+  NOTIFICATION_SERVICE_BASE_URL: "${ENVIRONMENT_URL}/riai/notification-service"
 
   # ==========================================================================
   # MinIO (Object Storage)
@@ -117,3 +133,21 @@ data:
   ROOT_PATH: "/riai/canvas-backend"
   ASK_MODE_ICON_BASE_PATH: "/riai/canvas-assets"
   GITLAB_PRIVATE_TOKEN: "${GITLAB_PRIVATE_TOKEN}"
+  GITHUB_URL: "${GITHUB_URL}"
+
+  # ==========================================================================
+  # Help & Support asset storage (uses MinIO for S3-compatible storage)
+  # ==========================================================================
+  HELP_S3_ENDPOINT_URL: "${MINIO_ENDPOINT}"
+  HELP_S3_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+  HELP_S3_SECRET_KEY: "${MINIO_SECRET_KEY}"
+  HELP_S3_VERIFY_SSL: "true"
+  HELP_BUCKET_NAME: "canvas-help"
+  HELP_THUMBNAILS_BUCKET_NAME: "canvas-help-thumbnails"
+
+  # ==========================================================================
+  # ServiceNow ITSM integration settings
+  # ==========================================================================
+  SERVICENOW_INSTANCE_URL: "${SERVICENOW_INSTANCE_URL}"
+  SERVICENOW_USERNAME: "${SERVICENOW_USERNAME}"
+  SERVICENOW_PASSWORD: "${SERVICENOW_PASSWORD}"

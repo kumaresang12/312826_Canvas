@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 
-import type { VisualizationApiResponse } from '../api/session-api';
+import type {
+  CollabStepAccessFromApi,
+  VisualizationApiResponse,
+} from '../api/session-api';
 import type { ChatMessage } from '../hooks/useSession';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 
@@ -14,6 +17,8 @@ export interface TabContentState {
   chatSessionId: string;
   projectId: string | null;
   journeyId: string | null;
+  chatType: string | null;
+  collab: CollabStepAccessFromApi[] | null;
   title: string | null;
   journeyStatus: string | null;
   historyAgentValue: 'Agent' | 'Ask' | null;
@@ -38,6 +43,8 @@ export interface TabContentState {
 export interface TabSessionSnapshot {
   projectId?: string | null;
   journeyId?: string | null;
+  chatType?: string | null;
+  collab?: CollabStepAccessFromApi[] | null;
   title?: string | null;
   journeyStatus?: string | null;
   historyAgentValue?: 'Agent' | 'Ask' | null;
@@ -83,6 +90,8 @@ interface TabContentStore {
     noPreview: boolean
   ) => void;
   getNoMarkdownPreviewForStep: (chatSessionId: string, stepUuid: string) => boolean;
+  /** Remove a step's cached markdown preview so it is re-fetched on next render (e.g. after backfill). */
+  clearMarkdownPreviewForStep: (chatSessionId: string, stepUuid: string) => void;
   /** Clear all cached tab content (e.g. when navigating home from playground) */
   clearAll: () => void;
 }
@@ -91,6 +100,8 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   chatSessionId,
   projectId: null,
   journeyId: null,
+  chatType: null,
+  collab: null,
   title: null,
   journeyStatus: null,
   historyAgentValue: null,
@@ -186,6 +197,8 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
             ...existing,
             projectId: snapshot.projectId !== undefined ? snapshot.projectId : existing.projectId,
             journeyId: snapshot.journeyId !== undefined ? snapshot.journeyId : existing.journeyId,
+            chatType: snapshot.chatType !== undefined ? snapshot.chatType : existing.chatType,
+            collab: snapshot.collab !== undefined ? snapshot.collab : existing.collab,
             title: snapshot.title !== undefined ? snapshot.title : existing.title,
             journeyStatus:
               snapshot.journeyStatus !== undefined
@@ -216,6 +229,8 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
     return {
       projectId: existing.projectId,
       journeyId: existing.journeyId,
+      chatType: existing.chatType,
+      collab: existing.collab,
       title: existing.title,
       journeyStatus: existing.journeyStatus,
       historyAgentValue: existing.historyAgentValue,
@@ -311,5 +326,26 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
   getNoMarkdownPreviewForStep: (chatSessionId, stepUuid) => {
     if (!stepUuid) return false;
     return get().contentByChatId[chatSessionId]?.markdownNoPreviewByStepUuid[stepUuid] ?? false;
+  },
+
+  clearMarkdownPreviewForStep: (chatSessionId, stepUuid) => {
+    set((state) => {
+      if (!stepUuid) return state;
+      const existing = state.contentByChatId[chatSessionId];
+      if (!existing) return state;
+      const { [stepUuid]: _removed, ...remainingPreviews } = existing.markdownPreviewByStepUuid;
+      const { [stepUuid]: _removedNo, ...remainingNoPreviews } = existing.markdownNoPreviewByStepUuid;
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: {
+            ...existing,
+            markdownPreviewByStepUuid: remainingPreviews,
+            markdownNoPreviewByStepUuid: remainingNoPreviews,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
   },
 }));

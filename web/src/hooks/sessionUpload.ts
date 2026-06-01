@@ -1,12 +1,11 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
-import { API_BASE_URL } from '../api/session-api';
-import { getAccessToken } from '../auth/authUtils';
-import type { MetadataDetectionState } from '../llm-form-engine/streamMetadataDetector';
-import { resetMetadataDetector } from '../llm-form-engine/streamMetadataDetector';
+import { API_BASE_URL } from "../api/session-api";
+import type { MetadataDetectionState } from "../llm-form-engine/streamMetadataDetector";
+import { resetMetadataDetector } from "../llm-form-engine/streamMetadataDetector";
 
-import type { ChatMessage, MessagePart, SessionData } from './sessionTypes';
-import type { SSEMessage } from './useSSE';
+import type { ChatMessage, MessagePart, SessionData } from "./sessionTypes";
+import type { SSEMessage } from "./useSSE";
 
 /**
  * Context passed to createSessionUploadActions. Contains refs and setters
@@ -35,23 +34,40 @@ export interface SessionUploadActions {
   addFileUploadMessages: (
     files: File[],
     content?: string,
-    isInitialCombined?: boolean
+    isInitialCombined?: boolean,
   ) => void;
   startUploadStream: () => void;
   clearUploadStreaming: () => void;
-  uploadSingleFile: (
-    file: File,
+  /**
+   * Upload one or more files in a single multipart/form-data request.
+   * The backend processes the batch as a single ingestion and streams a
+   * unified SSE response (one ``upload_complete`` event per file followed
+   * by the IH chat completion).
+   */
+  uploadFiles: (
+    files: File[],
     chatSessionIdParam: string,
     projectIdParam?: string,
     message?: string,
     askMode?: boolean,
+    model?: string,
   ) => Promise<void>;
   failUploadStream: () => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
 }
 
+function getArtifactTypeFromFileName(fileName: string): string {
+  const ext = fileName.split(".").pop()?.toLowerCase();
+  if (!ext) return "file";
+  if (ext === "ppt" || ext === "pptx") return "ppt";
+  if (ext === "doc" || ext === "docx") return "docx";
+  if (ext === "pdf") return "pdf";
+  if (ext === "xls" || ext === "xlsx") return "xlsx";
+  return ext;
+}
+
 export function createSessionUploadActions(
-  ctx: SessionUploadContext
+  ctx: SessionUploadContext,
 ): SessionUploadActions {
   const {
     setSession,
@@ -73,7 +89,7 @@ export function createSessionUploadActions(
   function addFileUploadMessages(
     files: File[],
     content?: string,
-    isInitialCombined?: boolean
+    isInitialCombined?: boolean,
   ): void {
     const fileUploads = files.map((f) => ({
       fileName: f.name,
@@ -82,8 +98,8 @@ export function createSessionUploadActions(
     }));
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
-      role: 'user',
-      content: content ?? '',
+      role: "user",
+      content: content ?? "",
       fileUploads,
       timestamp: new Date(),
       isInitialCombined: isInitialCombined ?? false,
@@ -104,14 +120,14 @@ export function createSessionUploadActions(
     const assistantMessageId = `assistant-${Date.now()}`;
     const assistantMessage: ChatMessage = {
       id: assistantMessageId,
-      role: 'assistant',
-      content: '',
+      role: "assistant",
+      content: "",
       parts: [],
       timestamp: new Date(),
       isStreaming: true,
     };
-    streamingBufferRef.current = '';
-    streamingContentRef.current = '';
+    streamingBufferRef.current = "";
+    streamingContentRef.current = "";
     streamingPartsRef.current = [];
     if (metadataDetectorRef.current) {
       resetMetadataDetector(metadataDetectorRef.current);
@@ -139,41 +155,46 @@ export function createSessionUploadActions(
     setIsUploadStreaming(false);
   }
 
-  async function uploadSingleFile(
-    file: File,
+  async function uploadFiles(
+    files: File[],
     chatSessionIdParam: string,
     projectIdParam?: string,
     message?: string,
     askMode?: boolean,
+    model?: string,
   ): Promise<void> {
+    if (files.length === 0) return;
     const formData = new FormData();
-    formData.append('file', file);
-    const token = getAccessToken();
+    // Backend expects repeated "files" parts; one per file in the batch.
+    for (const file of files) {
+      formData.append("files", file);
+    }
     const params = new URLSearchParams();
-    params.set('chat_id', chatSessionIdParam);
-    if (projectIdParam) params.set('project_id', projectIdParam);
-    if (message) params.set('message', message);
-    if (askMode) params.set('ask_mode', 'true');
+    params.set("chat_id", chatSessionIdParam);
+    if (projectIdParam) params.set("project_id", projectIdParam);
+    if (message) params.set("message", message);
+    if (askMode) params.set("ask_mode", "true");
+    if (model) params.set("model", model);
     const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
     const res = await fetch(url, {
-      method: 'POST',
+      method: "POST",
       body: formData,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "include",
     });
     if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
     if (!res.body) return;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
-    let buffer = '';
+    let buffer = "";
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
       for (const line of lines) {
-        if (!line.trim() || !line.startsWith('data: ')) continue;
-        if (line.trim() === 'data: [DONE]') return;
+        if (!line.trim() || !line.startsWith("data: ")) continue;
+        if (line.trim() === "data: [DONE]") return;
         try {
           const jsonStr = line.slice(6);
           const data = JSON.parse(jsonStr) as SSEMessage;
@@ -200,7 +221,9 @@ export function createSessionUploadActions(
         ...updated[idx],
         isStreaming: false,
         isFinal: true,
-        content: updated[idx].content?.trim() ? updated[idx].content : 'File upload failed.',
+        content: updated[idx].content?.trim()
+          ? updated[idx].content
+          : "File upload failed.",
       };
       return { ...prev, messages: updated };
     });
@@ -208,26 +231,27 @@ export function createSessionUploadActions(
 
   function appendPPTArtifactMessage(presignedUrl: string, key?: string): void {
     const fileName = key
-      ? (key.split('/').pop() ?? '')
+      ? (key.split("/").pop() ?? "")
       : (() => {
           try {
             const pathname = new URL(presignedUrl).pathname;
-            const lastSegment = pathname.split('/').pop()?.split('?')[0];
-            return lastSegment && lastSegment.endsWith('.pptx')
+            const lastSegment = pathname.split("/").pop()?.split("?")[0];
+            return lastSegment && lastSegment.length > 0
               ? lastSegment
-              : 'Generated Presentation.pptx';
+              : "Generated Artifact";
           } catch {
-            return 'Generated Presentation.pptx';
+            return "Generated Artifact";
           }
         })();
+    const artifactType = getArtifactTypeFromFileName(fileName);
     const pptMessage: ChatMessage = {
-      id: `artifact-ppt-${Date.now()}`,
-      role: 'assistant',
-      type: 'artifact',
-      artifactType: 'ppt',
+      id: `artifact-${artifactType}-${Date.now()}`,
+      role: "assistant",
+      type: "artifact",
+      artifactType,
       url: presignedUrl,
       fileName,
-      content: '',
+      content: "",
       timestamp: new Date(),
     };
     setSession((prev) => {
@@ -242,7 +266,7 @@ export function createSessionUploadActions(
     addFileUploadMessages,
     startUploadStream,
     clearUploadStreaming,
-    uploadSingleFile,
+    uploadFiles,
     failUploadStream,
     appendPPTArtifactMessage,
   };

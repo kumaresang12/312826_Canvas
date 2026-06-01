@@ -13,6 +13,7 @@ import {
   useGetChatSessionHistory,
   getDraftFromTemplateUrl,
 } from "../api/session-api";
+import type { CollabStepAccessFromApi } from "../api/session-api";
 import {
   createMetadataDetector,
   processStreamChunk,
@@ -28,6 +29,7 @@ import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { debounce } from "../utils/debounce";
+import { parseLinkContent } from "../utils/parseLinkContent";
 import { storeActiveSession, storeSessionData } from "../utils/sessionStorage";
 import { processStreamedJSON } from "../utils/streamDecoder";
 
@@ -35,12 +37,16 @@ import { normalizeDurationSeconds } from "./duration";
 import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
+  buildHitlSubmissionMap,
+  extractFlowNameFromHistory,
   extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
   stripConversationTitleFields,
 } from "./sessionHelpers";
+import { handleCanvasPayload } from "../mcp/utils/canvasOrchestrator";
+import { classifyMcpUiKind } from "../mcp/utils/mcpUiKindClassifier";
 import {
   runInitializeSession,
   runResumeSession,
@@ -54,7 +60,9 @@ import {
   createSessionUploadActions,
   type SessionUploadContext,
 } from "./sessionUpload";
+import type { LinkItem } from "./sessionTypes";
 import { useSSE, type SSEMessage } from "./useSSE";
+
 
 /**
  * Session state types
@@ -63,6 +71,10 @@ export interface SessionData {
   sessionId: string;
   journeyId?: string;
   projectId?: string;
+  /** Chat session type (e.g. collab-chat) from chat session APIs. */
+  chatType?: string | null;
+  /** Per-step collaboration access for collab chats. */
+  collab?: CollabStepAccessFromApi[] | null;
   /** Conversation title (e.g. from API or derived from messages) */
   title?: string | null;
   /** Journey status: journey_started, journey_completed, etc. */
@@ -81,7 +93,8 @@ export interface StepItem {
 
 export type MessagePart =
   | { type: "text"; value: string }
-  | { type: "metadata"; value: FormMetadata };
+  | { type: "metadata"; value: FormMetadata }
+  | { type: "link"; value: LinkItem[] };
 
 /** File upload item for user messages (file-only flow and history document type) */
 export interface FileUploadItem {
@@ -105,7 +118,7 @@ export interface ChatMessage {
   /** Artifact message (PPT): direct tool invocation result */
   /** MCP UI message: dynamic form UI from stringified JSON content */
   type?: "artifact" | "MCP_UI";
-  artifactType?: "ppt";
+  artifactType?: string;
   url?: string;
   fileName?: string;
   /** For PPT artifact messages from history: MinIO bucket name for on-demand presigned URL */
@@ -126,13 +139,19 @@ export interface ChatMessage {
   isFinal?: boolean; // Indicates if message is complete (streaming finished, no pending metadata)
   metadataSubmitted?: boolean; // Indicates if metadata form has been submitted
   hasMetadata?: boolean; // Indicates if message contains metadata forms
+  submittedInputs?: Record<string, unknown>;
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{
+    id?: string;
     subject: string;
     content: string;
     kind?: "journey_source";
+    mode?: string;
+    model?: string;
+    links?: LinkItem[];
+    eventSource?: string | null;
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
@@ -291,6 +310,11 @@ export const useSession = (
   const lastHandledStopRequestRef = useRef<number>(0);
   /** Tracks the most recent assistant message id — survives after streamingMessageIdRef is cleared, used for journey_created canvasData attachment */
   const lastAssistantMessageIdRef = useRef<string | null>(null);
+  /** Tracks the chat-panel bubble currently consuming `/v1/journeys/execute/step`
+   *  content events. The Run-button path doesn't share state with the Ask-AI
+   *  streaming refs, so it gets its own dedicated ref to avoid clobbering an
+   *  in-flight Ask-AI stream that may still be active. */
+  const executeStreamMessageIdRef = useRef<string | null>(null);
   /** Refs for resume/init so main effect does not depend on them (avoids cleanup aborting history fetch) */
   const resumeSessionRef = useRef<(id: string) => Promise<void>>(() =>
     Promise.resolve(),
@@ -398,6 +422,121 @@ export const useSession = (
       window.removeEventListener("online", handleOnline);
 
       window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  // Inject HITL MCP UI messages into the chat when the execute-steps stream fires them
+  useEffect(() => {
+    const handleHitlMcpMessage = (e: Event) => {
+      const content = (e as CustomEvent<{ content: string }>).detail?.content;
+      if (!content) return;
+      const trimmedContent = content.trim();
+      const mcpMessage: ChatMessage = {
+        id: `hitl-mcp-${Date.now()}`,
+        role: "assistant",
+        type: "MCP_UI",
+        content: trimmedContent,
+        timestamp: new Date(),
+        isStreaming: false,
+        isFinal: true,
+      };
+      setSession((prev) => {
+        if (!prev) return prev;
+        // Deduplicate: the same mcp-ui event can arrive via both the SSE replay
+        // buffer and the chat history load. Skip if an identical MCP_UI message
+        // is already present in the session.
+        const isDuplicate = prev.messages.some(
+          (m) => m.type === "MCP_UI" && m.content === trimmedContent,
+        );
+        if (isDuplicate) return prev;
+        const updated = { ...prev, messages: [...prev.messages, mcpMessage] };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+    };
+    window.addEventListener("hitl-mcp-message", handleHitlMcpMessage);
+    return () => {
+      window.removeEventListener("hitl-mcp-message", handleHitlMcpMessage);
+    };
+  }, []);
+
+  // Inject `/v1/journeys/execute/step` content events into the chat panel.
+  // The Run-button path (HierarchicalJourneyFlowView -> consumeExecuteStepsSse)
+  // dispatches one `journey-execute-content` per `{type:"content"}` SSE
+  // chunk and a single `journey-execute-stream-end` when the stream
+  // terminates. We coalesce all chunks of one run into a single assistant
+  // bubble so the panel reads naturally instead of flooding with one bubble
+  // per chunk.
+  useEffect(() => {
+    const handleExecuteContent = (e: Event) => {
+      const content = (e as CustomEvent<{ content: string }>).detail?.content;
+      if (!content) return;
+
+      setSession((prev) => {
+        if (!prev) return prev;
+
+        // First chunk in this run — open a new streaming assistant bubble.
+        if (!executeStreamMessageIdRef.current) {
+          const messageId = `journey-execute-${Date.now()}`;
+          executeStreamMessageIdRef.current = messageId;
+          const message: ChatMessage = {
+            id: messageId,
+            role: "assistant",
+            content,
+            timestamp: new Date(),
+            isStreaming: true,
+          };
+          const updated = { ...prev, messages: [...prev.messages, message] };
+          storeSessionData(updated.sessionId, updated);
+          return updated;
+        }
+
+        // Subsequent chunk — append to the existing bubble.
+        const targetId = executeStreamMessageIdRef.current;
+        const updated = {
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.id === targetId ? { ...m, content: m.content + content } : m,
+          ),
+        };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+    };
+
+    const handleExecuteStreamEnd = () => {
+      const targetId = executeStreamMessageIdRef.current;
+      if (!targetId) return;
+      executeStreamMessageIdRef.current = null;
+      setSession((prev) => {
+        if (!prev) return prev;
+        const updated = {
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.id === targetId
+              ? { ...m, isStreaming: false, isFinal: true }
+              : m,
+          ),
+        };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+    };
+
+    window.addEventListener("journey-execute-content", handleExecuteContent);
+    window.addEventListener(
+      "journey-execute-stream-end",
+      handleExecuteStreamEnd,
+    );
+    return () => {
+      window.removeEventListener(
+        "journey-execute-content",
+        handleExecuteContent,
+      );
+      window.removeEventListener(
+        "journey-execute-stream-end",
+        handleExecuteStreamEnd,
+      );
     };
   }, []);
 
@@ -577,13 +716,21 @@ export const useSession = (
         const historyResponse = await getChatSessionHistory(sessionIdParam);
         if (controller.signal.aborted) return;
 
-        const historyMessages: ChatMessage[] = (historyResponse.messages ?? [])
+        const historyRaw = historyResponse.messages ?? [];
+        const hitlSubmissions = buildHitlSubmissionMap(historyRaw);
+        const flowNameFromHistory = extractFlowNameFromHistory(historyRaw);
+        if (flowNameFromHistory) {
+          void import("../stores/useFlowKindStore").then(({ useFlowKindStore }) => {
+            useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+          });
+        }
+        const historyMessages: ChatMessage[] = historyRaw
           .filter(
             (msg) =>
               !isProjectInitHiddenOnlyMessage(msg) &&
               msg.type !== "visualization",
           )
-          .flatMap(historyApiMessageToChatMessages);
+          .flatMap((m) => historyApiMessageToChatMessages(m, hitlSubmissions));
         // TODO: Validate session belongs to current journey
         // if (data.journeyId && journeyId && data.journeyId !== journeyId) {
         //   const error = new Error('Session does not belong to current journey');
@@ -613,6 +760,10 @@ export const useSession = (
           sessionId: sessionIdParam,
           journeyId,
           projectId: resolvedProjectId,
+          chatType:
+            typeof sessionResponse?.type === "string"
+              ? sessionResponse.type
+              : null,
           title: sessionResponse?.title ?? undefined,
           messages,
           canvasState: currentSession?.canvasState || null,
@@ -803,6 +954,8 @@ export const useSession = (
           journeyId: cachedTab.journeyId ?? journeyId,
           // Keep cached tab project isolation; do not re-inject route projectId.
           projectId: cachedTab.projectId ?? undefined,
+          chatType: cachedTab.chatType ?? undefined,
+          collab: cachedTab.collab ?? undefined,
           title: cachedTab.title,
           journeyStatus: cachedTab.journeyStatus ?? undefined,
           messages: cachedTab.chatHistory ?? [],
@@ -906,7 +1059,9 @@ export const useSession = (
       // association saved via handleProjectSave (Canvas) is never overwritten by
       // repeated message-stream updates (session.messages dependency fires often).
       ...(session.projectId != null ? { projectId: session.projectId } : {}),
-      journeyId: session.journeyId ?? null,
+      ...(session.journeyId != null ? { journeyId: session.journeyId } : {}),
+      chatType: session.chatType ?? null,
+      collab: session.collab ?? null,
       title: session.title ?? null,
       journeyStatus: session.journeyStatus ?? null,
       historyAgentValue:
@@ -921,6 +1076,8 @@ export const useSession = (
     session?.messages,
     session?.projectId,
     session?.journeyId,
+    session?.chatType,
+    session?.collab,
     session?.title,
     session?.journeyStatus,
     session?.metadata,
@@ -1418,7 +1575,10 @@ export const useSession = (
       });
 
       // Clear refs after finalization (only now can we null streamingMessageIdRef — typing queue has drained)
-      streamingMessageIdRef.current = null;
+      // Guard: only clear if still owned by this stream (a subsequent stream may have claimed the ref)
+      if (streamingMessageIdRef.current === messageId) {
+        streamingMessageIdRef.current = null;
+      }
       streamCompletionInProgressRef.current = false;
       streamingBufferRef.current = "";
       streamingContentRef.current = "";
@@ -1659,6 +1819,22 @@ export const useSession = (
         const reasoningContent =
           typeof meta.content === "string" ? meta.content : "";
 
+        // ingestion_status: emitted by the artifact upload stream once the
+        // Enterprise Memory ingestion has finished (or timed out as PENDING).
+        // Surface it as a global event so the UI can show the readiness state
+        // for any uploaded files; no per-message state is mutated here.
+        if (reasoningEvent === "ingestion_status") {
+          window.dispatchEvent(
+            new CustomEvent("artifact-ingestion-status", {
+              detail: {
+                ...meta,
+                chatSessionId: activeSession.sessionId,
+              },
+            }),
+          );
+          return;
+        }
+
         // Reasoning events are already forwarded from useSSE after dispatching llm-system-event there,
         // so only dispatch globally for non-reasoning / non-journey events (which never reach here).
         if (
@@ -1676,35 +1852,177 @@ export const useSession = (
           );
         }
 
-        // journey_source: push as a simple entry — subject fixed to 'Source', content is eventSource value
-        if (
-          reasoningEvent === "journey_source" &&
-          streamingMessageIdRef.current
-        ) {
+        // journey_source: push an entry with mode/model extracted from source_attr.
+        // Create an assistant bubble if the stream_start hasn't created one yet.
+        if (reasoningEvent === "journey_source") {
+          if (!streamingMessageIdRef.current && activeSession) {
+            const assistantMessageId = `assistant-${Date.now()}`;
+            const assistantMessage: ChatMessage = {
+              id: assistantMessageId,
+              role: "assistant",
+              content: "",
+              parts: [],
+              timestamp: new Date(),
+              isStreaming: true,
+            };
+            streamingMessageIdRef.current = assistantMessageId;
+            lastAssistantMessageIdRef.current = assistantMessageId;
+            streamingBufferRef.current = "";
+            streamingPartsRef.current = [];
+            typingQueueRef.current = [];
+            isTypingRef.current = false;
+            firstStreamChunksRef.current = [];
+            setSession((prev) => {
+              if (!prev) return prev;
+              const updated = {
+                ...prev,
+                messages: [...prev.messages, assistantMessage],
+              };
+              storeSessionData(updated.sessionId, updated);
+              return updated;
+            });
+          }
+
+          if (!streamingMessageIdRef.current) return;
           const msgId = streamingMessageIdRef.current;
           const details = (meta.details ?? {}) as Record<string, unknown>;
-          const eventSource =
-            typeof details.eventSource === "string"
-              ? details.eventSource
-              : typeof meta.content === "string"
-                ? meta.content
-                : "LLM";
+
+          // source_attr may be a nested object OR a JSON string — normalize.
+          let sourceAttr: Record<string, unknown> = {};
+          const rawSourceAttr = details.source_attr;
+          if (rawSourceAttr && typeof rawSourceAttr === "object") {
+            sourceAttr = rawSourceAttr as Record<string, unknown>;
+          } else if (typeof rawSourceAttr === "string") {
+            try {
+              const parsed = JSON.parse(rawSourceAttr);
+              if (parsed && typeof parsed === "object") {
+                sourceAttr = parsed as Record<string, unknown>;
+              }
+            } catch {
+              /* leave empty */
+            }
+          }
+
+          // `data` may also wrap fields when IH nests them.
+          const data =
+            details.data && typeof details.data === "object"
+              ? (details.data as Record<string, unknown>)
+              : {};
+
+          const pickString = (
+            ...candidates: Array<unknown>
+          ): string | undefined => {
+            for (const c of candidates) {
+              if (typeof c === "string" && c.trim()) return c;
+            }
+            return undefined;
+          };
+
+          const flowNameRaw = pickString(
+            sourceAttr.flow_name,
+            sourceAttr.mode,
+            details.flow_name,
+            details.mode,
+            data.flow_name,
+            data.mode,
+          );
+          const modelRaw = pickString(
+            sourceAttr.model,
+            sourceAttr.model_name,
+            details.model,
+            details.model_name,
+            data.model,
+            data.model_name,
+          );
+
+          // Last-resort: recursively find a 'flow_name'/'mode' and 'model' anywhere in details.
+          const deepFind = (
+            node: unknown,
+            keys: string[],
+            depth = 0,
+          ): string | undefined => {
+            if (depth > 6 || node == null) return undefined;
+            if (typeof node !== "object") return undefined;
+            const obj = node as Record<string, unknown>;
+            for (const k of keys) {
+              const v = obj[k];
+              if (typeof v === "string" && v.trim()) return v;
+            }
+            for (const v of Object.values(obj)) {
+              if (v && typeof v === "object") {
+                const found = deepFind(v, keys, depth + 1);
+                if (found) return found;
+              }
+            }
+            return undefined;
+          };
+
+          const finalFlow =
+            flowNameRaw ?? deepFind(details, ["flow_name", "mode"]);
+          const finalModel =
+            modelRaw ?? deepFind(details, ["model", "model_name"]);
+          const finalEventSource =
+           deepFind(details, ["eventSource", "event_source", "eventName"]);
+
+          // Debug: log the raw payload so we can verify the field path.
+          console.debug("[journey_source] details:", details, {
+            mode: finalFlow,
+            model: finalModel,
+            eventSource: finalEventSource,
+          });
+
+          const mode: "Ask" | "Agent" | undefined =
+            typeof finalFlow === "string" && finalFlow.trim()
+              ? finalFlow.trim().toLowerCase() === "ask"
+                ? "Ask"
+                : "Agent"
+              : undefined;
+          const model = finalModel;
+          const eventSource = finalEventSource;
           setSession((prev) => {
             if (!prev) return prev;
             const idx = prev.messages.findIndex((m) => m.id === msgId);
             if (idx === -1) return prev;
             const msg = prev.messages[idx];
+            const existingThread = msg.reasoningThread ?? [];
+            // If a journey_source entry already exists (seeded at send time),
+            // update it with the latest mode/model/eventSource from the SSE event so the
+            // Sources/Model/Journey Origin info stays in sync. Otherwise append a new entry.
+            let existingIdx = -1;
+            for (let i = existingThread.length - 1; i >= 0; i--) {
+              if (existingThread[i].kind === "journey_source") {
+                existingIdx = i;
+                break;
+              }
+            }
+            let nextThread;
+            if (existingIdx !== -1) {
+              const existing = existingThread[existingIdx];
+              nextThread = [...existingThread];
+              nextThread[existingIdx] = {
+                ...existing,
+                mode: mode ?? existing.mode,
+                model: model ?? existing.model,
+                eventSource: eventSource ?? existing.eventSource,
+              };
+            } else {
+              nextThread = [
+                ...existingThread,
+                {
+                  subject: "Source",
+                  content: "",
+                  kind: "journey_source" as const,
+                  mode,
+                  model,
+                  eventSource,
+                  links: [],
+                },
+              ];
+            }
             const updatedMessages = [...prev.messages];
             updatedMessages[idx] = {
               ...msg,
-              reasoningThread: [
-                ...(msg.reasoningThread ?? []),
-                {
-                  subject: "Source",
-                  content: eventSource,
-                  kind: "journey_source" as const,
-                },
-              ],
+              reasoningThread: nextThread,
             };
             return { ...prev, messages: updatedMessages };
           });
@@ -1756,9 +2074,12 @@ export const useSession = (
 
         // journey_created: attach canvasData to the current (or last) assistant message
         if (reasoningEvent === "journey_created") {
-          const journeyId = typeof meta.journey_id === "string" ? meta.journey_id : undefined;
+          const journeyId =
+            typeof meta.journey_id === "string" ? meta.journey_id : undefined;
           if (journeyId) {
-            const targetId = streamingMessageIdRef.current ?? lastAssistantMessageIdRef.current;
+            const targetId =
+              streamingMessageIdRef.current ??
+              lastAssistantMessageIdRef.current;
             if (targetId) {
               setSession((prev) => {
                 if (!prev) return prev;
@@ -1786,7 +2107,7 @@ export const useSession = (
           sseMessage.time_taken_ms,
         );
         streamTimeTakenSecondsRef.current = durationSeconds;
-        if (durationSeconds && streamingMessageIdRef.current) {
+        if (streamingMessageIdRef.current) {
           const activeMessageId = streamingMessageIdRef.current;
           setSession((prev) => {
             if (!prev) return prev;
@@ -1795,9 +2116,22 @@ export const useSession = (
             );
             if (idx === -1) return prev;
             const updatedMessages = [...prev.messages];
+            const msg = updatedMessages[idx];
+            const existingThread = msg.reasoningThread ?? [];
+            // Append a synthetic "Done" entry so the user always sees a
+            // completion marker (with check icon) at the end of the thread.
+            const hasDone = existingThread.some(
+              (e) => e.subject?.trim().toLowerCase() === "done",
+            );
+            const nextThread = hasDone
+              ? existingThread
+              : [...existingThread, { subject: "Done", content: "" }];
             updatedMessages[idx] = {
-              ...updatedMessages[idx],
-              timeTakenSeconds: durationSeconds,
+              ...msg,
+              reasoningThread: nextThread,
+              ...(durationSeconds
+                ? { timeTakenSeconds: durationSeconds }
+                : {}),
             };
             const updated = { ...prev, messages: updatedMessages };
             storeSessionData(updated.sessionId, updated);
@@ -1809,26 +2143,150 @@ export const useSession = (
         return;
       }
 
+      // LINK EVENTS: render as link cards even when stream_start/content are absent
+      if (sseMessage.type === "link" && sseMessage.content) {
+        const links = parseLinkContent(sseMessage.content);
+        if (links.length === 0) return;
+
+        const existingMessageId = streamingMessageIdRef.current;
+        if (!existingMessageId) {
+          const assistantMessageId = `assistant-${Date.now()}`;
+          const assistantMessage: ChatMessage = {
+            id: assistantMessageId,
+            role: "assistant",
+            content: "",
+            parts: [{ type: "link", value: links }],
+            timestamp: new Date(),
+            isStreaming: true,
+          };
+          streamingMessageIdRef.current = assistantMessageId;
+          lastAssistantMessageIdRef.current = assistantMessageId;
+          streamingBufferRef.current = "";
+          streamingPartsRef.current = [{ type: "link", value: links }];
+          typingQueueRef.current = [];
+          isTypingRef.current = false;
+          firstStreamChunksRef.current = [];
+
+          setSession((prev) => {
+            if (!prev) return prev;
+            const updated = {
+              ...prev,
+              messages: [...prev.messages, assistantMessage],
+            };
+            storeSessionData(updated.sessionId, updated);
+            return updated;
+          });
+          return;
+        }
+
+        streamingPartsRef.current.push({ type: "link", value: links });
+        setSession((prev) => {
+          if (!prev) return prev;
+          const idx = prev.messages.findIndex((m) => m.id === existingMessageId);
+          if (idx === -1) return prev;
+          const msg = prev.messages[idx];
+          // If a journey_source entry exists in reasoningThread, attach links to
+          // it and DROP the link parts so links only appear inside the Source dropdown.
+          let reasoningThread = msg.reasoningThread;
+          let attachedToSource = false;
+          if (reasoningThread) {
+            let sourceIdx = -1;
+            for (let i = reasoningThread.length - 1; i >= 0; i--) {
+              if (reasoningThread[i].kind === "journey_source") {
+                sourceIdx = i;
+                break;
+              }
+            }
+            if (sourceIdx !== -1) {
+              const existingLinks = reasoningThread[sourceIdx].links ?? [];
+              const mergedLinks = [...existingLinks];
+              const seen = new Set(mergedLinks.map((l) => l.url));
+              for (const l of links) {
+                if (!seen.has(l.url)) {
+                  mergedLinks.push(l);
+                  seen.add(l.url);
+                }
+              }
+              reasoningThread = reasoningThread.map((e, i) =>
+                i === sourceIdx ? { ...e, links: mergedLinks } : e,
+              );
+              attachedToSource = true;
+            }
+          }
+          if (attachedToSource) {
+            // Remove the just-pushed link part from the in-flight parts buffer.
+            streamingPartsRef.current = streamingPartsRef.current.filter(
+              (p) => p.type !== "link" || p.value !== links,
+            );
+          }
+          const updatedMessages = [...prev.messages];
+          updatedMessages[idx] = {
+            ...msg,
+            parts: [...streamingPartsRef.current],
+            ...(reasoningThread ? { reasoningThread } : {}),
+          };
+          return { ...prev, messages: updatedMessages };
+        });
+        return;
+      }
+
       // MCP-UI: append assistant message with dynamic form (from API stream)
       const sseType = (sseMessage as { type: string }).type;
       if (sseType === "mcp-ui") {
         const mcpContent = (sseMessage as { content?: string }).content;
+
+        // Canvas-placed payloads (AMS workspace) go to the canvas store, not chat.
+        const placement = (sseMessage as { placement?: string }).placement;
+        if (placement === "canvas" && mcpContent && mcpContent.trim() !== "") {
+          try {
+            const sseFields = sseMessage as unknown as Record<string, unknown>;
+            const meta = {
+              step_id:
+                typeof sseFields.step_id === "string" ? (sseFields.step_id as string) : null,
+              step_name:
+                typeof sseFields.step_name === "string" ? (sseFields.step_name as string) : null,
+              workflow_id:
+                typeof sseFields.workflow_id === "string"
+                  ? (sseFields.workflow_id as string)
+                  : null,
+              kind: typeof sseFields.kind === "string" ? (sseFields.kind as string) : null,
+            };
+            // Lazy import to avoid circular deps in this large file.
+            import("../stores/useCanvasStore").then(({ useCanvasStore }) => {
+              useCanvasStore.getState().push({
+                id: `canvas-${Date.now()}`,
+                content: mcpContent,
+                meta,
+              });
+            });
+          } catch {
+            // ignore
+          }
+          return;
+        }
+
         if (mcpContent != null && mcpContent.trim() !== "") {
           // mdRenderer = ask-mode canvas; attach canvasData to the current streaming message
           try {
             const parsed = JSON.parse(mcpContent) as {
               uiKind?: string;
               title?: string;
-              data?: { markdown?: string };
+              data?: {
+                markdown?: string;
+                fields?: Array<Record<string, unknown>>;
+              };
             };
             if (parsed.uiKind === "mdRenderer") {
               const md = parsed.data?.markdown ?? "";
-              const title = parsed.title || extractMarkdownTitle(md) || "Details";
+              const title =
+                parsed.title || extractMarkdownTitle(md) || "Details";
               const streamingId = streamingMessageIdRef.current;
               if (streamingId) {
                 setSession((prev) => {
                   if (!prev) return prev;
-                  const idx = prev.messages.findIndex((m) => m.id === streamingId);
+                  const idx = prev.messages.findIndex(
+                    (m) => m.id === streamingId,
+                  );
                   if (idx === -1) return prev;
                   const updatedMessages = [...prev.messages];
                   const existing = updatedMessages[idx];
@@ -1841,14 +2299,86 @@ export const useSession = (
                   return updated;
                 });
               }
+              // Dispatch ask_mode_context so Canvas renders markdown immediately.
+              if (md) {
+                window.dispatchEvent(
+                  new CustomEvent("llm-system-event", {
+                    detail: {
+                      event: "ask_mode_context",
+                      markdown: md,
+                      title,
+                      chatSessionId: activeSession.sessionId,
+                    },
+                  }),
+                );
+              }
               // Dispatch title event so sidebar can update the chat title
               if (title && title !== "Details") {
                 window.dispatchEvent(
                   new CustomEvent("conversation-title-detected", {
                     detail: { title, chatSessionId: activeSession.sessionId },
-                  })
+                  }),
                 );
               }
+              return;
+            }
+
+            const renderTarget = classifyMcpUiKind(parsed.uiKind);
+            if (renderTarget === "canvas") {
+              handleCanvasPayload(activeSession.sessionId, {
+                uiKind: parsed.uiKind ?? "",
+                id: `mcp-${Date.now()}`,
+                title: parsed.title,
+                data: parsed.data ?? {},
+              });
+              return;
+            }
+            // videoRenderer = render below mdRenderer on the canvas panel
+            if (parsed.uiKind === "videoRenderer") {
+              const videos =
+                (
+                  parsed as unknown as {
+                    data?: {
+                      videos?: Array<{ heading?: string; url: string }>;
+                    };
+                  }
+                ).data?.videos ?? [];
+              window.dispatchEvent(
+                new CustomEvent("llm-system-event", {
+                  detail: {
+                    event: "ask_mode_videos",
+                    videos,
+                    title: parsed.title,
+                    chatSessionId: activeSession.sessionId,
+                  },
+                }),
+              );
+              return;
+            }
+            // imageRenderer = render below content on the canvas panel
+            if (parsed.uiKind === "imageRenderer") {
+              const images =
+                (
+                  parsed as unknown as {
+                    data?: {
+                      images?: Array<{
+                        heading?: string;
+                        url: string;
+                        alt?: string;
+                      }>;
+                    };
+                  }
+                ).data?.images ?? [];
+              window.dispatchEvent(
+                new CustomEvent("llm-system-event", {
+                  detail: {
+                    event: "ask_mode_images",
+                    images,
+                    title: parsed.title,
+                    chatSessionId: activeSession.sessionId,
+                  },
+                }),
+              );
               return;
             }
           } catch {
@@ -2032,7 +2562,10 @@ export const useSession = (
               if (lastPart && lastPart.type === "text") {
                 lastPart.value += afterMeta;
               } else {
-                streamingPartsRef.current.push({ type: "text", value: afterMeta });
+                streamingPartsRef.current.push({
+                  type: "text",
+                  value: afterMeta,
+                });
               }
             }
           }
@@ -2106,11 +2639,7 @@ export const useSession = (
         });
       }
     },
-    [
-      session,
-      handleSSEComplete,
-      updateLastUploadingFileMessage,
-    ],
+    [session, handleSSEComplete, updateLastUploadingFileMessage],
   );
 
   const handleSSEError = useCallback(
@@ -2209,6 +2738,12 @@ export const useSession = (
       };
 
       const assistantMessageId = `assistant-${Date.now()}`;
+      const initialMode =
+        options?.askMode === true
+          ? "Ask"
+          : options?.askMode === false
+            ? "Build"
+            : undefined;
       const assistantMessage: ChatMessage = {
         id: assistantMessageId,
         role: "assistant",
@@ -2216,21 +2751,32 @@ export const useSession = (
         parts: [], // Initialize parts array for new message
         timestamp: new Date(),
         isStreaming: true,
+        reasoningThread: model
+          ? [
+              {
+                subject: "Source",
+                content: "",
+                kind: "journey_source" as const,
+                mode: initialMode,
+                model,
+                links: [],
+              },
+            ]
+          : undefined,
       };
 
       // Reset streaming buffer, content ref, parts array, and metadata detector for new message
       streamingBufferRef.current = "";
       streamingContentRef.current = "";
-      streamingPartsRef.current = []; // Initialize parts array for new message
+      streamingPartsRef.current = [];
       if (metadataDetectorRef.current) {
         resetMetadataDetector(metadataDetectorRef.current);
         metadataDetectorRef.current = null;
       }
-      isInsideJsonBlockRef.current = false; // Reset JSON block state
+      isInsideJsonBlockRef.current = false;
       streamEndedRef.current = false;
       streamingMessageIdRef.current = assistantMessageId;
       lastAssistantMessageIdRef.current = assistantMessageId;
-      // Clear typing queue for new message
       typingQueueRef.current = [];
       isTypingRef.current = false;
 
@@ -2264,7 +2810,8 @@ export const useSession = (
       onStreamComplete?: () => void,
       options?: SendMessageOptions,
     ) => {
-      if (!session?.sessionId || !content.trim()) return;
+      if (!session?.sessionId) return;
+      if (!content.trim() && options?.askMode !== true) return;
 
       pendingTextStreamCompleteCallbackRef.current = onStreamComplete ?? null;
 
@@ -2350,7 +2897,7 @@ export const useSession = (
     addFileUploadMessages,
     startUploadStream,
     clearUploadStreaming,
-    uploadSingleFile,
+    uploadFiles,
     failUploadStream,
     appendPPTArtifactMessage,
   } = uploadActions;
@@ -2406,7 +2953,7 @@ export const useSession = (
       if (!prev) return prev;
       const updated = { ...prev, journeyId };
       storeSessionData(updated.sessionId, updated);
-      console.log('[useSession] Updated session journeyId:', journeyId);
+      console.log("[useSession] Updated session journeyId:", journeyId);
       return updated;
     });
   }, []);
@@ -2551,25 +3098,29 @@ export const useSession = (
           sessionId: session.sessionId,
           initialMessage: initialMessage || undefined,
           chatInitiator: "home",
+          ...(typeof initialAskMode === "boolean" && {
+            askMode: initialAskMode,
+          }),
         },
       });
 
       // 1️⃣ Create ONLY ONE user message (content + files); skip ChatPanel duplicate
       addFileUploadMessages(filesToUpload, content, true);
 
-      // 2️⃣ Upload API only — message param on first file; upload SSE handles message + file response
+      // 2️⃣ Upload API only — single batched request for all files; the
+      // backend yields one ingestion_id covering the batch and streams the
+      // upload + IH chat completion as a unified SSE response.
       startUploadStream();
       (async () => {
         try {
-          for (let i = 0; i < filesToUpload.length; i++) {
-            await uploadSingleFile(
-              filesToUpload[i],
-              session.sessionId,
-              session.projectId,
-              i === 0 ? content : undefined,
-              initialAskMode ?? false,
-            );
-          }
+          await uploadFiles(
+            filesToUpload,
+            session.sessionId,
+            session.projectId,
+            content || undefined,
+            initialAskMode ?? false,
+            initialModel,
+          );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
           failUploadStream();
@@ -2590,7 +3141,8 @@ export const useSession = (
       );
       if (!messageExists) {
         // If a templateId is present (Prompt Library card from API), call /draft instead of /stream
-        const templateId = (location.state as { templateId?: string } | null)?.templateId;
+        const templateId = (location.state as { templateId?: string } | null)
+          ?.templateId;
         const draftOverrides = templateId
           ? {
               overrideUrl: getDraftFromTemplateUrl(),
@@ -2624,7 +3176,12 @@ export const useSession = (
       initialFilesRef.current = null;
       navigate(location.pathname + location.search, {
         replace: true,
-        state: { sessionId: session.sessionId },
+        state: {
+          sessionId: session.sessionId,
+          ...(typeof initialAskMode === "boolean" && {
+            askMode: initialAskMode,
+          }),
+        },
       });
 
       const content = "";
@@ -2633,9 +3190,13 @@ export const useSession = (
       startUploadStream();
       (async () => {
         try {
-          for (const file of filesList) {
-            await uploadSingleFile(file, session.sessionId, session.projectId);
-          }
+          await uploadFiles(
+            filesList,
+            session.sessionId,
+            session.projectId,
+            undefined,
+            initialAskMode ?? false,
+          );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
           failUploadStream();
@@ -2653,7 +3214,7 @@ export const useSession = (
     addFileUploadMessages,
     startUploadStream,
     startTextStreamOnly,
-    uploadSingleFile,
+    uploadFiles,
     failUploadStream,
     clearUploadStreaming,
     navigate,

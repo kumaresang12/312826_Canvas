@@ -70,8 +70,28 @@ export const useAssignMembersData = ({
   const selfUserId = useCanvasSessionStore((state) => state.selfUserId);
   const projectTeamMembers = useCanvasSessionStore((state) => state.projectTeamMembers);
 
-  const [showNoProjectModal, setShowNoProjectModal] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
+
+  const resolvedProjectId =
+    (taskMeta?.project_id as string | undefined) ??
+    (taskMeta?.projectId as string | undefined) ??
+    storedProjectId;
+  const resolvedProjectName =
+    (taskMeta?.project_name as string | undefined) ??
+    (taskMeta?.projectName as string | undefined) ??
+    storedProjectName;
+  const hasProjectContext = Boolean(resolvedProjectId && resolvedProjectName);
+
+  const openCreateProjectConfiguration = useCallback(() => {
+    window.dispatchEvent(
+      new CustomEvent('project-configuration', {
+        detail: {
+          action: 'show',
+          mode: 'save',
+        },
+      })
+    );
+  }, []);
 
   const getPersistedAssigneeId = (assignee: object): string | undefined => {
     const candidate = assignee as WorklistAssigneeWithIds;
@@ -316,11 +336,8 @@ export const useAssignMembersData = ({
   );
 
   const handleSave = useCallback(async () => {
-    const resolvedProjectId = taskMeta?.project_id ?? taskMeta?.projectId ?? storedProjectId;
-    const resolvedProjectName = taskMeta?.project_name ?? taskMeta?.projectName ?? storedProjectName;
-
     if (!resolvedProjectId || !resolvedProjectName) {
-      setShowNoProjectModal(true);
+      openCreateProjectConfiguration();
       return;
     }
 
@@ -336,7 +353,16 @@ export const useAssignMembersData = ({
     } catch (error) {
       console.error('[AssignMembers] save error', error);
     }
-  }, [buildPayload, createWorklistTask, members, onSaveSuccess, storedProjectId, storedProjectName, taskMeta]);
+  }, [
+    buildPayload,
+    createWorklistTask,
+    members,
+    onSaveSuccess,
+    openCreateProjectConfiguration,
+    resolvedProjectId,
+    resolvedProjectName,
+    taskMeta,
+  ]);
 
   useEffect(() => {
     onRegisterSave?.(handleSave);
@@ -367,8 +393,8 @@ export const useAssignMembersData = ({
     inputId,
     members,
     availableUsers,
-    showNoProjectModal,
-    setShowNoProjectModal,
+    hasProjectContext,
+    openCreateProjectConfiguration,
     updateMembers,
     handleRoleChange,
     handleRemove,

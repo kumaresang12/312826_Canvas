@@ -1,8 +1,9 @@
 import React from "react";
+import { BiBuoy } from "react-icons/bi";
 import { Link, useLocation } from "react-router-dom";
 
 import { useTheme } from "../contexts/ThemeProvider";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from "../router/paths";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useNotificationStore } from "../stores/notificationStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
@@ -44,8 +45,8 @@ const Header: React.FC<HeaderProps> = ({
   };
 
   const baseClassName = isFixed
-    ? "fixed top-0 left-0 right-0 z-50 bg-bg-default w-full"
-    : "app-header w-full";
+    ? "fixed top-0 left-0 right-0 z-50 w-full bg-transparent"
+    : "app-header w-full bg-transparent";
   const mergedClassName = [baseClassName, className].filter(Boolean).join(" ");
 
   const containerClassName = isFixed
@@ -79,6 +80,14 @@ const Header: React.FC<HeaderProps> = ({
 
         {showRightActions && (
           <div className="flex items-center gap-[var(--spacing-md)]">
+            <Link
+              to={`${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`}
+              className="inline-flex items-center gap-[var(--spacing-xs)] text-[var(--color-text-secondary)] hover:text-accent-teal transition-colors duration-200 text-[length:var(--font-size-body-sm)] font-medium"
+              aria-label="Support"
+            >
+              <BiBuoy className="w-4 h-4" aria-hidden="true" />
+              <span>Support</span>
+            </Link>
             {/* <button type="button" aria-label="Search" className={actionButtonClassName}>
               <svg
                 viewBox="0 0 24 24"

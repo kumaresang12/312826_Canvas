@@ -46,6 +46,7 @@ const BADGE_ICON_SIZE = 10;
 
 const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const data = dataProp as StepNodeData;
+  const [hovered, setHovered] = useState(false);
   const isFirst = data.isFirst === true;
   const isCompleted = data.isCompleted === true;
   const definitionStatus = typeof data.definitionStatus === 'string' ? data.definitionStatus.trim().toLowerCase() : '';
@@ -108,8 +109,10 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
 
   return (
     <div
-      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}${isCompleted ? ' journey-flow-step-node--completed' : ''}${isCurrentStep && !isCompleted ? ' journey-flow-step-node--in-progress' : ''}${!isCompleted && !isCurrentStep && isReady ? ' journey-flow-step-node--ready' : ''}${!isCompleted && !isCurrentStep && isReview && !isFailed ? ' journey-flow-step-node--not-ready' : ''}${isFailed ? ' journey-flow-step-node--failed' : ''}`}
+      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}${isCompleted ? ' journey-flow-step-node--completed' : ''}${isCurrentStep && !isCompleted ? ' journey-flow-step-node--in-progress' : ''}${!isCompleted && !isCurrentStep && isReady ? ' journey-flow-step-node--ready' : ''}${!isCompleted && !isCurrentStep && isReview && !isFailed ? ' journey-flow-step-node--not-ready' : ''}${isFailed ? ' journey-flow-step-node--failed' : ''}${hovered ? ' journey-flow-step-node--hovered' : ''}`}
       ref={menuRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
       <Handle
         type="target"
@@ -254,20 +257,29 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
               />
             </div>
           )}
-          {selected && SHOW_STEP_MENU && (
-            <button
-              type="button"
-              className="journey-flow-step-node__menu-trigger nodrag"
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenuOpen((open) => !open);
-              }}
-              aria-label="Step actions"
-              aria-expanded={menuOpen}
-              aria-haspopup="true"
-            >
-              <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
-            </button>
+          {(hovered || selected) && (
+            <div className="journey-flow-step-node__hover-icons">
+              <button
+                type="button"
+                className="journey-flow-step-node__menu-trigger nodrag"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen((open) => !open);
+                }}
+                aria-label="Step actions"
+                aria-expanded={menuOpen}
+                aria-haspopup="true"
+              >
+                <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
+              </button>
+              <span
+                className="journey-flow-step-node__move-icon"
+                title="Move"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <img src={img('move.svg')} alt="Move" width={16} height={16} />
+              </span>
+            </div>
           )}
           <img
             src={iconSrc}

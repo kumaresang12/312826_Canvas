@@ -107,6 +107,9 @@ class UserService:
             existing_user.family_name = (
                 user_data.family_name or existing_user.family_name
             )
+            existing_user.display_name = (
+                user_data.display_name or existing_user.display_name
+            )
             if user_data.roles is not None:
                 existing_user.roles = user_data.roles
             existing_user.email_verified = user_data.email_verified
@@ -134,6 +137,7 @@ class UserService:
             roles=user_data.roles,
             email_verified=user_data.email_verified,
             region=user_data.region,
+            display_name=user_data.display_name,
             created_at=datetime.now(timezone.utc),
             updated_at=datetime.now(timezone.utc),
         )

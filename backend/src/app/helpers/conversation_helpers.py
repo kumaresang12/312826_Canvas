@@ -3,11 +3,12 @@ import re
 from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import DatabaseError
 from app.db.engine import engine
-from app.db.models import ConversationHistory, Tenant
+from app.db.models import ConversationHistory, Tenant, User
 
 # ---------------------------------------------------------------------------
 # Regex helpers for IH HTML-comment stripping
@@ -22,6 +23,45 @@ _WORKFLOW_ID_COMMENT_RE = re.compile(
 _NON_REPLAY_TYPES = {"workflow_id", "execution_payload", "conversation_summary"}
 
 logger = logging.getLogger(__name__)
+
+
+def ensure_tenant_and_user(session: Session, tenant_id: str, user_id: str) -> None:
+    """Ensure tenant/user rows exist without failing on concurrent insert races."""
+    tenant = session.exec(select(Tenant).where(Tenant.tenant_id == tenant_id)).first()
+    if tenant is None:
+        try:
+            # Isolate insert races so concurrent requests do not abort the parent transaction.
+            with session.begin_nested():
+                session.add(Tenant(tenant_id=tenant_id, name=tenant_id))
+                session.flush()
+        except IntegrityError:
+            pass
+        tenant = session.exec(select(Tenant).where(Tenant.tenant_id == tenant_id)).first()
+        if tenant is None:
+            raise RuntimeError(f"Unable to ensure tenant exists: {tenant_id}")
+
+    user = session.exec(
+        select(User).where(User.tenant_id == tenant_id, User.user_id == user_id)
+    ).first()
+    if user is None:
+        try:
+            # Isolate insert races so concurrent requests do not abort the parent transaction.
+            with session.begin_nested():
+                session.add(
+                    User(
+                        tenant_id=tenant_id,
+                        user_id=user_id,
+                        email=f"{user_id}@local.invalid",
+                    )
+                )
+                session.flush()
+        except IntegrityError:
+            pass
+        user = session.exec(
+            select(User).where(User.tenant_id == tenant_id, User.user_id == user_id)
+        ).first()
+        if user is None:
+            raise RuntimeError(f"Unable to ensure user exists: tenant={tenant_id} user={user_id}")
 
 
 def tenant_exists(tenant_id: str) -> bool:

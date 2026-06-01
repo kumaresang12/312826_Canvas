@@ -1,6 +1,5 @@
 """Application configuration with environment-based settings."""
 
-import json
 from enum import Enum
 from typing import Any
 
@@ -39,6 +38,8 @@ class Settings(BaseSettings):
 
     # App settings
     app_name: str = Field(default="", description="Application name")
+    agentcore_qa_client_id: str = Field(default="", description="OAuth client ID for AgentCore QA environment")
+    agentcore_qa_client_secret: str = Field(default="", description="OAuth client secret for AgentCore QA environment")
     environment: Environment = Field(
         default=Environment.DEV, description="Environment type"
     )
@@ -67,12 +68,60 @@ class Settings(BaseSettings):
     keycloak_admin_client_id: str = Field(default="", description="Keycloak admin client ID used for admin API calls")
     keycloak_admin_client_secret: str = Field(default="", description="Keycloak admin client secret used for admin API calls")
     keycloak_client_secret: str = Field(default="", description="Keycloak client secret")
+    keycloak_bff_client_id: str = Field(
+        default="",
+        description="Keycloak client ID used only for browser login/code exchange in the BFF",
+    )
+    keycloak_bff_client_secret: str = Field(
+        default="",
+        description="Optional Keycloak client secret used only for BFF login/code exchange",
+    )
+    keycloak_identity_provider: str = Field(
+        default="",
+        description="Optional Keycloak broker IdP alias passed as kc_idp_hint",
+    )
     keycloak_verify_ssl: bool = Field(
         default=True, description="Verify SSL when fetching Keycloak JWKS"
     )
     redirect_uri: str = Field(default="", description="OAuth redirect URI")
     post_logout_redirect_uri: str = Field(
         default="", description="Post-logout redirect URI"
+    )
+    frontend_app_url: str = Field(
+        default="http://localhost:3000",
+        description="Frontend base URL used after successful login/logout redirects",
+    )
+    redis_url: str = Field(
+        default="",
+        description="Optional Redis URL for server-side auth session storage",
+    )
+    auth_session_store_backend: str = Field(
+        default="memory",
+        description="Auth session store backend: memory or redis",
+    )
+    auth_session_cookie_name: str = Field(
+        default="canvas_bff_session",
+        description="HttpOnly cookie name for the BFF session",
+    )
+    auth_session_cookie_secure: bool = Field(
+        default=False,
+        description="Set true for HTTPS deployments so the session cookie is Secure",
+    )
+    auth_session_cookie_samesite: str = Field(
+        default="lax",
+        description="SameSite policy for the BFF session cookie",
+    )
+    auth_session_cookie_domain: str | None = Field(
+        default=None,
+        description="Optional cookie domain override",
+    )
+    auth_session_cookie_path: str = Field(
+        default="/",
+        description="Cookie path for the BFF session cookie (must match root_path in deployment)",
+    )
+    auth_pre_auth_ttl_seconds: int = Field(
+        default=600,
+        description="TTL for pre-auth PKCE/state transactions",
     )
 
     # Integration Hub settings
@@ -94,9 +143,57 @@ class Settings(BaseSettings):
     minio_secure: bool = Field(default=False, description="Use HTTPS for MinIO")
     minio_bucket_name: str = Field(default="", description="Default MinIO bucket name")
 
+    # Help & Support asset storage (S3/MinIO compatible)
+    help_s3_endpoint_url: str = Field(
+        default="",
+        description="S3-compatible endpoint URL (optional, e.g. MinIO or AWS S3 endpoint)",
+    )
+    help_s3_region: str = Field(
+        default="us-east-1",
+        description="S3 region for Help & Support assets",
+    )
+    help_s3_access_key: str = Field(
+        default="",
+        description="Access key for Help & Support S3 storage (optional when using IAM role/IRSA)",
+    )
+    help_s3_secret_key: str = Field(
+        default="",
+        description="Secret key for Help & Support S3 storage (optional when using IAM role/IRSA)",
+    )
+    help_s3_verify_ssl: bool = Field(
+        default=True,
+        description="Whether to verify SSL certificates for Help & Support storage endpoint",
+    )
+    help_bucket_name: str = Field(
+        default="",
+        description="Bucket name for Help & Support assets",
+    )
+    help_thumbnails_bucket_name: str = Field(
+        default="",
+        description="Bucket name for Help & Support thumbnails",
+    )
+    help_presigned_default_hours: int = Field(
+        default=24,
+        description="Default presigned URL lifetime in hours for Help & Support assets",
+    )
+    help_presigned_max_hours: int = Field(
+        default=168,
+        description="Maximum presigned URL lifetime in hours for Help & Support assets (max 7 days)",
+    )
+
     gitlab_private_token: str = Field(
         default="",
         description="GitLab private token for repository API access",
+    )
+
+    # GitHub settings for Canvas agent code repository
+    github_url: str = Field(
+        default="",
+        description="GitHub repository URL for pushing agent builds",
+    )
+    git_pat_token: str = Field(
+        default="",
+        description="GitHub Personal Access Token for repository authentication",
     )
 
     # Upload limits
@@ -110,9 +207,17 @@ class Settings(BaseSettings):
     )
     upload_allowed_file_types: str = Field(
         default=(
-            "application/pdf,application/vnd.ms-excel,"
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,"
-            ".pdf,.xls,.xlsx,.csv,.txt"
+            "application/pdf,application/msword,"
+            "application/vnd.ms-excel,"
+            "application/vnd.ms-excel.sheet.macroenabled.12,"
+            "application/vnd.ms-excel.sheet.binary.macroenabled.12,"
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,"
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document,"
+            "application/vnd.ms-powerpoint,"
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation,"
+            "application/xml,text/xml,"
+            "text/csv,text/plain,text/html,"
+            ".pdf,.doc,.docx,.xls,.xlsx,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
         ),
         description="Comma-separated allowed MIME types and/or extensions (e.g. application/pdf,.pdf)",
     )
@@ -131,13 +236,15 @@ class Settings(BaseSettings):
     em_api_key: str = Field(default="",description="Enterprise Memory API key")
     em_audience: str = Field(default="", description="Audience for Enterprise Memory access tokens")
     
+    s3_build_bucket: str = Field(default="riai-dev01-builder-agent-artifacts", description="S3 bucket name for CodeBuild agent source zips")
+    
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")
     tools_service_url: str = Field(default="", description="Tools service URL")
     tools_audience: str = Field(default="", description="Audience for tools access tokens")
     tools_name: str = Field(default="tools.rfp.generatePresentationClaudeSkills", description="Tools name to invoke in MCP")
     tools_tenant_id: str = Field(default="", description="Tenant ID to pass in MCP execution context for tools")
-    tools_classification_context: str = Field(default="Internal", description="Classification context to pass in MCP execution context for tools")
+    tools_classification_context: str = Field(default="sop", description="Classification context to pass in MCP execution context for tools")
     tool_temperature: str = Field(default="1", description="Temperature setting for tools")
     tool_max_tokens: str = Field(default="20000", description="Max tokens setting for tools")
     tool_synthesis_model: str = Field(default="gpt-5.1-chat", description="Model to use for synthesis in tools")
@@ -150,6 +257,18 @@ class Settings(BaseSettings):
     llm_model_name: str = Field(default="bedrock-claude-sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
 
+    keep_build_dir: bool = Field(default=False, description="Preserve agent build directory on disk after deploy (local dev only)")
+
+    # AWS Bedrock agent creation settings
+    aws_region: str = Field(default="us-east-1", description="AWS region for Bedrock agent operations")
+    bedrock_agent_role_arn: str = Field(
+        default="",
+        description="IAM role ARN with bedrock:InvokeModel permission for creating Bedrock agents",
+    )
+    aws_access_key_id: str = Field(default="", description="AWS access key ID (leave blank to use instance role)")
+    aws_secret_access_key: str = Field(default="", description="AWS secret access key (leave blank to use instance role)")
+    aws_role_arn: str = Field(default="", description="IAM role ARN to assume for AWS operations (e.g., arn:aws:iam::ACCOUNT:role/RoleName)")
+
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
     # Marketplace access token generation settings
@@ -158,18 +277,19 @@ class Settings(BaseSettings):
     mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
     mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
 
+    # ServiceNow settings
+    servicenow_instance_url: str = Field(default="",description="ServiceNow instance base URL (e.g. https://<instance>.service-now.com)",)
+    servicenow_username: str = Field(default="",description="ServiceNow username for Basic authentication",)
+    servicenow_password: str = Field(default="",description="ServiceNow password for Basic authentication",)
+
     # Notification settings
     notification_enabled: bool = Field(
         default=False,
-        description="Enable project event notifications via Kafka",
+        description="Enable project event notifications",
     )
-    notification_kafka_brokers: list[str] = Field(
-        default=["localhost:29092"],
-        description="Kafka broker addresses for the notification publisher",
-    )
-    notification_kafka_security_protocol: str = Field(
-        default="PLAINTEXT",
-        description="Kafka security protocol used by the notification publisher",
+    notification_service_base_url: str = Field(
+        default="http://notification-service:8001",
+        description="Notification service base URL used by the notification publisher",
     )
 
     class Config:
@@ -199,25 +319,6 @@ class Settings(BaseSettings):
         if isinstance(v, Environment):
             return v
         return Environment(v.lower())
-
-    @field_validator("notification_kafka_brokers", mode="before")
-    @classmethod
-    def validate_notification_kafka_brokers(cls, value: object) -> list[str] | object:
-        """Accept Kafka brokers as JSON arrays or comma-separated strings."""
-        if isinstance(value, str):
-            normalized = value.strip()
-            if not normalized:
-                return []
-            try:
-                parsed_value = json.loads(normalized)
-            except json.JSONDecodeError:
-                return [item.strip() for item in normalized.split(",") if item.strip()]
-            if isinstance(parsed_value, list):
-                return [str(item).strip() for item in parsed_value if str(item).strip()]
-            return [str(parsed_value).strip()] if str(parsed_value).strip() else []
-        if isinstance(value, (list, tuple, set)):
-            return [str(item).strip() for item in value if str(item).strip()]
-        return value
 
     @property
     def is_prod(self) -> bool:

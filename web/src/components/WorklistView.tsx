@@ -978,9 +978,6 @@ export default function WorklistView() {
         </div>
       </>
       )}
-        <footer className="pt-6 text-right text-body-md text-text-secondary">
-          <p>© 2026 Accenture. All rights reserved.</p>
-        </footer>
       </div>
 
       {/* Toast Notification */}

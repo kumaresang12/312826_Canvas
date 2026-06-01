@@ -1,0 +1,132 @@
+"""GenWizard webhook endpoints."""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
+
+from app.core.security import extract_tenant_and_user
+from app.services.genwizard_service import GenWizardService
+from app.utils.keycloak import validate_access_token
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+security = HTTPBearer(auto_error=True)
+REQUIRED_WEBHOOK_AUDIENCE = "canvas-backend-core"
+
+
+class GenWizardWebhookData(BaseModel):
+    id: str | None = None
+    output: str = Field(..., description="JSON string containing presigned_url and status")
+
+
+class GenWizardWebhookRequest(BaseModel):
+    message: Any | None = None
+    data: GenWizardWebhookData
+    conversation_id: str
+    step_id: str | None = None
+
+
+@router.post(
+    "/webhook",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="GenWizard Webhook",
+    responses={
+        202: {"description": "Webhook accepted successfully."},
+        401: {"description": "Missing or invalid bearer token."},
+        400: {"description": "Invalid webhook payload."},
+        404: {"description": "Conversation/journey/step mapping not found."},
+        500: {"description": "Unexpected error processing the webhook."},
+    },
+)
+async def genwizard_webhook(
+    payload: GenWizardWebhookRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> dict[str, Any]:
+    """Receive and process incoming GenWizard webhook events.
+
+    NOTE: TEMPORARY TESTING STATE
+    This endpoint is currently configured for initial testing and payload inspection
+    at the deployed instance. Full webhook processing is disabled. See TODO comment
+    below for how to re-enable production behavior.
+
+    Args:
+        payload: Arbitrary JSON payload sent by GenWizard.
+
+    Returns:
+        Acknowledgement of successful receipt.
+    """
+    access_token = credentials.credentials
+
+    try:
+        token_payload = validate_access_token(access_token)
+        raw_aud = token_payload.get("aud")
+        raw_azp = str(token_payload.get("azp") or "").strip()
+
+        aud_list: list[str] = []
+        if isinstance(raw_aud, str):
+            aud_list = [raw_aud]
+        elif isinstance(raw_aud, list):
+            aud_list = [a for a in raw_aud if isinstance(a, str)]
+
+        if REQUIRED_WEBHOOK_AUDIENCE not in set(aud_list) and raw_azp != REQUIRED_WEBHOOK_AUDIENCE:
+            logger.warning(
+                "GenWizard webhook token passed baseline auth but missing required audience=%s (aud=%s azp=%s)",
+                REQUIRED_WEBHOOK_AUDIENCE,
+                raw_aud,
+                raw_azp or None,
+            )
+
+        tenant_id, _ = extract_tenant_and_user(credentials)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Invalid bearer token for GenWizard webhook: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+        ) from exc
+
+    logger.info(
+        "GenWizard webhook received (auth passed):\n%s",
+        json.dumps(payload.model_dump(mode="json"), indent=2),
+    )
+
+    # TODO: Temporarily disabled for deployment inspection
+    # Uncomment below to enable full webhook processing:
+    # try:
+    #     service = GenWizardService()
+    #     return await service.handle_webhook(
+    #         payload.model_dump(mode="json"),
+    #         access_token=access_token,
+    #         tenant_id=tenant_id,
+    #     )
+    # except ValueError as exc:
+    #     logger.warning("Bad GenWizard webhook request: %s", exc)
+    #     raise HTTPException(
+    #         status_code=status.HTTP_400_BAD_REQUEST,
+    #         detail=str(exc),
+    #     ) from exc
+    # except LookupError as exc:
+    #     logger.warning("GenWizard webhook lookup failed: %s", exc)
+    #     raise HTTPException(
+    #         status_code=status.HTTP_404_NOT_FOUND,
+    #         detail=str(exc),
+    #     ) from exc
+    # except Exception as exc:
+    #     logger.exception("Unexpected error handling GenWizard webhook")
+    #     raise HTTPException(
+    #         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+    #         detail="Failed to process GenWizard webhook",
+    #     ) from exc
+
+    return {
+        "status": "received_and_logged",
+        "message": "GenWizard webhook payload received and logged. Full processing disabled for inspection.",
+    }

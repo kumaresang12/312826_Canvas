@@ -1,7 +1,7 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { AiOutlineLogout, AiOutlineQuestionCircle, AiOutlineSetting } from 'react-icons/ai';
+import { AiOutlineLogout, AiOutlineSetting } from 'react-icons/ai';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import { img } from '../utils/assets';
@@ -16,7 +16,6 @@ interface UserMenuProps {
   onClose: () => void;
   onLogout: () => void;
   onSettings: () => void;
-  onHelpSupport: () => void;
 }
 
 const VIEWPORT_PADDING = 12;
@@ -34,7 +33,6 @@ const UserMenu: React.FC<UserMenuProps> = ({
   onClose,
   onLogout,
   onSettings,
-  onHelpSupport,
 }) => {
   const { user } = useAuth();
   const menuRef = React.useRef<HTMLDivElement>(null);
@@ -102,13 +100,6 @@ const UserMenu: React.FC<UserMenuProps> = ({
       label: 'Settings',
       icon: <AiOutlineSetting className="text-[var(--font-size-body-lg)] flex-shrink-0" />,
       onClick: onSettings,
-      hasDivider: false,
-    },
-    {
-      id: 'help',
-      label: 'Help & Support',
-      icon: <AiOutlineQuestionCircle className="text-[var(--font-size-body-lg)] flex-shrink-0" />,
-      onClick: onHelpSupport,
       hasDivider: true,
     },
     {
@@ -185,14 +176,18 @@ const UserMenu: React.FC<UserMenuProps> = ({
                 item.onClick();
                 onClose();
               }}
-              className="w-full px-[var(--spacing-md)] py-[var(--spacing-sm)] flex items-center gap-[var(--spacing-sm)] text-left bg-transparent border-none cursor-pointer
+              className="group w-full px-[var(--spacing-md)] py-[var(--spacing-sm)] flex items-center gap-[var(--spacing-sm)] text-left bg-transparent border-none cursor-pointer
                          transition-colors duration-[var(--transition-base)]
                          hover:bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
               role="menuitem"
               aria-label={item.label}
             >
               <span className="flex-shrink-0">{item.icon}</span>
-              <Typography variant="body-sm" className="font-normal" as="span">
+              <Typography
+                variant="body-sm"
+                className="font-normal text-text-secondary transition-colors group-hover:text-text-primary"
+                as="span"
+              >
                 {item.label}
               </Typography>
             </button>
