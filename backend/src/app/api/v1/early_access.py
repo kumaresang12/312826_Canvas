@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import ValidationError
+from app.core.config import settings
 from app.core.security import require_any_role
 from app.models.early_access import EarlyAccessResponse, EarlyPreviewAccessRequest
 from app.services.earlyaccess_service import get_all_early_access_requests, process_early_access_request
@@ -17,6 +18,14 @@ security = HTTPBearer(auto_error=False)
 def request_early_preview_access(request: EarlyPreviewAccessRequest):
     '''Endpoint for users to request early access.'''
     try:
+        # Local/test-only guard so teams can validate internal-only behavior
+        # before ingress rules are deployed in shared environments.
+        if settings.early_access_request_internal_only:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Not Found",
+            )
+
         # Before processing, add strip and lower the email to ensure consistency
         request.email = request.email.strip().lower()
         request.business_and_regions = request.business_and_regions.strip()

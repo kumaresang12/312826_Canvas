@@ -11,6 +11,13 @@ metadata:
     # Rewrite /api/canvas-backend/... to /... before reaching the app
     "nginx.ingress.kubernetes.io/backend-protocol": "HTTP"
     "nginx.ingress.kubernetes.io/client-body-buffer-size": "50m"
+    # Internal-only endpoints must not be reachable from outside the cluster.
+    # - Health endpoints are for pod probes/internal checks only.
+    # - Early-access endpoints are intentionally internal-only.
+    "nginx.ingress.kubernetes.io/configuration-snippet": |
+      if ($request_uri ~* "^/riai/canvas-backend(?:/health(?:/|$)|/v1/health(?:/|$)|/v1/early-access/(?:request|requests)(?:/|$))") {
+        return 404;
+      }
     "nginx.ingress.kubernetes.io/limit-connections": "100"
     "nginx.ingress.kubernetes.io/limit-rps": "100"
     "nginx.ingress.kubernetes.io/load-balance": "least_conn"

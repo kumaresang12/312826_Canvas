@@ -175,6 +175,10 @@ VALID_API_KEYS=local-docs-key
 
 ### Health Checks
 
+These endpoints are intended for Kubernetes probes and internal checks only.
+They are not exposed through the public ingress.
+
+- `GET /health` - Basic liveness check
 - `GET /v1/health/` - Basic health check
 - `GET /v1/health/db` - Database connectivity check
 - `GET /v1/health/ready` - Kubernetes readiness probe
@@ -188,6 +192,18 @@ VALID_API_KEYS=local-docs-key
 ### Chat
 
 - `POST /v1/chat/sessions` - Create chat session
+
+### Early Access (Local Test Toggle)
+
+For local testing before ingress deployment, you can simulate internal-only
+enforcement of the early-access submit endpoint:
+
+```env
+EARLY_ACCESS_REQUEST_INTERNAL_ONLY=true
+```
+
+With this flag enabled, local calls to `POST /v1/early-access/request` return
+`404 Not Found`.
 
 ## Production Deployment
 

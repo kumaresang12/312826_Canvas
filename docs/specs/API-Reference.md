@@ -17,9 +17,12 @@ and sample responses.
   - Keycloak users: `admin` or `manager`
 - Public endpoints:
   - `/`
+- Internal-only health endpoints:
   - `/health`
   - `/v1/health/*`
-  - `/v1/early-access/*`
+- Internal-only early-access endpoints:
+  - `/v1/early-access/request`
+  - `/v1/early-access/requests`
 
 Example authenticated header:
 
@@ -61,10 +64,10 @@ Multi-value filtering:
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/` | No | Root status endpoint |
-| `GET` | `/health` | No | Basic liveness check |
-| `GET` | `/v1/health/` | No | Typed health response |
-| `GET` | `/v1/health/db` | No | Database connectivity |
-| `GET` | `/v1/health/ready` | No | Readiness probe |
+| `GET` | `/health` | No | Basic liveness check; internal-only |
+| `GET` | `/v1/health/` | No | Typed health response; internal-only |
+| `GET` | `/v1/health/db` | No | Database connectivity; internal-only |
+| `GET` | `/v1/health/ready` | No | Readiness probe; internal-only |
 
 Sample response:
 
@@ -1178,8 +1181,8 @@ Sample tools-list response:
 
 | Method | Path | Filters / params | Body | Response |
 | --- | --- | --- | --- | --- |
-| `POST` | `/v1/early-access/request` | None | `EarlyPreviewAccessRequest` | `{ "message": "Request added successfully." }` |
-| `GET` | `/v1/early-access/requests` | None | None | `list[EarlyAccessResponse]` |
+| `POST` | `/v1/early-access/request` | None | `EarlyPreviewAccessRequest` | `{ "message": "Request added successfully." }` (internal-only endpoint) |
+| `GET` | `/v1/early-access/requests` | None | None | `list[EarlyAccessResponse]` (internal-only endpoint; requires privileged role) |
 
 Request body:
 

@@ -292,6 +292,15 @@ class Settings(BaseSettings):
         description="Notification service base URL used by the notification publisher",
     )
 
+    # Local security testing toggles
+    early_access_request_internal_only: bool = Field(
+        default=False,
+        description=(
+            "When true, POST /v1/early-access/request is treated as internal-only "
+            "and returns 404. Useful for local testing before ingress deployment."
+        ),
+    )
+
     class Config:
         env_file = ".env"
         case_sensitive = False

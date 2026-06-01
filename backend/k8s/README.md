@@ -48,7 +48,10 @@ k8s/
 
 ## Health Endpoints
 
-The deployment expects the following health endpoints:
-- `/healthz` - Liveness probe
-- `/readyz` - Readiness probe
+The deployment expects the following health endpoints for internal pod probes:
+- `/health` - Liveness probe
+- `/health/ready` - Readiness probe
 - `/metrics` - Prometheus metrics (optional)
+
+These endpoints should remain cluster-internal and must not be exposed through
+the public ingress.
