@@ -10,6 +10,7 @@ import type { Notification } from '../../types/notifications';
 import AppTooltip from '../AppTooltip';
 
 import { handleNotificationInviteResponse } from './inviteResponse';
+import { formatNotificationKeyDetailValue } from './notificationDetailDisplay';
 import { NotificationIcon } from './notificationIcons';
 
 function formatRelativeTime(createdAt: string | number): string {
@@ -306,7 +307,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
             {hasKeyDetails
               ? visibleKeyDetails.map((detail, idx) => (
                   <li key={`${detail.label}-${detail.value}-${idx}`}>
-                    {detail.label}: {detail.value}
+                    {detail.label}: {formatNotificationKeyDetailValue(detail.label, detail.value)}
                   </li>
                 ))
               : (

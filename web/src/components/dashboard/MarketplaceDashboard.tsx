@@ -14,7 +14,6 @@ import {
   type ListProjectItem,
   type ListProjectItemWithMetadata,
 } from '../../api/session-api';
-import { getStoredUserData } from '../../auth/authUtils';
 import { useAuth } from '../../auth/hooks/useAuth';
 import { useOpenFavoriteNavigation } from '../../hooks/useOpenFavoriteNavigation';
 import FolderOpenIcon from '../../icons/folder-green.svg';
@@ -599,7 +598,7 @@ function MarketplaceCard({
 export const MarketplaceDashboard: React.FC = () => {
   const { pathname } = useLocation();
   const { openFavorite } = useOpenFavoriteNavigation();
-  const { status: authStatus } = useAuth();
+  const { status: authStatus, userInfo } = useAuth();
   const listWorklistTasks = useListWorklistTasks();
   const getMarketplaceAgents = useGetMarketplaceAgents();
   const marketplaceAgentRecords = useMarketplaceAgentsStore((s) => s.records);
@@ -816,11 +815,30 @@ export const MarketplaceDashboard: React.FC = () => {
     }),
     [opportunityItems, preOpportunityItems, projectItems, marketplaceStats, keyTaskRows],
   );
-  const userData = getStoredUserData();
-  const firstName =
-    userData?.given_name?.trim() ??
-    userData?.name?.trim()?.split(/\s+/)[0] ??
-    'User';
+  // Resolve the greeting name from the auth-context user (BFF-aware)
+  // rather than `getStoredUserData()`, which decodes the ID token from
+  // localStorage. The BFF flow keeps tokens in an HttpOnly cookie, so
+  // `getStoredUserData()` returns `null` here and the chain used to
+  // fall through to a literal `'User'` — that's why the dashboard read
+  // "Welcome back, User 👋" instead of the actual user's name.
+  //
+  // Fallback chain (first truthy wins):
+  //   1. First whitespace-separated token of `userInfo.name` (e.g.
+  //      "Renjitha Ramanujan" → "Renjitha"). The BFF substitutes the
+  //      literal string `"User"` when no name claim is available
+  //      upstream — we explicitly skip that placeholder so the bare
+  //      "Welcome 👋" branch wins instead of greeting the user as
+  //      "User".
+  //   2. Local part of the user's email (e.g.
+  //      "renjitha.ramanujan@accenture.com" → "renjitha.ramanujan").
+  //   3. `undefined` — the JSX ternary below renders "Welcome 👋".
+  const resolvedName = userInfo?.name?.trim();
+  const firstNameFromName =
+    resolvedName && resolvedName !== 'User'
+      ? resolvedName.split(/\s+/)[0]
+      : undefined;
+  const firstNameFromEmail = userInfo?.email?.trim().split('@')[0] || undefined;
+  const firstName = firstNameFromName ?? firstNameFromEmail;
 
   return (
     <div className="flex h-full min-h-0 min-w-0 w-full flex-col overflow-hidden bg-transparent font-sans text-text-primary">

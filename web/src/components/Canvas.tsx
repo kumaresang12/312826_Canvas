@@ -296,14 +296,15 @@ const Canvas: React.FC<CanvasProps> = ({
       (routeState?.openAmsRemediateChat === true ||
         isQueryAmsRemediateIntent) &&
       bootstrapAmsChatSessionId.length > 0;
-    const shouldResumeAgentCreation =
-      sessionStorage.getItem("agentCreationActive") === "true";
-    const isAgentCreation =
-      routeState?.openAgentCreation === true || shouldResumeAgentCreation;
+    // const shouldResumeAgentCreation =
+    //   sessionStorage.getItem("agentCreationActive") === "true";
+    // const isAgentCreation =
+    //   routeState?.openAgentCreation === true || shouldResumeAgentCreation;
 
-    if (shouldResumeAgentCreation) {
-      sessionStorage.removeItem("agentCreationActive");
-    }
+    // if (shouldResumeAgentCreation) {
+    //   sessionStorage.removeItem("agentCreationActive");
+    // }
+    const isAgentCreation = routeState?.openAgentCreation === true;
 
     if (isAgentCreation) {
       return [
@@ -1026,7 +1027,6 @@ const Canvas: React.FC<CanvasProps> = ({
     handledAgentCreationLocationKeyRef.current = location.key;
 
     // Mark the default tab as agent-creation (or activate existing agent-creation tab).
-    sessionStorage.setItem("agentCreationActive", "true");
     const existingAgentCreationTab = docTabs.find((tab) => tab.isAgentCreation);
     if (existingAgentCreationTab) {
       setActiveDocTabId(existingAgentCreationTab.id);
@@ -1590,6 +1590,11 @@ const Canvas: React.FC<CanvasProps> = ({
   const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
   const activeStepIdForCurrentChat =
     activeStepConfigForCurrentChat?.stepId ?? undefined;
+  const [projectConfigInitialTab, setProjectConfigInitialTab] = useState<
+    "general" | "context" | "team-members" | "properties" | "activity-log"
+  >("general");
+  const [projectConfigInitialTabVersion, setProjectConfigInitialTabVersion] =
+    useState(0);
 
   useEffect(() => {
     if (!activeChatSessionId) return;
@@ -1608,10 +1613,22 @@ const Canvas: React.FC<CanvasProps> = ({
   );
 
   const openProjectConfigurationForActiveChat = useCallback(
-    (mode: ProjectConfigPanelMode) => {
+    (
+      mode: ProjectConfigPanelMode,
+      initialTab?:
+        | "general"
+        | "context"
+        | "team-members"
+        | "properties"
+        | "activity-log",
+    ) => {
       const activeTabProjectId = activeTabSessionSnapshot?.projectId ?? null;
       const normalizedMode =
         mode === "view" && !activeTabProjectId ? "save" : mode;
+      if (initialTab) {
+        setProjectConfigInitialTab(initialTab);
+        setProjectConfigInitialTabVersion((version) => version + 1);
+      }
       setShowProjectConfigurationForActiveChat(true, normalizedMode);
       resetActivityLogState();
     },
@@ -2673,6 +2690,12 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
     const closingTab = docTabs.find((tab) => tab.id === tabId);
+
+    // Clear agent creation session flag when its tab is closed
+    if (closingTab?.isAgentCreation) {
+      sessionStorage.removeItem("agentCreationActive");
+    }
+
     const hasSiblingTabForChat =
       closingTab?.chatSessionId != null
         ? docTabs.some(
@@ -3131,7 +3154,7 @@ const Canvas: React.FC<CanvasProps> = ({
     const isAmsAskAiContext =
       activeTab?.isAmsDashboard === true && isAmsAskAiTabActive;
     const isJourneyTab =
-      (!!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true) ||
+      (!!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true && activeTab?.isAgentCreation !== true) ||
       isAmsAskAiContext;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
@@ -3365,7 +3388,6 @@ const Canvas: React.FC<CanvasProps> = ({
             >
               <CreateAgentPage
                 onClose={() => {
-                  sessionStorage.removeItem("agentCreationActive");
                   const tabId = activeTab?.id;
                   if (tabId) {
                     handleCloseDocTab(
@@ -3374,9 +3396,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     );
                   }
                 }}
-                onPublish={() => {
-                  sessionStorage.removeItem("agentCreationActive");
-                }}
+                onPublish={() => {}}
               />
             </div>
           ) : (
@@ -3647,6 +3667,8 @@ const Canvas: React.FC<CanvasProps> = ({
                                     onSave={handleProjectSave}
                                     onClose={handleProjectClose}
                                     existingProjectId={resolvedProjectId}
+                                    initialTab={projectConfigInitialTab}
+                                    initialTabVersion={projectConfigInitialTabVersion}
                                   />
                                 </div>
                                 <div
@@ -3660,9 +3682,12 @@ const Canvas: React.FC<CanvasProps> = ({
                                     projectId={resolvedProjectId}
                                     onClose={handleProjectClose}
                                     isReadOnly={isReadOnly}
-                                    onEdit={() =>
+                                    onEdit={(tabId) =>
                                       openProjectConfigurationForActiveChat(
                                         "save",
+                                        tabId === "chat-sessions"
+                                          ? "general"
+                                          : tabId,
                                       )
                                     }
                                   />

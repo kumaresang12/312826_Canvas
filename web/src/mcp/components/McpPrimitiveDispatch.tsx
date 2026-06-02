@@ -22,7 +22,8 @@ export interface McpPrimitivePayload {
 
 export const McpPrimitiveDispatch: React.FC<{
   payload: McpPrimitivePayload;
-}> = ({ payload }) => {
+  initialValues?: Record<string, unknown>;
+}> = ({ payload, initialValues }) => {
   if (!payload || typeof payload !== "object") return null;
   const uiKind = typeof payload.uiKind === "string" ? payload.uiKind : null;
   if (!uiKind) return null;
@@ -45,7 +46,7 @@ export const McpPrimitiveDispatch: React.FC<{
       return <McpComposite payload={payload as any} />;
     case "quickActions":
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return <McpQuickActions payload={payload as any} />;
+      return <McpQuickActions payload={payload as any} initialValues={initialValues} />;
     case "amsticketdetails":
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return <AmsTicketDetails payload={payload as any} />;
