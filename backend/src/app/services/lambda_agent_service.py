@@ -390,7 +390,7 @@ def _build_and_push_via_codebuild(
     env_vars: dict | None = None,
 ) -> str:
     """Trigger AWS CodeBuild to build and push the agent Docker image to ECR."""
-    project_name = "dev01-canvas-agent-builder"
+    project_name = settings.codebuild_project_name
     account_id = repo_uri.split(".")[0]
     region = settings.aws_region or "us-east-1"
 
