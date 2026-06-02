@@ -111,10 +111,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const fullPath = window.location.pathname;
     const currentPath =
       basename && fullPath.startsWith(basename) ? fullPath.slice(basename.length) || '/' : fullPath;
+    const normalizeRouterPath = (path: string): string => {
+      const normalizedPath =
+        basename && path.startsWith(basename) ? path.slice(basename.length) || '/' : path;
+      return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+    };
     const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);
+    const normalizedSavedPath = savedPath ? normalizeRouterPath(savedPath) : null;
     const returnTo =
-      savedPath && savedPath !== ROUTE_PATHS.LOGIN
-        ? savedPath
+      normalizedSavedPath && normalizedSavedPath !== ROUTE_PATHS.LOGIN
+        ? normalizedSavedPath
         : currentPath !== ROUTE_PATHS.LOGIN
           ? currentPath
           : ROUTE_PATHS.HOME;
