@@ -2040,6 +2040,7 @@ async def stream_and_log_chat_completion(
         "summary_pending_trigger_keys": set(),
         "summary_trigger_detection_enabled": summary_trigger_detection_enabled,
         "workflow_id_from_stream": None,
+        "ask_mode": ask_mode,
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
@@ -2264,7 +2265,7 @@ async def stream_and_log_chat_completion(
                                                         + json.dumps({"type": "content", "content": chunk})
                                                         + "\n\n"
                                                     )
-                                            if _mcp_src:
+                                            if _mcp_src and not ask_mode:
                                                 (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
                                                     transform_json_to_mcp_ui(_mcp_src),
                                                     generate_journey_summary_fields(_mcp_src),
@@ -2475,7 +2476,7 @@ async def stream_and_log_chat_completion(
                                 + json.dumps({"type": "content", "content": chunk})
                                 + "\n\n"
                             )
-                    if _mcp_src and not _stream_state.get("ask_mode_context_data"):
+                    if _mcp_src and not _stream_state.get("ask_mode") and not _stream_state.get("ask_mode_context_data"):
                         (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
                             transform_json_to_mcp_ui(_mcp_src),
                             generate_journey_summary_fields(_mcp_src),
@@ -3057,7 +3058,8 @@ async def handleIHResponse(
 
     # Process journeyJson - extract and save journey only if journey_created event was received
     # and the journey hasn't already been persisted by `agentic_metadata`.
-    if journey_created_event_received and journeyJson and not journey_persisted:
+    # Skip entirely for ask-mode streams — ask mode never creates journeys.
+    if journey_created_event_received and journeyJson and not journey_persisted and not ask_mode:
         # Extract JSON content between ```json and ```
 
         json_pattern = r"```json\s*(.+?)\s*```"
@@ -3118,7 +3120,8 @@ async def handleIHResponse(
             logger.debug("Skipping modify_and_save_journey because journey_persisted flag is set")
 
     # IH streams agent matches inside <!-- EXECUTION_PAYLOAD ```json ... ``` --> on raw content.
-    if journey_id is None and not journey_persisted:
+    # Skip for ask-mode streams — execution-payload matches should not create journeys in ask mode.
+    if journey_id is None and not journey_persisted and not ask_mode:
         exec_payload = _parse_ih_execution_payload_from_raw(raw_chat_response)
 
         # Extract marketplaceInfo (if present) but do NOT log it as a separate conversation

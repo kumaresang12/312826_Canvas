@@ -666,6 +666,10 @@ const Canvas: React.FC<CanvasProps> = ({
       hierarchicalDocument: hierarchicalDocument ? "present" : "null",
       isHierarchicalLoading,
       phasesCount: hierarchicalDocument?.phases?.length ?? 0,
+      isPendingBindingActiveTab,
+      isCanvasWorkspace,
+      isAskModeSession,
+      pendingChatBindingTab: !!pendingChatBindingTabRef.current,
     });
   }, [
     sessionJourneyId,
@@ -673,6 +677,9 @@ const Canvas: React.FC<CanvasProps> = ({
     resolvedJourneyId,
     hierarchicalDocument,
     isHierarchicalLoading,
+    isPendingBindingActiveTab,
+    isCanvasWorkspace,
+    isAskModeSession,
   ]);
 
   // Check journey_status from session API to enable preview.
