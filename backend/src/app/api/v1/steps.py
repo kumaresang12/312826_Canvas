@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg.rows import dict_row
 
+from app.api.exceptions import ForbiddenError, NotFoundError
 from app.models.audit import (
 	StepHistoryActor,
 	StepHistoryAppliedFilters,
@@ -444,6 +445,16 @@ async def get_step_history(
 			users=users,
 			events=paged_events,
 		)
+	except ForbiddenError as exc:
+		raise HTTPException(
+			status_code=status.HTTP_403_FORBIDDEN,
+			detail=exc.message,
+		) from exc
+	except NotFoundError as exc:
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail=exc.message,
+		) from exc
 	except HTTPException:
 		raise
 	except Exception as exc:
