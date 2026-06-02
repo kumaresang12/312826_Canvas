@@ -39,7 +39,10 @@ import DuplicateProjectNameDialog from '../components/DuplicateProjectNameDialog
 import AppTooltip from '../components/AppTooltip';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
-import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
+import {
+  MAX_CONTEXT_ITEMS_PER_PROJECT,
+  MAX_PROJECT_DESCRIPTION_LENGTH,
+} from '../constants/projectLimits';
 import { useAuth } from '../auth/hooks/useAuth';
 import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
@@ -1366,6 +1369,12 @@ export default function ProjectDetailPage() {
     }
 
     const nextDescription = normalizeEditText(editForm.description);
+    if (nextDescription.length > MAX_PROJECT_DESCRIPTION_LENGTH) {
+      setSaveError(
+        `Description must be no more than ${MAX_PROJECT_DESCRIPTION_LENGTH} characters.`
+      );
+      return;
+    }
     const previousDescription = normalizeEditText(baseline.description);
     if (nextDescription !== previousDescription) {
       payload.project_description = nextDescription;
