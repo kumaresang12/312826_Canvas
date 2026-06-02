@@ -13,6 +13,7 @@ import {
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { listProjectBriefs } from '../api/ump-api';
+import { BRIEF_VIEW_SUBMITTED } from '../constants/briefView';
 import type { Brief, BriefState } from '../types/brief';
 
 // Brief intake — RIAI-4963 redesign. Matches "Delivery V0.1" Flow page
@@ -27,6 +28,13 @@ const SUGGESTIONS = [
   'Tagline for Brand1, London market',
   'Mood board, Brand1 spring, earthy minimal',
 ];
+
+const BRIEF_STATE_BADGE: Record<BriefState, string> = {
+  Approved: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+  InReview: 'bg-amber-50 text-amber-700 border-amber-100',
+  Locked: 'bg-ink-100 text-ink-600 border-ink-200',
+  Draft: 'bg-ink-50 text-ink-600 border-ink-200',
+};
 
 // Stub data for Being-shell Apps quick-access popover (RIAI-3656 demo).
 // Replaced with a real app registry once the Being shell ships. (The former
@@ -122,7 +130,7 @@ export default function UmpBriefNewPage() {
   function openBrief(b: Brief) {
     const readonly = b.state === 'InReview' || b.state === 'Approved' || b.state === 'Locked';
     navigate(
-      `/home/projects/${resolvedProjectId}/brief/${b.id}${readonly ? '?view=submitted' : ''}`,
+      `/home/projects/${resolvedProjectId}/brief/${b.id}${readonly ? `?view=${BRIEF_VIEW_SUBMITTED}` : ''}`,
     );
   }
 
@@ -353,14 +361,6 @@ export default function UmpBriefNewPage() {
             >
               Brief list
             </button>
-            <button
-              type="button"
-              onClick={scrollToBriefList}
-              className="inline-flex items-center gap-1 text-ink-400 hover:text-ink-700 transition"
-            >
-              See all
-              <LuChevronRight size={12} />
-            </button>
           </div>
 
           {/* Centered "discover more" chevron — Figma decoration between the
@@ -465,13 +465,7 @@ export default function UmpBriefNewPage() {
           ) : (
             <ul className="divide-y divide-ink-100 border border-ink-100 rounded-2xl overflow-hidden">
               {briefs.map((b) => {
-                const label: string = b.state === 'InReview' ? 'In Review' : b.state;
-                const badge: Record<BriefState, string> = {
-                  Approved: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-                  InReview: 'bg-amber-50 text-amber-700 border-amber-100',
-                  Locked: 'bg-ink-100 text-ink-600 border-ink-200',
-                  Draft: 'bg-ink-50 text-ink-600 border-ink-200',
-                };
+                const label = b.state === 'InReview' ? 'In Review' : b.state;
                 return (
                   <li key={b.id}>
                     <button
@@ -486,7 +480,7 @@ export default function UmpBriefNewPage() {
                         <span className="block text-[12px] text-ink-400">v{b.version}</span>
                       </span>
                       <span
-                        className={`shrink-0 px-3 py-1 rounded-full text-[12px] font-medium border ${badge[b.state]}`}
+                        className={`shrink-0 px-3 py-1 rounded-full text-[12px] font-medium border ${BRIEF_STATE_BADGE[b.state]}`}
                       >
                         {label}
                       </span>

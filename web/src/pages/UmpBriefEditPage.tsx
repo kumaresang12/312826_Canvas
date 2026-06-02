@@ -22,6 +22,7 @@ import { deriveCardState } from '../components/brief/sectionState';
 import UmpSourceModal, { type UmpSourceRow } from '../components/brief/UmpSourceModal';
 import UploadPicker, { type UploadSource } from '../components/brief/UploadPicker';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
+import { BRIEF_VIEW_SUBMITTED } from '../constants/briefView';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
 import { getBrandPack, getBudget, getObjective } from '../utils/briefView';
@@ -236,7 +237,7 @@ export default function UmpBriefEditPage() {
   // moment the brief hydrates (otherwise the canvas is stuck on the decision-
   // gate shimmer frame and the chat shows "Pre-fill / Do it myself").
   const [prefillChoice, setPrefillChoice] = useState<'prefill' | 'diy' | null>(
-    () => (searchParams.get('view') === 'submitted' ? 'prefill' : null),
+    () => (searchParams.get('view') === BRIEF_VIEW_SUBMITTED ? 'prefill' : null),
   );
   // Draft state for in-progress audience selection — committed on Submit.
   const [audienceEditing, setAudienceEditing] = useState(false);
@@ -285,9 +286,7 @@ export default function UmpBriefEditPage() {
   // state) instead of re-showing the Success splash. The success card still
   // sets it imperatively via setViewingSubmitted for the in-session flow.
   const [viewingSubmitted, setViewingSubmitted] = useState(
-    // Lazy initializer (Copilot review, PR #555): read the param once on mount
-    // rather than re-evaluating the expression on every render.
-    () => searchParams.get('view') === 'submitted',
+    () => searchParams.get('view') === BRIEF_VIEW_SUBMITTED,
   );
   // Read-only review mode blocks edit entry across all section kebabs
   // and the Edit Sections dropdown. Computed alongside viewingSubmitted
