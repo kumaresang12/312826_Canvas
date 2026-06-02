@@ -1852,7 +1852,7 @@ async def stream_and_log_chat_completion(
     # Falls back to full history if summarization raises an unexpected error.
     messages = []
     conversation_summary = {
-        "summary": None,
+        "summary": "",
         "recent_messages": [],
         "current_prompt": {"role": "user", "content": message},
     }
