@@ -56,7 +56,7 @@ export interface SessionUploadActions {
       confidentialConfirmed?: boolean;
     },
   ) => Promise<void>;
-  failUploadStream: () => void;
+  failUploadStream: (errorMessage?: string) => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
 }
 
@@ -220,12 +220,16 @@ export function createSessionUploadActions(
     }
   }
 
-  function failUploadStream(): void {
+  function failUploadStream(errorMessage?: string): void {
     setActiveStreams((prev) => Math.max(0, prev - 1));
     const messageId = streamingMessageIdRef.current;
     streamingMessageIdRef.current = null;
     setIsUploadStreaming(false);
     if (!messageId) return;
+    // Surface the caller's error verbatim so guardrails policy_reject
+    // details (category / rule / reason) reach the user instead of a
+    // generic "File upload failed." message.
+    const failureContent = (errorMessage ?? "").trim() || "File upload failed.";
     setSession((prev) => {
       if (!prev) return prev;
       const idx = prev.messages.findIndex((m) => m.id === messageId);
@@ -235,9 +239,7 @@ export function createSessionUploadActions(
         ...updated[idx],
         isStreaming: false,
         isFinal: true,
-        content: updated[idx].content?.trim()
-          ? updated[idx].content
-          : "File upload failed.",
+        content: failureContent,
       };
       return { ...prev, messages: updated };
     });

@@ -107,6 +107,11 @@ CLIENT_DROPDOWN_VALUES = [
     {"client_id": 103, "client_name": "Initech"},
     {"client_id": 104, "client_name": "Umbrella Corporation"},
     {"client_id": 105, "client_name": "Stark Industries"},
+    {"client_id": 106, "client_name": "NHS England"},
+    {"client_id": 107, "client_name": "AIG"},
+    {"client_id": 108, "client_name": "Walmart"},
+    {"client_id": 109, "client_name": "HDFC Bank"},
+    {"client_id": 110, "client_name": "Acme Corp"},
 ]
 
 INDUSTRY_DROPDOWN_VALUES = [
