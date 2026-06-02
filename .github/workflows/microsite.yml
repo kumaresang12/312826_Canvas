@@ -3,12 +3,18 @@
 # =============================================================================
 # This workflow builds, tests, and deploys the Microsite application
 # to ECR and EKS.
+#
+# NOTE: The microsite source code currently lives ONLY on the feature branch
+# `feat/RIAI-4819-microsite` (not yet merged to dev/main). To prevent
+# accidental runs against branches that don't contain the microsite, this
+# workflow is restricted to MANUAL dispatch from that feature branch only.
 # =============================================================================
 
 name: Microsite Build and Deploy
 run-name: Microsite Build and Deploy | env=${{ github.event.inputs.environment || 'n/a' }} | deploy=${{ github.event.inputs.deploy || 'false' }}
 
 on:
+  # Manual trigger only. Branch is enforced by the `guard-branch` job below.
   workflow_dispatch:
     inputs:
       environment:
@@ -46,10 +52,26 @@ env:
   ECR_REPOSITORY: "reinvention-ai/microsite"
   K8S_NAMESPACE_TARGET: "canvas"
   WORKING_DIRECTORY: "microsite"
+  ALLOWED_BRANCH: "feat/RIAI-4819-microsite"
 
 jobs:
+  guard-branch:
+    name: Guard - Allowed Branch Only
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce feature branch
+        run: |
+          echo "Triggered from ref: ${{ github.ref }}"
+          if [ "${{ github.ref }}" != "refs/heads/${{ env.ALLOWED_BRANCH }}" ]; then
+            echo "::error::This workflow can only be dispatched from branch '${{ env.ALLOWED_BRANCH }}'."
+            echo "::error::Current branch is '${{ github.ref_name }}'. Re-run from the feature branch."
+            exit 1
+          fi
+          echo "✅ Branch check passed: ${{ github.ref_name }}"
+
   test:
     name: Test & Lint
+    needs: guard-branch
     runs-on: ubuntu-latest
 
     steps:
@@ -115,7 +137,6 @@ jobs:
   build:
     name: Build & Push - ${{ needs.determine-environment.outputs.environment }}
     needs: [test, determine-environment]
-    if: hashFiles('microsite/Dockerfile') != ''
     runs-on: ubuntu-latest
     environment: ${{ needs.determine-environment.outputs.environment }}
     permissions:
@@ -173,7 +194,7 @@ jobs:
   deploy:
     name: Deploy - ${{ needs.determine-environment.outputs.environment }}
     needs: [build, determine-environment]
-    if: needs.determine-environment.outputs.should_deploy == 'true' && hashFiles('microsite/Dockerfile') != '' && hashFiles('microsite/k8s/*.yaml') != ''
+    if: needs.determine-environment.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     environment: ${{ needs.determine-environment.outputs.environment }}
     permissions:

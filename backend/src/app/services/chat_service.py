@@ -21,6 +21,7 @@ from app.helpers.utils import _estimate_token_count, determine_message_type, par
 from app.helpers.visualization_helpers import save_visualization_for_step
 from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
+    build_ih_payload_context_with_summary,
     format_conversation_context,
     prune_latest_project_context_replay,
     log_conversation_message,
@@ -1847,28 +1848,47 @@ async def stream_and_log_chat_completion(
     if documents and not message.strip():
         message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
 
-    # Build messages array from conversation history with robust fallbacks.
+    # Build messages array using rolling summarization.
+    # Falls back to full history if summarization raises an unexpected error.
     messages = []
-
-    # 1) Prefer raw history for this authenticated user only.
-    # This avoids mixing messages from other users in shared chat sessions.
+    conversation_summary = {
+        "summary": "",
+        "recent_messages": [],
+        "current_prompt": {"role": "user", "content": message},
+    }
     try:
-        history_records = get_conversation_history_with_raw_content(
-            str(chat_id),
+        payload_context = await build_ih_payload_context_with_summary(
+            message,
+            chat_id,
             tenant_id,
-            user_id=user_id,
+            user_id,
         )
-        if history_records:
-            for msg in history_records:
-                if not should_include_in_ih_replay(msg):
-                    continue
-                role = (msg.get("role") or "").lower()
-                content = msg.get("raw_content") or msg.get("content") or ""
-                messages.append({"role": role, "content": content})
-    except Exception as e:
-        logger.debug("get_conversation_history_with_raw_content failed: %s", e)
+        messages = payload_context.get("messages") or []
+        candidate_summary = payload_context.get("conversation_summary")
+        if isinstance(candidate_summary, dict):
+            conversation_summary = candidate_summary
+    except Exception as _summary_err:
+        logger.warning(
+            "build_ih_payload_context_with_summary failed for chat %s, falling back to full history: %s",
+            chat_id, _summary_err,
+        )
 
-    # 2) If no messages from raw history, try formatted helper which also appends current message
+    # Full-history fallback — mirrors the original 3-level strategy
+    if not messages:
+        try:
+            history_records = get_conversation_history_with_raw_content(
+                str(chat_id), tenant_id, user_id=user_id
+            )
+            if history_records:
+                for msg in history_records:
+                    if not should_include_in_ih_replay(msg):
+                        continue
+                    role = (msg.get("role") or "").lower()
+                    content = msg.get("raw_content") or msg.get("content") or ""
+                    messages.append({"role": role, "content": content})
+        except Exception as e:
+            logger.debug("get_conversation_history_with_raw_content failed: %s", e)
+
     if not messages:
         try:
             messages = format_conversation_context(message, chat_id, tenant_id, user_id)
@@ -1876,14 +1896,9 @@ async def stream_and_log_chat_completion(
             logger.debug("format_conversation_context failed: %s", e)
             messages = []
 
-    # 3) As a further fallback, try the non-raw history fetch
     if not messages:
         try:
-            simple_history = get_conversation_history(
-                str(chat_id),
-                tenant_id,
-                user_id=user_id,
-            )
+            simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=user_id)
             if simple_history:
                 for msg in simple_history:
                     if not should_include_in_ih_replay(msg):
@@ -1896,6 +1911,8 @@ async def stream_and_log_chat_completion(
 
     # On injection turns, project context already exists in the current user
     # marker-formatted message, so skip replaying the latest system context row.
+    # (build_ih_messages_with_summary handles this internally; this covers the
+    #  fallback path.)
     messages = prune_latest_project_context_replay(messages, message)
 
     # Ensure we always include the current user message as the last entry
@@ -1912,11 +1929,13 @@ async def stream_and_log_chat_completion(
 
     # Build the request payload
     payload = {
+        "chat_id": str(chat_id),
         "messages": messages,
         "stream": True,
         "agentic_mode": True,
         "journey_builder_mode": "conversational",
         "model": model_for_payload,
+        "conversation_summary": conversation_summary,
     }
     if itsm_mode:
         payload["itsm_mode"] = True
@@ -2597,6 +2616,23 @@ def update_chat_session_title(chat_id: str, title: str):
         )
 
 
+_WORKFLOW_ID_COMMENT_RE = re.compile(
+    r"<!--\s*workflow_id:\s*`([^`]+)`\s*-->",
+    re.IGNORECASE,
+)
+
+
+def _extract_workflow_id_from_raw(raw: str | None) -> str | None:
+    """Extract the workflow_id value from a ``<!-- workflow_id: `xxx` -->`` comment.
+
+    Returns the bare ID string (e.g. ``j-851deeda90e6``) or ``None`` if not found.
+    """
+    if not raw:
+        return None
+    m = _WORKFLOW_ID_COMMENT_RE.search(raw)
+    return m.group(1) if m else None
+
+
 def _extract_execution_payload_blocks(raw: str | None) -> list[tuple[int, int, str]]:
     """Find all EXECUTION_PAYLOAD ```json ... ``` --> blocks and return list of (start_idx, end_idx, inner_text).
 
@@ -2927,6 +2963,59 @@ async def handleIHResponse(
                         update_conversation_system_event(msg_id, {"workflow_step_generation_complete": workflow_event})
                     except Exception:
                         logger.exception("Failed to attach workflow_event to assistant message")
+
+                # ----------------------------------------------------------
+                # Save workflow_id and execution_payload as dedicated rows so
+                # the next IH request can replay them without regex-parsing
+                # raw_content.  raw_content stores the exact IH HTML-comment
+                # string; content stores the plain value / JSON.
+                # ----------------------------------------------------------
+                try:
+                    _wf_id = _extract_workflow_id_from_raw(rawChatResponse)
+                    if _wf_id:
+                        log_conversation_message(
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            message=_wf_id,
+                            raw_message=f"<!-- workflow_id: `{_wf_id}` -->",
+                            role="system",
+                            message_type="workflow_id",
+                        )
+                        logger.debug("Saved workflow_id row: %s", _wf_id)
+                except Exception:
+                    logger.exception("Failed to save workflow_id row")
+
+                try:
+                    _ep_dict = _parse_ih_execution_payload_from_raw(rawChatResponse)
+                    if _ep_dict:
+                        _ep_blocks = _extract_execution_payload_blocks(rawChatResponse)
+                        _ep_raw = (
+                            rawChatResponse[_ep_blocks[0][0]:_ep_blocks[0][1]]
+                            if _ep_blocks
+                            else ""
+                        )
+                        # Strip marketplaceInfo from the stored content (not from raw)
+                        try:
+                            _ep_clean = _remove_marketplace_info_recursive(_ep_dict)
+                            _ep_content = json.dumps(_ep_clean, ensure_ascii=False, indent=2)
+                        except Exception:
+                            _ep_content = json.dumps(_ep_dict, ensure_ascii=False, indent=2)
+
+                        log_conversation_message(
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            message=_ep_content,
+                            raw_message=_ep_raw,
+                            role="system",
+                            message_type="execution_payload",
+                        )
+                        logger.debug("Saved execution_payload row for chat %s", chat_id)
+                except Exception:
+                    logger.exception("Failed to save execution_payload row")
                 # If pending chain events were stashed during IH streaming (e.g., journey_source),
                 # persist them attached to this assistant message so ordering is preserved.
                 try:
