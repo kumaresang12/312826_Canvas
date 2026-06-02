@@ -724,6 +724,14 @@ async def build_ih_payload_context_with_summary(
             len(summary_row["content"]), chat_id_str,
         )
 
+    ih_comment_parts = []
+    if ih_state.get("workflow_id_raw"):
+        ih_comment_parts.append(ih_state["workflow_id_raw"])
+    if ih_state.get("execution_payload_raw"):
+        ih_comment_parts.append(ih_state["execution_payload_raw"])
+    if ih_comment_parts:
+        messages.append({"role": "assistant", "content": "\n\n".join(ih_comment_parts)})
+
     # "Previous response" — the last assistant message tells IH exactly where
     # the conversation stands right now.  When recent_messages already contains
     # assistant turns this context is already present; we only need to add it
@@ -741,16 +749,6 @@ async def build_ih_payload_context_with_summary(
                 "after summary for chat %s",
                 len(last_asst), chat_id_str,
             )
-
-    # IH state block — workflow_id and execution_payload injected exactly once,
-    # stripped from all recent messages to avoid duplication.
-    ih_comment_parts = []
-    if ih_state.get("workflow_id_raw"):
-        ih_comment_parts.append(ih_state["workflow_id_raw"])
-    if ih_state.get("execution_payload_raw"):
-        ih_comment_parts.append(ih_state["execution_payload_raw"])
-    if ih_comment_parts:
-        messages.append({"role": "assistant", "content": "\n\n".join(ih_comment_parts)})
 
     # Recent unsummarized exchanges (IH comments already stripped)
     messages.extend(recent_messages)
