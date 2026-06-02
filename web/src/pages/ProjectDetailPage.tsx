@@ -876,6 +876,7 @@ export default function ProjectDetailPage() {
   const [editingContextId, setEditingContextId] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [activityLogRefreshKey, setActivityLogRefreshKey] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [contextFormErrors, setContextFormErrors] = useState<{
     name?: string;
@@ -1704,6 +1705,7 @@ export default function ProjectDetailPage() {
       }
       const fresh = await getProject(projectId);
       applyProjectApiToDetailState(fresh, optimisticTeamMembers);
+      setActivityLogRefreshKey((value) => value + 1);
       setIsGeneralEditing(false);
       editFormBaselineRef.current = null;
       teamMembersBaselineRef.current = [];
@@ -2927,6 +2929,7 @@ export default function ProjectDetailPage() {
                             projectName={project?.title}
                             showTitle={false}
                             isReadOnly={isReadOnlyArchive}
+                            refreshTrigger={activityLogRefreshKey}
                           />
                         )}
                       </div>
