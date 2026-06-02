@@ -1133,7 +1133,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return null;
       }
 
-      // 1. Try exact content match (most reliable when content is available).
+      // 1. Match by position: the clicked assistant message's index among the UI's
+      //    assistant messages corresponds to the same index in the persisted
+      //    assistant history (both ordered chronologically). This preserves the
+      //    user's intent of "use THIS message as the boundary" — critical for
+      //    older messages where content matches multiple rows or where the user
+      //    explicitly wants an earlier message even though a newer one exists.
+      const uiAssistantMessages = messages.filter((m) => m.role === "assistant");
+      const clickedIndex = uiAssistantMessages.findIndex(
+        (m) => m.id === assistantMsg.id,
+      );
+      if (clickedIndex >= 0 && clickedIndex < assistantHistory.length) {
+        return assistantHistory[clickedIndex].message_id;
+      }
+
+      // 2. Try exact content match (most reliable when content is available).
       const targetText = normalizeMessageText(
         getAssistantMessageCopyText(assistantMsg),
       );
@@ -1149,7 +1163,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return contentMatches[contentMatches.length - 1].message_id;
       }
 
-      // 2. For a fresh streaming message, the correct DB entry is always the MOST
+      // 3. For a fresh streaming message, the correct DB entry is always the MOST
       //    RECENT one.  Timestamp-based nearest-match is intentionally avoided here
       //    because assistantMsg.timestamp captures when streaming STARTED while the
       //    DB created_at is set when the message is SAVED (after streaming ends).
@@ -1157,7 +1171,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const lastAssistantMessage = assistantHistory[assistantHistory.length - 1];
       return lastAssistantMessage?.message_id ?? null;
     },
-    [chatSessionId, getChatSessionHistory],
+    [chatSessionId, getChatSessionHistory, messages],
   );
 
   const getLatestAskCanvasMarkdownFromHistory = useCallback(async () => {
@@ -2105,6 +2119,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderMessage = (message: ChatMessage) => {
     // MCP UI message (dynamic form from backend)
     if (message.type === "MCP_UI") {
+      // quickActions are ask-mode-only suggestions. Suppress them when the
+      // current session is in agent mode so they don't clutter the journey chat.
+      if (!isAskModeSelected) {
+        try {
+          const parsed = JSON.parse(message.content ?? "{}") as { uiKind?: string };
+          if (parsed.uiKind === "quickActions") return null;
+        } catch {
+          // ignore parse errors — fall through to normal rendering
+        }
+      }
       return (
         <div
           key={message.id}

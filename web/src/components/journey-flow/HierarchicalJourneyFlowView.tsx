@@ -3011,6 +3011,10 @@ function buildSectionPhaseNodes({
       id: `section-phase-${phase.id}`,
       type: "sectionPhase",
       position: { x: SECTION_PHASE_NODE_X, y: nextY },
+      // Provide initial dimensions so @xyflow/react v12 skips its visibility:hidden
+      // measurement phase and renders nodes immediately.
+      width: SECTION_PHASE_NODE_WIDTH,
+      height: phaseNodeHeight,
       draggable: !isPanModeActive,
       dragHandle: ".journey-section-reactflow-phase__drag-handle",
       selectable: false,
@@ -3099,10 +3103,11 @@ const SectionViewportController: React.FC<{
   zoomLevel: number;
   fitViewRequest: number;
 }> = ({ zoomLevel, fitViewRequest }) => {
-  const { setViewport } = useReactFlow();
+  const { setViewport, getViewport } = useReactFlow();
   const lastFitViewRequestRef = useRef(0);
 
   useEffect(() => {
+    const before = getViewport();
     void setViewport(
       {
         x: SECTION_DEFAULT_VIEWPORT.x,
@@ -3111,7 +3116,8 @@ const SectionViewportController: React.FC<{
       },
       { duration: 150 },
     );
-  }, [zoomLevel, setViewport]);
+    console.log('[SectionViewportController] zoom effect fired', { before, zoomLevel });
+  }, [zoomLevel, setViewport, getViewport]);
 
   useEffect(() => {
     if (
@@ -3431,6 +3437,15 @@ const JourneySectionReactFlowView: React.FC<
       })),
     [baseSectionNodes, sectionNodePositions],
   );
+
+  useEffect(() => {
+    console.log('[HJFV] sectionNodes', {
+      count: sectionNodes.length,
+      docPhases: document?.phases?.length ?? 0,
+      expandedPhasesCount: expandedPhases?.size ?? 0,
+      firstNode: sectionNodes[0] ? { id: sectionNodes[0].id, type: sectionNodes[0].type, position: sectionNodes[0].position } : null,
+    });
+  }, [sectionNodes, document, expandedPhases]);
 
   const onSectionNodesChange = useCallback(
     (changes: ReactFlowNodeChange[]) => {
