@@ -65,7 +65,15 @@ _VALID_JOURNEY_EXECUTION_STATUSES = {
     JOURNEY_STATUS_EXECUTION_COMPLETED,
     JOURNEY_STATUS_EXECUTION_FAILED,
 }
-_VALID_STEP_EXECUTION_STATUSES = {"started", "completed", "failed"}
+_VALID_STEP_EXECUTION_STATUSES = {
+    "pending",
+    "started",
+    "completed",
+    "failed",
+    "skipped",
+    "hitl_awaiting",
+    "hitl_submitted",
+}
 
 
 async def generate_chat_title(user_message: str, assistant_response: str = "") -> str:
@@ -823,7 +831,18 @@ def update_journey_step_status(
                 return target_journey_id, None
 
             flow = _coerce_flow_dict(draft.flow_json)
-            steps = list(flow.get("steps") or [])
+            _flat_steps: list = list(flow.get("steps") or [])
+            if not _flat_steps:
+                for _phase in list(flow.get("phases") or []):
+                    if not isinstance(_phase, dict):
+                        continue
+                    for _subphase in list(_phase.get("subPhases") or []):
+                        if not isinstance(_subphase, dict):
+                            continue
+                        for _step in list(_subphase.get("steps") or []):
+                            if isinstance(_step, dict):
+                                _flat_steps.append(_step)
+            steps = _flat_steps
 
             normalized_step_identifier = str(step_identifier).strip() if step_identifier is not None else ""
             numeric_identifier = _extract_numeric_step_index(step_identifier)

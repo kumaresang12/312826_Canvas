@@ -439,7 +439,23 @@ def _persist_step_execution_status(
                     step_candidates,
                 )
 
+            if step_uuid is None and status == "hitl_awaiting":
+                logger.warning(
+                    "*** HITL AWAITING (no step match) *** journey=%s candidates=%s | "
+                    "hitl_awaiting status was NOT written to journey_step_execution because no step UUID could be resolved.",
+                    persisted_journey_id,
+                    step_candidates,
+                )
+
             if step_uuid is not None:
+                if status == "hitl_awaiting":
+                    logger.info(
+                        "*** HITL AWAITING *** step_uuid=%s journey=%s matched_by=%r | "
+                        "Step is now waiting for human-in-the-loop input.",
+                        step_uuid,
+                        persisted_journey_id,
+                        step_identifier,
+                    )
                 try:
                     from app.services.journey_service import record_step_execution
                     now = datetime.now(timezone.utc)
