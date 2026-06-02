@@ -829,7 +829,12 @@ export default function UmpBriefEditPage() {
 
   const isGenerating = phase === 'generating';
   const isStreaming = briefStream.isRunning;
-  const backUrl = `/home/ump/projects/${projectId ?? ''}`;
+  // RIAI-5702: the "Brief Creation" breadcrumb must go to the Create Brief
+  // intake (UmpBriefNewPage), not the project-detail page. Previously this
+  // pointed at /home/ump/projects/<id> (UmpProjectDetailPage) — the wrong
+  // page for a crumb labelled "Brief Creation". Align with where the Success
+  // screen's "Back to briefs" CTA already sends the user.
+  const backUrl = `/home/projects/${projectId ?? ''}/brief/new`;
 
   // Display name for the title bar + breadcrumb. Resolution order
   // (RIAI-5033, extended for RIAI-4963 #9 Malavika round 2):
