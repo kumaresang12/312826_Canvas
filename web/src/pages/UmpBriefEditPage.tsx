@@ -466,7 +466,8 @@ export default function UmpBriefEditPage() {
   async function autoSave(updates: Record<string, unknown>) {
     if (!briefId || briefId === 'pending') return;
     try {
-      await patchBrief(briefId, updates);
+      const updated = await patchBrief(briefId, updates);
+      setBrief(updated);
       setAutoSavedAt(new Date());
     } catch {
       // intentionally swallowed — the optimistic UI already reflects the change
