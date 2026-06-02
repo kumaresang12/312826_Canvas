@@ -467,7 +467,9 @@ export default function UmpBriefEditPage() {
     if (!briefId || briefId === 'pending') return;
     try {
       const updated = await patchBrief(briefId, updates);
-      setBrief(updated);
+      // Sync only version from the server response — optimistic UI updates for
+      // other fields are already applied and must not be overwritten (RIAI-5770).
+      setBrief((b) => b ? { ...b, version: updated.version } : b);
       setAutoSavedAt(new Date());
     } catch {
       // intentionally swallowed — the optimistic UI already reflects the change
