@@ -412,11 +412,11 @@ def strip_ih_comments_from_messages(messages: list[dict]) -> list[dict]:
 # Dialogue-count helpers
 # ---------------------------------------------------------------------------
 
-def _get_assistant_message_count(chat_id: str, tenant_id: str, user_id: str) -> int:
-    """Count completed assistant ``chat_message`` rows for this chat session.
+def _get_summary_trigger_message_count(chat_id: str, tenant_id: str, user_id: str) -> int:
+    """Count user/assistant ``chat_message`` rows for this chat session.
 
-    A completed exchange = one assistant reply.  We trigger summarization every
-    5 completed exchanges (i.e. when this count is a non-zero multiple of 5).
+    Summarization is triggered every 5 qualifying messages (role in
+    ``{"user", "assistant"}``) when this count is a non-zero multiple of 5.
     """
     try:
         with Session(engine) as session:
@@ -425,14 +425,17 @@ def _get_assistant_message_count(chat_id: str, tenant_id: str, user_id: str) -> 
                 .where(ConversationHistory.chat_id == UUID(chat_id))
                 .where(ConversationHistory.tenant_id == tenant_id)
                 .where(ConversationHistory.user_id == user_id)
-                .where(ConversationHistory.role == "assistant")
+                .where(ConversationHistory.role.in_(["user", "assistant"]))
                 .where(ConversationHistory.type == "chat_message")
                 .where(ConversationHistory.is_deleted == False)  # noqa: E712
             )
             return int(session.exec(stmt).one() or 0)
     except Exception as exc:
         logger.error(
-            "Error counting assistant messages for chat %s: %s", chat_id, exc, exc_info=True
+            "Error counting summary-trigger messages for chat %s: %s",
+            chat_id,
+            exc,
+            exc_info=True,
         )
         return 0
 
@@ -609,17 +612,17 @@ async def build_ih_payload_context_with_summary(
     tenant_id: str,
     user_id: str,
 ) -> dict:
-    """Build the IH ``messages`` array using rolling 5-exchange summarization.
+    """Build the IH ``messages`` array using rolling 5-message summarization.
 
     Payload shape sent to IH::
 
         [summary_block]          ← system msg if a summary exists
         [wf_id + exec_payload]   ← single assistant msg with latest IH comments
-        [recent messages]        ← up to last 5 unsummarized exchanges, stripped of IH comments
+        [recent messages]        ← unsummarized replay window, stripped of IH comments
         [current user message]
 
     Summarization is triggered automatically when the number of completed
-    assistant exchanges is a non-zero multiple of 5 (i.e. after turns 5, 10, 15 …).
+    user/assistant chat messages is a non-zero multiple of 5.
     Summaries are cumulative: each new summary incorporates the previous one.
     """
     # Deferred import to avoid circular dependency
@@ -628,24 +631,28 @@ async def build_ih_payload_context_with_summary(
     chat_id_str = str(chat_id)
 
     # ------------------------------------------------------------------
-    # 1. Trigger summarization if we just completed a 5th / 10th / … exchange
+    # 1. Trigger summarization if we just completed a 5th / 10th / … message
     # ------------------------------------------------------------------
-    assistant_count = _get_assistant_message_count(chat_id_str, tenant_id, user_id)
+    trigger_message_count = _get_summary_trigger_message_count(
+        chat_id_str, tenant_id, user_id
+    )
 
-    if assistant_count > 0 and assistant_count % 5 == 0:
+    if trigger_message_count > 0 and trigger_message_count % 5 == 0:
         try:
             latest_summary = get_latest_summary_message(chat_id_str, tenant_id, user_id)
             messages_to_summarize = get_messages_since_latest_summary(
                 chat_id_str, tenant_id, user_id
             )
 
-            # Count assistant rows in this window to guard against double-summarization
-            asst_in_window = sum(
+            # Count qualifying user/assistant chat_message rows in this window
+            # to guard against double-summarization.
+            qualifying_msgs_in_window = sum(
                 1 for m in messages_to_summarize
-                if (m.get("role") or "").lower() == "assistant"
+                if (m.get("type") or "").lower() == "chat_message"
+                and (m.get("role") or "").lower() in {"user", "assistant"}
             )
 
-            if asst_in_window >= 5:
+            if qualifying_msgs_in_window >= 5:
                 existing_summary_text = (
                     latest_summary.get("content") if latest_summary else None
                 )
@@ -675,8 +682,9 @@ async def build_ih_payload_context_with_summary(
                         message_type="conversation_summary",
                     )
                     logger.info(
-                        "Stored conversation_summary for chat %s after %d exchanges",
-                        chat_id_str, assistant_count,
+                        "Stored conversation_summary for chat %s after %d user/assistant messages",
+                        chat_id_str,
+                        trigger_message_count,
                     )
         except Exception as exc:
             logger.error(
