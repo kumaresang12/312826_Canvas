@@ -440,7 +440,7 @@ export default function WorklistView() {
           </p>
         </header>
 
-        {!isLoading && apiTotalTask === 0 ? (
+        {!isLoading && !loadError && apiTotalTask === 0 ? (
           <div className="flex grow items-center justify-center py-40">
             <div className="text-center">
               <img
