@@ -39,6 +39,12 @@ def get_connection():
 	return _get_connection()
 
 
+def get_project_entity(project_id: UUID, tenant_id: str, user_id: str):
+	from app.services.project_service_new import get_project_entity as _get_project_entity
+
+	return _get_project_entity(project_id, tenant_id, user_id)
+
+
 def _load_username_map(*, connection, tenant_id: str, user_ids: list[str]) -> dict[str, str]:
 	if not user_ids:
 		return {}
@@ -287,7 +293,7 @@ async def get_step_history(
 	offset: int = Query(default=0, ge=0),
 	credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> StepHistoryResponse:
-	tenant_id, _user_id = extract_tenant_and_user(credentials)
+	tenant_id, user_id = extract_tenant_and_user(credentials)
 
 	normalized_sections = [str(item).strip().lower() for item in (sections or []) if str(item).strip()]
 	normalized_actors = [str(item).strip().lower() for item in (actors or []) if str(item).strip()]
@@ -366,6 +372,10 @@ async def get_step_history(
 			if row_project_id is not None and str(row_project_id).strip():
 				resolved_project_id = str(row_project_id).strip()
 				break
+
+		if resolved_project_id is not None:
+			# Use canonical project authorization checks for step audit visibility.
+			get_project_entity(UUID(resolved_project_id), tenant_id, str(user_id))
 
 		active_user_ids = _load_active_team_member_ids(connection=connection, tenant_id=tenant_id, project_id=resolved_project_id)
 
