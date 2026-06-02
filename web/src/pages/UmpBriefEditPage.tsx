@@ -467,7 +467,19 @@ export default function UmpBriefEditPage() {
     if (!briefId || briefId === 'pending') return;
     try {
       const updated = await patchBrief(briefId, updates);
-      setBrief(updated);
+      setBrief((b) => {
+        if (!b) return b;
+        // Always sync version. When objective or budget are saved the server
+        // clears NLP entries from extractedFields (campaign_objective /
+        // budget_range) — sync those back so getObjective/getBudget reflect
+        // the user edit rather than the stale NLP value (RIAI-5770).
+        const serverSync: Record<string, unknown> = { version: updated.version };
+        if ('objective' in updates) serverSync.objective = updated.objective;
+        if ('objective' in updates || 'budget' in updates) {
+          serverSync.extractedFields = (updated as unknown as { extractedFields?: unknown }).extractedFields;
+        }
+        return { ...b, ...serverSync };
+      });
       setAutoSavedAt(new Date());
     } catch {
       // intentionally swallowed — the optimistic UI already reflects the change
