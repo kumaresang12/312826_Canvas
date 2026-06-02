@@ -26,9 +26,6 @@ metadata:
       if ($request_uri ~* "^/riai/canvas-backend/(health|v1/health)(/.*)?$") {
         return 403;
       }
-      if ($request_method$request_uri ~* "^GET/riai/canvas-backend/v1/early-access/request(s)?/?$") {
-        return 403;
-      }
 
     # CORS headers (if needed)
     # nginx.ingress.kubernetes.io/enable-cors: "true"

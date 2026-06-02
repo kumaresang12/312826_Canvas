@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import ValidationError
-from app.core.network_security import enforce_internal_request, extract_client_ip
-from app.core.security import require_any_role
+from app.core.network_security import extract_client_ip
+from app.core.security import require_any_role_from_cookie_or_bearer
 from app.models.early_access import EarlyAccessResponse, EarlyPreviewAccessRequest
 from app.services.earlyaccess_service import get_all_early_access_requests, process_early_access_request
 
@@ -80,14 +80,17 @@ def request_early_preview_access(request: EarlyPreviewAccessRequest, http_reques
     
 @router.get("/requests", response_model=list[EarlyAccessResponse], status_code=status.HTTP_200_OK)
 @router.get("/request", response_model=list[EarlyAccessResponse], status_code=status.HTTP_200_OK, include_in_schema=False)
-def get_early_access_requests(
+async def get_early_access_requests(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
-    '''Endpoint to retrieve all early access requests. Restricted to privileged roles.'''
+    '''Endpoint to retrieve all early access requests. Restricted to privileged roles via cookie or bearer auth.'''
     try:
-        enforce_internal_request(request, "early_access_requests_get")
-        require_any_role(credentials, {"admin", "manager", "riai-sec"})
+        await require_any_role_from_cookie_or_bearer(
+            request,
+            credentials,
+            {"admin", "manager", "riai-sec"},
+        )
         requests = get_all_early_access_requests()
         return requests
     except HTTPException:
