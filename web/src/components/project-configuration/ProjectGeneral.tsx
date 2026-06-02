@@ -7,6 +7,7 @@ import type {
   ProjectIndustryOption,
   ProjectTypeOption,
 } from '../../api/session-api';
+import { MAX_PROJECT_DESCRIPTION_LENGTH } from '../../constants/projectLimits';
 import AppTooltip from '../AppTooltip';
 import calendarIcon from '../../icons/calendar.svg';
 import { fromNativeDate, toNativeDate, validateProject } from '../../utils/validation';
@@ -38,7 +39,7 @@ export function validateProjectGeneral(
   input: ProjectGeneralValidationInput,
   existingProjectNames: string[] = []
 ): ProjectGeneralErrors {
-  // Description is intentionally not mandatory on save (do not validate here).
+  // Description is intentionally not mandatory on save.
   const errors = validateProject(
     input.projectName,
     input.startDate,
@@ -49,7 +50,11 @@ export function validateProjectGeneral(
   // Important: only include keys with actual error messages.
   // ProjectConfigurationTabs currently checks Object.keys(errors).length to decide if validation failed.
   const mapped: ProjectGeneralErrors = {};
+  const trimmedDescription = input.description.trim();
   if (errors.projectName) mapped.projectName = errors.projectName;
+  if (trimmedDescription.length > MAX_PROJECT_DESCRIPTION_LENGTH) {
+    mapped.description = `Description must be no more than ${MAX_PROJECT_DESCRIPTION_LENGTH} characters.`;
+  }
   if (errors.startDate) mapped.startDate = errors.startDate;
   if (errors.endDate) mapped.endDate = errors.endDate;
   return mapped;
