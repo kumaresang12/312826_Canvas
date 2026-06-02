@@ -306,6 +306,31 @@ def _remove_project_context_and_unlink(
 	project.updated_at = now
 
 	if hard_delete:
+		# Delete associated MinIO files before removing the DB row.
+		if settings.minio_bucket_name and context.attachments:
+			try:
+				minio_client = _get_canvas_minio_client()
+				for attachment in context.attachments:
+					object_path = (
+						attachment.get("object_path") or attachment.get("canvas_minio_path") or ""
+					).strip()
+					if object_path:
+						try:
+							minio_client.delete_object(settings.minio_bucket_name, object_path)
+							logger.info(
+								"Deleted orphaned context file from MinIO | path=%s", object_path
+							)
+						except Exception:
+							logger.warning(
+								"Failed to delete context file from MinIO | path=%s",
+								object_path,
+								exc_info=True,
+							)
+			except Exception:
+				logger.warning(
+					"Could not initialise MinIO client for context file cleanup",
+					exc_info=True,
+				)
 		session.delete(context)
 	else:
 		context.status = "inactive"

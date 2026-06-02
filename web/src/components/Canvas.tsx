@@ -594,6 +594,8 @@ const Canvas: React.FC<CanvasProps> = ({
       useSampleData: false, // Never use sample data - wait for API response only
     });
 
+
+
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
   // preventing state from tab 1 leaking into tab 2.

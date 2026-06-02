@@ -223,7 +223,8 @@ export function useHierarchicalJourneyFlow(
   );
 
   const loadData = useCallback(async () => {
-    const contextChanged = lastContextKeyRef.current !== contextKey;
+    const prevContextKey = lastContextKeyRef.current;
+    const contextChanged = prevContextKey !== contextKey;
     lastContextKeyRef.current = contextKey;
 
     // Don't load anything if no journeyId and not using sample data

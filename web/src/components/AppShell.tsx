@@ -974,8 +974,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       const message = detail?.message;
       if (typeof message === "string" && message.trim() && sendMessage) {
+        const targetChatId = detail?.chatSessionId ?? currentChatIDState ?? null;
+        const selectedAgent = targetChatId
+          ? useTabUiStore.getState().getSelectedAgent(targetChatId)
+          : null;
+        const isAskMode = selectedAgent === "Ask";
         sendMessage(message.trim(), undefined, {
           shareProjectContext: true,
+          askMode: isAskMode,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
         });
