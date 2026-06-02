@@ -56,7 +56,15 @@ export function RichTextEditor({
     editorProps: {
       attributes: {
         class:
-          'tiptap-editor w-full min-h-[8rem] text-sm text-ink-900 placeholder:text-ink-300 bg-transparent outline-none leading-relaxed',
+          // RIAI-5697: editor body text was text-ink-900 (near-black) while the
+          // saved/done render uses text-ink-700 — so text visibly darkened on
+          // entering edit mode and lightened again on save. Match the done-state
+          // colour (the Figma-approved resting colour) so it stays consistent.
+          // (Copilot review PR #561: dropped `placeholder:text-ink-300` — the
+          // Tiptap placeholder is a contenteditable, styled via SCSS
+          // `.tiptap-editor p.is-editor-empty…::before`, so that Tailwind class
+          // never applied here and was misleading.)
+          'tiptap-editor w-full min-h-[8rem] text-sm text-ink-700 bg-transparent outline-none leading-relaxed',
         'data-placeholder': placeholder ?? '',
       },
     },
@@ -80,9 +88,16 @@ export function RichTextEditor({
     return <div className="min-h-[8rem]" />;
   }
 
+  // RIAI-5697: toolbar controls highlight in the brand purple (the same violet
+  // accent as the ✨ Rewrite action) — on hover AND when the format is active —
+  // matching the Figma toolbar. Previously hover was a faint white wash and the
+  // active state barely read.
+  // RIAI-5697: two states, per Figma — controls always show as white icons
+  // (so the strip is always legible), and turn brand-purple on hover. Active
+  // formats stay purple so the applied state reads.
   const btn =
-    'inline-flex items-center justify-center h-7 w-7 rounded-full text-white/90 hover:bg-white/15 transition';
-  const btnActive = 'bg-white/20 text-white';
+    'inline-flex items-center justify-center h-7 w-7 rounded-full text-white hover:bg-violet-500 hover:text-white transition';
+  const btnActive = 'bg-violet-500 text-white';
   const divider = <span className="h-4 w-px bg-white/20" />;
 
   return (
@@ -94,6 +109,8 @@ export function RichTextEditor({
       >
         <button
           type="button"
+          // Rewrite follows the same two-state rule as the rest: white by
+          // default, purple on hover (the wider pill just fits the label).
           className={`${btn} gap-1 px-2 w-auto text-[11px] font-medium`}
           // TODO(RIAI-3656) — wire to LLM rewrite endpoint.
           onClick={() => {
