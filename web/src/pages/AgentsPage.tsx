@@ -8,6 +8,7 @@ import SearchSvg from '../icons/search.svg';
 import agentIcon from '../icons/bot.svg';
 import DotsVerticalIcon from '../icons/dots-vertical.svg';
 import { ROUTE_PATHS } from '../router/paths';
+import { img } from '../utils/assets';
 
 type StatusFilter = 'all' | 'ready' | 'published' | 'failed';
 
@@ -276,7 +277,13 @@ export default function AgentsPage() {
                 {/* Agent icon + status */}
                 <div className="mb-4 flex items-center gap-3">
                   <div className="flex size-11 items-center justify-center rounded-lg bg-bg-muted text-2xl">
-                    {agent.icon ?? '🤖'}
+                    {agent.icon && agent.icon.includes('/images/') ? (
+                      <img src={img(agent.icon.split('/images/').pop()!)} alt="" className="w-6 h-6 object-contain" />
+                    ) : agent.icon ? (
+                      <span>{agent.icon}</span>
+                    ) : (
+                      <span>🤖</span>
+                    )}
                   </div>
                   <StatusBadge status={agent.status} />
                 </div>
