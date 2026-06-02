@@ -16,6 +16,7 @@ from app.api.auth_bff import router as auth_bff_router
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import init_logging
+from app.core.network_security import enforce_internal_request
 from app.db.init_db import init_db
 from app.middleware.auth_api_key import APIKeyMiddleware
 from app.services.bff_auth import BFFSessionRefreshMiddleware
@@ -96,14 +97,23 @@ def create_app() -> FastAPI:
     app.add_middleware(APIKeyMiddleware, valid_keys=auth_api_keys)
     app.add_middleware(BFFSessionRefreshMiddleware)
 
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("Content-Security-Policy", "default-src 'self'")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        return response
+
     @app.get("/", tags=["Health"])
     async def root():
         """Root endpoint for server status."""
         return {"message": "Server successfully running"}
 
     @app.get("/health", tags=["Health"])
-    async def health_check():
+    async def health_check(request: Request):
         """Health check endpoint for readiness/liveness probes."""
+        enforce_internal_request(request, "root_health")
         return {"status": "ok"}
 
     # Configure CORS based on environment
