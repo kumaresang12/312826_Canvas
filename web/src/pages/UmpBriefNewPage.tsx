@@ -12,6 +12,10 @@ import {
 } from 'react-icons/lu';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { listProjectBriefs } from '../api/ump-api';
+import { BRIEF_VIEW_SUBMITTED } from '../constants/briefView';
+import type { Brief, BriefState } from '../types/brief';
+
 // Brief intake — RIAI-4963 redesign. Matches "Delivery V0.1" Flow page
 // Row 1 (Hello, Amara welcome screen). This screen is a pure intake
 // surface: type a prompt, hit send, navigate to the brief edit page in
@@ -25,14 +29,17 @@ const SUGGESTIONS = [
   'Mood board, Brand1 spring, earthy minimal',
 ];
 
-// Stub data for Being-shell quick-access popovers (RIAI-3656 demo).
-// Replaced with real project list + app registry once the Being shell ships.
-const STUB_PROJECTS = [
-  { id: 'brand-1-spring-2025', name: 'Brand 1 — Spring 2025' },
-  { id: 'brand-2-summer-2025', name: 'Brand 2 — Summer 2025' },
-  { id: 'being-q3-2026', name: 'Being — Q3 2026' },
-];
+const BRIEF_STATE_BADGE: Record<BriefState, string> = {
+  Approved: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+  InReview: 'bg-amber-50 text-amber-700 border-amber-100',
+  Locked: 'bg-ink-100 text-ink-600 border-ink-200',
+  Draft: 'bg-ink-50 text-ink-600 border-ink-200',
+};
 
+// Stub data for Being-shell Apps quick-access popover (RIAI-3656 demo).
+// Replaced with a real app registry once the Being shell ships. (The former
+// STUB_PROJECTS list was dropped in RIAI-5585 — the bottom-left affordance is
+// now the on-page Brief list, not a project route.)
 const STUB_APPS = [
   { name: 'Briefing', path: '/home', current: true },
   { name: 'Memory', path: '/home/memory', current: false },
@@ -53,6 +60,19 @@ export default function UmpBriefNewPage() {
   // Being-shell quick-access popover state — only one open at a time.
   const [openPopover, setOpenPopover] = useState<'profile' | 'projects' | 'apps' | null>(null);
   const popoverRootRef = useRef<HTMLDivElement | null>(null);
+  // RIAI-5585: Brief list shown below the hero (scroll target). Lists the
+  // project's previously created/submitted briefs so the user can reference
+  // them while creating a new one.
+  const [briefs, setBriefs] = useState<Brief[]>([]);
+  const [briefsLoading, setBriefsLoading] = useState(true);
+  // RIAI-5585: scroll target for the footer "Brief list" affordance. The
+  // bottom strip + centre chevron are scroll hints down to the list below,
+  // NOT a route change — the briefs live on this same page now.
+  const briefListRef = useRef<HTMLElement | null>(null);
+  function scrollToBriefList() {
+    setOpenPopover(null);
+    briefListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   // Close any open popover on outside click / Escape.
   useEffect(() => {
@@ -83,6 +103,36 @@ export default function UmpBriefNewPage() {
 
   const resolvedProjectId = projectId ?? searchParams.get('projectId') ?? 'spring-2025';
   const canonDownParam = searchParams.get('canon') === 'down';
+
+  // RIAI-5585: load the project's briefs for the list-below. Best-effort —
+  // an empty/failed fetch just renders the empty state, never blocks intake.
+  useEffect(() => {
+    let alive = true;
+    setBriefsLoading(true);
+    listProjectBriefs(resolvedProjectId)
+      .then((rows) => {
+        if (alive) setBriefs(rows);
+      })
+      .catch(() => {
+        if (alive) setBriefs([]);
+      })
+      .finally(() => {
+        if (alive) setBriefsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [resolvedProjectId]);
+
+  // Open a brief from the list. Draft → normal (editable) authoring view;
+  // In Review / Approved → read-only review view via `?view=submitted`
+  // (mirrors the Success-screen Pending Approval card; RIAI-5585).
+  function openBrief(b: Brief) {
+    const readonly = b.state === 'InReview' || b.state === 'Approved' || b.state === 'Locked';
+    navigate(
+      `/home/projects/${resolvedProjectId}/brief/${b.id}${readonly ? `?view=${BRIEF_VIEW_SUBMITTED}` : ''}`,
+    );
+  }
 
   function handleSubmit() {
     const text = prompt.trim();
@@ -138,6 +188,13 @@ export default function UmpBriefNewPage() {
       className="min-h-screen bg-white"
       style={{ fontFamily: 'Inter, sans-serif' }}
     >
+      {/* RIAI-5585: the global `.app-root > *` rule forces this page's root to
+          `overflow: hidden`, so the Brief list section below the hero was
+          clipped — only reachable via programmatic scrollIntoView and impossible
+          to wheel back up from. This inner wrapper is the real scroll container:
+          the hero fills the first viewport, the Brief list scrolls in below, and
+          the footer "Brief list" affordance smooth-scrolls to it both ways. */}
+      <div className="flex-1 min-h-0 overflow-y-auto">
       <div className="flex flex-row min-h-screen">
       {/* Being-app sidebar rail.
           RIAI-4963 #1 (Malavika round 2): match Figma layout — B. brand
@@ -292,70 +349,32 @@ export default function UmpBriefNewPage() {
             popover trigger (was a separate chevron button); "See all ›"
             navigates to the full list page. */}
         <footer className="px-8 pt-4 pb-5 grid grid-cols-3 items-end text-xs text-ink-500">
-          {/* Project list — bottom-left */}
+          {/* Brief list — bottom-left. RIAI-5585: renamed from "Project list"
+              and rewired from a route change (/home/projects, a Canvas-specific
+              page that broke the single-page intake → review demo) to a smooth
+              scroll down to the Brief list section on THIS page. */}
           <div className="relative flex items-center gap-3 justify-self-start">
             <button
               type="button"
-              onClick={() => toggle('projects')}
+              onClick={scrollToBriefList}
               className="text-ink-500 hover:text-ink-900 transition"
-              aria-haspopup="menu"
-              aria-expanded={openPopover === 'projects'}
             >
-              Project list
+              Brief list
             </button>
-            <Link
-              to="/home/projects"
-              onClick={() => setOpenPopover(null)}
-              className="inline-flex items-center gap-1 text-ink-400 hover:text-ink-700 transition"
-            >
-              See all
-              <LuChevronRight size={12} />
-            </Link>
-            {openPopover === 'projects' && (
-              <div
-                role="menu"
-                className="absolute left-0 bottom-9 w-64 bg-white border border-ink-200 rounded-md shadow-lg z-50"
-              >
-                <ul className="divide-y divide-ink-100">
-                  {STUB_PROJECTS.map((p) => (
-                    <li key={p.id}>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setOpenPopover(null);
-                          navigate(`/home/projects/${p.id}`);
-                        }}
-                        className="w-full text-left px-3 py-2 text-xs text-ink-700 hover:bg-ink-50 transition"
-                      >
-                        {p.name}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="border-t border-ink-100 px-3 py-2 text-right">
-                  <Link
-                    to="/home/projects"
-                    onClick={() => setOpenPopover(null)}
-                    className="text-[11px] text-ink-600 hover:text-ink-900 underline underline-offset-2"
-                  >
-                    See all
-                  </Link>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Centered "discover more" chevron — Figma decoration between the
-              two corner groups. Acts as a soft scroll-hint; no click action
-              today. RIAI-4963 #1. */}
+              two corner groups. RIAI-5585: now an active scroll-hint down to
+              the Brief list below. */}
           <div className="justify-self-center">
-            <span
-              aria-hidden
-              className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-ink-200 text-ink-400"
+            <button
+              type="button"
+              onClick={scrollToBriefList}
+              aria-label="Scroll to brief list"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-ink-200 text-ink-400 hover:text-ink-700 hover:border-ink-300 transition"
             >
               <LuChevronDown size={14} />
-            </span>
+            </button>
           </div>
 
           {/* Apps — bottom-right */}
@@ -418,6 +437,61 @@ export default function UmpBriefNewPage() {
           </div>
         </footer>
       </div>
+      </div>
+
+      {/* RIAI-5585 — Brief list. Sits below the hero so the Create Brief
+          screen stays a clean single-viewport intake; the chevron-down hint
+          above invites the scroll down to it. Renamed from "Project list"
+          per AC. Lists Draft / In Review / Approved briefs for this project
+          with name, version and status; clicking opens the brief — read-only
+          (?view=submitted) once it's In Review / Approved, editable for Draft. */}
+      <section
+        ref={briefListRef}
+        id="brief-list"
+        className="border-t border-ink-100 bg-white px-6 py-12 scroll-mt-4"
+      >
+        <div className="max-w-2xl mx-auto">
+          <h2 className="text-[20px] font-semibold text-ink-900 mb-1">Brief list</h2>
+          <p className="text-[13px] text-ink-500 mb-6">
+            Previously created and submitted briefs for this project.
+          </p>
+
+          {briefsLoading ? (
+            <p className="py-8 text-center text-[13px] text-ink-400">Loading briefs…</p>
+          ) : briefs.length === 0 ? (
+            <p className="py-8 text-center text-[13px] text-ink-400">
+              No briefs yet — create your first one above.
+            </p>
+          ) : (
+            <ul className="divide-y divide-ink-100 border border-ink-100 rounded-2xl overflow-hidden">
+              {briefs.map((b) => {
+                const label = b.state === 'InReview' ? 'In Review' : b.state;
+                return (
+                  <li key={b.id}>
+                    <button
+                      type="button"
+                      onClick={() => openBrief(b)}
+                      className="w-full flex items-center justify-between gap-4 px-5 py-4 text-left hover:bg-ink-50 transition"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-[14px] font-medium text-ink-900 truncate">
+                          {b.name ?? b.id}
+                        </span>
+                        <span className="block text-[12px] text-ink-400">v{b.version}</span>
+                      </span>
+                      <span
+                        className={`shrink-0 px-3 py-1 rounded-full text-[12px] font-medium border ${BRIEF_STATE_BADGE[b.state]}`}
+                      >
+                        {label}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
       </div>
     </div>
   );

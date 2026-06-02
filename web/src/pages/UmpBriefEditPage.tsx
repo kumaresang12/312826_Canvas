@@ -22,6 +22,7 @@ import { deriveCardState } from '../components/brief/sectionState';
 import UmpSourceModal, { type UmpSourceRow } from '../components/brief/UmpSourceModal';
 import UploadPicker, { type UploadSource } from '../components/brief/UploadPicker';
 import type { AgentInfo, ChatMessage } from '../components/brief/types';
+import { BRIEF_VIEW_SUBMITTED } from '../constants/briefView';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
 import { getBrandPack, getBudget, getObjective } from '../utils/briefView';
@@ -230,7 +231,14 @@ export default function UmpBriefEditPage() {
   // RIAI-3656 (Stream G) — Pre-fill / Do-it-yourself chat choice. `null`
   // means the bot is still asking; once set we kick off (or have kicked off)
   // the matching flow. DIY suppresses auto-populated values on the cards.
-  const [prefillChoice, setPrefillChoice] = useState<'prefill' | 'diy' | null>(null);
+  // RIAI-5585: a brief opened in read-only review mode (`?view=submitted`)
+  // has no decision to make — its content already exists and is loaded via
+  // getBrief. Seed prefillChoice to 'prefill' so `cardsReady` flips true the
+  // moment the brief hydrates (otherwise the canvas is stuck on the decision-
+  // gate shimmer frame and the chat shows "Pre-fill / Do it myself").
+  const [prefillChoice, setPrefillChoice] = useState<'prefill' | 'diy' | null>(
+    () => (searchParams.get('view') === BRIEF_VIEW_SUBMITTED ? 'prefill' : null),
+  );
   // Draft state for in-progress audience selection — committed on Submit.
   const [audienceEditing, setAudienceEditing] = useState(false);
   const [audienceDraft, setAudienceDraft] = useState<string[]>([]);
@@ -272,7 +280,14 @@ export default function UmpBriefEditPage() {
   // submitted without exposing the Submit bar (which would let them
   // double-submit) or Edit Sections (changes after submission would
   // confuse the approver).
-  const [viewingSubmitted, setViewingSubmitted] = useState(false);
+  //
+  // RIAI-5585: arriving from the Create Brief page's Brief list with
+  // `?view=submitted` opens this read-only review view directly (same locked
+  // state) instead of re-showing the Success splash. The success card still
+  // sets it imperatively via setViewingSubmitted for the in-session flow.
+  const [viewingSubmitted, setViewingSubmitted] = useState(
+    () => searchParams.get('view') === BRIEF_VIEW_SUBMITTED,
+  );
   // Read-only review mode blocks edit entry across all section kebabs
   // and the Edit Sections dropdown. Computed alongside viewingSubmitted
   // so callers can `canEdit && startEdit()` uniformly rather than
@@ -758,6 +773,12 @@ export default function UmpBriefEditPage() {
     // stream supports; the Do-it-yourself branch (empty waiting cards, no
     // agents) is a follow-up.
     const m: ChatMessage[] = [];
+    // RIAI-5585: read-only review mode — the original prompt bubble (rendered
+    // by ChatPanel) is the whole story. Skip the Pre-fill/DIY decision gate and
+    // the agent-progress narrative; there's nothing to decide or generate.
+    if (viewingSubmitted) {
+      return m;
+    }
     // RIAI-3656 (Stream G) — bot asks Pre-fill vs Do-it-yourself.
     if (prefillChoice === null) {
       m.push({
@@ -804,7 +825,7 @@ export default function UmpBriefEditPage() {
     }
 
     return m;
-  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice]);
+  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice, viewingSubmitted]);
 
   const isGenerating = phase === 'generating';
   const isStreaming = briefStream.isRunning;
