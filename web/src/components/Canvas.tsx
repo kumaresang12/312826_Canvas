@@ -2274,8 +2274,11 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     // Handle project-related events
-    if (
-      meta.event === "project_init_response" ||
+    if (meta.event === "project_init_response") {
+      // Always open the editable settings form — whether saving a new project
+      // or editing an existing one (project already exists).
+      setShowProjectConfigurationForActiveChat(true, "save");
+    } else if (
       meta.event === "project_created" ||
       meta.event === "project_updated" ||
       meta.event === "project_configuration_requested" ||
