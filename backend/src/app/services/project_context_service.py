@@ -374,21 +374,13 @@ def _render_chat_history_markdown(
 	or paths not present in the map are shown as a reference line only.
 	"""
 	now_str = datetime.now(timezone.utc).isoformat(timespec="seconds")
-	lines: list[str] = [
-		f"# {title}",
-		"",
-		f"**Chat Session:** {chat_id}  ",
-		f"**Generated:** {now_str}  ",
-		f"**Messages included:** {len(messages)}  ",
-		f"**Boundary message:** {boundary_message_id}  ",
-		"",
-		"---",
-		"",
-		"## Conversation",
-		"",
-	]
+	lines: list[str] = []
 	for message in messages:
 		role = str(message.role or "assistant").strip().upper() or "ASSISTANT"
+		# Skip SYSTEM messages — they contain internal JSON (project IDs, metadata)
+		# that must never appear in the exported conversation file.
+		if role == "SYSTEM":
+			continue
 		timestamp = (
 			message.created_at.isoformat(timespec="seconds") if message.created_at else ""
 		)
@@ -413,8 +405,8 @@ def _render_chat_history_markdown(
 		lines.append("")
 		lines.append("---")
 		lines.append("")
-	if len(lines) <= 12:
-		# No messages were written — nothing beyond the header.
+	if not lines:
+		# No messages were written after filtering.
 		raise ValidationError("No chat content available up to the selected message")
 	return "\n".join(lines).strip()
 
