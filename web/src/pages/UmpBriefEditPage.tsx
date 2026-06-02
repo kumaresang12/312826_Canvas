@@ -1076,8 +1076,23 @@ export default function UmpBriefEditPage() {
           }
         />
 
-        <div className={`flex-1 overflow-y-auto p-8 ${chatCollapsed ? 'pl-14' : ''}`}>
-          <div className="space-y-8 max-w-3xl">
+        {/* RIAI-5699: clicking the empty canvas (scroll-area padding or the
+            gaps between cards) deselects — clears focusedBlock so the Canon
+            rail dismisses back to its empty "Click a section card…" state.
+            Guarded by `target === currentTarget` so clicks on a card (a
+            descendant) never trigger it — only direct hits on the backdrop. */}
+        <div
+          className={`flex-1 overflow-y-auto p-8 ${chatCollapsed ? 'pl-14' : ''}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setFocusedBlock(null);
+          }}
+        >
+          <div
+            className="space-y-8 max-w-3xl"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setFocusedBlock(null);
+            }}
+          >
             {/* Loading / pre-choice state — show the Figma "Delivery V0.1"
                 loading frame (large rounded grey shimmer rectangles) whenever
                 the canvas isn't ready to render cards yet. This covers BOTH
