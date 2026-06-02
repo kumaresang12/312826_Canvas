@@ -1,5 +1,6 @@
 """Service layer for early access related operations."""
 
+import html
 import logging
 from typing import List
 from sqlmodel import Session, select
@@ -7,6 +8,7 @@ from sqlmodel import Session, select
 from app.api.exceptions import ValidationError
 from app.db.engine import engine
 from app.db.models import EarlyAccessRequest
+from app.models.early_access import EarlyAccessResponse
 
 
 logger = logging.getLogger(__name__)
@@ -48,7 +50,7 @@ def process_early_access_request(email: str, business_and_regions: str, markets_
         raise ValidationError(f"Failed to create early access request: {str(e)}")
 
 
-def get_all_early_access_requests() -> List[EarlyAccessRequest]:
+def get_all_early_access_requests() -> List[EarlyAccessResponse]:
     """Retrieve all early access requests from the database.
 
     Returns:
@@ -56,4 +58,16 @@ def get_all_early_access_requests() -> List[EarlyAccessRequest]:
     """
     with Session(engine) as session:
         statement = select(EarlyAccessRequest).order_by(EarlyAccessRequest.created_at.desc())
-        return session.exec(statement).all()        
+        rows = session.exec(statement).all()
+
+    return [
+        EarlyAccessResponse(
+            request_id=row.request_id,
+            email=html.escape(row.email),
+            business_and_regions=html.escape(row.business_and_regions or ""),
+            markets_and_industry_details=html.escape(row.markets_and_industry_details or ""),
+            location=html.escape(row.location or ""),
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
