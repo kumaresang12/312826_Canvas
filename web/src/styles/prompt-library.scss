@@ -930,7 +930,7 @@ body:has(.prompt-library-page) {
 .prompt-library-load-more-row {
   grid-column: 1 / -1;
   position: sticky;
-  bottom: 0;
+  bottom: 100px;
   z-index: 12;
   padding: 0;
   background: linear-gradient(
