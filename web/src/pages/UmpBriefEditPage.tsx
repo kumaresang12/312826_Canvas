@@ -558,15 +558,30 @@ export default function UmpBriefEditPage() {
   }, [briefStream.isRunning, brief, phase]);
 
   const completeness = useMemo(() => {
-    let n = 0;
-    if (selectedAudiences.length >= 1) n++;
-    if (competitiveContext.trim().length > 0) n++;
-    if (messaging.trim().length > 0) n++;
-    if (selectedChannels.length > 0) n++;
-    if (selectedKpis.length >= 2) n++;
-    if (region.length > 0) n++;
-    return Math.round((n / 6) * 100);
-  }, [selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
+    // Dry-run fix (validation gate): this previously counted only 6 sections
+    // and OMITTED Objective, Budget and Timeline — so a brief with those three
+    // empty still reached 100%, flipped phase → 'complete', and exposed the
+    // Submit CTA while the progress pill (which counts all 9) still read ~67%.
+    // Count every required section so Complete is gated on all 9 being done,
+    // matching `sectionTOC` exactly (single definition of "done").
+    const checks = [
+      !!getObjective(brief),
+      !!getBudget(brief).amount,
+      selectedAudiences.length >= 1,
+      // Copilot review (PR #554): use the same predicate as sectionTOC and the
+      // per-card `done` checks (plain `.length > 0`, no trim) so the progress
+      // pill and the Complete/Submit gate can't disagree on whitespace-only
+      // values. sectionTOC remains the single definition of "done".
+      competitiveContext.length > 0,
+      messaging.length > 0,
+      selectedChannels.length > 0,
+      selectedKpis.length >= 2,
+      !!brief?.timeline?.launch,
+      region.length > 0,
+    ];
+    const n = checks.filter(Boolean).length;
+    return Math.round((n / checks.length) * 100);
+  }, [brief, selectedAudiences, competitiveContext, messaging, selectedChannels, selectedKpis, region]);
 
   useEffect(() => {
     if (completeness === 100 && phase !== 'complete' && phase !== 'submitted') setPhase('complete');
@@ -1952,7 +1967,7 @@ export default function UmpBriefEditPage() {
                   ) : kpiEditing ? (
                     <div>
                       <p className="text-sm text-ink-900 mb-4">Edit metric(s).</p>
-                      <div className="grid grid-cols-[1fr_180px_180px_auto] gap-3 mb-2 text-[10px] uppercase tracking-wider text-ink-400">
+                      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,180px)_minmax(0,180px)_auto] gap-3 mb-2 text-[10px] uppercase tracking-wider text-ink-400">
                         <span>Metric</span>
                         <span>Calculation</span>
                         <span>Display As</span>
@@ -1964,7 +1979,7 @@ export default function UmpBriefEditPage() {
                           return (
                             <div
                               key={`${row.metricId}-${idx}`}
-                              className="grid grid-cols-[1fr_180px_180px_auto] gap-3 items-center"
+                              className="grid grid-cols-[minmax(0,1fr)_minmax(0,180px)_minmax(0,180px)_auto] gap-3 items-center"
                             >
                               <div className="flex items-center justify-between px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900">
                                 <span className="flex items-center gap-1.5">
@@ -1976,7 +1991,7 @@ export default function UmpBriefEditPage() {
                               <select
                                 value={row.calculation}
                                 onChange={(e) => updateKpiRow(idx, { calculation: e.target.value as KpiCalculation })}
-                                className="appearance-none px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 cursor-pointer"
+                                className="min-w-0 appearance-none px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 cursor-pointer"
                               >
                                 {KPI_CALCULATIONS.map((c) => (
                                   <option key={c} value={c}>
@@ -1987,7 +2002,7 @@ export default function UmpBriefEditPage() {
                               <input
                                 value={row.displayAs}
                                 onChange={(e) => updateKpiRow(idx, { displayAs: e.target.value })}
-                                className="px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
+                                className="min-w-0 px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
                               />
                               <button
                                 type="button"
