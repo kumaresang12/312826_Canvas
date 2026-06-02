@@ -295,14 +295,15 @@ const Canvas: React.FC<CanvasProps> = ({
       (routeState?.openAmsRemediateChat === true ||
         isQueryAmsRemediateIntent) &&
       bootstrapAmsChatSessionId.length > 0;
-    const shouldResumeAgentCreation =
-      sessionStorage.getItem("agentCreationActive") === "true";
-    const isAgentCreation =
-      routeState?.openAgentCreation === true || shouldResumeAgentCreation;
+    // const shouldResumeAgentCreation =
+    //   sessionStorage.getItem("agentCreationActive") === "true";
+    // const isAgentCreation =
+    //   routeState?.openAgentCreation === true || shouldResumeAgentCreation;
 
-    if (shouldResumeAgentCreation) {
-      sessionStorage.removeItem("agentCreationActive");
-    }
+    // if (shouldResumeAgentCreation) {
+    //   sessionStorage.removeItem("agentCreationActive");
+    // }
+    const isAgentCreation = routeState?.openAgentCreation === true;
 
     if (isAgentCreation) {
       return [
@@ -1018,7 +1019,6 @@ const Canvas: React.FC<CanvasProps> = ({
     handledAgentCreationLocationKeyRef.current = location.key;
 
     // Mark the default tab as agent-creation (or activate existing agent-creation tab).
-    sessionStorage.setItem("agentCreationActive", "true");
     const existingAgentCreationTab = docTabs.find((tab) => tab.isAgentCreation);
     if (existingAgentCreationTab) {
       setActiveDocTabId(existingAgentCreationTab.id);
@@ -3381,7 +3381,6 @@ const Canvas: React.FC<CanvasProps> = ({
             >
               <CreateAgentPage
                 onClose={() => {
-                  sessionStorage.removeItem("agentCreationActive");
                   const tabId = activeTab?.id;
                   if (tabId) {
                     handleCloseDocTab(
@@ -3390,9 +3389,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     );
                   }
                 }}
-                onPublish={() => {
-                  sessionStorage.removeItem("agentCreationActive");
-                }}
+                onPublish={() => {}}
               />
             </div>
           ) : (
