@@ -34,6 +34,7 @@ interface ProjectActivityLogProps {
   isEmpty?: boolean;
   showTitle?: boolean;
   isReadOnly?: boolean;
+  refreshTrigger?: number;
 }
 
 type ProjectActivityLogErrorBoundaryProps = {
@@ -619,6 +620,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   isEmpty = false,
   showTitle = true,
   isReadOnly = false,
+  refreshTrigger = 0,
 }) => {
   const getAuditLog = useGetAuditLog();
   const [users, setUsers] = useState<{ username: string; active: boolean }[]>([]);
@@ -711,7 +713,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [getAuditLog, isEmpty, projectId]);
+  }, [getAuditLog, isEmpty, projectId, refreshTrigger]);
 
   // When users are loaded and no users are selected yet, select all users by default
   useEffect(() => {
