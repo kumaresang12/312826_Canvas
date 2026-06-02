@@ -7,7 +7,6 @@ import {
   LuArrowUpDown,
   LuChevronLeft,
   LuChevronRight,
-  LuGitBranch,
   LuList,
   LuSearch,
   LuSlidersHorizontal,
@@ -499,14 +498,14 @@ export default function WorklistView() {
             >
               <LuList size={16} />
             </button>
-            <button
+            {/* <button
               type="button"
               aria-label="Hierarchy view"
               aria-pressed={false}
               className="inline-flex h-10 w-10 items-center justify-center border-l border-border-default text-text-secondary transition hover:bg-bg-muted"
             >
               <LuGitBranch size={16} />
-            </button>
+            </button> */}
           </div>
 
           {isFilterOpen && (
