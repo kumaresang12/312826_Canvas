@@ -17,7 +17,7 @@ _ASK_MODE_ICON_BASE_PATH = os.getenv("ASK_MODE_ICON_BASE_PATH", "/assets").strip
 
 _PROJECT_SAVE_CANNED_RESPONSE = (
     "Got it, converting your ongoing sessions into a project.\n\n"
-    "Conversion complete - you can now save it as a project."
+    "Please add the required details to create your project."
 )
 
 _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE = (
@@ -1513,7 +1513,8 @@ Reply with the chat response only, no section headers:
 Line 1-2: Start with Yes/No, give a concise 1-2 sentence answer using specific names and terms from the content.
 Line 3: A blank line, then the label: "Here are a few questions to help me assist you further:"
 Lines 4+: A numbered list of short follow-up questions (max 10 words each). Generate only genuinely relevant questions — minimum 1, maximum 4.
-Do NOT mention any canvas, panel, or document."""
+Do NOT mention any canvas, panel, or document.
+Do NOT include internal project IDs or technical codes (e.g. PR_123456_78 or any PR_ prefixed identifier) in your response."""
 
     canvas_prompt = f"""Given the retrieved information below, produce a comprehensive structured Markdown document.
 
@@ -1549,6 +1550,8 @@ Extract all relevant detail from the retrieved information."""
     canvas_task = asyncio.create_task(_generate_canvas())
 
     # Stream chat response immediately while canvas generates in parallel
+    # Regex used to scrub any project IDs that slip through to the LLM output.
+    _proj_id_re = re.compile(r"\bPR_[A-Za-z0-9_]+\b")
     streamed_chat_parts: List[str] = []
     try:
         async for chunk in client.stream_complete(
@@ -1558,6 +1561,7 @@ Extract all relevant detail from the retrieved information."""
             ]
         ):
             if not any(kw in chunk.lower().replace("'", "'") for kw in _canvas_hint_keywords):
+                chunk = _proj_id_re.sub("", chunk)
                 streamed_chat_parts.append(chunk)
                 yield "chat", chunk
 
