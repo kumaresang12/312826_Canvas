@@ -96,7 +96,15 @@ def _get_journey_summary_state(chat_id: str, tenant_id: str | None = None) -> tu
 		logger.info("[JOURNEY_SUMMARY_FETCH] chat_id=%s", chat_id)
 		chat_uuid = UUID(chat_id)
 		with Session(engine) as session:
-			stmt = select(JourneyChatSession).where(JourneyChatSession.chat_id == chat_uuid)
+			stmt = (
+				select(JourneyChatSession)
+				.where(JourneyChatSession.chat_id == chat_uuid)
+				.order_by(
+					JourneyChatSession.last_activity_at.desc(),
+					JourneyChatSession.created_at.desc(),
+					JourneyChatSession.id.desc(),
+				)
+			)
 			if tenant_id:
 				stmt = stmt.where(JourneyChatSession.tenant_id == tenant_id)
 			link = session.exec(stmt).first()
