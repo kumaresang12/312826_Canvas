@@ -22,10 +22,6 @@ metadata:
     "nginx.ingress.kubernetes.io/rewrite-target": "/$2"
     "nginx.ingress.kubernetes.io/ssl-redirect": "true"
     "nginx.ingress.kubernetes.io/use-regex": "true"
-    "nginx.ingress.kubernetes.io/configuration-snippet": |
-      if ($request_uri ~* "^/riai/canvas-backend/(health|v1/health)(/.*)?$") {
-        return 403;
-      }
 
     # CORS headers (if needed)
     # nginx.ingress.kubernetes.io/enable-cors: "true"
