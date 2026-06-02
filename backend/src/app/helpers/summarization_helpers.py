@@ -26,6 +26,11 @@ The summary MUST preserve and clearly capture:
 6. **Pending or open items** — anything the user asked about that has not yet been resolved
 7. **Conversation progression** — the logical flow so that a reader can understand the current state without reading the full history
 
+CRITICAL — intent state handling:
+- If a user expressed an early intent (e.g. "execute", "run", "start", "let's go") but the assistant subsequently redirected to gather context or ask clarifying questions, do NOT carry that original intent forward as still active. Only summarize the CURRENT state of the conversation.
+- If the conversation has transitioned into a structured questionnaire or context-gathering phase, describe the current phase clearly (e.g. "The assistant is gathering context via a structured questionnaire — the user is answering questions about X") rather than referencing the original trigger phrase.
+- Do not include assistant question-form JSON blocks (e.g. {"question": ..., "options": [...]}) verbatim in the summary — describe what is being asked in plain prose instead.
+
 If a prior summary is provided, merge it seamlessly with the new exchanges into a single cohesive summary — do not repeat information that is already covered unless it is updated or contradicted by the new exchanges.
 
 Format: Write in clear prose paragraphs. Be thorough — a missed detail could cause the assistant to lose context and give an incorrect response. Do not truncate or abbreviate technical names or identifiers.
