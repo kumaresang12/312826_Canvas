@@ -1869,7 +1869,10 @@ async def get_project_audit_events(
     Entries are ordered most-recent first within each category.
     """
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+
+        # Reuse canonical project access checks so only project members can read audit logs.
+        get_project_entity(project_id, tenant_id, str(user_id))
 
         events_sql = """
             SELECT
