@@ -10,32 +10,49 @@ from fastapi import HTTPException, Request, status
 logger = logging.getLogger(__name__)
 
 
+def _safe_ip_address(ip_value: str | None):
+    if not ip_value:
+        return None
+    try:
+        return ipaddress.ip_address(ip_value)
+    except ValueError:
+        return None
+
+
+def _is_trusted_proxy_peer(peer_ip: str | None) -> bool:
+    """Treat private/link-local/loopback peers as trusted proxy hops."""
+    ip_obj = _safe_ip_address(peer_ip)
+    if ip_obj is None:
+        return False
+    return ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local
+
+
 def extract_client_ip(request: Request) -> str | None:
-    """Extract client IP, preferring proxy headers when present."""
-    forwarded_for = request.headers.get("x-forwarded-for", "")
-    if forwarded_for:
-        first_hop = forwarded_for.split(",", 1)[0].strip()
-        if first_hop:
-            return first_hop
+    """Extract client IP, honoring proxy headers only for trusted proxy peers."""
+    peer_host = request.client.host if request.client and request.client.host else None
 
-    real_ip = request.headers.get("x-real-ip", "").strip()
-    if real_ip:
-        return real_ip
+    # Prevent header spoofing: trust forwarded headers only from internal proxy peers.
+    if _is_trusted_proxy_peer(peer_host):
+        forwarded_for = request.headers.get("x-forwarded-for", "")
+        if forwarded_for:
+            first_hop = forwarded_for.split(",", 1)[0].strip()
+            if first_hop:
+                return first_hop
 
-    if request.client and request.client.host:
-        return request.client.host
+        real_ip = request.headers.get("x-real-ip", "").strip()
+        if real_ip:
+            return real_ip
+
+    if peer_host:
+        return peer_host
 
     return None
 
 
 def is_internal_ip(ip_value: str | None) -> bool:
     """Return True when an IP belongs to an internal/private range."""
-    if not ip_value:
-        return False
-
-    try:
-        ip_obj = ipaddress.ip_address(ip_value)
-    except ValueError:
+    ip_obj = _safe_ip_address(ip_value)
+    if ip_obj is None:
         return False
 
     return (

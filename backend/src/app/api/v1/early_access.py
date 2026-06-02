@@ -34,6 +34,10 @@ def _enforce_post_rate_limit(request: Request) -> None:
         while bucket and bucket[0] < cutoff:
             bucket.popleft()
 
+        if not bucket and client_ip in _request_buckets:
+            del _request_buckets[client_ip]
+            bucket = _request_buckets.setdefault(client_ip, deque())
+
         if len(bucket) >= _RATE_LIMIT_MAX_REQUESTS:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,

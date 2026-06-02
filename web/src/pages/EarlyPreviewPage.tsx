@@ -20,7 +20,6 @@ const EARLY_ACCESS_REQUEST_URL = API_BASE_URL
   : '/v1/early-access/request';
 
 const DISALLOWED_SQL_TOKENS = [';', '--', "'", '"', '/*', '*/'];
-const SAFE_TEXT_PATTERN = /^[A-Za-z0-9.,()&/\-\s]+$/;
 const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 function containsDisallowedSqlTokens(value: string): boolean {
@@ -63,14 +62,6 @@ function validateEarlyPreviewPayload(payload: EarlyPreviewFormState): string | n
     )
   ) {
     return 'Input contains disallowed characters.';
-  }
-
-  if (
-    [businessAndRegions, marketsIndustryDetails, location].some(
-      (value) => !SAFE_TEXT_PATTERN.test(value)
-    )
-  ) {
-    return 'Please use only supported characters in form fields.';
   }
 
   return null;

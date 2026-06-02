@@ -5,7 +5,6 @@ from pydantic import field_validator
 
 
 _DISALLOWED_SQL_TOKENS = (";", "--", "'", '"', "/*", "*/")
-_SAFE_TEXT_PATTERN = r"^[A-Za-z0-9.,()&/\-\s]+$"
 
 
 class EarlyPreviewAccessRequest(BaseModel):
@@ -15,9 +14,9 @@ class EarlyPreviewAccessRequest(BaseModel):
         pattern=r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$",
         examples=["jane.doe@company.com"]
     )
-    business_and_regions: str = Field(..., min_length=1, max_length=255, pattern=_SAFE_TEXT_PATTERN)
-    markets_and_industry_details: str = Field(..., min_length=1, max_length=1000, pattern=_SAFE_TEXT_PATTERN)
-    location: str = Field(..., min_length=1, max_length=255, pattern=_SAFE_TEXT_PATTERN)
+    business_and_regions: str = Field(..., min_length=1, max_length=255)
+    markets_and_industry_details: str = Field(..., min_length=1, max_length=1000)
+    location: str = Field(..., min_length=1, max_length=255)
 
     @field_validator(
         "email",
