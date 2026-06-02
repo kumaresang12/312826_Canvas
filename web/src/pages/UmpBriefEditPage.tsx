@@ -1422,7 +1422,10 @@ export default function UmpBriefEditPage() {
               // they can't be invented by the user. DIY just means we don't
               // auto-SELECT them; the user picks. (Objective/Budget differ:
               // those are intent-derived and pre-populated — see RIAI-5272/3.)
-              const allSegments = brief?.audienceOptions ?? [];
+              // TODO(RIAI-5763): remove filter once all segments have rich data served from API.
+              const allSegments = (brief?.audienceOptions ?? []).filter(
+                (s) => !!DEMO_AUDIENCE_DETAIL[s.name.toLowerCase()],
+              );
               const segmentsFound = allSegments.length;
               const done = selectedAudiences.length >= 1;
               // RIAI-5274 (Carlo QA): collapse on load. Previously a card
