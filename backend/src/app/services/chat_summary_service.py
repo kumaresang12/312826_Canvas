@@ -86,7 +86,7 @@ def _normalize_chat_role(role: str | None) -> str:
 	return role_aliases.get(normalized_role, "user")
 
 
-def _get_journey_summary_state(chat_id: str) -> tuple[str | None, datetime | None]:
+def _get_journey_summary_state(chat_id: str, tenant_id: str | None = None) -> tuple[str | None, datetime | None]:
 	"""Fetch journey summary state linked to chat_id.
 
 	Returns:
@@ -96,9 +96,10 @@ def _get_journey_summary_state(chat_id: str) -> tuple[str | None, datetime | Non
 		logger.info("[JOURNEY_SUMMARY_FETCH] chat_id=%s", chat_id)
 		chat_uuid = UUID(chat_id)
 		with Session(engine) as session:
-			link = session.exec(
-				select(JourneyChatSession).where(JourneyChatSession.chat_id == chat_uuid)
-			).first()
+			stmt = select(JourneyChatSession).where(JourneyChatSession.chat_id == chat_uuid)
+			if tenant_id:
+				stmt = stmt.where(JourneyChatSession.tenant_id == tenant_id)
+			link = session.exec(stmt).first()
 
 			if not link:
 				return None, None
@@ -174,7 +175,7 @@ async def invoke_cumulative_summary_tool(
 	since: datetime | None = None,
 ) -> dict:
 	"""Invoke tools.rfp.generateCumulativeSummary for a chat session."""
-	journey_last_summary, journey_summary_updated_at = _get_journey_summary_state(chat_id)
+	journey_last_summary, journey_summary_updated_at = _get_journey_summary_state(chat_id, tenant_id=tenant_id)
 	effective_since = journey_summary_updated_at or since
 
 	summary_context = build_cumulative_summary_context(
