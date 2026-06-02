@@ -317,6 +317,75 @@ def require_any_role(
     return tenant_id, user_id
 
 
+async def require_any_role_from_cookie_or_bearer(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None,
+    allowed_roles: set[str],
+) -> tuple[str, str]:
+    """Authorize a request using BFF session cookie or bearer token roles."""
+    normalized_allowed_roles = {
+        role.strip().lower() for role in allowed_roles if role and role.strip()
+    }
+
+    # Prefer BFF session when available.
+    session = getattr(request.state, "auth_session", None)
+
+    if not session:
+        from app.services.bff_auth import load_session  # noqa: PLC0415
+
+        session = await load_session(request)
+
+    if session and getattr(session, "user", None):
+        tenant_id = str(getattr(session.user, "tenant", "") or "")
+        user_id = str(getattr(session.user, "sub", "") or "")
+        if tenant_id and user_id:
+            session_roles = {
+                str(role).strip().lower()
+                for role in getattr(session.user, "roles", [])
+                if str(role).strip()
+            }
+
+            if not session_roles:
+                logger.info(
+                    "No roles in BFF session for user %s — falling back to Keycloak Admin API role lookup",
+                    user_id,
+                )
+                try:
+                    from app.services.keycloak_admin_service import get_user_roles_from_admin_api  # noqa: PLC0415
+
+                    session_roles = {
+                        str(role).strip().lower()
+                        for role in get_user_roles_from_admin_api(user_id)
+                        if str(role).strip()
+                    }
+                except Exception as exc:  # pragma: no cover
+                    logger.warning("Admin API role lookup failed: %s", exc)
+                    session_roles = set()
+
+            effective_roles = {_KEYCLOAK_ROLE_ALIASES.get(r, r) for r in session_roles}
+            if effective_roles.intersection(normalized_allowed_roles):
+                return tenant_id, user_id
+
+            logger.info(
+                "Access denied - required roles %s not in effective roles %s",
+                normalized_allowed_roles,
+                effective_roles,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions",
+            )
+
+    # Fallback to bearer token authorization.
+    tenant_id, user_id = require_any_role(credentials, allowed_roles)
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="user_id not found in token payload",
+        )
+    return str(tenant_id), str(user_id)
+
+
 def exchange_token_for_audience(
     access_token: str,
     audience_key: str,
