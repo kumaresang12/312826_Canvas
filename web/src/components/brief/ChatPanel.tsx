@@ -103,7 +103,8 @@ export default function ChatPanel({
         <span className="text-xs font-medium text-ink-900">Chat</span>
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="flex flex-col justify-end min-h-full gap-4">
         <div>
           <div className="flex justify-end">
             <div className="bg-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs text-ink-900 max-w-[85%] shadow-sm break-words whitespace-pre-wrap">
@@ -229,6 +230,7 @@ export default function ChatPanel({
             </div>
           );
         })}
+        </div>
       </div>
 
       <div className="px-5 py-4">

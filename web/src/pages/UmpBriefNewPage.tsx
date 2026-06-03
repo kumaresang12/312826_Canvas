@@ -141,9 +141,10 @@ export default function UmpBriefNewPage() {
     // on the edit page and replaces 'pending' once the first STATE_DELTA lands.
     localStorage.setItem(DRAFT_BRIEF_KEY, 'pending');
     localStorage.setItem(DRAFT_PROJECT_KEY, resolvedProjectId);
-    const canonParam = canonDownParam ? '&canon=down' : '';
+    const canonSearch = canonDownParam ? '?canon=down' : '';
     navigate(
-      `/home/projects/${resolvedProjectId}/brief/pending?prompt=${encodeURIComponent(text)}${canonParam}`,
+      `/home/projects/${resolvedProjectId}/brief/pending${canonSearch}`,
+      { state: { prompt: text } },
     );
   }
 

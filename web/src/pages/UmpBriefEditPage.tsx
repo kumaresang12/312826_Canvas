@@ -9,7 +9,7 @@ import {
   LuTrash2,
   LuX,
 } from 'react-icons/lu';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getBrief, getUmpBaseUrl, patchBrief, submitBrief } from '../api/ump-api';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
@@ -25,7 +25,7 @@ import type { AgentInfo, ChatMessage } from '../components/brief/types';
 import { BRIEF_VIEW_SUBMITTED } from '../constants/briefView';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
-import { getBrandPack, getBudget, getObjective } from '../utils/briefView';
+import { formatBudgetAmount, getBrandPack, getBudget, getObjective } from '../utils/briefView';
 import {
   CHANNEL_CATALOGUE,
   KPI_CALCULATIONS,
@@ -57,6 +57,10 @@ const REGION_STATS: Record<string, { customerBase: string; sales: string }> = {
 // reintroducing the markup. Data (brief.typeConfidence,
 // extractedFields[*].confidence) stays on the wire either way.
 const SHOW_LOW_CONFIDENCE_CHIP = false;
+
+// sessionStorage key for reload-recovery of the pending prompt.
+// Written on fresh navigation; cleared once the brief ID resolves. (RIAI-5853)
+const PENDING_PROMPT_KEY = 'ump_pending_prompt';
 
 // RIAI-4963 #8 (Malavika round 2): the stylised UK silhouette previously
 // rendered above the Region stats is not in Figma. Removed; the
@@ -216,6 +220,20 @@ export default function UmpBriefEditPage() {
   const { projectId, briefId } = useParams<{ projectId: string; briefId: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Prompt is passed via navigation state (never in the URL — RIAI-5853).
+  // Fall back to sessionStorage so a page reload during streaming can recover.
+  const pendingPrompt: string =
+    (location.state as { prompt?: string } | null)?.prompt ??
+    sessionStorage.getItem(PENDING_PROMPT_KEY) ??
+    '';
+
+  // Persist prompt to sessionStorage for reload recovery.
+  // Cleared in the /pending → /real-id URL-rewrite effect once the brief resolves.
+  useEffect(() => {
+    if (pendingPrompt) sessionStorage.setItem(PENDING_PROMPT_KEY, pendingPrompt);
+  }, [pendingPrompt]);
 
   const [brief, setBrief] = useState<Brief | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -489,7 +507,7 @@ export default function UmpBriefEditPage() {
   // SC-3: Canon offline — from URL param (forwarded from NewPage) OR API response field
   const canonOffline = searchParams.get('canon') === 'down' || brief?.canonAvailable === false;
 
-  const initialPrompt = searchParams.get('prompt') || brief?.prompt || '';
+  const initialPrompt = pendingPrompt || brief?.prompt || '';
 
   const briefStream = useBriefStream({
     url: `${getUmpBaseUrl()}/v1/briefs:stream`,
@@ -502,8 +520,7 @@ export default function UmpBriefEditPage() {
   useEffect(() => {
     if (!projectId) return;
     if (briefId === 'pending') {
-      const prompt = searchParams.get('prompt') || '';
-      void briefStream.run(prompt);
+      void briefStream.run(pendingPrompt);
       return;
     }
     if (!briefId) return;
@@ -554,13 +571,15 @@ export default function UmpBriefEditPage() {
   }, [briefStream.brief, briefId]);
 
   // First id from the stream → replace /pending in the URL with the real id.
+  // Forward the prompt via state so initialPrompt stays populated after navigation;
+  // clear the sessionStorage fallback since it's no longer needed. (RIAI-5853)
   useEffect(() => {
     if (!projectId || briefId !== 'pending') return;
     if (!briefStream.brief.id) return;
-    const prompt = searchParams.get('prompt') || '';
+    sessionStorage.removeItem(PENDING_PROMPT_KEY);
     navigate(
-      `/home/projects/${projectId}/brief/${briefStream.brief.id}?prompt=${encodeURIComponent(prompt)}`,
-      { replace: true },
+      `/home/projects/${projectId}/brief/${briefStream.brief.id}`,
+      { replace: true, state: { prompt: pendingPrompt } },
     );
   }, [briefStream.brief.id, briefId, projectId]);
 
@@ -1016,8 +1035,7 @@ export default function UmpBriefEditPage() {
               //     would 404 because 'pending' is a URL sentinel, not a real id.
               //   - briefId is a real id   → page-load path; retry getBrief.
               if (briefId === 'pending') {
-                const prompt = searchParams.get('prompt') || '';
-                if (prompt) void briefStream.run(prompt);
+                if (pendingPrompt) void briefStream.run(pendingPrompt);
               } else if (briefId) {
                 getBrief(briefId).then(setBrief).catch(() => setLoadError('Retry failed.'));
               }
@@ -1321,9 +1339,9 @@ export default function UmpBriefEditPage() {
                             onChange={(e) => setBudgetDraft((d) => ({ ...d, currency: e.target.value }))}
                             className="w-full px-3 py-2 bg-white border border-ink-200 rounded-lg text-sm text-ink-900 outline-none focus:border-ink-400 transition"
                           >
-                            <option value="GBP">GBP</option>
-                            <option value="USD">USD</option>
-                            <option value="EUR">EUR</option>
+                            <option value="GBP">£ GBP</option>
+                            <option value="USD">$ USD</option>
+                            <option value="EUR">€ EUR</option>
                           </select>
                         </div>
                       </div>
@@ -1359,7 +1377,7 @@ export default function UmpBriefEditPage() {
                   ) : done ? (
                     <div>
                       <div className="text-2xl font-semibold text-ink-900">
-                        {currency} £ {amount.toLocaleString()}
+                        {formatBudgetAmount(amount, currency)}
                       </div>
                       <div className="mt-4">
                         <div className="h-1.5 bg-ink-100 rounded-full overflow-hidden">
@@ -1369,7 +1387,7 @@ export default function UmpBriefEditPage() {
                           />
                         </div>
                         <div className="text-[11px] text-ink-400 mt-1 text-right">
-                          {envelope ? `Envelope ${currency} £${envelope.toLocaleString()} / year` : 'Within envelope'}
+                          {envelope ? `Envelope ${formatBudgetAmount(envelope, currency)} / year` : 'Within envelope'}
                         </div>
                       </div>
                     </div>
