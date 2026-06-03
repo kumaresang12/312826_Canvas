@@ -12,6 +12,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { State } from '@ag-ui/client';
 
 import { setUmpTenantId, umpStreamHeaders } from '../../api/ump-api';
+import { reauthIfSessionMissing } from '../../api/umpReauth';
 import { applyPatchOps, type JsonPatchOp } from './applyPatchOps';
 import { BriefStreamAgent } from './briefStreamAgent';
 import { EMPTY_BRIEF, type AGUIEventLogEntry, type BriefState } from './types';
@@ -130,6 +131,16 @@ export function useBriefStream({
       reset();
       setIsRunning(true);
 
+      // RIAI-5824: a dead BFF session would otherwise surface as an opaque
+      // stream RUN_ERROR with no path to recovery. Probe first; if the session
+      // is gone, re-auth (the prompt is preserved in the page's return_to URL,
+      // so the stream restarts after sign-in). Only redirects when re-login can
+      // actually help — a valid-session failure falls through to the real run.
+      if (await reauthIfSessionMissing()) {
+        setIsRunning(false);
+        return;
+      }
+
       // Publish this run's tenant slug to the shared ump-api module so
       // the post-stream REST calls (getBrief, patchBrief, submitBrief)
       // resolve the same row. Previously the stream sent `tenantId` but
@@ -177,6 +188,12 @@ export function useBriefStream({
           },
         );
       } catch (e) {
+        // A mid-stream 401 (session expired during the run) throws here.
+        // Recover via the same probe-then-reauth path; only surface the error
+        // banner when re-login won't help (valid session, real failure).
+        if (await reauthIfSessionMissing()) {
+          return;
+        }
         const message = e instanceof Error ? e.message : String(e);
         setError(message);
         appendEvent('RUN_ERROR', { message });

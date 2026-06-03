@@ -10,6 +10,47 @@
 import { getAccessToken } from '../auth/authUtils';
 import { getConfig } from '../config/runtime';
 import type { Brief } from '../types/brief';
+import { beginUmpReauth } from './umpReauth';
+
+/**
+ * Thrown when a UMP call fails because the BFF session is gone and an SSO
+ * re-auth round-trip has been initiated. Callers that show error banners can
+ * special-case this (the page is navigating away, so the failure is expected
+ * and transient) instead of surfacing a scary message.
+ */
+export class UmpSessionExpiredError extends Error {
+  constructor() {
+    super('Your session expired — redirecting to sign in.');
+    this.name = 'UmpSessionExpiredError';
+  }
+}
+
+/** A single field-level validation error from the UMP API's ProblemDetail body. */
+export interface UmpFieldError {
+  loc: (string | number)[];
+  msg: string;
+  type?: string;
+}
+
+/**
+ * Error thrown by the UMP API client on a non-2xx response. Carries the HTTP
+ * status and any structured `errors[]` from the backend's ProblemDetail body
+ * (422 validation) so callers can surface field-level messages inline rather
+ * than swallowing them. (RIAI-5671)
+ */
+export class UmpApiError extends Error {
+  readonly status: number;
+  readonly errors: UmpFieldError[];
+  readonly detail?: string;
+
+  constructor(status: number, opts: { message: string; detail?: string; errors?: UmpFieldError[] }) {
+    super(opts.message);
+    this.name = 'UmpApiError';
+    this.status = status;
+    this.errors = opts.errors ?? [];
+    this.detail = opts.detail;
+  }
+}
 
 function umpBase(): string {
   try {
@@ -109,9 +150,28 @@ function normaliseBriefId(id: string): string {
   return `brief-${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+// A 401 from the canvas-backend UMP proxy carries `code: "session_required"`
+// (set by BFFSessionRefreshMiddleware) when — and only when — the server-side
+// session is missing/unrefreshable. Any other 401 means the session is fine
+// but the request was rejected downstream (audience/authz/config), which a
+// re-login would NOT fix — so we must not redirect on those, or we'd loop.
+async function isSessionRequired(res: Response): Promise<boolean> {
+  if (res.status !== 401) return false;
+  try {
+    const data = (await res.clone().json()) as { code?: string };
+    return data?.code === 'session_required';
+  } catch {
+    return false;
+  }
+}
+
 async function umpFetch(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(`${umpBase()}${path}`, {
     ...init,
+    // Cookie-based BFF auth: send `canvas_bff_session` so the proxy can inject
+    // the upstream Bearer. (Same-origin today, but explicit is correct and
+    // survives any future origin split.)
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       'X-Tenant-ID': activeTenantId,
@@ -119,9 +179,27 @@ async function umpFetch(path: string, init?: RequestInit): Promise<Response> {
       ...(init?.headers ?? {}),
     },
   });
+  if (await isSessionRequired(res)) {
+    // Snapshot in-flight authoring state, then start the SSO round-trip. The
+    // page is navigating away; throw so callers stop their flow cleanly.
+    beginUmpReauth();
+    throw new UmpSessionExpiredError();
+  }
   if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(`UMP ${init?.method ?? 'GET'} ${path} failed ${res.status}: ${text}`);
+    const raw = await res.text().catch(() => res.statusText);
+    let body: { detail?: unknown; errors?: unknown } | null = null;
+    try {
+      body = raw ? (JSON.parse(raw) as { detail?: unknown; errors?: unknown }) : null;
+    } catch {
+      body = null; // non-JSON error body — fall back to raw text
+    }
+    const errors = Array.isArray(body?.errors) ? (body.errors as UmpFieldError[]) : [];
+    const detail = typeof body?.detail === 'string' ? body.detail : undefined;
+    throw new UmpApiError(res.status, {
+      message: `UMP ${init?.method ?? 'GET'} ${path} failed ${res.status}: ${detail ?? raw}`,
+      detail,
+      errors,
+    });
   }
   return res;
 }

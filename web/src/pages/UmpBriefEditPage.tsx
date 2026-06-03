@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LuBell,
   LuChevronDown,
@@ -11,7 +11,8 @@ import {
 } from 'react-icons/lu';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, getUmpBaseUrl, patchBrief, submitBrief } from '../api/ump-api';
+import { getBrief, getUmpBaseUrl, patchBrief, submitBrief, UmpApiError } from '../api/ump-api';
+import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CalendarPicker from '../components/brief/CalendarPicker';
 import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
@@ -26,6 +27,7 @@ import { BRIEF_VIEW_SUBMITTED } from '../constants/briefView';
 import { useBriefStream } from '../features/agui/useBriefStream';
 import type { Brief } from '../types/brief';
 import { formatBudgetAmount, getBrandPack, getBudget, getObjective } from '../utils/briefView';
+import { timelineErrorMessage } from '../utils/timelineErrors';
 import {
   CHANNEL_CATALOGUE,
   KPI_CALCULATIONS,
@@ -176,6 +178,19 @@ const DEMO_AUDIENCE_DETAIL: Record<
 // competitor_searcher → kpi_recommender. Seeded by the seed_being_demo_data
 // Alembic migration.
 const AGUI_TENANT_SLUG = 'being-global';
+
+// RIAI-5824: volatile authoring state preserved across an SSO re-auth
+// round-trip. All fields optional — a snapshot may predate some edits.
+interface ReauthSnapshot {
+  selectedAudiences?: string[];
+  selectedChannels?: string[];
+  channelsDraft?: string[];
+  selectedKpis?: string[];
+  region?: string[];
+  regionDraft?: string[];
+  messaging?: string;
+  competitiveContext?: string;
+}
 
 type Phase =
   | 'generating'
@@ -335,6 +350,8 @@ export default function UmpBriefEditPage() {
   const [submitNotes, setSubmitNotes] = useState('');
   const [timelineEditing, setTimelineEditing] = useState(false);
   const [timelinePickerOpen, setTimelinePickerOpen] = useState<null | 'launch' | 'start' | 'end'>(null);
+  // RIAI-5671: inline validation message when the backend rejects a timeline edit (422).
+  const [timelineError, setTimelineError] = useState<string | null>(null);
   const [timelineDraft, setTimelineDraft] = useState<{ launch: string; start: string; end: string }>({
     launch: '',
     start: '',
@@ -488,9 +505,12 @@ export default function UmpBriefEditPage() {
 
   // Persist a field + refresh the auto-save timestamp on success. Soft-fail:
   // a transient PATCH error keeps the last successful "saved at" so the
-  // status text doesn't regress to "—" between flaky calls.
-  async function autoSave(updates: Record<string, unknown>) {
-    if (!briefId || briefId === 'pending') return;
+  // status text doesn't regress to "—" between flaky calls. Returns a
+  // UmpApiError on a 422 validation failure so the caller can surface it
+  // inline + revert the optimistic change (RIAI-5671); all other errors stay
+  // soft-failed and return null.
+  async function autoSave(updates: Record<string, unknown>): Promise<UmpApiError | null> {
+    if (!briefId || briefId === 'pending') return null;
     try {
       const updated = await patchBrief(briefId, updates);
       setBrief((b) => {
@@ -507,8 +527,12 @@ export default function UmpBriefEditPage() {
         return { ...b, ...serverSync };
       });
       setAutoSavedAt(new Date());
-    } catch {
-      // intentionally swallowed — the optimistic UI already reflects the change
+      return null;
+    } catch (e) {
+      if (e instanceof UmpApiError && e.status === 422) return e;
+      // Non-validation (transient/network) errors stay swallowed — the
+      // optimistic UI already reflects the change and "saved at" is preserved.
+      return null;
     }
   }
 
@@ -604,6 +628,64 @@ export default function UmpBriefEditPage() {
       setLoadError(null);
     }
   }, [briefStream.error]);
+
+  // RIAI-5824: persist volatile authoring state so it survives the full-page
+  // SSO re-auth round-trip. Committed fields already auto-save server-side and
+  // reload via getBrief; this covers the uncommitted edit buffers + selections
+  // a 401 might catch mid-flight. Re-registers on change so the provider always
+  // closes over the latest values.
+  useEffect(() => {
+    if (!briefId) return undefined;
+    return registerUmpReauthSnapshot(`brief-edit:${briefId}`, () => ({
+      selectedAudiences,
+      selectedChannels,
+      channelsDraft,
+      selectedKpis,
+      region,
+      regionDraft,
+      messaging,
+      competitiveContext,
+    }));
+  }, [
+    briefId,
+    selectedAudiences,
+    selectedChannels,
+    channelsDraft,
+    selectedKpis,
+    region,
+    regionDraft,
+    messaging,
+    competitiveContext,
+  ]);
+
+  // RIAI-5824: rehydrate the snapshot saved before an SSO redirect. Read it
+  // exactly once (consuming it from sessionStorage), then overlay it only after
+  // the server seed has landed — or while a pending brief is still streaming —
+  // so restored edits win over the freshly-loaded copy instead of being
+  // clobbered by the async getBrief.
+  const reauthSnapReadRef = useRef(false);
+  const reauthSnapRef = useRef<ReauthSnapshot | null>(null);
+  const reauthSnapAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!briefId) return;
+    if (!reauthSnapReadRef.current) {
+      reauthSnapReadRef.current = true;
+      reauthSnapRef.current = popUmpReauthSnapshot<ReauthSnapshot>(`brief-edit:${briefId}`);
+    }
+    const snap = reauthSnapRef.current;
+    if (!snap || reauthSnapAppliedRef.current) return;
+    const serverReady = briefId === 'pending' || (brief != null && brief.id === briefId);
+    if (!serverReady) return;
+    reauthSnapAppliedRef.current = true;
+    if (snap.selectedAudiences) setSelectedAudiences(snap.selectedAudiences);
+    if (snap.selectedChannels) setSelectedChannels(snap.selectedChannels);
+    if (snap.channelsDraft) setChannelsDraft(snap.channelsDraft);
+    if (snap.selectedKpis) setSelectedKpis(snap.selectedKpis);
+    if (snap.region) setRegion(snap.region);
+    if (snap.regionDraft) setRegionDraft(snap.regionDraft);
+    if (typeof snap.messaging === 'string') setMessaging(snap.messaging);
+    if (typeof snap.competitiveContext === 'string') setCompetitiveContext(snap.competitiveContext);
+  }, [briefId, brief]);
 
   // Transition out of generating once the stream has finished AND the brief
   // is in local state. No fake timer — the wait is the real wait.
@@ -2204,7 +2286,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? () => setTimelineEditing(true) : undefined}
+                  onMenuClick={canEdit ? () => { setTimelineError(null); setTimelineEditing(true); } : undefined}
                   onFocus={() => setFocusedBlock('timeline')}
                 >
                   {timelineEditing ? (
@@ -2268,6 +2350,11 @@ export default function UmpBriefEditPage() {
                           )}
                         </div>
                       </div>
+                      {timelineError && (
+                        <p className="text-[12px] text-rose-600 mb-3" role="alert">
+                          {timelineError}
+                        </p>
+                      )}
                       <div className="flex items-center justify-between">
                         <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-ink-200 text-[11px] text-ink-500">
                           0
@@ -2275,7 +2362,10 @@ export default function UmpBriefEditPage() {
                         <div className="flex items-center gap-3">
                           <button
                             type="button"
-                            onClick={() => setTimelineEditing(false)}
+                            onClick={() => {
+                              setTimelineError(null);
+                              setTimelineEditing(false);
+                            }}
                             className="text-[12px] text-ink-500 hover:text-ink-900 transition"
                           >
                             Cancel
@@ -2292,9 +2382,21 @@ export default function UmpBriefEditPage() {
                                 start: timelineDraft.start,
                                 end: timelineDraft.end,
                               };
+                              const prevTimeline = brief?.timeline;
+                              setTimelineError(null);
                               setBrief((b) => (b ? { ...b, timeline: nextTimeline } : b));
-                              void autoSave({ timeline: nextTimeline });
-                              setTimelineEditing(false);
+                              void (async () => {
+                                const err = await autoSave({ timeline: nextTimeline });
+                                if (err) {
+                                  // Backend rejected the range (RIAI-5671/5672): revert the
+                                  // optimistic value, surface the message inline, and keep the
+                                  // editor open so the user can correct it.
+                                  setBrief((b) => (b ? { ...b, timeline: prevTimeline } : b));
+                                  setTimelineError(timelineErrorMessage(err));
+                                } else {
+                                  setTimelineEditing(false);
+                                }
+                              })();
                             }}
                             disabled={!timelineDraft.launch && !timelineDraft.start && !timelineDraft.end}
                             className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
@@ -2327,6 +2429,7 @@ export default function UmpBriefEditPage() {
                           start: start?.slice(0, 10) ?? '',
                           end: end?.slice(0, 10) ?? '',
                         });
+                        setTimelineError(null);
                         setTimelineEditing(true);
                       }}
                     />
