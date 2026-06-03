@@ -1,9 +1,7 @@
-import { redirectToSsoLogin } from '../auth/services/BffAuthAPI';
+import { triggerSsoReauth } from '../auth/services/BffAuthAPI';
 import { getConfig } from '../config/runtime';
 
 export const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
-
-const SSO_REDIRECT_GUARD_KEY = 'sso_redirect_in_progress';
 
 function isAuthMeRequest(input: RequestInfo | URL): boolean {
   const rawUrl =
@@ -36,12 +34,9 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
   });
 
   if (response.status === 401 && !skipSsoRedirect && isAuthMeRequest(input)) {
-    const alreadyRedirecting = sessionStorage.getItem(SSO_REDIRECT_GUARD_KEY) === '1';
-    if (!alreadyRedirecting) {
-      sessionStorage.setItem(SSO_REDIRECT_GUARD_KEY, '1');
-      const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      redirectToSsoLogin(returnTo || '/home');
-    }
+    // Guarding + return_to capture now live in triggerSsoReauth so the UMP
+    // client shares exactly the same single-flight re-auth behaviour.
+    triggerSsoReauth();
   }
 
   return response;
