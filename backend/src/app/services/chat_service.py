@@ -698,17 +698,7 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
             if latest_draft:
                 step_statuses = _extract_step_statuses_from_flow(latest_draft.flow_json)
 
-            if journey_status == JOURNEY_STATUS_EXECUTION_COMPLETED:
-                has_any_explicit_status = any(
-                    str(s.get("status") or "").strip() in {"completed", "failed"}
-                    for s in step_statuses
-                )
-                if not has_any_explicit_status:
-                    for step_row in step_statuses:
-                        status_val = str(step_row.get("status") or "").strip()
-                        if not status_val or status_val.lower() == "pending":
-                            step_row["status"] = "completed"
-
+            
             # If IH reported execution_failed but some steps already completed,
             # surface a more accurate "partially_executed" status to the frontend.
             if journey_status == JOURNEY_STATUS_EXECUTION_FAILED and step_statuses:
@@ -1848,7 +1838,7 @@ async def stream_and_log_chat_completion(
     if documents and not message.strip():
         message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
 
-    # Build messages array using rolling summarization.
+    # Build messages array with a rolling summary block + full conversation history.
     # Falls back to full history if summarization raises an unexpected error.
     messages = []
     conversation_summary = {
@@ -1879,13 +1869,12 @@ async def stream_and_log_chat_completion(
             history_records = get_conversation_history_with_raw_content(
                 str(chat_id), tenant_id, user_id=user_id
             )
-            if history_records:
-                for msg in history_records:
-                    if not should_include_in_ih_replay(msg):
-                        continue
-                    role = (msg.get("role") or "").lower()
-                    content = msg.get("raw_content") or msg.get("content") or ""
-                    messages.append({"role": role, "content": content})
+            for msg in history_records or []:
+                if not should_include_in_ih_replay(msg):
+                    continue
+                role = (msg.get("role") or "").lower()
+                content = msg.get("raw_content") or msg.get("content") or ""
+                messages.append({"role": role, "content": content})
         except Exception as e:
             logger.debug("get_conversation_history_with_raw_content failed: %s", e)
 
@@ -1899,13 +1888,12 @@ async def stream_and_log_chat_completion(
     if not messages:
         try:
             simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=user_id)
-            if simple_history:
-                for msg in simple_history:
-                    if not should_include_in_ih_replay(msg):
-                        continue
-                    role = (msg.get("role") or "").lower()
-                    content = msg.get("raw_content") or msg.get("content") or ""
-                    messages.append({"role": role, "content": content})
+            for msg in simple_history or []:
+                if not should_include_in_ih_replay(msg):
+                    continue
+                role = (msg.get("role") or "").lower()
+                content = msg.get("raw_content") or msg.get("content") or ""
+                messages.append({"role": role, "content": content})
         except Exception as e:
             logger.debug("get_conversation_history failed: %s", e)
 
