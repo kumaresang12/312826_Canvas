@@ -874,6 +874,30 @@ export const useSession = (
         } else {
           useStepProgressStore.getState().resetProgress(sessionIdParam);
         }
+
+        // Restore ask-mode canvas markdown from cached history.
+        // runResumeSession does this via the API response, but the cached path
+        // skips it, leaving askModeItemsByChatSession empty on revisits.
+        const cachedMsgs = cachedTab.chatHistory ?? [];
+        for (let i = cachedMsgs.length - 1; i >= 0; i--) {
+          const msg = cachedMsgs[i];
+          // A journey message is the most-recent canvas — skip markdown restore
+          if (msg.canvasData?.kind === "journey") break;
+          if (msg.canvasData?.kind === "ask" && msg.canvasData.markdown) {
+            window.dispatchEvent(
+              new CustomEvent("llm-system-event", {
+                detail: {
+                  event: "ask_mode_context",
+                  markdown: msg.canvasData.markdown,
+                  title: msg.canvasData.title ?? "Details",
+                  chatSessionId: sessionIdParam,
+                },
+              }),
+            );
+            break;
+          }
+        }
+
         return;
       }
 
