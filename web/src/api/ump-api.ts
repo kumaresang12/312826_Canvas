@@ -25,6 +25,33 @@ export class UmpSessionExpiredError extends Error {
   }
 }
 
+/** A single field-level validation error from the UMP API's ProblemDetail body. */
+export interface UmpFieldError {
+  loc: (string | number)[];
+  msg: string;
+  type?: string;
+}
+
+/**
+ * Error thrown by the UMP API client on a non-2xx response. Carries the HTTP
+ * status and any structured `errors[]` from the backend's ProblemDetail body
+ * (422 validation) so callers can surface field-level messages inline rather
+ * than swallowing them. (RIAI-5671)
+ */
+export class UmpApiError extends Error {
+  readonly status: number;
+  readonly errors: UmpFieldError[];
+  readonly detail?: string;
+
+  constructor(status: number, opts: { message: string; detail?: string; errors?: UmpFieldError[] }) {
+    super(opts.message);
+    this.name = 'UmpApiError';
+    this.status = status;
+    this.errors = opts.errors ?? [];
+    this.detail = opts.detail;
+  }
+}
+
 function umpBase(): string {
   try {
     return getConfig('VITE_UMP_API_URL') || 'http://localhost:8002';
@@ -159,8 +186,20 @@ async function umpFetch(path: string, init?: RequestInit): Promise<Response> {
     throw new UmpSessionExpiredError();
   }
   if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(`UMP ${init?.method ?? 'GET'} ${path} failed ${res.status}: ${text}`);
+    const raw = await res.text().catch(() => res.statusText);
+    let body: { detail?: unknown; errors?: unknown } | null = null;
+    try {
+      body = raw ? (JSON.parse(raw) as { detail?: unknown; errors?: unknown }) : null;
+    } catch {
+      body = null; // non-JSON error body — fall back to raw text
+    }
+    const errors = Array.isArray(body?.errors) ? (body.errors as UmpFieldError[]) : [];
+    const detail = typeof body?.detail === 'string' ? body.detail : undefined;
+    throw new UmpApiError(res.status, {
+      message: `UMP ${init?.method ?? 'GET'} ${path} failed ${res.status}: ${detail ?? raw}`,
+      detail,
+      errors,
+    });
   }
   return res;
 }
