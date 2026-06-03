@@ -821,8 +821,8 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleCopyContext(context)}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
+                  disabled
+                  className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] opacity-40 cursor-not-allowed"
                   aria-label={`Copy ${context.title}`}
                 >
                   <FiCopy className="h-3.5 w-3.5" />
