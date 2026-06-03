@@ -1,0 +1,10 @@
+{
+  "model-disabled-test": {
+    "enabled": false,
+    "description": "Disabled model for testing gate checks",
+    "allowed_regions": ["*"],
+    "allowed_classifications": ["*"],
+    "allowed_roles": ["admin"],
+    "allowed_usage_types": ["*"]
+  }
+}
