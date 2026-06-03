@@ -43,6 +43,10 @@ export class BriefStreamAgent extends HttpAgent {
     const forwardedPrompt = (input.forwardedProps as { prompt?: string } | undefined)?.prompt;
     return {
       method: 'POST',
+      // Cookie-based BFF auth (RIAI-5824): send `canvas_bff_session` so the
+      // canvas-backend UMP proxy can inject the upstream Bearer for the stream,
+      // matching the REST path in ump-api.ts.
+      credentials: 'include',
       headers: {
         ...this.headers,
         'Content-Type': 'application/json',

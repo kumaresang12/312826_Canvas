@@ -597,14 +597,30 @@ class BFFSessionRefreshMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         is_api_path = path.startswith("/api/")
         is_v1_path = path.startswith("/v1/")
+        # The UMP reverse proxy is mounted at /v1/ump/*. Unlike other /v1
+        # routes (which may be public and let route-level security decide),
+        # everything under /v1/ump is BFF-protected and must have a live
+        # server-side session — the upstream UMP API only accepts the Bearer
+        # this middleware injects. When the session is missing or can no longer
+        # be refreshed we surface a machine-readable `code: session_required`
+        # so the SPA can transparently re-run the SSO flow (RIAI-5824) instead
+        # of leaking the upstream "Authorization header missing" 401 to the
+        # browser. Non-UMP responses below are deliberately left byte-identical.
+        is_ump_path = is_v1_path and (path.startswith("/v1/ump/") or path == "/v1/ump")
 
         if not (is_api_path or is_v1_path):
             return await call_next(request)
 
         session = await load_session(request)
         if not session or not session.is_authenticated():
-            # /api/* is BFF-protected and should fail fast without a session.
-            # /v1/* may include public endpoints, so let route-level security decide.
+            # /api/* and /v1/ump/* are BFF-protected and should fail fast
+            # without a session. Other /v1/* may include public endpoints, so
+            # let route-level security decide.
+            if is_ump_path:
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Authentication required", "code": "session_required"},
+                )
             if is_api_path:
                 return JSONResponse(status_code=401, content={"detail": "Authentication required"})
             return await call_next(request)
@@ -616,7 +632,13 @@ class BFFSessionRefreshMiddleware(BaseHTTPMiddleware):
                 refreshed = True
             except BFFAuthError:
                 await delete_session(session.session_id)
-                response = JSONResponse(status_code=401, content={"detail": "Session expired"})
+                content: dict[str, str] = {"detail": "Session expired"}
+                if is_ump_path:
+                    # Same re-auth signal as the no-session branch: the session
+                    # existed but its refresh token is spent, so re-login is the
+                    # only recovery. Other paths keep the legacy body unchanged.
+                    content["code"] = "session_required"
+                response = JSONResponse(status_code=401, content=content)
                 clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
                 return response
 

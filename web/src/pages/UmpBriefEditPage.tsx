@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LuBell,
   LuChevronDown,
@@ -12,6 +12,7 @@ import {
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getBrief, getUmpBaseUrl, patchBrief, submitBrief, UmpApiError } from '../api/ump-api';
+import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CalendarPicker from '../components/brief/CalendarPicker';
 import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
@@ -173,6 +174,19 @@ const DEMO_AUDIENCE_DETAIL: Record<
 // competitor_searcher → kpi_recommender. Seeded by the seed_being_demo_data
 // Alembic migration.
 const AGUI_TENANT_SLUG = 'being-global';
+
+// RIAI-5824: volatile authoring state preserved across an SSO re-auth
+// round-trip. All fields optional — a snapshot may predate some edits.
+interface ReauthSnapshot {
+  selectedAudiences?: string[];
+  selectedChannels?: string[];
+  channelsDraft?: string[];
+  selectedKpis?: string[];
+  region?: string[];
+  regionDraft?: string[];
+  messaging?: string;
+  competitiveContext?: string;
+}
 
 type Phase =
   | 'generating'
@@ -587,6 +601,64 @@ export default function UmpBriefEditPage() {
       setLoadError(null);
     }
   }, [briefStream.error]);
+
+  // RIAI-5824: persist volatile authoring state so it survives the full-page
+  // SSO re-auth round-trip. Committed fields already auto-save server-side and
+  // reload via getBrief; this covers the uncommitted edit buffers + selections
+  // a 401 might catch mid-flight. Re-registers on change so the provider always
+  // closes over the latest values.
+  useEffect(() => {
+    if (!briefId) return undefined;
+    return registerUmpReauthSnapshot(`brief-edit:${briefId}`, () => ({
+      selectedAudiences,
+      selectedChannels,
+      channelsDraft,
+      selectedKpis,
+      region,
+      regionDraft,
+      messaging,
+      competitiveContext,
+    }));
+  }, [
+    briefId,
+    selectedAudiences,
+    selectedChannels,
+    channelsDraft,
+    selectedKpis,
+    region,
+    regionDraft,
+    messaging,
+    competitiveContext,
+  ]);
+
+  // RIAI-5824: rehydrate the snapshot saved before an SSO redirect. Read it
+  // exactly once (consuming it from sessionStorage), then overlay it only after
+  // the server seed has landed — or while a pending brief is still streaming —
+  // so restored edits win over the freshly-loaded copy instead of being
+  // clobbered by the async getBrief.
+  const reauthSnapReadRef = useRef(false);
+  const reauthSnapRef = useRef<ReauthSnapshot | null>(null);
+  const reauthSnapAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!briefId) return;
+    if (!reauthSnapReadRef.current) {
+      reauthSnapReadRef.current = true;
+      reauthSnapRef.current = popUmpReauthSnapshot<ReauthSnapshot>(`brief-edit:${briefId}`);
+    }
+    const snap = reauthSnapRef.current;
+    if (!snap || reauthSnapAppliedRef.current) return;
+    const serverReady = briefId === 'pending' || (brief != null && brief.id === briefId);
+    if (!serverReady) return;
+    reauthSnapAppliedRef.current = true;
+    if (snap.selectedAudiences) setSelectedAudiences(snap.selectedAudiences);
+    if (snap.selectedChannels) setSelectedChannels(snap.selectedChannels);
+    if (snap.channelsDraft) setChannelsDraft(snap.channelsDraft);
+    if (snap.selectedKpis) setSelectedKpis(snap.selectedKpis);
+    if (snap.region) setRegion(snap.region);
+    if (snap.regionDraft) setRegionDraft(snap.regionDraft);
+    if (typeof snap.messaging === 'string') setMessaging(snap.messaging);
+    if (typeof snap.competitiveContext === 'string') setCompetitiveContext(snap.competitiveContext);
+  }, [briefId, brief]);
 
   // Transition out of generating once the stream has finished AND the brief
   // is in local state. No fake timer — the wait is the real wait.
