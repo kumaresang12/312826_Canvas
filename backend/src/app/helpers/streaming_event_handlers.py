@@ -2309,6 +2309,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         # IH ends journey execution with stream_lifecycle (stats + journey_status), not only journey_lifecycle.
         if ih_en == "stream_lifecycle":
             if ih_estatus == "started":
+                state["journey_run_started_emitted"] = True
                 return [], state
             if ih_estatus == "failed":
                 return handle_journey_run_failed(work_data, state, context)
