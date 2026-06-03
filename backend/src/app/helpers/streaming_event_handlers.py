@@ -6,7 +6,19 @@ import os
 from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
-from app.helpers.journey_helpers import persist_flow_json_and_emit_event
+from app.helpers.journey_helpers import normalize_flow_indexing, patch_draft_flow_metadata, persist_flow_json_and_emit_event
+from app.helpers.canvas_intent import (
+    derive_quick_actions,
+    has_structure_markers,
+    split_markdown_table,
+)
+from app.services.canvas_ui_service import (
+    build_canvas_view_ui,
+    build_quick_actions,
+    build_table_view,
+    classify_and_build_canvas_ui,
+    generate_quick_actions_via_llm,
+)
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
 
@@ -1362,7 +1374,9 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
 
     workflow_title = str(exec_payload.get("strategy") or "").strip() or "Workflow"
 
-    return {
+    # Renumber phases/subphases/steps contiguously so IH-supplied numbers with
+    # gaps (e.g. a skipped phase) are normalized before persistence.
+    return normalize_flow_indexing({
         "$schema": "workflow-definition-v2.5",
         "version": "2.5",
         "workflow": {
@@ -1381,7 +1395,7 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
                 "timeElapsed": "00:00",
             },
         },
-    }
+    })
 
 
 def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:

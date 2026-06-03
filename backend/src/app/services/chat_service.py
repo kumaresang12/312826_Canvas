@@ -1800,7 +1800,7 @@ async def stream_and_log_chat_completion(
     if documents and not message.strip():
         message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
 
-    # Build messages array using rolling summarization.
+    # Build messages array with a rolling summary block + full conversation history.
     # Falls back to full history if summarization raises an unexpected error.
     messages = []
     conversation_summary = {
@@ -1831,13 +1831,12 @@ async def stream_and_log_chat_completion(
             history_records = get_conversation_history_with_raw_content(
                 str(chat_id), tenant_id, user_id=user_id
             )
-            if history_records:
-                for msg in history_records:
-                    if not should_include_in_ih_replay(msg):
-                        continue
-                    role = (msg.get("role") or "").lower()
-                    content = msg.get("raw_content") or msg.get("content") or ""
-                    messages.append({"role": role, "content": content})
+            for msg in history_records or []:
+                if not should_include_in_ih_replay(msg):
+                    continue
+                role = (msg.get("role") or "").lower()
+                content = msg.get("raw_content") or msg.get("content") or ""
+                messages.append({"role": role, "content": content})
         except Exception as e:
             logger.debug("get_conversation_history_with_raw_content failed: %s", e)
 
@@ -1851,13 +1850,12 @@ async def stream_and_log_chat_completion(
     if not messages:
         try:
             simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=user_id)
-            if simple_history:
-                for msg in simple_history:
-                    if not should_include_in_ih_replay(msg):
-                        continue
-                    role = (msg.get("role") or "").lower()
-                    content = msg.get("raw_content") or msg.get("content") or ""
-                    messages.append({"role": role, "content": content})
+            for msg in simple_history or []:
+                if not should_include_in_ih_replay(msg):
+                    continue
+                role = (msg.get("role") or "").lower()
+                content = msg.get("raw_content") or msg.get("content") or ""
+                messages.append({"role": role, "content": content})
         except Exception as e:
             logger.debug("get_conversation_history failed: %s", e)
 
