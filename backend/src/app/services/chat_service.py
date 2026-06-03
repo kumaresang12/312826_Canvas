@@ -694,14 +694,7 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
             if latest_draft:
                 step_statuses = _extract_step_statuses_from_flow(latest_draft.flow_json)
 
-            # Backward-compatible fallback for runs completed before step-level
-            # status persistence was fully wired.
-            if journey_status == JOURNEY_STATUS_EXECUTION_COMPLETED:
-                for step_row in step_statuses:
-                    status_val = str(step_row.get("status") or "").strip()
-                    if not status_val or status_val.lower() == "pending":
-                        step_row["status"] = "completed"
-
+            
             # If IH reported execution_failed but some steps already completed,
             # surface a more accurate "partially_executed" status to the frontend.
             if journey_status == JOURNEY_STATUS_EXECUTION_FAILED and step_statuses:
