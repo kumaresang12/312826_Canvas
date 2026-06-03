@@ -108,6 +108,19 @@ jobs:
           BASE_REF="${{ inputs.base_ref }}"
           OPA_VERSION="${{ inputs.opa_version }}"
 
+          # Support both layouts:
+          # 1) opa/policies (standalone OPA repo)
+          # 2) opa/opa/policies (OPA repo moved under Canvas/opa)
+          if [[ -d "${POLICY_PATH}/policies" ]]; then
+            EFFECTIVE_POLICY_PATH="${POLICY_PATH}"
+          elif [[ -d "${POLICY_PATH}/opa/policies" ]]; then
+            EFFECTIVE_POLICY_PATH="${POLICY_PATH}/opa"
+          else
+            echo "Missing policies directory. Checked ${POLICY_PATH}/policies and ${POLICY_PATH}/opa/policies"
+            exit 1
+          fi
+          echo "Using policy path: ${EFFECTIVE_POLICY_PATH}"
+
           OPA_BIN="opa_linux_amd64_static"
           OPA_URL="https://github.com/open-policy-agent/opa/releases/download/v${OPA_VERSION}/${OPA_BIN}"
           curl -fsSL -o "${OPA_BIN}" "${OPA_URL}"
@@ -161,20 +174,16 @@ jobs:
             exit 0
           fi
 
-          if [[ ! -d "${POLICY_PATH}/policies" ]]; then
-            echo "Missing ${POLICY_PATH}/policies"; exit 1
-          fi
+          ./opa-cli fmt -w "${EFFECTIVE_POLICY_PATH}/policies" || true
+          ./opa-cli check --strict "${EFFECTIVE_POLICY_PATH}/policies"
 
-          ./opa-cli fmt -w "${POLICY_PATH}/policies" || true
-          ./opa-cli check --strict "${POLICY_PATH}/policies"
-
-          if find "${POLICY_PATH}/policies" -name '*_test.rego' -print -quit | grep -q .; then
-            ./opa-cli test -v "${POLICY_PATH}/policies"
+          if find "${EFFECTIVE_POLICY_PATH}/policies" -name '*_test.rego' -print -quit | grep -q .; then
+            ./opa-cli test -v "${EFFECTIVE_POLICY_PATH}/policies"
           fi
 
           BUNDLE_NAME="opa-bundle-${POLICY_VERSION}-${SEMVER}.tar.gz"
           BUNDLE_PATH="${RUNNER_TEMP}/${BUNDLE_NAME}"
-          ./opa-cli build -b "${POLICY_PATH}" -o "${BUNDLE_PATH}"
+          ./opa-cli build -b "${EFFECTIVE_POLICY_PATH}" -o "${BUNDLE_PATH}"
 
           echo "bundle-name=${BUNDLE_NAME}" >> "$GITHUB_OUTPUT"
           echo "bundle-path=${BUNDLE_PATH}" >> "$GITHUB_OUTPUT"
