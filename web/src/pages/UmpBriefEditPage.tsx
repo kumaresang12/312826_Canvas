@@ -731,10 +731,11 @@ export default function UmpBriefEditPage() {
     );
   }
 
-  // RIAI-3656 (Stream G): persist the full audience array via the shared
-  // autoSave path so version + saved-at stay in sync with other PATCHes.
-  async function autoSaveAudiences(ids: string[]) {
-    await autoSave({ selectedAudiences: ids });
+  // RIAI-5860: the backend still only accepts selectedAudience (singular).
+  // Route this through the shared autoSave path so version + saved-at stay
+  // in sync with other PATCH flows and transient failures still soft-fail.
+  function autoSaveAudiences(ids: string[]) {
+    return autoSave({ selectedAudience: ids[0] ?? null });
   }
 
   function commitAudienceSelection() {
