@@ -463,29 +463,27 @@ export default function UmpBriefEditPage() {
   }
 
   // Translate a UMP 422 validation error into business-friendly copy for the
-  // Timeline card. We key off the offending field (loc) plus the earlier/later
-  // wording rather than echoing the backend's field-path message like
-  // "timeline.launch must not be later than timeline.end" (RIAI-5671).
+  // Timeline card. Keyed purely off the offending field (loc) — deliberately
+  // NOT on the message prose. The backend's validation_exception_handler
+  // forwards only {loc, msg, type}; `type` is "value_error" for every timeline
+  // rule and `ctx` is dropped, so `loc` is the one stable discriminator and the
+  // English wording is not a contract (RIAI-5671; Canvas PR review). Launch is
+  // direction-agnostic on purpose — splitting before-start vs after-end would
+  // need a stable machine code from the backend (follow-up).
   function timelineErrorMessage(err: UmpApiError): string {
     const fieldErr = err.errors.find((e) => e.loc?.includes('timeline'));
     const loc = fieldErr?.loc ?? [];
     const field = String(loc[loc.length - 1] ?? '');
-    const raw = (fieldErr?.msg ?? err.detail ?? '').toLowerCase();
-
-    // Unrecognised / out-of-range date value (rare via the calendar picker).
-    if (raw.includes('unrecognised') || raw.includes('invalid date') || raw.includes('expected')) {
-      return 'Please enter a valid date.';
+    switch (field) {
+      case 'launch':
+        return 'Launch date must fall on or between the start and end dates.';
+      case 'end':
+        return "End date can't be before the start date.";
+      case 'start':
+        return "Start date can't be after the end date.";
+      default:
+        return 'Please check the timeline dates.';
     }
-    // Ordering rules → friendly, field-specific copy.
-    if (field === 'launch') {
-      if (raw.includes('earlier')) return "Launch date can't be before the start date.";
-      if (raw.includes('later')) return "Launch date can't be after the end date.";
-      return 'Launch date must fall between the start and end dates.';
-    }
-    if (field === 'end') return "End date can't be before the start date.";
-    if (field === 'start') return "Start date can't be after the end date.";
-    // Fallback: stripped backend message if the shape is unexpected.
-    return (fieldErr?.msg ?? err.detail ?? 'Please check the timeline dates.').replace(/^Value error,\s*/i, '');
   }
 
   // Persist a field + refresh the auto-save timestamp on success. Soft-fail:
