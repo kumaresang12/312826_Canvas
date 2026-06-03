@@ -1771,6 +1771,13 @@ const Canvas: React.FC<CanvasProps> = ({
         }
         // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
         useCanvasSessionStore.getState().setJourneyId(journeyId);
+        if (
+          shouldRenderInActiveCanvas &&
+          !isReplayedHistoryEvent &&
+          journeyId === resolvedJourneyId
+        ) {
+          reloadHierarchicalJourney();
+        }
         getJourneyDetails(journeyId, effectiveProjectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
