@@ -125,6 +125,15 @@ const CURRENCY_SYMBOL: Record<string, string> = {
   '€': 'EUR',
 };
 
+const CURRENCY_WORD: Record<string, string> = {
+  euro: 'EUR',
+  euros: 'EUR',
+  pound: 'GBP',
+  pounds: 'GBP',
+  dollar: 'USD',
+  dollars: 'USD',
+};
+
 const CURRENCY_CODE_REGEX = /\b(GBP|USD|EUR|JPY|AUD|CAD|SGD|HKD)\b/i;
 
 function parseBudgetString(raw: string): { amount: number; currency: string } {
@@ -133,13 +142,18 @@ function parseBudgetString(raw: string): { amount: number; currency: string } {
   let currency = 'GBP';
   const sym = raw.match(/[£$€]/);
   if (sym) currency = CURRENCY_SYMBOL[sym[0]] ?? 'GBP';
+  // Word-based fallback: "202k euros" → EUR even without the € symbol.
+  const word = raw.match(/\b(euros?|pounds?|dollars?)\b/i);
+  if (!sym && word) currency = CURRENCY_WORD[word[1].toLowerCase()] ?? currency;
+  // Explicit ISO code wins if present (most unambiguous).
   const code = raw.match(CURRENCY_CODE_REGEX);
   if (code) currency = code[1].toUpperCase();
 
-  // Strip currency symbols, codes, commas, spaces — leave digits + decimal + k/m suffix.
+  // Strip currency symbols, codes, words, commas, spaces — leave digits + decimal + k/m suffix.
   const cleaned = raw
     .replace(/[£$€]/g, '')
     .replace(CURRENCY_CODE_REGEX, '')
+    .replace(/\b(euros?|pounds?|dollars?)\b/gi, '')
     .replace(/[,\s]/g, '');
 
   const numMatch = cleaned.match(/^(\d+(?:\.\d+)?)([kKmM])?$/);
