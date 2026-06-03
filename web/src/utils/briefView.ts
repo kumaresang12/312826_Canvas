@@ -144,7 +144,7 @@ function parseBudgetString(raw: string): { amount: number; currency: string } {
   if (sym) currency = CURRENCY_SYMBOL[sym[0]] ?? 'GBP';
   // Word-based fallback: "202k euros" → EUR even without the € symbol.
   const word = raw.match(/\b(euros?|pounds?|dollars?)\b/i);
-  if (word) currency = CURRENCY_WORD[word[1].toLowerCase()] ?? currency;
+  if (!sym && word) currency = CURRENCY_WORD[word[1].toLowerCase()] ?? currency;
   // Explicit ISO code wins if present (most unambiguous).
   const code = raw.match(CURRENCY_CODE_REGEX);
   if (code) currency = code[1].toUpperCase();

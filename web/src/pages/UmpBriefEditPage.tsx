@@ -226,14 +226,22 @@ export default function UmpBriefEditPage() {
   // Fall back to sessionStorage so a page reload during streaming can recover.
   const pendingPrompt: string =
     (location.state as { prompt?: string } | null)?.prompt ??
-    sessionStorage.getItem(PENDING_PROMPT_KEY) ??
+    (briefId === 'pending' ? sessionStorage.getItem(PENDING_PROMPT_KEY) : null) ??
     '';
 
   // Persist prompt to sessionStorage for reload recovery.
   // Cleared in the /pending → /real-id URL-rewrite effect once the brief resolves.
   useEffect(() => {
-    if (pendingPrompt) sessionStorage.setItem(PENDING_PROMPT_KEY, pendingPrompt);
-  }, [pendingPrompt]);
+    if (briefId === 'pending') {
+      if (pendingPrompt) {
+        sessionStorage.setItem(PENDING_PROMPT_KEY, pendingPrompt);
+      } else {
+        sessionStorage.removeItem(PENDING_PROMPT_KEY);
+      }
+      return;
+    }
+    sessionStorage.removeItem(PENDING_PROMPT_KEY);
+  }, [briefId, pendingPrompt]);
 
   const [brief, setBrief] = useState<Brief | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
