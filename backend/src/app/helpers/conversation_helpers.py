@@ -717,11 +717,18 @@ async def build_ih_payload_context_with_summary(
         mapped = [m for m in mapped if (m.get("content") or "").strip()]
         return prune_latest_project_context_replay(mapped, message)
 
-    full_records = [
-        m
-        for m in get_conversation_history_with_raw_content(chat_id_str, tenant_id, user_id=user_id)
-        if should_include_in_ih_replay(m)
-    ]
+    try:
+        full_records = [
+            m
+            for m in get_conversation_history_with_raw_content(chat_id_str, tenant_id, user_id=user_id)
+            if should_include_in_ih_replay(m)
+        ]
+    except Exception as exc:
+        logger.error(
+            "Failed to fetch full history for IH replay (chat %s): %s",
+            chat_id_str, exc, exc_info=True,
+        )
+        full_records = []
     replay_messages = _records_to_replay_messages(full_records)
 
     recent_records = get_messages_since_latest_summary(chat_id_str, tenant_id, user_id)

@@ -37,8 +37,9 @@ function isRemediateContextHistoryMessage(
 }
 
 /**
- * `workflow_id` and `execution_payload` rows are persisted only so Integration Hub
- * can replay them; they carry no user-facing content. Hide from the chat transcript.
+ * `workflow_id`, `execution_payload`, and `conversation_summary` rows are persisted
+ * only so Integration Hub can replay/summarize them; they carry no user-facing
+ * content. Hide from the chat transcript.
  */
 function isInternalIhReplayHistoryMessage(
   apiMessage: ChatSessionHistoryMessage,
