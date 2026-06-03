@@ -731,18 +731,10 @@ export default function UmpBriefEditPage() {
     );
   }
 
-  // RIAI-5860: send selectedAudience (singular) — the only field the API
-  // schema accepts. The previous code sent selectedAudiences (plural, not
-  // in PatchBriefRequest), which Pydantic silently ignored (200 OK), so the
-  // catch fallback never ran and audience selections were never persisted.
+  // RIAI-3656 (Stream G): persist the full audience array via the shared
+  // autoSave path so version + saved-at stay in sync with other PATCHes.
   async function autoSaveAudiences(ids: string[]) {
-    if (!briefId || briefId === 'pending') return;
-    try {
-      await patchBrief(briefId, { selectedAudience: ids[0] ?? null } as Partial<Brief>);
-      setAutoSavedAt(new Date());
-    } catch {
-      // optimistic UI already reflects the change
-    }
+    await autoSave({ selectedAudiences: ids });
   }
 
   function commitAudienceSelection() {
