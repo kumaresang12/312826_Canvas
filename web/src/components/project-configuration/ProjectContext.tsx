@@ -596,7 +596,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
     [],
   );
 
-  const handleToggleContext = useCallback((key: string, enabled: boolean) => {
+  const _handleToggleContext = useCallback((key: string, enabled: boolean) => {
     setEnabledContexts((prev) => ({
       ...prev,
       [key]: !enabled,
@@ -937,7 +937,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
     openEditContextNonce,
   ]);
 
-  const handleDuplicateContext = useCallback(
+  const _handleDuplicateContext = useCallback(
     (context: ContextListItem) => {
       void handleCopyContext(context);
     },

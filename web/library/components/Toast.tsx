@@ -144,7 +144,6 @@ const Toast: React.FC<ToastProps> = ({
     return () => {
       clearTimer();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!visible) return null;
