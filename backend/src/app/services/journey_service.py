@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from sqlalchemy import desc, func
 
 from app.api.exceptions import DatabaseError, NotFoundError
+from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import (
     Journey,
@@ -28,6 +29,9 @@ from app.helpers.authorization_helpers import (
 from app.helpers.journey_helpers import append_or_create_draft
 from app.helpers.servicenow_helpers import EXTERNAL_REF_SOURCE_SERVICENOW
 from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
+from app.services.ih_service import get_ih_step_output
+from app.services.visualization_service import VisualizationService
+from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
 
@@ -646,6 +650,154 @@ def get_journey_draft_for_user(
         raise DatabaseError(
             message="Failed to fetch journey draft", details=str(e)
         ) from e
+
+
+async def backfill_pending_step_outputs_for_draft_response(
+    *,
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+    access_token: str,
+    draft: dict[str, Any],
+) -> dict[str, Any]:
+    """Backfill pending-step outputs from IH and persist status updates before draft response."""
+    flow_json = draft.get("flow_json")
+    if not isinstance(flow_json, dict):
+        return draft
+
+    steps = flow_json.get("steps")
+    if not isinstance(steps, list):
+        return draft
+
+    pending_steps: list[dict[str, Any]] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        if str(step.get("status") or "").strip().lower() != "pending":
+            continue
+        if not str(step.get("step_id") or "").strip():
+            continue
+        if not str(step.get("id") or "").strip():
+            continue
+        pending_steps.append(step)
+
+    if not pending_steps:
+        return draft
+
+    try:
+        workflow_id, _ = get_workflowid_for_journey(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+    except NotFoundError:
+        logger.debug("No IH workflow found for journey=%s while checking pending outputs", journey_id)
+        return draft
+
+    try:
+        ih_access_token = await exchange_token_for_access(
+            access_token,
+            audience=settings.ih_audience,
+        )
+    except Exception:
+        logger.warning(
+            "Token exchange failed while checking pending outputs for journey=%s",
+            journey_id,
+            exc_info=True,
+        )
+        return draft
+
+    if not ih_access_token:
+        return draft
+
+    draft_was_updated = False
+    backfilled_count = 0
+    journey_uuid = UUID(journey_id)
+
+    with Session(engine) as db_session:
+        viz_service = VisualizationService(db_session)
+
+        for step in pending_steps:
+            step_id = str(step.get("step_id") or "").strip()
+            step_uuid_raw = str(step.get("id") or "").strip()
+            try:
+                step_uuid = UUID(step_uuid_raw)
+            except ValueError:
+                logger.debug("Skipping pending step with invalid UUID id=%s", step_uuid_raw)
+                continue
+
+            try:
+                step_data = await get_ih_step_output(
+                    workflow_id=workflow_id,
+                    step_id=step_id,
+                    ih_access_token=ih_access_token,
+                    tenant_id=settings.ih_tenant_id,
+                )
+            except Exception as exc:
+                logger.debug(
+                    "IH output check failed for pending step_id=%s journey=%s status=%s",
+                    step_id,
+                    journey_id,
+                    getattr(exc, "status_code", None),
+                )
+                continue
+
+            output_text = step_data.get("output") if isinstance(step_data, dict) else None
+            if not output_text:
+                continue
+
+            existing_visualization = viz_service.get_latest_visualization_by_step_id(step_uuid)
+            if not existing_visualization:
+                raw_output = {
+                    "step_id": step_id,
+                    "status": step_data.get("status") if isinstance(step_data, dict) else None,
+                    "output": output_text,
+                    "error": step_data.get("error") if isinstance(step_data, dict) else None,
+                    "duration_ms": step_data.get("duration_ms") if isinstance(step_data, dict) else None,
+                    "agent_used": step_data.get("agent_used") if isinstance(step_data, dict) else None,
+                    "started_at": step_data.get("started_at") if isinstance(step_data, dict) else None,
+                    "completed_at": step_data.get("completed_at") if isinstance(step_data, dict) else None,
+                }
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=output_text,
+                    journey_id=journey_uuid,
+                    raw_output=raw_output,
+                    visualization_type="markdown",
+                )
+                backfilled_count += 1
+
+            step["status"] = "completed"
+            step["updated_at"] = datetime.now(timezone.utc).isoformat()
+            draft_was_updated = True
+
+    if not draft_was_updated:
+        return draft
+
+    flow_json["steps"] = steps
+    draft["flow_json"] = flow_json
+
+    try:
+        updated_draft = update_journey_draft_for_user(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            flow_json=flow_json,
+            flow_metadata=draft.get("flow_metadata") if isinstance(draft.get("flow_metadata"), dict) else None,
+        )
+        if isinstance(updated_draft, dict):
+            updated_draft["journey_title"] = draft.get("journey_title")
+            draft = updated_draft
+    except Exception:
+        logger.exception("Failed to persist draft step status updates for journey=%s", journey_id)
+
+    logger.info(
+        "Pending step IH backfill completed for journey=%s: pending_checked=%d, visualizations_backfilled=%d",
+        journey_id,
+        len(pending_steps),
+        backfilled_count,
+    )
+    return draft
 
 def get_workflowid_for_journey(
     journey_id: str,
