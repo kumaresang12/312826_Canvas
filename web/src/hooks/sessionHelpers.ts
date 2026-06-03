@@ -29,6 +29,27 @@ function isProjectContextSystemMessage(
   return normalizeHistoryMessageType(apiMessage.type) === "project-context";
 }
 
+/** Workflow-id rows carry the journey id reference only; hide from chat transcript. */
+function isWorkflowIdSystemMessage(
+  apiMessage: ChatSessionHistoryMessage,
+): boolean {
+  return normalizeHistoryMessageType(apiMessage.type) === "workflow-id";
+}
+
+/** Execution-payload rows carry internal agent-matching JSON; hide from chat transcript. */
+function isExecutionPayloadSystemMessage(
+  apiMessage: ChatSessionHistoryMessage,
+): boolean {
+  return normalizeHistoryMessageType(apiMessage.type) === "execution-payload";
+}
+
+/** Journey-source rows carry internal flow metadata; hide from chat transcript. */
+function isJourneySourceSystemMessage(
+  apiMessage: ChatSessionHistoryMessage,
+): boolean {
+  return normalizeHistoryMessageType(apiMessage.type) === "journey-source";
+}
+
 function getMcpUiExtraFromHistory(
   msg: ChatSessionHistoryMessage,
 ): string | undefined {
@@ -291,6 +312,18 @@ export function historyApiMessageToChatMessages(
   }
 
   if (isProjectContextSystemMessage(apiMessage)) {
+    return [];
+  }
+
+  if (isWorkflowIdSystemMessage(apiMessage)) {
+    return [];
+  }
+
+  if (isExecutionPayloadSystemMessage(apiMessage)) {
+    return [];
+  }
+
+  if (isJourneySourceSystemMessage(apiMessage)) {
     return [];
   }
 
