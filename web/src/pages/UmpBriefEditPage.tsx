@@ -731,22 +731,17 @@ export default function UmpBriefEditPage() {
     );
   }
 
-  // RIAI-3656 (Stream G) — autoSave the new array key first; if backend
-  // doesn't yet accept it, fall back to the singular field so the demo
-  // still persists at least one audience id.
-  // TODO(RIAI-3656): drop the fallback once backend ships the array schema.
+  // RIAI-5860: send selectedAudience (singular) — the only field the API
+  // schema accepts. The previous code sent selectedAudiences (plural, not
+  // in PatchBriefRequest), which Pydantic silently ignored (200 OK), so the
+  // catch fallback never ran and audience selections were never persisted.
   async function autoSaveAudiences(ids: string[]) {
     if (!briefId || briefId === 'pending') return;
     try {
-      await patchBrief(briefId, { selectedAudiences: ids } as unknown as Partial<Brief>);
+      await patchBrief(briefId, { selectedAudience: ids[0] ?? null } as Partial<Brief>);
       setAutoSavedAt(new Date());
     } catch {
-      try {
-        await patchBrief(briefId, { selectedAudience: ids[0] ?? null } as Partial<Brief>);
-        setAutoSavedAt(new Date());
-      } catch {
-        // both attempts failed — optimistic UI keeps the local change
-      }
+      // optimistic UI already reflects the change
     }
   }
 
