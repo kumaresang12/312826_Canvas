@@ -1038,7 +1038,7 @@ export default function ProjectDetailPage() {
     setContextFormErrors({});
   }, []);
 
-  const handleCopyContext = useCallback((item: ContextItem) => {
+  const _handleCopyContext = useCallback((item: ContextItem) => {
     const newItem: ContextItem = {
       ...item,
       id: `context-copy-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
