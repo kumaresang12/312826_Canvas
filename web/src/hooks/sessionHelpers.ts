@@ -44,7 +44,7 @@ function isInternalIhReplayHistoryMessage(
   apiMessage: ChatSessionHistoryMessage,
 ): boolean {
   const type = normalizeHistoryMessageType(apiMessage.type);
-  return type === "workflow-id" || type === "execution-payload";
+  return type === "workflow-id" || type === "execution-payload" || type === "conversation-summary";
 }
 
 function getMcpUiExtraFromHistory(
