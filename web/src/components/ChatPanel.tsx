@@ -1100,7 +1100,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const isCollabChat = tabChatType === "collab-chat";
   const isChatMessageSendBlocked = isReadOnly || isCollabChat;
   const hasProjectCreated = Boolean(projectId);
-  const hasProjectContextBinding = Boolean(projectId && chatSessionId);
+  const _hasProjectContextBinding = Boolean(projectId && chatSessionId);
 
   useEffect(() => {
     setChatContextBoundaryMessageId(null);
@@ -1256,7 +1256,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       });
 
       const scanStart = overviewHeadingIdx >= 0 ? overviewHeadingIdx + 1 : 0;
-      let paragraphLines: string[] = [];
+      const paragraphLines: string[] = [];
       let inParagraph = false;
 
       for (let i = scanStart; i < lines.length; i++) {
@@ -1328,7 +1328,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const isAskModeSelected = selectedAgent === "Ask";
-  const isAskOriginSession = initialAgent?.trim() === "Ask";
+  const _isAskOriginSession = initialAgent?.trim() === "Ask";
   const shouldShowProjectContextAction =
     hasProjectCreated && isAskModeSelected;
 

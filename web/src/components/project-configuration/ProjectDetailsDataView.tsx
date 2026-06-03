@@ -700,7 +700,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       }
     };
 
-    const handleCopyContext = async (context: ContextViewItem) => {
+    const _handleCopyContext = async (context: ContextViewItem) => {
       const copyPayload = [
         context.title,
         context.description,
