@@ -33,6 +33,10 @@ import {
   type ChatScopedEventDetail,
 } from "../events/chatEvents";
 import type { ChatMessage, FileUploadItem } from "../hooks/useSession";
+import {
+  GUARDRAILS_UPLOAD_CONFIRMATION_EVENT,
+  type GuardrailsUploadConfirmationDetail,
+} from "../hooks/sessionUpload";
 import { maskSecrets } from "../chat/utils/secretMasking";
 import { useSecureChatInput } from "../chat/hooks/useSecureChatInput";
 import SecretMaskedNotification from "./chat/SecretMaskedNotification";
@@ -108,14 +112,23 @@ function _localFallbackProjectName(message: string): string {
  * action so we don't dump the full prompt into the project_name field.
  * Falls back to a local heuristic if the backend call fails.
  */
-async function _suggestProjectName(message: string): Promise<string> {
+async function _suggestProjectName(
+  message: string,
+  filenames?: string[],
+): Promise<string> {
   const seed = (message || "").trim();
-  if (!seed) return "New chat";
+  const cleanFilenames = Array.isArray(filenames)
+    ? filenames.map((f) => (f || "").trim()).filter(Boolean)
+    : [];
+  if (!seed && cleanFilenames.length === 0) return "New chat";
   try {
     const res = await authFetch(`${API_BASE_URL}/v1/projects/suggest-name`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: seed }),
+      body: JSON.stringify({
+        message: seed,
+        ...(cleanFilenames.length > 0 ? { filenames: cleanFilenames } : {}),
+      }),
     });
     if (!res.ok) return _localFallbackProjectName(seed);
     const data = (await res.json()) as { project_name?: string };
@@ -893,6 +906,42 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [contextSelectionHistory, setContextSelectionHistory] = useState<
     Array<{ id: string; label: string; timestamp: number }>
   >([]);
+
+  // Listen for guardrails confirmation events dispatched by ``sessionUpload``
+  // (Home-bootstrap path uses ``useSession`` which can't push warnings into
+  // ChatPanel state directly). The 409 confidential / context-switch
+  // confirmation body is converted into the same ContextSwitchWarning shape
+  // pushed by ChatPanel's own ``uploadFiles`` catch — so the existing
+  // render logic (Yes/No card, Snap back / Create new project card) takes
+  // over without further changes.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<GuardrailsUploadConfirmationDetail>)
+        .detail;
+      if (!detail) return;
+      setContextSwitchWarnings((prev) => [
+        ...prev,
+        {
+          id: `ctx-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          warningMessage: detail.message,
+          originalMessage: detail.originalMessage,
+          reason: detail.reason,
+          confirmationCode: detail.confirmationCode,
+          actions: detail.actions,
+          rule: detail.rule,
+          files: detail.files,
+          createdAt: Date.now(),
+        },
+      ]);
+    };
+    window.addEventListener(GUARDRAILS_UPLOAD_CONFIRMATION_EVENT, handler);
+    return () => {
+      window.removeEventListener(
+        GUARDRAILS_UPLOAD_CONFIRMATION_EVENT,
+        handler,
+      );
+    };
+  }, []);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -1899,9 +1948,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         // ``chat_sessions`` array comes back empty. We therefore chain a
         // dedicated ``POST /v1/chat-sessions`` call (project-linked) to
         // get the chat id to navigate to.
-        // Ask the backend to derive a short, 2-3 word title via LLM
-        // (falls back to a local heuristic on failure).
-        const derivedProjectName = await _suggestProjectName(seedMessage);
+        // Ask the backend to derive a short, 2-3 word title via LLM.
+        // Pass any rejected filenames so the LLM has real subject signal
+        // (e.g. "REQUEST FOR PROPOSAL AIG- public.docx" → "AIG RFP
+        // Analysis" instead of a generic "Document Analysis"). Falls
+        // back to a local heuristic on failure.
+        const carryFilenames = (effectiveWarning.files ?? [])
+          .map((f) => f?.name)
+          .filter((n): n is string => typeof n === "string" && n.length > 0);
+        const derivedProjectName = await _suggestProjectName(
+          seedMessage,
+          carryFilenames,
+        );
         const created = await createProject({
           project_name: derivedProjectName,
           project_type: "Custom",

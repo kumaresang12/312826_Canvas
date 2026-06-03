@@ -2899,6 +2899,7 @@ export const useSession = (
     clearUploadStreaming,
     uploadFiles,
     failUploadStream,
+    discardUploadStreamingBubble,
     appendPPTArtifactMessage,
   } = uploadActions;
 
@@ -3133,6 +3134,16 @@ export const useSession = (
             carryConfirmations,
           );
         } catch (err) {
+          if (
+            (err as Error & { isGuardrailsConfirmation?: boolean })
+              ?.isGuardrailsConfirmation
+          ) {
+            // 409 confirmation — ChatPanel surfaces the warning card via
+            // the window event. Remove the empty streaming bubble so the
+            // user isn't shown a misleading "File upload failed." message.
+            discardUploadStreamingBubble();
+            return;
+          }
           console.error("Failed to upload initial files:", err);
           failUploadStream();
         } finally {
@@ -3218,6 +3229,14 @@ export const useSession = (
             filesOnlyConfirmations,
           );
         } catch (err) {
+          if (
+            (err as Error & { isGuardrailsConfirmation?: boolean })
+              ?.isGuardrailsConfirmation
+          ) {
+            // 409 confirmation — see explanation in the combined path above.
+            discardUploadStreamingBubble();
+            return;
+          }
           console.error("Failed to upload initial files:", err);
           failUploadStream();
         } finally {
@@ -3236,6 +3255,7 @@ export const useSession = (
     startTextStreamOnly,
     uploadFiles,
     failUploadStream,
+    discardUploadStreamingBubble,
     clearUploadStreaming,
     navigate,
     location.pathname,
