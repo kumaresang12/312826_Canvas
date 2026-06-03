@@ -49,6 +49,11 @@ on:
         required: false
         type: string
         default: '1.13.1'
+      client_id:
+        description: 'Client ID override (optional, used if environment variable CLIENT_ID is not set)'
+        required: false
+        type: string
+        default: ''
 
 env:
   WORKING_DIRECTORY: 'opa'
@@ -245,7 +250,7 @@ jobs:
         env:
           TARGET_BUCKET_OVERRIDE: ${{ vars.OPA_BUNDLE_BUCKET }}
           TARGET_PREFIX: ${{ vars.OPA_BUNDLE_PREFIX || 'opa/bundles' }}
-          CLIENT_ID: ${{ vars.CLIENT_ID }}
+          CLIENT_ID: ${{ inputs.client_id || vars.CLIENT_ID }}
           ENVIRONMENT_TYPE: ${{ vars.ENVIRONMENT_TYPE }}
           PRODUCT: ${{ vars.PRODUCT }}
           OWNER: ${{ vars.OWNER }}
