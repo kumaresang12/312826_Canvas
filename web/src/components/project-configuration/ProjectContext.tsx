@@ -1519,8 +1519,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
                         role="switch"
                         aria-checked={enabled}
                         aria-label={`Toggle ${context.title}`}
-                        onClick={() => handleToggleContext(key, enabled)}
-                        className="relative inline-flex h-[10px] w-[26px] items-center rounded-full bg-[var(--color-border-default)] transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)]"
+                        disabled
+                        className="relative inline-flex h-[10px] w-[26px] items-center rounded-full bg-[var(--color-border-default)] transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] opacity-50 cursor-not-allowed"
                       >
                         <span
                           className={`inline-block h-[12px] w-[12px] rounded-full bg-[var(--color-text-secondary)] shadow-[0_0_0_1px_var(--color-border-default)] transition-transform duration-150 ${
@@ -1543,8 +1543,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDuplicateContext(context)}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
+                        disabled
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] opacity-50 cursor-not-allowed"
                         aria-label={`Copy ${context.title}`}
                       >
                         <FiCopy className="h-3.5 w-3.5" />
