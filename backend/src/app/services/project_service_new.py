@@ -183,12 +183,19 @@ def _project_has_access(session: Session, project: Project, tenant_id: str, user
     if project.user_id == user_id or project.created_by == user_id:
         return True
 
-    for member in project.team_members or []:
-        if not isinstance(member, dict):
-            continue
-        member_user_id = member.get("user_id") or member.get("id")
-        if member_user_id is not None and str(member_user_id) == user_id:
-            return True
+    team_members = project.team_members
+    if isinstance(team_members, list):
+        for member in team_members:
+            if not isinstance(member, dict):
+                continue
+            member_user_id = member.get("user_id") or member.get("id")
+            if member_user_id is not None and str(member_user_id) == user_id:
+                return True
+
+        # When team_members JSON is present, treat it as the source of truth.
+        # This prevents stale rows in the legacy project_team_member table from
+        # granting access after a user is removed from the project team.
+        return False
 
     team_member_stmt = select(ProjectTeamMemberRecord).where(
         ProjectTeamMemberRecord.project_id == project.project_id,
