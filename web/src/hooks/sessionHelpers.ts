@@ -312,6 +312,18 @@ export function historyApiMessageToChatMessages(
     return [];
   }
 
+  if (isRemediateContextHistoryMessage(apiMessage)) {
+    return [];
+  }
+
+  if (isInternalIhReplayHistoryMessage(apiMessage)) {
+    return [];
+  }
+
+  if (normalizeHistoryMessageType(apiMessage.type) === "journey-source") {
+    return [];
+  }
+
   const role = apiMessage.role as "user" | "assistant" | "system";
   const mcpExtra = getMcpUiExtraFromHistory(apiMessage);
 
