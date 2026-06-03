@@ -568,8 +568,11 @@ const Canvas: React.FC<CanvasProps> = ({
   // Load hierarchical journey data (V3) from /drafts API only.
   // journeyId is undefined for pending tabs → hook returns null
   // immediately without hitting the API.
-  const { document: hierarchicalDocument, isLoading: isHierarchicalLoading } =
-    useHierarchicalJourneyFlow({
+  const {
+    document: hierarchicalDocument,
+    isLoading: isHierarchicalLoading,
+    reload: reloadHierarchicalJourney,
+  } = useHierarchicalJourneyFlow({
       journeyId: resolvedJourneyId,
       contextKey: effectiveJourneyContextChatSessionId,
       useSampleData: false, // Never use sample data - wait for API response only
