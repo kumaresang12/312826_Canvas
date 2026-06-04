@@ -713,6 +713,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [, setChatContextBoundaryMessageId] = useState<string | null>(null);
   const [chatContextBoundaryUiMessageId, setChatContextBoundaryUiMessageId] =
     useState<string | null>(null);
+  // Maps chatSessionId → the UI message ID the user last set as boundary in this
+  // page session. Used to restore the correct button state when coming back to a
+  // cached session whose messages still carry temporary frontend IDs.
+  const boundaryUiIdCacheRef = useRef<Record<string, string>>({});
+  // Always-current snapshot of the messages prop, readable inside async callbacks
+  // without adding messages to effect/callback dependency arrays.
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [chatContextUpdatingMessageId, setChatContextUpdatingMessageId] =
     useState<string | null>(null);
   const [contextActionToast, setContextActionToast] = useState<{
@@ -1112,8 +1120,46 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     void getChatHistoryBoundary(projectId, chatSessionId).then((result) => {
       if (!result?.boundary_message_id) return;
       const boundaryId = result.boundary_message_id;
+      // If the DB UUID directly matches a loaded message (API-loaded session
+      // with real UUIDs), use it straight away.
+      const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
+      if (directMatch) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(boundaryId);
+        return;
+      }
+      // Messages still have temporary frontend IDs (cached live-stream path).
+      // Use the UI ID recorded when the user first clicked the button in this
+      // page session (covers same-tab navigation within seconds).
+      const cachedUiId = boundaryUiIdCacheRef.current[chatSessionId];
+      if (cachedUiId) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(cachedUiId);
+        return;
+      }
+
+      // cachedUiId is empty (fresh page load, boundary was set in a previous
+      // session). Resolve the temp-ID → DB-UUID mapping by position: the N-th
+      // assistant message in DB order corresponds to the N-th in the UI list.
       setChatContextBoundaryMessageId(boundaryId);
-      setChatContextBoundaryUiMessageId(boundaryId);
+      void getChatSessionHistory(chatSessionId).then((historyResult) => {
+        const dbAssistants = (historyResult.messages ?? []).filter(
+          (m) => m.role === "assistant" && isUuid(m.message_id),
+        );
+        const boundaryIndex = dbAssistants.findIndex(
+          (m) => m.message_id === boundaryId,
+        );
+        if (boundaryIndex < 0) return;
+        const uiAssistants = messagesRef.current.filter(
+          (m) => m.role === "assistant",
+        );
+        const uiMsg = uiAssistants[boundaryIndex];
+        if (uiMsg) {
+          setChatContextBoundaryUiMessageId(uiMsg.id);
+          // Warm the cache so subsequent navigations don't need another API call.
+          boundaryUiIdCacheRef.current[chatSessionId] = uiMsg.id;
+        }
+      });
     });
   }, [chatSessionId, projectId, getChatHistoryBoundary]);
 
@@ -1348,6 +1394,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           await removeChatHistoryProjectContext(projectId, chatSessionId);
           setChatContextBoundaryMessageId(null);
           setChatContextBoundaryUiMessageId(null);
+          // Clear the cached UI ID so the button resets on navigation too.
+          if (chatSessionId) {
+            delete boundaryUiIdCacheRef.current[chatSessionId];
+          }
           window.dispatchEvent(new CustomEvent("project-saved", { detail: { projectId } }));
           if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
           setContextActionToast({ messageId: assistantMsg.id, type: "removed" });
@@ -1409,6 +1459,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         );
         setChatContextBoundaryMessageId(response.boundary_message_id);
         setChatContextBoundaryUiMessageId(assistantMsg.id);
+        // Cache the UI message ID so the button state survives navigation back
+        // to this session (where messages may still have temp frontend IDs).
+        if (chatSessionId) {
+          boundaryUiIdCacheRef.current[chatSessionId] = assistantMsg.id;
+        }
         // Notify the Project Details panel to re-fetch so the new context appears.
         window.dispatchEvent(
           new CustomEvent("project-saved", { detail: { projectId } }),

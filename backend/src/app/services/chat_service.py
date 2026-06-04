@@ -46,7 +46,7 @@ from app.helpers.response_formatter import (
     stream_formatted_response,
     transform_json_to_mcp_ui,
 )
-from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, flush_deferred_chat_mcp_ui, generate_ask_mode_output, handle_stream_event, _is_project_save_intent_llm, _PROJECT_SAVE_CANNED_RESPONSE, _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE
+from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, flush_deferred_chat_mcp_ui, generate_ask_mode_output, handle_stream_event, _is_project_save_intent_llm, _PROJECT_SAVE_CANNED_RESPONSE, _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE, _PROJECT_CONFIRMATION_RE
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import append_chain_of_thought
 from app.core.llm_client import LLMClient
@@ -2016,14 +2016,30 @@ async def stream_and_log_chat_completion(
             _init_meta: dict = {"event": "project_init_response", "message": "User initiated project save"}
             if _existing_project_id:
                 _init_meta["project_id"] = _existing_project_id
+            _total_ms = int((time.monotonic() - _stream_start_time) * 1000)
             try:
                 yield "data: " + json.dumps({"type": "content", "content": _canned}) + "\n\n"
                 yield "data: " + json.dumps({"type": "system_generated", "metadata": _init_meta}) + "\n\n"
-                _total_ms = int((time.monotonic() - _stream_start_time) * 1000)
                 yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _total_ms}) + "\n\n"
                 yield "data: [DONE]\n\n"
             except Exception:
                 logger.debug("Failed to yield project-init early-exit SSE events")
+            try:
+                log_conversation_message(
+                    chat_id=chat_id,
+                    project_id=project_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    message=_canned,
+                    raw_message=_canned,
+                    role="assistant",
+                    message_type="chat_message",
+                    model_used=model_for_payload,
+                    time_taken_ms=_total_ms,
+                    ask_mode=ask_mode,
+                )
+            except Exception:
+                logger.exception("Failed to persist project-init canned response to DB")
             return
 
     # context with callbacks and dynamic values for handlers
@@ -2185,12 +2201,15 @@ async def stream_and_log_chat_completion(
                                             )
                                             if ask_mode:
                                                 # Stream chat tokens to UI as they arrive; canvas emitted at end
+                                                _raw_prompt = message.split("<!-- USER_PROMPT_START -->", 1)[-1] if "<!-- USER_PROMPT_START -->" in message else message
+                                                _skip_canvas = bool(_PROJECT_CONFIRMATION_RE.match(_raw_prompt.strip()))
                                                 async for kind, value in generate_ask_mode_output(
                                                     message,
                                                     chat_response_for_formatting,
                                                     model=model_for_payload,
                                                     ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
                                                     project_already_exists=_chat_session_has_project_id(chat_id, tenant_id),
+                                                    skip_canvas=_skip_canvas,
                                                 ):
                                                     if kind == "project_init":
                                                         formatted_chat_response += value
@@ -2430,11 +2449,14 @@ async def stream_and_log_chat_completion(
                     )
                     if ask_mode:
                         # Stream chat tokens to UI as they arrive; canvas emitted at end
+                        _raw_prompt = message.split("<!-- USER_PROMPT_START -->", 1)[-1] if "<!-- USER_PROMPT_START -->" in message else message
+                        _skip_canvas = bool(_PROJECT_CONFIRMATION_RE.match(_raw_prompt.strip()))
                         async for kind, value in generate_ask_mode_output(
                             message,
                             chat_response_for_formatting,
                             ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
                             project_already_exists=_chat_session_has_project_id(chat_id, tenant_id),
+                            skip_canvas=_skip_canvas,
                         ):
                             if kind == "project_init":
                                 formatted_chat_response += value
