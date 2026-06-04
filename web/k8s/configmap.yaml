@@ -12,6 +12,7 @@ data:
   # The config.js file is mounted into nginx and loaded by index.html
   config.js: |
     window.__RIAI_CONFIG__ = {
+      VITE_ENVIRONMENT_URL: "${ENVIRONMENT_URL}",
       VITE_API_BASE_URL: "${ENVIRONMENT_URL}/riai/canvas-backend",
       VITE_NOTIFICATION_API_URL: "${ENVIRONMENT_URL}/riai/notification-service",
       VITE_NOTIFICATION_WS_URL: "${ENVIRONMENT_URL}/riai/notification-service/ws/v1/notifications",

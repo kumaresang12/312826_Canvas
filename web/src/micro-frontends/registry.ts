@@ -9,7 +9,7 @@ export type MicroFrontendOpenEvent = `open-${MicroFrontendId}`;
 
 /** Local module federation wiring (Canvas dev server → remote preview server). */
 export type MicroFrontendDevRemote = {
-  /** Proxied on Canvas, e.g. /mf/riai/canvas-em-web → remote preview. */
+  /** Proxied on Canvas in local dev, e.g. /riai/canvas-em-web → remote preview. */
   proxyPath: string;
   /** Remote `vite preview` origin. */
   previewOrigin: string;
@@ -47,7 +47,7 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
     remoteName: 'canvasEmWeb',
     exposedModule: 'EnterpriseMemoryAdminApp',
     dev: {
-      proxyPath: '/mf/riai/canvas-em-web',
+      proxyPath: '/riai/canvas-em-web',
       previewOrigin: 'http://localhost:5174',
       remoteEntryPath: '/assets/remoteEntry.js',
       packagePath: '../../312826_canvas-enterprise-memory',

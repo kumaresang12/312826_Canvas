@@ -13,16 +13,19 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const CANVAS_DEV_PORT = 3000;
 
 function buildFederationRemotes() {
+  const base = (process.env.VITE_ENVIRONMENT_URL || `http://localhost:${CANVAS_DEV_PORT}`).replace(
+    /\/$/,
+    '',
+  );
+
   return Object.fromEntries(
     MICRO_FRONTEND_APPS.map((app) => {
-      const envKey = `VITE_MF_${app.remoteName.toUpperCase()}_REMOTE_URL`;
-      const fromEnv = process.env[envKey];
-      const localEntry = `http://localhost:${CANVAS_DEV_PORT}${app.dev.proxyPath}${app.dev.remoteEntryPath}`;
+      const external = `${base}${app.dev.proxyPath}${app.dev.remoteEntryPath}`;
 
       return [
         app.remoteName,
         {
-          external: fromEnv || localEntry,
+          external,
           externalType: 'url' as const,
           format: 'esm' as const,
           from: 'vite' as const,
@@ -37,7 +40,7 @@ function buildMicroFrontendDevProxy() {
     MICRO_FRONTEND_APPS.map((app) => [
       app.dev.proxyPath,
       {
-        target: process.env[`VITE_MF_${app.remoteName.toUpperCase()}_PREVIEW_TARGET`] || app.dev.previewOrigin,
+        target: app.dev.previewOrigin,
         changeOrigin: true,
         rewrite: (path: string) => path.replace(new RegExp(`^${app.dev.proxyPath}`), ''),
       },
