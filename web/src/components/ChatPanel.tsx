@@ -732,6 +732,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const copySuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  useEffect(() => {
+    return () => {
+      if (contextActionToastTimeoutRef.current) {
+        clearTimeout(contextActionToastTimeoutRef.current);
+        contextActionToastTimeoutRef.current = null;
+      }
+    };
+  }, []);
   /** Local-only feedback until feedback API exists: 'up' | 'down' per assistant message id */
   const [thumbVoteByMessageId, setThumbVoteByMessageId] = useState<
     Record<string, "up" | "down">

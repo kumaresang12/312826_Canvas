@@ -725,7 +725,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     string | null
   >(null);
   // Set to true when a context-tab action was requested so project load doesn't override activeTab.
-  // Set to true when a context-tab action was requested so project load doesn't override activeTab.
   const pendingContextActionRef = useRef(false);
   // Set to true when the user explicitly clicks a tab so auto-navigation doesn't override their choice.
   const userSelectedTabRef = useRef(false);
@@ -758,7 +757,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       // even if pendingContextActionRef is cleared early by onEditContextOpened.
       userSelectedTabRef.current = true;
       pendingContextActionRef.current = true;
-      console.debug("[ProjectConfigurationTabs] applyContextOpenRequest", detail);
       if (detail.openAddPanel) {
         setOpenAddContextNonce((prev) => prev + 1);
       }

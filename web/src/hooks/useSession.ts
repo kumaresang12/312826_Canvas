@@ -3263,12 +3263,6 @@ export const useSession = (
     const locationChanged = previousLocationRef.current !== locationKey;
 
     if (locationChanged) {
-      console.warn('[useSession] locationChanged — clearing canvas', {
-        from: previousLocationRef.current,
-        to: locationKey,
-        isPrimarySession,
-        sessionId,
-      });
       cancelRequest();
       previousLocationRef.current = locationKey;
       resumeInProgressRef.current = null;
