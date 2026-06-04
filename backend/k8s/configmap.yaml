@@ -91,9 +91,9 @@ data:
 
   # ==========================================================================
   # Open Policy Agent (OPA)
-  # SSM path: /dev01/riai/opa/endpoint
+  # Use the Canvas OPA ingress endpoint in each environment.
   # ==========================================================================
-  OPA_URL: "${OPA_URL}"
+  OPA_URL: "${ENVIRONMENT_URL}/riai/canvas-opa"
 
   # ==========================================================================
   # Notifications
