@@ -6,19 +6,7 @@ import os
 from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
-from app.helpers.journey_helpers import normalize_flow_indexing, patch_draft_flow_metadata, persist_flow_json_and_emit_event
-from app.helpers.canvas_intent import (
-    derive_quick_actions,
-    has_structure_markers,
-    split_markdown_table,
-)
-from app.services.canvas_ui_service import (
-    build_canvas_view_ui,
-    build_quick_actions,
-    build_table_view,
-    classify_and_build_canvas_ui,
-    generate_quick_actions_via_llm,
-)
+from app.helpers.journey_helpers import normalize_flow_indexing, persist_flow_json_and_emit_event
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
 
