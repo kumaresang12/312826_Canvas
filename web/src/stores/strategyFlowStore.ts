@@ -30,12 +30,7 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
   documentFreeze: false,
   collapsedStepIds: new Set<string>(),
 
-  setDocument: (doc) => {
-    set((state) => ({
-      document: doc == null ? null : cloneStrategyFlowDocument(doc),
-      flowRevision: state.flowRevision + 1,
-    }));
-  },
+  setDocument: (doc) => set((state) => ({ document: doc, flowRevision: state.flowRevision + 1 })),
 
   toggleStepCollapsed: (stepId) =>
     set((state) => {
