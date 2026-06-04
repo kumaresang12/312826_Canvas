@@ -82,7 +82,11 @@ const AgentsPage = lazy(() => import('../pages/AgentsPage'));
 const AgentNewPage = lazy(() => import('../pages/AgentNewPage'));
 const AgentDetailPage = lazy(() => import('../pages/AgentDetailPage'));
 const WorklistPage = lazy(() => import('../pages/WorklistPage'));
-const EnterpriseMemoryAdminPage = lazy(() => import('../pages/EnterpriseMemoryAdminPage'));
+const EnterpriseMemoryAdminPage = lazy(() =>
+  import('../micro-frontends/MicroFrontendHost').then((module) => ({
+    default: module.EnterpriseMemoryAdminPage,
+  })),
+);
 const FavoritesPage = lazy(() => import('../pages/FavoritesPage'));
 const HelpSupportPage = lazy(() => import('../pages/HelpSupportPage'));
 const JourneyPage = lazy(() => import('../pages/JourneyPage'));

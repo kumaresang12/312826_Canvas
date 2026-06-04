@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { getMicroFrontendGalleryItems } from '../../micro-frontends/registry';
+
 import { DashboardThumbnailCard } from './DashboardThumbnailCard';
 
 export type DashboardThumbnailKind =
@@ -8,7 +10,9 @@ export type DashboardThumbnailKind =
   | 'worklist'
   | 'marketplace'
   | 'enterprise-memory-admin';
+
 export type DashboardGroup = 'recent' | 'owned' | 'shared';
+
 export type DashboardOpenEvent =
   | 'open-ams-dashboard'
   | 'open-worklist'
@@ -53,18 +57,7 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
     group: 'recent',
     thumbnailKind: 'marketplace',
   },
-  {
-    id: 'enterprise-memory-admin',
-    title: 'Enterprise Memory Admin',
-    route: '/home/enterprise-memory-admin',
-    openEvent: 'open-enterprise-memory-admin',
-    group: 'recent',
-    thumbnailKind: 'enterprise-memory-admin',
-    projectLabel: 'Project Meridian',
-    ownerName: 'Pratap Shinde',
-    ownerInitials: 'PS',
-    updatedAtLabel: 'Just now',
-  },
+  ...getMicroFrontendGalleryItems(),
 ];
 
 const DASHBOARD_FILTER_TABS: Array<{ id: DashboardGroup; label: string }> = [

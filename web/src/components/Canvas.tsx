@@ -62,7 +62,11 @@ import AppTooltip from "./AppTooltip";
 import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
 import { AmsIncidentDashboard } from "./dashboard/AmsIncidentDashboard";
 import { DashboardGallery } from "./dashboard/DashboardGallery";
-import { EnterpriseMemoryAdminDashboard } from "./dashboard/EnterpriseMemoryAdminDashboard";
+import { MicroFrontendHost } from "../micro-frontends/MicroFrontendHost";
+import {
+  registerMicroFrontendTabListeners,
+  type MicroFrontendId,
+} from "../micro-frontends/registry";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
@@ -133,7 +137,7 @@ type DocTab = {
   isDashboard?: boolean;
   isAmsDashboard?: boolean;
   isUserDashboard?: boolean;
-  isEnterpriseMemoryAdmin?: boolean;
+  microFrontendId?: MicroFrontendId;
   amsForceAskAi?: boolean;
   amsDisableDashboardTab?: boolean;
   amsInitialChatSessionId?: string;
@@ -808,7 +812,7 @@ const Canvas: React.FC<CanvasProps> = ({
         !prev[0].isAmsDashboard &&
         !prev[0].isDashboard &&
         !prev[0].isUserDashboard &&
-        !prev[0].isEnterpriseMemoryAdmin &&
+        !prev[0].microFrontendId &&
         !prev[0].isMarketplace &&
         !prev[0].isProjects &&
         !prev[0].isWorklist &&
@@ -2933,29 +2937,6 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
-    const handleOpenEnterpriseMemoryAdmin = (e: Event) => {
-      const customEvent = e as CustomEvent<{ tabId: string }>;
-      const tabId = customEvent.detail.tabId;
-
-      const existingTab = docTabsRef.current.find(
-        (tab) => tab.isEnterpriseMemoryAdmin,
-      );
-      if (existingTab) {
-        setActiveDocTabId(existingTab.id);
-        return;
-      }
-
-      setDocTabs((prev) => [
-        ...prev,
-        {
-          id: tabId,
-          title: "Enterprise Memory Admin",
-          isEnterpriseMemoryAdmin: true,
-        },
-      ]);
-      setActiveDocTabId(tabId);
-    };
-
     const handleOpenLegacyDashboard = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
@@ -3124,10 +3105,12 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("open-favorites", handleOpenFavorites);
     window.addEventListener("open-dashboard", handleOpenDashboard);
     window.addEventListener("open-legacy-dashboard", handleOpenLegacyDashboard);
-    window.addEventListener(
-      "open-enterprise-memory-admin",
-      handleOpenEnterpriseMemoryAdmin,
-    );
+    const unregisterMicroFrontendTabs = registerMicroFrontendTabListeners({
+      docTabsRef,
+      setDocTabs,
+      setActiveDocTabId,
+    });
+
     window.addEventListener("open-ams-dashboard", handleOpenAmsDashboard);
     window.addEventListener("open-chat-tab", handleOpenChatTab);
     window.addEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
@@ -3143,10 +3126,7 @@ const Canvas: React.FC<CanvasProps> = ({
         "open-legacy-dashboard",
         handleOpenLegacyDashboard,
       );
-      window.removeEventListener(
-        "open-enterprise-memory-admin",
-        handleOpenEnterpriseMemoryAdmin,
-      );
+      unregisterMicroFrontendTabs();
       window.removeEventListener("open-ams-dashboard", handleOpenAmsDashboard);
       window.removeEventListener("open-chat-tab", handleOpenChatTab);
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
@@ -3187,7 +3167,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isFavoritesActive = activeTab?.isFavorites === true;
   const isDashboardActive = activeTab?.isDashboard === true;
   const isUserDashboardActive = activeTab?.isUserDashboard === true;
-  const isEnterpriseMemoryAdminActive = activeTab?.isEnterpriseMemoryAdmin === true;
+  const activeMicroFrontendId = activeTab?.microFrontendId;
   const isAmsDashboardActive = activeTab?.isAmsDashboard === true;
   const isAgentCreationActive = activeTab?.isAgentCreation === true;
   const isAgentsActive = activeTab?.isAgents === true;
@@ -3218,7 +3198,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     tab.isAmsDashboard === true ||
                     tab.isDashboard === true ||
                     tab.isUserDashboard === true ||
-                    tab.isEnterpriseMemoryAdmin === true
+                    tab.microFrontendId != null
                       ? tab.title
                       : (conversationTitle ?? tab.title);
                   return (
@@ -3366,7 +3346,7 @@ const Canvas: React.FC<CanvasProps> = ({
             >
               <MarketplaceDashboard />
             </div>
-          ) : isEnterpriseMemoryAdminActive ? (
+          ) : activeMicroFrontendId ? (
             <div
               className="w-full overflow-hidden bg-bg-default"
               style={{
@@ -3374,7 +3354,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
               }}
             >
-              <EnterpriseMemoryAdminDashboard />
+              <MicroFrontendHost appId={activeMicroFrontendId} />
             </div>
           ) : isAmsDashboardActive ? (
             <div
