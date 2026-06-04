@@ -61,7 +61,7 @@ def upgrade() -> None:
     _add_column_if_not_exists(
         "project_context",
         "boundary_message_id",
-        "UUID DEFAULT NULL"
+        "VARCHAR(255) DEFAULT NULL"
     )
     
     # Create a unique index to ensure only one active boundary per (project_id, chat_session_id)
