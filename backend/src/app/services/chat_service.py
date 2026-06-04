@@ -2020,7 +2020,8 @@ async def stream_and_log_chat_completion(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=1800.0) as client:
+        timeout = httpx.Timeout(connect=10.0, read=1800.0, write=30.0, pool=30.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
             async with client.stream(
                 "POST", url, json=payload, headers=headers
             ) as response:

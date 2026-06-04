@@ -1592,7 +1592,7 @@ async def stream_execute_steps(
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
-    timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
+    timeout = httpx.Timeout(connect=10.0, read=1800.0, write=30.0, pool=30.0)
 
     # Emit stream_start so the frontend knows streaming began
     try:
