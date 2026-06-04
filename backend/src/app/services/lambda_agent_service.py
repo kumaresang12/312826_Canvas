@@ -794,7 +794,7 @@ async def deploy_http_agent_to_lambda(
                     Role=role_arn,
                     Code={"ImageUri": image_uri},
                     PackageType="Image",
-                    Timeout=900,
+                    Timeout=1800,
                     MemorySize=512,
                     Description=f"Canvas agent: {agent_name}",
                     Environment={"Variables": env_variables},
