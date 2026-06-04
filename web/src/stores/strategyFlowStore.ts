@@ -29,12 +29,7 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
   documentFreeze: false,
   collapsedStepIds: new Set<string>(),
 
-  setDocument: (doc) => set((state) => {
-    if (doc == null && state.document != null) {
-      console.warn('[strategyFlowStore] setDocument(null) — clearing canvas', new Error('stack').stack);
-    }
-    return { document: doc, flowRevision: state.flowRevision + 1 };
-  }),
+  setDocument: (doc) => set((state) => ({ document: doc, flowRevision: state.flowRevision + 1 })),
 
   toggleStepCollapsed: (stepId) =>
     set((state) => {
