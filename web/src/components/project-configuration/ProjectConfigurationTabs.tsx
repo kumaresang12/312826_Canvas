@@ -1463,6 +1463,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           new CustomEvent("project-saved-send-to-chat", {
             detail: {
               message: "The project has been successfully updated.",
+              ihMessage: `The project '${refreshedProjectName}' has been successfully updated.`,
               chatSessionId,
             },
           }),
@@ -1568,6 +1569,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           new CustomEvent("project-saved-send-to-chat", {
             detail: {
               message: "The project has been successfully saved.",
+              ihMessage: `The project '${finalProjectName}' has been successfully saved.`,
               chatSessionId,
             },
           }),
