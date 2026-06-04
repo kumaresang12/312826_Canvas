@@ -1834,10 +1834,6 @@ async def stream_and_log_chat_completion(
 
     _stream_start_time = time.monotonic()
 
-    # If documents are provided but no message, use a default prompt
-    if documents and not message.strip():
-        message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
-
     # Build messages array with a rolling summary block + full conversation history.
     # Falls back to full history if summarization raises an unexpected error.
     messages = []

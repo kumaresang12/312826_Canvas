@@ -178,6 +178,27 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
         logger.error("Failed to update conversation message with system_event: %s", e, exc_info=True)
 
 
+def update_conversation_message_content(message_id: str, content: str, raw_content: str) -> None:
+    """Update the content and raw_content of an existing ConversationHistory row."""
+    try:
+        with Session(engine) as session:
+            statement = select(ConversationHistory).where(
+                ConversationHistory.message_id == UUID(message_id)
+            )
+            result = session.exec(statement)
+            conversation_record = result.first()
+
+            if conversation_record:
+                conversation_record.content = content
+                conversation_record.raw_content = raw_content
+                session.add(conversation_record)
+                session.commit()
+            else:
+                logger.warning("Conversation message %s not found for content update", message_id)
+    except Exception as e:
+        logger.error("Failed to update conversation message content: %s", e, exc_info=True)
+
+
 def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
     try:
         with Session(engine) as session:
