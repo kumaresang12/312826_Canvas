@@ -495,12 +495,11 @@ def add_chat_history_to_project_context(
 					_text = _try_download_text_content(_minio, _bucket, _msg.document_path)
 					if _text is not None:
 						file_contents[_msg.document_path] = _text
-			# Always embed the Canvas markdown as a dedicated section.
+			# Generate chat history transcript from the conversation messages.
 			generated_md = _render_chat_history_markdown(
 				messages, resolved_title, chat_id, boundary_message_id,
 				file_contents,
 			)
-			generated_md += "\n\n## Canvas Document\n\n" + markdown_content.strip() + "\n"
 			filename = f"{resolved_title.replace(' ', '_')}.md"
 			file_bytes = generated_md.encode("utf-8")
 			content_type = "text/markdown"
