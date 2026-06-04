@@ -882,6 +882,18 @@ export default function ProjectDetailPage() {
     name?: string;
     file?: string;
   }>({});
+
+  const hasAnyAddContextFormValue = useMemo(() => {
+    return (
+      addContextForm.title.trim().length > 0 ||
+      addContextForm.description.trim().length > 0 ||
+      addContextForm.files.length > 0 ||
+      addContextForm.attachment !== null
+    );
+  }, [addContextForm]);
+
+  const isAddContextActionDisabled =
+    isSaving || (!editingContextId && !hasAnyAddContextFormValue);
   const [activeProjectNameEntries, setActiveProjectNameEntries] = useState<
     { id: string; name: string }[]
   >([]);
@@ -2705,7 +2717,7 @@ export default function ProjectDetailPage() {
                                     onClick={() =>
                                       void handleAddContext(editingContextId)
                                     }
-                                    disabled={isSaving}
+                                    disabled={isAddContextActionDisabled}
                                     className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     {isSaving
