@@ -568,8 +568,11 @@ const Canvas: React.FC<CanvasProps> = ({
   // Load hierarchical journey data (V3) from /drafts API only.
   // journeyId is undefined for pending tabs → hook returns null
   // immediately without hitting the API.
-  const { document: hierarchicalDocument, isLoading: isHierarchicalLoading } =
-    useHierarchicalJourneyFlow({
+  const {
+    document: hierarchicalDocument,
+    isLoading: isHierarchicalLoading,
+    reload: reloadHierarchicalJourney,
+  } = useHierarchicalJourneyFlow({
       journeyId: resolvedJourneyId,
       contextKey: effectiveJourneyContextChatSessionId,
       useSampleData: false, // Never use sample data - wait for API response only
@@ -1771,6 +1774,13 @@ const Canvas: React.FC<CanvasProps> = ({
         }
         // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
         useCanvasSessionStore.getState().setJourneyId(journeyId);
+        if (
+          shouldRenderInActiveCanvas &&
+          !isReplayedHistoryEvent &&
+          journeyId === resolvedJourneyId
+        ) {
+          reloadHierarchicalJourney();
+        }
         getJourneyDetails(journeyId, effectiveProjectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
