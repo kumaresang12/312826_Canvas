@@ -3,12 +3,17 @@ import { useNavigate } from 'react-router-dom';
 
 import { DashboardThumbnailCard } from './DashboardThumbnailCard';
 
-export type DashboardThumbnailKind = 'ams' | 'worklist' | 'marketplace';
+export type DashboardThumbnailKind =
+  | 'ams'
+  | 'worklist'
+  | 'marketplace'
+  | 'enterprise-memory-admin';
 export type DashboardGroup = 'recent' | 'owned' | 'shared';
 export type DashboardOpenEvent =
   | 'open-ams-dashboard'
   | 'open-worklist'
-  | 'open-legacy-dashboard';
+  | 'open-legacy-dashboard'
+  | 'open-enterprise-memory-admin';
 
 export type DashboardGalleryItem = {
   id: string;
@@ -17,6 +22,10 @@ export type DashboardGalleryItem = {
   openEvent: DashboardOpenEvent;
   group: DashboardGroup;
   thumbnailKind: DashboardThumbnailKind;
+  projectLabel?: string;
+  ownerName?: string;
+  ownerInitials?: string;
+  updatedAtLabel?: string;
 };
 
 const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
@@ -43,6 +52,18 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
     openEvent: 'open-legacy-dashboard',
     group: 'recent',
     thumbnailKind: 'marketplace',
+  },
+  {
+    id: 'enterprise-memory-admin',
+    title: 'Enterprise Memory Admin',
+    route: '/home/enterprise-memory-admin',
+    openEvent: 'open-enterprise-memory-admin',
+    group: 'recent',
+    thumbnailKind: 'enterprise-memory-admin',
+    projectLabel: 'Project Meridian',
+    ownerName: 'Pratap Shinde',
+    ownerInitials: 'PS',
+    updatedAtLabel: 'Just now',
   },
 ];
 
