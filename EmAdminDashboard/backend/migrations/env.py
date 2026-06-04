@@ -23,6 +23,11 @@ def _resolve_db_url() -> str:
     """
     explicit_url = os.getenv("DB_URL")
     if explicit_url:
+        # Normalize legacy psycopg2 URLs to psycopg v3 (single driver for app + Alembic).
+        if explicit_url.startswith("postgresql+psycopg2://"):
+            explicit_url = explicit_url.replace(
+                "postgresql+psycopg2://", "postgresql+psycopg://", 1
+            )
         return explicit_url
 
     db_user = os.getenv("DB_USER")

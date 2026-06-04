@@ -1,6 +1,15 @@
-# EmAdmin Dashboard Backend
+# Enterprise Memory Backend (`canvas-em-backend`)
 
 FastAPI backend with Postgres, Poetry-managed in-project virtualenv, and health checks.
+
+## Repository paths
+
+| Context | Path |
+|---------|------|
+| **Target repo** `canvas-enterprise-memory` | `riai/canvas-em-backend/` |
+| **Monorepo (current)** | `EmAdminDashboard/backend/` |
+
+Run all commands below from this directory. CI uses `riai/canvas-em-backend/**` after the split repo is published (see `../REPO_LAYOUT.md`).
 
 ## Project Structure
 
@@ -10,7 +19,12 @@ backend/
 ├── docker-compose.yml      # Local Postgres (dev)
 ├── entrypoint.sh
 ├── migrations/
+│   ├── env.py
+│   ├── script.py.mako
+│   ├── README
+│   └── versions/
 ├── pyproject.toml
+├── poetry.lock
 ├── .env.example
 ├── src/app/
 │   ├── main.py
@@ -25,11 +39,41 @@ backend/
 └── README.md
 ```
 
-## Prerequisites
+## Prerequisites (Step 0)
 
 - Python 3.11+
 - [Poetry](https://python-poetry.org/)
 - Docker (for containerized Postgres)
+- All commands run from this folder (`riai/canvas-em-backend/` in the target repo)
+
+## Steps 0–4 completion checklist
+
+| Step | What | Status |
+|------|------|--------|
+| 0 | Prerequisites above | Ready |
+| 1 | Poetry project, `src/app`, `alembic.ini`, `docker-compose.yml`, health API | Done |
+| 2 | `migrations/env.py`, default `script.py.mako`, `migrations/README`, psycopg v3 only | Done |
+| 3 | `Collection` model (`collections` table) | Done |
+| 4 | Alembic-only schema (no `init_db` / `create_all`) | Done |
+
+Verify setup (no Postgres required for import check):
+
+```powershell
+poetry install
+poetry run python -c "from app.db.models import Collection; print(Collection.__tablename__)"
+$env:DB_HOST='localhost'; $env:DB_PORT='5432'; $env:DB_NAME='em_admin'
+$env:DB_USER='admin'; $env:DB_PASSWORD='admin'
+poetry run alembic heads
+```
+
+## CI
+
+On push/PR that touch `riai/canvas-em-backend/**` in repo `canvas-enterprise-memory`, GitHub Actions (`backend.yml` at repo root) runs:
+
+- `alembic upgrade head` against Postgres 15
+- `alembic check`
+
+See repo root `alembic.md` for the full migration plan.
 
 ## Development Setup
 
@@ -39,12 +83,11 @@ backend/
 poetry config virtualenvs.in-project true
 ```
 
-This creates `.venv` in `EmAdminDashboard/backend/` (same pattern as Canvas `backend/README.md`).
+This creates `.venv` in this directory (same pattern as Canvas `backend/README.md`).
 
 ### 2. Install dependencies
 
 ```bash
-cd EmAdminDashboard/backend
 poetry lock    # if poetry.lock is missing or dependencies changed
 poetry install
 ```
@@ -74,7 +117,7 @@ cp .env.example .env
 
 Aligned with Canvas `backend/docker-compose.yml` — Postgres 15, healthcheck, data volume.
 
-From `EmAdminDashboard/backend`:
+From this directory:
 
 ```bash
 docker compose up -d
@@ -145,7 +188,7 @@ See `.env.example` for all variables. Keep `POSTGRES_*` and `DB_*` in sync when 
 
 ## Database schema (Alembic only)
 
-Schema is applied with migrations, not `create_all`. From `EmAdminDashboard/backend`:
+Schema is applied with migrations, not `create_all`. From this directory:
 
 ```bash
 docker compose up -d

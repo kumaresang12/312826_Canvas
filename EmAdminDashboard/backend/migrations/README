@@ -1,6 +1,6 @@
 # Alembic migrations — EmAdmin backend
 
-Run all commands from `EmAdminDashboard/backend/`.
+Run all commands from `riai/canvas-em-backend/`
 
 ## Principles
 

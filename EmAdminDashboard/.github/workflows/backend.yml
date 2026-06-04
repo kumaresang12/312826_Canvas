@@ -1,0 +1,68 @@
+# canvas-enterprise-memory — backend (riai/canvas-em-backend)
+# On repo publish: place this file at .github/workflows/backend.yml (repo root).
+
+name: Canvas EM Backend CI
+
+on:
+  push:
+    paths:
+      - "riai/canvas-em-backend/**"
+  pull_request:
+    paths:
+      - "riai/canvas-em-backend/**"
+
+jobs:
+  migrations:
+    name: Alembic migrations
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: riai/canvas-em-backend
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: em_admin
+          POSTGRES_USER: admin
+          POSTGRES_PASSWORD: admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U admin -d em_admin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: em_admin
+      DB_USER: admin
+      DB_PASSWORD: admin
+      DB_SSLMODE: disable
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+          installer-parallel: true
+
+      - name: Install dependencies
+        run: poetry install --no-interaction --no-ansi
+
+      - name: Apply migrations
+        run: poetry run alembic upgrade head
+
+      - name: Verify schema matches models
+        run: poetry run alembic check
