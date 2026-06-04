@@ -95,22 +95,6 @@ def validate_access_token(access_token: str) -> dict:
         ValueError: If token is invalid or expired
     """
     try:
-        # Local developer convenience: when running in DEV/debug mode allow a
-        # fixed token value of "dev" to short-circuit validation and return
-        # a minimal payload. This lets frontend devs exercise authenticated
-        # endpoints without a running Keycloak instance. Only enabled when
-        # settings.debug is true to avoid accidental use in higher envs.
-        from app.core.config import settings
-
-        if getattr(settings, "debug", False) and access_token.strip() == "dev":
-            return {
-                "sub": "dev-user",
-                "tenant_id": "local-tenant",
-                "given_name": "Developer",
-                "family_name": "Local",
-                "roles": ["admin"],
-            }
-
         # Input validation
         if not access_token or not access_token.strip():
             raise ValueError("Access token is required")

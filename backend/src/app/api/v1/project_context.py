@@ -17,7 +17,6 @@ from app.models.project_context import (
 	ProjectContextResponse,
 	BatchContextCreateResponse,
 	ProjectContextUpdateResponse,
-	ChatHistoryContextToggleRequest,
 	ChatHistoryContextToggleResponse,
 	ChatHistoryContextRemoveResponse,
 )

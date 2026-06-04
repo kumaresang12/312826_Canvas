@@ -904,14 +904,6 @@ const ProjectContext: FC<ProjectContextProps> = ({
       .trim()
       .toLowerCase();
 
-    console.debug("[ProjectContext] openEditContext effect", {
-      openEditContextNonce,
-      openEditContextId,
-      openEditContextTitle,
-      allContextsCount: allContexts.length,
-      allContextIds: allContexts.map((c) => ({ id: c.contextId, title: c.title, kind: c.kind })),
-    });
-
     const targetContext = allContexts.find(
       (context) =>
         context.kind === "preset" &&
@@ -921,11 +913,9 @@ const ProjectContext: FC<ProjectContextProps> = ({
     );
 
     if (!targetContext) {
-      console.debug("[ProjectContext] target context NOT found — will retry when allContexts updates");
       return;
     }
 
-    console.debug("[ProjectContext] target context found, opening edit panel", targetContext);
     handleEditContext(targetContext);
     lastHandledOpenEditNonceRef.current = openEditContextNonce;
     onEditContextOpened?.();

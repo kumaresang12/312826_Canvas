@@ -1430,21 +1430,19 @@ export function useAddChatHistoryProjectContext() {
           headers: {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
-            ...(payload?.markdownFile ? {} : { "Content-Type": "application/json" }),
           },
           body: (() => {
-            if (payload?.markdownFile) {
-              const formData = new FormData();
-              if (payload.contextTitle) {
-                formData.append("context_title", payload.contextTitle);
-              }
-              if (payload.contextDescription) {
-                formData.append("context_description", payload.contextDescription);
-              }
-              formData.append("file", payload.markdownFile, payload.markdownFile.name);
-              return formData;
+            const formData = new FormData();
+            if (payload?.contextTitle) {
+              formData.append("context_title", payload.contextTitle);
             }
-            return JSON.stringify(payload ?? {});
+            if (payload?.contextDescription) {
+              formData.append("context_description", payload.contextDescription);
+            }
+            if (payload?.markdownFile) {
+              formData.append("file", payload.markdownFile, payload.markdownFile.name);
+            }
+            return formData;
           })(),
         },
       );
