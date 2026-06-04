@@ -24,5 +24,6 @@ This folder (`EmAdminDashboard/`) is staging code for a **separate repository** 
 2. Copy contents so backend lives at `riai/canvas-em-backend/` and web at `riai/canvas-em-web/`.
 3. Copy `EmAdminDashboard/.github/workflows/*.yml` → `.github/workflows/` at repo root.
 4. Run Alembic and app commands from `riai/canvas-em-backend/` (see `backend/README.md`).
+5. `Dockerfile` and `docker-compose.yml` live with the backend tree; build from that directory.
 
 CI path filters use `riai/canvas-em-backend/**` and `riai/canvas-em-web/**` — they apply once the split-repo layout is in place.

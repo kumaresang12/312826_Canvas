@@ -1,207 +1,138 @@
 # Enterprise Memory Backend (`canvas-em-backend`)
 
-FastAPI backend with Postgres, Poetry-managed in-project virtualenv, and health checks.
+FastAPI backend with Postgres, Poetry, and Alembic migrations.
 
-## Repository paths
+**Paths:** Target repo `riai/canvas-em-backend/` · Monorepo `EmAdminDashboard/backend/` (see [`../REPO_LAYOUT.md`](../REPO_LAYOUT.md)).
 
-| Context | Path |
-|---------|------|
-| **Target repo** `canvas-enterprise-memory` | `riai/canvas-em-backend/` |
-| **Monorepo (current)** | `EmAdminDashboard/backend/` |
-
-Run all commands below from this directory. CI uses `riai/canvas-em-backend/**` after the split repo is published (see `../REPO_LAYOUT.md`).
-
-## Project Structure
-
-```
-backend/
-├── alembic.ini
-├── docker-compose.yml      # Local Postgres (dev)
-├── entrypoint.sh
-├── migrations/
-│   ├── env.py
-│   ├── script.py.mako
-│   ├── README
-│   └── versions/
-├── pyproject.toml
-├── poetry.lock
-├── .env.example
-├── src/app/
-│   ├── main.py
-│   ├── api/
-│   │   ├── router.py
-│   │   └── v1/health.py
-│   ├── core/config.py
-│   ├── db/
-│   │   ├── engine.py
-│   │   └── models.py
-│   └── models/health.py
-└── README.md
-```
-
-## Prerequisites (Step 0)
+## Prerequisites
 
 - Python 3.11+
 - [Poetry](https://python-poetry.org/)
-- Docker (for containerized Postgres)
-- All commands run from this folder (`riai/canvas-em-backend/` in the target repo)
+- Docker Desktop (for Compose)
 
-## Steps 0–4 completion checklist
+## Local setup (Docker Compose)
 
-| Step | What | Status |
-|------|------|--------|
-| 0 | Prerequisites above | Ready |
-| 1 | Poetry project, `src/app`, `alembic.ini`, `docker-compose.yml`, health API | Done |
-| 2 | `migrations/env.py`, default `script.py.mako`, `migrations/README`, psycopg v3 only | Done |
-| 3 | `Collection` model (`collections` table) | Done |
-| 4 | Alembic-only schema (no `init_db` / `create_all`) | Done |
-
-Verify setup (no Postgres required for import check):
-
-```powershell
-poetry install
-poetry run python -c "from app.db.models import Collection; print(Collection.__tablename__)"
-$env:DB_HOST='localhost'; $env:DB_PORT='5432'; $env:DB_NAME='em_admin'
-$env:DB_USER='admin'; $env:DB_PASSWORD='admin'
-poetry run alembic heads
-```
-
-## CI
-
-On push/PR that touch `riai/canvas-em-backend/**` in repo `canvas-enterprise-memory`, GitHub Actions (`backend.yml` at repo root) runs:
-
-- `alembic upgrade head` against Postgres 15
-- `alembic check`
-
-See repo root `alembic.md` for the full migration plan.
-
-## Development Setup
-
-### 1. Poetry — project-scoped virtualenv (one-time)
+### 1. Install dependencies
 
 ```bash
-poetry config virtualenvs.in-project true
-```
-
-This creates `.venv` in this directory (same pattern as Canvas `backend/README.md`).
-
-### 2. Install dependencies
-
-```bash
-poetry lock    # if poetry.lock is missing or dependencies changed
+poetry config virtualenvs.in-project true   # one-time
 poetry install
 ```
 
-### 3. Activate the virtual environment
+**Windows:** `.\.venv\Scripts\Activate.ps1` · **macOS/Linux:** `source .venv/bin/activate`
 
-**Windows (PowerShell):**
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-**macOS / Linux:**
-
-```bash
-source .venv/bin/activate
-```
-
-### 4. Environment file
+### 2. Environment
 
 ```bash
 cp .env.example .env
-# Edit .env if needed (defaults match docker-compose Postgres)
 ```
 
-## Local Postgres (Docker Compose)
+Keep `POSTGRES_*` and `DB_*` aligned (defaults: `em_admin` / `admin` / `admin`, `DB_HOST=localhost`, `DB_PORT=5432`).
 
-Aligned with Canvas `backend/docker-compose.yml` — Postgres 15, healthcheck, data volume.
-
-From this directory:
+### 3. Start Postgres
 
 ```bash
 docker compose up -d
+docker compose ps
 ```
 
-Verify Postgres:
+If port `5432` is taken (e.g. Canvas Postgres), set `DB_PORT=5433` in `.env` and map `"5433:5432"` in `docker-compose.yml`.
+
+### 4. Apply migrations
 
 ```bash
-docker compose ps
-docker compose logs -f postgres
+poetry run alembic upgrade head
 ```
 
-Defaults in `.env.example`:
-
-| Variable | Value |
-|----------|--------|
-| `POSTGRES_DB` / `DB_NAME` | `em_admin` |
-| `POSTGRES_USER` / `DB_USER` | `admin` |
-| `POSTGRES_PASSWORD` / `DB_PASSWORD` | `admin` |
-| `DB_HOST` | `localhost` |
-| `DB_PORT` | `5432` |
-
-**Port conflict:** If Canvas Postgres is already bound to `5432`, either stop it or set `DB_PORT=5433` in `.env` and change `docker-compose.yml` ports to `"5433:5432"`.
-
-### Using Canvas Postgres instead
-
-If you already run `backend/docker-compose.yml` from the main Canvas project:
-
-1. Create the database:  
-   `docker exec -it canvas-postgres psql -U admin -c "CREATE DATABASE em_admin;"`
-2. Point `.env` at the same host/port/user/password as Canvas, with `DB_NAME=em_admin`.
-
-## Running the API locally
-
-With venv activated (or via `poetry run`):
+### 5. Run the API on the host
 
 ```bash
 poetry run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Or after `Activate.ps1`:
+Verify:
 
 ```bash
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+curl http://localhost:8000/v1/health/
+curl http://localhost:8000/v1/health/db
 ```
+
+### Optional: API + Postgres in Docker
+
+Migrations run automatically via `entrypoint.sh` before uvicorn:
+
+```bash
+docker compose --profile app up -d --build
+```
+
+Postgres-only Compose (API on host) remains the default: `docker compose up -d`.
+
+### Stop services
+
+```bash
+docker compose down
+# docker compose down -v   # drop data volume
+```
+
+---
+
+## Database migrations (Alembic)
+
+Schema is managed **only** through Alembic (not `create_all`). After you change `src/app/db/models.py`:
+
+### 1. Ensure Postgres is up
+
+```bash
+docker compose up -d
+```
+
+### 2. Generate a revision
+
+```bash
+poetry run alembic revision --autogenerate -m "describe your change"
+```
+
+Review the new file under `migrations/versions/` before committing. Use normal `op.create_table` / `op.add_column` operations (no manual `IF NOT EXISTS` unless ops requires it).
+
+### 3. Apply and verify
+
+```bash
+poetry run alembic upgrade head
+poetry run alembic check
+poetry run alembic current
+```
+
+### Common commands
+
+| Command | Purpose |
+|---------|---------|
+| `alembic revision --autogenerate -m "..."` | New migration from model diff |
+| `alembic upgrade head` | Apply all pending migrations |
+| `alembic downgrade -1` | Roll back one revision |
+| `alembic history --verbose` | Migration history |
+| `alembic heads` | Must show a single head before merge |
+| `alembic check` | Models match DB (run before PR) |
+
+If autogenerate says the DB is behind: run `alembic upgrade head` first, then generate again.
+
+More detail: [`migrations/README`](migrations/README) · [`../alembic.md`](../alembic.md).
+
+---
 
 ## Health endpoints
 
 | Endpoint | Description |
 |----------|-------------|
-| `GET /v1/health/` | Basic health |
+| `GET /v1/health/` | Liveness |
 | `GET /v1/health/db` | Postgres connectivity |
 | `GET /v1/health/ready` | Readiness (DB required) |
 
-```bash
-curl http://localhost:8000/v1/health/
-curl http://localhost:8000/v1/health/db
-curl http://localhost:8000/v1/health/ready
-```
-
-`/v1/health/db` and `/ready` return **503** until Postgres is up and credentials in `.env` are correct.
-
 ## Configuration
 
-Settings load from `.env` via `pydantic-settings` (`app/core/config.py`).
+Settings load from `.env` via `app/core/config.py`. See `.env.example` for variables.
 
-See `.env.example` for all variables. Keep `POSTGRES_*` and `DB_*` in sync when using `docker compose`.
+Optional `DB_URL` override for Alembic (use `postgresql+psycopg://...`).
 
-## Database schema (Alembic only)
+## CI
 
-Schema is applied with migrations, not `create_all`. From this directory:
-
-```bash
-docker compose up -d
-copy .env.example .env   # if needed
-poetry run alembic upgrade head
-poetry run alembic check
-```
-
-See `migrations/README` and repo root `alembic.md` for the full workflow.
-
-## Stop local Postgres
-
-```bash
-docker compose down
-# docker compose down -v   # also remove volume
-```
+On push/PR to `riai/canvas-em-backend/**` in repo `canvas-enterprise-memory`, GitHub Actions runs `alembic upgrade head` and `alembic check` against Postgres 15.
