@@ -167,6 +167,8 @@ export interface SendMessageOptions {
   askMode?: boolean | null;
   overrideUrl?: string;
   overrideBody?: Record<string, unknown>;
+  /** Override the text shown in the chat bubble (API still receives the `content` argument). */
+  displayContent?: string;
 }
 
 interface UseSessionOptions {
@@ -2757,7 +2759,7 @@ export const useSession = (
       const userMessage: ChatMessage = {
         id: `user-${Date.now()}`,
         role: "user",
-        content: content.trim(),
+        content: (options?.displayContent ?? content).trim(),
         timestamp: new Date(),
       };
 

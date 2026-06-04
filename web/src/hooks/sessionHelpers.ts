@@ -354,7 +354,21 @@ export function historyApiMessageToChatMessages(
     return [];
   }
 
+  // conversation_summary rows are injected by the backend to compress context for
+  // LLM replay; they must never appear as visible chat bubbles.
+  if (normalizeHistoryMessageType(apiMessage.type) === "conversation-summary") {
+    return [];
+  }
+
   if (normalizeHistoryMessageType(apiMessage.type) === "journey-source") {
+    return [];
+  }
+
+  // system_generated rows carry reasoning/chain-of-thought data; they are
+  // processed separately by mergeHistoryChainOfThought and must not appear
+  // as visible chat bubbles (mirrors the streaming path where these events
+  // are routed to reasoningThread, never to message content).
+  if (normalizeHistoryMessageType(apiMessage.type) === "system-generated") {
     return [];
   }
 

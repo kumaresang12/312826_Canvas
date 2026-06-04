@@ -40,9 +40,19 @@ _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE = (
     "It looks like this conversation already has a project — opening it for you now."
 )
 
+# Confirmation messages sent back to IH after project save/update.
+# These should never trigger canvas generation.
+_PROJECT_SAVED_CONFIRMATION = "The project has been successfully saved."
+_PROJECT_UPDATED_CONFIRMATION = "The project has been successfully updated."
+# Matches dynamic forms: "The project 'Foo Bar' has been successfully saved/updated."
+_PROJECT_CONFIRMATION_RE = re.compile(
+    r"^the project .+ has been successfully (?:saved|updated)\.$",
+    re.IGNORECASE,
+)
+
 
 async def _is_project_save_intent_llm(user_question: str) -> bool:
-    """LLM-based fallback to detect project-save intent missed by the regex.
+    """LLM-based classifier to detect project-save intent.
 
     Uses a tiny classification prompt (max 5 tokens) with a 3-second timeout so
     it adds minimal latency.  Returns False on any failure so the caller always
@@ -59,8 +69,7 @@ async def _is_project_save_intent_llm(user_question: str) -> bool:
                     "role": "system",
                     "content": (
                         "You are a binary classifier. "
-                        "Reply with exactly YES if the user wants to save, create, or "
-                        "organise the current chat/conversation as a project. "
+                        "Reply with exactly YES if the user wants to save, create the current chat/conversation as a project. "
                         "Reply with exactly NO otherwise."
                     ),
                 },
@@ -1782,6 +1791,7 @@ async def generate_ask_mode_output(
     model: str | None = None,
     ask_mode_context_data: Dict[str, Any] | None = None,
     project_already_exists: bool = False,
+    skip_canvas: bool = False,
 ) -> AsyncIterator[tuple[str, str]]:
     """Stream ask-mode output using two parallel LLM calls.
 
@@ -1842,21 +1852,24 @@ Extract all relevant detail from the retrieved information."""
 
     client = LLMClient()
 
-    # Start canvas generation immediately as a background task
-    async def _generate_canvas() -> str:
-        try:
-            result = await client.complete(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": canvas_prompt},
-                ]
-            )
-            return (result or "").strip() or ih_content.strip()
-        except Exception:
-            logger.exception("generate_ask_mode_output: canvas generation failed")
-            return ih_content.strip()
+    # Start canvas generation immediately as a background task (skipped for
+    # project confirmation messages which need no canvas document).
+    canvas_task = None
+    if not skip_canvas:
+        async def _generate_canvas() -> str:
+            try:
+                result = await client.complete(
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": canvas_prompt},
+                    ]
+                )
+                return (result or "").strip() or ih_content.strip()
+            except Exception:
+                logger.exception("generate_ask_mode_output: canvas generation failed")
+                return ih_content.strip()
 
-    canvas_task = asyncio.create_task(_generate_canvas())
+        canvas_task = asyncio.create_task(_generate_canvas())
 
     # Stream chat response immediately while canvas generates in parallel
     # Regex used to scrub any project IDs that slip through to the LLM output.
@@ -1888,6 +1901,9 @@ Extract all relevant detail from the retrieved information."""
         if isinstance(ask_mode_context_data, dict):
             fallback_state["ask_mode_context_data"] = ask_mode_context_data
         yield "chat", condense_ask_mode_chat_response(ih_content, fallback_state)
+
+    if skip_canvas:
+        return
 
     # Chat done — notify UI that canvas is still being prepared
     yield "status", "Generating Canvas"
