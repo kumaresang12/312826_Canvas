@@ -2021,275 +2021,288 @@ async def stream_and_log_chat_completion(
 
     try:
         timeout = httpx.Timeout(connect=10.0, read=1800.0, write=30.0, pool=30.0)
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            async with client.stream(
-                "POST", url, json=payload, headers=headers
-            ) as response:
-                response.raise_for_status()
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                async with client.stream(
+                    "POST", url, json=payload, headers=headers
+                ) as response:
+                    response.raise_for_status()
 
-                async for line in response.aiter_lines():
-                    if line.startswith("data: "):
-                        data_str = line[6:]
+                    async for line in response.aiter_lines():
+                        if line.startswith("data: "):
+                            data_str = line[6:]
 
-                        if data_str == "[DONE]":
-                            # Defer terminal markers until post-processing is complete so
-                            # formatted assistant content can be emitted first.
-                            _stream_state["needs_handleIH"] = True
-                            break
+                            if data_str == "[DONE]":
+                                # Defer terminal markers until post-processing is complete so
+                                # formatted assistant content can be emitted first.
+                                _stream_state["needs_handleIH"] = True
+                                break
 
-                        # Parse the JSON and log every IH stream event to stdout
-                        try:
-                            event_data = json.loads(data_str)
-                            logger.info("[IH raw response]:\n\n %s", event_data)
-                        except Exception:
-                            continue
-
-                        _ih_debug.record_ih_event(event_data)
-
-                        try:
-                            event_data = json.loads(data_str)
-                            event_type = event_data.get("type")
-                            resolved_event_name = _resolve_stream_event_name(event_type, event_data)
-
-                            # Capture workflow_id from content chunks: <!-- workflow_id: `wf-xxx` -->
-                            if not _stream_state.get("workflow_id_from_stream"):
-                                _raw_content_for_wfid: str | None = None
-                                if event_data.get("object") == "chat.completion.chunk":
-                                    try:
-                                        _raw_content_for_wfid = (event_data.get("choices") or [{}])[0].get("delta", {}).get("content")
-                                    except Exception:
-                                        pass
-                                elif str(event_data.get("type") or "").lower() == "content":
-                                    _raw_content_for_wfid = event_data.get("content")
-                                if isinstance(_raw_content_for_wfid, str) and "workflow_id" in _raw_content_for_wfid.lower():
-                                    _wf_blocks = _extract_workflow_id(_raw_content_for_wfid)
-                                    if _wf_blocks:
-                                        _wf_raw = _wf_blocks[0][2].strip("`").strip()
-                                        if _wf_raw:
-                                            _stream_state["workflow_id_from_stream"] = _wf_raw
-                                            logger.info("Captured workflow_id from content chunk: %s", _wf_raw)
-
-
-                            bypass_queue_for_event = _should_bypass_post_format_buffer(
-                                resolved_event_name
-                            )
-                            defer_assistant_content = _should_defer_assistant_content(
-                                event_type,
-                                event_data,
-                                _stream_state,
-                            )
-                            # update dynamic context
-                            _stream_context["model_used"] = model_used
-                            # Give handlers first chance to handle the event
+                            # Parse the JSON and log every IH stream event to stdout
                             try:
-                                # Special-case: handle journey_source events — stash for ordering and emit SSE
+                                event_data = json.loads(data_str)
+                                logger.info("[IH raw response]:\n\n %s", event_data)
+                            except Exception:
+                                continue
+
+                            _ih_debug.record_ih_event(event_data)
+
+                            try:
+                                event_data = json.loads(data_str)
+                                event_type = event_data.get("type")
+                                resolved_event_name = _resolve_stream_event_name(event_type, event_data)
+
+                                # Capture workflow_id from content chunks: <!-- workflow_id: `wf-xxx` -->
+                                if not _stream_state.get("workflow_id_from_stream"):
+                                    _raw_content_for_wfid: str | None = None
+                                    if event_data.get("object") == "chat.completion.chunk":
+                                        try:
+                                            _raw_content_for_wfid = (event_data.get("choices") or [{}])[0].get("delta", {}).get("content")
+                                        except Exception:
+                                            pass
+                                    elif str(event_data.get("type") or "").lower() == "content":
+                                        _raw_content_for_wfid = event_data.get("content")
+                                    if isinstance(_raw_content_for_wfid, str) and "workflow_id" in _raw_content_for_wfid.lower():
+                                        _wf_blocks = _extract_workflow_id(_raw_content_for_wfid)
+                                        if _wf_blocks:
+                                            _wf_raw = _wf_blocks[0][2].strip("`").strip()
+                                            if _wf_raw:
+                                                _stream_state["workflow_id_from_stream"] = _wf_raw
+                                                logger.info("Captured workflow_id from content chunk: %s", _wf_raw)
+
+
+                                bypass_queue_for_event = _should_bypass_post_format_buffer(
+                                    resolved_event_name
+                                )
+                                defer_assistant_content = _should_defer_assistant_content(
+                                    event_type,
+                                    event_data,
+                                    _stream_state,
+                                )
+                                # update dynamic context
+                                _stream_context["model_used"] = model_used
+                                # Give handlers first chance to handle the event
                                 try:
-                                    if isinstance(resolved_event_name, str) and str(resolved_event_name).strip().lower() == "journey_source":
-                                        # Extract a human-friendly source string if present
-                                        src = None
-                                        if isinstance(event_data, dict):
-                                            src = event_data.get("eventSource") or (event_data.get("data") or {}).get("eventSource") or (event_data.get("data") or {}).get("source")
-                                        src = src or ""
+                                    # Special-case: handle journey_source events — stash for ordering and emit SSE
+                                    try:
+                                        if isinstance(resolved_event_name, str) and str(resolved_event_name).strip().lower() == "journey_source":
+                                            # Extract a human-friendly source string if present
+                                            src = None
+                                            if isinstance(event_data, dict):
+                                                src = event_data.get("eventSource") or (event_data.get("data") or {}).get("eventSource") or (event_data.get("data") or {}).get("source")
+                                            src = src or ""
 
-                                        try:
-                                            # Store pending chain events in stream state so they can be attached
-                                            # to the assistant message when IH response is finalized (preserves ordering)
-                                            pending = _stream_state.get("pending_chain_events")
-                                            if not isinstance(pending, list):
-                                                pending = []
-                                                _stream_state["pending_chain_events"] = pending
-                                            pending.append(event_data)
-                                            _stream_state["journey_source_received"] = True
-                                        except Exception:
-                                            logger.exception("Failed to stash journey_source in _stream_state")
+                                            try:
+                                                # Store pending chain events in stream state so they can be attached
+                                                # to the assistant message when IH response is finalized (preserves ordering)
+                                                pending = _stream_state.get("pending_chain_events")
+                                                if not isinstance(pending, list):
+                                                    pending = []
+                                                    _stream_state["pending_chain_events"] = pending
+                                                pending.append(event_data)
+                                                _stream_state["journey_source_received"] = True
+                                            except Exception:
+                                                logger.exception("Failed to stash journey_source in _stream_state")
 
-                                        try:
-                                            # Emit a system_generated event to the front-end with metadata
-                                            system_evt = {
-                                                "type": "system_generated",
-                                                "metadata": {
-                                                    "event": "journey_source",
-                                                    "content": src or "",
-                                                    "details": event_data,
-                                                },
-                                            }
-                                            yield "data: " + json.dumps(system_evt) + "\n\n"
-                                        except Exception:
-                                            logger.exception("Failed to yield journey_source system_generated SSE")
-                                except Exception:
-                                    logger.exception("Pre-handler journey_source processing failed")
-
-                                sse_events, _stream_state = await handle_stream_event(event_type, event_data, _stream_state, _stream_context)
-                                if sse_events:
-                                    emit_events = _filter_deferred_sse_events(
-                                        sse_events,
-                                        defer_assistant_content,
-                                    )
-
-                                    if (
-                                        _stream_state.get("prioritize_formatted_response")
-                                        and not bypass_queue_for_event
-                                    ):
-                                        _queue_post_format_events(_stream_state, emit_events)
-                                    else:
-                                        for _ev in emit_events:
-                                            _record_summary_trigger_for_sse_event(_ev, _stream_state)
-                                            yield _ev
-
-                                    # If handler flagged that IH response processing is needed, run it here (awaitable)
-                                    if _stream_state.get("needs_handleIH") and not _stream_state.get("ih_handled"):
-                                        try:
-                                            parts_for_response = _stream_state.get("chat_response_parts")
-                                            chat_response_for_persist = _join_chat_response_parts(
-                                                parts_for_response,
-                                                dedupe_adjacent=False,
-                                            )
-                                            chat_response_for_formatting = _join_chat_response_parts(
-                                                parts_for_response,
-                                                dedupe_adjacent=True,
-                                            )
-
-                                            formatted_chat_response = ""
-                                            _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
-                                                chat_response_for_formatting
-                                            )
-                                            if ask_mode:
-                                                # Stream chat tokens to UI as they arrive; canvas emitted at end
-                                                async for kind, value in generate_ask_mode_output(
-                                                    message,
-                                                    chat_response_for_formatting,
-                                                    model=model_for_payload,
-                                                    ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
-                                                ):
-                                                    if kind == "chat":
-                                                        formatted_chat_response += value
-                                                        yield (
-                                                            "data: "
-                                                            + json.dumps({"type": "content", "content": value})
-                                                            + "\n\n"
-                                                        )
-                                                    elif kind == "link":
-                                                        formatted_chat_response += f"\n\n{value}"
-                                                        yield (
-                                                            "data: "
-                                                            + json.dumps({"type": "link", "content": value})
-                                                            + "\n\n"
-                                                        )
-                                                    elif kind == "status":
-                                                        yield (
-                                                            "data: "
-                                                            + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
-                                                            + "\n\n"
-                                                        )
-                                                    elif kind == "canvas":
-                                                        canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
-                                                        if canvas_sse:
-                                                            yield canvas_sse
-                                            else:
-                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
-                                                    formatted_chat_response += chunk
-                                                    yield (
-                                                        "data: "
-                                                        + json.dumps({"type": "content", "content": chunk})
-                                                        + "\n\n"
-                                                    )
-                                            if _mcp_src:
-                                                (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
-                                                    transform_json_to_mcp_ui(_mcp_src),
-                                                    generate_journey_summary_fields(_mcp_src),
-                                                )
-                                                if _journey_desc:
-                                                    _stream_state["journey_description"] = _journey_desc
-                                                if _journey_title:
-                                                    _stream_state["journey_title"] = _journey_title
-                                                if _mcp_emit and _mcp_ui:
-                                                    _stream_state["mcp_ui_content"] = _mcp_ui
-                                                    yield (
-                                                        "data: "
-                                                        + json.dumps(
-                                                            {"type": "mcp-ui", "content": _mcp_ui}
-                                                        )
-                                                        + "\n\n"
-                                                    )
-
-                                            if _stream_state.get("prioritize_formatted_response"):
-                                                queued_events = _drain_post_format_events(_stream_state)
-                                                for _ev in queued_events:
-                                                    _record_summary_trigger_for_sse_event(
-                                                        _ev,
-                                                        _stream_state,
-                                                    )
-                                                    yield _ev
-
-                                            _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
-
-                                            journey_id, journey_message_id = await handleIHResponse(
-                                                chatResponse=chat_response_for_persist,
-                                                journeyJson=_stream_state.get("journeyJson", ""),
-                                                raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
-                                                journey_run_content=_stream_state.get("journey_run_content", ""),
-                                                chat_id=chat_id,
-                                                project_id=project_id,
-                                                tenant_id=tenant_id,
-                                                user_id=user_id,
-                                                model_used=_stream_state.get("model_used"),
-                                                journey_created_event_received=_stream_state.get("journey_created_event_received", False),
-                                                journey_persisted=_stream_state.get("journey_persisted", False),
-                                                minio_bucket_name=minio_bucket_name,
-                                                document_path=document_path,
-                                                workflow_event=_stream_state.get("workflow_step_generation_complete"),
-                                                formattedChatResponse=formatted_chat_response,
-                                                rawChatResponse=chat_response_for_persist,
-                                                draft_update_context=_stream_context.get(
-                                                    "draft_update_context"
-                                                ),
-                                                mcp_ui_content=_stream_state.get("mcp_ui_content"),
-                                                time_taken_ms=_elapsed_ms,
-                                                pending_chain_events=_stream_state.get("pending_chain_events"),
-                                                ask_mode=ask_mode,
-                                                journey_description=_stream_state.get("journey_description"),
-                                                journey_title=_stream_state.get("journey_title"),
-                                                ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
-                                            )
-
-                                            if journey_id:
-                                                system_event = {
+                                            try:
+                                                # Emit a system_generated event to the front-end with metadata
+                                                system_evt = {
                                                     "type": "system_generated",
                                                     "metadata": {
-                                                        "event": "journey_created",
-                                                        "journey_id": str(journey_id),
-                                                        "message": "Journey created successfully and event sent to browser",
+                                                        "event": "journey_source",
+                                                        "content": src or "",
+                                                        "details": event_data,
                                                     },
                                                 }
-                                                # Update the journey message with system_event data
-                                                if journey_message_id:
-                                                    try:
-                                                        update_conversation_system_event(journey_message_id, system_event)
-                                                    except Exception:
-                                                        logger.exception("Failed to update conversation system event")
+                                                yield "data: " + json.dumps(system_evt) + "\n\n"
+                                            except Exception:
+                                                logger.exception("Failed to yield journey_source system_generated SSE")
+                                    except Exception:
+                                        logger.exception("Pre-handler journey_source processing failed")
 
-                                                _record_summary_trigger_for_sse_event(
-                                                    "data: " + json.dumps(system_event) + "\n\n",
-                                                    _stream_state,
+                                    sse_events, _stream_state = await handle_stream_event(event_type, event_data, _stream_state, _stream_context)
+                                    if sse_events:
+                                        emit_events = _filter_deferred_sse_events(
+                                            sse_events,
+                                            defer_assistant_content,
+                                        )
+
+                                        if (
+                                            _stream_state.get("prioritize_formatted_response")
+                                            and not bypass_queue_for_event
+                                        ):
+                                            _queue_post_format_events(_stream_state, emit_events)
+                                        else:
+                                            for _ev in emit_events:
+                                                _record_summary_trigger_for_sse_event(_ev, _stream_state)
+                                                yield _ev
+
+                                        # If handler flagged that IH response processing is needed, run it here (awaitable)
+                                        if _stream_state.get("needs_handleIH") and not _stream_state.get("ih_handled"):
+                                            try:
+                                                parts_for_response = _stream_state.get("chat_response_parts")
+                                                chat_response_for_persist = _join_chat_response_parts(
+                                                    parts_for_response,
+                                                    dedupe_adjacent=False,
                                                 )
-                                                yield "data: " + json.dumps(system_event) + "\n\n"
-                                        except Exception:
-                                            logger.exception("Error processing IH response after stream_end")
-                                        finally:
-                                            _stream_state["ih_handled"] = True
-                                            _stream_state.pop("needs_handleIH", None)
+                                                chat_response_for_formatting = _join_chat_response_parts(
+                                                    parts_for_response,
+                                                    dedupe_adjacent=True,
+                                                )
 
-                                # handlers now own event processing; skip legacy handling
+                                                formatted_chat_response = ""
+                                                _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                                                    chat_response_for_formatting
+                                                )
+                                                if ask_mode:
+                                                    # Stream chat tokens to UI as they arrive; canvas emitted at end
+                                                    async for kind, value in generate_ask_mode_output(
+                                                        message,
+                                                        chat_response_for_formatting,
+                                                        model=model_for_payload,
+                                                        ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
+                                                    ):
+                                                        if kind == "chat":
+                                                            formatted_chat_response += value
+                                                            yield (
+                                                                "data: "
+                                                                + json.dumps({"type": "content", "content": value})
+                                                                + "\n\n"
+                                                            )
+                                                        elif kind == "link":
+                                                            formatted_chat_response += f"\n\n{value}"
+                                                            yield (
+                                                                "data: "
+                                                                + json.dumps({"type": "link", "content": value})
+                                                                + "\n\n"
+                                                            )
+                                                        elif kind == "status":
+                                                            yield (
+                                                                "data: "
+                                                                + json.dumps({"type": "system_generated", "metadata": {"event": "agent_activity", "eventStatus": value}})
+                                                                + "\n\n"
+                                                            )
+                                                        elif kind == "canvas":
+                                                            canvas_sse = build_ask_mode_canvas_sse(value, _stream_state)
+                                                            if canvas_sse:
+                                                                yield canvas_sse
+                                                else:
+                                                    async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                        formatted_chat_response += chunk
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps({"type": "content", "content": chunk})
+                                                            + "\n\n"
+                                                        )
+                                                if _mcp_src:
+                                                    (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
+                                                        transform_json_to_mcp_ui(_mcp_src),
+                                                        generate_journey_summary_fields(_mcp_src),
+                                                    )
+                                                    if _journey_desc:
+                                                        _stream_state["journey_description"] = _journey_desc
+                                                    if _journey_title:
+                                                        _stream_state["journey_title"] = _journey_title
+                                                    if _mcp_emit and _mcp_ui:
+                                                        _stream_state["mcp_ui_content"] = _mcp_ui
+                                                        yield (
+                                                            "data: "
+                                                            + json.dumps(
+                                                                {"type": "mcp-ui", "content": _mcp_ui}
+                                                            )
+                                                            + "\n\n"
+                                                        )
+
+                                                if _stream_state.get("prioritize_formatted_response"):
+                                                    queued_events = _drain_post_format_events(_stream_state)
+                                                    for _ev in queued_events:
+                                                        _record_summary_trigger_for_sse_event(
+                                                            _ev,
+                                                            _stream_state,
+                                                        )
+                                                        yield _ev
+
+                                                _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
+
+                                                journey_id, journey_message_id = await handleIHResponse(
+                                                    chatResponse=chat_response_for_persist,
+                                                    journeyJson=_stream_state.get("journeyJson", ""),
+                                                    raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
+                                                    journey_run_content=_stream_state.get("journey_run_content", ""),
+                                                    chat_id=chat_id,
+                                                    project_id=project_id,
+                                                    tenant_id=tenant_id,
+                                                    user_id=user_id,
+                                                    model_used=_stream_state.get("model_used"),
+                                                    journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                                                    journey_persisted=_stream_state.get("journey_persisted", False),
+                                                    minio_bucket_name=minio_bucket_name,
+                                                    document_path=document_path,
+                                                    workflow_event=_stream_state.get("workflow_step_generation_complete"),
+                                                    formattedChatResponse=formatted_chat_response,
+                                                    rawChatResponse=chat_response_for_persist,
+                                                    draft_update_context=_stream_context.get(
+                                                        "draft_update_context"
+                                                    ),
+                                                    mcp_ui_content=_stream_state.get("mcp_ui_content"),
+                                                    time_taken_ms=_elapsed_ms,
+                                                    pending_chain_events=_stream_state.get("pending_chain_events"),
+                                                    ask_mode=ask_mode,
+                                                    journey_description=_stream_state.get("journey_description"),
+                                                    journey_title=_stream_state.get("journey_title"),
+                                                    ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
+                                                )
+
+                                                if journey_id:
+                                                    system_event = {
+                                                        "type": "system_generated",
+                                                        "metadata": {
+                                                            "event": "journey_created",
+                                                            "journey_id": str(journey_id),
+                                                            "message": "Journey created successfully and event sent to browser",
+                                                        },
+                                                    }
+                                                    # Update the journey message with system_event data
+                                                    if journey_message_id:
+                                                        try:
+                                                            update_conversation_system_event(journey_message_id, system_event)
+                                                        except Exception:
+                                                            logger.exception("Failed to update conversation system event")
+
+                                                    _record_summary_trigger_for_sse_event(
+                                                        "data: " + json.dumps(system_event) + "\n\n",
+                                                        _stream_state,
+                                                    )
+                                                    yield "data: " + json.dumps(system_event) + "\n\n"
+                                            except Exception:
+                                                logger.exception("Error processing IH response after stream_end")
+                                            finally:
+                                                _stream_state["ih_handled"] = True
+                                                _stream_state.pop("needs_handleIH", None)
+
+                                    # handlers now own event processing; skip legacy handling
+                                    continue
+                                except Exception:
+                                    logger.exception("stream event handler error")
+                                    continue
+                                
+
+                            except json.JSONDecodeError as e:
+                                logger.warning("Failed to parse stream event: %s", e)
                                 continue
-                            except Exception:
-                                logger.exception("stream event handler error")
-                                continue
-                            
-
-                        except json.JSONDecodeError as e:
-                            logger.warning("Failed to parse stream event: %s", e)
-                            continue
-
+        except httpx.TimeoutException as e:
+            logger.error("Timeout streaming from Integration Hub: %s", e)
+            error_event = {
+                "type": "error",
+                "metadata": {
+                    "event": "integration_hub_timeout",
+                    "message": f"Integration Hub request timed out: {str(e)}",
+                }
+            }
+            try:
+                yield "data: " + json.dumps(error_event) + "\n\n"
+            except Exception:
+                logger.exception("Failed to yield timeout error event")
     except httpx.HTTPStatusError as e:
         logger.error("Error streaming from Integration Hub: %s", e)
         error_event = {
