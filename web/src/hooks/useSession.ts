@@ -148,7 +148,7 @@ export interface ChatMessage {
     mode?: string;
     model?: string;
     links?: LinkItem[];
-    eventSource?: string | null;
+    eventSource?: string;
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
@@ -1911,7 +1911,7 @@ export const useSession = (
                   kind: "journey_source" as const,
                   mode,
                   model,
-                  eventSource,
+                  eventSource: eventSource ?? undefined,
                   links: [],
                 },
               ];

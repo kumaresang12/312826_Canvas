@@ -665,7 +665,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       const pendingDetail = { projectId, openAddPanel: true };
       (window as Window & { __pendingProjectContextAction?: unknown }).__pendingProjectContextAction =
         pendingDetail;
-      onEdit();
+      onEdit("context");
       if (projectId) {
         window.setTimeout(() => {
           window.dispatchEvent(
@@ -687,7 +687,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       };
       (window as Window & { __pendingProjectContextAction?: unknown }).__pendingProjectContextAction =
         pendingDetail;
-      onEdit();
+      onEdit("context");
       if (projectId) {
         window.setTimeout(() => {
           window.dispatchEvent(

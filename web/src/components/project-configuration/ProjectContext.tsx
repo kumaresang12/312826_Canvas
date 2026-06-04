@@ -109,6 +109,7 @@ type ContextListItem =
       dateLabel: string;
       attachmentLabels: string[];
       fileIndex: number;
+      contextId?: string;
     };
 
 const DEFAULT_CONTEXT_ITEMS: PresetContextItem[] = [];
