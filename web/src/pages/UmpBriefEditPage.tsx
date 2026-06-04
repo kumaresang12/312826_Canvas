@@ -731,10 +731,14 @@ export default function UmpBriefEditPage() {
     );
   }
 
-  // RIAI-3656 (Stream G): persist the full audience array via the shared
-  // autoSave path so version + saved-at stay in sync with other PATCHes.
+  // RIAI-3656 (Stream G): persist via the shared autoSave path so version +
+  // saved-at stay in sync with other PATCHes. PatchBriefRequest only defines
+  // the singular `selectedAudience` (string) — sending the plural array key
+  // is silently dropped by Pydantic (extra=ignore) and returns 200 OK, so the
+  // selection never persists (RIAI-5860). Send the singular field the schema
+  // accepts; multi-audience persistence still awaits the backend array schema.
   async function autoSaveAudiences(ids: string[]) {
-    await autoSave({ selectedAudiences: ids });
+    await autoSave({ selectedAudience: ids[0] ?? null });
   }
 
   function commitAudienceSelection() {
