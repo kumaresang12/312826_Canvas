@@ -568,7 +568,7 @@ def add_chat_history_to_project_context(
 			context_description=context_description,
 			status=context_status,
 			chat_session_id=chat_id,
-			boundary_message_id=boundary_message_id,
+			boundary_message_id=str(boundary_message_id),
 			attachments=[attachment_entry],
 			created_at=now,
 			updated_at=now,
