@@ -1,0 +1,34 @@
+# Local Postgres for EmAdmin backend development.
+# Start: docker compose up -d
+# App runs on the host via Poetry (.venv); connect with DB_HOST=localhost.
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: em-admin-postgres
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-em_admin}
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin}
+    volumes:
+      - em_admin_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - em-admin-network
+    restart: unless-stopped
+
+volumes:
+  em_admin_postgres_data:
+
+networks:
+  em-admin-network:
+    name: em-admin-network
+    driver: bridge
