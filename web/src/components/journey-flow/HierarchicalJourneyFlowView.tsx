@@ -3103,11 +3103,10 @@ const SectionViewportController: React.FC<{
   zoomLevel: number;
   fitViewRequest: number;
 }> = ({ zoomLevel, fitViewRequest }) => {
-  const { setViewport, getViewport } = useReactFlow();
+  const { setViewport } = useReactFlow();
   const lastFitViewRequestRef = useRef(0);
 
   useEffect(() => {
-    const before = getViewport();
     void setViewport(
       {
         x: SECTION_DEFAULT_VIEWPORT.x,
@@ -3116,8 +3115,7 @@ const SectionViewportController: React.FC<{
       },
       { duration: 150 },
     );
-    console.log('[SectionViewportController] zoom effect fired', { before, zoomLevel });
-  }, [zoomLevel, setViewport, getViewport]);
+  }, [zoomLevel, setViewport]);
 
   useEffect(() => {
     if (
@@ -3437,15 +3435,6 @@ const JourneySectionReactFlowView: React.FC<
       })),
     [baseSectionNodes, sectionNodePositions],
   );
-
-  useEffect(() => {
-    console.log('[HJFV] sectionNodes', {
-      count: sectionNodes.length,
-      docPhases: document?.phases?.length ?? 0,
-      expandedPhasesCount: expandedPhases?.size ?? 0,
-      firstNode: sectionNodes[0] ? { id: sectionNodes[0].id, type: sectionNodes[0].type, position: sectionNodes[0].position } : null,
-    });
-  }, [sectionNodes, document, expandedPhases]);
 
   const onSectionNodesChange = useCallback(
     (changes: ReactFlowNodeChange[]) => {
