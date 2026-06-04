@@ -196,7 +196,35 @@ def update_conversation_message_content(message_id: str, content: str, raw_conte
             else:
                 logger.warning("Conversation message %s not found for content update", message_id)
     except Exception as e:
-        logger.error("Failed to update conversation message content: %s", e, exc_info=True)
+        logger.error(
+            "Failed to update conversation message content for message_id=%s: %s",
+            message_id,
+            e,
+            exc_info=True,
+        )
+
+
+def _strip_chat_context_comment(text: str) -> str:
+    """Remove ``<!-- CHAT_CONTEXT -->…<!-- CHAT_CONTEXT_END -->`` blocks for display.
+
+    The CHAT_CONTEXT block carries document ``ingestion_id`` references that IH
+    needs, but it must never be shown to the user in the chat transcript. Uses a
+    linear scan (not regex) to avoid ReDoS risk on untrusted content. This is for
+    the display path only — the IH-bound ``raw_content`` is left intact.
+    """
+    if not text:
+        return text
+    end_marker = "<!-- chat_context_end -->"
+    while True:
+        lower = text.lower()
+        start_idx = lower.find("<!-- chat_context -->")
+        if start_idx == -1:
+            break
+        end_idx = lower.find(end_marker, start_idx)
+        if end_idx == -1:
+            break
+        text = text[:start_idx] + text[end_idx + len(end_marker):]
+    return text.strip()
 
 
 def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
@@ -220,6 +248,7 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
             return [
                 {
                     **msg.model_dump(mode="json"),
+                    "content": _strip_chat_context_comment(msg.content or ""),
                     "raw_content": None
                 }
                 for msg in messages
