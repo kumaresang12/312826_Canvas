@@ -5,11 +5,12 @@
  * on layout + state machinery, and the catalogues become independently
  * unit-testable. (Sergio review on PR #486.)
  *
- * All four catalogues match Figma "Delivery V0.1" Flow rows:
- *   - CHANNEL_CATALOGUE   → row 8 (Channels block) — now dynamic via GET /v1/canon/channels
+ * Three static catalogues match Figma "Delivery V0.1" Flow rows:
  *   - KPI_METRIC_CATALOGUE → row 9 (KPI block)
  *   - KPI_CALCULATIONS    → row 9 (KPI block — Calculation dropdown)
  *   - REGION_CATALOGUE    → row 11 (Region block)
+ * Channels (row 8) are fetched dynamically from GET /v1/canon/channels;
+ * CHANNEL_ICON_MAP and PRIMARY_CHANNEL_NAMES are helpers for that runtime fetch.
  */
 
 import {

@@ -411,7 +411,17 @@ export default function UmpBriefEditPage() {
         );
       })
       .catch(() => {
-        // API unavailable — leave catalogue empty; grid shows shimmer.
+        // Canon unavailable — fall back to curated catalogue so the block stays usable.
+        if (!cancelled) {
+          setChannelCatalogue(
+            Object.entries(CHANNEL_ICON_MAP).map(([key, Icon]) => ({
+              id: key,
+              name: key.charAt(0).toUpperCase() + key.slice(1),
+              Icon,
+              primary: PRIMARY_CHANNEL_NAMES.has(key),
+            })),
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setCatalogueLoading(false);
@@ -1629,6 +1639,13 @@ export default function UmpBriefEditPage() {
               const doneSegments = (brief?.audienceOptions ?? []).filter(
                 (s) => activeIds.includes(s.id),
               );
+              // If audienceOptions is empty/missing but IDs are committed (e.g.
+              // stream didn't complete or Canon was down), synthesise minimal
+              // placeholder entries so the done-state still renders a card per selection.
+              const displaySegments =
+                !inEditing && done && doneSegments.length === 0
+                  ? activeIds.map((id) => ({ id, name: id, engagementRate: 0, source: '' }))
+                  : doneSegments;
               return (
                 <SectionCard
                   label="Audience"
@@ -1666,7 +1683,7 @@ export default function UmpBriefEditPage() {
                         <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
                       )}
                       <div className={`grid gap-3 ${inEditing ? 'grid-cols-3' : 'grid-cols-1'}`}>
-                        {(inEditing ? allSegments : doneSegments).map((seg) => {
+                        {(inEditing ? allSegments : displaySegments).map((seg) => {
                           // Merge demo detail keyed by segment name. The UMP
                           // audience_matcher returns id/name/engagementRate/
                           // source today; the rest is stubbed here.
