@@ -978,7 +978,7 @@ export default function UmpBriefEditPage() {
       return s.replace(/[\s.,;:\-]+$/, '').trim();
     };
 
-    if (brief?.name && brief.name.trim().length > 0) return brief.name;
+    if (brief?.name && brief.name.trim().length > 0) return brief.name.trim();
     const ef = (brief as unknown as {
       extractedFields?: Record<string, { value?: unknown }>;
     })?.extractedFields;
