@@ -694,21 +694,6 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                     jid_uuid = jid_val
 
                 try:
-                    # Persisting drafts from `journey_building_context` is suppressed.
-                    # The following call to `append_or_create_draft` is intentionally commented
-                    # out to ensure only `agentic_metadata` saves journey drafts.
-                    # res = append_or_create(
-                    #     journey_id=jid_uuid,
-                    #     project_id=context.get("project_id"),
-                    #     step_obj=step_obj,
-                    #     insert_index=current_step,
-                    # )
-                    # if isinstance(res, tuple) and res[1]:
-                    #     events.append(_make_sse(res[1]))
-                    #     try:
-                    #         state["journey_created_event_received"] = True
-                    #     except Exception:
-                    #         pass
                     created_jid = state.get("journey_building_journey_id")
                     logger.debug("append_or_create_draft call suppressed in journey_building_context (append to existing)")
                 except Exception as e:
@@ -754,12 +739,13 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
 
 def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Finalize journey run success; supports ``journey_lifecycle`` and ``stream_lifecycle`` (IH) payloads."""
-    # Only honor completed if we previously emitted a journey_run_started
     if not state.get("journey_run_started_emitted"):
-        logger.debug("Skipping journey_run_completed: no prior journey_run_started emitted")
-        # Persist terminal lifecycle defensively. Upstream providers can emit a
-        # completion event even when the started event was dropped/out-of-order.
-        _persist_journey_execution_status(event_data, state, context, status="execution_completed")
+        logger.warning(
+            "Ignoring journey_run_completed with no prior journey_run_started; "
+            "not persisting execution_completed (chat=%s journey=%s)",
+            context.get("chat_id"),
+            context.get("journey_id") or event_data.get("journey_id"),
+        )
         return [], state
 
     if state.get("journey_run_completed_flag"):
@@ -3039,6 +3025,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         # IH ends journey execution with stream_lifecycle (stats + journey_status), not only journey_lifecycle.
         if ih_en == "stream_lifecycle":
             if ih_estatus == "started":
+                state["journey_run_started_emitted"] = True
                 return [], state
             if ih_estatus == "failed":
                 return handle_journey_run_failed(work_data, state, context)
