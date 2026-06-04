@@ -36,6 +36,18 @@ function isRemediateContextHistoryMessage(
   return normalizeHistoryMessageType(apiMessage.type) === "remediate-context";
 }
 
+/**
+ * `workflow_id`, `execution_payload`, and `conversation_summary` rows are persisted
+ * only so Integration Hub can replay/summarize them; they carry no user-facing
+ * content. Hide from the chat transcript.
+ */
+function isInternalIhReplayHistoryMessage(
+  apiMessage: ChatSessionHistoryMessage,
+): boolean {
+  const type = normalizeHistoryMessageType(apiMessage.type);
+  return type === "workflow-id" || type === "execution-payload" || type === "conversation-summary";
+}
+
 function getMcpUiExtraFromHistory(
   msg: ChatSessionHistoryMessage,
 ): string | undefined {
@@ -351,6 +363,10 @@ export function historyApiMessageToChatMessages(
   }
 
   if (isRemediateContextHistoryMessage(apiMessage)) {
+    return [];
+  }
+
+  if (isInternalIhReplayHistoryMessage(apiMessage)) {
     return [];
   }
 
