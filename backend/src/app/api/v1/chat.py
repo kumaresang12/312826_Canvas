@@ -788,9 +788,14 @@ async def stream_chat_handler(
                 _hist_text = " ".join(h.get("raw_content") or h.get("content") or "" for h in (_hist or []))
                 _new_iids = {iid for iid in _current_iids if iid not in _hist_text}
             except Exception:
-                pass
+                logger.debug(
+                    "Failed to inspect conversation history for document-context anchoring (chat %s)",
+                    chat_id,
+                    exc_info=True,
+                )
             if _new_iids:
-                doc_context_block = f"<!-- CHAT_CONTEXT -->\n{{'documents': {chat_documents}}}\n<!-- CHAT_CONTEXT_END -->"
+                _new_docs = [d for d in chat_documents if d.get("ingestion_id") in _new_iids]
+                doc_context_block = f"<!-- CHAT_CONTEXT -->\n{{'documents': {_new_docs}}}\n<!-- CHAT_CONTEXT_END -->"
 
         # Build the message to persist, including CHAT_CONTEXT when new docs are present.
         message_to_log = payload.message
