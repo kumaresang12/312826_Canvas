@@ -44,6 +44,8 @@ interface Project {
   teamMembers: TeamMember[];
   createdByMe?: boolean;
   assignedToMe?: boolean;
+  /** Raw industry array values for individual token search. */
+  industryValues: string[];
 }
 
 function formatDate(dateString: string | null | undefined): string {
@@ -75,7 +77,8 @@ function normalizeIndustryValue(value: unknown): string {
   return "";
 }
 
-function normalizeSearchText(value: string): string {
+function normalizeSearchText(value: unknown): string {
+  if (typeof value !== "string" || !value) return "";
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
@@ -89,9 +92,18 @@ function mapApiProjectToProject(
       name: member.first_name || "Unknown",
     })) || [];
 
+  const rawIndustry: unknown = apiProject.industry;
+  const industryValues: string[] = Array.isArray(rawIndustry)
+    ? rawIndustry
+        .map((item) => (typeof item === "string" ? item.trim() : ""))
+        .filter(Boolean)
+    : typeof rawIndustry === "string" && rawIndustry.trim()
+      ? [rawIndustry.trim()]
+      : [];
+
   return {
     id: apiProject.project_id,
-    title: apiProject.project_name || "",
+    title: apiProject.project_name || apiProject.title || "",
     description: apiProject.description || "",
     industry: normalizeIndustryValue(apiProject.industry),
     associatedEntity: apiProject.client || "",
@@ -99,6 +111,7 @@ function mapApiProjectToProject(
     teamMembers,
     createdByMe: apiProject.createdByMe,
     assignedToMe: apiProject.assignedToMe,
+    industryValues,
   };
 }
 
@@ -229,9 +242,10 @@ export default function ProjectsPage() {
           p.description,
           p.industry,
           p.associatedEntity,
+          ...p.industryValues,
         ];
-        return searchableFields.some((field) =>
-          normalizeSearchText(field).includes(q),
+        return searchableFields.some(
+          (field) => normalizeSearchText(field).includes(q),
         );
       });
     }
