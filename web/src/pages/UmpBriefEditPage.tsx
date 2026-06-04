@@ -949,44 +949,48 @@ export default function UmpBriefEditPage() {
   // screen's "Back to briefs" CTA already sends the user.
   const backUrl = `/home/projects/${projectId ?? ''}/brief/new`;
 
-  // Display name for the title bar + breadcrumb. Resolution order
-  // (RIAI-5033, extended for RIAI-4963 #9 Malavika round 2):
-  //   1. `brief.name` — explicit human-readable field. TODO(RIAI-3656):
-  //      UMP API PR #20 follow-up to emit this; absent today.
-  //   2. `extractedFields.campaign_name` — intent_extractor sometimes
-  //      surfaces a campaign label inline with the other NLP fields.
-  //   3. `extractedFields.campaign_objective` — when no explicit
-  //      campaign_name is present, the objective string is a better
-  //      proxy than the project slug (e.g. "Sustainability spring
-  //      campaign" beats "Spring 2025"). Truncated to a sensible
-  //      headline length so it fits the breadcrumb.
-  //   4. Fallback — humanise the project slug
-  //      (e.g. "spring-2025" → "Spring 2025"). The streamed brief
-  //      hasn't necessarily landed on first paint, so guard via optional
-  //      chaining.
+  // Display name for the title bar + breadcrumb. Resolution order:
+  //   1. `brief.name` — canonical short name from UMP. The
+  //      backend now ALWAYS emits a 2-6 word, <=48 char name derived from
+  //      the campaign name/objective (never the raw prompt). This is the
+  //      normal path; the rest are defensive.
+  //   2. `extractedFields.campaign_name` — first-paint / older-backend
+  //      fallback before `brief.name` has landed.
+  //   3. `extractedFields.campaign_objective` — last NLP-derived proxy.
+  //   4. Fallback — humanise the project slug (e.g. "spring-2025").
   //
-  // Before #3 was added, the breadcrumb / header / approval card flipped
-  // between "Spring 2025" (slug fallback while stream pending) and the
-  // user-intended "Q3 campaign" (extractedFields populated after stream
-  // completes). Adding campaign_objective as a closer-to-user fallback
-  // keeps the name stable across the pre- and post-stream renders.
+  // Fallbacks (2) and (3) are passed through `shortName`, which mirrors the
+  // server rule (briefing.service.shorten_to_brief_name): <=6 words AND
+  // <=48 chars, truncated on a WORD boundary. The previous `.slice(0,48)`
+  // cut mid-word — e.g. "...among lapsed" became "...among lap".
   const briefDisplayName = useMemo(() => {
+    const shortName = (text: string): string => {
+      let s = text.trim().replace(/\s+/g, ' ');
+      const term = s.search(/[.!?](\s|$)/);
+      if (term > 0) s = s.slice(0, term);
+      const words = s.split(' ');
+      if (words.length > 6) s = words.slice(0, 6).join(' ');
+      if (s.length > 48) {
+        const clipped = s.slice(0, 48);
+        const lastSpace = clipped.lastIndexOf(' ');
+        s = lastSpace > 0 ? clipped.slice(0, lastSpace) : clipped;
+      }
+      return s.replace(/[\s.,;:\-]+$/, '').trim();
+    };
+
     if (brief?.name && brief.name.trim().length > 0) return brief.name;
     const ef = (brief as unknown as {
       extractedFields?: Record<string, { value?: unknown }>;
     })?.extractedFields;
     const campaignName = ef?.campaign_name?.value;
     if (typeof campaignName === 'string' && campaignName.trim().length > 0) {
-      return campaignName;
+      const n = shortName(campaignName);
+      if (n.length > 0) return n;
     }
     const campaignObjective = ef?.campaign_objective?.value;
     if (typeof campaignObjective === 'string' && campaignObjective.trim().length > 0) {
-      // Truncate at first sentence terminator or 48 chars, whichever first,
-      // so we don't render a paragraph in a breadcrumb.
-      const trimmed = campaignObjective.trim();
-      const cut = trimmed.search(/[.!?](\s|$)/);
-      const headline = (cut > 0 ? trimmed.slice(0, cut) : trimmed).slice(0, 48);
-      if (headline.length > 0) return headline;
+      const n = shortName(campaignObjective);
+      if (n.length > 0) return n;
     }
     const slug = brief?.projectId ?? projectId ?? '';
     if (!slug) return '…';
