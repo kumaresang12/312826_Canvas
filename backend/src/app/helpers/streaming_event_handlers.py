@@ -6,7 +6,7 @@ import os
 from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
-from app.helpers.journey_helpers import normalize_flow_indexing, patch_draft_flow_metadata, persist_flow_json_and_emit_event
+from app.helpers.journey_helpers import normalize_flow_indexing, persist_flow_json_and_emit_event
 from app.helpers.canvas_intent import (
     derive_quick_actions,
     has_structure_markers,
