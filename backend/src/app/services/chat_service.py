@@ -2313,6 +2313,15 @@ async def stream_and_log_chat_completion(
                 _stream_state["stream_ended"] = True
         except Exception:
             logger.debug("Failed to yield final stream_end/[DONE] after error")
+    except httpx.TimeoutException as e:
+        logger.error("Timeout streaming from Integration Hub: %s", e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "integration_hub_timeout",
+                "message": "Integration Hub request timed out",
+            },
+        }) + "\n\n"
     except httpx.HTTPError as e:
         logger.error("Error streaming from Integration Hub: %s", e)
         # Yield a generic error event to the client
