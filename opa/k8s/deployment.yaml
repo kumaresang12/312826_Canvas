@@ -21,13 +21,16 @@ spec:
     spec:
       containers:
         - name: opa
-          image: openpolicyagent/opa:1.13.1-static
+          image: reinvention-ai/canvas-opa:latest
           imagePullPolicy: IfNotPresent
           args:
             - run
             - --server
-            - --config-file=/config/opa-config.yaml
             - --addr=0.0.0.0:8181
+            - --diagnostic-addr=0.0.0.0:8282
+            - --set=decision_logs.console=true
+            - /app/policies
+            - /app/data
           ports:
             - name: http
               containerPort: 8181
@@ -58,11 +61,3 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
-          volumeMounts:
-            - name: opa-config
-              mountPath: /config
-              readOnly: true
-      volumes:
-        - name: opa-config
-          configMap:
-            name: canvas-opa-config
