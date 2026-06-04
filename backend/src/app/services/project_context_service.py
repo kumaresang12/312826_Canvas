@@ -1,4 +1,4 @@
-﻿"""Business logic for project context operations."""
+"""Business logic for project context operations."""
 
 import json
 import logging
@@ -500,6 +500,7 @@ def add_chat_history_to_project_context(
 				messages, resolved_title, chat_id, boundary_message_id,
 				file_contents,
 			)
+			generated_md += "\n\n## Canvas Document\n\n" + markdown_content.strip() + "\n"
 			filename = f"{resolved_title.replace(' ', '_')}.md"
 			file_bytes = generated_md.encode("utf-8")
 			content_type = "text/markdown"
@@ -566,6 +567,8 @@ def add_chat_history_to_project_context(
 			context_title=resolved_title,
 			context_description=context_description,
 			status=context_status,
+			chat_session_id=chat_id,
+			boundary_message_id=boundary_message_id,
 			attachments=[attachment_entry],
 			created_at=now,
 			updated_at=now,
