@@ -1,0 +1,146 @@
+/**
+ * Client flat branding — cream main surfaces + sage/olive/sand accents.
+ */
+
+html.branding-flat {
+  html,
+  body {
+    background-color: var(--color-bg-default) !important;
+  }
+
+  .layout-app,
+  .app-layout-shell,
+  &.home-no-scroll body {
+    background-color: var(--color-bg-default) !important;
+  }
+
+  .app-shell__bg-gradient {
+    background-color: var(--color-bg-default) !important;
+  }
+
+  .app-shell--gradient-bg {
+    background-color: var(--color-bg-default) !important;
+  }
+
+  .app-canvas {
+    background-color: var(--color-bg-default) !important;
+  }
+
+  .app-header {
+    border-bottom: none !important;
+    background-color: var(--color-bg-elevated, var(--color-bg-white)) !important;
+  }
+
+  .sidebar-gradient-badge,
+  .login-ai-driven-btn,
+  .login-submit-btn {
+    background: var(--color-brand-teal) !important;
+    color: var(--color-text-inverse) !important;
+  }
+
+  .login-ai-driven-btn:hover,
+  .login-submit-btn:hover {
+    background: var(--color-brand-teal-hover, var(--color-primary-hover)) !important;
+  }
+
+  .home-feature-card {
+    border-width: 2px;
+    border-color: var(--color-brand-gold);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--color-brand-teal) 25%, transparent);
+  }
+
+  .app-shell__main {
+    border-color: var(--color-brand-teal);
+    border-width: 2px;
+  }
+
+  .app-canvas__topbar,
+  .app-canvas__tab-bar {
+    background-color: var(--color-primary) !important;
+    border-bottom-color: color-mix(in srgb, var(--color-primary) 85%, var(--color-black)) !important;
+  }
+
+  .app-chat__header {
+    background-color: var(--color-primary) !important;
+    border-bottom-color: color-mix(in srgb, var(--color-primary) 85%, var(--color-black)) !important;
+  }
+
+  .app-chat__header-title {
+    color: var(--color-text-inverse);
+  }
+
+  .app-chat__header-icon-btn {
+    color: color-mix(in srgb, var(--color-text-inverse) 85%, transparent);
+
+    &:hover {
+      color: var(--color-text-inverse);
+    }
+
+    img {
+      filter: brightness(0) invert(1);
+      opacity: 0.9;
+    }
+
+    &:hover img {
+      opacity: 1;
+    }
+  }
+
+  .app-canvas__doc-tab:not(.app-canvas__doc-tab--active) {
+    background-color: var(--color-canvas-tab-inactive-bg, var(--color-primary)) !important;
+    color: var(--color-text-inverse);
+  }
+
+  .app-canvas__doc-tab:not(.app-canvas__doc-tab--active):hover,
+  .app-canvas__doc-tab:not(.app-canvas__doc-tab--active):focus-visible {
+    color: var(--color-text-inverse);
+  }
+
+  .app-canvas__doc-tab-close {
+    color: color-mix(in srgb, var(--color-text-inverse) 85%, transparent);
+  }
+
+  .app-canvas__doc-tab-close:hover {
+    color: var(--color-text-inverse);
+    background: color-mix(in srgb, var(--color-black) 12%, transparent);
+  }
+
+  .app-canvas__doc-tab-new {
+    color: var(--color-text-inverse);
+  }
+
+  .app-canvas__doc-tab-new:hover {
+    color: var(--color-text-inverse);
+    background: color-mix(in srgb, var(--color-black) 12%, transparent);
+  }
+
+  .app-canvas__doc-tab--active {
+    background-color: var(--color-canvas-tab-active-bg, #E4DFB5) !important;
+    border-color: var(--color-border-default);
+    border-bottom-color: var(--color-canvas-tab-active-bg, #E4DFB5) !important;
+  }
+
+  .app-canvas__doc-tab:not(.app-canvas__doc-tab--active):hover::after,
+  .app-canvas__doc-tab:not(.app-canvas__doc-tab--active):focus-visible::after {
+    background-color: var(--color-canvas-tab-hover-bg, var(--color-primary-hover)) !important;
+  }
+
+  .journey-flow-toolbar__run-btn:not(:disabled) {
+    background-color: var(--color-primary) !important;
+  }
+
+  .journey-flow-toolbar__run-btn:not(:disabled):hover {
+    background-color: var(--color-primary-hover) !important;
+  }
+
+  .add-new-step-popover__submit,
+  .add-new-phase-popover__submit {
+    background: var(--color-primary) !important;
+    color: var(--color-text-inverse) !important;
+  }
+}
+
+html.branding-gradient .layout-app.bg-transparent,
+html.branding-gradient .app-layout-shell {
+  background-color: transparent;
+}

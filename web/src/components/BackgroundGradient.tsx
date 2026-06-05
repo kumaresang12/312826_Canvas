@@ -1,8 +1,18 @@
 import { useTheme } from '../contexts/ThemeProvider';
+import { isFlatBranding } from '../theme/applyBrandingStyle';
 import { img } from '../utils/assets';
 
 export function BackgroundGradient() {
-  const { mode } = useTheme();
+  const { mode, brandingStyle } = useTheme();
+
+  if (isFlatBranding(brandingStyle)) {
+    return (
+      <div
+        className="app-shell__bg-gradient absolute inset-0 overflow-hidden pointer-events-none bg-bg-canvas"
+        aria-hidden="true"
+      />
+    );
+  }
 
   return (
     <div

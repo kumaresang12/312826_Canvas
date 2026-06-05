@@ -7,7 +7,17 @@
  */
 
 export type ThemeMode = 'light' | 'dark';
-export type TenantId = 'default' | 'reinvention' | 'accenture' | string;
+export type TenantId = 'default' | 'reinvention' | 'accenture' | 'client' | string;
+
+/**
+ * Visual branding presentation.
+ * - gradient: existing linear-gradient accents (default, accenture, fallback)
+ * - flat: solid colors only (client white-label)
+ */
+export type BrandingStyle = 'gradient' | 'flat';
+
+/** Named client white-label palette presets (mock API + runtime switcher). */
+export type ClientBrandingPresetId = 'organic-sage' | 'earth-tones';
 
 /** Raw brand palette (literal hex / gradients — no var() references). */
 export interface BrandPalette {
@@ -183,6 +193,8 @@ export interface ThemeConfig {
   id: TenantId;
   name: string;
   mode: ThemeMode;
+  /** Omit or `gradient` for default/accenture; `flat` for client branding */
+  brandingStyle?: BrandingStyle;
   brand: BrandPalette;
   assets: ThemeAssets;
   colors: ColorPalette;
@@ -200,9 +212,11 @@ export interface ThemeConfig {
 }
 
 export interface ApiThemeTokens {
+  brandingStyle?: BrandingStyle;
   brand?: Partial<BrandPalette>;
   assets?: Partial<ThemeAssets>;
   colors?: Partial<ColorPalette>;
+  darkColors?: Partial<ColorPalette>;
   journeyBadges?: Partial<JourneyBadgeColors>;
   brandSizing?: Partial<BrandSizing>;
   typography?: Partial<TypographyConfig>;
@@ -216,8 +230,16 @@ export interface ApiThemeTokens {
 export interface ThemeContextValue {
   currentTheme: ThemeConfig;
   tenantId: TenantId;
+  brandingStyle: BrandingStyle;
+  /** Active client palette preset when tenant uses flat/client branding */
+  clientBrandingPresetId: ClientBrandingPresetId;
   mode: ThemeMode;
+  /** True when API branding tokens were merged over the base theme */
+  isBrandingFromApi: boolean;
   setTheme: (tenantId: TenantId) => void;
+  setClientBrandingPreset: (presetId: ClientBrandingPresetId) => void;
   setMode: (mode: ThemeMode) => void;
   applyTheme: (theme: ThemeConfig) => void;
+  /** Bind branding from API (or clear with null). Used by fetch layer and tests. */
+  applyApiBrandingTokens: (tokens: ApiThemeTokens | null) => void;
 }

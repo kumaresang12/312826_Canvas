@@ -1,3 +1,6 @@
+import { buildClientBrandingApiResponse, DEFAULT_CLIENT_BRANDING_PRESET_ID } from './clientBrandingPresets';
+import { mapApiBrandingResponse } from './mapApiBrandingResponse';
+import { mergeThemeWithApiTokens } from './mergeTheme';
 import { reinventionDarkCssVariables, reinventionLightCssVariables } from './reinventionCssVars';
 import type { ThemeConfig } from './types';
 
@@ -242,12 +245,33 @@ export const accentureTheme: ThemeConfig = {
   darkCssVariables: reinventionDarkCssVariables,
 };
 
-export const defaultTheme: ThemeConfig = reinventionTheme;
+/** Default / fallback — existing linear-gradient branding (unchanged). */
+export const defaultTheme: ThemeConfig = {
+  ...reinventionTheme,
+  id: 'default',
+  name: 'Default',
+  brandingStyle: 'gradient',
+};
+
+/**
+ * Client white-label — flat branding + high-contrast palette from clientBrandingPalette.
+ * API/mock tokens merge on top at runtime (branding-api.ts).
+ */
+export const clientTheme: ThemeConfig = mergeThemeWithApiTokens(
+  {
+    ...reinventionTheme,
+    id: 'client',
+    name: 'Client',
+    brandingStyle: 'flat',
+  },
+  mapApiBrandingResponse(buildClientBrandingApiResponse(DEFAULT_CLIENT_BRANDING_PRESET_ID)),
+);
 
 export const themes: Record<string, ThemeConfig> = {
   default: defaultTheme,
-  reinvention: reinventionTheme,
-  accenture: accentureTheme,
+  reinvention: { ...reinventionTheme, brandingStyle: 'gradient' },
+  accenture: { ...accentureTheme, brandingStyle: 'gradient' },
+  client: clientTheme,
 };
 
 export const getThemeByTenant = (tenantId: string): ThemeConfig => {

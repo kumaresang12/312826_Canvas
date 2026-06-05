@@ -31,6 +31,7 @@ export function mergeThemeWithApiTokens(
 
   return {
     ...baseTheme,
+    brandingStyle: apiTokens.brandingStyle ?? baseTheme.brandingStyle,
     brand:
       apiTokens.brand != null && Object.keys(apiTokens.brand).length > 0
         ? { ...baseTheme.brand, ...apiTokens.brand }
@@ -51,6 +52,10 @@ export function mergeThemeWithApiTokens(
       apiTokens.colors != null && Object.keys(apiTokens.colors).length > 0
         ? { ...baseTheme.colors, ...apiTokens.colors }
         : baseTheme.colors,
+    darkColors:
+      apiTokens.darkColors != null && Object.keys(apiTokens.darkColors).length > 0
+        ? { ...baseTheme.darkColors, ...apiTokens.darkColors }
+        : baseTheme.darkColors,
     typography: mergeTypography(baseTheme.typography, apiTokens.typography),
     spacing:
       apiTokens.spacing != null && Object.keys(apiTokens.spacing).length > 0

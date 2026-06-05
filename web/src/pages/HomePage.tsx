@@ -16,10 +16,8 @@ import { useNavigate } from "react-router-dom";
 import BrainModelMenu from "../components/BrainModelMenu";
 import HomePlusMenu from "../components/HomePlusMenu";
 import { useCreateChatSession } from "../api/session-api";
-import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/paths";
 import "../styles/home-page.scss";
-import { img } from "../utils/assets";
 import Stars from "/images/stars.svg";
 
 // Tailwind 'md' breakpoint
@@ -119,7 +117,6 @@ const HomePage: React.FC = () => {
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
-  const { mode } = useTheme();
   const hasHomeInputContent =
     inputValue.trim().length > 0 || homeSelectedFiles.length > 0;
 
@@ -236,16 +233,6 @@ const HomePage: React.FC = () => {
 
   return (
     <div className="home-page relative w-full h-full min-h-0 overflow-hidden flex flex-col">
-      <div
-        className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none z-0"
-        aria-hidden="true"
-      >
-        <img
-          src={mode === "dark" ? img("home-bg-dark.svg") : img("home-bg.svg")}
-          alt=""
-          className="max-w-full max-h-full w-auto h-auto object-contain"
-        />
-      </div>
       <div className="home-main relative z-10 mx-auto max-w-5xl w-full px-0 pb-0 flex-1 flex flex-col justify-center min-h-0">
         <header className="text-left mb-spacing-md sm:mb-spacing-lg">
           <div className="ml-0 pl-0 flex items-end justify-between gap-spacing-md">
@@ -367,7 +354,7 @@ const HomePage: React.FC = () => {
               disableAuxiliaryControls={false}
               containerClassName={`mx-auto ${
                 hasHomeInputContent
-                  ? "!border-0 !bg-[linear-gradient(135deg,var(--color-brand-teal),var(--color-brand-gold))] !p-px"
+                  ? "!border-0 !bg-[var(--branding-input-ring)] !p-px"
                   : ""
               }`}
               buttonSize="sm"

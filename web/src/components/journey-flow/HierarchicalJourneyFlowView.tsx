@@ -4718,34 +4718,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
           {/* Run Button - enabled only for approved journey with selected steps */}
           <button
-            className="ml-3 flex items-center justify-center"
+            type="button"
+            className="journey-flow-toolbar__run-btn"
             disabled={isCollabChat || !isRunButtonEnabled}
             aria-disabled={isCollabChat || !isRunButtonEnabled}
-            style={{
-              background:
-                !isCollabChat && isRunButtonEnabled
-                  ? '#46AFB8'
-                  : 'rgb(167, 216, 222)',
-              color: 'rgb(255, 255, 255)',
-              fontWeight: 400,
-              // fontSize: '64px', // commented as per user
-              borderRadius: '12px',
-              width: '64px',
-              height: '42px',
-              lineHeight: 1,
-              borderWidth: 'medium',
-              borderStyle: 'none',
-              borderColor: 'currentcolor',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-              letterSpacing: 0,
-              padding: 0,
-              cursor:
-                !isCollabChat && isRunButtonEnabled
-                  ? 'pointer'
-                  : 'not-allowed',
-              transition: 'background 0.2s',
-              opacity: !isCollabChat && isRunButtonEnabled ? 1 : 0.75,
-            }}
             onClick={handleRunSelectedSteps}
           >
             Run

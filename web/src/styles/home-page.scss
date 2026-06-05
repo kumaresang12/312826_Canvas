@@ -515,6 +515,17 @@
   -webkit-text-fill-color: transparent !important;
 }
 
+html.branding-flat .home-hero-gradient {
+  background-image: none;
+  color: var(--color-brand-teal) !important;
+  -webkit-text-fill-color: var(--color-brand-teal) !important;
+}
+
+html.branding-flat .home-feature-card {
+  background: var(--home-feature-card-bg);
+  border: 1px solid var(--color-brand-teal);
+}
+
 .home-feature-card {
   color: var(--color-text-primary) !important;
   background:

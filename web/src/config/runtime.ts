@@ -27,6 +27,14 @@ export interface RuntimeConfig {
   VITE_TOOLS_URL?: string;
   VITE_X_API_KEY?: string;
   VITE_TENANT_ID?: string;
+  /** Optional GET path for tenant branding (default: /v1/branding/config) */
+  VITE_BRANDING_API_PATH?: string;
+  /** When "true", fetch branding from API for all tenants (not only client) */
+  VITE_BRANDING_FROM_API?: string;
+  /** When "true", use in-app mock branding fixtures (src/mocks/clientBrandingFixtures.ts) */
+  VITE_USE_MOCK_BRANDING?: string;
+  /** Client palette preset: organic-sage | earth-tones (see clientBrandingPresets.ts) */
+  VITE_CLIENT_BRANDING_PRESET?: string;
   VITE_IH_TENANT_ID?: string;
   VITE_KEYCLOAK_URL?: string;
   VITE_KEYCLOAK_REALM?: string;

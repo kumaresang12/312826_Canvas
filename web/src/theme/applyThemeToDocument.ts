@@ -1,3 +1,4 @@
+import { applyBrandingStyle, resolveBrandingStyle } from './applyBrandingStyle';
 import type { ColorPalette, ThemeConfig, ThemeMode } from './types';
 
 const toKebabCase = (str: string) =>
@@ -77,6 +78,9 @@ export function buildThemeCssVariables(
   vars['--color-text-caption'] = colors.textSecondary;
   vars['--color-bg-canvas'] = colors.bgDefault;
   vars['--color-canvas-header-bg'] = colors.bgDefault;
+  vars['--color-canvas-tab-inactive-bg'] = colors.bgDefault;
+  vars['--color-canvas-tab-active-bg'] = colors.bgWhite ?? brand.white;
+  vars['--color-canvas-tab-hover-bg'] = colors.bgDefault;
   vars['--color-avatar-bg'] = colors.bgMuted;
   vars['--color-border-focus'] = colors.borderFocus;
 
@@ -140,6 +144,8 @@ export function buildThemeCssVariables(
     Object.assign(vars, theme.darkCssVariables);
   }
 
+  applyBrandingStyle(vars, theme);
+
   return vars;
 }
 
@@ -171,6 +177,11 @@ export function applyThemeToDocument(
     root.classList.remove('light', 'dark');
     root.classList.add(mode);
   }
+
+  const brandingStyle = resolveBrandingStyle(theme);
+  root.dataset.brandingStyle = brandingStyle;
+  root.classList.remove('branding-gradient', 'branding-flat');
+  root.classList.add(brandingStyle === 'flat' ? 'branding-flat' : 'branding-gradient');
 
   if (theme.customCSS) {
     let styleElement = document.getElementById('custom-theme-styles');

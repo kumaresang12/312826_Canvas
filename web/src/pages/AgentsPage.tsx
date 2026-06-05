@@ -220,7 +220,7 @@ export default function AgentsPage() {
               <div
                 key={agent.agent_id}
                 onClick={() => handleCardClick(agent.agent_id)}
-                className="group relative flex w-full cursor-pointer flex-col rounded-lg border border-border-default bg-bg-default p-6 shadow-sm transition-all hover:border-transparent hover:shadow-card hover:[background:linear-gradient(var(--color-bg-default),var(--color-bg-default))_padding-box,linear-gradient(90deg,#46AFB8,#E5B659)_border-box]"
+                className="group relative flex w-full cursor-pointer flex-col rounded-lg border border-border-default bg-bg-default p-6 shadow-sm transition-all hover:border-transparent hover:shadow-card hover:[background:linear-gradient(var(--color-bg-default),var(--color-bg-default))_padding-box,var(--branding-surface-border)_border-box]"
               >
                 {/* Dropdown menu */}
                 <div className="absolute right-4 top-4">

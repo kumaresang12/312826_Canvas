@@ -14,6 +14,9 @@
   --color-text-inverse: var(--color-white);
   --color-bg-canvas: var(--color-bg-default);
   --color-canvas-header-bg: var(--color-bg-default);
+  --color-canvas-tab-inactive-bg: var(--color-canvas-header-bg);
+  --color-canvas-tab-active-bg: var(--color-bg-white);
+  --color-canvas-tab-hover-bg: var(--color-canvas-header-bg);
   --color-avatar-bg: var(--color-bg-muted);
   --color-journey-badge-under-review: var(--color-journey-badge-defined);
 

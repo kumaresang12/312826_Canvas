@@ -415,7 +415,7 @@ export default function ProjectsPage() {
                 <Link
                   key={project.id}
                   to={`${ROUTE_PATHS.HOME}/projects/${project.id}`}
-                  className="group relative flex w-full cursor-pointer flex-col rounded-lg border border-border-default bg-bg-default p-6 shadow-sm transition-all hover:border-transparent hover:shadow-card hover:[background:linear-gradient(var(--color-bg-default),var(--color-bg-default))_padding-box,linear-gradient(90deg,#46AFB8,#E5B659)_border-box]"
+                  className="group relative flex w-full cursor-pointer flex-col rounded-lg border border-border-default bg-bg-default p-6 shadow-sm transition-all hover:border-transparent hover:shadow-card hover:[background:linear-gradient(var(--color-bg-default),var(--color-bg-default))_padding-box,var(--branding-surface-border)_border-box]"
                 >
                   {/* Action Icons - Top Right (always visible) */}
                   <div className="absolute right-4 top-6 flex items-center gap-0 opacity-100">
