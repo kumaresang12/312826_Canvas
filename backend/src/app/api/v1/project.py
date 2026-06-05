@@ -68,6 +68,7 @@ from app.services.project_service_new import (
     create_project,
     get_project_entity,
     is_duplicate_project_name,
+    is_chat_session_in_ask_mode,
     update_project as update_project_new,
 )
 from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse, ProjectAuditUser
@@ -1072,6 +1073,20 @@ async def create_project_handler(
                     "message": "Chat session linked to project.",
                 },
             )
+            if is_chat_session_in_ask_mode(request.chat_session_id, tenant_id):
+                emit_audit_event(
+                    event_type="project.created.from_ask_mode_session",
+                    resource_type="project",
+                    resource_id=str(project_id),
+                    tenant_id=tenant_id,
+                    user_id=str(user_id),
+                    project_id=project_id,
+                    event_data={
+                        "chat_session_id": str(request.chat_session_id),
+                        "action_type": "ask_mode_session_conversion",
+                        "message": "Project created from ask-mode session.",
+                    },
+                )
 
         return CreateProjectResponse(
             project_id=project_id,
