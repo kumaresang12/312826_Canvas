@@ -90,6 +90,7 @@ const DEMO_AUDIENCE_DETAIL: Record<
     metrics: Array<{ label: string; value: string }>;
     primary?: boolean;
     imageBg?: string;
+    imageUrl?: string;  // future Canon field (RIAI-3656); undefined until Canon serves audience imagery
   }
 > = {
   // API-real segment names (seed_being_demo_data)
