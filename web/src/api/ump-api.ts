@@ -258,3 +258,16 @@ export async function clarifyBrief(
   });
   return res.json() as Promise<Brief>;
 }
+
+/** Wire shape returned by GET /v1/canon/channels (ChannelRead in UMP API). */
+export interface CanonChannel {
+  id: string;
+  name: string;
+  channel_type: string | null;
+}
+
+/** Fetch all platform-global channels from Canon (DD-20, not tenant-scoped). */
+export async function getChannels(): Promise<CanonChannel[]> {
+  const res = await umpFetch('/v1/canon/channels');
+  return res.json() as Promise<CanonChannel[]>;
+}

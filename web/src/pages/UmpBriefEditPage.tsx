@@ -11,7 +11,7 @@ import {
 } from 'react-icons/lu';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, getUmpBaseUrl, patchBrief, submitBrief, UmpApiError } from '../api/ump-api';
+import { getBrief, getChannels, getUmpBaseUrl, patchBrief, submitBrief, UmpApiError } from '../api/ump-api';
 import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CalendarPicker from '../components/brief/CalendarPicker';
@@ -29,17 +29,21 @@ import type { Brief } from '../types/brief';
 import { formatBudgetAmount, getBrandPack, getBudget, getObjective } from '../utils/briefView';
 import { timelineErrorMessage } from '../utils/timelineErrors';
 import {
-  CHANNEL_CATALOGUE,
+  CHANNEL_DISPLAY_NAMES,
+  CHANNEL_ICON_MAP,
+  DEFAULT_CHANNEL_ICON,
+  PRIMARY_CHANNEL_NAMES,
   KPI_CALCULATIONS,
   KPI_METRIC_CATALOGUE,
   REGION_CATALOGUE,
+  type ChannelCatalogueItem,
   type KpiCalculation,
   type KpiRow,
 } from './briefCatalogues';
 
-// Catalogues moved to ./briefCatalogues (CHANNEL_CATALOGUE,
-// KPI_METRIC_CATALOGUE, KPI_CALCULATIONS, REGION_CATALOGUE + KpiCalculation,
-// KpiRow types) — imported above. (Sergio review on PR #486.)
+// Catalogues in ./briefCatalogues (KPI_METRIC_CATALOGUE, KPI_CALCULATIONS,
+// REGION_CATALOGUE + KpiCalculation, KpiRow types, CHANNEL_ICON_MAP,
+// PRIMARY_CHANNEL_NAMES, ChannelCatalogueItem) — imported above. (Sergio review on PR #486.)
 
 // Stub Customer Base + Sales stats per selected region, matches Figma frame
 // 22 numbers for UK / US / Asia. Other regions get placeholder TBC values.
@@ -86,6 +90,7 @@ const DEMO_AUDIENCE_DETAIL: Record<
     metrics: Array<{ label: string; value: string }>;
     primary?: boolean;
     imageBg?: string;
+    imageUrl?: string;  // future Canon field (RIAI-3656); undefined until Canon serves audience imagery
   }
 > = {
   // API-real segment names (seed_being_demo_data)
@@ -292,6 +297,8 @@ export default function UmpBriefEditPage() {
   // diverges from `selectedChannels` while the user is mid-edit; Submit
   // copies draft → selectedChannels + autoSave + phase advance.
   const [channelsDraft, setChannelsDraft] = useState<string[]>([]);
+  const [channelCatalogue, setChannelCatalogue] = useState<ChannelCatalogueItem[]>([]);
+  const [catalogueLoading, setCatalogueLoading] = useState(true);
   const [selectedKpis, setSelectedKpis] = useState<string[]>([]);
   const [customKpi, setCustomKpi] = useState('');
   const [customKpiUserMessage, setCustomKpiUserMessage] = useState('');
@@ -333,7 +340,14 @@ export default function UmpBriefEditPage() {
   // and the Edit Sections dropdown. Computed alongside viewingSubmitted
   // so callers can `canEdit && startEdit()` uniformly rather than
   // repeating the negation everywhere.
-  const canEdit = !viewingSubmitted;
+  // Also block editing when the brief has left Draft state (InReview /
+  // Approved / Locked) — brief.state is undefined while the stream is
+  // still generating (safe to allow editing then).
+  const canEdit =
+    !viewingSubmitted &&
+    brief?.state !== 'InReview' &&
+    brief?.state !== 'Approved' &&
+    brief?.state !== 'Locked';
   // RIAI-5272 / RIAI-5273 (Carlo QA, scope reversal approved by Malavika):
   // Objective and Budget are intent-derived (the user already typed them in
   // the prompt), so they are ALWAYS pre-populated from the NLP-extracted
@@ -379,6 +393,47 @@ export default function UmpBriefEditPage() {
 
   const attachmentsKey = (block: AttachBlock) =>
     `ump:attachments:${briefId ?? 'pending'}:${block}`;
+
+  // Fetch platform-global channel catalogue from Canon on mount.
+  // Uses name.toLowerCase() as id for backward compat with resolve_channel_ids (case-insensitive name match).
+  useEffect(() => {
+    let cancelled = false;
+    getChannels()
+      .then((channels) => {
+        if (cancelled) return;
+        setChannelCatalogue(
+          channels.map((ch) => {
+            const key = ch.name.toLowerCase();
+            return {
+              id: key,
+              name: ch.name,
+              Icon: CHANNEL_ICON_MAP[key] ?? DEFAULT_CHANNEL_ICON,
+              primary: PRIMARY_CHANNEL_NAMES.has(key),
+            };
+          }),
+        );
+      })
+      .catch(() => {
+        // Canon unavailable — fall back to the curated icon map so the block
+        // stays usable. CHANNEL_DISPLAY_NAMES gives correct casing (TikTok not Tiktok).
+        if (!cancelled) {
+          setChannelCatalogue(
+            Object.entries(CHANNEL_ICON_MAP).map(([key, Icon]) => ({
+              id: key,
+              name: CHANNEL_DISPLAY_NAMES[key] ?? (key.charAt(0).toUpperCase() + key.slice(1)),
+              Icon,
+              primary: PRIMARY_CHANNEL_NAMES.has(key),
+            })),
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCatalogueLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Hydrate attachments from localStorage when brief id is known.
   useEffect(() => {
@@ -562,6 +617,10 @@ export default function UmpBriefEditPage() {
     getBrief(briefId)
       .then((b) => {
         setBrief(b);
+        // Non-Draft briefs loaded via GET (InReview / Approved / Locked) have no
+        // prefill-vs-DIY decision to make — seed prefillChoice so cardsReady flips
+        // true without waiting for the ?view=submitted URL param (RIAI-5585 followup).
+        if (b.state !== 'Draft') setPrefillChoice('prefill');
         setLoadError(null);
         // RIAI-3656 (Stream G) — read singular field until backend ships
         // a `selectedAudiences` array, then prefer the array if present.
@@ -579,7 +638,21 @@ export default function UmpBriefEditPage() {
           // entering edit mode doesn't immediately look "dirty".
           setChannelsDraft(b.selectedChannels);
         }
-        if (b.selectedKpis?.length) setSelectedKpis(b.selectedKpis);
+        if (b.selectedKpis?.length) {
+          setSelectedKpis(b.selectedKpis);
+          // Rebuild kpiRows so the card's done-state list renders on reload.
+          // calculation/displayAs default since the backend only stores metricIds.
+          setKpiRows(
+            b.selectedKpis.map((metricId) => {
+              const def = KPI_METRIC_CATALOGUE.find((m) => m.id === metricId);
+              return {
+                metricId,
+                calculation: 'Percentage' as KpiCalculation,
+                displayAs: def?.defaultDisplay ?? metricId,
+              };
+            }),
+          );
+        }
         if (b.region?.length) {
           setRegion(b.region);
           // Seed the draft alongside so re-entering edit mode doesn't
@@ -680,7 +753,19 @@ export default function UmpBriefEditPage() {
     if (snap.selectedAudiences) setSelectedAudiences(snap.selectedAudiences);
     if (snap.selectedChannels) setSelectedChannels(snap.selectedChannels);
     if (snap.channelsDraft) setChannelsDraft(snap.channelsDraft);
-    if (snap.selectedKpis) setSelectedKpis(snap.selectedKpis);
+    if (snap.selectedKpis) {
+      setSelectedKpis(snap.selectedKpis);
+      setKpiRows(
+        snap.selectedKpis.map((metricId) => {
+          const def = KPI_METRIC_CATALOGUE.find((m) => m.id === metricId);
+          return {
+            metricId,
+            calculation: 'Percentage' as KpiCalculation,
+            displayAs: def?.defaultDisplay ?? metricId,
+          };
+        }),
+      );
+    }
     if (snap.region) setRegion(snap.region);
     if (snap.regionDraft) setRegionDraft(snap.regionDraft);
     if (typeof snap.messaging === 'string') setMessaging(snap.messaging);
@@ -1547,6 +1632,20 @@ export default function UmpBriefEditPage() {
               // shows a clickable WaitingForInput entry (below).
               const inEditing = audienceEditing;
               const activeIds = audienceEditing ? audienceDraft : selectedAudiences;
+              // Done-state uses ALL audienceOptions (not just stub-matched) so a
+              // selected segment without DEMO_AUDIENCE_DETAIL entry still renders
+              // instead of showing an empty grid. Edit-mode still uses allSegments
+              // (stub-filtered) to avoid showing unstyled cards while picking.
+              const doneSegments = (brief?.audienceOptions ?? []).filter(
+                (s) => activeIds.includes(s.id),
+              );
+              // If audienceOptions is empty/missing but IDs are committed (e.g.
+              // stream didn't complete or Canon was down), synthesise minimal
+              // placeholder entries so the done-state still renders a card per selection.
+              const displaySegments =
+                !inEditing && done && doneSegments.length === 0
+                  ? activeIds.map((id) => ({ id, name: id, engagementRate: 0, source: '' }))
+                  : doneSegments;
               return (
                 <SectionCard
                   label="Audience"
@@ -1568,18 +1667,23 @@ export default function UmpBriefEditPage() {
                       <div className="h-72 shimmer rounded-xl" />
                       <div className="h-72 shimmer rounded-xl" />
                     </div>
-                  ) : segmentsFound === 0 || (!audienceEditing && !done) ? (
+                  ) : !done && (segmentsFound === 0 || !audienceEditing) ? (
                     // RIAI-4963 follow-up: click to enter editing so the
                     // kebab path is mirrored by a clearly clickable card.
                     // RIAI-5274 (Carlo QA): also collapse to this entry when
                     // segments exist but nothing is selected yet — was
                     // pre-expanding the full grid on load.
+                    // Note: segmentsFound===0 no longer overrides done=true —
+                    // a selected audience always renders its card, even when
+                    // audienceOptions is empty (e.g. stream didn't complete).
                     <WaitingForInput onClick={canEdit ? startAudienceEditing : undefined} />
                   ) : (
                     <div>
-                      <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
+                      {inEditing && (
+                        <p className="text-xs text-ink-500 mb-3">Select audience(s).</p>
+                      )}
                       <div className={`grid gap-3 ${inEditing ? 'grid-cols-3' : 'grid-cols-1'}`}>
-                        {(inEditing ? allSegments : allSegments.filter((s) => activeIds.includes(s.id))).map((seg) => {
+                        {(inEditing ? allSegments : displaySegments).map((seg) => {
                           // Merge demo detail keyed by segment name. The UMP
                           // audience_matcher returns id/name/engagementRate/
                           // source today; the rest is stubbed here.
@@ -1977,7 +2081,7 @@ export default function UmpBriefEditPage() {
                   saved={done && !channelsEditing && !!autoSavedAt}
                   onMenuClick={canEdit ? startChannelsEdit : undefined}
                 >
-                  {channelsShimmer ? (
+                  {channelsShimmer || catalogueLoading ? (
                     <div className="grid grid-cols-3 gap-3">
                       <div className="h-14 shimmer rounded-xl" />
                       <div className="h-14 shimmer rounded-xl" />
@@ -2000,7 +2104,7 @@ export default function UmpBriefEditPage() {
                         )}
                       </div>
                       <div className="grid grid-cols-3 gap-3">
-                        {CHANNEL_CATALOGUE.map((ch) => {
+                        {channelCatalogue.map((ch) => {
                           const isSelected = sel(ch.id);
                           return (
                             <button
@@ -2052,7 +2156,7 @@ export default function UmpBriefEditPage() {
                   ) : (
                     <div className="space-y-2">
                       {selectedChannels.map((id) => {
-                        const ch = CHANNEL_CATALOGUE.find((c) => c.id === id);
+                        const ch = channelCatalogue.find((c) => c.id === id);
                         if (!ch) return null;
                         return (
                           <div
@@ -2079,7 +2183,7 @@ export default function UmpBriefEditPage() {
                 - Done: bare list, "Last edited by …" meta. */}
             {cardsReady && (() => {
               const metricRefs = brief?.kpiSuggestions?.length ?? 0;
-              const done = kpiRows.length > 0;
+              const done = kpiRows.length >= 2;
               const availableForAdd = KPI_METRIC_CATALOGUE.filter(
                 (m) => !kpiRows.some((r) => r.metricId === m.id),
               );
@@ -2092,7 +2196,7 @@ export default function UmpBriefEditPage() {
                     backendStatus: brief?.sectionStatus?.kpi?.status,
                     isEditing: kpiEditing,
                     isSaving: false,
-                    hasContent: kpiRows.length > 0,
+                    hasContent: kpiRows.length >= 2,
                   })}
                   source="canon"
                   meta={
@@ -2218,7 +2322,7 @@ export default function UmpBriefEditPage() {
                               setKpiAddOpen(false);
                               commitKpis();
                             }}
-                            disabled={kpiRows.length === 0}
+                            disabled={kpiRows.length < 2}
                             className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                           >
                             Done
@@ -2277,7 +2381,15 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !timelineEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !timelineEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? () => { setTimelineError(null); setTimelineEditing(true); } : undefined}
+                  onMenuClick={canEdit ? () => {
+                    setTimelineDraft({
+                      launch: brief?.timeline?.launch?.slice(0, 10) ?? '',
+                      start: brief?.timeline?.start?.slice(0, 10) ?? '',
+                      end: brief?.timeline?.end?.slice(0, 10) ?? '',
+                    });
+                    setTimelineError(null);
+                    setTimelineEditing(true);
+                  } : undefined}
                   onFocus={() => setFocusedBlock('timeline')}
                 >
                   {timelineEditing ? (
@@ -2392,7 +2504,7 @@ export default function UmpBriefEditPage() {
                             disabled={!timelineDraft.launch && !timelineDraft.start && !timelineDraft.end}
                             className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                           >
-                            Submit
+                            Save
                           </button>
                         </div>
                       </div>

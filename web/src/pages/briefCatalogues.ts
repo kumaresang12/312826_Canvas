@@ -5,19 +5,18 @@
  * on layout + state machinery, and the catalogues become independently
  * unit-testable. (Sergio review on PR #486.)
  *
- * All four catalogues match Figma "Delivery V0.1" Flow rows:
- *   - CHANNEL_CATALOGUE   → row 8 (Channels block)
+ * Static catalogues match Figma "Delivery V0.1" Flow rows:
  *   - KPI_METRIC_CATALOGUE → row 9 (KPI block)
  *   - KPI_CALCULATIONS    → row 9 (KPI block — Calculation dropdown)
  *   - REGION_CATALOGUE    → row 11 (Region block)
- *
- * TODO(RIAI-3656): replace with Canon-sourced catalogues once the
- * ontology serves them; until then these are hand-curated to the Figma
- * spec.
+ * Channels (row 8) are fetched dynamically from GET /v1/canon/channels;
+ * CHANNEL_ICON_MAP, PRIMARY_CHANNEL_NAMES, and DEFAULT_CHANNEL_ICON
+ * are helpers for the runtime fetch and its fallback.
  */
 
 import {
   FaFacebook,
+  FaGlobe,
   FaInstagram,
   FaLinkedin,
   FaPinterest,
@@ -25,25 +24,47 @@ import {
   FaTiktok,
 } from 'react-icons/fa';
 
-/**
- * Curated channel catalogue used by the Channels block. Backend may
- * return a subset under `brief.channels`; this mapping pulls brand
- * iconography in + flags the two AI-recommended primaries with the
- * violet sparkle.
- */
-export const CHANNEL_CATALOGUE: {
-  id: string;
+/** Shape of a channel entry used by the Channels block grid and done-state list. */
+export type ChannelCatalogueItem = {
+  id: string;       // name.toLowerCase() — matches resolve_channel_ids case-insensitive name lookup
   name: string;
   Icon: typeof FaInstagram;
   primary?: boolean;
-}[] = [
-  { id: 'instagram', name: 'Instagram', Icon: FaInstagram, primary: true },
-  { id: 'tiktok', name: 'TikTok', Icon: FaTiktok, primary: true },
-  { id: 'snapchat', name: 'Snapchat', Icon: FaSnapchat },
-  { id: 'facebook', name: 'Facebook', Icon: FaFacebook },
-  { id: 'pinterest', name: 'Pinterest', Icon: FaPinterest },
-  { id: 'linkedin', name: 'LinkedIn', Icon: FaLinkedin },
-];
+};
+
+/** Generic fallback icon for channels that have no branded icon. */
+export const DEFAULT_CHANNEL_ICON = FaGlobe;
+
+/**
+ * Brand icon lookup keyed by lowercase channel name.
+ * Merged with GET /v1/canon/channels results at runtime.
+ * Channels not in this map get DEFAULT_CHANNEL_ICON.
+ */
+export const CHANNEL_ICON_MAP: Record<string, typeof FaInstagram> = {
+  instagram: FaInstagram,
+  tiktok: FaTiktok,
+  snapchat: FaSnapchat,
+  facebook: FaFacebook,
+  pinterest: FaPinterest,
+  linkedin: FaLinkedin,
+};
+
+/**
+ * Correct display names for channels whose lowercase key doesn't
+ * round-trip via simple capitalisation (e.g. "tiktok" → "TikTok").
+ * Used only in the Canon-unavailable fallback path.
+ */
+export const CHANNEL_DISPLAY_NAMES: Record<string, string> = {
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+  snapchat: 'Snapchat',
+  facebook: 'Facebook',
+  pinterest: 'Pinterest',
+  linkedin: 'LinkedIn',
+};
+
+/** Lowercase channel names that show the AI-recommended sparkle indicator. */
+export const PRIMARY_CHANNEL_NAMES = new Set(['instagram', 'tiktok']);
 
 /**
  * KPI metric catalogue used by the KPI block table editor. Primaries
