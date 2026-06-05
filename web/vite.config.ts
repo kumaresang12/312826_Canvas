@@ -13,14 +13,18 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const CANVAS_DEV_PORT = 3000;
 
 function buildFederationRemotes() {
-  const base = (process.env.VITE_ENVIRONMENT_URL || `http://localhost:${CANVAS_DEV_PORT}`).replace(
-    /\/$/,
-    '',
-  );
+  const environmentBase = process.env.VITE_ENVIRONMENT_URL?.replace(/\/$/, '');
 
   return Object.fromEntries(
     MICRO_FRONTEND_APPS.map((app) => {
-      const external = `${base}${app.dev.proxyPath}${app.dev.remoteEntryPath}`;
+      const envKey = `VITE_MF_${app.remoteName.replace(/-/g, '_').toUpperCase()}_REMOTE_URL`;
+      const fromEnv = process.env[envKey];
+      const sameOriginPath = `${app.dev.proxyPath}${app.dev.remoteEntryPath}`;
+
+      // Default: same-origin path so dev01/prod use the current host (not localhost baked in).
+      // Override with VITE_MF_*_REMOTE_URL or VITE_ENVIRONMENT_URL when needed.
+      const external =
+        fromEnv || (environmentBase ? `${environmentBase}${sameOriginPath}` : sameOriginPath);
 
       return [
         app.remoteName,
