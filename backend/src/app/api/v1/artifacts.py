@@ -136,8 +136,9 @@ async def upload_document(
 
         # Persist the optional prompt as an explicit user chat message row.
         prompt_text = (message or "").strip()
+        prompt_message_id: str | None = None
         if prompt_text:
-            log_conversation_message(
+            prompt_message_id = log_conversation_message(
                 chat_id=chat_id,
                 project_id=project_id if project_id else None,
                 tenant_id=tenant_id,
@@ -162,6 +163,7 @@ async def upload_document(
                 message=message or "",
                 ask_mode=ask_mode,
                 model=model,
+                prompt_message_id=prompt_message_id,
             ),
             media_type="text/event-stream",
         )

@@ -2900,6 +2900,8 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
             if ih_estatus == "completed":
                 tm = str(work_data.get("task_name") or "").strip().lower()
                 js = str(work_data.get("journey_status") or "").strip().lower()
+                if tm and tm != "execution":
+                    return [], state
                 if tm == "execution" and js == "failed":
                     return handle_journey_run_failed(work_data, state, context)
                 return handle_journey_run_completed(work_data, state, context)
