@@ -5,16 +5,18 @@
  * on layout + state machinery, and the catalogues become independently
  * unit-testable. (Sergio review on PR #486.)
  *
- * Three static catalogues match Figma "Delivery V0.1" Flow rows:
+ * Static catalogues match Figma "Delivery V0.1" Flow rows:
  *   - KPI_METRIC_CATALOGUE → row 9 (KPI block)
  *   - KPI_CALCULATIONS    → row 9 (KPI block — Calculation dropdown)
  *   - REGION_CATALOGUE    → row 11 (Region block)
  * Channels (row 8) are fetched dynamically from GET /v1/canon/channels;
- * CHANNEL_ICON_MAP and PRIMARY_CHANNEL_NAMES are helpers for that runtime fetch.
+ * CHANNEL_ICON_MAP, PRIMARY_CHANNEL_NAMES, and DEFAULT_CHANNEL_ICON
+ * are helpers for the runtime fetch and its fallback.
  */
 
 import {
   FaFacebook,
+  FaGlobe,
   FaInstagram,
   FaLinkedin,
   FaPinterest,
@@ -30,10 +32,13 @@ export type ChannelCatalogueItem = {
   primary?: boolean;
 };
 
+/** Generic fallback icon for channels that have no branded icon. */
+export const DEFAULT_CHANNEL_ICON = FaGlobe;
+
 /**
  * Brand icon lookup keyed by lowercase channel name.
  * Merged with GET /v1/canon/channels results at runtime.
- * Unknown channel names fall back to FaInstagram.
+ * Channels not in this map get DEFAULT_CHANNEL_ICON.
  */
 export const CHANNEL_ICON_MAP: Record<string, typeof FaInstagram> = {
   instagram: FaInstagram,
@@ -42,6 +47,20 @@ export const CHANNEL_ICON_MAP: Record<string, typeof FaInstagram> = {
   facebook: FaFacebook,
   pinterest: FaPinterest,
   linkedin: FaLinkedin,
+};
+
+/**
+ * Correct display names for channels whose lowercase key doesn't
+ * round-trip via simple capitalisation (e.g. "tiktok" → "TikTok").
+ * Used only in the Canon-unavailable fallback path.
+ */
+export const CHANNEL_DISPLAY_NAMES: Record<string, string> = {
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+  snapchat: 'Snapchat',
+  facebook: 'Facebook',
+  pinterest: 'Pinterest',
+  linkedin: 'LinkedIn',
 };
 
 /** Lowercase channel names that show the AI-recommended sparkle indicator. */

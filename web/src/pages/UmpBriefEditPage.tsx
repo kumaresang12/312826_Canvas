@@ -29,7 +29,9 @@ import type { Brief } from '../types/brief';
 import { formatBudgetAmount, getBrandPack, getBudget, getObjective } from '../utils/briefView';
 import { timelineErrorMessage } from '../utils/timelineErrors';
 import {
+  CHANNEL_DISPLAY_NAMES,
   CHANNEL_ICON_MAP,
+  DEFAULT_CHANNEL_ICON,
   PRIMARY_CHANNEL_NAMES,
   KPI_CALCULATIONS,
   KPI_METRIC_CATALOGUE,
@@ -404,19 +406,20 @@ export default function UmpBriefEditPage() {
             return {
               id: key,
               name: ch.name,
-              Icon: CHANNEL_ICON_MAP[key] ?? CHANNEL_ICON_MAP.instagram,
+              Icon: CHANNEL_ICON_MAP[key] ?? DEFAULT_CHANNEL_ICON,
               primary: PRIMARY_CHANNEL_NAMES.has(key),
             };
           }),
         );
       })
       .catch(() => {
-        // Canon unavailable — fall back to curated catalogue so the block stays usable.
+        // Canon unavailable — fall back to the curated icon map so the block
+        // stays usable. CHANNEL_DISPLAY_NAMES gives correct casing (TikTok not Tiktok).
         if (!cancelled) {
           setChannelCatalogue(
             Object.entries(CHANNEL_ICON_MAP).map(([key, Icon]) => ({
               id: key,
-              name: key.charAt(0).toUpperCase() + key.slice(1),
+              name: CHANNEL_DISPLAY_NAMES[key] ?? (key.charAt(0).toUpperCase() + key.slice(1)),
               Icon,
               primary: PRIMARY_CHANNEL_NAMES.has(key),
             })),
