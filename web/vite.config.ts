@@ -54,10 +54,15 @@ export default defineConfig({
     react(),
     federation({
       name: 'reinvent-canvas',
+      filename: 'remoteEntry.js',
+      exposes: {
+        './canvasHostStore': './src/stores/canvasHostStore.ts',
+      },
       remotes: buildFederationRemotes(),
       shared: {
         react: { requiredVersion: '^18.3.0' },
         'react-dom': { requiredVersion: '^18.3.0' },
+        zustand: { requiredVersion: '^5.0.2' },
       },
     }),
   ],

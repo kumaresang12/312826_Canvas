@@ -50,7 +50,7 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
       proxyPath: '/riai/canvas-em-web',
       previewOrigin: 'http://localhost:5174',
       remoteEntryPath: '/assets/remoteEntry.js',
-      packagePath: '../../312826_canvas-enterprise-memory',
+      packagePath: '../../312826_canvas-enterprise-memory/web',
     },
     tabTitle: 'Enterprise Memory Admin',
     openEvent: 'open-enterprise-memory-admin',

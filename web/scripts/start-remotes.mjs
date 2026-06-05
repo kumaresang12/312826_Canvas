@@ -12,7 +12,7 @@ const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REMOTES = [
   {
     label: '312826_canvas-enterprise-memory',
-    cwd: resolve(webRoot, '../../312826_canvas-enterprise-memory'),
+    cwd: resolve(webRoot, '../../312826_canvas-enterprise-memory/web'),
     entryUrl: 'http://localhost:5174/assets/remoteEntry.js',
   },
 ];
