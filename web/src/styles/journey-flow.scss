@@ -21,11 +21,11 @@
   transition: background 0.15s;
 }
 .journey-flow-step-node__menu-trigger:hover {
-  background: var(--color-bg-subtle, #f3f4f6);
+  background: var(--color-bg-subtle);
 }
 
 .journey-flow-step-node__menu-icon {
-  color: var(--color-icon-default, #808283);
+  color: var(--color-icon-default);
   width: 18px;
   height: 18px;
 }
@@ -41,7 +41,7 @@
   transition: background 0.15s;
 }
 .journey-flow-step-node__move-icon:hover {
-  background: var(--color-bg-subtle, #f3f4f6);
+  background: var(--color-bg-subtle);
 }
 .journey-flow-step-node--hovered .journey-flow-step-node__hover-icons,
 .journey-flow-step-node--selected .journey-flow-step-node__hover-icons {
@@ -369,8 +369,8 @@ $journey-flow-step-label-color: var(--color-text-primary);
   font-weight: var(--font-weight-phase-title);
   line-height: var(--font-line-height-phase-title);
   letter-spacing: var(--font-letter-spacing-phase-title);
-  background: var(--color-bg-muted, #f3f4f6);
-  border: 1px solid var(--color-border-default, #e5e7eb);
+  background: var(--color-bg-muted);
+  border: 1px solid var(--color-border-default);
   border-radius: 6px;
   padding: 6px 10px;
   outline: none;
@@ -407,10 +407,10 @@ $journey-flow-step-label-color: var(--color-text-primary);
   box-sizing: border-box;
 }
 
-/* Phase background header: fully opaque #fff so canvas dots do not show through */
+/* Phase background header: fully opaque var(--color-white) so canvas dots do not show through */
 .journey-flow-phase-background .journey-flow-phase-node__header {
-  background-color: #fff !important;
-  background: #fff !important;
+  background-color: var(--color-white) !important;
+  background: var(--color-white) !important;
   isolation: isolate;
 }
 
@@ -456,7 +456,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   fill: var(--color-bg-white);
   stroke-width: 1px;
   stroke: var(--color-border-default);
-  filter: drop-shadow(0 4px 21px rgba(0, 0, 0, 0.1));
+  filter: drop-shadow(0 4px 21px color-mix(in srgb, var(--color-black) 10%, transparent));
 }
 
 /* Completed step: inner box border with success green */
@@ -474,26 +474,26 @@ $journey-flow-step-label-color: var(--color-text-primary);
 /* Ready step: inner box border with success green */
 .journey-flow-step-node--ready .journey-flow-step-node__box {
   border-width: 1.829px;
-  border-color: #27d58f;
+  border-color: var(--color-journey-badge-completed);
 }
 
 /* Failed step: inner box border with red (e.g. step1_failed, 2_failed, failed) */
 .journey-flow-step-node--failed .journey-flow-step-node__box {
   border-width: 2px;
-  border-color: var(--color-error, #dc2626);
+  border-color: var(--color-error);
 }
 
 /* Not ready / Agent missing: step box border red to match badge */
 .journey-flow-step-node--not-ready .journey-flow-step-node__box {
   border-width: 2px;
-  border-color: var(--color-error, #dc2626) !important;
+  border-color: var(--color-error) !important;
 }
 
 /* Selected step: box keeps green border, same stroke for consistency with design */
 /* This rule must come after status rules to take precedence when a step is both selected and in a status */
 // .journey-flow-step-node--selected .journey-flow-step-node__box {
 //   border-width: 2.403px;
-//   border-color: #27D58F;
+//   border-color: var(--color-journey-badge-completed);
 // }
 
 /* The actual step shape (square with rounded top) â€“ white gap between border and background, label below */
@@ -516,7 +516,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   overflow: visible;
 }
 
-/* Inner area with #F5F8F8 background (sits inside the box padding, contains icon and badges) */
+/* Inner area with var(--color-bg-muted) background (sits inside the box padding, contains icon and badges) */
 .journey-flow-step-node__box-inner {
   position: absolute;
   inset: var(--spacing-6);
@@ -570,17 +570,17 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 /* Failed step: red circle */
 .journey-flow-step-node--failed .journey-flow-step-node__top-circle circle {
-  fill: var(--color-error, #dc2626);
+  fill: var(--color-error);
 }
 
 /* Not ready / Agent missing: red circle */
 .journey-flow-step-node--not-ready .journey-flow-step-node__top-circle circle {
-  fill: var(--color-error, #dc2626);
+  fill: var(--color-error);
 }
 
 /* Selected step: green circle (takes precedence) */
 // .journey-flow-step-node--selected .journey-flow-step-node__top-circle circle {
-//   fill: #27D58F; /* Match selected border color */
+//   fill: var(--color-journey-badge-completed); /* Match selected border color */
 // }
 
 .journey-flow-step-node__icon {
@@ -635,7 +635,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   border-radius: var(--radius-md);
   background: var(--color-bg-white);
   color: var(--color-text-primary);
-  box-shadow: var(--shadow-md, 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1));
+  box-shadow: var(--shadow-md, 0 10px 15px -3px color-mix(in srgb, var(--color-black) 10%, transparent), 0 4px 6px -4px color-mix(in srgb, var(--color-black) 10%, transparent));
   font-size: var(--font-size-helper);
   line-height: var(--font-line-height-helper);
   font-weight: 500;
@@ -692,8 +692,8 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 /* Not ready: no agent mapped - red (Agent Missing). !important to override Tailwind/global border and background */
 .journey-flow-step-node__badge--not-ready {
-  background: var(--color-error, #dc2626) !important;
-  background-color: var(--color-error, #dc2626) !important;
+  background: var(--color-error) !important;
+  background-color: var(--color-error) !important;
   color: var(--color-white) !important;
   border: none !important;
   box-shadow: var(--shadow-sm);
@@ -707,7 +707,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 /* Legacy: Orange badge for step that received Step: N_started (in progress) */
 .journey-flow-step-node__badge--last {
-  background: var(--color-warning, #f59e0b);
+  background: var(--color-warning);
 }
 
 /* Wrapper for label + custom tooltip when truncated */
@@ -1112,9 +1112,9 @@ $journey-flow-step-label-color: var(--color-text-primary);
   overflow: auto;
   touch-action: none;
   /* Dotted background across full journey screen (matches SVG dots, subtle) */
-  background-color: var(--color-bg-canvas, #fff);
+  background-color: var(--color-bg-canvas);
   background-image: radial-gradient(circle at 2px 2px,
-      rgba(156, 163, 175, 0.4) 1px,
+      color-mix(in srgb, var(--color-text-tertiary) 40%, transparent) 1px,
       transparent 0);
   background-size: 16px 16px;
   background-position: 0 0;
@@ -1204,7 +1204,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 .journey-flow-diagram__step-icon {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--color-warning, #e67e22);
+  color: var(--color-warning);
 }
 
 /* React Flow diagram nodes (same look as SVG diagram) */
@@ -1250,7 +1250,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   font-family: var(--font-family-primary), 'Inter', sans-serif;
   font-size: 12px;
   font-weight: var(--font-weight-body-sm);
-  color: var(--color-text-primary, #374151);
+  color: var(--color-text-primary);
   cursor: pointer;
   white-space: nowrap;
   appearance: none;
@@ -1277,7 +1277,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   font-family: var(--font-family-primary), 'Inter', sans-serif;
   font-size: 12px;
   font-weight: var(--font-weight-body-sm);
-  color: var(--color-text-primary, #374151);
+  color: var(--color-text-primary);
   cursor: pointer;
   white-space: nowrap;
   appearance: none;
@@ -1343,7 +1343,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   padding: 16px 4px;
 
   .journey-flow-diagram__step-title--substep {
-    color: var(--color-text-primary, #111827);
+    color: var(--color-text-primary);
     font-weight: var(--font-weight-body-lg, 400);
   }
 }
@@ -1357,7 +1357,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   justify-content: center;
 
   border-radius: 7777px;
-  border: 1px solid color-mix(in srgb, var(--color-brand-teal-light) 50%, #b7a8f9 50%);
+  border: 1px solid color-mix(in srgb, var(--color-brand-teal-light) 50%, var(--color-journey-mix-accent) 50%);
 
   background: var(--color-bg-white);
   align-items: center;
@@ -1369,7 +1369,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   width: 13px;
   height: 13px;
   flex-shrink: 0;
-  color: color-mix(in srgb, var(--color-brand-teal-light) 50%, #b7a8f9 50%);
+  color: color-mix(in srgb, var(--color-brand-teal-light) 50%, var(--color-journey-mix-accent) 50%);
 }
 
 .journey-flow-diagram__step-node-rf--substep.journey-flow-diagram__step-node-rf--selected {
@@ -1397,7 +1397,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   padding: 0.25rem;
   border: none;
   background: none;
-  color: var(--color-text-secondary, #74777a);
+  color: var(--color-text-secondary);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1406,7 +1406,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
   &:hover {
     color: var(--color-text-primary);
-    background: var(--color-bg-subtle, #f3f4f6);
+    background: var(--color-bg-subtle);
   }
 }
 
@@ -1474,9 +1474,9 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 .journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--info {
-  background: var(--color-border-default, #e5e7eb) !important;
-  background-color: var(--color-border-default, #e5e7eb) !important;
-  color: var(--color-text-secondary, #6b7280) !important;
+  background: var(--color-border-default) !important;
+  background-color: var(--color-border-default) !important;
+  color: var(--color-text-secondary) !important;
 }
 
 .journey-flow-diagram-view--reactflow {
@@ -1493,7 +1493,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 .journey-flow-diagram-reactflow-wrapper--readonly {
-  --journey-flow-readonly-border: #c7d2d4;
+  --journey-flow-readonly-border: var(--color-journey-readonly-border);
 }
 
 .journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__phase-node-rf,
@@ -1509,10 +1509,10 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 .journey-flow-diagram-reactflow-wrapper .react-flow {
   height: 100%;
-  background-color: var(--color-bg-muted, #fff);
+  background-color: var(--color-bg-muted);
   /* Same dotted background as app-canvas__content-actions */
   background-image: radial-gradient(circle,
-      rgba(156, 163, 175, 0.4) 1px,
+      color-mix(in srgb, var(--color-text-tertiary) 40%, transparent) 1px,
       transparent 1px);
   background-size: 16px 16px;
 }
@@ -1627,21 +1627,21 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 .journey-flow-diagram__legend-dot--substep {
-  background: #8b5cf6;
-  border: 1px solid #7c3aed;
+  background: var(--color-journey-purple-accent);
+  border: 1px solid var(--color-journey-purple-border);
 }
 
 /* Add New Step popover (opens on "+ Add Step" click)
-   Design: 331Ã—148px, fill #FAFBFB, stroke 1px #C7D2D4, drop-shadow(0 4px 25px rgba(0,0,0,0.10)) */
+   Design: 331Ã—148px, fill var(--color-journey-card-surface), stroke 1px var(--color-journey-readonly-border), drop-shadow(0 4px 25px color-mix(in srgb, var(--color-black) 10%, transparent)) */
 .add-new-step-popover {
   box-sizing: border-box;
   width: 331px;
   height: 148px;
   padding: 1rem 1.25rem;
-  background: #FAFBFB;
-  border: 1px solid #C7D2D4;
+  background: var(--color-journey-card-surface);
+  border: 1px solid var(--color-journey-readonly-border);
   border-radius: 12px;
-  box-shadow: 0 4px 25px rgba(0, 0, 0, 0.10);
+  box-shadow: 0 4px 25px color-mix(in srgb, var(--color-black) 10%, transparent);
   font-family: var(--font-family-primary), 'Inter', sans-serif;
   overflow: hidden;
   display: flex;
@@ -1674,7 +1674,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   margin: -0.25rem -0.25rem -0.25rem 0;
   border: none;
   background: none;
-  color: var(--color-text-secondary, #6b7280);
+  color: var(--color-text-secondary);
   cursor: pointer;
   border-radius: 6px;
   display: flex;
@@ -1683,7 +1683,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
   &:hover {
     color: var(--color-text-primary);
-    background: var(--color-bg-subtle, #f3f4f6);
+    background: var(--color-bg-subtle);
   }
 }
 
@@ -1728,18 +1728,18 @@ $journey-flow-step-label-color: var(--color-text-primary);
   font-size: 14px;
   font-family: inherit;
   color: var(--color-text-primary);
-  background: var(--color-bg-white, #fff);
-  border: 1px solid var(--color-border-default, #e5e7eb);
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-default);
   border-radius: 8px;
   outline: none;
   transition: border-color 0.15s;
 
   &::placeholder {
-    color: var(--color-text-tertiary, #9ca3af);
+    color: var(--color-text-tertiary);
   }
 
   &:focus {
-    border-color: var(--color-brand-teal, #4ab8b3);
+    border-color: var(--color-brand-teal);
   }
 }
 
@@ -1753,8 +1753,8 @@ $journey-flow-step-label-color: var(--color-text-primary);
   padding: 0;
   border: none;
   border-radius: 8px;
-  background: linear-gradient(135deg, #46AFB8 0%, #D9A439 100%);
-  color: var(--color-white, #fff);
+  background: linear-gradient(135deg, var(--color-brand-teal) 0%, var(--color-gradient-end) 100%);
+  color: var(--color-white);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1807,19 +1807,19 @@ $journey-flow-step-label-color: var(--color-text-primary);
 .step-node-dropdown {
   min-width: 160px;
   padding: 0.375rem 0;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
+  background: var(--color-white);
+  border: 1px solid var(--color-border-default-alt);
   border-radius: 6px;
   width: 139px;
   font-family: var(--font-family-primary), sans-serif;
   font-size: 14px;
 
   /* Shadow */
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1),
-    0 2px 4px -2px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 6px -1px color-mix(in srgb, var(--color-black) 10%, transparent),
+    0 2px 4px -2px color-mix(in srgb, var(--color-black) 10%, transparent);
 
   /* Optional extra shadow */
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.09));
+  filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--color-black) 9%, transparent));
 }
 
 .step-node-dropdown__item {
@@ -1828,7 +1828,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   padding: 0.25rem 1rem;
   border: none;
   background: none;
-  color: #808283;
+  color: var(--color-icon-default);
   font-size: 14px;
   font-weight: 400;
   text-align: left;
@@ -1836,17 +1836,17 @@ $journey-flow-step-label-color: var(--color-text-primary);
   transition: background 0.1s, color 0.1s;
 
   &:hover {
-    background: #f3f4f6;
-    color: #1f2937;
+    background: var(--color-bg-muted-alt);
+    color: var(--color-text-primary);
     font-weight: 600;
   }
 }
 
 /* Disabled appearance for diagram nodes (step & phase) */
 .journey-flow-diagram__step-node-rf--disabled {
-  background: #f3f4f6;
-  border-color: #e5e7eb;
-  color: #6b7280;
+  background: var(--color-bg-muted-alt);
+  border-color: var(--color-border-default-alt);
+  color: var(--color-text-tertiary);
   cursor: not-allowed;
   filter: grayscale(100%) contrast(0.95);
   opacity: 0.9;
@@ -1854,7 +1854,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 .journey-flow-diagram__step-node-rf--disabled .journey-flow-diagram__step-icon,
 .journey-flow-diagram__step-node-rf--disabled .journey-flow-diagram__substep-icon {
-  color: #9ca3af;
+  color: var(--color-text-tertiary);
 }
 
 .journey-flow-diagram__step-node-rf--disabled .journey-flow-diagram__step-badge {
@@ -1862,27 +1862,27 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 .journey-flow-diagram__phase-node-rf--disabled {
-  background: #f9fafb;
-  border-color: #e6e9ec;
-  color: #6b7280;
+  background: var(--color-mock-form-bg);
+  border-color: var(--color-border-default-alt);
+  color: var(--color-text-tertiary);
   cursor: not-allowed;
   opacity: 0.95;
 }
 
 .journey-flow-diagram__phase-node-rf--disabled span {
-  color: #6b7280;
+  color: var(--color-text-tertiary);
 }
 
 .journey-bottom-gradient {
-  background: linear-gradient(360deg, white 0%, rgba(255, 255, 255, 0) 100%);
+  background: linear-gradient(360deg, var(--color-white) 0%, transparent 100%);
 }
 
 .dark .journey-bottom-gradient {
-  background: linear-gradient(360deg, #000000 0%, rgba(255, 255, 255, 0) 100%);
+  background: linear-gradient(360deg, var(--color-black) 0%, transparent 100%);
 }
 
 .journey-dotted-surface {
-  background-color: #FCFCFC;
+  background-color: var(--color-bg-default);
   background-image: radial-gradient(circle, var(--color-border-default) 1.5px, transparent 1.5px);
   background-size: 20px 20px;
 }

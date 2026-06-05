@@ -3,6 +3,7 @@ import { BiBuoy } from "react-icons/bi";
 import { Link, useLocation } from "react-router-dom";
 
 import { useTheme } from "../contexts/ThemeProvider";
+import { useThemeLogoAlt, useThemeLogoSrc } from "../theme/useThemeAssets";
 import { ROUTE_PATHS } from "../router/paths";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -25,6 +26,8 @@ const Header: React.FC<HeaderProps> = ({
   showRightActions = true,
 }) => {
   const { mode, setMode } = useTheme();
+  const logoSrc = useThemeLogoSrc(mode);
+  const logoAlt = useThemeLogoAlt();
   const unreadCount = useNotificationStore((s) => s.unreadCount);
   const togglePanel = useNotificationStore((s) => s.togglePanel);
   const location = useLocation();
@@ -65,12 +68,8 @@ const Header: React.FC<HeaderProps> = ({
             onClick={handleLogoClick}
           >
             <img
-              src={
-                mode === "dark"
-                  ? img("re-ai-full-logo-dark.svg")
-                  : img("re-ai-full-logo.svg")
-              }
-              alt="REINVENTION.AI"
+              src={logoSrc}
+              alt={logoAlt}
               className="h-[var(--size-header-logo)] w-auto"
             />
           </Link>

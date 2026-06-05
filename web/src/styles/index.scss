@@ -109,7 +109,7 @@
 * {
   /* Firefox */
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-black) 25%, transparent) transparent;
 }
 
 /* Chrome/Safari scrollbar */
@@ -123,25 +123,25 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.18);
+  background: color-mix(in srgb, var(--color-black) 18%, transparent);
   border-radius: 6px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.28);
+  background: color-mix(in srgb, var(--color-black) 28%, transparent);
 }
 
 /* Dark mode global scrollbar */
 .dark * {
-  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-white) 30%, transparent) transparent;
 }
 
 .dark *::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--color-white) 20%, transparent);
 }
 
 .dark *::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.35);
+  background: color-mix(in srgb, var(--color-white) 35%, transparent);
 }
 
 /* Reveal dashboard card scrollbars only when hovering that card. */
@@ -188,8 +188,8 @@
   color: var(--color-text-primary);
   box-shadow: var(
     --shadow-md,
-    0 10px 15px -3px rgb(0 0 0 / 0.1),
-    0 4px 6px -4px rgb(0 0 0 / 0.1)
+    0 10px 15px -3px color-mix(in srgb, var(--color-black) 10%, transparent),
+    0 4px 6px -4px color-mix(in srgb, var(--color-black) 10%, transparent)
   );
   font-size: var(--font-size-helper);
   line-height: var(--font-line-height-helper);
@@ -547,7 +547,7 @@ body.login-no-scroll::-webkit-scrollbar {
       circle at 36% 34%,
       color-mix(
           in srgb,
-          var(--color-accent-teal-pale, #b8ece6) 72%,
+          var(--color-accent-teal-pale) 72%,
           transparent
         )
         0%,
@@ -557,7 +557,7 @@ body.login-no-scroll::-webkit-scrollbar {
       circle at 67% 72%,
       color-mix(
           in srgb,
-          var(--color-accent-gold-pale, #f7e6b2) 70%,
+          var(--color-accent-gold-pale) 70%,
           transparent
         )
         0%,
@@ -1108,14 +1108,14 @@ body.login-no-scroll::-webkit-scrollbar {
 }
 
 // .dark .sidebar-nav-item__label {
-//   // color: #74777a !important;
+//   // color: var(--color-text-muted) !important;
 //   transition:
 //     color 300ms ease-in-out,
 //     opacity 300ms ease-in-out;
 // }
 
 // .dark .sidebar-nav-item__tooltip {
-//   // color: #74777a;
+//   // color: var(--color-text-muted);
 //   transition: color 300ms ease-in-out;
 // }
 
@@ -1157,15 +1157,15 @@ body.login-no-scroll::-webkit-scrollbar {
 
 /* Dark mode scrollbar for home chat input */
 .dark .home-chat-input textarea {
-  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-white) 30%, transparent) transparent;
 }
 
 .dark .home-chat-input textarea::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--color-white) 20%, transparent);
 }
 
 .dark .home-chat-input textarea::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.35);
+  background: color-mix(in srgb, var(--color-white) 35%, transparent);
 }
 
 /* Hide scrollbar arrows (Chrome) so it looks slimmer */

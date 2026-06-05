@@ -5,9 +5,25 @@ import App from "./App";
 import { AuthProvider } from "./auth/context/AuthProvider";
 import { ProjectsProvider } from "./contexts/ProjectsContext";
 import { ReinventThemeBridge } from "./contexts/ReinventThemeProvider";
+import { applyThemeToDocument } from "./theme/applyThemeToDocument";
+import { mergeThemeWithApiTokens } from "./theme/mergeTheme";
+import {
+  resolveInitialTenantId,
+  resolveInitialThemeMode,
+} from "./theme/resolveTenant";
+import { getThemeByTenant } from "./theme/themes";
 import { ThemeProvider } from "./theme";
 
 import "./styles/index.scss";
+
+// Apply themes.ts branding before first paint (pure theme path; SCSS uses var() only).
+const bootstrapTenantId = resolveInitialTenantId("default");
+const bootstrapMode = resolveInitialThemeMode("light");
+const bootstrapTheme = mergeThemeWithApiTokens(
+  getThemeByTenant(bootstrapTenantId),
+  null,
+);
+applyThemeToDocument({ ...bootstrapTheme, mode: bootstrapMode });
 
 // Dev-only: define triggerJourneyEvent on window immediately so it's never "not defined".
 // The real implementation is set when the Journey/Strategy page mounts (AppShell).

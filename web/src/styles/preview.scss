@@ -74,7 +74,7 @@ $arrow-button-spacing: 12px;
 }
 
 /* Arrow buttons: positioned absolutely on the border, vertically centered in stepper */
-/* Enabled: Figma teal #3AB8B1 circle, white #FFFFFF arrow. Disabled: light gray #E0E0E0 circle, grey arrow. */
+/* Enabled: Figma teal #3AB8B1 circle, white var(--color-white) arrow. Disabled: light gray #E0E0E0 circle, grey arrow. */
 .preview__stepper-arrow {
   position: absolute;
   width: $arrow-size;

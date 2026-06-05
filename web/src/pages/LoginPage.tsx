@@ -7,6 +7,7 @@ import AuthSkeletonScreen from "../auth/components/AuthSkeletonScreen";
 import { STORAGE_KEYS } from '../auth/authUtils';
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from '../router/paths';
+import { useThemeLogoAlt, useThemeLogoSrc } from "../theme/useThemeAssets";
 import { img } from "../utils/assets";
 
 const AUTH_TRANSITION_LOADING_KEY = "auth_transition_loading";
@@ -14,6 +15,8 @@ const AUTH_TRANSITION_LOADING_KEY = "auth_transition_loading";
 const LoginPage: React.FC = () => {
   const { login, status, isAuthenticated, userInfo } = useAuth();
   const { mode } = useTheme();
+  const logoSrc = useThemeLogoSrc(mode);
+  const logoAlt = useThemeLogoAlt();
   const [isSigningIn, setIsSigningIn] = React.useState(false);
   const [showSessionExpiredToast, setShowSessionExpiredToast] = React.useState(false);
 
@@ -71,12 +74,8 @@ const LoginPage: React.FC = () => {
       <div className="absolute left-spacing-xl top-spacing-lg z-20">
         <Link to={ROUTE_PATHS.LOGIN} className="login-brand flex items-center">
           <img
-            src={
-              mode === "dark"
-                ? img("re-ai-full-logo-dark.svg")
-                : img("re-ai-full-logo.svg")
-            }
-            alt="REINVENTION.AI"
+            src={logoSrc}
+            alt={logoAlt}
             className="login-brand-logo h-6 w-auto"
           />
         </Link>

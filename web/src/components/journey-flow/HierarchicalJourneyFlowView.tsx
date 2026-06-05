@@ -4959,7 +4959,7 @@ const HierarchicalJourneyFlowView: React.FC<
           <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />
           <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
             {/* Zoom and Pan Controls Group */}
-            <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
+            <div className="flex h-[34px] items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
               <AppTooltip content="Zoom Out">
                 <button
                   onClick={handleZoomOut}
@@ -5071,7 +5071,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
       {/* Journey Elapsed Timer – always visible bottom-right */}
       {journeyId && (
-        <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
+        <div className="absolute bottom-2 right-2 z-30 pointer-events-auto h-[34px] flex items-center">
           <JourneyElapsedTimer journeyId={journeyId} journeyTiming={journeyTiming} isExecutionCompleted={isAllStepsCompleted} />
         </div>
       )}

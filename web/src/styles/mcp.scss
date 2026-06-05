@@ -10,7 +10,7 @@ $-mcp-letter-spacing-body: -0.14px;
 
 .mcp-renderer--error,
 .mcp-renderer--fallback {
-  color: var(--color-text-muted, #666);
+  color: var(--color-text-muted);
   font-family: var(--font-family-primary);
   font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
@@ -93,7 +93,7 @@ $-mcp-letter-spacing-body: -0.14px;
 
   &:hover {
     border-color: var(--color-primary);
-    background: var(--color-bg-subtle, #f9fafb);
+    background: var(--color-bg-subtle);
   }
 
   &:focus {
@@ -136,7 +136,7 @@ $-mcp-letter-spacing-body: -0.14px;
   font-weight: var(--font-weight-body-md);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;
-  color: var(--color-text-tertiary, #667085);
+  color: var(--color-text-tertiary);
   margin-top: var(--spacing-xs);
 }
 
@@ -224,7 +224,7 @@ $-mcp-letter-spacing-body: -0.14px;
 }
 
 .mcp-button-group__option {
-  background: #f2f3f5;
+  background: var(--color-mcp-code-bg);
   border: 1px solid transparent;
   border-radius: 10px;
   padding: 0.875rem var(--spacing-md);
@@ -239,30 +239,30 @@ $-mcp-letter-spacing-body: -0.14px;
   color: var(--color-text-primary);
 
   &:hover {
-    background: #e7e9ee;
+    background: var(--color-mcp-code-bg-hover);
   }
 }
 
 .mcp-button-group__option--active {
-  background: #1e1a44;
+  background: var(--color-mcp-code-dark-bg);
   border-color: transparent;
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .dark .mcp-button-group__option {
-  background: var(--color-bg-subtle, #232633);
+  background: var(--color-bg-subtle);
   border-color: var(--color-border-default);
 
   &:hover {
-    background: var(--color-bg-muted, #2b3040);
+    background: var(--color-bg-muted);
     border-color: var(--color-border-strong, var(--color-border-default));
   }
 }
 
 .dark .mcp-button-group__option--active {
-  background: var(--color-primary, #4f46e5);
+  background: var(--color-primary);
   border-color: transparent;
-  color: var(--color-white, #ffffff);
+  color: var(--color-white);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,54 +1,81 @@
+import { reinventionDarkCssVariables, reinventionLightCssVariables } from './reinventionCssVars';
 import type { ThemeConfig } from './types';
 
 /**
- * Default Reinvention Theme
- * Uses design tokens from tokens.scss as single source of truth.
- * Teal/gold: see --color-brand-teal, --color-brand-teal-pale, --color-gradient-end in library/styles/tokens.scss.
- *
- * Colors that become --color-<name> on the document root must use literal values here.
- * Using var(--color-text-secondary) etc. would set --color-text-secondary: var(--color-text-secondary)
- * and create a circular reference, so those variables would be unresolved.
+ * Reinvention AI — default tenant theme.
+ * Single source of truth: all branding literals live here (not in tokens.scss).
  */
 export const reinventionTheme: ThemeConfig = {
   id: 'reinvention',
   name: 'Reinvention AI',
   mode: 'light',
+  brand: {
+    teal: '#46afb8',
+    tealHover: '#38a3a5',
+    tealLight: '#96cfd4',
+    tealPale: '#9fdce1',
+    gold: '#e5c990',
+    goldDark: '#c3aa7a',
+    goldLight: '#e1d2b4',
+    goldPale: '#efe3cb',
+    gradientEnd: '#d9a439',
+    white: '#ffffff',
+    black: '#000000',
+  },
+  assets: {
+    logoLight: 're-ai-full-logo.svg',
+    logoDark: 're-ai-full-logo-dark.svg',
+    logoAlt: 'REINVENTION.AI',
+  },
+  journeyBadges: {
+    completed: '#27D58F',
+    inProgress: '#7DD94E',
+    draft: '#ABB2B3',
+    defined: '#61D4E5',
+    ready: '#60A1FA',
+    failed: '#EB6E6E',
+  },
+  brandSizing: {
+    headerLogoHeight: '1.5rem',
+    loginLogoHeight: '28px',
+  },
   colors: {
-    // Brand colors — reference other tokens (different var name, no circle)
-    primary: 'var(--color-brand-teal)',
-    primaryHover: 'var(--color-brand-teal-hover)',
-    primaryLight: 'var(--color-brand-teal-light)',
-    secondary: 'var(--color-gradient-end)',
-    secondaryHover: '#C69433',
-
-    // Gradient colors
-    gradientStart: 'var(--color-brand-teal)',
-    gradientEnd: 'var(--color-gradient-end)',
-
-    // Text colors — literals so --color-text-* are defined (avoids circular var() when theme is applied)
-    textPrimary: '#1e163e',
-    textSecondary: '#74777A',
+    primary: '#46afb8',
+    primaryHover: '#38a3a5',
+    primaryLight: '#96cfd4',
+    secondary: '#d9a439',
+    secondaryHover: '#c69433',
+    gradientStart: '#46afb8',
+    gradientEnd: '#d9a439',
+    textPrimary: '#1e163c',
+    textSecondary: '#74777a',
     textTertiary: '#9ca3af',
     textInverse: '#ffffff',
-    textAccent: 'var(--color-brand-teal)',
-    textDefault: '#1e163e',
-    textMuted: '#74777A',
-
-    // Background colors
+    textAccent: '#46afb8',
+    textDefault: '#1e163c',
+    textMuted: '#74777a',
     bgDefault: '#fcfcfc',
     bgMuted: '#f5f8f8',
     bgSubtle: '#f5f8f8',
     bgElevated: '#fcfcfc',
     bgWhite: '#ffffff',
     bgOverlay: 'rgba(0, 0, 0, 0.5)',
-
-    // Border colors
+    bgHover: '#f5f5f5',
+    bgHoverLight: '#f0f5f5',
+    bgAccordion: '#dfe7e8',
+    bgPanel: '#f3f4f4',
+    bgGlow:
+      'radial-gradient(850px at 65% 45%, rgba(212, 244, 244, 0.6), rgba(232, 249, 249, 0.4) 50%, rgba(251, 251, 248, 0.95) 70%, #fbfbf8 100%)',
     borderDefault: '#dfe7e8',
+    borderLight: '#eaeaea',
     borderMuted: '#f3f4f6',
-    borderFocus: 'var(--color-brand-teal)',
+    borderFocus: '#46afb8',
     borderSpecial: '#cfe5e7',
-
-    // Status colors
+    iconDefault: '#808283',
+    iconPrimary: '#1a2842',
+    sidebarToggleBg: '#1a2842',
+    sidebarToggleIcon: '#ffffff',
+    sidebarToggleBorder: 'rgb(255 255 255 / 0.72)',
     success: '#10b981',
     successLight: '#d1fae5',
     successText: '#065f46',
@@ -63,30 +90,26 @@ export const reinventionTheme: ThemeConfig = {
     infoText: '#1e40af',
   },
   darkColors: {
-    // Text colors for dark mode
     textPrimary: '#ffffff',
     textSecondary: '#a7adb4',
     textTertiary: '#6b7280',
     textInverse: '#1e163e',
     textDefault: '#ffffff',
     textMuted: '#a7adb4',
-
-    // Background colors for dark mode
     bgDefault: '#14141f',
     bgMuted: '#1a1a27',
     bgSubtle: '#1a1a27',
     bgElevated: '#1a1a27',
     bgWhite: '#14141f',
     bgOverlay: 'rgba(0, 0, 0, 0.7)',
-
-    // Border colors for dark mode
     borderDefault: '#2a3137',
     borderMuted: '#1f242a',
     borderSpecial: '#2d4449',
   },
   typography: {
     fontFamily: {
-      primary: 'Inter, system-ui, -apple-system, sans-serif',
+      primary:
+        "'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
     },
     fontSize: {
       hero: '5.2rem',
@@ -118,52 +141,70 @@ export const reinventionTheme: ThemeConfig = {
     lg: '12px',
     xl: '16px',
   },
+  cssVariables: reinventionLightCssVariables,
+  darkCssVariables: reinventionDarkCssVariables,
 };
 
-/**
- * Accenture Theme Example
- * Example tenant-specific theme
- */
+/** Accenture tenant example — all literals, no SCSS dependency. */
 export const accentureTheme: ThemeConfig = {
   id: 'accenture',
   name: 'Accenture',
   mode: 'light',
+  brand: {
+    teal: '#A100FF',
+    tealHover: '#8A00D9',
+    tealLight: '#B833FF',
+    tealPale: '#E6CCFF',
+    gold: '#00D4FF',
+    goldDark: '#00B8E0',
+    goldLight: '#66E5FF',
+    goldPale: '#CCEFFB',
+    gradientEnd: '#00D4FF',
+    white: '#ffffff',
+    black: '#000000',
+  },
+  assets: {
+    logoLight: 're-ai-full-logo.svg',
+    logoDark: 're-ai-full-logo-dark.svg',
+    logoAlt: 'Accenture',
+  },
+  journeyBadges: {
+    completed: '#00D600',
+    inProgress: '#7DD94E',
+    draft: '#ABB2B3',
+    defined: '#A100FF',
+    ready: '#0099FF',
+    failed: '#FF0000',
+  },
+  brandSizing: {
+    headerLogoHeight: '1.5rem',
+    loginLogoHeight: '28px',
+  },
   colors: {
-    // Brand colors - Accenture purple
     primary: '#A100FF',
     primaryHover: '#8A00D9',
     primaryLight: '#B833FF',
     secondary: '#00D4FF',
     secondaryHover: '#00B8E0',
-
-    // Gradient colors
     gradientStart: '#A100FF',
     gradientEnd: '#00D4FF',
-
-    // Text colors
     textPrimary: '#000000',
     textSecondary: '#323232',
     textTertiary: '#666666',
-    textInverse: '#FFFFFF',
+    textInverse: '#ffffff',
     textAccent: '#A100FF',
     textDefault: '#000000',
     textMuted: '#323232',
-
-    // Background colors
-    bgDefault: '#FFFFFF',
-    bgMuted: '#F7F7F7',
-    bgSubtle: '#F7F7F7',
-    bgElevated: '#FFFFFF',
-    bgWhite: '#FFFFFF',
+    bgDefault: '#ffffff',
+    bgMuted: '#f7f7f7',
+    bgSubtle: '#f7f7f7',
+    bgElevated: '#ffffff',
+    bgWhite: '#ffffff',
     bgOverlay: 'rgba(0, 0, 0, 0.5)',
-
-    // Border colors
-    borderDefault: '#E0E0E0',
-    borderMuted: '#F0F0F0',
+    borderDefault: '#e0e0e0',
+    borderMuted: '#f0f0f0',
     borderFocus: '#A100FF',
     borderSpecial: '#E6CCFF',
-
-    // Status colors
     success: '#00D600',
     successLight: '#E6FFE6',
     successText: '#008000',
@@ -178,80 +219,37 @@ export const accentureTheme: ThemeConfig = {
     infoText: '#0066CC',
   },
   darkColors: {
-    // Text colors for dark mode
-    textPrimary: '#FFFFFF',
-    textSecondary: '#B0B0B0',
+    textPrimary: '#ffffff',
+    textSecondary: '#b0b0b0',
     textTertiary: '#808080',
     textInverse: '#000000',
-    textDefault: '#FFFFFF',
-    textMuted: '#B0B0B0',
-
-    // Background colors for dark mode
-    bgDefault: '#1A1A1A',
-    bgMuted: '#2A2A2A',
-    bgSubtle: '#2A2A2A',
-    bgElevated: '#2A2A2A',
-    bgWhite: '#1A1A1A',
+    textDefault: '#ffffff',
+    textMuted: '#b0b0b0',
+    bgDefault: '#1a1a1a',
+    bgMuted: '#2a2a2a',
+    bgSubtle: '#2a2a2a',
+    bgElevated: '#2a2a2a',
+    bgWhite: '#1a1a1a',
     bgOverlay: 'rgba(0, 0, 0, 0.7)',
-
-    // Border colors for dark mode
     borderDefault: '#404040',
-    borderMuted: '#2A2A2A',
-    borderSpecial: '#5500AA',
+    borderMuted: '#2a2a2a',
+    borderSpecial: '#5500aa',
   },
-  typography: {
-    fontFamily: {
-      primary: 'Inter, system-ui, -apple-system, sans-serif',
-    },
-    fontSize: {
-      hero: '5.2rem',
-      h1: '1.949375rem',
-      h2: '1.875rem',
-      h3: '1.125rem',
-      subheading: '0.95rem',
-      bodyLg: '0.875rem',
-      bodyMd: '0.875rem',
-      bodySm: '0.75rem',
-      caption: '0.875rem',
-      helper: '0.75rem',
-    },
-  },
-  spacing: {
-    xs: '0.25rem',
-    sm: '0.5rem',
-    md: '1rem',
-    lg: '1.5rem',
-    xl: '2rem',
-    xxl: '2.5rem',
-    default: '2rem',
-    large: '4rem',
-    xlarge: '6rem',
-  },
-  borderRadius: {
-    sm: '4px',
-    md: '8px',
-    lg: '12px',
-    xl: '16px',
-  },
+  typography: reinventionTheme.typography,
+  spacing: reinventionTheme.spacing,
+  borderRadius: reinventionTheme.borderRadius,
+  cssVariables: reinventionLightCssVariables,
+  darkCssVariables: reinventionDarkCssVariables,
 };
 
-/**
- * Default theme (falls back to Reinvention)
- */
 export const defaultTheme: ThemeConfig = reinventionTheme;
 
-/**
- * Theme registry - add new tenant themes here
- */
 export const themes: Record<string, ThemeConfig> = {
   default: defaultTheme,
   reinvention: reinventionTheme,
   accenture: accentureTheme,
 };
 
-/**
- * Get theme by tenant ID
- */
 export const getThemeByTenant = (tenantId: string): ThemeConfig => {
-  return themes[tenantId] || defaultTheme;
+  return themes[tenantId] ?? defaultTheme;
 };

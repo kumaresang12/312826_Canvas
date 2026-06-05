@@ -20,9 +20,9 @@
   opacity: 90%;
 }
 
-/* Home screen: sidebar height 98% to match main content spacing */
+/* Layout pages: wrapper controls height; sidebar fills its column */
 .layout-app .sidebar-container {
-  height: 98%;
+  height: 100%;
 }
 
 .app-sidebar__content {
@@ -120,8 +120,8 @@
   border-radius: 8px;
   border: 1px solid var(--color-border-default);
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.05),
-    0 4px 12px rgb(0 0 0 / 0.08);
+    0 1px 2px color-mix(in srgb, var(--color-black) 5%, transparent),
+    0 4px 12px color-mix(in srgb, var(--color-black) 8%, transparent);
   font-family: var(--font-family-primary);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
@@ -191,7 +191,7 @@
   &:focus {
     border-color: var(--color-border-default);
     outline: none;
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.04);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-black) 4%, transparent);
   }
 
   &:disabled {

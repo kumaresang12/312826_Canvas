@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { MdCheck } from "react-icons/md";
-
 import { type JourneyExecutionTimingResponse } from "../../api/session-api";
 import clockStopwatchIcon from "../../icons/clock-stopwatch.svg";
 
@@ -168,14 +166,14 @@ const JourneyElapsedTimer: React.FC<JourneyElapsedTimerProps> = ({
     <div
       className="journey-elapsed-timer"
       style={{
-        height: 40,
+        height: 34,
         borderRadius: 8,
-        border: "1px solid #DFE7E8",
-        background: "#F5F8F8",
+        border: "1px solid var(--color-border-default)",
+        background: "var(--color-bg-muted)",
         display: "inline-flex",
         alignItems: "center",
-        gap: 10,
-        padding: "0 12px",
+        gap: 8,
+        padding: "0 10px",
       }}
       aria-label={isCompleted ? "Journey duration completed" : "Journey duration running"}
     >
@@ -183,38 +181,20 @@ const JourneyElapsedTimer: React.FC<JourneyElapsedTimerProps> = ({
         src={clockStopwatchIcon}
         alt=""
         aria-hidden
-        width={20}
-        height={20}
+        width={18}
+        height={18}
       />
       <span
         style={{
           color: "var(--color-text-default)",
-          fontSize: 14,
-          lineHeight: "20px",
+          fontSize: 13,
+          lineHeight: "18px",
           fontWeight: 600,
           letterSpacing: 0,
         }}
       >
         {formatDuration(durationMs)}
       </span>
-      {isCompleted && (
-        <span
-          aria-label="Completed"
-          style={{
-            marginLeft: 6,
-            width: 20,
-            height: 20,
-            borderRadius: 999,
-            background: "#2ECC8A",
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "#FFFFFF",
-          }}
-        >
-          <MdCheck size={14} />
-        </span>
-      )}
     </div>
   );
 };

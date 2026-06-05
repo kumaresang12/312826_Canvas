@@ -99,7 +99,7 @@
   background: var(--color-bg-default);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-black) 12%, transparent);
   display: flex;
   flex-direction: column;
   min-width: 180px;
@@ -158,14 +158,14 @@
   gap: var(--spacing-md);
   padding: 4px 16px;
   background-color: var(--color-bg-muted);
-  background-image: radial-gradient(circle, rgba(156, 163, 175, 0.4) 1px, transparent 1px);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-text-tertiary) 40%, transparent) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
 /* Ask mode toolbar — white background, no dotted pattern, right-aligned */
 .app-canvas__content-actions--ask-mode {
   background-image: none;
-  background-color: var(--color-bg-default, #fff);
+  background-color: var(--color-bg-default);
   justify-content: flex-end;
   align-items: center;
   gap: 12px;
@@ -180,8 +180,8 @@
   gap: 6px;
   height: 40px;
   padding: 0 12px;
-  background: var(--color-bg-default, #fff);
-  border: 1px solid var(--color-border-default, #e5e7eb);
+  background: var(--color-bg-default);
+  border: 1px solid var(--color-border-default);
   border-radius: 8px;
   cursor: pointer;
   font-size: 13px;
@@ -208,10 +208,10 @@
   align-items: center;
   width: 213px;
   height: 40px;
-  border: 1px solid var(--color-border-default, #e5e7eb);
+  border: 1px solid var(--color-border-default);
   border-radius: 8px;
   overflow: hidden;
-  background: var(--color-bg-default, #fff);
+  background: var(--color-bg-default);
   flex-shrink: 0;
 }
 
@@ -230,7 +230,7 @@
   transform: translateY(-50%);
   width: 1px;
   height: 20px;
-  background: var(--color-border-default, #e5e7eb);
+  background: var(--color-border-default);
   pointer-events: none;
 }
 
@@ -268,11 +268,11 @@
 
 /* Copied checkmark — same grey tint as icons */
 .app-canvas__ask-mode-icon-check {
-  color: var(--color-text-secondary, #6b7280);
+  color: var(--color-text-secondary);
 }
 
 .dark .app-canvas__ask-mode-icon-group {
-  background: var(--color-bg-elevated, var(--color-bg-default, #fff));
+  background: var(--color-bg-elevated, var(--color-bg-default));
 }
 
 .dark .app-canvas__ask-mode-icon-btn:disabled {
@@ -285,7 +285,7 @@
 }
 
 .dark .app-canvas__ask-mode-icon-check {
-  color: var(--color-icon-default, var(--color-text-secondary, #6b7280));
+  color: var(--color-icon-default, var(--color-text-secondary));
 }
 
 .app-canvas__content-actions-separator {

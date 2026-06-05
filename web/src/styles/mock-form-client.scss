@@ -53,10 +53,10 @@
   }
 
   &--error {
-    border-color: var(--color-error, #dc2626);
+    border-color: var(--color-error);
 
     &:focus {
-      border-color: var(--color-error, #dc2626);
+      border-color: var(--color-error);
     }
   }
 
@@ -138,17 +138,17 @@
   }
 
   &--error {
-    border-color: var(--color-error, #dc2626);
+    border-color: var(--color-error);
 
     &:focus {
-      border-color: var(--color-error, #dc2626);
+      border-color: var(--color-error);
     }
   }
 
   &:focus {
     outline: none;
-    border-color: var(--color-primary, #1976d2);
-    box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.1);
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-info) 10%, transparent);
   }
 
   &::placeholder {
@@ -201,8 +201,8 @@
   user-select: none;
   margin-top: 16px;
   align-self: flex-start;
-  border: 1px solid var(--color-border-default, #e1e4e8);
-  background: var(--color-bg-default, #fff);
+  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-default);
   padding: 8px 24px;
   border-radius: 8px;
   text-align: center;
@@ -210,7 +210,7 @@
 
   &:hover {
     border-color: var(--color-primary);
-    background: var(--color-bg-subtle, #f9fafb);
+    background: var(--color-bg-subtle);
   }
 
   &:focus {
@@ -227,7 +227,7 @@
 // Field error message
 .mock-form-client__field-error {
   font-size: var(--font-size-body-sm, 0.75rem);
-  color: var(--color-error, #dc2626);
+  color: var(--color-error);
   margin-top: 4px;
   line-height: 1.4;
   font-family: var(--font-family-primary, sans-serif);
@@ -236,7 +236,7 @@
 // Validation summary message
 .mock-form-client__validation-summary {
   font-size: var(--font-size-body-sm, 0.75rem);
-  color: var(--color-error, #dc2626);
+  color: var(--color-error);
   margin-bottom: var(--spacing-sm, 0.5rem);
   padding: var(--spacing-xs, 0.25rem) 0;
   line-height: 1.4;
@@ -249,15 +249,15 @@
 .mock-form-client__field-label-only {
   margin: var(--spacing-sm, 0.5rem) 0;
   font-weight: var(--font-weight-h3, 500);
-  color: var(--color-text-primary, #1d163d);
+  color: var(--color-text-primary);
 }
 
 // Custom upload card styles for FILE_UPLOAD fields
 .upload-card {
-  border: 1px dashed #d0d5dd;
+  border: 1px dashed var(--color-mock-form-border);
   border-radius: 12px;
   padding: 16px;
-  background: #f9fafb;
+  background: var(--color-mock-form-bg);
   cursor: pointer;
   transition: all 0.2s ease;
   text-align: center;
@@ -267,20 +267,20 @@
   gap: 4px;
 
   &:hover {
-    border-color: #98a2b3;
-    background: #f3f4f6;
+    border-color: var(--color-mock-form-border-hover);
+    background: var(--color-bg-muted-alt);
   }
 
   &:focus {
-    outline: 2px solid var(--color-primary, #1976d2);
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 
   &--error {
-    border-color: var(--color-error, #dc2626);
+    border-color: var(--color-error);
 
     &:hover {
-      border-color: var(--color-error, #dc2626);
+      border-color: var(--color-error);
     }
   }
 }
@@ -293,19 +293,19 @@
 .upload-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--color-text-primary, #000);
+  color: var(--color-text-primary);
   font-family: var(--font-family-primary, sans-serif);
 }
 
 .upload-subtext {
   font-size: 13px;
-  color: #667085;
+  color: var(--color-text-tertiary);
   font-family: var(--font-family-primary, sans-serif);
 }
 
 .upload-formats {
   font-size: 12px;
-  color: #98a2b3;
+  color: var(--color-mock-form-border-hover);
   margin-top: 4px;
   font-family: var(--font-family-primary, sans-serif);
 }
@@ -320,12 +320,12 @@
   justify-content: space-between;
   align-items: center;
   padding: 6px 10px;
-  background: #f2f4f7;
+  background: var(--color-mock-form-surface);
   border-radius: 6px;
   margin-top: 6px;
   font-size: 13px;
   font-family: var(--font-family-primary, sans-serif);
-  color: var(--color-text-primary, #000);
+  color: var(--color-text-primary);
 
   span {
     flex: 1;
@@ -340,7 +340,7 @@
   border: none;
   cursor: pointer;
   font-size: 16px;
-  color: #667085;
+  color: var(--color-text-tertiary);
   padding: 0;
   margin-left: 8px;
   width: 20px;
@@ -352,12 +352,12 @@
   transition: all 0.2s ease;
 
   &:hover {
-    background: #e5e7eb;
-    color: #dc2626;
+    background: var(--color-border-default-alt);
+    color: var(--color-danger);
   }
 
   &:focus {
-    outline: 2px solid var(--color-primary, #1976d2);
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 }
@@ -371,7 +371,7 @@
 }
 
 .mock-form-client__pill {
-  background: #f2f2f7;
+  background: var(--color-mock-form-surface-2);
   border-radius: 14px;
   border: 1px solid transparent;
   padding: 14px 16px;
@@ -381,23 +381,23 @@
 }
 
 .mock-form-client__pill:hover {
-  background: #ececf3;
+  background: var(--color-mock-form-surface-3);
   .mock-form-client__pill-title {
     font-weight: 500;
     font-size: 14px;
     border-radius: 8px;
-    color: #74777a;
+    color: var(--color-text-muted);
   }
 }
 
 .mock-form-client__pill--active {
-  background: #1b1740;
-  color: #ffffff;
+  background: var(--color-mcp-code-dark-bg);
+  color: var(--color-white);
   .mock-form-client__pill-title {
     font-weight: 500;
     font-size: 14px;
     border-radius: 8px;
-    color: #ffffff;
+    color: var(--color-white);
   }
 }
 
@@ -405,7 +405,7 @@
   font-weight: 500;
   font-size: 14px;
   border-radius: 8px;
-  color: #74777a;
+  color: var(--color-text-muted);
 }
 
 /* BUTTON GROUP WRAPPER */
@@ -419,7 +419,7 @@
 
 /* DEFAULT CARD */
 .button-group__option {
-  background: #f2f3f5;
+  background: var(--color-mcp-code-bg);
   border: none;
   border-radius: 10px;
   padding: 14px 16px;
@@ -430,13 +430,13 @@
 
 /* HOVER */
 .button-group__option:hover {
-  background: #e7e9ee;
+  background: var(--color-mcp-code-bg-hover);
 }
 
 /* SELECTED */
 .button-group__option.active {
-  background: #1e1a44;
-  color: #ffffff;
+  background: var(--color-mcp-code-dark-bg);
+  color: var(--color-white);
 }
 
 /* TITLE */

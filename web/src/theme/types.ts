@@ -1,28 +1,59 @@
 /**
  * Theme System Type Definitions
  *
- * Defines the structure for tenant-based theming system
+ * `themes.ts` is the single source of truth for tenant branding.
+ * Values are applied to `document.documentElement` as CSS custom properties;
+ * SCSS (`tokens.scss`) only declares aliases that reference those variables.
  */
 
 export type ThemeMode = 'light' | 'dark';
 export type TenantId = 'default' | 'reinvention' | 'accenture' | string;
 
+/** Raw brand palette (literal hex / gradients — no var() references). */
+export interface BrandPalette {
+  teal: string;
+  tealHover: string;
+  tealLight: string;
+  tealPale: string;
+  gold: string;
+  goldDark: string;
+  goldLight: string;
+  goldPale: string;
+  gradientEnd: string;
+  white: string;
+  black: string;
+}
+
+/** Logo and other brand assets (paths relative to public / images root). */
+export interface ThemeAssets {
+  logoLight: string;
+  logoDark: string;
+  logoAlt?: string;
+}
+
+/** Journey step badge colors used across flow / section views. */
+export interface JourneyBadgeColors {
+  completed: string;
+  inProgress: string;
+  draft: string;
+  defined: string;
+  ready: string;
+  failed: string;
+}
+
 /**
- * Color palette structure for a theme
+ * Semantic color palette (literal values only in themes.ts).
  */
 export interface ColorPalette {
-  // Brand colors
   primary: string;
   primaryHover: string;
   primaryLight: string;
   secondary: string;
   secondaryHover: string;
 
-  // Gradient colors
   gradientStart: string;
   gradientEnd: string;
 
-  // Text colors
   textPrimary: string;
   textSecondary: string;
   textTertiary: string;
@@ -31,21 +62,30 @@ export interface ColorPalette {
   textDefault?: string;
   textMuted?: string;
 
-  // Background colors
   bgDefault: string;
   bgMuted: string;
   bgSubtle?: string;
   bgElevated: string;
   bgWhite?: string;
   bgOverlay: string;
+  bgHover?: string;
+  bgHoverLight?: string;
+  bgAccordion?: string;
+  bgPanel?: string;
+  bgGlow?: string;
 
-  // Border colors
   borderDefault: string;
+  borderLight?: string;
   borderMuted: string;
   borderFocus: string;
   borderSpecial: string;
 
-  // Status colors
+  iconDefault?: string;
+  iconPrimary?: string;
+  sidebarToggleBg?: string;
+  sidebarToggleIcon?: string;
+  sidebarToggleBorder?: string;
+
   success: string;
   successLight: string;
   successText: string;
@@ -60,9 +100,6 @@ export interface ColorPalette {
   infoText: string;
 }
 
-/**
- * Typography configuration (all theme-overridable for branding)
- */
 export interface TypographyConfig {
   fontFamily: {
     primary: string;
@@ -81,7 +118,6 @@ export interface TypographyConfig {
     caption: string;
     helper: string;
   };
-  /** Optional line heights keyed by same keys as fontSize (e.g. h1, bodyLg) */
   lineHeight?: Partial<{
     hero: string;
     h1: string;
@@ -94,7 +130,6 @@ export interface TypographyConfig {
     caption: string;
     helper: string;
   }>;
-  /** Optional font weights keyed by same keys as fontSize (e.g. h1, bodyLg). Values as CSS font-weight: number or string. */
   fontWeight?: Partial<{
     hero: string | number;
     h1: string | number;
@@ -109,9 +144,6 @@ export interface TypographyConfig {
   }>;
 }
 
-/**
- * Spacing configuration
- */
 export interface SpacingConfig {
   xs: string;
   sm: string;
@@ -125,9 +157,6 @@ export interface SpacingConfig {
   xlarge: string;
 }
 
-/**
- * Border radius tokens (align with tokens.scss)
- */
 export interface BorderRadiusConfig {
   sm?: string;
   md?: string;
@@ -141,38 +170,49 @@ export interface BorderRadiusConfig {
   glassLg?: string;
 }
 
+/** Login / header branding sizes (applied as CSS vars). */
+export interface BrandSizing {
+  headerLogoHeight?: string;
+  loginLogoHeight?: string;
+}
+
 /**
- * Complete theme configuration
+ * Complete theme configuration — single source of truth for a tenant.
  */
 export interface ThemeConfig {
   id: TenantId;
   name: string;
   mode: ThemeMode;
+  brand: BrandPalette;
+  assets: ThemeAssets;
   colors: ColorPalette;
+  journeyBadges: JourneyBadgeColors;
+  brandSizing?: BrandSizing;
   darkColors?: Partial<ColorPalette>;
   typography?: Partial<TypographyConfig>;
   spacing?: Partial<SpacingConfig>;
   borderRadius?: BorderRadiusConfig;
+  /** Extra CSS variables (--name → value) for feature-specific tokens. */
+  cssVariables?: Record<string, string>;
+  /** Overrides applied when mode is dark (merged over cssVariables). */
+  darkCssVariables?: Record<string, string>;
   customCSS?: string;
 }
 
-/**
- * Partial theme tokens from API. Only provided keys override defaults; missing
- * keys fall back to the base theme (tenant default or tokens.scss).
- * Use with mergeThemeWithApiTokens() so typography, radius, spacing, etc.
- * always have values (default when not from API).
- */
 export interface ApiThemeTokens {
+  brand?: Partial<BrandPalette>;
+  assets?: Partial<ThemeAssets>;
   colors?: Partial<ColorPalette>;
+  journeyBadges?: Partial<JourneyBadgeColors>;
+  brandSizing?: Partial<BrandSizing>;
   typography?: Partial<TypographyConfig>;
   spacing?: Partial<SpacingConfig>;
   borderRadius?: Partial<BorderRadiusConfig>;
+  cssVariables?: Record<string, string>;
+  darkCssVariables?: Record<string, string>;
   customCSS?: string;
 }
 
-/**
- * Theme context value
- */
 export interface ThemeContextValue {
   currentTheme: ThemeConfig;
   tenantId: TenantId;

@@ -1,187 +1,49 @@
 :root {
   /* ======================================================
-     BASE / BRAND COLORS
-     Single source of truth for teal/gold. Use these tokens
-     (e.g. var(--color-brand-teal), var(--color-brand-teal-pale))
-     in styles and themes; avoid hardcoding #46afb8, #9fdce1.
+     BRANDING COLORS — set at runtime from web/src/theme/themes.ts
+     via applyThemeToDocument(). Do not add hex literals for brand
+     or semantic colors here; use var(--color-*) only.
      ====================================================== */
-
-  --color-white: #ffffff;
-  --color-black: #000000;
-
-  --color-brand-teal: #46afb8;
-  --color-brand-teal-hover: #38a3a5;
-  --color-brand-teal-light: #96cfd4;
-  --color-brand-teal-pale: #9fdce1;
-
-  --color-brand-gold: #e5c990;
-  --color-brand-gold-dark: #c3aa7a;
-  --color-brand-gold-light: #e1d2b4;
-  --color-brand-gold-pale: #efe3cb;
-
-  /* ======================================================
-     SEMANTIC COLORS (ALIASES)
-     ====================================================== */
-
-  /* Primary / Secondary */
-  --color-primary: var(--color-brand-teal);
-  --color-primary-hover: var(--color-brand-teal-hover);
-  --color-primary-light: var(--color-brand-teal-light);
 
   --color-secondary: var(--color-primary);
   --color-secondary-hover: var(--color-primary-hover);
-
-  /* Accent */
-  --color-accent-teal: var(--color-brand-teal);
-  --color-accent-teal-light: var(--color-brand-teal-light);
-  --color-accent-teal-pale: var(--color-brand-teal-pale);
-
-  --color-accent-gold: var(--color-brand-gold);
-  --color-accent-gold-dark: var(--color-brand-gold-dark);
-  --color-accent-gold-light: var(--color-brand-gold-light);
-  --color-accent-gold-pale: var(--color-brand-gold-pale);
-
-  /* ======================================================
-     TEXT COLORS
-     ====================================================== */
-
-  --color-text-primary: #1e163c;
-  /* User chat bubble copy — same hue as primary */
+  --color-bg-elevated: var(--color-bg-default);
   --color-chat-user-message-text: var(--color-text-primary);
-  --color-text-secondary: #74777a;
-  --color-text-tertiary: #9ca3af;
   --color-text-caption: var(--color-text-secondary);
   --color-text-accent: var(--color-accent-teal);
   --color-text-inverse: var(--color-white);
-
-  /* Semantic aliases used by journey-flow and other components */
-  --color-text-default: #1e163c;
-  --color-text-muted: #74777a;
-
-  --color-icon-default: #808283;
-  --color-icon-primary: #1a2842;
-  --color-sidebar-toggle-bg: #1a2842;
-  --color-sidebar-toggle-icon: #ffffff;
-  --color-sidebar-toggle-border: rgb(255 255 255 / 0.72);
+  --color-bg-canvas: var(--color-bg-default);
+  --color-canvas-header-bg: var(--color-bg-default);
+  --color-avatar-bg: var(--color-bg-muted);
+  --color-journey-badge-under-review: var(--color-journey-badge-defined);
 
   /* Filter to tint img/svg to icon color (use when color cannot be applied directly) */
   --filter-icon-default: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%)
     hue-rotate(180deg);
 
-  /* ======================================================
-     BACKGROUND COLORS
-     ====================================================== */
-
-  --color-bg-default: #fcfcfc;
-  --color-bg-muted: #f5f8f8;
-  --color-bg-subtle: #f5f8f8;
-  --color-bg-hover: #f5f5f5;
-  --color-bg-hover-light: #f0f5f5;
-  --color-bg-accordion: #dfe7e8;
-  --color-bg-panel: #f3f4f4;
-  --color-bg-white: #ffffff;
-
-  --color-bg-canvas: var(--color-bg-default);
-  /* #FCFCFC */
-  --color-bg-elevated: var(--color-bg-default);
-  /* #FCFCFC */
-  --color-bg-overlay: rgba(0, 0, 0, 0.5);
-
-  --color-canvas-header-bg: var(--color-bg-default);
-  --color-avatar-bg: var(--color-bg-muted);
-
-  /* Login glow */
-  --color-bg-glow: radial-gradient(
-    850px at 65% 45%,
-    rgba(212, 244, 244, 0.6),
-    rgba(232, 249, 249, 0.4) 50%,
-    rgba(251, 251, 248, 0.95) 70%,
-    #fbfbf8 100%
-  );
-
-  --gradient-chat-send: linear-gradient(135deg, hsl(175, 45%, 55%), hsl(40, 60%, 60%));
-
-  /* ======================================================
-     BORDER COLORS
-     ====================================================== */
-
-  --color-border-default: #dfe7e8;
-  --color-border-light: #eaeaea;
-  --color-border-muted: #f3f4f6;
-  --color-border-special: #cfe5e7;
-  --color-border-focus: var(--color-brand-teal);
-
-  /* ======================================================
-     STATUS COLORS
-     ====================================================== */
-
-  --color-success: #10b981;
-  --color-success-light: #d1fae5;
-  --color-success-text: #065f46;
-
-  /* Journey execution badge colors */
-  --color-journey-badge-completed: #27D58F;
-  --color-journey-badge-in-progress: #7DD94E;
-  --color-journey-badge-draft: #ABB2B3;
-  --color-journey-badge-defined: #61D4E5;
-  --color-journey-badge-under-review: var(--color-journey-badge-defined);
-  --color-journey-badge-ready: #60A1FA;
-  --color-journey-badge-failed: #EB6E6E;
-
-  --color-warning: #f59e0b;
-  --color-warning-light: #fef3c7;
-  --color-warning-text: #92400e;
-
-  --color-danger: #ef4444;
-  --color-danger-light: #fee2e2;
-  --color-danger-text: #991b1b;
-
-  --color-info: #3b82f6;
-  --color-info-light: #dbeafe;
-  --color-info-text: #1e40af;
-
-   --color-reassignment-banner-bg: #ecf6f6;
-   --color-reassignment-banner-text: #1d163d;
-   --color-reassignment-banner-icon: #46afb8;
-
-  --color-mcp-label: #75787a;
-
-  /* Notification center */
-  --color-bg-notification-panel: #faf9f6;
-  --color-bg-notification-badge: #e8e8e8;
-  --color-bg-notification-selected: #e8f4f5;
-  /* Priority: light background + dark text for tags and icon badges (border-radius 4px) */
-  --color-notification-priority-high-bg: #e7e1ff;
-  --color-notification-priority-high-text: #5b21b6;
-  --color-notification-priority-medium-bg: #fef3c4;
-  --color-notification-priority-medium-text: #92400e;
-  --color-notification-priority-low-bg: #dfedff;
-  --color-notification-priority-low-text: #1e40af;
+  --color-reassignment-banner-icon: var(--color-brand-teal);
   --radius-notification-tag: 4px;
 
-  /* Notification panel layout & typography */
   --size-notification-panel-radius: 16px;
   --size-notification-card-radius: 12px;
   --size-notification-search-height: 36px;
   --size-notification-item-height: 110px;
-  /* Panel max height: 80% of viewport. Dynamic height = min(content, this). List scrolls when content exceeds list-max. */
   --size-notification-panel-max-height: 80vh;
   --size-notification-list-max-height: calc(
     var(--size-notification-panel-max-height) - 7rem
-  ); /* ~header + search */
-  --size-notification-list-padding-x: 1rem; /* horizontal gap between panel edge and card */
+  );
+  --size-notification-list-padding-x: 1rem;
   --size-notification-panel-width: 480px;
   --font-notification-title: 14px;
   --font-notification-body: 14px;
   --font-notification-caption: 12px;
-  --font-notification-letter-spacing: -0.01em; /* -1% */
-  --font-notification-line-height: 1; /* 100% */
-  --font-notification-description-line-height: 1.5; /* 150% for description block */
+  --font-notification-letter-spacing: -0.01em;
+  --font-notification-line-height: 1;
+  --font-notification-description-line-height: 1.5;
   --size-notification-badge-min-width: 1.25rem;
   --size-notification-badge-height: 1.25rem;
   --size-notification-filter-dropdown-gap: 4px;
 
-  /* Inline toast (bottom-left pill; ~32px icon, ~48–56px single-line height) */
   --size-toast-min-width: 20rem;
   --size-toast-max-width: 35rem;
   --size-toast-min-height: 3.25rem;
@@ -192,37 +54,10 @@
   --radius-toast-icon: var(--radius-md);
   --size-toast-close-icon: 1rem;
 
-  /* ======================================================
-     GRADIENTS
-     ====================================================== */
-
-  --color-gradient-start: var(--color-brand-teal);
-  --color-gradient-end: #d9a439;
-
-  --color-reinvent-gradient-start: #46afb8;
-  --color-reinvent-gradient-end: #d9a439;
-  --gradient-reinvent: linear-gradient(
-    to right,
-    var(--color-reinvent-gradient-start),
-    var(--color-reinvent-gradient-end)
-  );
-
-  --gradient: linear-gradient(to right, var(--color-gradient-start), var(--color-gradient-end));
-
-  /* ======================================================
-     TYPOGRAPHY (theme-overridable)
-     ====================================================== */
-
-  --font-family-primary:
-    'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Typography aliases (values from themes.ts) */
   --font-family-secondary: var(--font-family-primary);
   --font-family-monospace: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, monospace;
   --font-family-graphik: 'Graphik', sans-serif;
-
-  --font-size-hero: 5.2rem;
-  --font-size-h1: 1.949375rem;
-  --font-size-h2: 1.875rem;
-  --font-size-h3: 1.125rem;
   /* Section heading (e.g. Marketplace, Prompt Library) */
   --font-size-heading-section: 32px;
   --font-line-height-heading-section: 20px;
@@ -347,7 +182,7 @@
   --size-64: 4rem;
   --size-80: 5rem;
 
-  --size-header-logo: 1.5rem;
+  /* --size-header-logo: applied from themes.ts brandSizing */
   --size-header-action-button: 2.25rem;
   --size-header-action-icon: 1rem;
   --size-header-height: 4rem;
@@ -422,15 +257,8 @@
   --color-login-card-border: var(--color-brand-teal-pale);
   --color-login-card-bg: var(--color-white);
 
-  --color-login-btn-bg: rgba(70, 175, 184, 0.15);
   --color-login-btn-text: var(--color-brand-teal);
-
-  --login-bg-base: #fbfdfc;
-  --login-bg-end: #efece5;
-  --login-bg-wash-gold: rgba(217, 164, 57, 0.22);
-  --login-bg-wash-gold-transparent: rgba(217, 164, 57, 0);
-  --login-bg-wash-teal: rgba(70, 175, 184, 0.2);
-  --login-bg-wash-teal-transparent: rgba(70, 175, 184, 0);
+  /* login color tokens: themes.ts cssVariables */
   --login-bg-wash-1-size: 520px 340px;
   --login-bg-wash-1-pos: 72% 46%;
   --login-bg-wash-2-size: 560px 380px;
@@ -440,7 +268,7 @@
   --login-layout-gap: 120px;
   --login-left-max-width: 420px;
 
-  --login-brand-logo-height: 28px;
+  /* --login-brand-logo-height: applied from themes.ts brandSizing */
   --login-brand-text-size: 16.85px;
   --login-brand-letter-spacing: -0.5055px;
   --login-brand-text-weight: 300;
@@ -484,21 +312,7 @@
     var(--color-reinvent-gradient-start) 5.05%,
     var(--color-reinvent-gradient-end) 97.15%
   );
-  --login-card-accent-border-gradient: linear-gradient(
-    135deg,
-    hsl(175 55% 60%) 0%,
-    hsl(150 35% 58%) 50%,
-    hsl(40 60% 58%) 100%
-  );
-  --login-card-accent-glow-gradient: linear-gradient(
-    135deg,
-    hsl(175 55% 60% / 0.35) 0%,
-    hsl(150 35% 58% / 0.35) 50%,
-    hsl(40 60% 58% / 0.35) 100%
-  );
-  --login-card-shadow-1: 0 24px 60px rgba(70, 175, 184, 0.1);
-  --login-card-shadow-2: 0 12px 28px rgba(217, 164, 57, 0.08);
-  --login-card-shadow-3: 0 10px 18px rgba(0, 0, 0, 0.04);
+  /* login-card-accent-* and login-card-shadow-*: themes.ts cssVariables */
 
   --login-card-content-width: 379px;
   --login-card-content-padding-top: 36px;
@@ -518,16 +332,12 @@
   --login-input-padding-x: 14px;
   --login-input-padding-y: 15px;
   --login-input-bg: var(--color-white);
-  --login-input-border: #e8e3d7;
-  --login-input-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
+  /* login-input-border: set from themes.ts cssVariables */
   --login-input-focus-border: var(--color-brand-teal);
-  --login-input-focus-ring: rgba(70, 175, 184, 0.16);
   --login-input-placeholder-size: 12px;
   --login-input-placeholder-letter-spacing: -0.36px;
-  --login-input-placeholder-color: rgba(116, 119, 122, 0.6);
 
-  --login-submit-gradient: linear-gradient(90deg, #9fdce1 0%, #e6d4a5 100%);
-  --login-submit-gradient-hover: linear-gradient(90deg, #92d1d6 0%, #ddc88f 100%);
+  /* login-submit-gradient*: set from themes.ts cssVariables */
   --login-submit-text-color: var(--color-white);
   --login-submit-disabled-opacity: 0.3;
   --login-submit-height: 48px;
@@ -561,23 +371,8 @@
      SHADOWS
      ====================================================== */
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.1);
-  --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.1);
-  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.08);
-  --shadow-dropdown: 0 4px 12px rgba(0, 0, 0, 0.12);
   --shadow-toast: var(--shadow-card);
-
-  /* Feature card drop-shadow (teal tint) */
-  --color-shadow-feature-card: rgba(159, 190, 193, 0.09);
   --filter-feature-card: drop-shadow(0 4.275px 26.718px var(--color-shadow-feature-card));
-
-  /* Convenience color tokens used by components that previously inlined literals.
-     These preserve current visuals while allowing styles to reference tokens only. */
-  --color-shadow-weak: rgba(0, 0, 0, 0.08);
-  --color-bg-muted-alt: #f3f4f6;
-  --color-border-default-alt: #e5e7eb;
 
   /* ======================================================
      TRANSITIONS
@@ -610,89 +405,11 @@
   background-size: 100% 100%;
 }
 
-/* ======================================================
-   DARK MODE OVERRIDES
-   Applied when <html> has class="dark"
-   ====================================================== */
+/* Dark mode colors: applied from themes.ts darkColors + darkCssVariables via applyThemeToDocument() */
 
 .dark {
-  /* Base colors */
-  --color-white: #ffffff;
-  --color-black: #000000;
-
-  /* Text colors - light text on dark background */
-  --color-text-primary: #ffffff;
-  --color-chat-user-message-text: #ffffff;
-  --color-text-secondary: #a7adb4;
-  --color-text-tertiary: #6b7280;
-  --color-text-caption: var(--color-text-secondary);
-  --color-text-inverse: #1e163c;;
-
-  /* Semantic aliases */
-  --color-text-default: #ffffff;
-  --color-text-muted: #a7adb4;
-
-  /* Icon colors */
-   --color-icon-default: #dfe7e8;
-   --color-icon-primary: #f3f4f6;
-  --color-sidebar-toggle-bg: #1a2842;
-  --color-sidebar-toggle-icon: #ffffff;
-  --color-sidebar-toggle-border: rgb(255 255 255 / 0.24);
-
-   /* Filter to tint img/svg to icon color (use when color cannot be applied directly) */
-   --filter-icon-default: brightness(0) saturate(100%) invert(97%) sepia(6%) saturate(150%)
-      hue-rotate(155deg) brightness(95%) contrast(92%);
-
-  /* Background colors - dark theme */
-  --color-bg-default: #14141f;
-  --color-bg-muted: #1a1a27;
-  --color-bg-subtle: #1a1a27;
-  --color-bg-hover: #232332;
-  --color-bg-hover-light: #2a2a3a;
-  --color-bg-accordion: #2a2a3a;
-  --color-bg-panel: #1f1f2e;
-  --color-bg-white: #14141f;
-  --color-bg-notification-panel: #1f1f2e;
-  --color-bg-notification-badge: #2a3137;
-  --color-bg-notification-selected: #2a3a3d;
-  --color-notification-priority-high-bg: #3d3660;
-  --color-notification-priority-high-text: #c4b5fd;
-  --color-notification-priority-medium-bg: #5c4a1a;
-  --color-notification-priority-medium-text: #fde68a;
-  --color-notification-priority-low-bg: #1e3a5f;
-  --color-notification-priority-low-text: #93c5fd;
-  --color-bg-canvas: #14141f;
-  --color-bg-elevated: #1a1a27;
-  --color-bg-overlay: rgba(0, 0, 0, 0.7);
-
-  --color-canvas-header-bg: #14141f;
-  --color-avatar-bg: #2a2a3a;
-
-  /* Border colors - subtle on dark */
-  --color-border-default: #2a3137;
-  --color-border-light: #353945;
-  --color-border-muted: #1f242a;
-  --color-border-special: #2d4449;
-
-  /* Shadows - softer, darker */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.5);
-  --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.6);
-  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --shadow-dropdown: 0 4px 12px rgba(0, 0, 0, 0.5);
-  --shadow-toast: var(--shadow-card);
-
-  /* Login specific - dark mode adjustments */
-  --login-card-bg: #1a1a27;
-  --login-bg-base: #14141f;
-  --login-bg-end: #1a1a27;
-  --login-input-bg: #232332;
-  --login-input-border: #353945;
-  --color-login-card-bg: #1a1a27;
+  --filter-icon-default: brightness(0) saturate(100%) invert(97%) sepia(6%) saturate(150%)
+    hue-rotate(155deg) brightness(95%) contrast(92%);
   --color-login-card-border: var(--color-brand-teal);
-
-  /* Keep brand colors (teal/gold) and status colors consistent in dark mode */
-  /* Brand teal/gold remain unchanged for consistency */
-  /* Status colors remain unchanged for accessibility */
+  --shadow-toast: var(--shadow-card);
 }

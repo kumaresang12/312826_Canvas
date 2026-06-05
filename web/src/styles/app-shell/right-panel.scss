@@ -106,7 +106,7 @@
 
   /* Firefox */
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-black) 25%, transparent) transparent;
 }
 
 /* Chrome scrollbar */
@@ -115,25 +115,25 @@
 }
 
 .app-right-panel__body::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.18);
+  background: color-mix(in srgb, var(--color-black) 18%, transparent);
   border-radius: 6px;
 }
 
 .app-right-panel__body::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.28);
+  background: color-mix(in srgb, var(--color-black) 28%, transparent);
 }
 
 /* Dark mode scrollbar */
 .dark .app-right-panel__body {
-  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-white) 30%, transparent) transparent;
 }
 
 .dark .app-right-panel__body::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--color-white) 20%, transparent);
 }
 
 .dark .app-right-panel__body::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.35);
+  background: color-mix(in srgb, var(--color-white) 35%, transparent);
 }
 
 .app-right-panel__section {

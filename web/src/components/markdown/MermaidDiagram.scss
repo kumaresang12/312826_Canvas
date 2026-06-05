@@ -48,23 +48,23 @@
 .mermaid-diagram svg text,
 .mermaid-diagram svg .nodeLabel,
 .mermaid-diagram svg .edgeLabel {
-  fill: var(--color-text-primary, #111827) !important;
-  color: var(--color-text-primary, #111827) !important;
+  fill: var(--color-text-primary) !important;
+  color: var(--color-text-primary) !important;
 }
 
 .mermaid-diagram svg foreignObject,
 .mermaid-diagram svg foreignObject div,
 .mermaid-diagram svg foreignObject span,
 .mermaid-diagram svg foreignObject p {
-  color: var(--color-text-primary, #111827) !important;
+  color: var(--color-text-primary) !important;
 }
 
 .mermaid-error {
   margin: 10px;
   padding: 10px;
   border-radius: 6px;
-  border: 1px solid var(--color-error, #ef4444);
-  background: color-mix(in srgb, var(--color-error, #ef4444) 8%, transparent);
+  border: 1px solid var(--color-error);
+  background: color-mix(in srgb, var(--color-error) 8%, transparent);
 }
 
 .mermaid-error-title {

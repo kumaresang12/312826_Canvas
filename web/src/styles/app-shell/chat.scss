@@ -11,11 +11,11 @@
 .link-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid #cfd7dd;
+  border: 1px solid var(--color-chat-composer-border);
   border-radius: 12px;
   overflow: hidden;
   margin-top: 6px;
-  background: #f9fbfc;
+  background: var(--color-chat-composer-bg);
   width: 100%;
   max-width: 100%;
   align-self: stretch;
@@ -31,8 +31,8 @@
   width: 100%;
   padding: 8px 14px;
   text-decoration: none;
-  color: #5f6872;
-  border-bottom: 1px solid #d9e0e5;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-chat-tab-border);
   box-sizing: border-box;
   transition:
     background-color 0.15s ease,
@@ -43,19 +43,19 @@
   }
 
   &:hover {
-    background-color: #f2f6f8;
+    background-color: var(--color-chat-tab-hover-bg);
 
     .link-card__label {
-      color: #1e1b3f;
+      color: var(--color-chat-tab-active-text);
       font-weight: 700;
     }
 
     .link-card__dot {
-      background-color: #1e1b3f;
+      background-color: var(--color-chat-tab-active-text);
     }
 
     .link-card__icon {
-      color: #1e1b3f;
+      color: var(--color-chat-tab-active-text);
     }
   }
 }
@@ -65,7 +65,7 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background-color: #bdc5cb;
+  background-color: var(--color-chat-scrollbar);
   transition: background-color 0.15s ease;
 }
 
@@ -90,7 +90,7 @@
   display: block;
   font-size: 15px;
   font-weight: 600;
-  color: #6b747d;
+  color: var(--color-chat-muted-text);
   font-family: var(--font-family-primary, "Inter", sans-serif);
   line-height: 1.2;
   white-space: nowrap;
@@ -106,8 +106,8 @@
   height: 28px;
   padding: 0 12px;
   border-radius: 9px;
-  background: #eef1f4;
-  color: #7c858f;
+  background: var(--color-chat-pill-bg-alt);
+  color: var(--color-chat-pill-text-alt);
   font-family: var(--font-family-primary, "Inter", sans-serif);
   font-size: 12px;
   font-weight: 500;
@@ -116,7 +116,7 @@
 
 .link-card__description {
   font-size: 13px;
-  color: #6e7781;
+  color: var(--color-chat-secondary-text);
   font-family: var(--font-family-primary, "Inter", sans-serif);
   line-height: 1.2;
   white-space: normal;
@@ -132,7 +132,7 @@
   flex-shrink: 0;
   width: 18px;
   height: 18px;
-  color: #818992;
+  color: var(--color-chat-tertiary-text);
   transition: color 0.15s ease;
 }
 
@@ -408,7 +408,7 @@
   align-items: center;
   gap: 4px;
   opacity: 0.7;
-  color: var(--color-text-muted, #666);
+  color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1;
 
@@ -441,7 +441,7 @@
   align-items: center;
   justify-content: center;
   transition: opacity 0.2s;
-  color: var(--color-icon-default, #74777a);
+  color: var(--color-icon-default);
 
   img {
     width: 16px;
@@ -459,17 +459,17 @@
 
   &__copiedIcon {
     display: block;
-    color: var(--color-icon-default, var(--color-text-tertiary, #6b7280));
+    color: var(--color-icon-default, var(--color-text-tertiary));
   }
 
   &__thumbIcon {
     display: block;
     flex-shrink: 0;
-    color: var(--color-icon-default, #74777a);
+    color: var(--color-icon-default);
   }
 
   &__thumbIcon--filled {
-    color: var(--color-text-secondary, #5c5f62);
+    color: var(--color-text-secondary);
   }
 
   &--thumb-selected {
@@ -622,14 +622,14 @@
   justify-content: center;
   flex-shrink: 0;
   z-index: 1;
-  background: var(--color-bg-default, #fff);
-  color: var(--color-text-secondary, #6b7280);
+  background: var(--color-bg-default);
+  color: var(--color-text-secondary);
 }
 
 // Non-Done entries: collapse the icon slot into a continuous vertical line
 // so the chain reads as a single thread connecting Sources → entries → Done.
 .thinking-thread__icon-box:not(.thinking-thread__icon-box--done) {
-  background: var(--color-text-muted, #74777a);
+  background: var(--color-text-muted);
   opacity: 0.45;
   width: 2px;
   height: 20px;
@@ -646,18 +646,18 @@
 .thinking-thread__icon--done {
   width: 16px;
   height: 16px;
-  color: #74777A;
+  color: var(--color-text-muted);
 }
 
 .thinking-thread__icon-box--done {
-  color: #74777A
+  color: var(--color-text-muted)
 }
 
 .thinking-thread__connector {
   width: 2px;
   flex: 1;
   min-height: 8px;
-  background: var(--color-text-muted, #74777a);
+  background: var(--color-text-muted);
   opacity: 0.45;
 }
 
@@ -687,12 +687,12 @@
 .thinking-thread__subject {
   font-size: 14px;
   font-family: var(--font-family-primary, "Inter", sans-serif);
-  color: var(--color-text-secondary, #6b7280);
+  color: var(--color-text-secondary);
   line-height: 20px;
 }
 
 .thinking-thread__chevron {
-  color: var(--color-text-tertiary, #9ca3af);
+  color: var(--color-text-tertiary);
   flex-shrink: 0;
   width: 14px;
   height: 14px;
@@ -710,7 +710,7 @@
 .thinking-thread__detail-text {
   font-size: 13px;
   font-family: var(--font-family-primary, "Inter", sans-serif);
-  color: var(--color-text-secondary, #6b7280);
+  color: var(--color-text-secondary);
   line-height: 1.5;
   margin: 0;
 }
@@ -742,7 +742,7 @@
 .thinking-thread__sources-title {
   font-size: 14px;
   font-family: var(--font-family-primary, "Inter", sans-serif);
-  color: var(--color-text-secondary, #6b7280);
+  color: var(--color-text-secondary);
   line-height: 20px;
   font-weight: 500;
 }
@@ -756,7 +756,7 @@
   height: 1px;
   min-height: 1px;
   width: 100%;
-  background: var(--color-border-default, #e5e7eb);
+  background: var(--color-border-default);
   flex-shrink: 0;
   border: 0;
 }
@@ -780,7 +780,7 @@
 .thinking-thread__meta-item {
   font-size: 14px;
   font-family: var(--font-family-primary, "Inter", sans-serif);
-  color: #74777A;
+  color: var(--color-text-muted);
   line-height: 20px;
   min-width: 0;
   line-height: 30px;
@@ -794,7 +794,7 @@
   }
 
   strong {
-    color: #74777A;
+    color: var(--color-text-muted);
     font-weight: 400 !important;
     margin-right: 6px;
     flex-shrink: 0;
@@ -842,7 +842,7 @@
   width: 2px;
   flex: 1 0 auto;
   min-height: 32px;
-  background: #DFE7E8;
+  background: var(--color-border-default);
   opacity: 1;
   margin-top: 6px;
   border-radius: 1px;
@@ -852,7 +852,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #74777A66;
+  background: var(--color-text-muted-40);
   flex-shrink: 0;
 }
 
@@ -875,7 +875,7 @@
 .thinking-thread__sources-item-text {
   font-size: 14px;
   font-family: var(--font-family-primary, "Inter", sans-serif);
-  color: #74777a;;
+  color: var(--color-text-muted);;
   line-height: 20px;
 }
 
@@ -890,7 +890,7 @@
 
 .thinking-thread__link {
   font-size: 13px;
-  color: var(--color-accent, #6366f1);
+  color: var(--color-accent);
   text-decoration: none;
   line-height: 1.4;
 
@@ -906,12 +906,12 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--color-border-default-alt);
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--color-white);
 
   > li + li {
-    border-top: 1px solid #e5e7eb;
+    border-top: 1px solid var(--color-border-default-alt);
   }
 
   > li:first-child .thinking-thread__link-card {
@@ -939,22 +939,22 @@
   transition: box-shadow 0.15s ease, background-color 0.15s ease;
 
   &:hover {
-    background-color: #f9fafb;
+    background-color: var(--color-mock-form-bg);
     text-decoration: none;
 
     .thinking-thread__link-card-title {
       font-weight: 600;
-      color : #1D163D;
+      color : var(--color-reassignment-banner-text);
     }
 
     .thinking-thread__link-card-arrow {
-      color: #111827;
-      background: #f3f4f6;
+      color: var(--color-text-primary);
+      background: var(--color-bg-muted-alt);
     }
   }
 
   &:focus-visible {
-    outline: 2px solid var(--color-accent, #6366f1);
+    outline: 2px solid var(--color-accent);
     outline-offset: -2px;
   }
 }
@@ -963,7 +963,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #74777A66;
+  background: var(--color-text-muted-40);
   flex-shrink: 0;
   margin-top: 9px;
 }
@@ -988,7 +988,7 @@
   font-size: 15px;
   font-family: var(--font-family-primary, "Inter", sans-serif);
   font-weight: 400;
-  color: #74777a;;
+  color: var(--color-text-muted);;
   text-decoration: none;
   line-height: 22px;
   letter-spacing: -0.01em;
@@ -1002,7 +1002,7 @@
   &:hover {
     // text-decoration: underline;
     font-weight: 600;
-    color : #1D163D;
+    color : var(--color-reassignment-banner-text);
   }
 }
 
@@ -1011,8 +1011,8 @@
   align-items: center;
   padding: 3px 10px;
   border-radius: 6px;
-  background: #f3f4f6;
-  color: #4b5563;
+  background: var(--color-bg-muted-alt);
+  color: var(--color-text-gray-600);
   font-family: var(--font-family-primary, "Inter", sans-serif);
   font-size: 12px;
   font-weight: 500;
@@ -1025,7 +1025,7 @@
   font-family: var(--font-family-primary, "Inter", sans-serif);
   font-size: 14px;
   font-weight: 400;
-  color: #6b7280;
+  color: var(--color-text-tertiary);
   line-height: 20px;
 }
 
@@ -1033,7 +1033,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #6b7280;
+  color: var(--color-text-tertiary);
   flex-shrink: 0;
   width: 28px;
   height: 28px;
@@ -1087,7 +1087,7 @@
 }
 
 .app-chat__thinking-loader__text {
-  background: linear-gradient(90deg, #1e163c 0%, #aaa 47.6%, #1e163c 94.23%);
+  background: var(--color-chat-shimmer);
   background-size: 200% auto;
   background-clip: text;
   -webkit-background-clip: text;
@@ -1435,7 +1435,7 @@
       padding-box,
     var(--gradient-chat-send) border-box;
 }
-/* File preview cards  — match file upload design (228×52, #DFE7E8 border, #F5F8F8 bg)*/
+/* File preview cards  — match file upload design (228×52, var(--color-border-default) border, var(--color-bg-muted) bg)*/
 .filePreviewContainer {
   display: flex;
   flex-wrap: wrap;
@@ -1498,11 +1498,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--color-bg-muted, #f2f3f5);
+  background: var(--color-bg-muted);
   border-radius: 8px;
   padding: 8px 12px;
   font-size: 13px;
-  color: var(--color-text-primary, #1e163c);
+  color: var(--color-text-primary);
 }
 
 .fileCard__icon {
@@ -1585,7 +1585,7 @@
   border: none;
   background: transparent;
   cursor: pointer;
-  color: var(--color-text-secondary, #74777a);
+  color: var(--color-text-secondary);
 
   &:hover:not(:disabled) {
     color: var(--color-text-primary);
@@ -1625,8 +1625,8 @@
 .pptCard__download-spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid rgba(0, 0, 0, 0.12);
-  border-top-color: #000;
+  border: 2px solid color-mix(in srgb, var(--color-black) 12%, transparent);
+  border-top-color: var(--color-black);
   border-radius: 50%;
   animation: ppt-spin 0.75s linear infinite;
 }
@@ -1639,7 +1639,7 @@
 
 .fileType {
   font-size: 11px;
-  color: var(--color-text-tertiary, #74777a);
+  color: var(--color-text-tertiary);
 }
 
 // Canvas reference button (shown below chat messages that triggered a canvas update)
@@ -1682,7 +1682,7 @@
 }
 
 .canvasRefBtn__sub {
-  color: var(--color-text-secondary, #74777a);
+  color: var(--color-text-secondary);
   font-family: Inter, sans-serif;
   font-size: 12px;
   font-weight: 400;
@@ -1735,7 +1735,7 @@
 
 .fileCard__uploaded {
   font-size: 11px;
-  color: var(--color-primary, #46afb8);
+  color: var(--color-primary);
   margin-left: auto;
 }
 
@@ -1746,8 +1746,8 @@
   height: 22px;
   border: none;
   border-radius: 50%;
-  background: var(--color-bg-hover, #e5e7eb);
-  color: var(--color-text-secondary, #64748b);
+  background: var(--color-bg-hover);
+  color: var(--color-text-secondary);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
@@ -1760,7 +1760,7 @@
     color 0.15s ease;
 
   &:hover:not(:disabled) {
-    background: var(--color-error, #dc2626);
+    background: var(--color-error);
     color: var(--color-white);
   }
 
@@ -1782,8 +1782,8 @@
   height: 22px;
   border: none;
   border-radius: 50%;
-  background: var(--color-bg-hover, #e5e7eb);
-  color: var(--color-text-secondary, #64748b);
+  background: var(--color-bg-hover);
+  color: var(--color-text-secondary);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
@@ -1796,7 +1796,7 @@
     color 0.15s ease;
 
   &:hover:not(:disabled) {
-    background: var(--color-error, #dc2626);
+    background: var(--color-error);
     color: var(--color-white);
   }
 
@@ -1883,7 +1883,7 @@
   text-align: left;
   font-size: var(--font-size-chat-regular);
   line-height: 150%;
-  color: var(--color-primary, #46afb8);
+  color: var(--color-primary);
   text-decoration: none;
 
   &:hover {
@@ -1897,7 +1897,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid var(--color-primary, #46afb8);
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
     border-radius: 2px;
   }
@@ -1912,15 +1912,15 @@
   width: 32px;
   height: 32px;
   border-radius: 4px;
-  color: #1e163c;
+  color: var(--color-text-primary);
   transition: background-color 0.15s ease;
 
   &:hover {
-    background-color: rgba(0, 0, 0, 0.06);
+    background-color: color-mix(in srgb, var(--color-black) 6%, transparent);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--color-primary, #46afb8);
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 }
@@ -1932,7 +1932,7 @@
   gap: 8px;
   margin-bottom: 8px;
   font-size: 13px;
-  color: var(--color-text-secondary, #2b3a55);
+  color: var(--color-text-secondary);
 }
 
 .capturingState__loader {
@@ -2342,7 +2342,7 @@
   height: 1rem;
   border-radius: 50%;
   background: var(--color-white);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-black) 20%, transparent);
   transition: transform 0.2s;
 }
 

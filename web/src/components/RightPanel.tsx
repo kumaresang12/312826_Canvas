@@ -116,7 +116,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
   };
 
   return (
-    <aside className="app-right-panel flex h-full min-h-0 w-full min-w-0 max-w-none flex-shrink-0 flex-col overflow-hidden border-l border-[var(--color-border-light)] bg-[var(--color-bg-default)]">
+    <aside className="app-right-panel flex h-full min-h-0 w-full min-w-0 max-w-none flex-shrink-0 flex-col overflow-hidden bg-[var(--color-bg-default)]">
       <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
         {renderContent()}
       </div>

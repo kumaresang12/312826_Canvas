@@ -113,7 +113,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   return (
     <div
-      className={`layout-app h-full min-h-screen-dynamic flex flex-col overflow-hidden ${hasGradientBackground ? 'bg-transparent' : 'bg-bg-canvas'}`}
+      className={`layout-app h-full min-h-screen-dynamic flex flex-col overflow-hidden ${isHomeRoute ? 'layout-home' : ''} ${hasGradientBackground ? 'bg-transparent' : 'bg-bg-canvas'}`}
     >
       <div
         className={`app-layout-shell h-full flex flex-col min-h-0 overflow-hidden relative ${
@@ -139,8 +139,8 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           isSupportRoute) && <BackgroundGradient />}
         <Header isFixed={false} showLogo showRightActions />
          <NotificationCenter />
-        <div className="relative z-20 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
-          <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
+        <div className="relative z-20 flex-1 flex min-h-0 overflow-hidden flex-row items-start">
+          <div className="flex-shrink-0 overflow-visible min-h-0 self-start h-[calc(100%-20px)] max-h-[calc(100%-20px)]">
             <Sidebar
               onToggle={handleSidebarToggle}
               onUserMenuToggle={handleUserMenuToggle}
@@ -149,21 +149,21 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           </div>
           {/* Main content: hidden when notification expanded view is open (stays mounted so state is preserved). */}
           <main
-            className={`flex-1 min-h-0 min-w-0 self-stretch ${
+            className={`flex flex-col flex-1 min-h-0 min-w-0 h-[calc(100%-20px)] max-h-[calc(100%-20px)] self-start mb-5 ${
               isProjectsRoute || isSupportRoute ? 'overflow-y-auto' : 'overflow-hidden'
             } ${
               isHomeRoute
-                ? 'p-0'
+                ? 'pt-0 pb-0 pl-[32px] pr-[32px]'
                 : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isCollectionsRoute || isProjectsRoute || isWorklistRoute || isSupportRoute ? 'pt-0 pb-0' : ''}`
             } ${isExpanded ? 'hidden' : ''}`}
           >
             <Outlet />
           </main>
-          {/* Slot: 98% height so panel bottom aligns with sidebar (sidebar unchanged at 98%). */}
+          {/* Slot: same height as sidebar/main so panel bottom aligns with the left rail. */}
           <div
             id={NOTIFICATION_EXPANDED_ROOT_ID}
             className={`flex min-h-0 flex-1 min-w-0 flex-col overflow-hidden ${!isExpanded ? 'hidden' : ''} ${
-              isExpanded ? 'h-[98%] max-h-[98%] self-start pl-[32px] pr-[32px]' : ''
+              isExpanded ? 'h-[calc(100%-20px)] max-h-[calc(100%-20px)] self-start mb-5 pl-[32px] pr-[32px]' : ''
             }`}
             aria-hidden={!isExpanded}
           />

@@ -1,11 +1,8 @@
 import type { ApiThemeTokens, ThemeConfig, TypographyConfig } from './types';
 
-/**
- * Deep-merge API typography over base (only defined keys override).
- */
 function mergeTypography(
   base: Partial<TypographyConfig> | undefined,
-  api: Partial<TypographyConfig> | undefined
+  api: Partial<TypographyConfig> | undefined,
 ): Partial<TypographyConfig> | undefined {
   if (!api) return base;
   if (!base) return api;
@@ -22,24 +19,34 @@ function mergeTypography(
 }
 
 /**
- * Merges API theme tokens over a base theme. Only keys present in `apiTokens`
- * override; everything else stays from the base theme so typography, radius,
- * spacing, etc. always have defaults when the API omits them.
- *
- * @param baseTheme - Full theme (e.g. from getThemeByTenant)
- * @param apiTokens - Partial tokens from API; null/undefined = use base only
- * @returns Complete ThemeConfig with defaults for any missing API values
+ * Merges API theme tokens over a base theme from themes.ts.
  */
 export function mergeThemeWithApiTokens(
   baseTheme: ThemeConfig,
-  apiTokens: ApiThemeTokens | null | undefined
+  apiTokens: ApiThemeTokens | null | undefined,
 ): ThemeConfig {
   if (!apiTokens || typeof apiTokens !== 'object') {
     return { ...baseTheme };
   }
 
-  const merged: ThemeConfig = {
+  return {
     ...baseTheme,
+    brand:
+      apiTokens.brand != null && Object.keys(apiTokens.brand).length > 0
+        ? { ...baseTheme.brand, ...apiTokens.brand }
+        : baseTheme.brand,
+    assets:
+      apiTokens.assets != null && Object.keys(apiTokens.assets).length > 0
+        ? { ...baseTheme.assets, ...apiTokens.assets }
+        : baseTheme.assets,
+    journeyBadges:
+      apiTokens.journeyBadges != null && Object.keys(apiTokens.journeyBadges).length > 0
+        ? { ...baseTheme.journeyBadges, ...apiTokens.journeyBadges }
+        : baseTheme.journeyBadges,
+    brandSizing:
+      apiTokens.brandSizing != null && Object.keys(apiTokens.brandSizing).length > 0
+        ? { ...baseTheme.brandSizing, ...apiTokens.brandSizing }
+        : baseTheme.brandSizing,
     colors:
       apiTokens.colors != null && Object.keys(apiTokens.colors).length > 0
         ? { ...baseTheme.colors, ...apiTokens.colors }
@@ -53,8 +60,14 @@ export function mergeThemeWithApiTokens(
       apiTokens.borderRadius != null && Object.keys(apiTokens.borderRadius).length > 0
         ? { ...baseTheme.borderRadius, ...apiTokens.borderRadius }
         : baseTheme.borderRadius,
+    cssVariables:
+      apiTokens.cssVariables != null && Object.keys(apiTokens.cssVariables).length > 0
+        ? { ...baseTheme.cssVariables, ...apiTokens.cssVariables }
+        : baseTheme.cssVariables,
+    darkCssVariables:
+      apiTokens.darkCssVariables != null && Object.keys(apiTokens.darkCssVariables).length > 0
+        ? { ...baseTheme.darkCssVariables, ...apiTokens.darkCssVariables }
+        : baseTheme.darkCssVariables,
     customCSS: apiTokens.customCSS ?? baseTheme.customCSS,
   };
-
-  return merged;
 }

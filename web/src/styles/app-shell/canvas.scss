@@ -343,7 +343,7 @@
   flex-direction: column;
   border-top: 1px solid var(--color-border-default);
   background: var(--color-bg-default);
-  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 -2px 8px color-mix(in srgb, var(--color-black) 6%, transparent);
 }
 
 .app-canvas__step-detail-bottom-header {
@@ -443,8 +443,7 @@
   z-index: 10;
   display: flex;
   flex-direction: column;
-  background: var(--color-bg-default, #fff);
-  border-right: 1px solid var(--color-border-default, #e5e7eb);
+  background: var(--color-bg-default);
 }
 
 .app-canvas__ask-mode-panel-header {
@@ -452,7 +451,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--color-border-default, #e5e7eb);
+  border-bottom: 1px solid var(--color-border-default);
   font-size: 14px;
   font-weight: 600;
   color: var(--color-text-primary);
@@ -495,7 +494,7 @@
     min-height: calc(100% - 8px);
     padding: 0px 50px 50px 50px;
     border-radius: 12px;
-    color: var(--color-text-primary, #24304a);
+    color: var(--color-text-primary);
     font-size: 15px;
     line-height: 1.75;
   }
@@ -506,7 +505,7 @@
   .markdown-h4,
   .markdown-h5,
   .markdown-h6 {
-    color: var(--color-text-primary, #1D163D);
+    color: var(--color-text-primary);
     letter-spacing: -0.03em;
   }
 
@@ -533,7 +532,7 @@
   .markdown-p,
   .markdown-li,
   .markdown-content p {
-    color: var(--color-text-secondary, #6b7280);
+    color: var(--color-text-secondary);
     font-size: 14px;
     line-height: 1.8;
   }
@@ -543,7 +542,7 @@
   }
 
   .markdown-strong {
-    color: var(--color-text-primary, #2a3763);
+    color: var(--color-text-primary);
     font-weight: 500;
   }
 
@@ -561,8 +560,8 @@
     margin: 18px 0 28px;
     overflow: hidden;
     border-radius: 10px;
-    border: 1px solid var(--color-border-default, rgba(203, 213, 225, 0.72));
-    background: var(--color-bg-subtle, #f3f4f6);
+    border: 1px solid var(--color-border-default);
+    background: var(--color-bg-subtle);
   }
 
   .markdown-table {
@@ -575,15 +574,15 @@
   .markdown-table th,
   .markdown-table td {
     border: 0;
-    border-bottom: 1px solid var(--color-border-default, rgba(226, 232, 240, 0.95));
+    border-bottom: 1px solid var(--color-border-default);
     padding: 14px 18px;
     text-align: left;
     vertical-align: top;
   }
 
   .markdown-table th {
-    background: var(--color-bg-subtle, #f3f4f6);
-    color: var(--color-text-primary, #334155);
+    background: var(--color-bg-subtle);
+    color: var(--color-text-primary);
     font-size: 14px;
     font-weight: 500;
     letter-spacing: 0.02em;
@@ -591,7 +590,7 @@
   }
 
   .markdown-table td {
-    color: var(--color-text-secondary, #53627d);
+    color: var(--color-text-secondary);
     font-size: 14px;
   }
 
@@ -604,10 +603,10 @@
     margin: 20px 0 28px;
     padding: 18px 20px;
     border-radius: 18px;
-    border: 1px solid var(--color-border-default, rgba(226, 232, 240, 0.9));
-    background: linear-gradient(180deg, var(--color-bg-default, #f7fafc) 0%, var(--color-bg-default, #eef3f8) 100%);
-    color: var(--color-text-secondary, #607089);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    border: 1px solid var(--color-border-default);
+    background: linear-gradient(180deg, var(--color-bg-default) 0%, var(--color-bg-default) 100%);
+    color: var(--color-text-secondary);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-white) 75%, transparent);
   }
 
   .markdown-pre code,
@@ -620,32 +619,32 @@
   }
 
   .markdown-code-inline {
-    border: 1px solid var(--color-border-default, rgba(203, 213, 225, 0.8));
-    background: var(--color-bg-default, #f8fafc);
-    color: var(--color-text-primary, #334155);
+    border: 1px solid var(--color-border-default);
+    background: var(--color-bg-default);
+    color: var(--color-text-primary);
   }
 
   .markdown-a {
-    color: var(--color-link, #1d82a7);
+    color: var(--color-link);
     text-decoration-thickness: 0.08em;
     text-underline-offset: 0.14em;
   }
 
   .markdown-a:hover {
-    color: var(--color-link-hover, #136986);
+    color: var(--color-link-hover);
   }
 
   .markdown-divider {
     margin: 24px 0;
-    border-color: var(--color-border-default, rgba(226, 232, 240, 0.9));
+    border-color: var(--color-border-default);
   }
 
   .markdown-blockquote {
     margin: 20px 0;
     padding: 12px 16px;
-    border-left: 4px solid rgba(29, 130, 167, 0.42);
+    border-left: 4px solid color-mix(in srgb, var(--color-brand-teal) 42%, transparent);
     border-radius: 12px;
-    background: rgba(248, 250, 252, 0.92);
+    background: color-mix(in srgb, var(--color-bg-default) 92%, transparent);
   }
 
   @media (max-width: 1024px) {
