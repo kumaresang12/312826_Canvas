@@ -27,6 +27,8 @@ import { useHitlStore } from "../stores/useHitlStore";
 import { authFetch } from "../api/auth-fetch";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import {
+  emitAssistantThinkingStart,
+  emitAssistantThinkingStop,
   isEventForActiveChat,
   type ChatScopedEventDetail,
 } from "../events/chatEvents";
@@ -991,6 +993,80 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
   }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking]);
+
+  // Auto-trigger PPT generation when IH signals a completed generate_ppt task.
+  // Reuses the manual "Generate PPT" button path (same /v1/tools/invoke call,
+  // loading indicator, artifact tile and error toast) — no user click required.
+  const autoPptInFlightRef = useRef(false);
+  useEffect(() => {
+    autoPptInFlightRef.current = false;
+  }, [chatSessionId]);
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ev = e as CustomEvent<
+        Record<string, unknown> & {
+          chatSessionId?: string;
+          event?: string;
+          eventName?: string;
+          tool_name?: string;
+        }
+      >;
+      const d = ev.detail;
+      // Other system_generated events key off `event`; accept either for resilience.
+      const eventName = d?.event ?? d?.eventName;
+      if (!d || eventName !== "auto_generate_ppt") return;
+      if (
+        d.chatSessionId != null &&
+        chatSessionId != null &&
+        d.chatSessionId !== chatSessionId
+      ) {
+        return;
+      }
+      if (!chatSessionId || autoPptInFlightRef.current) return;
+
+      const toolName =
+        typeof d.tool_name === "string" && d.tool_name.trim()
+          ? d.tool_name
+          : "generate-ppt";
+
+      autoPptInFlightRef.current = true;
+      emitAssistantThinkingStart(chatSessionId, { toolName });
+      void (async () => {
+        try {
+          const params = new URLSearchParams();
+          params.set("tool_name", toolName);
+          params.set("chat_id", chatSessionId);
+          if (projectId) params.set("project_id", projectId);
+          const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
+          const res = await authFetch(url, { method: "POST" });
+          if (!res.ok) {
+            setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+            return;
+          }
+          const data = (await res.json()) as {
+            presigned_url?: string;
+            presignedUrl?: string;
+            key?: string;
+            tools_response?: { key?: string };
+          };
+          const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+          const key = data?.key ?? data?.tools_response?.key;
+          if (presignedUrl && onAppendPPTArtifact) {
+            onAppendPPTArtifact(presignedUrl, key);
+          } else {
+            setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+          }
+        } catch {
+          setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+        } finally {
+          emitAssistantThinkingStop(chatSessionId, { toolName });
+          autoPptInFlightRef.current = false;
+        }
+      })();
+    };
+    window.addEventListener("llm-system-event", handler);
+    return () => window.removeEventListener("llm-system-event", handler);
+  }, [chatSessionId, projectId, onAppendPPTArtifact]);
 
   const prevActiveStreamsRef = useRef<number>(0);
   useEffect(() => {
