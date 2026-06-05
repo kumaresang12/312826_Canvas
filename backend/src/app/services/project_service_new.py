@@ -224,6 +224,19 @@ def list_project_chat_sessions_for_project(
     if user_id is not None:
         stmt_cs = stmt_cs.where(ChatSession.user_id == user_id)
     sessions = list(session.exec(stmt_cs).all())
+
+    # Get favorite chat session IDs for the user (if user_id is provided)
+    favorite_chat_ids: set[UUID] = set()
+    if user_id is not None:
+        favorite_stmt = select(Favorite.chat_session_id).where(
+            Favorite.tenant_id == tenant_id,
+            Favorite.user_id == user_id,
+            Favorite.entity_type == "chat_session",
+            Favorite.chat_session_id.isnot(None),
+        )
+        favorite_results = session.exec(favorite_stmt).all()
+        favorite_chat_ids = set(favorite_results)
+
     items: list[ProjectChatSessionInfo] = []
     for cs in sessions:
         max_stmt = (
@@ -249,21 +262,10 @@ def list_project_chat_sessions_for_project(
                 chat_id=cs.chat_id,
                 title=raw_title if raw_title else None,
                 last_accessed=last_accessed,
+                is_favorite=cs.chat_id in favorite_chat_ids,
             )
         )
-    
-    # Get favorite chat session IDs for the user (if user_id is provided)
-    favorite_chat_ids: set[UUID] = set()
-    if user_id is not None:
-        favorite_stmt = select(Favorite.chat_session_id).where(
-            Favorite.tenant_id == tenant_id,
-            Favorite.user_id == user_id,
-            Favorite.entity_type == "chat_session",
-            Favorite.chat_session_id.isnot(None),
-        )
-        favorite_results = session.exec(favorite_stmt).all()
-        favorite_chat_ids = set(favorite_results)
-    
+
     # Sort: favorites first, then unfavorites, within each group by last_accessed
     items.sort(
         key=lambda i: (
@@ -806,6 +808,13 @@ def get_project_entity(
             payload["chat_sessions"] = list_project_chat_sessions_for_project(
                 session, project.project_id, tenant_id, user_id
             )
+            project_favorite_stmt = select(Favorite.id).where(
+                Favorite.tenant_id == tenant_id,
+                Favorite.user_id == user_id,
+                Favorite.entity_type == "project",
+                Favorite.project_id == project.project_id,
+            )
+            payload["is_favorite"] = session.exec(project_favorite_stmt).first() is not None
 
             if should_touch_recency:
                 try:

@@ -443,6 +443,7 @@ export interface ProjectChatSessionInfo {
   chat_id: string;
   title?: string | null;
   last_accessed?: string | null;
+  is_favorite?: boolean;
 }
 
 /** Single item returned by GET /v1/projects/ */
@@ -469,6 +470,7 @@ export interface ListProjectItem {
   /** e.g. `Opportunity` â€” used to split dashboard lists from one GET /v1/projects/ response. */
   project_type?: string | null;
   status?: string | null;
+  is_favorite?: boolean;
   current_version?: number;
   created_at?: string;
   updated_at?: string | null;
@@ -2870,6 +2872,7 @@ export interface GetProjectResponse {
   chat_sessions?: ProjectChatSessionInfo[];
   journey_id?: string | null;
   project_name: string;
+  is_favorite?: boolean;
   project_type?: string | null;
   client?: string | null;
   industry?: string[] | string | null;

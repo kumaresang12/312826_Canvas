@@ -6,7 +6,6 @@ import type { ListProjectItemWithMetadata } from '../api/session-api';
 import {
   useCreateChatSession,
   useDeleteProject,
-  useListFavorites,
   useListProjects,
 } from '../api/session-api';
 import AppTooltip from '../components/AppTooltip';
@@ -102,7 +101,6 @@ export default function ProjectsPage() {
   });
   const dropdownRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const listProjects = useListProjects();
-  const listFavorites = useListFavorites();
   const archiveProject = useDeleteProject();
   const createChatSession = useCreateChatSession();
   const { favoritedProjectIds, hydrateFavorites, toggleFavorite } = useFavoriteActions();
@@ -138,11 +136,16 @@ export default function ProjectsPage() {
       setLoading(true);
       setError(null);
       try {
-        const [projectsResult, favoriteItems] = await Promise.all([
-          listProjects(),
-          listFavorites('project'),
-        ]);
-        hydrateFavorites(favoriteItems);
+        const projectsResult = await listProjects();
+        hydrateFavorites(
+          projectsResult.all
+            .filter((project) => project.is_favorite)
+            .map((project) => ({
+              entity_type: 'project',
+              project_id: project.project_id,
+              is_favorite: true,
+            }))
+        );
         setProjects(projectsResult.all.map(mapApiProjectToProject));
       } catch (err) {
         console.error('Failed to fetch projects:', err);
@@ -153,7 +156,7 @@ export default function ProjectsPage() {
     };
 
     void fetchProjects();
-  }, [hydrateFavorites, listFavorites, listProjects, projectSyncVersion]);
+  }, [hydrateFavorites, listProjects, projectSyncVersion]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {

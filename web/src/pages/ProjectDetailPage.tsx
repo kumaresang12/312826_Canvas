@@ -37,7 +37,6 @@ import {
   useGetProjectIndustries,
   useGetProjectTypes,
   useCreateBatchContexts,
-  useListFavorites,
   useUpdateProject,
   useEditProjectContext,
 } from '../api/session-api';
@@ -789,7 +788,6 @@ export default function ProjectDetailPage() {
   const getProjectClients = useGetProjectClients();
   const getProjectIndustries = useGetProjectIndustries();
   const getProjectTypes = useGetProjectTypes();
-  const listFavorites = useListFavorites();
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
   const { isRestoringProject, restoreProjectById } = useProjectRestore();
@@ -1112,9 +1110,28 @@ export default function ProjectDetailPage() {
       : getProject;
     setLoading(true);
     setError(null);
-    Promise.all([getProjectDetail(projectId), listFavorites()])
-      .then(([api, favoriteItems]) => {
+    Promise.all([getProjectDetail(projectId)])
+      .then(([api]) => {
         if (isCancelled) return;
+        const favoriteItems = [
+          ...(api.is_favorite
+            ? [
+                {
+                  entity_type: "project",
+                  project_id: api.project_id,
+                  is_favorite: true,
+                },
+              ]
+            : []),
+          ...((api.chat_sessions ?? [])
+            .filter((chat) => chat.is_favorite)
+            .map((chat) => ({
+              entity_type: "chat_session",
+              project_id: api.project_id,
+              chat_session_id: chat.chat_id,
+              is_favorite: true,
+            }))),
+        ];
         hydrateFavorites(favoriteItems);
         applyProjectApiToDetailState(api);
       })
@@ -1134,7 +1151,6 @@ export default function ProjectDetailPage() {
     getArchivedProjectDetail,
     getProject,
     hydrateFavorites,
-    listFavorites,
   ]);
 
   useEffect(() => {

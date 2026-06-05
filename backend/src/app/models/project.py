@@ -104,6 +104,10 @@ class ProjectChatSessionInfo(BaseModel):
         default=None,
         validation_alias=AliasChoices("last_accessed", "lastAccessed"),
     )
+    is_favorite: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("is_favorite", "isFavorite"),
+    )
 
 
 class ProjectResponse(BaseModel):
@@ -145,6 +149,7 @@ class ProjectResponse(BaseModel):
 
     status: Optional[str] = None
     project_type: Optional[str] = None
+    is_favorite: bool = False
     current_version: int = Field(default=1)
 
     created_at: datetime

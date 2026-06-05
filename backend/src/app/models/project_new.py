@@ -147,6 +147,7 @@ class ProjectEntityResponse(BaseModel):
     project_name: str
     status: str
     project_type: Optional[str] = None
+    is_favorite: bool = False
     client: Optional[str] = None
     industry: list[str] = Field(default_factory=list)
     team_members: list[dict] = Field(default_factory=list)

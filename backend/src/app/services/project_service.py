@@ -898,6 +898,14 @@ def list_projects_for_user_categorized(
                     p.project_end_date,
                     p.status,
                     p.project_type,
+                                        EXISTS (
+                                                SELECT 1
+                                                FROM favorite f
+                                                WHERE f.tenant_id = p.tenant_id
+                                                    AND f.user_id = %s
+                                                    AND f.entity_type = 'project'
+                                                    AND f.project_id = p.project_id
+                                        ) AS is_favorite,
                     p.current_version,
                     p.created_at,
                     p.updated_at,
@@ -955,16 +963,17 @@ def list_projects_for_user_categorized(
                 ORDER BY p.updated_at DESC, p.created_at DESC
                 """,
                 (
-                    user_id,      # 1  is_created_by_me
-                    user_id,      # 2  is_assigned_to_me — project_team_member table
-                    user_id,      # 3  is_assigned_to_me — team_members JSONB
-                    tenant_id,    # 4  CHAT_SESSIONS_LATERAL_SQL: cs.tenant_id = %s
-                    tenant_id,    # 5  WHERE p.tenant_id
-                    project_type, # 6  WHERE project_type IS NULL check
-                    project_type, # 7  WHERE project_type LOWER comparison
-                    user_id,      # 8  WHERE p.user_id
-                    user_id,      # 9  WHERE project_team_member table
-                    user_id,      # 10 WHERE team_members JSONB
+                    user_id,      # 1  is_favorite
+                    user_id,      # 2  is_created_by_me
+                    user_id,      # 3  is_assigned_to_me — project_team_member table
+                    user_id,      # 4  is_assigned_to_me — team_members JSONB
+                    tenant_id,    # 5  CHAT_SESSIONS_LATERAL_SQL: cs.tenant_id = %s
+                    tenant_id,    # 6  WHERE p.tenant_id
+                    project_type, # 7  WHERE project_type IS NULL check
+                    project_type, # 8  WHERE project_type LOWER comparison
+                    user_id,      # 9  WHERE p.user_id
+                    user_id,      # 10 WHERE project_team_member table
+                    user_id,      # 11 WHERE team_members JSONB
                 ),
             )
             rows = cur.fetchall()
@@ -993,6 +1002,7 @@ def list_projects_for_user_categorized(
                 project_end_date=row["project_end_date"],
                 status=row["status"],
                 project_type=row["project_type"],
+                is_favorite=bool(row["is_favorite"]),
                 current_version=row["current_version"],
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
