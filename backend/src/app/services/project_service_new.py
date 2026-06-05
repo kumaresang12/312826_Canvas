@@ -695,9 +695,19 @@ def get_project_context_for_ih(
                 select(ProjectContext).where(ProjectContext.project_id == project_id)
             ).all()
             
+            chat_history_contexts: list[dict] = []
             for ctx in context_rows:
                 if ctx.ingestion_id:
                     documents.append({"ingestion_id": ctx.ingestion_id})
+                if str(ctx.status or "").strip().lower() == "chat_history_boundary":
+                    chat_history_contexts.append(
+                        {
+                            "context_id": str(ctx.context_id),
+                            "title": ctx.context_title or "Chat History Context",
+                            "content": ctx.context_description or "",
+                            "attachments": ctx.attachments or [],
+                        }
+                    )
 
             # Build response with project context
             return {
@@ -707,8 +717,102 @@ def get_project_context_for_ih(
                 "client": project.client or "",
                 "industry": project.industry or [],
                 "documents": documents,
+                "chat_history_contexts": chat_history_contexts,
             }
 
     except Exception as e:
         logger.error("Error fetching project context for IH %s: %s", project_id, e, exc_info=True)
         return {}
+
+
+def is_chat_session_in_ask_mode(chat_session_id: UUID, tenant_id: str) -> bool:
+    """Return True when the chat session has ask-mode conversation entries."""
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ConversationHistory.message_id)
+                .where(
+                    ConversationHistory.chat_id == chat_session_id,
+                    ConversationHistory.tenant_id == tenant_id,
+                    ConversationHistory.is_deleted.is_(False),
+                    func.lower(func.coalesce(ConversationHistory.mode, "")) == "ask",
+                )
+                .limit(1)
+            )
+            return session.exec(statement).first() is not None
+    except Exception:
+        logger.exception(
+            "Failed to evaluate ask mode for chat_session_id=%s tenant_id=%s",
+            chat_session_id,
+            tenant_id,
+        )
+        return False
+
+
+ITSM_PROJECT_NAME = "ITSM Remediation"
+
+
+def get_itsm_github_config_for_project(project_id: UUID) -> dict | None:
+    """Return {github_url, github_branch, github_token} from
+    Project.external_config['itsm'], or None when absent.
+    """
+    try:
+        with Session(engine) as session:
+            project = session.get(Project, project_id)
+            if project is None:
+                return None
+
+            ext = project.external_config or {}
+            itsm = ext.get("itsm") if isinstance(ext, dict) else None
+            if not isinstance(itsm, dict):
+                return None
+
+            return {
+                "github_url": itsm.get("github_url") or itsm.get("repo_url") or "",
+                "github_branch": itsm.get("github_branch") or itsm.get("branch") or "",
+                "github_token": _decrypt_pat_token(
+                    str(itsm.get("github_token") or itsm.get("token") or "")
+                ),
+            }
+    except Exception as e:
+        logger.error("get_itsm_github_config_for_project failed for project %s: %s", project_id, e, exc_info=True)
+        return None
+
+
+def get_user_itsm_project(
+    tenant_id: str,
+    user_id: str,
+) -> UUID:
+    """Return the latest non-deleted ITSM project accessible to the user.
+
+    Checks ownership, the team_members JSONB array (primary store), and the
+    ProjectTeamMember relational table so any project member can trigger
+    remediation.
+    """
+    with Session(engine) as session:
+        # Fetch all non-deleted ITSM projects for the tenant, then filter
+        # by access in Python — mirrors _project_has_access and handles the
+        # team_members JSONB store that is the primary membership mechanism.
+        all_stmt = (
+            select(Project)
+            .where(Project.tenant_id == tenant_id)
+            .where(func.lower(Project.project_type) == "itsm")
+            .where(Project.deleted_at.is_(None))
+        )
+        projects = session.exec(all_stmt).all()
+
+        accessible = [
+            p for p in projects
+            if _project_has_access(session, p, tenant_id, user_id)
+        ]
+        if accessible:
+            accessible.sort(key=lambda p: p.created_at or datetime.min, reverse=True)
+            return accessible[0].project_id
+
+    raise NotFoundError(
+        message=(
+            "No ITSM project found for this user. "
+            "Please create a project with type 'itsm' before running remediation."
+        ),
+        resource="itsm_project",
+    )
