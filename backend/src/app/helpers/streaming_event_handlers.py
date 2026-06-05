@@ -3032,6 +3032,26 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
             if ih_estatus == "completed":
                 tm = str(work_data.get("task_name") or "").strip().lower()
                 js = str(work_data.get("journey_status") or "").strip().lower()
+                # IH signals a completed PPT-generation task via task_name="generate_ppt".
+                # Forward an explicit signal so the client auto-invokes the generate-ppt
+                # tool, reusing the manual button's loading indicator + artifact tile UX.
+                if tm == "generate_ppt":
+                    logger.info(
+                        "Auto-trigger generate-ppt: emitting auto_generate_ppt signal (chat=%s)",
+                        context.get("chat_id"),
+                    )
+                    signal = {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": "auto_generate_ppt",
+                            "eventName": "auto_generate_ppt",
+                            "task_name": "generate_ppt",
+                            "tool_name": "generate-ppt",
+                        },
+                    }
+                    return [_make_sse(signal)], state
+                if tm and tm != "execution":
+                    return [], state
                 if tm == "execution" and js == "failed":
                     return handle_journey_run_failed(work_data, state, context)
                 return handle_journey_run_completed(work_data, state, context)

@@ -354,7 +354,10 @@ def _resolve_stream_event_name(event_type: str | None, event_data: dict[str, Any
                 if estatus == "failed":
                     return "journey_run_failed"
                 if estatus == "completed":
-                    if str(event_data.get("task_name") or "").strip().lower() == "execution":
+                    tm = str(event_data.get("task_name") or "").strip().lower()
+                    if tm and tm != "execution":
+                        return en.strip()
+                    if tm == "execution":
                         js = str(event_data.get("journey_status") or "").strip().lower()
                         if js == "failed":
                             return "journey_run_failed"
@@ -1839,10 +1842,6 @@ async def stream_and_log_chat_completion(
 
     _stream_start_time = time.monotonic()
 
-    # If documents are provided but no message, use a default prompt
-    if documents and not message.strip():
-        message = f"Here is the document for reference. <!-- CHAT_CONTEXT -->\n{{'documents': {documents}}}\n<!-- CHAT_CONTEXT_END -->"
-
     # Build messages array with a rolling summary block + full conversation history.
     # Falls back to full history if summarization raises an unexpected error.
     messages = []
@@ -1892,7 +1891,7 @@ async def stream_and_log_chat_completion(
 
     if not messages:
         try:
-            simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=user_id)
+            simple_history = get_conversation_history_with_raw_content(str(chat_id), tenant_id, user_id=user_id)
             for msg in simple_history or []:
                 if not should_include_in_ih_replay(msg):
                     continue
@@ -1900,7 +1899,7 @@ async def stream_and_log_chat_completion(
                 content = msg.get("raw_content") or msg.get("content") or ""
                 messages.append({"role": role, "content": content})
         except Exception as e:
-            logger.debug("get_conversation_history failed: %s", e)
+            logger.debug("get_conversation_history_with_raw_content failed: %s", e)
 
     # On injection turns, project context already exists in the current user
     # marker-formatted message, so skip replaying the latest system context row.
