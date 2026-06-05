@@ -7,6 +7,7 @@ import {
   type MetadataDetectionState,
 } from "../llm-form-engine/streamMetadataDetector";
 import { useTabContentStore } from "../stores/useTabContentStore";
+import { parseLinkContent } from "../utils/parseLinkContent";
 import { processStreamedJSON } from "../utils/streamDecoder";
 
 import {

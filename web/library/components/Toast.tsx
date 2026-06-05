@@ -135,15 +135,16 @@ const Toast: React.FC<ToastProps> = ({
     startTimer(remainingMsRef.current);
   }, [handleClose, startTimer]);
 
-  // Auto-dismiss after 3 seconds (3000ms)
+  // Auto-dismiss after AUTO_DISMISS_MS. Run only on mount — startTimer/clearTimer
+  // must NOT be deps here because startTimer depends on onClose, which is often
+  // an inline arrow that recreates on every parent render. Including it would
+  // reset the timer on every re-render and prevent the toast from ever closing.
   useEffect(() => {
     startTimer(AUTO_DISMISS_MS);
-
-    // Cleanup timeout on unmount
     return () => {
       clearTimer();
     };
-  }, [AUTO_DISMISS_MS, clearTimer, startTimer]);
+  }, []);
 
   if (!visible) return null;
 
