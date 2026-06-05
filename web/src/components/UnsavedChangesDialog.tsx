@@ -3,11 +3,8 @@ import { createPortal } from "react-dom";
 
 interface UnsavedChangesDialogProps {
   isOpen: boolean;
-  /** Disables interactions and shows the busy label while the save is in flight. */
   isSaving?: boolean;
-  /** Left button — keeps the user on the current screen with their changes intact. */
   onCancel: () => void;
-  /** Right button — saves the changes and proceeds with the intended action. */
   onConfirm: () => void;
   title?: string;
   description?: string;
