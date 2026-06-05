@@ -2911,6 +2911,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
                     signal = {
                         "type": "system_generated",
                         "metadata": {
+                            "event": "auto_generate_ppt",
                             "eventName": "auto_generate_ppt",
                             "task_name": "generate_ppt",
                             "tool_name": "generate-ppt",

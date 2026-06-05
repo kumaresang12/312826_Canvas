@@ -999,16 +999,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // loading indicator, artifact tile and error toast) — no user click required.
   const autoPptInFlightRef = useRef(false);
   useEffect(() => {
+    autoPptInFlightRef.current = false;
+  }, [chatSessionId]);
+  useEffect(() => {
     const handler = (e: Event) => {
       const ev = e as CustomEvent<
         Record<string, unknown> & {
           chatSessionId?: string;
+          event?: string;
           eventName?: string;
           tool_name?: string;
         }
       >;
       const d = ev.detail;
-      if (!d || d.eventName !== "auto_generate_ppt") return;
+      // Other system_generated events key off `event`; accept either for resilience.
+      const eventName = d?.event ?? d?.eventName;
+      if (!d || eventName !== "auto_generate_ppt") return;
       if (
         d.chatSessionId != null &&
         chatSessionId != null &&
