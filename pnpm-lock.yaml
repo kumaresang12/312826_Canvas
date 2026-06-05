@@ -18,6 +18,25 @@ importers:
         specifier: ^8.18.0
         version: 8.57.1(eslint@9.39.4(jiti@1.21.7))(typescript@5.9.3)
 
+  packages/shell-contracts:
+    dependencies:
+      react:
+        specifier: '>=18.0.0'
+        version: 18.3.1
+    devDependencies:
+      '@types/react':
+        specifier: ^18.3.0
+        version: 18.3.28
+      rimraf:
+        specifier: ^6.0.1
+        version: 6.1.3
+      tsup:
+        specifier: ^8.3.5
+        version: 8.5.1(jiti@1.21.7)(postcss@8.5.8)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
   vscode-fork:
     dependencies:
       '@reinvention-ai/canvas-core':
@@ -51,6 +70,9 @@ importers:
       '@reinvention-ai/canvas-core':
         specifier: workspace:*
         version: link:library
+      '@riai/shell-contracts':
+        specifier: workspace:*
+        version: link:../packages/shell-contracts
       '@xyflow/react':
         specifier: ^12.10.0
         version: 12.10.1(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)

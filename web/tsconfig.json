@@ -16,7 +16,8 @@
     "paths": {
       "@/*": ["./src/*"],
       "@reinvention-ai/canvas-core": ["./library/index.ts"],
-      "@reinvention-ai/canvas-core/styles": ["./library/styles/index.css"]
+      "@reinvention-ai/canvas-core/styles": ["./library/styles/index.css"],
+      "@riai/shell-contracts": ["../packages/shell-contracts/src/index.ts"]
     }
   },
   "include": ["src/**/*", "vite.config.ts", "tests/**/*"],

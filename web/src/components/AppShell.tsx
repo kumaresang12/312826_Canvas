@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import { Toast } from '@reinvention-ai/canvas-core';
+import type { ShellLayoutProps } from '@riai/shell-contracts';
 import { useLocation } from "react-router-dom";
 
 import {
@@ -273,16 +274,7 @@ function useEmitStrategyFlowFromChat(
  * Integrates session management with single session support.
  * Establishes emit/listener connection: chat → strategy flow channel → canvas.
  */
-interface AppShellInnerProps {
-  currentChatID?: string;
-  activeChatIDs?: string[];
-  onCurrentChatCreated?: (
-    chatId: string,
-    initiator: "new-tab" | "home" | "journey-page",
-  ) => void;
-}
-
-const AppShellInner: React.FC<AppShellInnerProps> = ({
+const AppShellInner: React.FC<ShellLayoutProps> = ({
   currentChatID,
   activeChatIDs,
   onCurrentChatCreated,

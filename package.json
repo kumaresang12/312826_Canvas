@@ -9,7 +9,8 @@
   },
   "scripts": {
     "dev": "pnpm --filter @reinvention-ai/canvas-web dev",
-    "build": "pnpm run build:core && pnpm run build:web",
+    "build": "pnpm run build:contracts && pnpm run build:core && pnpm run build:web",
+    "build:contracts": "pnpm --filter @riai/shell-contracts build",
     "build:core": "pnpm --filter @reinvention-ai/canvas-core build",
     "build:web": "pnpm --filter @reinvention-ai/canvas-web build",
     "build:vscode": "pnpm --filter @reinvention-ai/canvas-vscode build",

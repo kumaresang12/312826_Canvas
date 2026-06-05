@@ -116,6 +116,9 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
 
+      - name: Build shell-contracts (dependency)
+        run: pnpm --filter @riai/shell-contracts build
+
       - name: Build canvas-library (dependency)
         run: pnpm --filter @reinvention-ai/canvas-core build
 

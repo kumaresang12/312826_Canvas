@@ -33,11 +33,12 @@ export default defineConfig({
       '@reinvention-ai/canvas-core': resolve(__dirname, './library/index.ts'),
       // Resolve CSS imports from canvas-core
       '@reinvention-ai/canvas-core/styles': resolve(__dirname, './library/styles/index.css'),
+      '@riai/shell-contracts': resolve(__dirname, '../packages/shell-contracts/src/index.ts'),
     },
     dedupe: ['react', 'react-dom'],
   },
   optimizeDeps: {
-    exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
+    exclude: ['@reinvention-ai/canvas-core', '@riai/shell-contracts', 'y-monaco'],
     include: ['yjs'],
   },
   server: {
