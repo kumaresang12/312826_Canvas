@@ -11,6 +11,7 @@ interface UnsavedChangesDialogProps {
   onConfirm: () => void;
   title?: string;
   description?: string;
+  subDescription?: string;
   confirmLabel?: string;
   cancelLabel?: string;
   busyLabel?: string;
@@ -22,7 +23,8 @@ export default function UnsavedChangesDialog({
   onCancel,
   onConfirm,
   title = "Discard Unsaved Changes?",
-  description = "You have unsaved changes in this step configuration. Closing now will permanently discard them.",
+  description = "You have unsaved changes in this step configuration.",
+  subDescription = "Closing now will permanently discard them.",
   confirmLabel = "Yes, Proceed",
   cancelLabel = "No, Cancel",
   busyLabel = "Saving...",
@@ -52,7 +54,7 @@ export default function UnsavedChangesDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="unsaved-changes-dialog-title"
-        className="relative z-[1201] w-full max-w-[18.5rem] rounded-[0.75rem] bg-bg-white px-5 pb-5 pt-4 shadow-[0_16px_40px_rgba(15,23,42,0.16)] sm:max-w-[19.75rem] sm:px-6 sm:pb-6 sm:pt-5 md:max-w-[28.75rem]"
+        className="relative z-[1201] w-full max-w-[25.5rem] rounded-[0.75rem] bg-bg-white px-5 pb-5 pt-4 shadow-[0_16px_40px_rgba(15,23,42,0.16)] sm:px-6 sm:pb-6 sm:pt-5"
       >
         <button
           type="button"
@@ -92,14 +94,15 @@ export default function UnsavedChangesDialog({
             {title}
           </h2>
 
-          <p className="mt-2 max-w-[18.5rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[22.5rem] sm:text-[1rem]">
-            {description}
+          <p className="mt-2 max-w-[23rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[23rem] sm:text-[0.75rem]">
+            <span className="block">{description}</span>
+            <span className="block">{subDescription}</span>
           </p>
 
           <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
             <button
               type="button"
-              className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] border border-text-primary bg-bg-white px-4 text-[0.75rem] font-semibold text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2.125rem] sm:text-[0.8125rem]"
+              className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] border border-text-primary bg-bg-white px-4 text-[0.75rem] font-semibold text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
               onClick={onCancel}
               disabled={isSaving}
             >
@@ -107,7 +110,7 @@ export default function UnsavedChangesDialog({
             </button>
             <button
               type="button"
-              className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] bg-accent-teal px-4 text-[0.75rem] font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2.125rem] sm:text-[0.8125rem]"
+              className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] bg-accent-teal px-4 text-[0.75rem] font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
               onClick={onConfirm}
               disabled={isSaving}
             >
