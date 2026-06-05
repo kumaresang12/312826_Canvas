@@ -215,7 +215,7 @@ async def auth_callback(
                 family_name=session.user.family_name,
                 display_name=derived_display,
                 roles=session.user.roles,
-                email_verified=bool(session.user.email),
+                email_verified=session.user.email_verified,
             )
             with DBSession(engine) as db:
                 UserService(db).create_or_update_user(user_data)
