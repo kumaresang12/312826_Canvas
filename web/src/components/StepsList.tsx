@@ -42,6 +42,7 @@ import StepOverview, {
   type Step as StepOverviewType,
 } from "./StepOverview";
 import StepTabs, { type StepTabId } from "./StepTabs";
+import UnsavedChangesDialog from "./UnsavedChangesDialog";
 import AssignMembers from "./step-configuration/assign-members/AssignMembers";
 import StepActivityLog from "./step-configuration/step-activity-log/StepActivityLog";
 
@@ -103,6 +104,41 @@ function formatElapsedMilliseconds(value?: number | null): string | null {
 }
 
 /**
+ * Builds the pristine (unedited) overview form data for a step, mirroring how the
+ * config panel initializes the form from live step data. Used both to seed the form
+ * and as the baseline for detecting unsaved changes.
+ */
+function buildStepOverviewFormData(step: StrategyFlowStep): StepOverviewFormData {
+  const executionModeValue =
+    (step.execution_mode as string) ?? (step.executionMode as string);
+  const validExecutionMode: "agent" | "human" =
+    executionModeValue === "human" ? "human" : "agent";
+
+  return {
+    stepName: getStepDisplayTitle(step),
+    description: getStepDisplayDescription(step),
+    stepType: step.stepType || "",
+    execution_mode: validExecutionMode,
+    mappedStepId: step.mapStepId || undefined,
+    selectedFile: null,
+  };
+}
+
+function isStepOverviewFormDataEqual(
+  a: StepOverviewFormData,
+  b: StepOverviewFormData,
+): boolean {
+  return (
+    a.stepName === b.stepName &&
+    a.description === b.description &&
+    a.stepType === b.stepType &&
+    (a.execution_mode ?? "agent") === (b.execution_mode ?? "agent") &&
+    (a.mappedStepId ?? undefined) === (b.mappedStepId ?? undefined) &&
+    a.selectedFile === b.selectedFile
+  );
+}
+
+/**
  * StepsList Component
  *
  * Displays a list of all steps from the central store (same journey JSON as the flowchart).
@@ -134,6 +170,7 @@ const StepsList: FC<StepsListProps> = ({
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const [isSaving, setIsSaving] = useState(false);
+  const [showUnsavedPrompt, setShowUnsavedPrompt] = useState(false);
   const postCustomMessage = usePostCustomMessage();
   const [journeyTiming, setJourneyTiming] =
     useState<JourneyExecutionTimingResponse | null>(null);
@@ -297,17 +334,7 @@ const StepsList: FC<StepsListProps> = ({
       }
 
       // No saved draft — first time seeing this step. Initialize from live step data.
-      const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
-      const validExecutionMode: 'agent' | 'human' = executionModeValue === 'human' ? 'human' : 'agent';
-
-      const initialFormData = {
-        stepName: getStepDisplayTitle(step),
-        description: getStepDisplayDescription(step),
-        stepType: step.stepType || "",
-        execution_mode: validExecutionMode,
-        mappedStepId: step.mapStepId || undefined,
-        selectedFile: null,
-      };
+      const initialFormData = buildStepOverviewFormData(step);
       const initialUsers = step.users ?? [];
       setOverviewFormData(initialFormData);
       setStepUsers(initialUsers);
@@ -367,6 +394,18 @@ const StepsList: FC<StepsListProps> = ({
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
+
+  // Detect unsaved edits by comparing the live form against the step's pristine values.
+  // A pending (un-committed) agent selection also counts as an unsaved change.
+  // Locked steps are read-only, so they can never be dirty.
+  const hasUnsavedChanges = useMemo(() => {
+    if (!step || isStepLocked) return false;
+    if (pendingMappedAgent !== undefined) return true;
+    return !isStepOverviewFormDataEqual(
+      overviewFormData,
+      buildStepOverviewFormData(step),
+    );
+  }, [step, isStepLocked, overviewFormData, pendingMappedAgent]);
 
   // If executionMode switches to human, ensure agent tab is not active
   useEffect(() => {
@@ -604,6 +643,23 @@ const StepsList: FC<StepsListProps> = ({
     postCustomMessage,
   ]);
 
+  // Close (X) handler: if there are unsaved edits, ask for confirmation first;
+  // otherwise close the panel immediately.
+  const handleRequestClose = useCallback(() => {
+    if (hasUnsavedChanges) {
+      setShowUnsavedPrompt(true);
+      return;
+    }
+    setContentProps?.(undefined);
+  }, [hasUnsavedChanges, setContentProps]);
+
+  // "Yes, Proceed" — discard the unsaved edits (no save) and close the panel.
+  // The edits live only in local form state, so closing the panel drops them.
+  const handleConfirmDiscardAndClose = useCallback(() => {
+    setShowUnsavedPrompt(false);
+    setContentProps?.(undefined);
+  }, [setContentProps]);
+
   const handleMapAgentFromMarketplace = useCallback(
     (agent: StrategyFlowStep["agent"]) => {
       // Instead of mutating the flow document immediately,
@@ -649,6 +705,7 @@ const StepsList: FC<StepsListProps> = ({
   }, [handlePointerMove, handlePointerUp]);
 
   const headerBlock = (
+    <>
     <div className="p-2 pb-3 border-b border-border-default bg-bg-white shrink-0 border-t-2 border-t-primary rounded-t-md">
       <div className="flex items-center justify-between gap-2 pt-2 px-[14px]">
         <div className="flex items-center gap-3 min-w-0">
@@ -726,9 +783,7 @@ const StepsList: FC<StepsListProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              setContentProps?.(undefined);
-            }}
+            onClick={handleRequestClose}
             aria-label="Close step list"
             className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
           >
@@ -743,6 +798,13 @@ const StepsList: FC<StepsListProps> = ({
         </div>
       </div>
     </div>
+
+    <UnsavedChangesDialog
+      isOpen={showUnsavedPrompt}
+      onCancel={() => setShowUnsavedPrompt(false)}
+      onConfirm={handleConfirmDiscardAndClose}
+    />
+    </>
   );
 
   if (collapsed) {
