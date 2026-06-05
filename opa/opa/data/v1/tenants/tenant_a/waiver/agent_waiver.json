@@ -1,0 +1,35 @@
+{
+  "agent_waiver": {
+    "canvas-design-assistant": [
+      {
+        "waiver_id": "waiver-agent-001",
+        "region": "eu-west-1",
+        "expires_at": "2027-06-01T00:00:00Z",
+        "approved_by": "sec-admin-uuid-001",
+        "scope_resource_type": "agent",
+        "justification": "Temporary access for EU region expansion pilot"
+      },
+      {
+        "waiver_id": "waiver-agent-model-001",
+        "model_id": "gpt-4o",
+        "usage_type": "embeddings",
+        "classification": "internal",
+        "region": "us-east-1",
+        "expires_at": "2099-06-01T00:00:00Z",
+        "approved_by": "sec-admin-uuid-003",
+        "scope_resource_type": "agent_model",
+        "justification": "Temporary exception for canvas-design-assistant to use gpt-4o embeddings while feature migration completes"
+      }
+    ],
+    "canvas-region-waived-agent": [
+      {
+        "waiver_id": "waiver-agent-002",
+        "region": "us-west-2",
+        "expires_at": "2027-06-01T00:00:00Z",
+        "approved_by": "sec-admin-uuid-001",
+        "scope_resource_type": "agent",
+        "justification": "Waiver for us-west-2 region access"
+      }
+    ]
+  }
+}

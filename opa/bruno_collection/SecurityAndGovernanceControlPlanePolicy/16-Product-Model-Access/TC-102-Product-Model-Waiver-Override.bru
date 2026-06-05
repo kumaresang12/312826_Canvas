@@ -1,0 +1,73 @@
+meta {
+  name: TC-102-Product-Model-Waiver-Override
+  type: http
+  seq: 6
+}
+
+post {
+  url: http://localhost:8181/v1/data/authz/v1/decision/decision
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "input": {
+      "tenant_id": "tenant_a",
+      "region": "us-east-1",
+      "identity": {
+        "user_id": "user-admin-001",
+        "roles": ["admin"]
+      },
+      "jwt": {
+        "azp": "hub-web-core",
+        "aud": "hub-backend-core"
+      },
+      "model": {
+        "model_id": "gpt-4o",
+        "usage_type": "chat"
+      },
+      "classification_context": {
+        "data_class": "internal"
+      },
+      "trace_context": {
+        "trace_id": "{{generated_uuid}}",
+        "request_id": "{{generated_uuid}}"
+      }
+    }
+  }
+}
+
+script:pre-request {
+  function uuidv4() {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+      const r = Math.random() * 16 | 0;
+      const v = c === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+  }
+  
+  bru.setEnvVar("generated_uuid", uuidv4());
+}
+
+tests {
+  const result = res.getBody().result;
+  
+  // Hub restricts gpt-4o to embeddings only
+  // Request usage_type "chat" would be denied at product level
+  // BUT waiver-product-model-001 covers hub/gpt-4o for chat+internal+us-east-1
+  // → allowed with waiver
+  expect(result.decision).to.equal("allow");
+  expect(result.tenant_id).to.equal("tenant_a");
+  
+  // Verify product-level waiver was applied
+  expect(result.waivers_applied).to.be.an('array').that.is.not.empty;
+  expect(
+    result.waivers_applied.some(w => w.policy === "product_access" && w.waiver_id === "waiver-product-model-001")
+  ).to.be.true;
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

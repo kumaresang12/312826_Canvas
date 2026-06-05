@@ -1,0 +1,893 @@
+openapi: "3.0.3"
+info:
+  title: Security & Governance Control Plane — Authorization API
+  version: "1.0.0"
+  description: |
+    OPA-backed authorization decision endpoint. A single `POST` to
+    `/v1/data/authz/v1/decision/decision` evaluates all active policies and
+    returns a unified **allow / deny** verdict with structured denial reasons.
+
+    ## Evaluation pipeline
+
+    Every request passes through **11 policy modules** evaluated in parallel
+    inside the `decision` aggregator. All must allow for the overall decision
+    to be `"allow"`.
+
+    | Module | Package | Purpose |
+    |--------|---------|---------|
+    | `tenant_isolation` | `authz.v1.identity.tenant` | Validates `tenant_id` exists in known tenants |
+    | `product_access`   | `authz.v1.identity.product` | Derives product from JWT and validates it is enabled |
+    | `jwt_validation`   | `authz.v1.identity.jwt` | Validates JWT `azp`/`aud` for API & GraphQL requests |
+    | `api_access`       | `authz.v1.access.api` | Validates REST endpoint + HTTP method against RBAC |
+    | `graphql_access`   | `authz.v1.access.graphql` | Validates GraphQL type + operation against RBAC |
+    | `agent_access`     | `authz.v1.access.agent` | Gate + policy checks for AI agent calls |
+    | `connector_access` | `authz.v1.access.connector` | Gate + policy checks for connector calls |
+    | `tool_access`      | `authz.v1.access.tool` | Gate + policy checks for tool calls |
+    | `model_access`     | `authz.v1.access.model` | Gate + policy checks for LLM model access |
+    | `rbac`             | `authz.v1.compliance.rbac` | Global role configuration (always allows) |
+    | `residency`        | `authz.v1.compliance.residency` | Cross-region data movement constraints |
+
+    ## Policy module selection
+
+    Modules use **pass-through** semantics: if their context key is absent
+    from the request the module returns `allow: true` and contributes no
+    reasons. This means you only need to include the fields relevant to the
+    type of request you are authorizing.
+
+    | Request type | Required context keys |
+    |--------------|-----------------------|
+    | Basic tenant check | `tenant_id` |
+    | REST API access | `tenant_id`, `jwt`, `api` |
+    | GraphQL access | `tenant_id`, `jwt`, `graphql` |
+    | Agent access | `tenant_id`, `jwt`, `agent` |
+    | Connector access | `tenant_id`, `jwt`, `connector` |
+    | Tool access | `tenant_id`, `jwt`, `tool` |
+    | Model access | `tenant_id`, `jwt`, `model` |
+    | Combined (agent → connector) | all of the above |
+
+    ## Waiver overrides
+
+    Connector, tool, and model policies support **active waiver overrides**. When
+    policy-level checks fail (region, classification, role, action/usage_type) OPA
+    searches the tenant's waiver array for an entry that matches:
+    - the resource ID
+    - the requested `action` (exact or `"*"`)
+    - the requested `classification` (exact or `"*"`)
+    - the requested `region` (exact, `"*"`, or field absent from waiver entry)
+    - has not expired (`expires_at > now`)
+
+    Agent policies also support **region-based waiver overrides**. When any
+    agent policy check fails, OPA searches the tenant's `agent_waiver` array
+    for a matching entry scoped by region and expiry.
+
+    If a match is found the policy allows and `waivers_applied` is populated
+    in the response. Gate-level failures (resource not found, disabled) are
+    **never** overrideable by a waiver.
+
+servers:
+  - url: http://localhost:8181
+    description: Local OPA instance (Docker)
+
+paths:
+  /v1/data/authz/v1/decision/decision:
+    post:
+      operationId: evaluateDecision
+      summary: Evaluate authorization decision
+      description: |
+        Evaluates all policy modules for the supplied input and returns a
+        structured allow/deny decision with reasons and optional waiver metadata.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecisionRequest"
+            examples:
+              tenant_only:
+                summary: Minimal — tenant check only
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["user"]
+                    jwt:
+                      azp: "canvas-web-core"
+                      aud: "canvas-backend-core"
+                    region: "us-east-1"
+                    classification_context:
+                      data_class: "internal"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              rest_api_access:
+                summary: REST API access check
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["admin"]
+                    jwt:
+                      azp: "canvas-web-core"
+                      aud: "canvas-backend-core"
+                    api:
+                      uri: "/api/v1/projects"
+                      action: "GET"
+                    classification_context:
+                      data_class: "internal"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              graphql_access:
+                summary: GraphQL query access check
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["admin"]
+                    jwt:
+                      azp: "canvas-web-core"
+                      aud: "canvas-backend-core"
+                    graphql:
+                      type: "query"
+                      operation: "getProjects"
+                    classification_context:
+                      data_class: "internal"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              connector_access:
+                summary: Connector access check (allowed)
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["admin"]
+                    jwt:
+                      azp: "canvas-web-core"
+                      aud: "canvas-backend-core"
+                    connector:
+                      connector_id: "connector-asset-store"
+                      action: "read"
+                    classification_context:
+                      data_class: "internal"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              connector_access_waiver:
+                summary: Connector access overridden by waiver
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["user"]
+                    jwt:
+                      azp: "canvas-web-core"
+                      aud: "canvas-backend-core"
+                    connector:
+                      connector_id: "connector-restricted-source"
+                      action: "read"
+                    classification_context:
+                      data_class: "restricted"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              tool_access:
+                summary: Tool access check (allowed)
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["user"]
+                    jwt:
+                      azp: "canvas-web-core"
+                      aud: "canvas-backend-core"
+                    tool:
+                      tool_id: "tool-image-gen"
+                      action: "execute"
+                    classification_context:
+                      data_class: "internal"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              agent_access:
+                summary: Agent access check (user-initiated)
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["user"]
+                    jwt:
+                      azp: "canvas-web-agent"
+                      aud: "canvas-backend-core"
+                    agent:
+                      agent_id: "canvas-design-assistant"
+                    classification_context:
+                      data_class: "internal"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              agent_to_agent:
+                summary: Agent-to-agent call
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "system"
+                      roles: ["admin"]
+                    jwt:
+                      azp: "canvas-web-core"
+                      aud: "canvas-backend-core"
+                    agent:
+                      agent_id: "canvas-template-agent"
+                      source_agent_id: "canvas-design-assistant"
+                    classification_context:
+                      data_class: "internal"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              agent_with_tools_connectors:
+                summary: Agent with required tools and connectors
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["user"]
+                    jwt:
+                      azp: "canvas-web-agent"
+                      aud: "canvas-backend-core"
+                    agent:
+                      agent_id: "canvas-design-assistant"
+                      tools: ["tool-image-gen", "tool-color-palette"]
+                      connectors: ["connector-asset-store"]
+                    classification_context:
+                      data_class: "internal"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              data_residency_cross_region:
+                summary: Data residency check — cross-region (denied)
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["admin"]
+                    jwt:
+                      azp: "canvas-web-core"
+                      aud: "canvas-backend-core"
+                    api:
+                      uri: "/api/v1/export"
+                      action: "POST"
+                    classification_context:
+                      data_class: "restricted"
+                    resource:
+                      target_region: "eu-west-1"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              model_access_allowed:
+                summary: LLM model access check (allowed)
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["admin"]
+                    jwt:
+                      azp: "canvas-web-core"
+                      aud: "canvas-backend-core"
+                    model:
+                      model_id: "gpt-4o"
+                      usage_type: "chat"
+                    classification_context:
+                      data_class: "internal"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+              model_access_denied:
+                summary: LLM model access denied — restricted data on GPT-5.1
+                value:
+                  input:
+                    tenant_id: "tenant_a"
+                    region: "us-east-1"
+                    identity:
+                      user_id: "user-001"
+                      roles: ["admin"]
+                    jwt:
+                      azp: "canvas-web-core"
+                      aud: "canvas-backend-core"
+                    model:
+                      model_id: "gpt-5-1"
+                      usage_type: "summarization"
+                    classification_context:
+                      data_class: "restricted"
+                    trace_context:
+                      trace_id: "abc-123"
+                      request_id: "run-456"
+
+      responses:
+        "200":
+          description: |
+            OPA always returns HTTP 200 for evaluated queries.
+            Inspect `result.decision` to determine allow/deny.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DecisionResponse"
+              examples:
+                allow:
+                  summary: Allowed request
+                  value:
+                    result:
+                      decision: "allow"
+                      policy_version: "v1.0.0"
+                      tenant_id: "tenant_a"
+                      reasons: []
+                      waivers_applied: []
+                      timestamp: 1772525422616248000
+                      trace_context:
+                        trace_id: "abc-123"
+                        request_id: "run-456"
+
+                deny_single_reason:
+                  summary: Denied — single reason
+                  value:
+                    result:
+                      decision: "deny"
+                      policy_version: "v1.0.0"
+                      tenant_id: "tenant_a"
+                      reasons:
+                        - code: "CONNECTOR_CLASSIFICATION_DENIED"
+                          message: "Connector 'connector-restricted-source' is not allowed for data classification 'restricted'"
+                          source: "connector_access"
+                          connector_id: "connector-restricted-source"
+                          classification: "restricted"
+                      waivers_applied: []
+                      timestamp: 1772525422616248000
+                      trace_context:
+                        trace_id: "abc-123"
+                        request_id: "run-456"
+
+                deny_multiple_reasons:
+                  summary: Denied — multiple simultaneous reasons
+                  value:
+                    result:
+                      decision: "deny"
+                      policy_version: "v1.0.0"
+                      tenant_id: "tenant_a"
+                      reasons:
+                        - code: "CONNECTOR_REGION_DENIED"
+                          message: "Connector 'connector-restricted-source' is not allowed in region 'eu-west-1'"
+                          source: "connector_access"
+                          connector_id: "connector-restricted-source"
+                          region: "eu-west-1"
+                        - code: "CONNECTOR_ROLE_DENIED"
+                          message: "None of the user's roles grant access to connector 'connector-restricted-source'"
+                          source: "connector_access"
+                          connector_id: "connector-restricted-source"
+                        - code: "CONNECTOR_ACTION_DENIED"
+                          message: "Action 'execute' is not allowed on connector 'connector-restricted-source'"
+                          source: "connector_access"
+                          connector_id: "connector-restricted-source"
+                          action: "execute"
+                      waivers_applied: []
+                      timestamp: 1772525422616248000
+                      trace_context:
+                        trace_id: "abc-123"
+                        request_id: "run-456"
+
+                allow_with_waiver:
+                  summary: Allowed — waiver overrode policy denial
+                  value:
+                    result:
+                      decision: "allow"
+                      policy_version: "v1.0.0"
+                      tenant_id: "tenant_a"
+                      reasons: []
+                      waivers_applied:
+                        - policy: "connector_access"
+                          waiver_id: "waiver-conn-002"
+                          approved_by: "sec-admin-uuid-001"
+                          expires_at: "2027-03-01T00:00:00Z"
+                          overridden_reasons:
+                            - code: "CONNECTOR_CLASSIFICATION_DENIED"
+                              message: "Connector 'connector-restricted-source' is not allowed for data classification 'restricted'"
+                              source: "connector_access"
+                              connector_id: "connector-restricted-source"
+                              classification: "restricted"
+                      timestamp: 1772525422616248000
+                      trace_context:
+                        trace_id: "abc-123"
+                        request_id: "run-456"
+
+        "400":
+          description: Malformed request body (OPA-level parse error)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OPAError"
+              example:
+                code: "invalid_parameter"
+                message: "body contains malformed input document"
+
+        "500":
+          description: Internal OPA evaluation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OPAError"
+
+components:
+  schemas:
+
+    # ─── Request ──────────────────────────────────────────────────────────────
+
+    DecisionRequest:
+      type: object
+      required: [input]
+      properties:
+        input:
+          $ref: "#/components/schemas/PolicyInput"
+
+    PolicyInput:
+      type: object
+      required: [tenant_id]
+      description: |
+        All fields except `tenant_id` are optional. Include only the context
+        relevant to the request type you are authorizing. Modules without their
+        context key present will pass-through with `allow: true`.
+      properties:
+        tenant_id:
+          type: string
+          description: Tenant identifier. Must match a known tenant in OPA data.
+          example: "tenant_a"
+
+        region:
+          type: string
+          description: Deployment region of the caller — used by connector/tool region checks and data residency.
+          example: "us-east-1"
+
+        identity:
+          $ref: "#/components/schemas/Identity"
+
+        jwt:
+          $ref: "#/components/schemas/JWTClaims"
+
+        api:
+          $ref: "#/components/schemas/APIContext"
+
+        graphql:
+          $ref: "#/components/schemas/GraphQLContext"
+
+        agent:
+          $ref: "#/components/schemas/AgentContext"
+
+        connector:
+          $ref: "#/components/schemas/ConnectorContext"
+
+        tool:
+          $ref: "#/components/schemas/ToolContext"
+
+        model:
+          $ref: "#/components/schemas/ModelContext"
+
+        classification_context:
+          $ref: "#/components/schemas/ClassificationContext"
+
+        resource:
+          $ref: "#/components/schemas/ResourceContext"
+
+        trace_context:
+          $ref: "#/components/schemas/TraceContext"
+
+    Identity:
+      type: object
+      description: Caller identity. `roles` drive RBAC, API, GraphQL, connector, tool and agent access.
+      properties:
+        user_id:
+          type: string
+          example: "user-001"
+        roles:
+          type: array
+          items:
+            type: string
+          description: |
+            List of roles assigned to the caller.
+            Known values across tenants: `admin`, `manager`, `user`, `viewer`,
+            `security-admin`, `auditor`.
+          example: ["admin"]
+
+    JWTClaims:
+      type: object
+      description: |
+        Decoded JWT claims. Used to derive the product (via `product_mapping`)
+        and to validate `azp`/`aud` for API/GraphQL/agent requests.
+        Required whenever `api`, `graphql`, or `agent` context is present.
+      properties:
+        azp:
+          type: string
+          description: Authorized party — the OAuth client ID of the caller.
+          example: "canvas-web-core"
+        aud:
+          type: string
+          description: |
+            Audience — checked first for product derivation. Falls back to `azp`
+            when absent or empty.
+          example: "canvas-backend-core"
+
+    APIContext:
+      type: object
+      description: Present only for REST API authorization checks.
+      required: [uri, action]
+      properties:
+        uri:
+          type: string
+          description: Request URI path (supports wildcard matching per tenant API rules).
+          example: "/api/v1/projects"
+        action:
+          type: string
+          description: HTTP method.
+          enum: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
+          example: "GET"
+
+    GraphQLContext:
+      type: object
+      description: Present only for GraphQL authorization checks.
+      required: [type, operation]
+      properties:
+        type:
+          type: string
+          description: GraphQL operation category.
+          enum: [query, mutation, subscription]
+          example: "query"
+        operation:
+          type: string
+          description: Named GraphQL operation being invoked.
+          example: "getProjects"
+
+    AgentContext:
+      type: object
+      description: Present when authorizing access to an AI agent.
+      required: [agent_id]
+      properties:
+        agent_id:
+          type: string
+          description: The agent being accessed. Must exist in the tenant's `agent_rules`.
+          example: "canvas-design-assistant"
+        source_agent_id:
+          type: string
+          description: |
+            The agent initiating the call (agent-to-agent). When present the
+            target agent's `allowed_calling_agents` list must include this value
+            or `"*"`. Omit for user-initiated agent access.
+          example: "canvas-design-assistant"
+        tools:
+          type: array
+          items:
+            type: string
+          description: |
+            Tool IDs the agent will use. Every entry must appear in the agent's
+            `allowed_tools` list (or the list must contain `"*"`).
+          example: ["tool-image-gen", "tool-color-palette"]
+        connectors:
+          type: array
+          items:
+            type: string
+          description: |
+            Connector IDs the agent will use. Every entry must appear in the
+            agent's `allowed_connectors` list (or `"*"`).
+          example: ["connector-asset-store"]
+
+    ConnectorContext:
+      type: object
+      description: Present when authorizing access to a data connector.
+      required: [connector_id]
+      properties:
+        connector_id:
+          type: string
+          description: The connector being accessed. Must exist in the tenant's `connector_rules`.
+          example: "connector-asset-store"
+        action:
+          type: string
+          description: Requested action on the connector.
+          enum: [read, write, execute]
+          example: "read"
+
+    ToolContext:
+      type: object
+      description: Present when authorizing access to a tool.
+      required: [tool_id]
+      properties:
+        tool_id:
+          type: string
+          description: The tool being accessed. Must exist in the tenant's `tool_rules`.
+          example: "tool-image-gen"
+        action:
+          type: string
+          description: Requested action on the tool.
+          enum: [execute, read, configure]
+          example: "execute"
+
+    ModelContext:
+      type: object
+      description: Present when authorizing access to an LLM model.
+      required: [model_id]
+      properties:
+        model_id:
+          type: string
+          description: The LLM model being accessed. Must exist in the tenant's `model_rules`.
+          example: "gpt-4o"
+        usage_type:
+          type: string
+          description: Requested usage type for the model.
+          enum: [chat, summarization, embeddings, image_generation]
+          example: "chat"
+
+    ClassificationContext:
+      type: object
+      description: |
+        Data classification of the content being accessed.
+        Checked by connector/tool/model classification rules and data residency policy.
+      properties:
+        data_class:
+          type: string
+          description: Classification level (ascending sensitivity).
+          enum: [public, internal, confidential, restricted]
+          example: "internal"
+
+    ResourceContext:
+      type: object
+      description: |
+        Resource metadata used by the data residency policy.
+        Required only when cross-region data movement must be evaluated.
+      properties:
+        target_region:
+          type: string
+          description: |
+            The region the data will be sent to or stored in.
+            Cross-region `restricted` data movement is always denied.
+            Cross-region `confidential` movement depends on tenant configuration.
+          example: "eu-west-1"
+
+    TraceContext:
+      type: object
+      description: Observability identifiers propagated into the decision log.
+      properties:
+        trace_id:
+          type: string
+          format: uuid
+          description: Distributed trace ID (e.g. from OpenTelemetry).
+          example: "abc-123"
+        request_id:
+          type: string
+          format: uuid
+          description: Workflow run ID for multi-step agent executions.
+          example: "run-456"
+
+    # ─── Response ─────────────────────────────────────────────────────────────
+
+    DecisionResponse:
+      type: object
+      properties:
+        result:
+          $ref: "#/components/schemas/Decision"
+
+    Decision:
+      type: object
+      properties:
+        decision:
+          type: string
+          enum: [allow, deny]
+          description: Final authorization verdict.
+          example: "allow"
+        policy_version:
+          type: string
+          description: Version tag of the active policy set.
+          example: "v1.0.0"
+        tenant_id:
+          type: string
+          description: The tenant from the evaluated request.
+          example: "tenant_a"
+        reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reason"
+          description: |
+            Non-empty only when `decision` is `"deny"`.
+            All failing policy checks are collected and returned together —
+            the response never stops at the first failure.
+        waivers_applied:
+          type: array
+          items:
+            $ref: "#/components/schemas/WaiverApplied"
+          description: |
+            Populated when a waiver overrode one or more policy denials.
+            Each entry identifies the waiver and the reasons it suppressed.
+        timestamp:
+          type: integer
+          format: int64
+          description: Decision evaluation time in nanoseconds since Unix epoch.
+          example: 1772525422616248000
+        trace_context:
+          $ref: "#/components/schemas/TraceContext"
+
+    Reason:
+      type: object
+      description: Structured denial reason produced by a policy check.
+      required: [code, message, source]
+      properties:
+        code:
+          type: string
+          description: Machine-readable denial code.
+          example: "CONNECTOR_CLASSIFICATION_DENIED"
+          enum:
+            # Tenant
+            - TENANT_ID_REQUIRED
+            - TENANT_NOT_FOUND
+            # Product
+            - PRODUCT_DERIVATION_FAILED
+            - PRODUCT_NOT_FOUND
+            - PRODUCT_DISABLED
+            # JWT
+            - JWT_REQUIRED
+            - INVALID_AZP
+            - INVALID_AUDIENCE
+            - MISSING_AZP
+            - BACKEND_CLIENT_MISSING_AUDIENCE
+            # API
+            - MISSING_API_URI
+            - MISSING_API_ACTION
+            - API_ACCESS_DENIED
+            # GraphQL
+            - MISSING_GRAPHQL_TYPE
+            - MISSING_GRAPHQL_OPERATION
+            - GRAPHQL_ACCESS_DENIED
+            # Agent
+            - AGENT_ID_REQUIRED
+            - AGENT_NOT_FOUND
+            - AGENT_DISABLED
+            - AGENT_INVALID_CLIENT
+            - AGENT_JWT_REQUIRED
+            - AGENT_AZP_REQUIRED
+            - AGENT_REGION_DENIED
+            - CALLING_AGENT_NOT_ALLOWED
+            - AGENT_ROLE_ACCESS_DENIED
+            - AGENT_TOOL_ACCESS_DENIED
+            - AGENT_CONNECTOR_ACCESS_DENIED
+            # Connector
+            - CONNECTOR_ID_REQUIRED
+            - CONNECTOR_NOT_FOUND
+            - CONNECTOR_DISABLED
+            - CONNECTOR_REGION_DENIED
+            - CONNECTOR_CLASSIFICATION_DENIED
+            - CONNECTOR_ROLE_DENIED
+            - CONNECTOR_ACTION_DENIED
+            # Tool
+            - TOOL_ID_REQUIRED
+            - TOOL_NOT_FOUND
+            - TOOL_DISABLED
+            - TOOL_REGION_DENIED
+            - TOOL_CLASSIFICATION_DENIED
+            - TOOL_ROLE_DENIED
+            - TOOL_ACTION_DENIED
+            # Model
+            - MODEL_ID_REQUIRED
+            - MODEL_NOT_FOUND
+            - MODEL_DISABLED
+            - MODEL_REGION_DENIED
+            - MODEL_CLASSIFICATION_DENIED
+            - MODEL_ROLE_DENIED
+            - MODEL_USAGE_TYPE_DENIED
+            # Residency
+            - CROSS_REGION_RESTRICTED
+            - CROSS_REGION_NOT_ALLOWED
+            # Catch-all
+            - POLICY_DENIED_NO_REASON
+        message:
+          type: string
+          description: Human-readable explanation of the denial.
+          example: "Connector 'connector-restricted-source' is not allowed for data classification 'restricted'"
+        source:
+          type: string
+          description: Policy module that produced the reason.
+          example: "connector_access"
+        # Optional extra fields — present depending on the deny code
+        connector_id:
+          type: string
+          description: Present on connector denial codes.
+        tool_id:
+          type: string
+          description: Present on tool denial codes.
+        agent_id:
+          type: string
+          description: Present on agent denial codes.
+        model_id:
+          type: string
+          description: Present on model denial codes.
+        usage_type:
+          type: string
+          description: Present on model usage type denial codes.
+        region:
+          type: string
+          description: Present on region denial codes.
+        classification:
+          type: string
+          description: Present on classification denial codes.
+        action:
+          type: string
+          description: Present on action denial codes.
+        severity:
+          type: string
+          description: Present on tenant denial codes (`critical`).
+          enum: [critical]
+
+    WaiverApplied:
+      type: object
+      description: Metadata about a waiver that overrode one or more policy denials.
+      properties:
+        policy:
+          type: string
+          description: Policy module where the waiver was applied.
+          enum: [connector_access, tool_access, agent_access, model_access]
+          example: "connector_access"
+        waiver_id:
+          type: string
+          description: |
+            Unique identifier of the matching waiver entry from the tenant's
+            waiver data array.
+          example: "waiver-conn-002"
+        approved_by:
+          type: string
+          description: Identity of the approver who authorized the waiver.
+          example: "sec-admin-uuid-001"
+        expires_at:
+          type: string
+          format: date-time
+          description: RFC 3339 timestamp after which the waiver is no longer valid.
+          example: "2027-03-01T00:00:00Z"
+        overridden_reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reason"
+          description: |
+            The policy denial reasons that were suppressed by this waiver.
+            Gate-level reasons (NOT_FOUND, DISABLED) are never included here.
+
+    OPAError:
+      type: object
+      properties:
+        code:
+          type: string
+          example: "invalid_parameter"
+        message:
+          type: string
+          example: "body contains malformed input document"

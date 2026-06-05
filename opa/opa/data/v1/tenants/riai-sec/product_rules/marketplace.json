@@ -1,0 +1,197 @@
+{
+  "marketplace": {
+    "enabled": true,
+    "associated_clients": [
+      {
+        "name": "marketplace-web-core",
+        "allowed_audience": ["null", "marketplace-backend-core"]
+      },
+      {
+        "name": "marketplace-backend-core",
+        "allowed_audience": ["null", "marketplace-backend-core"]
+      }
+    ],
+    "roles": {
+      "admin": {
+        "graphql": {
+          "query": [
+            "fetchValidationsByDepartment",
+            "fetchActiveValidation",
+            "fetchConfigByTypeAndName",
+            "fetchConfigById",
+            "fetchConfigsByType",
+            "llmConfigs",
+            "fetchContentDataHub",
+            "fetchContributionByDepartment",
+            "fetchContributionCount",
+            "fetchContributions",
+            "fetchMcpContributions",
+            "fetchValidatorStatus",
+            "mcpConnectContribution",
+            "agentAuthentications",
+            "agentAuthentication",
+            "fetchAgents",
+            "fetchFavoriteAgents",
+            "fetchMcps",
+            "recommendAgents",
+            "fetchLeftNavCatalogData",
+            "catalogSearch",
+            "fetchCatalogData",
+            "fetchDepartmentCatalog",
+            "fetchChatHistory",
+            "invokeAgentRuntime",
+            "listVectorConfig",
+            "fetchRuntimes",
+            "fetchDisplayCard"
+          ],
+          "mutation": [
+            "createLlmConfig",
+            "updateLlmConfig",
+            "deleteLlmConfig",
+            "addAppConfig",
+            "updateAppConfig",
+            "deleteAppConfig",
+            "addValidation",
+            "updateValidation",
+            "deleteValidation",
+            "saveValidation",
+            "verifyDbConnection",
+            "activateAgentContribution",
+            "activateMcpContribution",
+            "approveContribution",
+            "deploySourceCodeContribution",
+            "imageGenContribution",
+            "needsChangesContribution",
+            "rejectContribution",
+            "reviewContribution",
+            "saveContribution",
+            "saveCustomRuntimeContribution",
+            "saveMcpContribution",
+            "updateMcpStatusContribution",
+            "uploadCatalogPolicies",
+            "validateContribution",
+            "approveDeployedAgent",
+            "validateAgent",
+            "addAgent",
+            "createAgentAuthentication",
+            "updateAgentAuthentication",
+            "deleteAgentAuthentication",
+            "addManifestToObjectStore",
+            "addFavoriteAsset",
+            "addVectorConfig",
+            "validateVectorConfig",
+            "addRuntime",
+            "saveCatalogData",
+            "addCatalog",
+            "addCatalogData",
+            "updateDepartmentCatalog",
+            "deleteRuntime",
+            "updateRuntime",
+            "editVectorConfig",
+            "deleteVectorConfig"
+          ],
+          "subscription": []
+        }
+      },
+      "contributor": {
+        "graphql": {
+          "query": [
+            "fetchValidationsByDepartment",
+            "fetchActiveValidation",
+            "fetchConfigByTypeAndName",
+            "fetchConfigById",
+            "fetchConfigsByType",
+            "llmConfigs",
+            "fetchContentDataHub",
+            "fetchContributionByDepartment",
+            "fetchContributionCount",
+            "fetchContributions",
+            "fetchMcpContributions",
+            "fetchValidatorStatus",
+            "mcpConnectContribution",
+            "agentAuthentications",
+            "agentAuthentication",
+            "fetchAgents",
+            "fetchFavoriteAgents",
+            "fetchMcps",
+            "recommendAgents",
+            "fetchLeftNavCatalogData",
+            "catalogSearch",
+            "fetchCatalogData",
+            "fetchDepartmentCatalog",
+            "fetchChatHistory",
+            "invokeAgentRuntime",
+            "listVectorConfig",
+            "fetchRuntimes",
+            "fetchDisplayCard"
+          ],
+          "mutation": [
+            "deploySourceCodeContribution",
+            "imageGenContribution",
+            "reviewContribution",
+            "saveContribution",
+            "saveCustomRuntimeContribution",
+            "saveMcpContribution",
+            "uploadCatalogPolicies",
+            "validateContribution",
+            "validateAgent",
+            "addAgent",
+            "createAgentAuthentication",
+            "updateAgentAuthentication",
+            "addManifestToObjectStore",
+            "addFavoriteAsset"
+          ],
+          "subscription": []
+        }
+      },
+      "reviewer": {
+        "graphql": {
+          "query": [
+            "fetchValidationsByDepartment",
+            "fetchActiveValidation",
+            "fetchConfigByTypeAndName",
+            "fetchConfigById",
+            "fetchConfigsByType",
+            "llmConfigs",
+            "fetchContributionCount",
+            "fetchContributions",
+            "fetchMcpContributions",
+            "fetchAgents",
+            "fetchFavoriteAgents",
+            "fetchMcps",
+            "recommendAgents",
+            "fetchLeftNavCatalogData",
+            "catalogSearch",
+            "fetchCatalogData",
+            "fetchDepartmentCatalog",
+            "fetchChatHistory",
+            "invokeAgentRuntime",
+            "listVectorConfig",
+            "fetchRuntimes",
+            "fetchDisplayCard"
+          ],
+          "mutation": [
+            "activateAgentContribution",
+            "activateMcpContribution",
+            "approveContribution",
+            "needsChangesContribution",
+            "rejectContribution",
+            "updateMcpStatusContribution",
+            "approveDeployedAgent",
+            "addFavoriteAsset"
+          ],
+          "subscription": []
+        }
+      },
+      "user": {
+        "graphql": {
+          "query": ["fetchAgents", "fetchFavoriteAgents", "fetchMcps", "recommendAgents", "fetchLeftNavCatalogData", "catalogSearch", "fetchCatalogData", "fetchDepartmentCatalog", "fetchChatHistory", "invokeAgentRuntime"],
+          "mutation": [
+            "addFavoriteAsset"
+          ],
+          "subscription": []
+        }
+      }
+    }
+  }
+}
