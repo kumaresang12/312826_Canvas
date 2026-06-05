@@ -16,9 +16,14 @@ import { LuChevronRight } from "react-icons/lu";
 
 import {
   API_BASE_URL,
+  postHitlResponse,
+  useAddChatHistoryProjectContext,
+  useGetChatHistoryBoundary,
+  useGetChatSessionHistory,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
+  useRemoveChatHistoryProjectContext,
   useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
@@ -40,7 +45,10 @@ import thumbsUpIcon from "../icons/thumbs-up.svg";
 import copyIcon from "../icons/copy.svg";
 import downloadIcon from "../icons/download.svg";
 import fileIcon from "../icons/file.svg";
+import correctIcon from "../icons/correct.svg";
+import folderCheckIcon from "../icons/folder-check.svg";
 import loaderIcon from "../icons/loader.svg";
+import startNewChatIcon from "../icons/StartNewChat.svg";
 import plusIcon from "../icons/plus.svg";
 import sendIcon from "../icons/send.svg";
 // import sendIcon from '../icons/send.svg';
@@ -126,6 +134,18 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Plan", label: "Plan", value: "Plan", disabled: true },
   { id: "Ask", label: "Ask", value: "Ask" },
 ];
+
+
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
+function normalizeMessageText(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
+}
 
 const COLLAB_CHAT_LOCK_REASON =
   "This chat is collaboration-only. Sending messages is disabled for collab-chat sessions.";
@@ -690,9 +710,35 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     variant: "success" | "error" | "info";
   } | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [, setChatContextBoundaryMessageId] = useState<string | null>(null);
+  const [chatContextBoundaryUiMessageId, setChatContextBoundaryUiMessageId] =
+    useState<string | null>(null);
+  // Maps chatSessionId → the UI message ID the user last set as boundary in this
+  // page session. Used to restore the correct button state when coming back to a
+  // cached session whose messages still carry temporary frontend IDs.
+  const boundaryUiIdCacheRef = useRef<Record<string, string>>({});
+  // Always-current snapshot of the messages prop, readable inside async callbacks
+  // without adding messages to effect/callback dependency arrays.
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const [chatContextUpdatingMessageId, setChatContextUpdatingMessageId] =
+    useState<string | null>(null);
+  const [contextActionToast, setContextActionToast] = useState<{
+    messageId: string;
+    type: "added" | "removed";
+  } | null>(null);
+  const contextActionToastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copySuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  useEffect(() => {
+    return () => {
+      if (contextActionToastTimeoutRef.current) {
+        clearTimeout(contextActionToastTimeoutRef.current);
+        contextActionToastTimeoutRef.current = null;
+      }
+    };
+  }, []);
   /** Local-only feedback until feedback API exists: 'up' | 'down' per assistant message id */
   const [thumbVoteByMessageId, setThumbVoteByMessageId] = useState<
     Record<string, "up" | "down">
@@ -711,6 +757,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
+  const getChatSessionHistory = useGetChatSessionHistory();
+  const getChatHistoryBoundary = useGetChatHistoryBoundary();
+  const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
+  const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(
     null,
   );
@@ -1064,6 +1114,244 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const isCollabChat = tabChatType === "collab-chat";
   const isChatMessageSendBlocked = isReadOnly || isCollabChat;
+  const hasProjectCreated = Boolean(projectId);
+  const _hasProjectContextBinding = Boolean(projectId && chatSessionId);
+
+  useEffect(() => {
+    setChatContextBoundaryMessageId(null);
+    setChatContextBoundaryUiMessageId(null);
+    setChatContextUpdatingMessageId(null);
+
+    if (!chatSessionId || !projectId) return;
+
+    // Restore the persisted boundary so the sync icon shows correctly on navigation.
+    void getChatHistoryBoundary(projectId, chatSessionId).then((result) => {
+      if (!result?.boundary_message_id) return;
+      const boundaryId = result.boundary_message_id;
+      // If the DB UUID directly matches a loaded message (API-loaded session
+      // with real UUIDs), use it straight away.
+      const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
+      if (directMatch) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(boundaryId);
+        return;
+      }
+      // Messages still have temporary frontend IDs (cached live-stream path).
+      // Use the UI ID recorded when the user first clicked the button in this
+      // page session (covers same-tab navigation within seconds).
+      const cachedUiId = boundaryUiIdCacheRef.current[chatSessionId];
+      if (cachedUiId) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(cachedUiId);
+        return;
+      }
+
+      // cachedUiId is empty (fresh page load, boundary was set in a previous
+      // session). Resolve the temp-ID → DB-UUID mapping by position: the N-th
+      // assistant message in DB order corresponds to the N-th in the UI list.
+      setChatContextBoundaryMessageId(boundaryId);
+      void getChatSessionHistory(chatSessionId).then((historyResult) => {
+        const dbAssistants = (historyResult.messages ?? []).filter(
+          (m) => m.role === "assistant" && isUuid(m.message_id),
+        );
+        const boundaryIndex = dbAssistants.findIndex(
+          (m) => m.message_id === boundaryId,
+        );
+        if (boundaryIndex < 0) return;
+        const uiAssistants = messagesRef.current.filter(
+          (m) => m.role === "assistant",
+        );
+        const uiMsg = uiAssistants[boundaryIndex];
+        if (uiMsg) {
+          setChatContextBoundaryUiMessageId(uiMsg.id);
+          // Warm the cache so subsequent navigations don't need another API call.
+          boundaryUiIdCacheRef.current[chatSessionId] = uiMsg.id;
+        }
+      });
+    });
+  }, [chatSessionId, projectId, getChatHistoryBoundary]);
+
+  const resolvePersistedBoundaryMessageId = useCallback(
+    async (assistantMsg: ChatMessage): Promise<string | null> => {
+      if (!chatSessionId) return null;
+      if (assistantMsg.id && isUuid(assistantMsg.id)) {
+        return assistantMsg.id;
+      }
+
+      // Message has a temporary frontend ID (e.g. "assistant-1706000000000") — it is
+      // a freshly streamed message whose DB UUID was never pushed back to the UI.
+      const history = await getChatSessionHistory(chatSessionId);
+      const assistantHistory = history.messages.filter(
+        (message) => message.role === "assistant" && isUuid(message.message_id),
+      );
+      if (assistantHistory.length === 0) {
+        return null;
+      }
+
+      // 1. Match by position: the clicked assistant message's index among the UI's
+      //    assistant messages corresponds to the same index in the persisted
+      //    assistant history (both ordered chronologically). This preserves the
+      //    user's intent of "use THIS message as the boundary" — critical for
+      //    older messages where content matches multiple rows or where the user
+      //    explicitly wants an earlier message even though a newer one exists.
+      const uiAssistantMessages = messages.filter((m) => m.role === "assistant");
+      const clickedIndex = uiAssistantMessages.findIndex(
+        (m) => m.id === assistantMsg.id,
+      );
+      if (clickedIndex >= 0 && clickedIndex < assistantHistory.length) {
+        return assistantHistory[clickedIndex].message_id;
+      }
+
+      // 2. Try exact content match (most reliable when content is available).
+      const targetText = normalizeMessageText(
+        getAssistantMessageCopyText(assistantMsg),
+      );
+      const contentMatches =
+        targetText.length > 0
+          ? assistantHistory.filter(
+              (message) =>
+                normalizeMessageText(message.content ?? "") === targetText,
+            )
+          : [];
+
+      if (contentMatches.length > 0) {
+        return contentMatches[contentMatches.length - 1].message_id;
+      }
+
+      // 3. For a fresh streaming message, the correct DB entry is always the MOST
+      //    RECENT one.  Timestamp-based nearest-match is intentionally avoided here
+      //    because assistantMsg.timestamp captures when streaming STARTED while the
+      //    DB created_at is set when the message is SAVED (after streaming ends).
+      //    This delta causes the second-to-last message to be picked instead.
+      const lastAssistantMessage = assistantHistory[assistantHistory.length - 1];
+      return lastAssistantMessage?.message_id ?? null;
+    },
+    [chatSessionId, getChatSessionHistory, messages],
+  );
+
+  const getLatestAskCanvasMarkdownFromHistory = useCallback(async () => {
+    if (!chatSessionId) return null;
+
+    try {
+      const history = await getChatSessionHistory(chatSessionId);
+      const historyMsgs = history.messages ?? [];
+
+      for (let i = historyMsgs.length - 1; i >= 0; i--) {
+        const msg = historyMsgs[i];
+        const mcpRaw = (msg["mcp-ui"] ?? msg.mcp_ui ?? "").trim();
+        if (!mcpRaw) continue;
+
+        try {
+          const parsed = JSON.parse(mcpRaw) as {
+            uiKind?: string;
+            title?: string;
+            data?: { markdown?: string };
+          };
+          const md = parsed.data?.markdown;
+          if (parsed.uiKind !== "mdRenderer" || typeof md !== "string") {
+            continue;
+          }
+          const markdown = md.trim();
+          if (!markdown) continue;
+
+          return {
+            title: (parsed.title || "").trim() || "Canvas Document",
+            markdown,
+          };
+        } catch {
+          // Ignore malformed MCP payloads and keep scanning older rows.
+        }
+      }
+    } catch (error) {
+      console.warn("Failed to load ask-mode markdown from history", error);
+    }
+
+    return null;
+  }, [chatSessionId, getChatSessionHistory]);
+
+  const extractContextDescriptionFromMarkdown = useCallback(
+    (markdown: string): string | undefined => {
+      const lines = markdown.split("\n");
+      const metadataLineRegex = /^(project\s*name|project\s*id|status)\s*:/i;
+      const stripProjectIdFragments = (value: string): string =>
+        value
+          // Remove parenthesized project-id fragments, e.g. "(Project ID: PR_123)".
+          .replace(/\(\s*project\s*id\s*:[^)]+\)/gi, "")
+          // Remove inline project-id fragments, e.g. "Project ID: PR_123".
+          .replace(/\bproject\s*id\s*:\s*[^,.;)\]\n]+/gi, "")
+          .replace(/\s{2,}/g, " ")
+          .replace(/\s+([,.;:)])/g, "$1")
+          .trim();
+      const isHeadingLine = (line: string) => /^#{1,6}\s+/.test(line.trim());
+      const normalizeLineText = (line: string) =>
+        line
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\*\*/g, "")
+          .replace(/[*_`~]/g, "")
+          .replace(/\[(.*?)\]\((.*?)\)/g, "$1")
+          .replace(/\s+/g, " ")
+          .trim();
+      const isMetadataLine = (line: string) => {
+        const normalized = normalizeLineText(line);
+        return metadataLineRegex.test(normalized);
+      };
+      const normalizeHeading = (line: string) =>
+        line
+          .replace(/^#{1,6}\s+/, "")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/[*_`~]/g, "")
+          .trim()
+          .toLowerCase();
+
+      const overviewHeadingIdx = lines.findIndex((line) => {
+        if (!isHeadingLine(line)) return false;
+        return normalizeHeading(line).includes("overview");
+      });
+
+      const scanStart = overviewHeadingIdx >= 0 ? overviewHeadingIdx + 1 : 0;
+      const paragraphLines: string[] = [];
+      let inParagraph = false;
+
+      for (let i = scanStart; i < lines.length; i++) {
+        const line = lines[i].trim();
+
+        if (overviewHeadingIdx >= 0 && isHeadingLine(lines[i])) {
+          break;
+        }
+        if (!line) {
+          if (inParagraph) break;
+          continue;
+        }
+        if (isHeadingLine(lines[i])) {
+          continue;
+        }
+        if (isMetadataLine(line)) {
+          continue;
+        }
+
+        inParagraph = true;
+        paragraphLines.push(line);
+      }
+
+      if (paragraphLines.length > 0) {
+        const cleaned = stripProjectIdFragments(paragraphLines.join(" ").trim());
+        return cleaned || undefined;
+      }
+
+      // Fallback: first non-heading, non-metadata line in the full document.
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        if (isHeadingLine(rawLine)) continue;
+        if (isMetadataLine(line)) continue;
+        const cleaned = stripProjectIdFragments(normalizeLineText(line));
+        if (cleaned) return cleaned;
+      }
+
+      return undefined;
+    },
+    [],
+  );
 
   const handleFileUploadClick = () => {
     if (isChatMessageSendBlocked) return;
@@ -1093,6 +1381,132 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const isAskModeSelected = selectedAgent === "Ask";
+  const _isAskOriginSession = initialAgent?.trim() === "Ask";
+  const shouldShowProjectContextAction =
+    hasProjectCreated && isAskModeSelected;
+
+  const handleToggleChatHistoryContext = useCallback(
+    async (assistantMsg: ChatMessage) => {
+      if (!chatSessionId || !projectId) {
+        return;
+      }
+
+      if (!assistantMsg.id || chatContextUpdatingMessageId) {
+        return;
+      }
+
+      setChatContextUpdatingMessageId(assistantMsg.id);
+      try {
+        // If this message is already the boundary → toggle it off (DELETE).
+        if (chatContextBoundaryUiMessageId === assistantMsg.id) {
+          await removeChatHistoryProjectContext(projectId, chatSessionId);
+          setChatContextBoundaryMessageId(null);
+          setChatContextBoundaryUiMessageId(null);
+          // Clear the cached UI ID so the button resets on navigation too.
+          if (chatSessionId) {
+            delete boundaryUiIdCacheRef.current[chatSessionId];
+          }
+          window.dispatchEvent(new CustomEvent("project-saved", { detail: { projectId } }));
+          if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
+          setContextActionToast({ messageId: assistantMsg.id, type: "removed" });
+          contextActionToastTimeoutRef.current = setTimeout(() => setContextActionToast(null), 1500);
+          return;
+        }
+
+        const boundaryMessageId = await resolvePersistedBoundaryMessageId(
+          assistantMsg,
+        );
+        if (!boundaryMessageId) {
+          setCopyToast({
+            title: "Message syncing",
+            message:
+              "This response is still syncing. Please try again in a moment.",
+            variant: "info",
+          });
+          return;
+        }
+
+        let markdownFile: File | undefined;
+        let contextTitle: string | undefined;
+        let contextDescription: string | undefined;
+
+        // Prefer persisted history (chat_id scoped) so the attachment survives reloads.
+        const historyCanvas = await getLatestAskCanvasMarkdownFromHistory();
+        const fallbackCanvasMsg = [...messages]
+          .reverse()
+          .find(
+            (m) =>
+              m.role === "assistant" &&
+              m.canvasData?.kind === "ask" &&
+              m.canvasData.markdown,
+          );
+
+        const markdownSource =
+          historyCanvas?.markdown ?? fallbackCanvasMsg?.canvasData?.markdown;
+
+        if (markdownSource) {
+          const md = markdownSource;
+          contextTitle =
+            historyCanvas?.title ||
+            fallbackCanvasMsg?.canvasData?.title ||
+            "Canvas Document";
+          contextDescription = extractContextDescriptionFromMarkdown(md);
+          const fileName = `${contextTitle.replace(/[^a-z0-9_\- ]/gi, "_")}.md`;
+          markdownFile = new File([md], fileName, { type: "text/markdown" });
+        }
+
+        const response = await addChatHistoryProjectContext(
+          projectId,
+          chatSessionId,
+          boundaryMessageId,
+          {
+            contextTitle: contextTitle ?? "Ask Mode Chat History",
+            contextDescription,
+            markdownFile,
+          },
+        );
+        setChatContextBoundaryMessageId(response.boundary_message_id);
+        setChatContextBoundaryUiMessageId(assistantMsg.id);
+        // Cache the UI message ID so the button state survives navigation back
+        // to this session (where messages may still have temp frontend IDs).
+        if (chatSessionId) {
+          boundaryUiIdCacheRef.current[chatSessionId] = assistantMsg.id;
+        }
+        // Notify the Project Details panel to re-fetch so the new context appears.
+        window.dispatchEvent(
+          new CustomEvent("project-saved", { detail: { projectId } }),
+        );
+        if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
+        setContextActionToast({ messageId: assistantMsg.id, type: "added" });
+        contextActionToastTimeoutRef.current = setTimeout(() => setContextActionToast(null), 1500);
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Failed to update chat history context.";
+        setCopyToast({
+          title: "Context update failed",
+          message,
+          variant: "error",
+        });
+      } finally {
+        setChatContextUpdatingMessageId(null);
+      }
+    },
+    [
+      addChatHistoryProjectContext,
+      chatContextBoundaryUiMessageId,
+      chatContextUpdatingMessageId,
+      chatSessionId,
+      contextActionToast,
+      messages,
+      extractContextDescriptionFromMarkdown,
+      getLatestAskCanvasMarkdownFromHistory,
+      resolvePersistedBoundaryMessageId,
+      projectId,
+      removeChatHistoryProjectContext,
+    ],
+  );
 
   const uploadFiles = useCallback(
     async (files: File[], message?: string) => {
@@ -1245,11 +1659,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
       return;
 
+    const resolvedInput = resolveInputForSend(inputText).trim();
+
     // Ask mode + files: upload first (with SSE), then stream after upload completes
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = resolveInputForSend(inputText).trim();
+        const content = resolvedInput;
         onAddFileUploadMessages(filesToUpload, content || undefined, false);
         setSelectedFiles([]);
         resetInputText();
@@ -1275,7 +1691,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = resolveInputForSend(inputText).trim();
+        const content = resolvedInput;
 
         onAddFileUploadMessages(filesToUpload, content, false);
         setSelectedFiles([]);
@@ -1358,7 +1774,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       }
 
       await onSendMessage(
-        resolveInputForSend(inputText).trim(),
+        resolvedInput,
         selectedModel,
         streamOptions,
       );
@@ -1537,10 +1953,30 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderAssistantReactionBar = (assistantMsg: ChatMessage) => {
     const showCopied = copiedMessageId === assistantMsg.id;
     const thumbVote = thumbVoteByMessageId[assistantMsg.id];
+    const isBoundarySelected = chatContextBoundaryUiMessageId === assistantMsg.id;
+    const isContextUpdating = chatContextUpdatingMessageId === assistantMsg.id;
+    const isContextJustAdded = contextActionToast?.messageId === assistantMsg.id && contextActionToast.type === "added";
+    const isContextJustRemoved = contextActionToast?.messageId === assistantMsg.id && contextActionToast.type === "removed";
+
+    // Icon: loader while API in flight → correct.svg briefly after add → folder-check.svg when selected → StartNewChat.svg by default
+    const contextIconSrc = isContextUpdating
+      ? loaderIcon
+      : isContextJustAdded
+        ? correctIcon
+        : isBoundarySelected
+          ? folderCheckIcon
+          : startNewChatIcon;
+
+    const contextTooltip = isContextUpdating
+      ? "Updating project context..."
+      : isBoundarySelected
+        ? "Remove from project context"
+        : "Add chat history to project context";
     const durationSeconds = assistantMsg.timeTakenSeconds;
     const showDuration =
       typeof durationSeconds === "number" && durationSeconds > 0;
     return (
+      <>
       <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
         <span
           className={`reactionTime${showDuration ? "" : " reactionTime--icon-only"}`}
@@ -1623,7 +2059,42 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             />
           </button>
         </AppTooltip>
+        {shouldShowProjectContextAction && (
+          <AppTooltip content={contextTooltip}>
+            <button
+              type="button"
+              className={`reactionBtn${isBoundarySelected ? " reactionBtn--context-selected" : ""}`}
+              aria-label={
+                isBoundarySelected
+                  ? "Remove chat history from project context"
+                  : "Add chat history to project context"
+              }
+              aria-pressed={isBoundarySelected}
+              disabled={isContextUpdating}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                void handleToggleChatHistoryContext(assistantMsg);
+              }}
+            >
+              <img
+                src={contextIconSrc}
+                alt=""
+                width={16}
+                height={16}
+                className={isContextUpdating ? "spin" : undefined}
+                aria-hidden
+              />
+            </button>
+          </AppTooltip>
+        )}
       </div>
+      {(isContextJustAdded || isContextJustRemoved) && (
+        <div className="reactionBar__contextToast">
+          {isContextJustAdded ? "✓ Added to project source" : "Removed from project source"}
+        </div>
+      )}
+      </>
     );
   };
 
@@ -1712,6 +2183,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderMessage = (message: ChatMessage) => {
     // MCP UI message (dynamic form from backend)
     if (message.type === "MCP_UI") {
+      // quickActions are ask-mode-only suggestions. Suppress them when the
+      // current session is in agent mode so they don't clutter the journey chat.
+      if (!isAskModeSelected) {
+        try {
+          const parsed = JSON.parse(message.content ?? "{}") as { uiKind?: string };
+          if (parsed.uiKind === "quickActions") return null;
+        } catch {
+          // ignore parse errors — fall through to normal rendering
+        }
+      }
       return (
         <div
           key={message.id}
