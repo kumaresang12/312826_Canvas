@@ -67,7 +67,7 @@ export default defineConfig({
         react: { singleton: true, requiredVersion: '^18.3.0', eager: true },
         'react-dom': { singleton: true, requiredVersion: '^18.3.0', eager: true },
         zustand: { requiredVersion: '^5.0.2' },
-      },
+      } as Record<string, { requiredVersion?: string; singleton?: boolean; eager?: boolean }>,
     }),
   ],
   test: {
