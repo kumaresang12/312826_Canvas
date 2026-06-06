@@ -64,8 +64,8 @@ export default defineConfig({
       },
       remotes: buildFederationRemotes(),
       shared: {
-        react: { requiredVersion: '^18.3.0' },
-        'react-dom': { requiredVersion: '^18.3.0' },
+        react: { singleton: true, requiredVersion: '^18.3.0', eager: true },
+        'react-dom': { singleton: true, requiredVersion: '^18.3.0', eager: true },
         zustand: { requiredVersion: '^5.0.2' },
       },
     }),
