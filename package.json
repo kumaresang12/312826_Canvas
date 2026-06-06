@@ -2,19 +2,23 @@
   "name": "reinvention-ai-canvas",
   "private": true,
   "version": "0.1.0",
-  "description": "Canvas product repo (web, shared library, VS Code host, backend)",
+  "description": "Canvas product repo (shell, shared library, VS Code host, backend)",
   "packageManager": "pnpm@9.15.0",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "dev": "pnpm --filter @reinvention-ai/canvas-web dev",
-    "build": "pnpm run build:contracts && pnpm run build:core && pnpm run build:web",
+    "dev": "pnpm --filter @riai/shell dev",
+    "build": "pnpm run build:contracts && pnpm run build:reusable-components && pnpm run build:webcore && pnpm run build:ump-brief && pnpm run build:core && pnpm run build:shell",
     "build:contracts": "pnpm --filter @riai/shell-contracts build",
+    "build:reusable-components": "pnpm --filter @riai/reusable-components build",
+    "build:webcore": "pnpm --filter @riai/canvas-webcore build",
+    "build:ump-brief": "pnpm --filter @riai/ump-brief build",
     "build:core": "pnpm --filter @reinvention-ai/canvas-core build",
-    "build:web": "pnpm --filter @reinvention-ai/canvas-web build",
+    "build:shell": "pnpm --filter @riai/shell build",
+    "build:web": "pnpm run build:shell",
     "build:vscode": "pnpm --filter @reinvention-ai/canvas-vscode build",
-    "lint": "eslint web/src web/tests web/library vscode-fork/src",
+    "lint": "eslint packages/shell/src packages/shell/tests packages/canvas-core packages/reusable-components packages/canvas-webcore packages/ump-brief vscode-fork/src",
     "test": "pnpm -r run test",
     "typecheck": "pnpm -r run typecheck"
   },

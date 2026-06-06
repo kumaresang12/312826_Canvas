@@ -32,8 +32,8 @@ on:
   #     - main
   #     - dev
   #   paths:
-  #     - 'web/**'
-  #     - 'web/library/**'
+  #     - 'packages/shell/**'
+  #     - 'packages/canvas-core/**'
   #     - '!**.md'
   #     - '!docs/**'
   #   tags:
@@ -43,8 +43,8 @@ on:
   #   branches:
   #     - dev
   #   paths:
-  #     - 'web/**'
-  #     - 'web/library/**'
+  #     - 'packages/shell/**'
+  #     - 'packages/canvas-core/**'
   #     - '!**.md'
   #     - '!docs/**'
 
@@ -87,7 +87,7 @@ env:
   NODE_VERSION: "22"
   ECR_REPOSITORY: "reinvention-ai/canvas-web"
   K8S_NAMESPACE_TARGET: "canvas"
-  WORKING_DIRECTORY: "web"
+  WORKING_DIRECTORY: "packages/shell"
 
 jobs:
   # ============================================
@@ -118,6 +118,15 @@ jobs:
 
       - name: Build shell-contracts (dependency)
         run: pnpm --filter @riai/shell-contracts build
+
+      - name: Build canvas-ui (dependency)
+        run: pnpm --filter @riai/reusable-components build
+
+      - name: Build canvas-webcore (dependency)
+        run: pnpm --filter @riai/canvas-webcore build
+
+      - name: Build ump-brief (dependency)
+        run: pnpm --filter @riai/ump-brief build
 
       - name: Build canvas-library (dependency)
         run: pnpm --filter @reinvention-ai/canvas-core build

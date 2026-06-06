@@ -1,5 +1,3 @@
 packages:
   - "packages/*"
-  - "web"
-  - "web/library"
   - "vscode-fork"

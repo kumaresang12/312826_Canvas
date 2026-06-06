@@ -1,0 +1,29 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "composite": false,
+    "incremental": false,
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [
+      "vite/client",
+      "node",
+      "vitest/globals",
+      "@testing-library/jest-dom"
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@reinvention-ai/canvas-core": ["../canvas-core/index.ts"],
+      "@riai/reusable-components": ["../reusable-components/index.ts"],
+      "@riai/reusable-components/styles": ["../reusable-components/styles/index.scss"],
+      "@riai/shell-contracts": ["../shell-contracts/src/index.ts"],
+      "@riai/canvas-webcore": ["../canvas-webcore/src"],
+      "@riai/canvas-webcore/*": ["../canvas-webcore/src/*"],
+      "@riai/ump-brief": ["../ump-brief/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*", "vite.config.ts", "tests/**/*"],
+  "exclude": ["node_modules", "dist", "dist-app"]
+}

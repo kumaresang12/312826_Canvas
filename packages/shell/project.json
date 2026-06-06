@@ -1,0 +1,8 @@
+{
+  "name": "@riai/shell",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/shell/src",
+  "projectType": "application",
+  "tags": ["scope:canvas", "type:app"],
+  "implicitDependencies": ["@reinvention-ai/canvas-core", "@riai/reusable-components", "@riai/shell-contracts", "@riai/canvas-webcore", "@riai/ump-brief"]
+}

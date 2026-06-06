@@ -1,0 +1,71 @@
+{
+  "name": "@riai/reusable-components",
+  "version": "0.1.0",
+  "description": "Canvas reusable components — tokens, Tailwind preset, and shared UI",
+  "private": true,
+  "keywords": [
+    "canvas",
+    "design-system",
+    "ui",
+    "reinvention-ai"
+  ],
+  "author": "Reinvention.AI Team",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./styles": "./styles/index.scss",
+    "./styles/tokens": "./styles/tokens.scss",
+    "./styles/fonts": "./styles/fonts.scss",
+    "./tailwind-preset": "./tailwind.config.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "styles",
+    "tailwind.config.js"
+  ],
+  "scripts": {
+    "dev": "tsup --watch",
+    "build": "tsup",
+    "clean": "rimraf dist .turbo tsconfig.tsbuildinfo",
+    "typecheck": "tsc --noEmit",
+    "lint": "pnpm -w run lint",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.1",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "autoprefixer": "^10.4.20",
+    "jsdom": "^27.4.0",
+    "postcss": "^8.4.47",
+    "rimraf": "^6.0.1",
+    "sass": "^1.97.2",
+    "tailwindcss": "^3.4.14",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.9"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0",
+    "react-icons": ">=5.0.0"
+  }
+}
