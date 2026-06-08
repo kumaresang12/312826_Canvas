@@ -236,6 +236,25 @@ function agentsFromBrief(brief: Brief | null, streamRunning: boolean): AgentInfo
   });
 }
 
+// Shorten a free-text value to a short brief name (mirrors the server rule:
+// <=6 words AND <=48 chars, truncated on a word boundary, trailing punctuation
+// stripped). Returns "" when nothing usable remains. Shared by briefDisplayName
+// (what to show) and briefNameResolved (whether a real name exists) so the two
+// can never disagree and reintroduce the slug flash.
+function shortBriefName(text: string): string {
+  let s = text.trim().replace(/\s+/g, ' ');
+  const term = s.search(/[.!?](\s|$)/);
+  if (term > 0) s = s.slice(0, term);
+  const words = s.split(' ');
+  if (words.length > 6) s = words.slice(0, 6).join(' ');
+  if (s.length > 48) {
+    const clipped = s.slice(0, 48);
+    const lastSpace = clipped.lastIndexOf(' ');
+    s = lastSpace > 0 ? clipped.slice(0, lastSpace) : clipped;
+  }
+  return s.replace(/[\s.,;:\-]+$/, '').trim();
+}
+
 export default function UmpBriefEditPage() {
   const { projectId, briefId } = useParams<{ projectId: string; briefId: string }>();
   const [searchParams] = useSearchParams();
@@ -1049,32 +1068,18 @@ export default function UmpBriefEditPage() {
   // <=48 chars, truncated on a WORD boundary. The previous `.slice(0,48)`
   // cut mid-word — e.g. "...among lapsed" became "...among lap".
   const briefDisplayName = useMemo(() => {
-    const shortName = (text: string): string => {
-      let s = text.trim().replace(/\s+/g, ' ');
-      const term = s.search(/[.!?](\s|$)/);
-      if (term > 0) s = s.slice(0, term);
-      const words = s.split(' ');
-      if (words.length > 6) s = words.slice(0, 6).join(' ');
-      if (s.length > 48) {
-        const clipped = s.slice(0, 48);
-        const lastSpace = clipped.lastIndexOf(' ');
-        s = lastSpace > 0 ? clipped.slice(0, lastSpace) : clipped;
-      }
-      return s.replace(/[\s.,;:\-]+$/, '').trim();
-    };
-
     if (brief?.name && brief.name.trim().length > 0) return brief.name.trim();
     const ef = (brief as unknown as {
       extractedFields?: Record<string, { value?: unknown }>;
     })?.extractedFields;
     const campaignName = ef?.campaign_name?.value;
     if (typeof campaignName === 'string' && campaignName.trim().length > 0) {
-      const n = shortName(campaignName);
+      const n = shortBriefName(campaignName);
       if (n.length > 0) return n;
     }
     const campaignObjective = ef?.campaign_objective?.value;
     if (typeof campaignObjective === 'string' && campaignObjective.trim().length > 0) {
-      const n = shortName(campaignObjective);
+      const n = shortBriefName(campaignObjective);
       if (n.length > 0) return n;
     }
     const slug = brief?.projectId ?? projectId ?? '';
@@ -1097,10 +1102,14 @@ export default function UmpBriefEditPage() {
     const ef = (brief as unknown as {
       extractedFields?: Record<string, { value?: unknown }>;
     })?.extractedFields;
+    // Mirror briefDisplayName exactly: a source only counts as a real name if
+    // shortBriefName(...) yields something non-empty. Checking the raw string
+    // here would flip "resolved" true for a value that shortens to "" (e.g.
+    // punctuation-only), hiding the shimmer while the UI still shows the slug.
     const cn = ef?.campaign_name?.value;
-    if (typeof cn === 'string' && cn.trim().length > 0) return true;
+    if (typeof cn === 'string' && shortBriefName(cn).length > 0) return true;
     const co = ef?.campaign_objective?.value;
-    return typeof co === 'string' && co.trim().length > 0;
+    return typeof co === 'string' && shortBriefName(co).length > 0;
   }, [brief]);
   const briefNameLoading = (isStreaming || isGenerating) && !briefNameResolved;
 
@@ -1194,6 +1203,9 @@ export default function UmpBriefEditPage() {
           {briefNameLoading ? (
             <span
               className="inline-block h-4 w-40 bg-ink-100 shimmer rounded align-middle"
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
               aria-label="Generating brief name"
             />
           ) : (
@@ -1369,6 +1381,9 @@ export default function UmpBriefEditPage() {
                 {briefNameLoading ? (
                   <div
                     className="h-10 w-80 max-w-full bg-ink-100 shimmer rounded-lg"
+                    role="status"
+                    aria-live="polite"
+                    aria-busy="true"
                     aria-label="Generating brief name"
                   />
                 ) : (
