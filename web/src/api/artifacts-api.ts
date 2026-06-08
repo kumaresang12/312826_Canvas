@@ -79,8 +79,7 @@ export async function exportArtifact(
   const url = `${baseUrl}/v1/artifacts/${encodeURIComponent(artifactId)}:export?tenant_id=${encodeURIComponent(tenantId)}`;
 
   const payload = {
-    // Keep export format fixed to json until additional formats are officially supported end-to-end.
-    format: 'json' as const,
+    format: exportOptions.format,
     options: exportOptions.options || {
       watermark: true,
       include_metadata: true,

@@ -128,7 +128,8 @@ function buildTaskContext(
 function inferExportFormatFromKey(keyValue: string): NotificationExportContext['exportFormat'] | undefined {
   const lower = keyValue.trim().toLowerCase();
   if (!lower) return undefined;
-  if (lower.endsWith('.ppt') || lower.endsWith('.pptx')) return 'ppt';
+  if (lower.endsWith('.pptx')) return 'pptx';
+  if (lower.endsWith('.ppt')) return 'ppt';
   if (lower.endsWith('.pdf')) return 'pdf';
   if (lower.endsWith('.docx') || lower.endsWith('.doc')) return 'docx';
   if (lower.endsWith('.json')) return 'json';
