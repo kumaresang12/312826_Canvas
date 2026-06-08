@@ -794,18 +794,6 @@ async def build_ih_payload_context_with_summary(
     # ------------------------------------------------------------------
     messages: list[dict] = []
 
-    # Summary block — wrapped with <!-- chat_summary --> markers so IH can
-    # clearly identify it as a synthesised history block, not a live message.
-    if summary_row:
-        summary_content = (
-            f"<!-- chat_summary -->\n{summary_row['content']}\n<!-- /chat_summary -->"
-        )
-        messages.append({"role": "system", "content": summary_content})
-        logger.debug(
-            "build_ih_messages_with_summary: injected chat_summary (%d chars) for chat %s",
-            len(summary_row["content"]), chat_id_str,
-        )
-
     ih_comment_parts = []
     if ih_state.get("workflow_id_raw"):
         ih_comment_parts.append(ih_state["workflow_id_raw"])
