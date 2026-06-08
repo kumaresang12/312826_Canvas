@@ -1086,6 +1086,24 @@ export default function UmpBriefEditPage() {
       .join(' ');
   }, [brief, projectId]);
 
+  // Drive the brief-name loading state. `briefNameResolved` is true once a real
+  // name source exists (brief.name → campaign_name → campaign_objective).
+  // `briefNameLoading` is true while the AI is still generating and no name has
+  // resolved yet — it gates the shimmer shown in the breadcrumb + title so we
+  // don't flash the humanised project slug ("Spring 2025") before the real
+  // name lands.
+  const briefNameResolved = useMemo(() => {
+    if (brief?.name && brief.name.trim().length > 0) return true;
+    const ef = (brief as unknown as {
+      extractedFields?: Record<string, { value?: unknown }>;
+    })?.extractedFields;
+    const cn = ef?.campaign_name?.value;
+    if (typeof cn === 'string' && cn.trim().length > 0) return true;
+    const co = ef?.campaign_objective?.value;
+    return typeof co === 'string' && co.trim().length > 0;
+  }, [brief]);
+  const briefNameLoading = (isStreaming || isGenerating) && !briefNameResolved;
+
   // Section TOC — the dropdown anchored to "Edit Sections" in the sub-toolbar.
   // Each row mirrors a block on the canvas; status is derived from the same
   // signals the block headers use (Done = field populated / selection made).
@@ -1173,7 +1191,14 @@ export default function UmpBriefEditPage() {
           <span className="text-ink-300">/</span>
           <Link to={backUrl} className="text-ink-500 hover:text-ink-900 transition">Brief Creation</Link>
           <span className="text-ink-300">/</span>
-          <span className="text-ink-900 font-medium">{briefDisplayName}</span>
+          {briefNameLoading ? (
+            <span
+              className="inline-block h-4 w-40 bg-ink-100 shimmer rounded align-middle"
+              aria-label="Generating brief name"
+            />
+          ) : (
+            <span className="text-ink-900 font-medium">{briefDisplayName}</span>
+          )}
         </nav>
         <div className="flex items-center gap-4 text-ink-500">
           <button
@@ -1341,9 +1366,16 @@ export default function UmpBriefEditPage() {
                     )}
                   </div>
                 </div>
-                <h1 className="font-figma text-figma-4xl leading-[1.1] font-bold text-ink-900 tracking-tight">
-                  {briefDisplayName}
-                </h1>
+                {briefNameLoading ? (
+                  <div
+                    className="h-10 w-80 max-w-full bg-ink-100 shimmer rounded-lg"
+                    aria-label="Generating brief name"
+                  />
+                ) : (
+                  <h1 className="font-figma text-figma-4xl leading-[1.1] font-bold text-ink-900 tracking-tight">
+                    {briefDisplayName}
+                  </h1>
+                )}
                 <div className="flex items-center justify-between mt-2">
                   <div className="text-[12px] text-ink-500">
                     {/* TODO(RIAI-3656): swap "Amara Osei" for the authenticated user
