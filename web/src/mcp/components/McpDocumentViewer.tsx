@@ -150,12 +150,29 @@ function resolveViewerUrl(
   ext: string,
   viewer: ViewerMode,
 ): string {
+  if (!ext) {
+    return "";
+  }
+
   const selectedViewer =
     viewer === "office" || viewer === "google"
       ? viewer
       : OFFICE_VIEWER_EXTENSIONS.has(ext)
         ? "office"
         : "google";
+
+  // Do not try iframe previews for unknown file types/URLs. This prevents
+  // repeated CSP frame-src violations when non-document links are provided.
+  if (
+    selectedViewer === "google" &&
+    !OFFICE_VIEWER_EXTENSIONS.has(ext) &&
+    !CSV_EXTENSIONS.has(ext) &&
+    !TEXT_EXTENSIONS.has(ext) &&
+    !BPMN_EXTENSIONS.has(ext) &&
+    ext !== "pdf"
+  ) {
+    return "";
+  }
 
   if (selectedViewer === "office") {
     return `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(url)}`;
@@ -310,7 +327,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       return {
         ...doc,
         previewUrl,
-        showPreview: true,
+        showPreview: previewUrl !== "",
         frameTitle,
         effectiveDownloadUrl,
         canEditInOffice: officeEditLink != null,
