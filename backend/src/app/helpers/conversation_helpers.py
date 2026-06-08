@@ -794,7 +794,6 @@ async def build_ih_payload_context_with_summary(
     # ------------------------------------------------------------------
     messages: list[dict] = []
 
-
     ih_comment_parts = []
     if ih_state.get("workflow_id_raw"):
         ih_comment_parts.append(ih_state["workflow_id_raw"])
