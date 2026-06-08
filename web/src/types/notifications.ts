@@ -54,6 +54,10 @@ export interface NotificationExportContext {
   fileName?: string;
   fileSize?: number;
   exportFormat?: 'pdf' | 'markdown' | 'json' | 'yaml' | 'csv' | 'zip' | 'ppt' | 'pptx' | 'doc' | 'docx';
+  /** Storage bucket from notification key_details — used for canvas-backend presigned URL download */
+  bucket?: string;
+  /** Object key from notification key_details — used for canvas-backend presigned URL download */
+  storageKey?: string;
 }
 
 export interface NotificationKeyDetail {

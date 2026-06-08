@@ -191,23 +191,30 @@ async def upload_document(
     status_code=status.HTTP_200_OK,
     summary="Generate a presigned URL for artifact upload",
 )
-async def generate_presigned_url(chat_id: UUID = Query(..., description="Chat ID (UUID)"), 
-                                 project_id: UUID | None = Query(None, description="Optional project ID (UUID)"), 
+async def generate_presigned_url(chat_id: UUID | None = Query(None, description="Chat ID (UUID)"),
+                                 project_id: UUID | None = Query(None, description="Optional project ID (UUID)"),
                                  bucket_name: str = Query(None, description="Bucket name for the artifact"),
                                  document_path: str = Query(None, description="Document path for the artifact"),
                                  credentials: HTTPAuthorizationCredentials = Depends(security)
                         ):
     """Generate a presigned URL for direct artifact upload to MinIO."""
-    try:       
+    try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
         if not user_id:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Missing user_id in access token",
             )
-        
+
+        if not bucket_name or not document_path:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="bucket_name and document_path are required.",
+            )
+
         artifact_service = ArtifactService()
-        artifact_service.validate_chat_session_exists(str(chat_id), str(project_id) if project_id else None)
+        if chat_id:
+            artifact_service.validate_chat_session_exists(str(chat_id), str(project_id) if project_id else None)
 
         return await artifact_service.generate_presigned_url(
                 bucket_name=bucket_name,
