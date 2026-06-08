@@ -128,13 +128,41 @@ export async function exportAndDownloadArtifact(
   exportOptions: ExportOptions
 ): Promise<void> {
   try {
-    console.log(`Exporting artifact: ${artifactId}`);
     const exportResp = await exportArtifact(artifactId, exportOptions);
-    
-    console.log(`Export complete, downloading from signed URL`);
     await downloadFromSignedUrl(exportResp.signed_url, fileName);
   } catch (error) {
     console.error('Export and download failed:', error);
     throw error;
   }
+}
+
+/**
+ * Download a notification artifact via the canvas-backend presigned URL endpoint.
+ * Uses bucket + storageKey from the notification key_details — no VITE_TOOLS_URL needed.
+ * Falls back to exportAndDownloadArtifact when bucket/storageKey are unavailable.
+ */
+export async function downloadNotificationArtifact(opts: {
+  artifactId: string;
+  fileName: string;
+  exportFormat: ExportOptions['format'];
+  bucket?: string;
+  storageKey?: string;
+}): Promise<void> {
+  const { artifactId, fileName, exportFormat, bucket, storageKey } = opts;
+
+  if (bucket && storageKey) {
+    const apiBase = (getConfig('VITE_API_BASE_URL') ?? '').replace(/\/$/, '');
+    const params = new URLSearchParams({ bucket_name: bucket, document_path: storageKey });
+    const url = `${apiBase}/v1/artifact/presigned-url?${params.toString()}`;
+    const response = await authFetch(url);
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to get presigned URL: ${response.status} - ${errorText}`);
+    }
+    const data = await response.json() as { presigned_url: string };
+    await downloadFile(data.presigned_url, fileName);
+    return;
+  }
+
+  await exportAndDownloadArtifact(artifactId, fileName, { format: exportFormat });
 }
