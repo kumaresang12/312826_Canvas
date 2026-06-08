@@ -325,14 +325,6 @@ export function historyApiMessageToChatMessages(
     return [];
   }
 
-  // system_generated rows carry reasoning/chain-of-thought data; they are
-  // processed separately by mergeHistoryChainOfThought and must not appear
-  // as visible chat bubbles (mirrors the streaming path where these events
-  // are routed to reasoningThread, never to message content).
-  if (normalizeHistoryMessageType(apiMessage.type) === "system-generated") {
-    return [];
-  }
-
   const role = apiMessage.role as "user" | "assistant" | "system";
   const mcpExtra = getMcpUiExtraFromHistory(apiMessage);
 
