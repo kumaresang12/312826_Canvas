@@ -5,7 +5,6 @@ import { getConfig } from '../config/runtime';
 import { useNotificationStore } from '../stores/notificationStore';
 import type {
   Notification,
-  NotificationExportContext,
   NotificationKeyDetail,
   NotificationPriority,
   NotificationStatus,
@@ -99,37 +98,6 @@ function buildTaskContext(
     taskStatus,
   };
 }
-function inferExportFormatFromKey(keyValue: string): NotificationExportContext['exportFormat'] | undefined {
-  const lower = keyValue.trim().toLowerCase();
-  if (!lower) return undefined;
-  if (lower.endsWith('.pptx')) return 'pptx';
-  if (lower.endsWith('.ppt')) return 'ppt';
-  if (lower.endsWith('.pdf')) return 'pdf';
-  if (lower.endsWith('.docx') || lower.endsWith('.doc')) return 'docx';
-  if (lower.endsWith('.json')) return 'json';
-  return undefined;
-}
-
-function buildExportContext(
-  raw: Record<string, unknown>,
-  keyDetails: NotificationKeyDetail[],
-  notificationType: NotificationType
-): NotificationExportContext | undefined {
-  if (notificationType !== 'tool_completed') return undefined;
-
-  const artifactId = String(
-    keyDetailValue(keyDetails, 'Artifact') || raw.artifact_id || ''
-  ).trim();
-  if (!artifactId) return undefined;
-
-  const keyPath = keyDetailValue(keyDetails, 'Key');
-  return {
-    artifactId,
-    fileName: keyPath ? keyPath.split('/').pop() || undefined : undefined,
-    exportFormat: inferExportFormatFromKey(keyPath),
-  };
-}
-
 function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
   const id = String(raw.id ?? crypto.randomUUID());
   const projectId = String(raw.entity_id ?? raw.project_id ?? id);
@@ -147,7 +115,6 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
     raw.project_name ?? raw.entity_name ?? projectNameFromDetails ?? raw.org_name ?? 'Project'
   );
   const taskContext = buildTaskContext(raw, keyDetails, type, projectId, projectDisplayName);
-  const exportContext = buildExportContext(raw, keyDetails, type);
 
   return {
     id,
@@ -167,7 +134,6 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
     detailBody: String(raw.detail_body ?? ''),
     keyDetails,
     taskContext,
-    exportContext,
     projectId,
     icon: String(raw.type ?? 'alert'),
     raw,
