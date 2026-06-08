@@ -1030,10 +1030,11 @@ export default function ProjectDetailPage() {
       existingAttachments: existingAtts,
     });
     setEditingContextId(item.id);
+    setIsAddContextModalOpen(true);
     setSaveError(null);
   }, []);
 
-  const handleCopyContext = useCallback((item: ContextItem) => {
+  const _handleCopyContext = useCallback((item: ContextItem) => {
     const newItem: ContextItem = {
       ...item,
       id: `context-copy-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
@@ -2816,15 +2817,8 @@ export default function ProjectDetailPage() {
                                           type="button"
                                           role="switch"
                                           aria-checked={contextToggles[item.id]}
-                                          disabled={!isGeneralEditing}
-                                          onClick={() =>
-                                            isGeneralEditing &&
-                                            setContextToggles((prev) => ({
-                                              ...prev,
-                                              [item.id]: !prev[item.id],
-                                            }))
-                                          }
-                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                                          disabled
+                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-not-allowed opacity-50 ${
                                             contextToggles[item.id]
                                               ? "bg-primary"
                                               : "bg-[var(--color-border-default-alt)]"
@@ -2860,13 +2854,9 @@ export default function ProjectDetailPage() {
                                         </button>
                                         <button
                                           type="button"
-                                          disabled={!isGeneralEditing}
-                                          className="flex size-8 items-center justify-center rounded hover:bg-[var(--color-bg-muted-alt)] text-[color:var(--color-text-secondary)] disabled:cursor-not-allowed"
+                                          disabled
+                                          className="flex size-8 items-center justify-center rounded text-[color:var(--color-text-secondary)] opacity-50 cursor-not-allowed"
                                           aria-label="Copy"
-                                          onClick={() =>
-                                            isGeneralEditing &&
-                                            handleCopyContext(item)
-                                          }
                                         >
                                           <img
                                             src={CopyIcon}

@@ -30,6 +30,66 @@ logger = logging.getLogger(__name__)
 
 
 _ASK_MODE_ICON_BASE_PATH = os.getenv("ASK_MODE_ICON_BASE_PATH", "/assets").strip() or "/assets"
+
+_PROJECT_SAVE_CANNED_RESPONSE = (
+    "Got it, converting your ongoing sessions into a project.\n\n"
+    "Please add the required details to create your project."
+)
+
+_PROJECT_ALREADY_EXISTS_CANNED_RESPONSE = (
+    "It looks like this conversation already has a project — opening it for you now."
+)
+
+# Confirmation messages sent back to IH after project save/update.
+# These should never trigger canvas generation.
+_PROJECT_SAVED_CONFIRMATION = "The project has been successfully saved."
+_PROJECT_UPDATED_CONFIRMATION = "The project has been successfully updated."
+# Matches dynamic forms: "The project 'Foo Bar' has been successfully saved/updated."
+_PROJECT_CONFIRMATION_RE = re.compile(
+    r"^the project .+ has been successfully (?:saved|updated)\.$",
+    re.IGNORECASE,
+)
+
+
+async def _is_project_save_intent_llm(user_question: str) -> bool:
+    """LLM-based classifier to detect project-save intent.
+
+    Uses a tiny classification prompt (max 5 tokens) with a 3-second timeout so
+    it adds minimal latency.  Returns False on any failure so the caller always
+    degrades gracefully to the normal Ask Mode flow.
+    """
+    from app.core.llm_client import LLMClient  # local import avoids circular deps
+    try:
+        client = LLMClient(timeout=3)
+        if not client._is_configured():
+            return False
+        result = await client.complete(
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a binary classifier. "
+                        "Reply with exactly YES if the user wants to save, create the current chat/conversation as a project. "
+                        "Reply with exactly NO otherwise."
+                    ),
+                },
+                {"role": "user", "content": user_question},
+            ],
+            extra_body={"max_tokens": 5},
+        )
+        intent = (result or "").strip().upper().startswith("YES")
+        logger.info(
+            "LLM project-intent classifier: question=%r  raw_response=%r  intent=%s",
+            user_question[:120],
+            (result or "").strip(),
+            intent,
+        )
+        return intent
+    except Exception:
+        logger.debug("_is_project_save_intent_llm failed, skipping", exc_info=True)
+        return False
+
+
 if not _ASK_MODE_ICON_BASE_PATH.startswith("/"):
     _ASK_MODE_ICON_BASE_PATH = f"/{_ASK_MODE_ICON_BASE_PATH}"
 _ASK_MODE_ICON_BASE_PATH = _ASK_MODE_ICON_BASE_PATH.rstrip("/")
@@ -918,6 +978,18 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
         logger.debug("Deferred post-journey narrative content: accumulated but not emitted")
         return events, state
 
+    # In ask-mode streams the IH content is processed by generate_ask_mode_output
+    # at stream end. We must not forward it to the frontend here (that would show
+    # raw IH text as a second agent-style response) and we must not run
+    # _intercept_tabular_content (that would emit quickActions / canvas primitives
+    # as accordion items in the chat). Just accumulate and return nothing.
+    # Check both state["ask_mode"] (set from the request parameter) and
+    # state["ask_mode_context_data"] (set when IH sends the ask_mode_context event)
+    # so that the guard fires even when IH omits ask_mode_context (e.g. project-save intent).
+    if state.get("ask_mode") or state.get("ask_mode_context_data"):
+        _append_chat_response_content(state, content_str)
+        return events, state
+
     intercepted_events, replacement_content = await _intercept_tabular_content(
         content_str, state, event_data, context
     )
@@ -1706,6 +1778,8 @@ async def generate_ask_mode_output(
     ih_content: str,
     model: str | None = None,
     ask_mode_context_data: Dict[str, Any] | None = None,
+    project_already_exists: bool = False,
+    skip_canvas: bool = False,
 ) -> AsyncIterator[tuple[str, str]]:
     """Stream ask-mode output using two parallel LLM calls.
 
@@ -1713,11 +1787,19 @@ async def generate_ask_mode_output(
     - Canvas call: full structured document, runs in parallel as a background task
 
     Yields:
-      ("chat", chunk)        — chat tokens streamed to UI as generated (~5s)
-      ("canvas", full_md)    — canvas document once complete (~12s, runs in parallel)
+      ("chat", chunk)          — chat tokens streamed to UI as generated (~5s)
+      ("canvas", full_md)      — canvas document once complete (~12s, runs in parallel)
+      ("project_init", text)   — project-save intent detected; caller should emit project_init_response SSE
     """
     from app.core.llm_client import LLMClient  # local import avoids circular deps
     import asyncio
+
+    # Short-circuit: if the user's message is a project-save intent, emit a canned
+    # acknowledgement + signal the caller to open the project config panel.
+    if await _is_project_save_intent_llm(user_question):
+        canned = _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE if project_already_exists else _PROJECT_SAVE_CANNED_RESPONSE
+        yield "project_init", canned
+        return
 
     system_prompt = (
         "You are a business intelligence assistant for Accenture's sales and advisory teams. "
@@ -1738,7 +1820,8 @@ Reply with the chat response only, no section headers:
 Line 1-2: Start with Yes/No, give a concise 1-2 sentence answer using specific names and terms from the content.
 Line 3: A blank line, then the label: "Here are a few questions to help me assist you further:"
 Lines 4+: A numbered list of short follow-up questions (max 10 words each). Generate only genuinely relevant questions — minimum 1, maximum 4.
-Do NOT mention any canvas, panel, or document."""
+Do NOT mention any canvas, panel, or document.
+Do NOT include internal project IDs or technical codes (e.g. PR_123456_78 or any PR_ prefixed identifier) in your response."""
 
     canvas_prompt = f"""Given the retrieved information below, produce a comprehensive structured Markdown document.
 
@@ -1757,23 +1840,28 @@ Extract all relevant detail from the retrieved information."""
 
     client = LLMClient()
 
-    # Start canvas generation immediately as a background task
-    async def _generate_canvas() -> str:
-        try:
-            result = await client.complete(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": canvas_prompt},
-                ]
-            )
-            return (result or "").strip() or ih_content.strip()
-        except Exception:
-            logger.exception("generate_ask_mode_output: canvas generation failed")
-            return ih_content.strip()
+    # Start canvas generation immediately as a background task (skipped for
+    # project confirmation messages which need no canvas document).
+    canvas_task = None
+    if not skip_canvas:
+        async def _generate_canvas() -> str:
+            try:
+                result = await client.complete(
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": canvas_prompt},
+                    ]
+                )
+                return (result or "").strip() or ih_content.strip()
+            except Exception:
+                logger.exception("generate_ask_mode_output: canvas generation failed")
+                return ih_content.strip()
 
-    canvas_task = asyncio.create_task(_generate_canvas())
+        canvas_task = asyncio.create_task(_generate_canvas())
 
     # Stream chat response immediately while canvas generates in parallel
+    # Regex used to scrub any project IDs that slip through to the LLM output.
+    _proj_id_re = re.compile(r"\bPR_[A-Za-z0-9_]+\b")
     streamed_chat_parts: List[str] = []
     try:
         async for chunk in client.stream_complete(
@@ -1783,6 +1871,7 @@ Extract all relevant detail from the retrieved information."""
             ]
         ):
             if not any(kw in chunk.lower().replace("'", "'") for kw in _canvas_hint_keywords):
+                chunk = _proj_id_re.sub("", chunk)
                 streamed_chat_parts.append(chunk)
                 yield "chat", chunk
 
@@ -1800,6 +1889,9 @@ Extract all relevant detail from the retrieved information."""
         if isinstance(ask_mode_context_data, dict):
             fallback_state["ask_mode_context_data"] = ask_mode_context_data
         yield "chat", condense_ask_mode_chat_response(ih_content, fallback_state)
+
+    if skip_canvas:
+        return
 
     # Chat done — notify UI that canvas is still being prepared
     yield "status", "Generating Canvas"
@@ -2458,6 +2550,10 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     """
     events: List[str] = []
     try:
+        # Ask-mode streams never create journeys — skip entirely.
+        if state.get("ask_mode"):
+            return events, state
+
         exec_payload = event_data.get("execution_payload")
         if exec_payload is None:
             logger.info("Ignoring event as execution_payload is None")
@@ -2882,6 +2978,42 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         ih_en = str(event_data.get("eventName") or "").strip().lower()
         ih_estatus = str(event_data.get("eventStatus") or "").strip().lower()
 
+        # Ask-mode streams must never create or update journeys / steps / workflows.
+        # Drop all journey-flow related events at the dispatcher level so handlers
+        # like handle_agentic_metadata, handle_journey_source, handle_journey_run_*,
+        # handle_step_*, handle_workflow_step_generation_complete are never invoked.
+        if state.get("ask_mode"):
+            _ASK_MODE_DROPPED_IH_EVENTS = {
+                "journey_lifecycle",
+                "stream_lifecycle",
+                "step_lifecycle",
+                "journey_source",
+                "agentic_metadata",
+                "journey_building_context",
+                "journey_run_started",
+                "journey_run_completed",
+                "journey_run_failed",
+                "workflow_step_generation_complete",
+                "canvas_view",
+            }
+            _ASK_MODE_DROPPED_EVENT_NAMES = {
+                "journey_run_started",
+                "journey_run_completed",
+                "journey_run_failed",
+                "journey_building_context",
+                "agentic_metadata",
+                "workflow_step_generation_complete",
+                "journey_source",
+                "canvas_view",
+            }
+            if ih_en in _ASK_MODE_DROPPED_IH_EVENTS or event_name_lc in _ASK_MODE_DROPPED_EVENT_NAMES:
+                logger.debug(
+                    "Dropping journey/flow event in ask-mode: ih_en=%s event_name=%s",
+                    ih_en,
+                    event_name_str,
+                )
+                return [], state
+
         if ih_en == "journey_lifecycle":
             if ih_estatus == "journey_run_started":
                 return handle_journey_run_started(work_data, state, context)
@@ -2900,6 +3032,24 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
             if ih_estatus == "completed":
                 tm = str(work_data.get("task_name") or "").strip().lower()
                 js = str(work_data.get("journey_status") or "").strip().lower()
+                # IH signals a completed PPT-generation task via task_name="generate_ppt".
+                # Forward an explicit signal so the client auto-invokes the generate-ppt
+                # tool, reusing the manual button's loading indicator + artifact tile UX.
+                if tm == "generate_ppt":
+                    logger.info(
+                        "Auto-trigger generate-ppt: emitting auto_generate_ppt signal (chat=%s)",
+                        context.get("chat_id"),
+                    )
+                    signal = {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": "auto_generate_ppt",
+                            "eventName": "auto_generate_ppt",
+                            "task_name": "generate_ppt",
+                            "tool_name": "generate-ppt",
+                        },
+                    }
+                    return [_make_sse(signal)], state
                 if tm and tm != "execution":
                     return [], state
                 if tm == "execution" and js == "failed":

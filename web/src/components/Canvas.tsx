@@ -39,7 +39,7 @@ import {
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import type { TabMetadataStore } from "../stores/useTabMetadataStore";
 import { useTabMetadataStore } from "../stores/useTabMetadataStore";
-import type { ProjectConfigPanelMode } from "../stores/useTabUiStore";
+import { useTabUiStore, type ProjectConfigPanelMode } from "../stores/useTabUiStore";
 import {
   getStepDisplayDescription,
   parseAndValidateStrategyFlow,
@@ -504,6 +504,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const resetActivityLogState = useCanvasSessionStore(
     (s) => s.resetActivityLogState,
   );
+  const getSelectedAgent = useTabUiStore((state) => state.getSelectedAgent);
   const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
   const createJourneyVersion = useCreateJourneyVersion();
@@ -527,6 +528,13 @@ const Canvas: React.FC<CanvasProps> = ({
     openDashboard?: boolean;
   } | null;
   const isReadOnly = locationState?.isReadOnly === true;
+  const activeSelectedAgent = useMemo(() => {
+    if (!activeChatSessionId) return null;
+    return getSelectedAgent(activeChatSessionId);
+  }, [activeChatSessionId, getSelectedAgent]);
+  const isAskModeSession =
+    activeSelectedAgent === "Ask" ||
+    (activeSelectedAgent == null && askModeItems.length > 0);
   const isCollabChatFromNavigation =
     locationState?.chatType === "collab-chat" &&
     (!locationState?.sessionId ||
@@ -662,6 +670,10 @@ const Canvas: React.FC<CanvasProps> = ({
       hierarchicalDocument: hierarchicalDocument ? "present" : "null",
       isHierarchicalLoading,
       phasesCount: hierarchicalDocument?.phases?.length ?? 0,
+      isPendingBindingActiveTab,
+      isCanvasWorkspace,
+      isAskModeSession,
+      pendingChatBindingTab: !!pendingChatBindingTabRef.current,
     });
   }, [
     sessionJourneyId,
@@ -669,6 +681,9 @@ const Canvas: React.FC<CanvasProps> = ({
     resolvedJourneyId,
     hierarchicalDocument,
     isHierarchicalLoading,
+    isPendingBindingActiveTab,
+    isCanvasWorkspace,
+    isAskModeSession,
   ]);
 
   // Check journey_status from session API to enable preview.
@@ -2269,8 +2284,11 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     // Handle project-related events
-    if (
-      meta.event === "project_init_response" ||
+    if (meta.event === "project_init_response") {
+      // Always open the editable settings form — whether saving a new project
+      // or editing an existing one (project already exists).
+      setShowProjectConfigurationForActiveChat(true, "save");
+    } else if (
       meta.event === "project_created" ||
       meta.event === "project_updated" ||
       meta.event === "project_configuration_requested" ||
@@ -2299,6 +2317,15 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("llm-system-event", stableHandler);
     return () => window.removeEventListener("llm-system-event", stableHandler);
   }, []); // empty — listener is stable; latest handler logic lives in the ref above
+
+  // Listen for save-as-project requests dispatched by the chat panel reaction bar.
+  useEffect(() => {
+    const handleSaveAsProject = () => {
+      openProjectConfigurationForActiveChat("save");
+    };
+    window.addEventListener("canvas-save-as-project-requested", handleSaveAsProject);
+    return () => window.removeEventListener("canvas-save-as-project-requested", handleSaveAsProject);
+  }, [openProjectConfigurationForActiveChat]);
 
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
   // restore from zustand cache first and only fetch draft if cache is missing.
@@ -3415,6 +3442,16 @@ const Canvas: React.FC<CanvasProps> = ({
                           <div className="app-canvas__ask-mode-panel">
                             <AskModeToolbar
                               isCopied={askModeCopied}
+                              isProjectLinked={Boolean(
+                                effectiveProjectId ?? sessionProjectId,
+                              )}
+                              isAskMode={isAskModeSession}
+                              onOpenProject={() =>
+                                openProjectConfigurationForActiveChat("view")
+                              }
+                              onSaveAsProject={() =>
+                                openProjectConfigurationForActiveChat("save")
+                              }
                               onCopy={async () => {
                                 const el = askModePanelBodyRef.current;
                                 if (!el?.innerText?.trim()) {
@@ -3505,6 +3542,8 @@ const Canvas: React.FC<CanvasProps> = ({
                           </div>
                         ) : pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
+                        ) : isAskModeSession ? (
+                          <div className="flex min-h-0 flex-1" />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}

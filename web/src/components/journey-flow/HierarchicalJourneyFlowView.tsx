@@ -3126,6 +3126,10 @@ function buildSectionPhaseNodes({
       id: `section-phase-${phase.id}`,
       type: "sectionPhase",
       position: { x: SECTION_PHASE_NODE_X, y: nextY },
+      // Provide initial dimensions so @xyflow/react v12 skips its visibility:hidden
+      // measurement phase and renders nodes immediately.
+      width: SECTION_PHASE_NODE_WIDTH,
+      height: phaseNodeHeight,
       draggable: !isPanModeActive,
       dragHandle: ".journey-section-reactflow-phase__drag-handle",
       selectable: false,
