@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
-import { downloadNotificationArtifact } from '../../api/artifacts-api';
+import { exportAndDownloadArtifact } from '../../api/artifacts-api';
 import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -148,20 +148,24 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const handleDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!notification.exportContext) return;
-    const { artifactId, fileName, exportFormat, bucket, storageKey } = notification.exportContext;
+    const { artifactId, fileName, exportFormat } = notification.exportContext;
 
     try {
       setIsDownloading(true);
-      const format = exportFormat ?? 'pptx';
+      const format = exportFormat ?? 'json';
       const downloadFileName = fileName || `document.${format}`;
 
-      await downloadNotificationArtifact({
+      await exportAndDownloadArtifact(
         artifactId,
-        fileName: downloadFileName,
-        exportFormat: format,
-        bucket,
-        storageKey,
-      });
+        downloadFileName,
+        {
+          format,
+          options: {
+            watermark: true,
+            include_metadata: true,
+          },
+        }
+      );
 
       if (isUnread) {
         markAsRead(notification.id);

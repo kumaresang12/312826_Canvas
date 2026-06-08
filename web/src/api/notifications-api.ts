@@ -157,14 +157,11 @@ function buildExportContext(
   const keyPath = keyDetailValue(keyDetails, 'Key');
   const fileNameFromKey = keyPath ? keyPath.split('/').pop() || '' : '';
   const exportFormat = inferExportFormatFromKey(keyPath);
-  const bucket = keyDetailValue(keyDetails, 'Bucket') || String(raw.bucket ?? '').trim() || undefined;
 
   return {
     artifactId,
     fileName: fileNameFromKey || undefined,
     exportFormat,
-    bucket: bucket || undefined,
-    storageKey: keyPath || undefined,
   };
 }
 
