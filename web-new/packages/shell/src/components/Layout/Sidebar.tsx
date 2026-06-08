@@ -1,14 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { DoubleChevronLeftIcon } from '@canvas/ui';
 import { pluginRegistry } from '../../services/PluginRegistry';
-import { ROUTE_PATHS } from '../../router/paths';
 import type { LoadedPlugin } from '@canvas/contracts';
+import { SidebarNavItem } from './SidebarNavItem';
+import { SidebarUserSection } from './SidebarUserSection';
 
 interface NavItem {
   path: string;
   label: string;
   icon?: string;
 }
+
+const COLLAPSED_STORAGE_KEY = 'canvas-sidebar-collapsed';
 
 function buildNavItems(plugins: LoadedPlugin[]): NavItem[] {
   return plugins
@@ -21,114 +24,78 @@ function buildNavItems(plugins: LoadedPlugin[]): NavItem[] {
 }
 
 /**
- * Sidebar navigation — built dynamically from registered plugin RouteManifests.
- * No hardcoded routes. Adding a new plugin automatically adds its nav items.
+ * Sidebar navigation — RIAI-styled chrome that sits BELOW the full-width header
+ * (the logo lives in the header, not here). The nav is built entirely from
+ * registered plugin RouteManifests (no hardcoded app routes); adding a plugin
+ * automatically adds its nav items.
+ *
+ * Componentised for an undecided UX: the visual language lives in @canvas/ui
+ * sidebar CSS classes, each entry is a reusable <SidebarNavItem>, the user
+ * section is <SidebarUserSection>, and the whole sidebar can be swapped via
+ * <Layout sidebar={...}/>. Collapse state persists to localStorage and the
+ * collapse toggle sits at the bottom by the user (matching the RIAI web shell).
  */
 export const Sidebar: React.FC = () => {
-  const navigate = useNavigate();
   const [navItems, setNavItems] = useState<NavItem[]>(() =>
     buildNavItems(pluginRegistry.getAllPlugins()),
   );
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(COLLAPSED_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   // Re-render when plugins are registered/unregistered
-  useEffect(() => pluginRegistry.onChange(() => {
-    setNavItems(buildNavItems(pluginRegistry.getAllPlugins()));
-  }), []);
+  useEffect(
+    () =>
+      pluginRegistry.onChange(() => {
+        setNavItems(buildNavItems(pluginRegistry.getAllPlugins()));
+      }),
+    [],
+  );
+
+  const toggleCollapsed = () =>
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(COLLAPSED_STORAGE_KEY, String(next));
+      } catch {
+        // storage unavailable — silently continue
+      }
+      return next;
+    });
 
   return (
     <aside
-      style={{
-        width: 220,
-        borderRight: '1px solid var(--riai-divider)',
-        background: 'var(--riai-surface-variant)',
-        display: 'flex',
-        flexDirection: 'column',
-        flexShrink: 0,
-        overflowY: 'auto',
-      }}
+      className={['canvas-sidebar', collapsed ? 'canvas-sidebar--collapsed' : '']
+        .filter(Boolean)
+        .join(' ')}
     >
-      <div
-        onClick={() => navigate('/')}
-        style={{
-          padding: '20px 16px 12px',
-          fontWeight: 700,
-          fontSize: 15,
-          color: 'var(--riai-text-primary)',
-          borderBottom: '1px solid var(--riai-divider)',
-          cursor: 'pointer',
-          userSelect: 'none',
-        }}
-      >
-        🚀 Canvas
-      </div>
-
-      <nav style={{ padding: '8px 0' }}>
+      <nav className="canvas-sidebar__nav">
         {navItems.length === 0 ? (
-          <p
-            style={{
-              padding: '12px 16px',
-              fontSize: 13,
-              color: 'var(--riai-text-secondary)',
-              margin: 0,
-            }}
-          >
-            No plugins loaded
-          </p>
+          <p className="canvas-sidebar__empty">No plugins loaded</p>
         ) : (
           navItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              style={({ isActive }) => ({
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '10px 16px',
-                textDecoration: 'none',
-                fontSize: 14,
-                color: isActive
-                  ? 'var(--riai-primary)'
-                  : 'var(--riai-text-primary)',
-                background: isActive ? 'var(--riai-primary-faint)' : 'transparent',
-                fontWeight: isActive ? 600 : 400,
-                borderLeft: isActive
-                  ? '3px solid var(--riai-primary)'
-                  : '3px solid transparent',
-              })}
-            >
-              {item.icon && <span aria-hidden="true">{item.icon}</span>}
-              {item.label}
-            </NavLink>
+            <SidebarNavItem key={item.path} to={item.path} label={item.label} icon={item.icon} />
           ))
         )}
       </nav>
 
-      {/* Shell-native links — always present regardless of loaded plugins */}
-      <div
-        style={{
-          marginTop: 'auto',
-          borderTop: '1px solid var(--riai-divider)',
-          padding: '8px 0',
-        }}
-      >
-        <NavLink
-          to={ROUTE_PATHS.PROFILE}
-          style={({ isActive }) => ({
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '10px 16px',
-            textDecoration: 'none',
-            fontSize: 14,
-            color: isActive ? 'var(--riai-primary)' : 'var(--riai-text-primary)',
-            background: isActive ? 'var(--riai-primary-faint)' : 'transparent',
-            fontWeight: isActive ? 600 : 400,
-            borderLeft: isActive ? '3px solid var(--riai-primary)' : '3px solid transparent',
-          })}
+      {/* Profile/user section + collapse toggle — always present (RIAI: bottom-left) */}
+      <div className="canvas-sidebar__footer">
+        <SidebarUserSection />
+        <button
+          type="button"
+          className="canvas-sidebar__collapse-toggle"
+          onClick={toggleCollapsed}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-pressed={collapsed}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
-          <span aria-hidden="true">👤</span>
-          Profile
-        </NavLink>
+          <DoubleChevronLeftIcon size={18} className="canvas-sidebar__collapse-icon" />
+        </button>
       </div>
     </aside>
   );

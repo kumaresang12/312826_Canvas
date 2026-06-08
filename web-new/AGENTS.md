@@ -8,6 +8,21 @@ every AI-generated code change must respect.
 
 ---
 
+## The AI instruction system (where the rules live)
+
+| File | Read by | Purpose |
+|---|---|---|
+| `AGENTS.md` (this file) | Claude, Cursor, most agents | Source of truth — architecture, laws, contracts |
+| `.github/copilot-instructions.md` | GitHub Copilot (auto) | Thin pointer to this file + always-on rules |
+| `.github/instructions/*.instructions.md` | GitHub Copilot (auto, path-scoped) | Topic rules, e.g. `ui.instructions.md` for `*.tsx`/`*.css` |
+| `.github/prompts/*.prompt.md` | Copilot (on demand) | Reusable task prompts (new plugin, write tests, …) |
+
+Keep these in sync and fresh — ownership, review cadence, and anti-staleness
+mechanisms are documented in [`docs/ai-instructions.md`](docs/ai-instructions.md).
+**When an AI repeatedly makes a mistake, add a rule** (don't just fix the one PR).
+
+---
+
 ## What this repo is
 
 A **pnpm workspaces monorepo** — a React 18 + TypeScript 5 + Vite 6 Canvas framework
@@ -28,7 +43,7 @@ packages/
 
 ump/                    — example consumer workspace (sibling of canvas/, made by: canvas new workspace ump)
   canvas/               — a copy of the framework (the "installed" version)
-  src/                  — the consumer app: App.tsx, components/AppLayout.tsx, plugins/index.ts
+  src/                  — the consumer app: App.tsx (built-in shell + branding), plugins/index.ts
   packages/
     ump-brief-plugin/   — a plugin scaffolded with: canvas new plugin ump-brief --outdir packages
   pnpm-workspace.yaml   — wires canvas/packages/* + packages/* together
@@ -139,7 +154,7 @@ const pluginModule: PluginModule = {
   // The shell wraps your routes in <div style={themeTokens}> — shell chrome
   // (sidebar, header) sits outside that div and is unaffected.
   themeTokens: {
-    '--riai-primary': '#...',
+    '--color-primary': '#...',
   },
 
   onLoad: () => {},                   // called once when plugin is registered
@@ -187,16 +202,19 @@ These are hard rules — the architectural tests will catch most of them.
 ## Styling rules
 
 The shell and `@canvas/ui` style with **inline styles + CSS custom properties**
-(`var(--riai-*)`). There is **no Tailwind**, no Material UI (MUI), no
+(`var(--color-*)`). There is **no Tailwind**, no Material UI (MUI), no
 styled-components, no CSS Modules in the framework itself. When you see MUI
 component names (Box, Paper, etc.) or Tailwind classes in a suggestion — don't use
 them in shell/ui code. (A guest plugin may use any styling approach internally.)
 
-CSS custom properties (`--riai-primary`, `--riai-surface`, etc.) **plus the base
-reset** are defined in `packages/ui/src/styles.css` and imported automatically by
-`ThemeProvider` (so any app rendering `<ThemeProvider>` gets them). Plugins that
-want their own design language declare overrides in `themeTokens` — never edit
-`styles.css` for a single plugin.
+The RIAI design tokens (`--color-*`, `--font-*`, `--spacing-*`, `--size-*`,
+`--radius-*`) **plus the base reset** are defined in `packages/ui/src/styles.css` and
+imported automatically by the tenant-aware `ThemeProvider` (so any app rendering
+`<ThemeProvider>` gets them; light/dark + tenant themes included). A small set of
+legacy `--riai-*` aliases remain for back-compat. Plugins that want their own design
+language declare overrides in `themeTokens` — never edit `styles.css` for a single
+plugin. **UI-specific rules live in
+[`.github/instructions/ui.instructions.md`](.github/instructions/ui.instructions.md).**
 
 ---
 

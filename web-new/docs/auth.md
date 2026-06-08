@@ -55,7 +55,8 @@ const MyComponent: React.FC = () => {
 | `user` | `AuthUser \| null` | Currently signed-in user, or `null` |
 | `isAuthenticated` | `boolean` | `true` after a successful session check |
 | `state` | `'loading' \| 'loaded'` | `'loading'` during initial adapter initialisation |
-| `logout` | `() => Promise<void>` | Ends the session and clears state |
+| `logout` | `() => Promise<void>` | Ends the session (redirects to the BFF logout) |
+| `login` | `((returnTo?) => void) \| undefined` | Redirect to SSO login (production adapter only) |
 
 ### `AuthUser`
 
@@ -64,6 +65,9 @@ const MyComponent: React.FC = () => {
 | `email` | `string` | User's email address |
 | `name` | `string \| undefined` | Display name (if provided by identity provider) |
 | `groups` | `string[]` | Keycloak group memberships — used for route access gating |
+| `id` | `string \| undefined` | Stable user id (Keycloak `sub`), when available |
+| `roles` | `string[] \| undefined` | Keycloak roles. Adapters map roles → `groups` so gating works even if the BFF only returns roles |
+| `tenant` | `string \| undefined` | Tenant id, when provided (used for tenant theming) |
 
 ---
 
@@ -98,19 +102,32 @@ The shell selects an adapter at startup based on the `VITE_CANVAS_AUTH` config v
 
 ### `BffCookieAdapter` — Production
 
-**When:** `VITE_CANVAS_AUTH=bff-cookie`
+**When:** `VITE_CANVAS_AUTH=bff-cookie`. The BFF base URL comes from
+`VITE_CANVAS_API_URL` (falls back to the legacy `VITE_API_BASE_URL` / `__RIAI_CONFIG__`).
 
 ```
-initialize() → GET /v1/auth/me (credentials: 'include')
-               → 200: authenticated, stores AuthUser
-               → 401: not authenticated
-               → network error: not authenticated (graceful)
+initialize() → GET {API}/v1/auth/me (credentials:'include', 2s/8s timeout)
+               → parses { authenticated, user:{ id|sub, email, name|preferred_username,
+                 roles, groups, tenant } }; maps roles → groups for route gating
+               → not authenticated / timeout / network error: handled gracefully
 
-getToken()   → always returns null
-               (BFF injects Bearer server-side — browser never holds it)
+login(returnTo) → redirects the browser to the BFF SSO login
+                  ({API}/login?return_to=…&frontend_origin=…)
 
-logout()     → POST /v1/auth/logout, clears local state
+getToken()   → always returns null (BFF injects Bearer server-side)
+
+logout()     → redirects to {API}/logout?return_to=/ (a navigation, NOT a fetch),
+               sets a logout-in-progress flag, clears local state
 ```
+
+Two more pieces wire up around it:
+
+- **`AuthProvider`** exposes `login()` and, in production, **bounces unauthenticated
+  users to SSO** after `initialize()` (guarded against a logout→re-login loop).
+- **`authFetch`** (`api/auth-fetch.ts`) sends cookies, strips `Authorization`, and on
+  **401/403 redirects to SSO** (except `/v1/auth/me`, or with an `X-Skip-Sso-Redirect`
+  header).
+- **`useIdleSessionManager`** logs the user out after 30 minutes of inactivity.
 
 ### `OfflineDevelopmentAdapter` — Local Dev
 

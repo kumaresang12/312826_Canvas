@@ -1,39 +1,109 @@
 import type { AuthAdapter, AuthUser } from '@canvas/contracts';
+import { authFetch } from '../../api/auth-fetch';
+import {
+  buildApiUrl,
+  buildLogoutUrl,
+  LOGOUT_IN_PROGRESS_KEY,
+  navigateTo,
+  redirectToSsoLogin,
+  sessionRemove,
+  sessionSet,
+  SSO_REDIRECT_GUARD_KEY,
+} from '../bff';
 
 /**
  * Production auth adapter for the RIAI BFF cookie session model.
  *
- * How it works:
  *   Browser → cookie → BFF middleware (validate session, inject Bearer) → upstream API
  *
  * The browser NEVER holds tokens. This adapter:
- *   - Validates the session by calling /v1/auth/me (BFF-protected endpoint)
- *   - Returns null from getToken() — the BFF handles Bearer injection server-side
- *   - All guest API calls use relative URLs; the cookie travels automatically
+ *   - Validates the session via /v1/auth/me (BFF-protected), with a timeout.
+ *   - Parses both the RIAI wrapped shape ({ authenticated, user }) and a flat
+ *     user object, mapping roles → groups so route gating (requiredGroups) works
+ *     even when the BFF only returns roles.
+ *   - getToken() returns null — the BFF injects the Bearer header server-side.
+ *   - login()/logout() redirect to the BFF SSO endpoints.
+ *
+ * initialize() only RESOLVES auth state; the decision to bounce an
+ * unauthenticated user to SSO is made by AuthProvider (via login()), so deep
+ * links and the loading state are preserved. (We intentionally do NOT port the
+ * RIAI force-redirect to /home.)
  *
  * See docs/auth.md for the full BFF token model.
  */
+
+interface AuthMeWireUser {
+  id?: string;
+  sub?: string;
+  email?: string;
+  name?: string;
+  preferred_username?: string;
+  roles?: string[];
+  groups?: string[];
+  tenant?: string;
+}
+
+interface AuthMeResponse {
+  authenticated?: boolean;
+  user?: AuthMeWireUser | null;
+}
+
+const AUTH_ME_TIMEOUT_MS =
+  typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 2000 : 8000;
+
 export class BffCookieAdapter implements AuthAdapter {
   private _user: AuthUser | null = null;
   private _isAuthenticated = false;
 
   async initialize(): Promise<void> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), AUTH_ME_TIMEOUT_MS);
+
     try {
-      const res = await fetch('/v1/auth/me', { credentials: 'include' });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          email: string;
-          name?: string;
-          groups?: string[];
-        };
-        this._user = { email: data.email, name: data.name, groups: data.groups ?? [] };
-        this._isAuthenticated = true;
-      } else {
-        // Not authenticated — redirect to login handled by the BFF
-        this._isAuthenticated = false;
+      const res = await authFetch(buildApiUrl('/v1/auth/me'), {
+        method: 'GET',
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        this.clear();
+        return;
       }
-    } catch {
-      this._isAuthenticated = false;
+
+      const data = (await res.json()) as AuthMeResponse & AuthMeWireUser;
+      // Support the wrapped RIAI shape ({ authenticated, user }) and a flat user.
+      const wire: AuthMeWireUser | null =
+        data.user ?? (data.authenticated === undefined ? (data as AuthMeWireUser) : null);
+
+      if (data.authenticated === false || !wire || !wire.email) {
+        this.clear();
+        return;
+      }
+
+      const id = (wire.id ?? wire.sub ?? '').trim();
+      const roles = Array.isArray(wire.roles) ? wire.roles : [];
+      // Route gating uses `groups`; fall back to roles when the BFF omits groups.
+      const groups = Array.isArray(wire.groups) && wire.groups.length > 0 ? wire.groups : roles;
+
+      this._user = {
+        id: id || undefined,
+        email: wire.email,
+        name: wire.name ?? wire.preferred_username ?? wire.email,
+        roles,
+        groups,
+        tenant: wire.tenant,
+      };
+      this._isAuthenticated = true;
+
+      sessionRemove(SSO_REDIRECT_GUARD_KEY);
+    } catch (err) {
+      // AbortError (timeout) or network failure → treat as unauthenticated.
+      this.clear();
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        console.warn('[BffCookieAdapter] /v1/auth/me failed:', err);
+      }
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -41,19 +111,27 @@ export class BffCookieAdapter implements AuthAdapter {
     return this._isAuthenticated;
   }
 
-  async logout(): Promise<void> {
-    try {
-      await fetch('/v1/auth/logout', { method: 'POST', credentials: 'include' });
-    } finally {
-      this._isAuthenticated = false;
-      this._user = null;
-    }
+  /**
+   * Redirect to the BFF SSO login. Called by AuthProvider when an
+   * unauthenticated user hits the app (production), preserving where to return.
+   */
+  login(returnTo?: string): void {
+    const target =
+      returnTo ??
+      (typeof window !== 'undefined'
+        ? `${window.location.pathname}${window.location.search}${window.location.hash}`
+        : '/');
+    redirectToSsoLogin(target || '/');
   }
 
-  /**
-   * Always returns null — the BFF injects the correct Bearer header server-side.
-   * Client code must not attempt to build Authorization headers.
-   */
+  async logout(): Promise<void> {
+    sessionSet(LOGOUT_IN_PROGRESS_KEY, '1');
+    this.clear();
+    // BFF logout is a browser redirect to /logout (handled server-side), not a fetch.
+    navigateTo(buildLogoutUrl('/'));
+  }
+
+  /** Always null — the BFF injects the Bearer header server-side. */
   async getToken(): Promise<null> {
     return null;
   }
@@ -61,5 +139,10 @@ export class BffCookieAdapter implements AuthAdapter {
   /** Called by AuthProvider to populate AuthContextValue.user */
   getUser(): AuthUser | null {
     return this._user;
+  }
+
+  private clear(): void {
+    this._isAuthenticated = false;
+    this._user = null;
   }
 }

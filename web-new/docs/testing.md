@@ -153,7 +153,7 @@ Unit tests for both auth adapters, plus an interface conformance suite that runs
 - Authenticated when `/v1/auth/me` returns 200
 - Not authenticated when `/v1/auth/me` returns 401
 - Handles network failures gracefully (no throw)
-- Calls `POST /v1/auth/logout` on `logout()`
+- `logout()` is a **BFF redirect, not a fetch** (navigates to `{API}/logout`)
 - Clears auth state after `logout()`
 
 **Interface conformance (both adapters):**

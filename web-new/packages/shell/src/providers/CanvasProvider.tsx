@@ -6,6 +6,7 @@ import { AuthProvider } from './AuthProvider';
 import { PluginRegistryProvider } from './PluginRegistryProvider';
 import { getAvailableAdapters } from '../auth/Adapters';
 import { setAdapter } from '../auth/adapterInstance';
+import { BrandingProvider, type ShellBranding } from '../branding/BrandingContext';
 
 /** Parse the VITE_CANVAS_FLAGS env var (a JSON object of name → boolean). */
 function envFlags(): Record<string, boolean> {
@@ -139,7 +140,12 @@ export const CanvasProvider: React.FC<{
   init?: (ctx: CanvasInitContext) => Promise<void> | void;
   /** Feature flags, merged over VITE_CANVAS_FLAGS. Read via useFeatureFlag(). */
   flags?: Record<string, boolean>;
-}> = ({ children, splash, fallback, init, flags }) => {
+  /**
+   * Shell chrome branding (logo, Support link, header actions). Omitted fields
+   * fall back to the RIAI defaults. See ShellBranding.
+   */
+  branding?: ShellBranding;
+}> = ({ children, splash, fallback, init, flags, branding }) => {
   const splashNode = splash ?? fallback ?? <DefaultSplash />;
   const [adapter, setAdapterState] = useState<AuthAdapter | null>(null);
   const resolvedFlags = useMemo(() => ({ ...envFlags(), ...(flags ?? {}) }), [flags]);
@@ -160,15 +166,17 @@ export const CanvasProvider: React.FC<{
 
   return (
     <FlagsContext.Provider value={resolvedFlags}>
-      <AuthProvider adapter={adapter}>
-        <PluginRegistryProvider>
-          <ToastProvider>
-            <InitGate init={init} splash={splashNode}>
-              {children}
-            </InitGate>
-          </ToastProvider>
-        </PluginRegistryProvider>
-      </AuthProvider>
+      <BrandingProvider branding={branding}>
+        <AuthProvider adapter={adapter}>
+          <PluginRegistryProvider>
+            <ToastProvider>
+              <InitGate init={init} splash={splashNode}>
+                {children}
+              </InitGate>
+            </ToastProvider>
+          </PluginRegistryProvider>
+        </AuthProvider>
+      </BrandingProvider>
     </FlagsContext.Provider>
   );
 };

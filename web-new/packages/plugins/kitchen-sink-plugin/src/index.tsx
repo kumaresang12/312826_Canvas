@@ -344,6 +344,34 @@ const DemoButton: React.FC<{ onClick: () => void; children: React.ReactNode }> =
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Page 4 — /support  (NO navLabel → hidden from the sidebar, but routable)
+// A plugin can contribute a route that doesn't show in nav simply by omitting
+// `navLabel`. The header "Support" button links here via branding.support.href
+// (default '/support'), so the chrome button "just works".
+// ─────────────────────────────────────────────────────────────────────────────
+
+const SupportPage: React.FC = () => (
+  <div style={{ maxWidth: 720 }}>
+    <h1 style={{ fontSize: 22, fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: 8 }}>
+      Support
+    </h1>
+    <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.6, marginBottom: 16 }}>
+      Served by the <strong>kitchen-sink plugin</strong> at <code>/support</code>. This route has
+      <strong> no <code>navLabel</code></strong>, so it never appears in the sidebar — but it is
+      fully routable. The header <strong>Support</strong> button links here (via
+      <code> branding.support.href</code>, which defaults to <code>/support</code>).
+    </p>
+    <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+      Need help? Reach the team at{' '}
+      <a href="mailto:support@riai.example" style={{ color: 'var(--color-accent-teal)' }}>
+        support@riai.example
+      </a>
+      .
+    </p>
+  </div>
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Plugin module export
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -355,11 +383,14 @@ const pluginModule: PluginModule = {
     basePath: '/showcase',
     routes: [
       {
-        // Route 1: normal layout route, uses useAuth()
+        // Route 1: normal layout route, uses useAuth().
+        // Default layout ('standard') renders inside the white rounded "card"
+        // panel that floats on the app background — the RIAI dashboard look.
+        // Set layout: 'centered' or 'full-bleed' to opt into the other variants.
         path: '/showcase',
         component: ShowcasePage,
         navLabel: 'Contract Showcase',
-        navIcon: '🔬',
+        navIcon: 'layers',
       },
       {
         // Route 2: requiredGroups — shell enforces access before component mounts
@@ -367,7 +398,7 @@ const pluginModule: PluginModule = {
         component: AdminPage,
         requiredGroups: ['canvas:admin'],
         navLabel: 'Admin Area',
-        navIcon: '🔒',
+        navIcon: 'shield',
       },
       {
         // Route 3: bypassLayout — no sidebar/header, plugin owns the full viewport
@@ -375,7 +406,14 @@ const pluginModule: PluginModule = {
         component: StandalonePage,
         bypassLayout: true,
         navLabel: 'Standalone Page',
-        navIcon: '⛶',
+        navIcon: 'grid',
+      },
+      {
+        // Route 4: NO navLabel → routable but hidden from the sidebar nav.
+        // The header Support button (branding.support.href, default '/support')
+        // lands here. Omit navLabel for any route you don't want in the nav.
+        path: '/support',
+        component: SupportPage,
       },
     ],
   },
@@ -385,7 +423,7 @@ const pluginModule: PluginModule = {
 
   // No componentOverrides — this plugin uses shell tokens directly, no custom primitives.
 
-  onLoad: () => console.info('[kitchen-sink-plugin] loaded — 3 routes registered'),
+  onLoad: () => console.info('[kitchen-sink-plugin] loaded — 4 routes registered (1 hidden from nav)'),
   onUnload: () => console.info('[kitchen-sink-plugin] unloaded'),
 };
 

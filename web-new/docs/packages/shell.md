@@ -206,8 +206,10 @@ Exported from the shell barrel:
 
 ## CSS Design Tokens
 
-All `--riai-*` CSS custom properties are defined in `@canvas/ui/src/styles.css` (imported by ThemeProvider). They apply to the shell chrome and provide defaults for plugin page content.
+The RIAI design tokens — `--color-*`, `--font-*`, `--spacing-*`, `--size-*`,
+`--radius-*` — are defined in `@canvas/ui/src/styles.css` (imported by ThemeProvider).
+They apply to the shell chrome and provide defaults for plugin page content. A small
+set of legacy `--riai-*` aliases remain for back-compat (e.g. `--riai-primary` →
+`var(--color-primary)`).
 
 Plugins override these within their own pages using `themeTokens` in their `PluginModule`. See [design-language.md](../design-language.md).
-
-The token names are prefixed `--riai-` to namespace them clearly and avoid collisions as the monorepo grows.

@@ -20,6 +20,7 @@ optional async `init`, and shows a `splash` until the whole boot completes.
 import { CanvasProvider } from '@canvas/shell';
 
 <CanvasProvider
+  branding={{ appName: 'Ump', logo: { lightSrc: '/logo.svg' } }} // optional — brand the shell
   splash={<MySplash />}                 // optional — defaults to a built-in splash
   flags={{ 'new-dashboard': true }}     // optional — merged over VITE_CANVAS_FLAGS
   init={async ({ user }) => {           // optional — runs after auth, before render
@@ -32,6 +33,7 @@ import { CanvasProvider } from '@canvas/shell';
 
 | Prop | Type | Description |
 |---|---|---|
+| `branding` | `ShellBranding` | Brands the built-in shell — `appName`, `logo` (light/dark src), `support` link, header-action toggles. Omitted fields fall back to RIAI defaults. |
 | `splash` | `ReactNode` | Loading screen shown for the entire boot. Defaults to a built-in branded splash. |
 | `init` | `({ user }) => Promise<void> \| void` | Runs once after auth is ready, before the app renders. Errors are caught + logged. |
 | `flags` | `Record<string, boolean>` | Feature flags, merged over `VITE_CANVAS_FLAGS`. |
@@ -101,12 +103,16 @@ Auto-discovery skips those plugin ids — disable per-environment without deleti
 import { AppRoutes } from '@canvas/shell';
 
 <AppRoutes
-  layout={AppLayout}        // optional — your chrome; omit for the built-in sidebar+header
+  layout={MyChrome}         // optional — your own chrome component (must render <Outlet/>);
+                            //   omit to use the built-in RIAI shell (header + sidebar)
   notFound={MyNotFound}     // optional — overrides the built-in 404
   errorPage={MyError}       // optional — overrides the built-in error page
 />
 ```
 
+- **Built-in shell (default)** — omit `layout` and you get the RIAI chrome: full-width
+  header (branded via `CanvasProvider`), collapsible plugin-driven sidebar, and per-route
+  page layouts (`standard`/`centered`/`full-bleed`, chosen via `RouteDefinition.layout`).
 - **Default 404** — any unmatched route renders the built-in `NotFound` (gradient 404,
   attempted path, "Back to home"), inside the layout chrome. Override with `notFound`.
 - **Top-level error boundary** — an uncaught render error in the layout/shell shows a
@@ -121,12 +127,17 @@ import { AppRoutes } from '@canvas/shell';
 
 ```tsx
 import { useTheme } from '@canvas/ui';
-const { themeMode, setThemeMode, toggleTheme } = useTheme();
+const { mode, setMode, currentTheme, tenantId, setTheme } = useTheme();
+// mode: 'light' | 'dark'; setTheme(tenantId) switches tenant theme.
+// (legacy aliases themeMode/setThemeMode/toggleTheme still work during migration)
 ```
 
-Design tokens + base reset live in `@canvas/ui/src/styles.css` and ship automatically
-with `ThemeProvider`. Plugins re-skin their own pages via `themeTokens` /
-`componentOverrides` — see [design-language.md](./design-language.md).
+The tenant-aware `ThemeProvider` ships the RIAI design tokens + base reset (in
+`@canvas/ui/src/styles.css`) automatically. Tokens are the full RIAI set
+(`--color-*`, `--font-*`, `--spacing-*`, `--size-*`, `--radius-*`); light/dark is driven
+by merging `darkColors`, and tenants (`default`/`reinvention`/`accenture`) by `setTheme`.
+Plugins re-skin their own pages via `themeTokens` / `componentOverrides`, and apps brand
+the shell via `CanvasProvider`'s `branding` prop — see [design-language.md](./design-language.md).
 
 ---
 

@@ -105,7 +105,8 @@ const pluginModule: PluginModule = {
         path: '/hello',
         component: HelloWorldPage,
         navLabel: 'Hello World',
-        navIcon: '👋',
+        // navIcon can be a @canvas/ui icon name (real SVG) or any emoji string
+        navIcon: 'chat',
       },
     ],
   },

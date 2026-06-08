@@ -183,11 +183,12 @@ describe('canvas new app (create-app)', () => {
       'index.html',
       'src/main.tsx',
       'src/App.tsx',
-      'src/components/AppLayout.tsx',
       'src/plugins/index.ts',
       'src/vite-env.d.ts',
       'scripts/bundle-stats.mjs',
       'README.md',
+      'AGENTS.md',
+      '.github/copilot-instructions.md',
     ];
     for (const f of expectedFiles) {
       expect(existsSync(join(appDir, f)), `${f} exists`).toBe(true);
@@ -206,14 +207,15 @@ describe('canvas new app (create-app)', () => {
     expect(pkg.dependencies['react-router-dom']).toBeDefined();
   });
 
-  it('App.tsx uses AppRoutes with an injectable layout', () => {
+  it('App.tsx uses the built-in shell (AppRoutes, no custom layout by default)', () => {
     const outDir = makeTempDir();
     runCli(CREATE_APP, ['crm-app', '--outdir', outDir], ROOT);
 
     const app = readFileSync(join(outDir, 'crm-app/src/App.tsx'), 'utf8');
-    expect(app).toContain('AppRoutes');
-    expect(app).toContain('layout={AppLayout}');
+    expect(app).toContain('<AppRoutes />');
     expect(app).toContain("from '@canvas/shell'");
+    // built-in RIAI shell by default — no hand-rolled AppLayout
+    expect(app).not.toContain('AppLayout');
   });
 
   it('App.tsx wraps routes in CanvasProvider (auth/registry providers)', () => {
@@ -228,13 +230,14 @@ describe('canvas new app (create-app)', () => {
     expect(app.indexOf('<CanvasProvider')).toBeLessThan(app.indexOf('<AppRoutes'));
   });
 
-  it('AppLayout sidebar is data-driven via usePlugins()', () => {
+  it('App.tsx brands the built-in shell via CanvasProvider branding', () => {
     const outDir = makeTempDir();
     runCli(CREATE_APP, ['nav-app', '--outdir', outDir], ROOT);
 
-    const layout = readFileSync(join(outDir, 'nav-app/src/components/AppLayout.tsx'), 'utf8');
-    expect(layout).toContain('usePlugins');
-    expect(layout).toContain("from '@canvas/contracts'");
+    const app = readFileSync(join(outDir, 'nav-app/src/App.tsx'), 'utf8');
+    expect(app).toContain('branding=');
+    // appName is derived from the app name ("nav-app" → "Nav App")
+    expect(app).toContain("appName: 'Nav App'");
   });
 
   it('App.tsx mounts DevPanel dev-only with an env toggle', () => {
@@ -262,24 +265,24 @@ describe('canvas new app (create-app)', () => {
     expect(script).toContain('subChunks');
   });
 
-  it('AppLayout.tsx renders <Outlet />', () => {
-    const outDir = makeTempDir();
-    runCli(CREATE_APP, ['analytics-app', '--outdir', outDir], ROOT);
-
-    const layout = readFileSync(
-      join(outDir, 'analytics-app/src/components/AppLayout.tsx'),
-      'utf8',
-    );
-    expect(layout).toContain('<Outlet />');
-    expect(layout).toContain("from 'react-router-dom'");
-  });
-
   it('plugins/index.ts exports registerPlugins function', () => {
     const outDir = makeTempDir();
     runCli(CREATE_APP, ['hub-app', '--outdir', outDir], ROOT);
 
     const plugins = readFileSync(join(outDir, 'hub-app/src/plugins/index.ts'), 'utf8');
     expect(plugins).toContain('export function registerPlugins');
+  });
+
+  it('seeds AI instructions (AGENTS.md + Copilot instructions pointing at canvas)', () => {
+    const outDir = makeTempDir();
+    runCli(CREATE_APP, ['ai-app', '--outdir', outDir], ROOT);
+
+    const agents = readFileSync(join(outDir, 'ai-app/AGENTS.md'), 'utf8');
+    expect(agents).toContain('canvas/AGENTS.md');
+    expect(agents).toContain('ui.instructions.md');
+
+    const copilot = readFileSync(join(outDir, 'ai-app/.github/copilot-instructions.md'), 'utf8');
+    expect(copilot).toContain('AGENTS.md');
   });
 
   it('does not overwrite an existing directory', () => {
@@ -357,13 +360,22 @@ describe('canvas new workspace', () => {
     expect(existsSync(join(wsDir, 'canvas')), 'canvas/ copy exists').toBe(true);
     // App lives at the workspace root, not under packages/
     expect(existsSync(join(wsDir, 'src/App.tsx')), 'app src at root').toBe(true);
-    expect(existsSync(join(wsDir, 'src/components/AppLayout.tsx')), 'AppLayout at root').toBe(true);
     expect(existsSync(join(wsDir, 'src/plugins/index.ts')), 'plugins registry at root').toBe(true);
     expect(existsSync(join(wsDir, 'index.html')), 'index.html at root').toBe(true);
     expect(existsSync(join(wsDir, 'vite.config.ts')), 'vite.config.ts at root').toBe(true);
     expect(existsSync(join(wsDir, 'pnpm-workspace.yaml')), 'pnpm-workspace.yaml').toBe(true);
     expect(existsSync(join(wsDir, 'package.json')), 'package.json').toBe(true);
     expect(existsSync(join(wsDir, 'README.md')), 'README.md').toBe(true);
+    // AI guardrails seeded at the workspace root
+    expect(existsSync(join(wsDir, 'AGENTS.md')), 'AGENTS.md').toBe(true);
+    expect(
+      existsSync(join(wsDir, '.github/copilot-instructions.md')),
+      'copilot-instructions.md',
+    ).toBe(true);
+    expect(
+      existsSync(join(wsDir, '.github/instructions/ui.instructions.md')),
+      'ui.instructions.md copied from framework',
+    ).toBe(true);
   });
 
   it('canvas copy contains packages/ but not node_modules/ or nested pnpm config', () => {

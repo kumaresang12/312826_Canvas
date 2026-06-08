@@ -174,6 +174,26 @@ function newWorkspace(workspaceName: string | undefined) {
     console.log(`    + ${relPath}`);
   }
 
+  // ── 3b. Copy the shell's public assets (fonts + default images) ──────────────
+  // The built-in shell references /fonts/* and /images/* from the APP's public
+  // dir (Inter/Graphik fonts, logo, hero + gradient backgrounds). Seed them so a
+  // fresh app renders correctly; apps can replace/override these freely.
+  const shellPublic = join(canvasDest, 'packages/shell/public');
+  if (existsSync(shellPublic)) {
+    cpSync(shellPublic, join(outputDir, 'public'), { recursive: true });
+    console.log(`    + public/  (fonts + default shell images)`);
+  }
+
+  // ── 3c. Copy the canonical AI instruction files (single source of truth) ─────
+  // The app's own AGENTS.md + .github/copilot-instructions.md are written by
+  // buildAppFiles; here we copy the path-scoped UI rules from the framework so
+  // they're not a second authored copy. See docs/ai-instructions.md.
+  const canvasInstructions = join(canvasDest, '.github/instructions');
+  if (existsSync(canvasInstructions)) {
+    cpSync(canvasInstructions, join(outputDir, '.github/instructions'), { recursive: true });
+    console.log(`    + .github/instructions/  (UI rules for AI assistants)`);
+  }
+
   // ── 4. Write the pnpm workspace definition ────────────────────────────────────
   writeFileSync(
     join(outputDir, 'pnpm-workspace.yaml'),
@@ -283,11 +303,9 @@ ${name} — a product built on [Canvas](./canvas/README.md).
 ${name}/
   canvas/            Canvas framework (local copy — like node_modules, but visible)
   src/               Your app
-    App.tsx          Wires BrowserRouter + ThemeProvider + AppRoutes
-    components/
-      AppLayout.tsx  YOUR chrome — sidebar/header (must render <Outlet />)
+    App.tsx          Wires ThemeProvider + CanvasProvider (branding) + AppRoutes
     plugins/
-      index.ts       Register your plugins here
+      index.ts       Auto-discovers plugins from packages/
   packages/          Local plugins you build (created on demand)
   vite.config.ts     Aliases @canvas/* to ./canvas/ source (no build step, HMR works)
   pnpm-workspace.yaml
@@ -338,14 +356,19 @@ route with a \`navLabel\` shows up in the default sidebar automatically.
 > Prefer to register plugins by hand instead? Replace the glob in
 > \`src/plugins/index.ts\` with explicit \`registry.registerStatic(config, module)\` calls.
 
-## Customise the chrome (optional)
+## Chrome & branding
 
-The app ships with a custom \`src/components/AppLayout.tsx\`, passed via
-\`<AppRoutes layout={AppLayout} />\`. Edit it freely — your sidebar, header, nav. The
-only requirement: render \`<Outlet />\` where plugin pages appear.
+The app uses Canvas's **built-in (RIAI) shell** — header, collapsible
+plugin-driven sidebar, and page layouts — out of the box.
 
-To use Canvas's **built-in** chrome instead, drop the prop: \`<AppRoutes />\`. Either
-way the layout is optional — the shell falls back to its default sidebar + header.
+- **Brand it** via the \`branding\` prop on \`<CanvasProvider>\` in \`src/App.tsx\`
+  (app name, logo light/dark, Support link).
+- **Per-route page style** with \`RouteDefinition.layout\`:
+  \`'standard'\` | \`'centered'\` | \`'full-bleed'\`.
+- **Override a page style** globally via
+  \`componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'app')\`.
+- **Replace the whole chrome**: write a component that renders \`<Outlet />\`
+  and pass it — \`<AppRoutes layout={MyLayout} />\`.
 
 ## Migrating off the local Canvas copy
 

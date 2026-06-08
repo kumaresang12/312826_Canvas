@@ -186,7 +186,6 @@ createRoot(document.getElementById('root')!).render(
     'src/App.tsx': `import { BrowserRouter } from 'react-router-dom';
 import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@canvas/shell';
 import { ThemeProvider } from '@canvas/ui';
-import { AppLayout } from './components/AppLayout';
 import { registerPlugins } from './plugins';
 
 registerPlugins(pluginRegistry);
@@ -198,19 +197,22 @@ const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL
 
 export function App() {
   return (
-    <ThemeProvider>
-      {/* Need to run setup before the app loads (prefs, feature flags, tenant data)
-          or a custom loading screen? CanvasProvider runs init after auth, with the
-          user, behind one splash:
-            <CanvasProvider
-              splash={<MySplash />}
-              init={async ({ user }) => { await loadPreferences(user?.id); }}
-            > */}
-      <CanvasProvider>
+    <ThemeProvider initialTenant="default" initialMode="light">
+      {/* Brand the built-in shell for your app. Everything is optional — omitted
+          fields fall back to the Canvas (RIAI) defaults.
+            branding={{
+              appName: '${appTitle}',
+              logo: { lightSrc: '/logo.svg', darkSrc: '/logo-dark.svg' },
+              support: { href: '/support' },   // or null to hide the Support link
+            }}
+          CanvasProvider also runs optional init() after auth and shows a splash:
+            <CanvasProvider init={async ({ user }) => { await loadPreferences(user?.id); }}> */}
+      <CanvasProvider branding={{ appName: '${appTitle}' }}>
         <BrowserRouter>
-          {/* The layout is optional — drop the prop to use Canvas's built-in
-              sidebar + header instead of your own AppLayout. */}
-          <AppRoutes layout={AppLayout} />
+          {/* Built-in Canvas shell: header + collapsible sidebar (plugin-driven) +
+              page layouts. To use your OWN chrome instead, write a component that
+              renders <Outlet /> and pass it: <AppRoutes layout={MyLayout} />. */}
+          <AppRoutes />
           {showDevPanel && <DevPanel />}
         </BrowserRouter>
       </CanvasProvider>
@@ -323,73 +325,6 @@ if (existsSync(join(root, 'dist'))) writeFileSync(join(root, 'dist', 'bundle-sta
 console.log('[bundle-stats] wrote bundle-stats.json (' + stats.chunks.length + ' chunks)');
 `,
 
-    'src/components/AppLayout.tsx': `import { NavLink, Outlet } from 'react-router-dom';
-import { usePlugins } from '@canvas/contracts';
-import type { CSSProperties } from 'react';
-
-/**
- * ${appTitle} chrome — rendered around every plugin page.
- * Edit freely. The only requirement: render <Outlet /> where plugin pages appear.
- *
- * The sidebar is data-driven: usePlugins() returns every registered plugin, so
- * any plugin you add to packages/ shows up here automatically (using each route's
- * navLabel, falling back to the plugin name).
- */
-export function AppLayout() {
-  const plugins = usePlugins();
-
-  const links = plugins.flatMap((p) =>
-    (p.module?.routeManifest?.routes ?? [])
-      .filter((r) => !r.bypassLayout)
-      .map((r) => ({ to: r.path, label: r.navLabel ?? p.config.name })),
-  );
-
-  const linkStyle = ({ isActive }: { isActive: boolean }): CSSProperties => ({
-    display: 'block',
-    padding: '10px 16px',
-    color: isActive ? '#ffffff' : '#cbd5e1',
-    background: isActive ? '#1e293b' : 'transparent',
-    borderLeft: isActive ? '3px solid #6366f1' : '3px solid transparent',
-    textDecoration: 'none',
-    fontSize: 14,
-    fontWeight: isActive ? 600 : 500,
-  });
-
-  return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
-      <nav style={{ width: 240, background: '#0f172a', color: '#f9fafb', padding: '20px 0', flexShrink: 0 }}>
-        <div style={{ padding: '0 16px 20px', fontWeight: 700, fontSize: 18 }}>
-          ${appTitle}
-        </div>
-
-        <NavLink to="/" end style={linkStyle}>
-          Home
-        </NavLink>
-
-        <div style={{ padding: '20px 16px 8px', fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, color: '#64748b' }}>
-          Plugins ({links.length})
-        </div>
-
-        {links.map((link) => (
-          <NavLink key={link.to} to={link.to} style={linkStyle}>
-            {link.label}
-          </NavLink>
-        ))}
-      </nav>
-
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <header style={{ height: 56, borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', padding: '0 24px', fontWeight: 600 }}>
-          ${appTitle}
-        </header>
-        <main style={{ flex: 1, overflow: 'auto', padding: 24, background: '#f8fafc' }}>
-          <Outlet />
-        </main>
-      </div>
-    </div>
-  );
-}
-`,
-
     'src/plugins/index.ts': `import type { pluginRegistry } from '@canvas/shell';
 
 type PluginRegistry = typeof pluginRegistry;
@@ -430,8 +365,55 @@ Register the plugin in \`src/plugins/index.ts\`.
 
 ## Chrome
 
-Edit \`src/components/AppLayout.tsx\` — your sidebar, header, nav.
-Must render \`<Outlet />\` where plugin pages appear.
+This app uses the built-in Canvas (RIAI) shell — header, collapsible
+plugin-driven sidebar, and page layouts — out of the box.
+
+- **Brand it** via the \`branding\` prop on \`<CanvasProvider>\` in \`src/App.tsx\`
+  (app name, logo light/dark, Support link).
+- **Pick a page style** per route with \`RouteDefinition.layout\`:
+  \`'standard'\` (white card) | \`'centered'\` | \`'full-bleed'\`.
+- **Override a page style** globally:
+  \`componentOverrideRegistry.register('StandardPageLayout', MyPanel, '${appName}')\`.
+- **Replace the whole chrome**: write a component that renders \`<Outlet />\`
+  and pass it — \`<AppRoutes layout={MyLayout} />\`.
+`,
+
+    // ── AI assistant guardrails (Copilot/Claude/Cursor) ─────────────────────────
+    // Seeded so a module team gets the rules the moment they scaffold. The full
+    // framework rules live in canvas/AGENTS.md; UI rules in .github/instructions/.
+    'AGENTS.md': `# AGENTS.md — ${appTitle} (built on Canvas)
+
+**AI assistants: read this, then \`canvas/AGENTS.md\` for the full framework rules.**
+
+- This is a **Canvas app**. Build features as **plugins** under \`packages/\`
+  (\`tsx canvas/packages/cli/src/index.ts new plugin <name> --outdir packages\`) — they're
+  auto-discovered. Don't edit \`canvas/\` (the installed framework) or \`src/App.tsx\` plumbing.
+- Use the **built-in shell**; brand it via \`CanvasProvider\`'s \`branding\` prop in
+  \`src/App.tsx\`. **Don't hand-roll a header/sidebar.**
+- **UI rules:** \`.github/instructions/ui.instructions.md\` — keep components small
+  (≲ 200 lines; split into components + hooks), reuse \`@canvas/ui\` components + icons,
+  style with design tokens (\`var(--color-*)\`), no Tailwind/MUI, no hardcoded colours.
+- **Dependency Law / BFF auth / plugin contract:** \`canvas/AGENTS.md\` (source of truth).
+  Plugins import only \`@canvas/ui\` + \`@canvas/contracts\` — never \`@canvas/shell\`
+  internals or another plugin; no \`localStorage\` token handling.
+
+> These were seeded from Canvas at scaffold time. The canonical versions live in
+> \`canvas/.github/\`; re-copy to refresh. See \`canvas/docs/ai-instructions.md\`.
+`,
+
+    '.github/copilot-instructions.md': `# GitHub Copilot — ${appTitle}
+
+Read \`AGENTS.md\` and \`canvas/AGENTS.md\` before writing code. Always-on rules:
+
+- Build features as **Canvas plugins** under \`packages/\`; never edit \`canvas/\`.
+- Use the **built-in shell + branding**; reuse \`@canvas/ui\` components + icons.
+- **Design tokens only** — \`var(--color-*)\` / \`--spacing-*\` / \`--size-*\`; no Tailwind,
+  MUI, styled-components, or hardcoded colours.
+- **Keep components small** (≲ 200 lines) — split into components + hooks. No god components.
+- Plugins import only \`@canvas/ui\` + \`@canvas/contracts\`, never \`@canvas/shell\`
+  internals or another plugin. No \`localStorage\`/\`sessionStorage\` token handling (BFF auth).
+
+UI rules (auto-applied to \`*.tsx\`/\`*.css\`): \`.github/instructions/ui.instructions.md\`.
 `,
   };
 }

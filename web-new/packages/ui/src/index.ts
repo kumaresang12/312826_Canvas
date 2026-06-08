@@ -2,9 +2,59 @@
 export { HelloWorld } from './components/HelloWorld/HelloWorld';
 export type { HelloWorldProps } from './components/HelloWorld/HelloWorld';
 
-// Theme
+// Page layout variants — core but overrideable via componentOverrideRegistry.
+// Override one style by name ('StandardPageLayout' | 'CenteredPageLayout' |
+// 'FullBleedPageLayout'), or 'PageLayout' to replace the dispatcher entirely.
+export {
+  PageLayout,
+  StandardPageLayout,
+  CenteredPageLayout,
+  FullBleedPageLayout,
+} from './components/Layout/PageLayout';
+export type { PageLayoutProps, PageLayoutVariant } from './components/Layout/PageLayout';
+
+// Shell chrome primitives — presentational only (no router/auth), composed by the shell
+export { HeaderBar } from './components/shell-frame/HeaderBar';
+export type { HeaderBarProps } from './components/shell-frame/HeaderBar';
+export { LogoImage } from './components/shell-frame/LogoImage';
+export type { LogoImageProps } from './components/shell-frame/LogoImage';
+export { ThemeToggleButton } from './components/shell-frame/ThemeToggleButton';
+export type { ThemeToggleButtonProps } from './components/shell-frame/ThemeToggleButton';
+export { NotificationBell } from './components/shell-frame/NotificationBell';
+export type { NotificationBellProps } from './components/shell-frame/NotificationBell';
+export { Avatar } from './components/shell-frame/Avatar';
+export type { AvatarProps } from './components/shell-frame/Avatar';
+export { SupportIcon } from './components/shell-frame/SupportIcon';
+export type { SupportIconProps } from './components/shell-frame/SupportIcon';
+export { HeroBackground } from './components/shell-frame/HeroBackground';
+export type { HeroBackgroundProps } from './components/shell-frame/HeroBackground';
+
+// Icon library — inline SVG icons (currentColor) ported from RIAI web
+export * from './icons';
+
+// Asset helpers (public-folder URLs with BASE_URL handling)
+export { img, getAssetUrl, getRouteUrl } from './assets';
+
+// Theme — tenant-aware ThemeProvider (ported from the real RIAI shell)
 export { ThemeProvider, useTheme } from './theme';
-export type { ThemeMode } from './theme';
+export {
+  defaultTheme,
+  reinventionTheme,
+  accentureTheme,
+  themes,
+  getThemeByTenant,
+  mergeThemeWithApiTokens,
+} from './theme';
+export type { UiThemeContextValue } from './theme';
+export type {
+  ApiThemeTokens,
+  ColorPalette,
+  TenantId,
+  ThemeConfig,
+  ThemeContextValue,
+  ThemeMode,
+  TypographyConfig,
+} from './theme';
 
 // Toasts — shell-wide notification stack (wired by CanvasProvider)
 export { ToastProvider, useToast } from './toast/ToastProvider';

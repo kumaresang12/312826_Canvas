@@ -115,19 +115,19 @@ describe('BffCookieAdapter', () => {
     expect(await adapter.isLoggedIn()).toBe(false);
   });
 
-  it('calls /v1/auth/logout on logout()', async () => {
+  it('logout() is a BFF redirect, not a fetch', async () => {
+    // Contract change (real BFF flow): logout navigates the browser to the BFF
+    // /logout endpoint (handled server-side), rather than POSTing /v1/auth/logout.
     const adapter = await getAdapter();
     const mockFetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
     vi.stubGlobal('fetch', mockFetch);
 
     await adapter.initialize();
+    mockFetch.mockClear();
     await adapter.logout();
 
-    const logoutCall = mockFetch.mock.calls.find(
-      (call) => (call[0] as string).includes('/v1/auth/logout'),
-    );
-    expect(logoutCall).toBeDefined();
-    expect((logoutCall?.[1] as RequestInit)?.method).toBe('POST');
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(await adapter.isLoggedIn()).toBe(false);
   });
 
   it('clears authentication state after logout()', async () => {

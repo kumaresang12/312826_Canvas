@@ -24,6 +24,16 @@ export interface AuthUser {
   name?: string;
   /** Keycloak groups — used for route gating via requiredGroups */
   groups: string[];
+  /** Stable user id (Keycloak `sub`), when available */
+  id?: string;
+  /**
+   * Keycloak realm/client roles. Reconciles the RIAI `roles` model with the
+   * `groups` model: adapters should still populate `groups` for route gating
+   * even if the BFF only returns roles (map roles → groups).
+   */
+  roles?: string[];
+  /** Tenant id, when the BFF provides one (used for tenant theming) */
+  tenant?: string;
 }
 
 export interface AuthContextValue {
@@ -32,4 +42,9 @@ export interface AuthContextValue {
   /** 'loading' until the adapter has initialised; 'loaded' thereafter */
   state: 'loading' | 'loaded';
   logout: () => Promise<void>;
+  /**
+   * Redirect to SSO login (production BFF flow). Optional because not every
+   * adapter needs it (the offline dev adapter auto-authenticates).
+   */
+  login?: (returnTo?: string) => void;
 }

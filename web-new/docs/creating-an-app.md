@@ -29,9 +29,7 @@ This creates `../ump/` as a sibling of `canvas/`:
 ump/
   canvas/                 a copy of the framework (the "installed" version)
   src/
-    App.tsx               wires ThemeProvider + CanvasProvider + BrowserRouter + AppRoutes
-    components/
-      AppLayout.tsx        YOUR chrome (sidebar/header) — must render <Outlet />
+    App.tsx               wires ThemeProvider + CanvasProvider (branding) + BrowserRouter + AppRoutes
     plugins/
       index.ts             auto-discovers packages/* and registers them
     main.tsx
@@ -65,7 +63,6 @@ The generated `App.tsx` composes the provider stack:
 import { BrowserRouter } from 'react-router-dom';
 import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@canvas/shell';
 import { ThemeProvider } from '@canvas/ui';
-import { AppLayout } from './components/AppLayout';
 import { registerPlugins } from './plugins';
 
 registerPlugins(pluginRegistry);
@@ -74,10 +71,10 @@ const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL
 
 export function App() {
   return (
-    <ThemeProvider>
-      <CanvasProvider>
+    <ThemeProvider initialTenant="default" initialMode="light">
+      <CanvasProvider branding={{ appName: 'Ump' }}>
         <BrowserRouter>
-          <AppRoutes layout={AppLayout} />
+          <AppRoutes />
           {showDevPanel && <DevPanel />}
         </BrowserRouter>
       </CanvasProvider>
@@ -86,12 +83,13 @@ export function App() {
 }
 ```
 
+- **`AppRoutes`** (no `layout` prop) renders the **built-in Canvas (RIAI) shell** —
+  full-width header, collapsible plugin-driven sidebar, and per-route page layouts —
+  plus all plugin routes, a built-in 404, and a top-level error boundary.
 - **`CanvasProvider`** is the one-stop host provider — it resolves the auth adapter,
   wires auth + plugin-registry + toasts + feature flags, runs an optional async
-  `init`, and shows a `splash` until boot completes.
-- **`AppRoutes`** assembles all plugin routes + the shell routes, with a built-in 404
-  and a top-level error boundary. `layout`, `notFound`, and `errorPage` are all
-  optional/overridable.
+  `init`, shows a `splash` until boot, and takes the **`branding`** for the shell
+  (app name, logo, Support link — see §4).
 - **`DevPanel`** is the dev-only ⚡ overlay (stripped from production).
 
 See [shell-services.md](./shell-services.md) for the full host API.
@@ -118,17 +116,45 @@ one consistent splash the whole time.
 
 ---
 
-## 4. Customise the chrome — or use the built-in
+## 4. Brand the shell, pick page layouts, or replace the chrome
 
-The layout is **optional**:
+By default the app uses the **built-in RIAI shell**. You customise it at three levels:
+
+**Brand it** — the `branding` prop on `CanvasProvider` (all fields optional, fall back
+to RIAI defaults):
 
 ```tsx
-<AppRoutes layout={AppLayout} />   // your own sidebar/header (must render <Outlet />)
-<AppRoutes />                      // Canvas's built-in sidebar + header
+<CanvasProvider
+  branding={{
+    appName: 'Ump',
+    logo: { lightSrc: '/logo.svg', darkSrc: '/logo-dark.svg' },
+    support: { href: '/support' },   // or null to hide the Support link
+    showNotifications: false,         // toggle built-in header actions
+  }}
+>
 ```
 
-The generated `src/components/AppLayout.tsx` is a working starting point — its sidebar
-is data-driven via `usePlugins()`, so plugins you add appear automatically.
+**Pick a page layout per route** — `RouteDefinition.layout` in a plugin's manifest:
+
+```ts
+{ path: '/dashboard', component: Dashboard, layout: 'standard' }     // white card (default)
+{ path: '/home',      component: Home,      layout: 'centered' }     // centred + hero backdrop
+{ path: '/canvas',    component: Canvas,    layout: 'full-bleed' }   // edge-to-edge + hero backdrop
+```
+
+**Override a page style globally** — register a replacement in the component override
+registry (e.g. `'StandardPageLayout' | 'CenteredPageLayout' | 'FullBleedPageLayout'`):
+
+```ts
+import { componentOverrideRegistry } from '@canvas/ui';
+componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'ump');
+```
+
+**Replace the whole chrome** — write a component that renders `<Outlet />` and pass it:
+
+```tsx
+<AppRoutes layout={MyLayout} />
+```
 
 ---
 

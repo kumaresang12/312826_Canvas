@@ -85,11 +85,14 @@ Lists the plugins found in `packages/plugins/` (id, name, version) by reading ea
 
 `canvas new workspace` / `canvas new app` produce:
 
-- `src/App.tsx` — `ThemeProvider` → `CanvasProvider` → `BrowserRouter` → `AppRoutes` (+ dev-only `DevPanel`)
-- `src/components/AppLayout.tsx` — a `usePlugins()`-driven sidebar (optional; drop the `layout` prop for the built-in)
+- `src/App.tsx` — `ThemeProvider` → `CanvasProvider` (with `branding`) → `BrowserRouter` → `AppRoutes` (built-in RIAI shell; + dev-only `DevPanel`)
 - `src/plugins/index.ts` — auto-discovery via `import.meta.glob('../../packages/*/src/index.tsx')`
+- `public/` — the shell's default assets (Inter/Graphik fonts + logo/hero/gradient images), copied so a fresh app renders correctly (workspace flow)
 - `src/vite-env.d.ts`, `scripts/bundle-stats.mjs`
 - `vite.config.ts` — `@canvas/*` aliases, `manifest: true`, `modulePreload: false`, and a `bundleBuckets` plugin for the DevPanel's `app` drill-down
+
+> New apps use the **built-in shell** by default. To use your own chrome, add a
+> component that renders `<Outlet />` and pass it: `<AppRoutes layout={MyChrome} />`.
 
 See [creating-an-app.md](./creating-an-app.md) for the full workflow and
 [shell-services.md](./shell-services.md) for the runtime APIs.

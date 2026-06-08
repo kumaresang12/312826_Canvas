@@ -19,6 +19,16 @@ export { AppRoutes } from './router/routes';
 export type { AppRoutesProps } from './router/routes';
 export { CanvasProvider } from './providers/CanvasProvider';
 export type { CanvasInitContext } from './providers/CanvasProvider';
+
+// Shell branding — configure the logo, Support link, and header actions
+export { BrandingProvider, useBranding, DEFAULT_BRANDING } from './branding/BrandingContext';
+export type {
+  ShellBranding,
+  ShellLogoConfig,
+  ShellSupportConfig,
+  BrandingProviderProps,
+} from './branding/BrandingContext';
+
 export { DevPanel } from './components/DevPanel/DevPanel';
 export { NotFound } from './components/NotFound/NotFound';
 export { pluginRegistry } from './services/PluginRegistry';

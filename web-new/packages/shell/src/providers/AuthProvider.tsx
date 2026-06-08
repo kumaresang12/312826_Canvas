@@ -1,11 +1,24 @@
 import React, { useEffect, useState, type ReactNode } from 'react';
 import type { AuthAdapter, AuthContextValue, AuthUser } from '@canvas/contracts';
 import { AuthContext } from '../contexts/AuthContext';
+import { LOGOUT_IN_PROGRESS_KEY } from '../auth/bff';
+import { useIdleSessionManager } from '../auth/useIdleSessionManager';
 
 interface AuthProviderProps {
   adapter: AuthAdapter | null;
   children: ReactNode;
 }
+
+/** Adapter capability: production adapters (BffCookieAdapter) expose login(). */
+type LoginCapableAdapter = AuthAdapter & { login: (returnTo?: string) => void };
+const hasLogin = (a: AuthAdapter): a is LoginCapableAdapter =>
+  'login' in a && typeof (a as { login?: unknown }).login === 'function';
+
+/** Adapter capability: both built-in adapters expose getUser(). */
+const getAdapterUser = (a: AuthAdapter): AuthUser | null =>
+  'getUser' in a && typeof (a as { getUser?: () => AuthUser | null }).getUser === 'function'
+    ? (a as { getUser: () => AuthUser | null }).getUser()
+    : null;
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ adapter, children }) => {
   const [value, setValue] = useState<AuthContextValue>({
@@ -23,24 +36,37 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ adapter, children })
     const init = async () => {
       await adapter.initialize();
       const isAuthenticated = await adapter.isLoggedIn();
+      if (!mounted) return;
 
-      // Both BffCookieAdapter and OfflineDevelopmentAdapter expose getUser()
-      // beyond the base AuthAdapter contract — attempt it safely.
-      const user: AuthUser | null =
-        isAuthenticated && 'getUser' in adapter && typeof (adapter as { getUser?: () => AuthUser }).getUser === 'function'
-          ? (adapter as { getUser: () => AuthUser }).getUser()
-          : isAuthenticated
-          ? { email: 'unknown@riai.local', groups: [] }
-          : null;
+      const login = hasLogin(adapter)
+        ? (returnTo?: string) => adapter.login(returnTo)
+        : undefined;
 
-      if (mounted) {
-        setValue({
-          user,
-          isAuthenticated,
-          state: 'loaded',
-          logout: () => adapter.logout(),
-        });
+      // Production gate: bounce unauthenticated users to SSO login — unless we
+      // just logged out (avoids a logout → immediate re-login loop). The
+      // offline dev adapter has no login() and auto-authenticates, so it never
+      // hits this path.
+      if (!isAuthenticated && login) {
+        const loggingOut = sessionStorage.getItem(LOGOUT_IN_PROGRESS_KEY) === '1';
+        if (loggingOut) {
+          sessionStorage.removeItem(LOGOUT_IN_PROGRESS_KEY);
+        } else {
+          login();
+          return; // redirecting away — keep state as 'loading'
+        }
       }
+
+      const user: AuthUser | null = isAuthenticated
+        ? getAdapterUser(adapter) ?? { email: 'unknown@riai.local', groups: [] }
+        : null;
+
+      setValue({
+        user,
+        isAuthenticated,
+        state: 'loaded',
+        logout: () => adapter.logout(),
+        login,
+      });
     };
 
     void init();
@@ -48,6 +74,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ adapter, children })
       mounted = false;
     };
   }, [adapter]);
+
+  // End the session after a period of inactivity (only while authenticated).
+  useIdleSessionManager({
+    isAuthenticated: value.isAuthenticated,
+    onTimeout: () => {
+      void value.logout();
+    },
+  });
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

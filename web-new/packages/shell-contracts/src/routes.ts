@@ -11,6 +11,15 @@ export interface RouteDefinition {
   requiredGroups?: string[];
   /** When true, the shell Layout (sidebar + header) is not rendered for this route */
   bypassLayout?: boolean;
+  /**
+   * Content-area layout variant applied inside the shell chrome (ignored when
+   * bypassLayout is true). Defaults to 'standard'.
+   *   - 'standard'   full-width with page padding
+   *   - 'centered'   centred max-width column (home, forms, landing)
+   *   - 'full-bleed' edge-to-edge, no padding (canvases, maps, embeds)
+   * Mirrors @canvas/ui PageLayoutVariant.
+   */
+  layout?: 'standard' | 'centered' | 'full-bleed';
   /** Label shown in the sidebar nav. Omit to hide from nav. */
   navLabel?: string;
   /** Emoji or icon identifier for the sidebar */

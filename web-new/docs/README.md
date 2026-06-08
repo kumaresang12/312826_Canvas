@@ -65,6 +65,7 @@ riai-canvas/
 | [design-language.md](./design-language.md) | Token scoping, component overrides, visual isolation |
 | [auth.md](./auth.md) | BFF cookie model, auth adapters, using `useAuth()` |
 | [configuration.md](./configuration.md) | `VITE_CANVAS_*` env vars, feature flags, runtime config, deployment |
+| [ai-instructions.md](./ai-instructions.md) | AI assistant guardrails (Copilot/Claude/Cursor): the instruction files, how new apps get them, and how we keep them from going stale |
 
 **Understanding / extending the framework:**
 

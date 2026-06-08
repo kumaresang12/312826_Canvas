@@ -69,16 +69,25 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // Vite 6: cors defaults to false (was true in v5). Proxy handles /v1 — no cross-origin
-    // requests from the browser, so this is the correct setting.
+    // Vite 6: cors defaults to false (was true in v5). The proxy below keeps BFF
+    // calls same-origin, so this is the correct setting.
     cors: false,
-    proxy: {
-      // Proxy BFF calls to local backend in dev (avoids CORS, mirrors prod cookie flow)
-      '/v1': {
-        target: 'http://localhost:8000',
-        changeOrigin: true,
-      },
-    },
+    // Proxy the BFF auth/API routes to the backend in dev so the browser only
+    // talks to localhost (same-origin) and the session cookie is first-party —
+    // no CORS or third-party-cookie problems. Target is overridable:
+    //   VITE_API_PROXY_TARGET=https://dev01.riai-le.accenture.com/riai/canvas-backend
+    // (default: a local backend on :8000). Mirrors web/vite.config.ts.
+    // NOTE: to use the proxy, leave VITE_CANVAS_API_URL UNSET so the adapter
+    // calls relative URLs (/v1/auth/me, /login, /logout) that hit the proxy.
+    proxy: (() => {
+      const target = process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000';
+      const opts = { target, changeOrigin: true, secure: false };
+      return {
+        '/v1': opts,
+        '/login': opts,
+        '/logout': opts,
+      };
+    })(),
   },
   build: {
     outDir: 'dist',

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Routes, Route } from 'react-router-dom';
-import { HelloWorld } from '@canvas/ui';
+import { HelloWorld, PageLayout } from '@canvas/ui';
 import { pluginRegistry } from '../services/PluginRegistry';
 import { ROUTE_PATHS } from './paths';
 import { Layout } from '../components/Layout/Layout';
@@ -13,7 +13,7 @@ import { useAuth } from '../hooks/useAuth';
 const ShellHome: React.FC = () => {
   const { user } = useAuth();
   return (
-    <div style={{ padding: 24 }}>
+    <div>
       <h2 style={{ marginBottom: 8, color: 'var(--riai-text-primary)' }}>Canvas</h2>
       <p style={{ color: 'var(--riai-text-secondary)', fontSize: 14, marginBottom: 24 }}>
         Select a plugin from the sidebar to get started.
@@ -159,23 +159,50 @@ export const AppRoutes: React.FC<AppRoutesProps> = ({
     <Routes>
       {/* Layout routes — sidebar + header always visible */}
       <Route element={<LayoutComponent />}>
-        <Route path={ROUTE_PATHS.HOME} element={<ShellHome />} />
-        <Route path={ROUTE_PATHS.PROFILE} element={<UserProfilePage />} />
+        <Route
+          path={ROUTE_PATHS.HOME}
+          element={
+            <PageLayout variant="centered">
+              <ShellHome />
+            </PageLayout>
+          }
+        />
+        <Route
+          path={ROUTE_PATHS.PROFILE}
+          element={
+            <PageLayout>
+              <UserProfilePage />
+            </PageLayout>
+          }
+        />
         {layoutEntries.map(({ route, themeTokens, pluginId }) => (
           <Route
             key={route.path}
             path={route.path}
             element={
               <GuestErrorBoundary pluginId={pluginId}>
-                <RouteGuard requiredGroups={route.requiredGroups ?? []}>
-                  <PluginScopeWrapper Component={route.component} themeTokens={themeTokens} />
-                </RouteGuard>
+                {/* PageLayout wraps the guard so EVERY state (page, access-denied,
+                    loading) renders inside the route's content-layout variant —
+                    e.g. access-denied still shows in the white 'standard' card
+                    rather than raw/full-screen. Default variant is 'standard'. */}
+                <PageLayout variant={route.layout}>
+                  <RouteGuard requiredGroups={route.requiredGroups ?? []}>
+                    <PluginScopeWrapper Component={route.component} themeTokens={themeTokens} />
+                  </RouteGuard>
+                </PageLayout>
               </GuestErrorBoundary>
             }
           />
         ))}
         {/* 404 — any unmatched route, rendered inside the layout chrome */}
-        <Route path="*" element={<NotFoundComponent />} />
+        <Route
+          path="*"
+          element={
+            <PageLayout>
+              <NotFoundComponent />
+            </PageLayout>
+          }
+        />
       </Route>
 
       {/* Bypass routes — full-screen, no shell chrome (e.g. UMP-Brief standalone pages) */}

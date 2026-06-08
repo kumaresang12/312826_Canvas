@@ -89,8 +89,8 @@ import type { PluginModule } from '@canvas/contracts';
 
 const MyPage: React.FC = () => (
   <div style={{ padding: 24 }}>
-    <h1 style={{ color: 'var(--riai-text-primary)' }}>My Plugin Page</h1>
-    <p style={{ color: 'var(--riai-text-secondary)' }}>
+    <h1 style={{ color: 'var(--color-text-primary)' }}>My Plugin Page</h1>
+    <p style={{ color: 'var(--color-text-secondary)' }}>
       This page was registered via RouteManifest — no shell code was changed.
     </p>
   </div>
@@ -207,7 +207,8 @@ routeManifest: {
       path: '/my-plugin',
       component: MyListPage,
       navLabel: 'My Plugin',          // appears in sidebar
-      navIcon: '🔌',
+      navIcon: 'grid',                // @canvas/ui icon name (real SVG); or an emoji
+      layout: 'standard',             // page style: 'standard' | 'centered' | 'full-bleed'
     },
     {
       path: '/my-plugin/:id',
@@ -222,6 +223,16 @@ routeManifest: {
   ],
 },
 ```
+
+**`navIcon`** accepts a `@canvas/ui` icon name for a real SVG icon (e.g. `home`,
+`dashboard`, `clipboard`, `grid`, `folder`, `bot`, `bookmark`, `chat`, `shield`,
+`layers`, `users`, `sparkles`) — anything else (e.g. an emoji) renders as-is.
+The active item's icon is shown in the shell's teal→gold gradient badge.
+
+**`layout`** picks the page style the shell wraps your page in (default `'standard'`,
+the white card): `'centered'` (centred column + hero backdrop) or `'full-bleed'`
+(edge-to-edge + hero backdrop). To restyle a layout globally, override it via the
+component registry — see [design-language.md](./design-language.md).
 
 ---
 
@@ -258,9 +269,9 @@ const pluginModule: PluginModule = {
 
   // CSS vars scoped to this plugin's pages only
   themeTokens: {
-    '--riai-primary': '#8B5CF6',
-    '--riai-surface': '#F5F3FF',
-    '--riai-text-primary': '#1a0533',
+    '--color-primary': '#8B5CF6',
+    '--color-bg-default': '#F5F3FF',
+    '--color-text-primary': '#1a0533',
   },
 
   // Replace @canvas/ui components with your own versions

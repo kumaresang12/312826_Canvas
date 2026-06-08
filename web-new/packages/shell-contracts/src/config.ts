@@ -22,6 +22,12 @@ export interface RuntimeConfig {
   VITE_CANVAS_DISABLED_PLUGINS?: string;
   /** Set to 'false' to hide the dev-only DevPanel overlay */
   VITE_CANVAS_DEVPANEL?: string;
+  /**
+   * Legacy RIAI BFF base URL (the `web` app's key). Read as a fallback for
+   * VITE_CANVAS_API_URL so one ConfigMap can feed both apps. Prefer
+   * VITE_CANVAS_API_URL for new config.
+   */
+  VITE_API_BASE_URL?: string;
   /** Allow arbitrary guest-prefixed keys */
   [key: string]: string | undefined;
 }

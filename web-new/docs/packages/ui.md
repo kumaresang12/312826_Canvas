@@ -20,9 +20,22 @@ This is enforced by `tests/architecture/dependency-rules.test.ts`. The library m
 // Components
 export { HelloWorld } from './components/HelloWorld/HelloWorld';
 
-// Theme (imports styles.css → design tokens + base reset travel with ThemeProvider)
-export { ThemeProvider, useTheme } from './theme';
-export type { ThemeMode } from './theme';
+// Page layouts — overrideable per variant (see components/README.md)
+export { PageLayout, StandardPageLayout, CenteredPageLayout, FullBleedPageLayout } from './components/Layout/PageLayout';
+export type { PageLayoutProps, PageLayoutVariant } from './components/Layout/PageLayout';
+
+// Shell-frame chrome primitives (presentational; composed by @canvas/shell)
+export { HeaderBar, LogoImage, ThemeToggleButton, NotificationBell, Avatar, SupportIcon, HeroBackground } from './components/shell-frame/…';
+
+// Icon library — inline SVG icons (currentColor) ported from RIAI web
+export * from './icons';
+
+// Asset helpers (public-folder URLs with BASE_URL handling)
+export { img, getAssetUrl, getRouteUrl } from './assets';
+
+// Theme — tenant-aware ThemeProvider (imports styles.css → RIAI tokens + base reset)
+export { ThemeProvider, useTheme, getThemeByTenant, defaultTheme, reinventionTheme, accentureTheme } from './theme';
+export type { ThemeMode, TenantId, ThemeConfig, UiThemeContextValue } from './theme';
 
 // Toasts — shell-wide notification stack (wired by CanvasProvider; call from any plugin/page)
 export { ToastProvider, useToast } from './toast/ToastProvider';
@@ -32,6 +45,10 @@ export type { ToastApi, ToastType, Toast } from './toast/ToastProvider';
 export { componentOverrideRegistry } from './overrides/services/ComponentOverrideRegistry';
 ```
 
+See [`packages/ui/src/components/README.md`](../../packages/ui/src/components/README.md)
+for the component folder map (`shell-frame/` chrome vs `Layout/` page styles) and the
+override mechanisms.
+
 > Note: `@canvas/ui` exports its **source** (`exports: "./src/index.ts"`), consistent
 > with `@canvas/shell` and `@canvas/contracts` — so consumer apps that resolve it via
 > Vite aliases get types that always match the running source (no stale built `dist`).
@@ -40,42 +57,43 @@ export { componentOverrideRegistry } from './overrides/services/ComponentOverrid
 
 ## ThemeProvider
 
-`ThemeProvider` manages the app-wide light/dark theme using CSS custom properties. It wraps the entire application in `packages/shell/src/main.tsx`.
+The tenant-aware `ThemeProvider` (ported from the real RIAI shell) applies the RIAI
+design tokens as CSS custom properties on `<html>` and manages light/dark + tenant
+themes. It wraps the whole app.
 
 ```tsx
 import { ThemeProvider } from '@canvas/ui';
 
-<ThemeProvider defaultMode="light">
+<ThemeProvider initialTenant="default" initialMode="light">
   <App />
 </ThemeProvider>
 ```
 
-It sets a `data-theme` attribute on `<html>`. CSS custom properties in `@canvas/ui/src/styles.css` use this to switch token values:
-
-```css
-:root {
-  --riai-primary: #1976d2;
-}
-[data-theme='dark'] {
-  --riai-primary: #90caf9;
-}
-```
+It sets **both** the `.light`/`.dark` class and the `data-theme` attribute on `<html>`,
+and merges the active theme's `darkColors` over `colors` at runtime. The canonical
+tokens are the full RIAI set in `@canvas/ui/src/styles.css` (`--color-*`, `--font-*`,
+`--spacing-*`, `--size-*`, `--radius-*`); e.g. `--color-primary: #46afb8` (teal).
+A small set of legacy `--riai-*` aliases remain for back-compat.
 
 ### `useTheme()`
 
 ```tsx
 import { useTheme } from '@canvas/ui';
 
-const { themeMode, toggleTheme, setThemeMode } = useTheme();
+const { mode, setMode, currentTheme, tenantId, setTheme } = useTheme();
 ```
 
 | Property | Type | Description |
 |---|---|---|
-| `themeMode` | `'light' \| 'dark'` | Current mode |
-| `toggleTheme()` | `() => void` | Switches between light and dark |
-| `setThemeMode(mode)` | `(mode: ThemeMode) => void` | Sets a specific mode |
+| `mode` | `'light' \| 'dark'` | Current mode |
+| `setMode(mode)` | `(mode: ThemeMode) => void` | Set light/dark |
+| `tenantId` | `TenantId` | Active tenant (`'default'` / `'reinvention'` / `'accenture'` / …) |
+| `setTheme(tenantId)` | `(id: TenantId) => void` | Switch tenant theme |
+| `currentTheme` | `ThemeConfig` | The resolved theme object |
 
-Theme preference is persisted to `localStorage` under the key `riai-theme-mode`.
+> Legacy aliases `themeMode` / `setThemeMode` / `toggleTheme` still work during the
+> migration. Preferences persist to `localStorage` under `app-theme-mode` and
+> `app-tenant-id`.
 
 ---
 
@@ -88,13 +106,13 @@ A skeleton component demonstrating the component override pattern. In a real app
 ```tsx
 import { HelloWorld } from '@canvas/ui';
 
-<HelloWorld message="Custom message" accentColor="#1976d2" />
+<HelloWorld message="Custom message" accentColor="#46afb8" />
 ```
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
 | `message` | `string` | `'Hello from @canvas/ui'` | Text to display |
-| `accentColor` | `string` | `var(--riai-primary)` | Override the accent colour |
+| `accentColor` | `string` | `var(--color-primary)` | Override the accent colour |
 
 The component checks `ComponentOverrideRegistry` first — if a plugin has registered an override for `'HelloWorld'`, that version is rendered instead.
 
