@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": ["ES2020", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "strict": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "paths": {
+      "@canvas/shell": ["./src/index.ts"],
+      "@canvas/ui": ["../ui/src/index.ts"],
+      "@canvas/contracts": ["../shell-contracts/src/index.ts"],
+      "@canvas/example-plugin": ["../plugins/hello-world-plugin/src/index.tsx"],
+      "@canvas/kitchen-sink": ["../plugins/kitchen-sink-plugin/src/index.tsx"]
+    }
+  },
+  "include": ["src"]
+}

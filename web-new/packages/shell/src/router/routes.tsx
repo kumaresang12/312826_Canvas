@@ -1,0 +1,198 @@
+import React from 'react';
+import { Routes, Route } from 'react-router-dom';
+import { HelloWorld } from '@canvas/ui';
+import { pluginRegistry } from '../services/PluginRegistry';
+import { ROUTE_PATHS } from './paths';
+import { Layout } from '../components/Layout/Layout';
+import { GuestErrorBoundary } from '../components/GuestErrorBoundary';
+import { UserProfilePage } from '../components/UserProfilePage/UserProfilePage';
+import { NotFound } from '../components/NotFound/NotFound';
+import { ErrorBoundary, DefaultErrorPage, type ErrorPageProps } from '../components/ErrorBoundary/ErrorBoundary';
+import { useAuth } from '../hooks/useAuth';
+
+const ShellHome: React.FC = () => {
+  const { user } = useAuth();
+  return (
+    <div style={{ padding: 24 }}>
+      <h2 style={{ marginBottom: 8, color: 'var(--riai-text-primary)' }}>Canvas</h2>
+      <p style={{ color: 'var(--riai-text-secondary)', fontSize: 14, marginBottom: 24 }}>
+        Select a plugin from the sidebar to get started.
+      </p>
+      {/*
+        <HelloWorld> is a standard @riai/ui component.
+        If hello-world-plugin is loaded, its componentOverride fires here automatically.
+      */}
+      <HelloWorld message={`Welcome, ${user?.name ?? user?.email ?? 'there'}!`} />
+    </div>
+  );
+};
+
+/**
+ * Wraps a plugin's page component in a CSS custom-property scope when the
+ * plugin declares `themeTokens`. This is the design-language isolation
+ * boundary (see docs/design-language.md): the plugin's pages render inside the
+ * scope and pick up the overridden tokens; shell chrome (sidebar, header)
+ * renders outside and keeps the shell's own token values.
+ *
+ * If the plugin has no themeTokens the wrapper is a pass-through — zero cost.
+ */
+const PluginLoading: React.FC = () => (
+  <div style={{ padding: 24, fontSize: 14, color: 'var(--riai-text-secondary)' }}>Loading…</div>
+);
+
+const PluginScopeWrapper: React.FC<{
+  Component: React.ComponentType;
+  themeTokens?: Record<string, string>;
+}> = ({ Component, themeTokens }) => {
+  // Plugin page components may be React.lazy (code-split, loaded on navigation),
+  // so render them inside a Suspense boundary.
+  const content = (
+    <React.Suspense fallback={<PluginLoading />}>
+      <Component />
+    </React.Suspense>
+  );
+  if (!themeTokens || Object.keys(themeTokens).length === 0) {
+    return content;
+  }
+  return <div style={themeTokens as React.CSSProperties}>{content}</div>;
+};
+
+/**
+ * Guards a route against the plugin's requiredGroups.
+ *
+ * If the user's Keycloak groups do not include any of the required groups,
+ * renders an access-denied message instead of the plugin page.
+ * An empty requiredGroups array means any authenticated user can access the route.
+ */
+const RouteGuard: React.FC<{
+  requiredGroups: string[];
+  children: React.ReactNode;
+}> = ({ requiredGroups, children }) => {
+  const { user, isAuthenticated, state } = useAuth();
+
+  if (state === 'loading') return null;
+  if (!isAuthenticated) return null; // AuthProvider handles redirect
+  if (requiredGroups.length === 0) return <>{children}</>;
+
+  const hasAccess = requiredGroups.some((g) => user?.groups?.includes(g));
+  if (!hasAccess) {
+    return (
+      <div style={{ padding: 24 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: 'var(--riai-text-primary)' }}>
+          Access denied
+        </h2>
+        <p style={{ fontSize: 14, color: 'var(--riai-text-secondary)' }}>
+          You do not have the required permissions to view this page.
+        </p>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+};
+
+/**
+ * Assembles the full React Router route tree from all registered plugin
+ * manifests plus the shell's own routes.
+ *
+ * Split into two groups:
+ * - Layout routes: render inside the shell chrome (sidebar + header visible).
+ * - Bypass routes: render full-screen, no shell chrome (bypassLayout: true).
+ *
+ * Each plugin route is wrapped in a GuestErrorBoundary so that a render error
+ * inside a plugin never white-screens the whole application, and a RouteGuard
+ * that enforces the plugin's requiredGroups access control.
+ *
+ * Guests never edit this file — they contribute a RouteManifest via PluginModule.
+ *
+ * Props:
+ *   layout — the chrome component to use as the layout route element.
+ *            Defaults to the built-in Canvas Layout (sidebar + header).
+ *            Pass your own React component to use a completely different chrome —
+ *            it must render <Outlet /> where plugin pages should appear.
+ *            This is the primary extension point for using @canvas/shell in a
+ *            different project with a different visual shell.
+ */
+/** Props for AppRoutes — pass `layout` to swap out the shell chrome. */
+export interface AppRoutesProps {
+  /**
+   * The chrome component rendered as the layout route element.
+   * Must render `<Outlet />` where plugin pages should appear.
+   * Defaults to the built-in Canvas sidebar + header layout.
+   */
+  layout?: React.ComponentType;
+  /**
+   * Page rendered for routes that don't match anything (404). Rendered inside the
+   * layout (chrome stays visible). Defaults to the built-in Canvas NotFound.
+   */
+  notFound?: React.ComponentType;
+  /**
+   * Page shown when an uncaught error escapes a plugin's own boundary (e.g. in the
+   * layout or a shell route). Defaults to the built-in Canvas error page.
+   */
+  errorPage?: React.ComponentType<ErrorPageProps>;
+}
+
+export const AppRoutes: React.FC<AppRoutesProps> = ({
+  layout: LayoutComponent = Layout,
+  notFound: NotFoundComponent = NotFound,
+  errorPage: ErrorPageComponent = DefaultErrorPage,
+}) => {
+  const allPlugins = pluginRegistry
+    .getAllPlugins()
+    .filter((p) => p.isLoaded && p.module?.routeManifest);
+
+  const layoutEntries = allPlugins.flatMap((p) =>
+    p.module!.routeManifest!.routes
+      .filter((r) => !r.bypassLayout)
+      .map((r) => ({ route: r, themeTokens: p.module!.themeTokens, pluginId: p.config.id })),
+  );
+
+  const bypassEntries = allPlugins.flatMap((p) =>
+    p.module!.routeManifest!.routes
+      .filter((r) => r.bypassLayout)
+      .map((r) => ({ route: r, themeTokens: p.module!.themeTokens, pluginId: p.config.id })),
+  );
+
+  return (
+    <ErrorBoundary fallback={ErrorPageComponent}>
+    <Routes>
+      {/* Layout routes — sidebar + header always visible */}
+      <Route element={<LayoutComponent />}>
+        <Route path={ROUTE_PATHS.HOME} element={<ShellHome />} />
+        <Route path={ROUTE_PATHS.PROFILE} element={<UserProfilePage />} />
+        {layoutEntries.map(({ route, themeTokens, pluginId }) => (
+          <Route
+            key={route.path}
+            path={route.path}
+            element={
+              <GuestErrorBoundary pluginId={pluginId}>
+                <RouteGuard requiredGroups={route.requiredGroups ?? []}>
+                  <PluginScopeWrapper Component={route.component} themeTokens={themeTokens} />
+                </RouteGuard>
+              </GuestErrorBoundary>
+            }
+          />
+        ))}
+        {/* 404 — any unmatched route, rendered inside the layout chrome */}
+        <Route path="*" element={<NotFoundComponent />} />
+      </Route>
+
+      {/* Bypass routes — full-screen, no shell chrome (e.g. UMP-Brief standalone pages) */}
+      {bypassEntries.map(({ route, themeTokens, pluginId }) => (
+        <Route
+          key={route.path}
+          path={route.path}
+          element={
+            <GuestErrorBoundary pluginId={pluginId}>
+              <RouteGuard requiredGroups={route.requiredGroups ?? []}>
+                <PluginScopeWrapper Component={route.component} themeTokens={themeTokens} />
+              </RouteGuard>
+            </GuestErrorBoundary>
+          }
+        />
+      ))}
+    </Routes>
+    </ErrorBoundary>
+  );
+};
