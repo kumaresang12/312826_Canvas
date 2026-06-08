@@ -456,7 +456,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         if (id) next.add(id);
       });
       if (currentChatIDState) next.add(currentChatIDState);
-      return Array.from(next);
+      const nextArray = Array.from(next);
+      if (
+        nextArray.length === prev.length &&
+        nextArray.every((id, index) => id === prev[index])
+      ) {
+        return prev;
+      }
+      return nextArray;
     });
   }, [activeChatIDs, currentChatIDState]);
 
