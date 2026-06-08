@@ -2607,6 +2607,42 @@ async def stream_and_log_chat_completion(
         except Exception:
             logger.debug("Failed to run post-stream IH processing")
 
+        # If journey execution started but no terminal lifecycle event arrived,
+        # synthesize a failure so the UI never stays in an ambiguous running state.
+        try:
+            should_emit_terminal_fallback = bool(
+                _stream_state.get("journey_run_started_emitted")
+                and not _stream_state.get("journey_run_completed_flag")
+                and not _stream_state.get("journey_run_failed_flag")
+                and not _stream_state.get("ask_mode")
+            )
+            if should_emit_terminal_fallback:
+                logger.warning(
+                    "Journey run ended without terminal lifecycle event; emitting synthetic journey_run_failed "
+                    "(chat=%s journey=%s)",
+                    chat_id,
+                    _stream_state.get("journey_building_journey_id"),
+                )
+                fallback_event = {
+                    "event": "journey_run_failed",
+                    "eventName": "journey_run_failed",
+                    "eventStatus": "stream_interrupted",
+                    "status": "failed",
+                    "message": "Journey execution stopped unexpectedly before completion.",
+                    "chatSessionId": str(chat_id),
+                }
+                fallback_sse_events, _stream_state = await handle_stream_event(
+                    "journey_run_failed",
+                    fallback_event,
+                    _stream_state,
+                    _stream_context,
+                )
+                for _ev in fallback_sse_events:
+                    _record_summary_trigger_for_sse_event(_ev, _stream_state)
+                    yield _ev
+        except Exception:
+            logger.exception("Failed to emit synthetic journey_run_failed fallback event")
+
         # Auto-generate a conversation title via LLM when IH didn't provide one
         try:
             if not _stream_state.get("journey_title") and _is_first_message(chat_id, tenant_id):

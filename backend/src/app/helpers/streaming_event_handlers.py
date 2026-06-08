@@ -2461,8 +2461,6 @@ def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict
 
         _should_mark_approved = (
             est == "Plan Approved" and event_data.get("status") == "completed"
-        ) or (
-            est == "Awaiting Review" and event_data.get("status") == "started"
         )
 
         if _should_mark_approved:

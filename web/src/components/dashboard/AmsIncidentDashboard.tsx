@@ -1190,21 +1190,6 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               return;
             }
 
-            if (
-              evt.type === "system_generated" &&
-              meta.event === "agent_activity" &&
-              meta.eventStatus === "Awaiting Review"
-            ) {
-              setDashboardTickets((tickets) =>
-                tickets.map((t) =>
-                  t.id === incidentId
-                    ? { ...t, journey_status: "APPROVED" }
-                    : t,
-                ),
-              );
-              return;
-            }
-
             if (evt.type === "system_generated" && meta.event) {
               const statusMap: Record<string, string> = {
                 journey_run_started: "execution_started",
