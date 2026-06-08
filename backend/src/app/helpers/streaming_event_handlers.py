@@ -826,7 +826,7 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
     return events, state
 
 
-def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+async def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     content = event_data.get("content")
     # Return early if there's no content; avoid emitting "None" to the stream
@@ -2531,7 +2531,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         return handle_workflow_step_generation_complete(work_data, state, context)
     
     if event_name_str == "content":
-        return handle_content_event(work_data, state, context)
+        return await handle_content_event(work_data, state, context)
 
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="started"):
         return handle_step_started(work_data, state, context, event_name=event_name_str)
