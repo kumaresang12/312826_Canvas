@@ -11,7 +11,8 @@ import {
 } from 'react-icons/lu';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, getUmpBaseUrl, patchBrief, submitBrief, UmpApiError } from '../api/ump-api';
+import { getBrief, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
+import type { WrtSectionContext } from '../api/ump-api';
 import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CalendarPicker from '../components/brief/CalendarPicker';
@@ -231,6 +232,27 @@ function agentsFromBrief(brief: Brief | null, streamRunning: boolean): AgentInfo
   });
 }
 
+interface SectionCurrentFields {
+  selectedAudience?: string;
+  competitiveContext?: string;
+  messaging?: string;
+  selectedChannels?: string[];
+  selectedKpis?: string[];
+  region?: string[];
+}
+
+/** Validation rules per sectionId — constraints Raziya can surface to the user (RIAI-4685 AC4). */
+const SECTION_VALIDATION: Record<WrtSectionContext['sectionId'], Record<string, unknown>> = {
+  'audience-strategy': { required: ['selectedAudience'], minOptions: 1 },
+  'channel-mix':       { required: ['selectedChannels'], minItems: { selectedChannels: 1 } },
+  'kpi-review':        { required: ['selectedKpis'],     minItems: { selectedKpis: 2 } },
+  'budget-planning':   { required: [] },
+  'workflow-overview': {
+    required: ['competitiveContext', 'messaging'],
+    minLength: { competitiveContext: 10, messaging: 10 },
+  },
+};
+
 export default function UmpBriefEditPage() {
   const { projectId, briefId } = useParams<{ projectId: string; briefId: string }>();
   const [searchParams] = useSearchParams();
@@ -299,6 +321,12 @@ export default function UmpBriefEditPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [chatCollapsed, setChatCollapsed] = useState(false);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [activeSection, setActiveSection] = useState<string | null>(null);
+  const [liveMessages, setLiveMessages] = useState<import('../components/brief/types').ChatMessage[]>([]);
+  /** Accumulates AG-UI TEXT_MESSAGE_CHUNK tokens; flushed to liveMessages on RUN_FINISHED */
+  const streamingTextRef = useRef('');
+  const prevSectionIdRef = useRef<WrtSectionContext['sectionId'] | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
   // RIAI-4963 fidelity: the section checklist lives in the bottom Progress
@@ -821,7 +849,46 @@ export default function UmpBriefEditPage() {
     setRegionEditing(true);
   }
 
-  function handleChatSubmit(text: string) {
+  function buildSectionContext(
+    phase: Phase,
+    brief: Brief | null,
+    currentFields: SectionCurrentFields = {},
+  ): WrtSectionContext {
+    const phaseMap: Record<Phase, { sectionId: WrtSectionContext['sectionId']; sectionName: string }> = {
+      generating:     { sectionId: 'workflow-overview',  sectionName: 'Brief Generation' },
+      selectAudience: { sectionId: 'audience-strategy',  sectionName: 'Audience Strategy' },
+      competitive:    { sectionId: 'audience-strategy',  sectionName: 'Audience Strategy' },
+      messaging:      { sectionId: 'workflow-overview',  sectionName: 'Messaging' },
+      channels:       { sectionId: 'channel-mix',        sectionName: 'Channel Mix' },
+      kpi:            { sectionId: 'kpi-review',         sectionName: 'KPI Review' },
+      timeline:       { sectionId: 'workflow-overview',  sectionName: 'Timeline' },
+      complete:       { sectionId: 'workflow-overview',  sectionName: 'Brief Complete' },
+      submitted:      { sectionId: 'workflow-overview',  sectionName: 'Brief Submitted' },
+    };
+    const { sectionId, sectionName } = phaseMap[phase];
+    return {
+      sectionId,
+      sectionName,
+      campaignName: brief ? `${brief.type} · ${brief.projectId}` : '',
+      data: {
+        briefId:        brief?.id ?? null,
+        phase,
+        sectionType:    sectionId,
+        currentFields: {
+          selectedAudience:   currentFields.selectedAudience   ?? brief?.selectedAudience   ?? null,
+          competitiveContext: currentFields.competitiveContext ?? brief?.competitiveContext  ?? null,
+          messaging:          currentFields.messaging          ?? brief?.messaging           ?? null,
+          selectedChannels:   currentFields.selectedChannels  ?? brief?.selectedChannels    ?? [],
+          selectedKpis:       currentFields.selectedKpis      ?? brief?.selectedKpis        ?? [],
+          region:             currentFields.region            ?? brief?.region              ?? [],
+        },
+        validationRules: SECTION_VALIDATION[sectionId],
+        audienceOptions: brief?.audienceOptions?.length ?? 0,
+      },
+    };
+  }
+
+  async function handleChatSubmit(text: string) {
     if (phase === 'competitive') {
       setCompetitiveContext(text);
       void autoSave({ competitiveContext: text });
@@ -1072,8 +1139,8 @@ export default function UmpBriefEditPage() {
       m.push({ text: 'Great! KPI added!', kpiChip: { label: customKpi, value: '≥ 2,000,000' } });
     }
 
-    return m;
-  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice, viewingSubmitted]);
+    return [...m, ...liveMessages];
+  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice, viewingSubmitted, liveMessages]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isGenerating = phase === 'generating';
   const isStreaming = briefStream.isRunning;
