@@ -9,6 +9,7 @@ from uuid import UUID
 from app.helpers.journey_helpers import normalize_flow_indexing, persist_flow_json_and_emit_event
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
+from app.helpers.conversation_helpers import log_conversation_message
 
 logger = logging.getLogger(__name__)
 
@@ -826,7 +827,7 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
     return events, state
 
 
-async def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     content = event_data.get("content")
     # Return early if there's no content; avoid emitting "None" to the stream
@@ -930,21 +931,57 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
         _append_chat_response_content(state, content_str)
         return events, state
 
-    intercepted_events, replacement_content = await _intercept_tabular_content(
-        content_str, state, event_data, context
-    )
-    if intercepted_events:
-        events.extend(intercepted_events)
-        content_str = replacement_content
-        if not content_str.strip():
-            _append_chat_response_content(state, "")
-            return events, state
-
     _append_chat_response_content(state, content_str)
     stream_content_event = {"type": "content", "content": f"{content_str}"}
     _append_journey_run_content(state, stream_content_event.get("content"))
     events.append(_make_sse(stream_content_event))
     return events, state
+
+
+def _stash_deferred_chat_mcp_ui(
+    state: Dict[str, Any], mcp_ui_json: str, message_type: str
+) -> None:
+    """Buffer a chat-placed mcp-ui payload for post-assistant-message persistence."""
+    if not isinstance(state, dict):
+        return
+    deferred = state.get("deferred_chat_mcp_ui")
+    if not isinstance(deferred, list):
+        deferred = []
+        state["deferred_chat_mcp_ui"] = deferred
+    deferred.append({"mcp_ui": mcp_ui_json, "message_type": message_type})
+
+
+def flush_deferred_chat_mcp_ui(
+    state: Dict[str, Any],
+    *,
+    chat_id: Any,
+    project_id: Any,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Persist any buffered chat-placed mcp-ui rows after the assistant
+    chat message has been logged. Called from chat_service finalization."""
+    if not isinstance(state, dict):
+        return
+    deferred = state.get("deferred_chat_mcp_ui")
+    if not isinstance(deferred, list) or not deferred:
+        return
+    state["deferred_chat_mcp_ui"] = []
+    for item in deferred:
+        try:
+            log_conversation_message(
+                chat_id=_to_uuid(chat_id) or chat_id,
+                project_id=project_id,
+                tenant_id=str(tenant_id),
+                user_id=str(user_id),
+                message="",
+                raw_message=item.get("mcp_ui") or "",
+                role="assistant",
+                message_type=item.get("message_type") or "mcp_ui",
+                mcp_ui=item.get("mcp_ui") or "",
+            )
+        except Exception:
+            logger.exception("flush_deferred_chat_mcp_ui: persist failed")
 
 
 async def handle_step_completed_visualization(
@@ -2531,7 +2568,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         return handle_workflow_step_generation_complete(work_data, state, context)
     
     if event_name_str == "content":
-        return await handle_content_event(work_data, state, context)
+        return handle_content_event(work_data, state, context)
 
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="started"):
         return handle_step_started(work_data, state, context, event_name=event_name_str)

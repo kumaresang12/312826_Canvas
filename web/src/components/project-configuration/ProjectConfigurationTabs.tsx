@@ -564,10 +564,15 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   initialTabVersion,
   existingProjectId,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabId>("general");
-  // Tracks whether the user has explicitly clicked a tab so the project-load
-  // effect does not yank them back to "general" mid-navigation.
-  const userSelectedTabRef = useRef(false);
+  const tabStorageKey = `project-config-active-tab:${chatSessionId ?? "default"}:${existingProjectId ?? "new"}`;
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    if (typeof window === "undefined") return "general";
+    const savedTab = window.sessionStorage.getItem(tabStorageKey) ?? "";
+    return isTabId(savedTab) ? savedTab : "general";
+  });
+  const previousTabStorageKeyRef = useRef(tabStorageKey);
+  const skipNextTabStorageWriteRef = useRef(false);
+  const lastInitialTabVersionRef = useRef<number | undefined>(undefined);
   const DEFAULT_HEIGHT_PX = 340;
   const MIN_HEIGHT_PX = 70;
   const MAX_HEIGHT_RATIO = 0.75;

@@ -469,6 +469,44 @@ const Sidebar: React.FC<SidebarProps> = ({
     setInviteResponseToast,
   ]);
 
+  const isCanvasShellRoute =
+    pathname === ROUTE_PATHS.PLAYGROUND ||
+    pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+
+  const openChatFromSidebar = useCallback(
+    (chat: { chat_id: string; title?: string | null; journey_ids?: string[] | null; project_id?: string | null; type?: string | null }) => {
+      const normalizedConversationTitle =
+        typeof chat.title === "string" && chat.title.trim().length > 0
+          ? chat.title.trim()
+          : undefined;
+
+      if (isCanvasShellRoute) {
+        window.dispatchEvent(
+          new CustomEvent("open-chat-tab", {
+            detail: {
+              tabId: `chat-${chat.chat_id}`,
+              chatSessionId: chat.chat_id,
+              chatTitle: normalizedConversationTitle,
+            },
+          }),
+        );
+        return;
+      }
+
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        state: {
+          sessionId: chat.chat_id,
+          conversationTitle: normalizedConversationTitle,
+          journey_ids: chat.journey_ids ?? [],
+          project_id: chat.project_id ?? undefined,
+          projectId: chat.project_id,
+          chatType: chat.type,
+        },
+      });
+    },
+    [isCanvasShellRoute, navigate],
+  );
+
   const finalizeProjectRename = useCallback(async () => {
     const current = projectRenameRef.current;
     if (!current) return;
@@ -1984,18 +2022,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   }`}
                                   onClick={() => {
                                     if (!chat.chat_id) return;
-                                    navigate(`/playground/${chat.chat_id}`, {
-                                      state: {
-                                        sessionId: chat.chat_id,
-                                        conversationTitle:
-                                          chat.title ?? undefined,
-                                        journey_ids: chat.journey_ids ?? [],
-                                        project_id:
-                                          chat.project_id ?? undefined,
-                                        projectId: chat.project_id,
-                                        chatType: chat.type,
-                                      },
-                                    });
+                                    openChatFromSidebar(chat);
                                   }}
                                 >
                                   {chatRename?.chatId === chat.chat_id &&
@@ -2164,18 +2191,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   }`}
                                   onClick={() => {
                                     if (!chat.chat_id) return;
-                                    navigate(`/playground/${chat.chat_id}`, {
-                                      state: {
-                                        sessionId: chat.chat_id,
-                                        conversationTitle:
-                                          chat.title ?? undefined,
-                                        journey_ids: chat.journey_ids ?? [],
-                                        project_id:
-                                          chat.project_id ?? undefined,
-                                        projectId: chat.project_id,
-                                        chatType: chat.type,
-                                      },
-                                    });
+                                    openChatFromSidebar(chat);
                                   }}
                                 >
                                   {chatRename?.chatId === chat.chat_id &&
