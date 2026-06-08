@@ -1201,15 +1201,15 @@ export default function UmpBriefEditPage() {
           <Link to={backUrl} className="text-ink-500 hover:text-ink-900 transition">Brief Creation</Link>
           <span className="text-ink-300">/</span>
           {briefNameLoading ? (
-            <span
-              className="inline-block h-4 w-40 bg-ink-100 shimmer rounded align-middle"
-              role="status"
-              aria-live="polite"
-              aria-busy="true"
-              aria-label="Generating brief name"
-            />
+            <span role="status" aria-live="polite" aria-busy="true" aria-current="page">
+              <span
+                className="inline-block h-4 w-40 bg-ink-100 shimmer rounded align-middle"
+                aria-hidden="true"
+              />
+              <span className="sr-only">Generating brief name…</span>
+            </span>
           ) : (
-            <span className="text-ink-900 font-medium">{briefDisplayName}</span>
+            <span className="text-ink-900 font-medium" aria-current="page">{briefDisplayName}</span>
           )}
         </nav>
         <div className="flex items-center gap-4 text-ink-500">
@@ -1378,19 +1378,19 @@ export default function UmpBriefEditPage() {
                     )}
                   </div>
                 </div>
-                {briefNameLoading ? (
-                  <div
-                    className="h-10 w-80 max-w-full bg-ink-100 shimmer rounded-lg"
-                    role="status"
-                    aria-live="polite"
-                    aria-busy="true"
-                    aria-label="Generating brief name"
-                  />
-                ) : (
-                  <h1 className="font-figma text-figma-4xl leading-[1.1] font-bold text-ink-900 tracking-tight">
-                    {briefDisplayName}
-                  </h1>
-                )}
+                <h1 className="font-figma text-figma-4xl leading-[1.1] font-bold text-ink-900 tracking-tight">
+                  {briefNameLoading ? (
+                    <>
+                      <span
+                        className="inline-block h-10 w-80 max-w-full bg-ink-100 shimmer rounded-lg align-middle"
+                        aria-hidden="true"
+                      />
+                      <span className="sr-only">Generating brief name…</span>
+                    </>
+                  ) : (
+                    briefDisplayName
+                  )}
+                </h1>
                 <div className="flex items-center justify-between mt-2">
                   <div className="text-[12px] text-ink-500">
                     {/* TODO(RIAI-3656): swap "Amara Osei" for the authenticated user
