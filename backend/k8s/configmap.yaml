@@ -123,8 +123,10 @@ data:
   TOOLS_SERVICE_URL: "${ENVIRONMENT_URL}/riai/tools-mcp/mcp"
   TOOLS_AUDIENCE: "tools-backend-core"
 
-  # Web search (Tavily) — key substituted from SSM during deployment.
+  # Web search — provider is "tavily" or "parallel"; keys substituted from SSM.
+  WEB_SEARCH_PROVIDER: "parallel"
   TAVILY_API_KEY: "${TAVILY_API_KEY}"
+  PARALLEL_API_KEY: "${PARALLEL_API_KEY}"
   # Read timeout (s) when the backend invokes a deployed agent (web-search tools add latency).
   AGENT_INVOKE_TIMEOUT: "300"
 
