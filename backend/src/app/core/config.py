@@ -253,12 +253,6 @@ class Settings(BaseSettings):
     tool_extract_model: str = Field(default="gpt-5.1-chat", description="Model to use for information extraction in tools")
     tool_fallback_model: str = Field(default="gpt-5.1-chat", description="Fallback model to use in tools if primary models fail")
 
-    google_search_api_key: str = Field(default="", description="Google Custom Search JSON API key for agent web search")
-    google_cse_id: str = Field(default="", description="Google Programmable Search Engine id (cx) for Custom Search")
-    vertex_project_id: str = Field(default="", description="GCP project id for Vertex AI Search (Discovery Engine)")
-    vertex_location: str = Field(default="global", description="Vertex AI Search location")
-    vertex_engine_id: str = Field(default="", description="Vertex AI Search engine/app id (not derivable from the SA key — must be set)")
-    google_service_account_json: str = Field(default="", description="GCP service account key JSON (single line) for Vertex AI Search auth — from SSM via the k8s ConfigMap")
     tavily_api_key: str = Field(default="", description="Tavily API key for agent web search (from SSM via the k8s ConfigMap)")
     agent_invoke_timeout: int = Field(default=300, description="Read timeout (s) when the backend invokes a deployed HTTP/A2A agent; also the floor applied to existing agents")
     # Canvas LLM layer — LiteLLM proxy (mirrors IH MCPConnector pattern)
