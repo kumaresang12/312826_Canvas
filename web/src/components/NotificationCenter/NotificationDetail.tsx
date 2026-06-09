@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { exportAndDownloadArtifact } from '../../api/artifacts-api';
+import { downloadNotificationArtifact } from '../../api/artifacts-api';
 import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -123,24 +123,20 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
   const handleDownload = async () => {
     if (!notification.exportContext) return;
-    const { artifactId, fileName, exportFormat } = notification.exportContext;
+    const { artifactId, fileName, exportFormat, bucket, storageKey } = notification.exportContext;
 
     try {
       setIsDownloading(true);
-      const format = exportFormat ?? 'json';
+      const format = exportFormat ?? 'pptx';
       const downloadFileName = fileName || `document.${format}`;
 
-      await exportAndDownloadArtifact(
+      await downloadNotificationArtifact({
         artifactId,
-        downloadFileName,
-        {
-          format,
-          options: {
-            watermark: true,
-            include_metadata: true,
-          },
-        }
-      );
+        fileName: downloadFileName,
+        exportFormat: format,
+        bucket,
+        storageKey,
+      });
 
       if (notification.status === 'unread') {
         markAsRead(notification.id);
