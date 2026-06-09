@@ -27,13 +27,16 @@ type ZustandRegistrySource = {
   subscribe: (listener: () => void) => () => void;
 };
 
-export type CanvasHostRegistryEntry = {
-  key: string;
+export type CanvasHostRegistryEntry<K extends string = string> = {
+  key: K;
   getState: () => Record<string, unknown>;
   subscribe: (listener: () => void) => () => void;
 };
 
-function registryEntry(key: string, store: ZustandRegistrySource): CanvasHostRegistryEntry {
+function registryEntry<const K extends string>(
+  key: K,
+  store: ZustandRegistrySource,
+): CanvasHostRegistryEntry<K> {
   return {
     key,
     getState: () => store.getState() as Record<string, unknown>,

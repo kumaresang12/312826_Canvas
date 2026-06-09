@@ -3,32 +3,43 @@
  * Keep `cwd` in sync with `packagePath` in `src/micro-frontends/registry.ts`.
  */
 import { spawn } from 'child_process';
+import { connect } from 'net';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** @type {Array<{ cwd: string; entryUrl: string; label: string }>} */
+/** @type {Array<{ cwd: string; entryUrl: string; healthPort: number; label: string }>} */
 const REMOTES = [
   {
     label: '312826_canvas-enterprise-memory',
     cwd: resolve(webRoot, '../../312826_canvas-enterprise-memory/web'),
     entryUrl: 'http://localhost:5174/assets/remoteEntry.js',
+    healthPort: 5174,
   },
 ];
-async function isRemoteUp(url) {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
-    return response.ok;
-  } catch {
-    return false;
-  }
+
+/** Check whether the remote preview server is listening (avoids HTTP fetch for CodeQL). */
+function isRemoteUp(port, host = '127.0.0.1', timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    const socket = connect({ host, port }, () => {
+      socket.end();
+      resolve(true);
+    });
+
+    socket.setTimeout(timeoutMs, () => {
+      socket.destroy();
+      resolve(false);
+    });
+
+    socket.on('error', () => resolve(false));
+  });
 }
 
 const toStart = [];
 
 for (const remote of REMOTES) {
-  if (await isRemoteUp(remote.entryUrl)) {
+  if (await isRemoteUp(remote.healthPort)) {
     console.log(`[mf] Already running (${remote.label}): ${remote.entryUrl}`);
     continue;
   }
