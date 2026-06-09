@@ -34,15 +34,6 @@ export interface ExportResponse {
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-function getToolsBaseUrl(): string {
-  const toolsUrl = getConfig('VITE_TOOLS_URL')?.trim();
-  if (!toolsUrl) {
-    console.warn('VITE_TOOLS_URL not configured, export functionality may not work');
-    return '';
-  }
-  return toolsUrl;
-}
-
 /**
  * Extract tenant ID from artifact ID.
  * Format: artifact://tenant/type/name
@@ -70,16 +61,12 @@ export async function exportArtifact(
   artifactId: string,
   exportOptions: ExportOptions
 ): Promise<ExportResponse> {
-  const baseUrl = getToolsBaseUrl();
-  if (!baseUrl) {
-    throw new Error('Tools URL not configured. Cannot export artifact.');
-  }
-
+  const apiBase = (getConfig('VITE_API_BASE_URL') ?? '').replace(/\/$/, '');
   const tenantId = extractTenantFromArtifactId(artifactId);
-  const url = `${baseUrl}/v1/artifacts/${encodeURIComponent(artifactId)}:export?tenant_id=${encodeURIComponent(tenantId)}`;
+  const params = new URLSearchParams({ artifact_id: artifactId, tenant_id: tenantId });
+  const url = `${apiBase}/v1/tools/artifact-export?${params.toString()}`;
 
   const payload = {
-    // Keep export format fixed to json until additional formats are officially supported end-to-end.
     format: 'json' as const,
     options: exportOptions.options || {
       watermark: true,
