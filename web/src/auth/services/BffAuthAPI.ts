@@ -1,11 +1,14 @@
 import { getConfig } from '../../config/runtime';
 import { authFetch } from '../../api/auth-fetch';
+import { STORAGE_KEYS } from '../authUtils';
 
 import type { User } from '../types';
 
 interface AuthMeResponse {
   authenticated: boolean;
   user: User | null;
+  access_token_expires_at?: string | null;
+  refresh_token_expires_at?: string | null;
 }
 
 type AuthMeUserWire = Partial<User> & { sub?: string; preferred_username?: string };
@@ -18,10 +21,6 @@ function getAppBaseUrl(): string {
   const baseUrl = import.meta.env.BASE_URL || '/';
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   return new URL(normalizedBase, window.location.origin).toString().replace(/\/$/, '');
-}
-
-function getAppHomeUrl(): string {
-  return `${getAppBaseUrl()}/home`;
 }
 
 function buildUrl(path: string): string {
@@ -83,8 +82,11 @@ export async function getCurrentSessionUser(): Promise<User | null> {
 
   sessionStorage.removeItem('sso_redirect_in_progress');
 
-  if (window.location.href !== getAppHomeUrl()) {
-    window.location.assign(getAppHomeUrl());
+  if (data.access_token_expires_at) {
+    sessionStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN_EXPIRES_AT, data.access_token_expires_at);
+  }
+  if (data.refresh_token_expires_at) {
+    sessionStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT, data.refresh_token_expires_at);
   }
 
   return {
@@ -103,4 +105,31 @@ export function buildLoginUrl(returnTo: string, frontendOrigin?: string): string
 
 export function buildLogoutUrl(returnTo = '/'): string {
   return buildUrl(`/logout?return_to=${encodeURIComponent(returnTo)}`);
+}
+
+/**
+ * Refresh server-side BFF session tokens and return updated expiry metadata.
+ */
+export async function refreshBffSession(): Promise<AuthMeResponse | null> {
+  try {
+    const response = await authFetch(buildUrl('/v1/auth/refresh'), {
+      method: 'POST',
+      headers: { 'X-Skip-Sso-Redirect': '1' },
+    });
+
+    if (response.status === 401 || !response.ok) {
+      return null;
+    }
+
+    const data = (await response.json()) as AuthMeResponse;
+    if (data.access_token_expires_at) {
+      sessionStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN_EXPIRES_AT, data.access_token_expires_at);
+    }
+    if (data.refresh_token_expires_at) {
+      sessionStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT, data.refresh_token_expires_at);
+    }
+    return data;
+  } catch {
+    return null;
+  }
 }

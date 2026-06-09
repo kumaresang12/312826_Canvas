@@ -3075,7 +3075,15 @@ async def handleIHResponse(
                     flow = dict(flow)
                     flow["journey_title"] = journey_title
 
-                existing_jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
+                existing_jid = None
+                if isinstance(draft_update_context, dict):
+                    context_journey_id = draft_update_context.get("journey_id")
+                    try:
+                        existing_jid = UUID(str(context_journey_id)) if context_journey_id else None
+                    except Exception:
+                        existing_jid = None
+                if existing_jid is None:
+                    existing_jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
                 res = persist_flow_json_and_emit_event(
                     chat_id=chat_id,
                     project_id=project_id,
@@ -3131,18 +3139,59 @@ async def handleIHResponse(
             except Exception:
                 logger.exception("Failed to persist journey from IH EXECUTION_PAYLOAD")
         else:
-            # No matches array — but if marketplaceInfo exists, persist it into the latest draft
+            # No matches array: persist fallback requested_flow (if provided)
+            # and carry marketplace/title/description metadata forward.
             try:
-                if marketplace_info is not None:
-                    # Try to attach marketplaceInfo to existing journey draft without creating a new journey
+                requested_flow = (
+                    draft_update_context.get("requested_flow")
+                    if isinstance(draft_update_context, dict)
+                    else None
+                )
+
+                if isinstance(requested_flow, dict):
+                    fallback_flow = dict(requested_flow)
+                    if marketplace_info is not None:
+                        fallback_flow["marketplaceInfo"] = marketplace_info
+                    if journey_description:
+                        fallback_flow["journey_description"] = journey_description
+                    if journey_title:
+                        fallback_flow["journey_title"] = journey_title
+
+                    existing_jid = None
+                    if isinstance(draft_update_context, dict):
+                        context_journey_id = draft_update_context.get("journey_id")
+                        try:
+                            existing_jid = UUID(str(context_journey_id)) if context_journey_id else None
+                        except Exception:
+                            existing_jid = None
+                    if existing_jid is None:
+                        existing_jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
+                    res = persist_flow_json_and_emit_event(
+                        chat_id=chat_id,
+                        project_id=project_id,
+                        flow_json=fallback_flow,
+                        execution_payload=exec_payload if isinstance(exec_payload, dict) else {},
+                        existing_journey_id=existing_jid,
+                        draft_update_context=draft_update_context,
+                        tenant_id=tenant_id,
+                        ih_workflow_id=ih_workflow_id,
+                    )
+                    if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
+                        journey_id = res[0]
+                elif marketplace_info is not None:
+                    # Keep legacy behavior when there is no requested_flow context.
                     existing_jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
                     if existing_jid:
                         try:
-                            append_or_create_draft(existing_jid, project_id, flow_json={"marketplaceInfo": marketplace_info})
+                            append_or_create_draft(
+                                existing_jid,
+                                project_id,
+                                flow_json={"marketplaceInfo": marketplace_info},
+                            )
                         except Exception:
                             logger.debug("append_or_create_draft failed for marketplaceInfo", exc_info=True)
             except Exception:
-                logger.debug("Error persisting marketplaceInfo into draft", exc_info=True)
+                logger.debug("Error persisting fallback flow into draft", exc_info=True)
 
     # Patch journey_description and journey_title into the draft.
     # This covers both the agentic_metadata path (journey already persisted before this function)
