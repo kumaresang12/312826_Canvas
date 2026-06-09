@@ -735,12 +735,26 @@ async def backfill_pending_step_outputs_for_draft_response(
         )
         return draft
 
-    eligible_statuses = {"pending", "started"}
+    # Stream disconnects can leave draft step status at its default (""/ready)
+    # even though IH executed the step. Include common non-terminal states so
+    # refresh-time backfill can still reconcile outputs from IH.
+    eligible_statuses = {
+        "",
+        "pending",
+        "started",
+        "in_progress",
+        "ready",
+        "not_started",
+        "queued",
+        "running",
+        "execution_started",
+    }
     pending_steps: list[dict[str, Any]] = []
     for step in steps:
         if not isinstance(step, dict):
             continue
-        if str(step.get("status") or "").strip().lower() not in eligible_statuses:
+        status_value = str(step.get("status") or "").strip().lower()
+        if status_value not in eligible_statuses:
             continue
         if not str(step.get("step_id") or "").strip():
             continue
