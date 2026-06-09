@@ -1,0 +1,7 @@
+{
+  "name": "@riai/legacy",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "INTERIM bridge: hosts the live `web` app (referenced from ../../../web via riai-ui's `@` + `@reinvention-ai/canvas-core` aliases) as a single catch-all Canvas plugin. `web/` stays the source of truth — this package is just the glue (catch-all route + provider/router adapter). No deps here; the legacy app's deps resolve from web/node_modules. See README.md."
+}

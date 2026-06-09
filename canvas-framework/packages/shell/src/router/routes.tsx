@@ -133,6 +133,36 @@ export interface AppRoutesProps {
   errorPage?: React.ComponentType<ErrorPageProps>;
 }
 
+/**
+ * Decides which built-in routes AppRoutes should render, given the set of paths
+ * claimed by plugin route manifests.
+ *
+ * The built-in home (`/`), profile (`/profile`), and 404 (`*`) are DEFAULTS — a plugin
+ * route may take any of them over. This lets a consumer ship its own home / 404, or
+ * mount a whole legacy app as a single catch-all plugin that owns the entire path space
+ * (without this, the shell rendered ShellHome at `/` and NotFound at `*` unconditionally,
+ * colliding with such a plugin). Rules:
+ *   - a plugin route at `/`        → suppresses the built-in home
+ *   - a plugin route at `/profile` → suppresses the built-in profile
+ *   - a plugin route at `*`        → suppresses the built-in 404 AND the built-in home +
+ *                                    profile (a catch-all owns root too; keeping the
+ *                                    defaults would shadow the plugin's own `/`).
+ *
+ * Exported for unit testing.
+ */
+export function computeBuiltinVisibility(claimedPaths: Set<string>): {
+  showHome: boolean;
+  showProfile: boolean;
+  showNotFound: boolean;
+} {
+  const hasCatchAll = claimedPaths.has('*');
+  return {
+    showHome: !claimedPaths.has(ROUTE_PATHS.HOME) && !hasCatchAll,
+    showProfile: !claimedPaths.has(ROUTE_PATHS.PROFILE) && !hasCatchAll,
+    showNotFound: !hasCatchAll,
+  };
+}
+
 export const AppRoutes: React.FC<AppRoutesProps> = ({
   layout: LayoutComponent = Layout,
   notFound: NotFoundComponent = NotFound,
@@ -154,27 +184,36 @@ export const AppRoutes: React.FC<AppRoutesProps> = ({
       .map((r) => ({ route: r, themeTokens: p.module!.themeTokens, pluginId: p.config.id })),
   );
 
+  const claimedPaths = new Set<string>(
+    [...layoutEntries, ...bypassEntries].map((e) => e.route.path),
+  );
+  const { showHome, showProfile, showNotFound } = computeBuiltinVisibility(claimedPaths);
+
   return (
     <ErrorBoundary fallback={ErrorPageComponent}>
     <Routes>
       {/* Layout routes — sidebar + header always visible */}
       <Route element={<LayoutComponent />}>
-        <Route
-          path={ROUTE_PATHS.HOME}
-          element={
-            <PageLayout variant="centered">
-              <ShellHome />
-            </PageLayout>
-          }
-        />
-        <Route
-          path={ROUTE_PATHS.PROFILE}
-          element={
-            <PageLayout>
-              <UserProfilePage />
-            </PageLayout>
-          }
-        />
+        {showHome && (
+          <Route
+            path={ROUTE_PATHS.HOME}
+            element={
+              <PageLayout variant="centered">
+                <ShellHome />
+              </PageLayout>
+            }
+          />
+        )}
+        {showProfile && (
+          <Route
+            path={ROUTE_PATHS.PROFILE}
+            element={
+              <PageLayout>
+                <UserProfilePage />
+              </PageLayout>
+            }
+          />
+        )}
         {layoutEntries.map(({ route, themeTokens, pluginId }) => (
           <Route
             key={route.path}
@@ -194,15 +233,18 @@ export const AppRoutes: React.FC<AppRoutesProps> = ({
             }
           />
         ))}
-        {/* 404 — any unmatched route, rendered inside the layout chrome */}
-        <Route
-          path="*"
-          element={
-            <PageLayout>
-              <NotFoundComponent />
-            </PageLayout>
-          }
-        />
+        {/* 404 — any unmatched route, rendered inside the layout chrome.
+            Suppressed when a plugin provides its own `*` catch-all. */}
+        {showNotFound && (
+          <Route
+            path="*"
+            element={
+              <PageLayout>
+                <NotFoundComponent />
+              </PageLayout>
+            }
+          />
+        )}
       </Route>
 
       {/* Bypass routes — full-screen, no shell chrome (e.g. UMP-Brief standalone pages) */}
