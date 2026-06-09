@@ -6,7 +6,7 @@
  * Exports buildAppFiles() + scaffoldApp() for programmatic use by @canvas/cli.
  */
 
-import { mkdirSync, writeFileSync, existsSync } from 'fs';
+import { mkdirSync, writeFileSync, existsSync, readdirSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -31,6 +31,20 @@ export function buildAppFiles(
     .split(/[-_]/)
     .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
+
+  // Consumer-facing docs — the single source lives in ../templates/docs and is
+  // copied into every app's docs/ with placeholders substituted. See
+  // templates/README.md.
+  const docFiles: Record<string, string> = {};
+  const docsTemplateDir = resolve(fileURLToPath(new URL('.', import.meta.url)), '../templates/docs');
+  if (existsSync(docsTemplateDir)) {
+    for (const f of readdirSync(docsTemplateDir)) {
+      if (!f.endsWith('.md')) continue;
+      docFiles[`docs/${f}`] = readFileSync(join(docsTemplateDir, f), 'utf8')
+        .replace(/\{\{APP_TITLE\}\}/g, appTitle)
+        .replace(/\{\{APP_NAME\}\}/g, appName);
+    }
+  }
 
   // Plugin code-splitting (lazy pages):
   //   - A plugin's manifest (index.tsx — routes, navLabel, componentOverrides,
@@ -109,6 +123,9 @@ ${buildBlock}
 `;
 
   return {
+    // Consumer docs (architecture, building-a-plugin, customising-the-shell)
+    ...docFiles,
+
     'package.json': JSON.stringify({
       name: appName,
       version: '0.0.1',
@@ -120,6 +137,10 @@ ${buildBlock}
         postbuild: 'node scripts/bundle-stats.mjs',
         preview: 'vite preview',
         typecheck: 'tsc --noEmit',
+        // Canvas CLI via one stable entry point, so docs say `pnpm canvas …`
+        // regardless of vendored-vs-published. Vendored (canvas/ copy) for now;
+        // when @canvas/* is published, change this to the published bin (`canvas`).
+        canvas: 'tsx canvas/packages/cli/src/index.ts',
       },
       dependencies: {
         '@canvas/contracts': canvasRef,
@@ -135,8 +156,19 @@ ${buildBlock}
         '@vitejs/plugin-react': '^4.3.1',
         'typescript': '^5.5.3',
         'vite': '^6.0.0',
+        // Runs the vendored Canvas CLI via the `canvas` script. Drop once
+        // @canvas/* is published and the script points at the published bin.
+        'tsx': '^4.19.0',
+      },
+      // pnpm v10 blocks dependency build scripts by default. Vite needs esbuild's,
+      // so allow it here — otherwise `pnpm dev` can fail on a fresh install.
+      pnpm: {
+        onlyBuiltDependencies: ['esbuild'],
       },
     }, null, 2),
+
+    // pnpm config for the generated workspace (mirrors the framework's .npmrc).
+    '.npmrc': 'shamefully-hoist=false\nstrict-peer-dependencies=false\n',
 
     'vite.config.ts': viteConfig,
 
@@ -346,7 +378,8 @@ export function registerPlugins(_registry: PluginRegistry): void {
 
     'README.md': `# ${appTitle}
 
-A Canvas shell application.
+A Canvas shell application. **Full docs in [\`docs/\`](./docs/README.md)** —
+architecture, building a plugin, and customising the shell.
 
 ## Getting started
 
@@ -358,10 +391,12 @@ pnpm dev
 ## Adding plugins
 
 \`\`\`bash
-tsx canvas/packages/cli/src/index.ts new plugin my-feature
+pnpm canvas new plugin my-feature --outdir packages
+pnpm install
 \`\`\`
 
-Register the plugin in \`src/plugins/index.ts\`.
+Plugins under \`packages/\` are auto-discovered — no edits to \`src/\`. See
+[\`docs/building-a-plugin.md\`](./docs/building-a-plugin.md).
 
 ## Chrome
 

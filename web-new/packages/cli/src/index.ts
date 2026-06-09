@@ -12,7 +12,9 @@
 
 import { mkdirSync, writeFileSync, cpSync, readdirSync, existsSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
-import { buildAppFiles, scaffoldApp } from '@canvas/create-app';
+// NOTE: @canvas/create-app is imported lazily (only by newApp/newWorkspace) so
+// `canvas new plugin` / `list plugins` work in a fresh workspace before
+// `pnpm install` has linked it.
 
 // ─── arg parsing ─────────────────────────────────────────────────────────────
 
@@ -26,17 +28,19 @@ function getFlag(flag: string): string | undefined {
 
 // ─── dispatch ────────────────────────────────────────────────────────────────
 
-if (cmd === 'new' && sub === 'workspace') {
-  newWorkspace(name);
-} else if (cmd === 'new' && sub === 'plugin') {
-  newPlugin(name);
-} else if (cmd === 'new' && sub === 'app') {
-  newApp(name);
-} else if (cmd === 'list' && sub === 'plugins') {
-  listPlugins();
-} else {
-  printHelp();
-}
+void (async () => {
+  if (cmd === 'new' && sub === 'workspace') {
+    await newWorkspace(name);
+  } else if (cmd === 'new' && sub === 'plugin') {
+    newPlugin(name);
+  } else if (cmd === 'new' && sub === 'app') {
+    await newApp(name);
+  } else if (cmd === 'list' && sub === 'plugins') {
+    listPlugins();
+  } else {
+    printHelp();
+  }
+})();
 
 // ─── canvas new workspace ────────────────────────────────────────────────────
 
@@ -64,11 +68,13 @@ if (cmd === 'new' && sub === 'workspace') {
  *   3. Set @canvas/* deps to real semver versions in package.json
  *   4. pnpm install
  */
-function newWorkspace(workspaceName: string | undefined) {
+async function newWorkspace(workspaceName: string | undefined) {
   if (!workspaceName) {
     console.error('\n  Usage: canvas new workspace <name>\n');
     process.exit(1);
   }
+
+  const { buildAppFiles } = await import('@canvas/create-app');
 
   // ── 0. Validate we're in the canvas framework root ──────────────────────────
   const canvasSource = getFlag('--canvas-source') ?? process.cwd();
@@ -546,11 +552,12 @@ export default plugin;
 
 // ─── canvas new app ───────────────────────────────────────────────────────────
 
-function newApp(appName: string | undefined) {
+async function newApp(appName: string | undefined) {
   if (!appName) {
     console.error('\n  Usage: canvas new app <name> [--outdir <path>]\n');
     process.exit(1);
   }
+  const { scaffoldApp } = await import('@canvas/create-app');
   const outDir    = resolve(process.cwd(), getFlag('--outdir') ?? '.');
   const canvasRef = existsSync(resolve(process.cwd(), 'pnpm-workspace.yaml'))
     ? 'workspace:*' : '^0.0.1';

@@ -189,6 +189,10 @@ describe('canvas new app (create-app)', () => {
       'README.md',
       'AGENTS.md',
       '.github/copilot-instructions.md',
+      'docs/README.md',
+      'docs/architecture.md',
+      'docs/building-a-plugin.md',
+      'docs/customising-the-shell.md',
     ];
     for (const f of expectedFiles) {
       expect(existsSync(join(appDir, f)), `${f} exists`).toBe(true);
@@ -271,6 +275,26 @@ describe('canvas new app (create-app)', () => {
 
     const plugins = readFileSync(join(outDir, 'hub-app/src/plugins/index.ts'), 'utf8');
     expect(plugins).toContain('export function registerPlugins');
+  });
+
+  it('ships consumer docs (placeholders substituted) + a `canvas` script', () => {
+    const outDir = makeTempDir();
+    runCli(CREATE_APP, ['docs-app', '--outdir', outDir], ROOT);
+
+    const appDir = join(outDir, 'docs-app');
+    const readme = readFileSync(join(appDir, 'docs/README.md'), 'utf8');
+    // placeholder substitution: {{APP_TITLE}} -> "Docs App"
+    expect(readme).toContain('Docs App');
+    expect(readme).not.toContain('{{APP_TITLE}}');
+    // docs reference the stable CLI entry point
+    expect(readme).toContain('pnpm canvas');
+
+    const buildPlugin = readFileSync(join(appDir, 'docs/building-a-plugin.md'), 'utf8');
+    expect(buildPlugin).toContain('pnpm canvas new plugin');
+
+    const pkg = readJson(join(appDir, 'package.json'));
+    expect(pkg.scripts.canvas).toBeDefined();
+    expect(pkg.devDependencies.tsx).toBeDefined();
   });
 
   it('seeds AI instructions (AGENTS.md + Copilot instructions pointing at canvas)', () => {
