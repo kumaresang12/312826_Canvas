@@ -1,5 +1,5 @@
 /**
- * Auth contracts — implemented by @riai/shell, consumed by plugins via useAuth().
+ * Auth contracts — implemented by @canvas/shell, consumed by plugins via useAuth().
  *
  * Key rule: in the RIAI BFF model the browser NEVER holds downstream tokens.
  * The BFF injects Authorization server-side from the cookie session.

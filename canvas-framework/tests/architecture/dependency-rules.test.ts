@@ -85,7 +85,7 @@ describe('@canvas/ui dependency rules', () => {
     expect(violators, `@canvas/ui must not import @canvas/shell:\n${violators.join('\n')}`).toHaveLength(0);
   });
 
-  it('does not import from @canvas/shell-contracts', () => {
+  it('does not import from @canvas/contracts', () => {
     const violators = uiFiles.filter(f => importsFrom(f, '@canvas/contracts'));
     expect(violators, `@canvas/ui must not import @canvas/contracts:\n${violators.join('\n')}`).toHaveLength(0);
   });
@@ -154,6 +154,6 @@ describe('@canvas/shell dependency sanity', () => {
 
   it('imports from @canvas/contracts somewhere', () => {
     const usesContracts = shellFiles.some(f => importsFrom(f, '@canvas/contracts'));
-    expect(usesContracts, '@canvas/shell should import from @canvas/shell-contracts').toBe(true);
+    expect(usesContracts, '@canvas/shell should import from @canvas/contracts').toBe(true);
   });
 });

@@ -6,7 +6,7 @@ declare global {
     /**
      * Legacy RIAI runtime config (the `web` app's ConfigMap shape). Read as a
      * fallback so a single deployment ConfigMap can feed both `web` and
-     * `web-new` during the transition.
+     * the new `riai-ui` product during the transition.
      */
     __RIAI_CONFIG__?: Record<string, string | undefined>;
   }

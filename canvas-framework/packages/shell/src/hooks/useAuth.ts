@@ -1,5 +1,5 @@
 /**
- * Re-exports useAuth from @riai/shell-contracts.
+ * Re-exports useAuth from @canvas/contracts.
  *
  * useAuth lives in shell-contracts so that both the shell and guest plugins
  * consume it from the same source — no circular dependency, one context instance.

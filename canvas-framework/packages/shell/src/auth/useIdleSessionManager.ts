@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
  *
  * The RIAI original also does proactive refresh-token renewal tied to token
  * expiry timestamps; that requires BFF refresh + expiry persistence which isn't
- * wired in web-new yet, so this is a clean debounced idle timeout. When the BFF
+ * wired into the canvas-framework shell yet, so this is a clean debounced idle timeout. When the BFF
  * refresh flow lands, the proactive-refresh branch can be reintroduced here.
  *
  * SSR/test-safe: no-ops when there is no window.

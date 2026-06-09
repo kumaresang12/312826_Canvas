@@ -19,7 +19,7 @@ const ShellHome: React.FC = () => {
         Select a plugin from the sidebar to get started.
       </p>
       {/*
-        <HelloWorld> is a standard @riai/ui component.
+        <HelloWorld> is a standard @canvas/ui component.
         If hello-world-plugin is loaded, its componentOverride fires here automatically.
       */}
       <HelloWorld message={`Welcome, ${user?.name ?? user?.email ?? 'there'}!`} />

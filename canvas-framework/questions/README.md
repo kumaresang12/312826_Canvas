@@ -18,7 +18,7 @@ When a question is answered, update the file with the answer and the date — do
 
 | File | Topic |
 |------|-------|
-| [component-library.md](./component-library.md) | `@riai/ui` strategy, Storybook, design system ownership |
+| [component-library.md](./component-library.md) | `@canvas/ui` strategy, Storybook, design system ownership |
 | [plugin-model.md](./plugin-model.md) | Plugin loading, discovery, auth gating, Phase 2 triggers |
 | [design-language.md](./design-language.md) | Per-plugin visual identity, UMP-Brief Figma, token ownership |
 | [testing-strategy.md](./testing-strategy.md) | Visual regression, CI requirements, coverage expectations |

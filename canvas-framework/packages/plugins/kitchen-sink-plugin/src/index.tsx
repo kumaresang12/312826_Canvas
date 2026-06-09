@@ -290,7 +290,7 @@ const StandalonePage: React.FC = () => (
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Shared UI helpers (local to this plugin — not from @riai/ui)
+// Shared UI helpers (local to this plugin — not from @canvas/ui)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
