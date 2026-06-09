@@ -13,6 +13,7 @@
     "@canvas/create-app": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^22.19.0",
     "typescript": "^5.5.3"
   }
 }
