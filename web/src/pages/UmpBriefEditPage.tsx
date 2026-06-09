@@ -11,7 +11,8 @@ import {
 } from 'react-icons/lu';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, getChannels, getUmpBaseUrl, patchBrief, submitBrief, UmpApiError } from '../api/ump-api';
+import { getBrief, getChannels, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
+import type { WrtSectionContext } from '../api/ump-api';
 import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CalendarPicker from '../components/brief/CalendarPicker';
@@ -236,6 +237,27 @@ function agentsFromBrief(brief: Brief | null, streamRunning: boolean): AgentInfo
   });
 }
 
+interface SectionCurrentFields {
+  selectedAudience?: string;
+  competitiveContext?: string;
+  messaging?: string;
+  selectedChannels?: string[];
+  selectedKpis?: string[];
+  region?: string[];
+}
+
+/** Validation rules per sectionId — constraints Raziya can surface to the user (RIAI-4685 AC4). */
+const SECTION_VALIDATION: Record<WrtSectionContext['sectionId'], Record<string, unknown>> = {
+  'audience-strategy': { required: ['selectedAudience'], minOptions: 1 },
+  'channel-mix':       { required: ['selectedChannels'], minItems: { selectedChannels: 1 } },
+  'kpi-review':        { required: ['selectedKpis'],     minItems: { selectedKpis: 2 } },
+  'budget-planning':   { required: [] },
+  'workflow-overview': {
+    required: ['competitiveContext', 'messaging'],
+    minLength: { competitiveContext: 10, messaging: 10 },
+  },
+};
+
 // Shorten a free-text value to a short brief name (mirrors the server rule:
 // <=6 words AND <=48 chars, truncated on a word boundary, trailing punctuation
 // stripped). Returns "" when nothing usable remains. Shared by briefDisplayName
@@ -254,7 +276,6 @@ function shortBriefName(text: string): string {
   }
   return s.replace(/[\s.,;:-]+$/, '').trim();
 }
-
 export default function UmpBriefEditPage() {
   const { projectId, briefId } = useParams<{ projectId: string; briefId: string }>();
   const [searchParams] = useSearchParams();
@@ -325,6 +346,14 @@ export default function UmpBriefEditPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [chatCollapsed, setChatCollapsed] = useState(false);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [activeSection, setActiveSection] = useState<string | null>(null);
+  const [liveMessages, setLiveMessages] = useState<import('../components/brief/types').ChatMessage[]>([]);
+  /** Accumulates AG-UI TEXT_MESSAGE_CHUNK tokens; flushed to liveMessages on RUN_FINISHED */
+  const streamingTextRef = useRef('');
+  const prevSectionIdRef = useRef<WrtSectionContext['sectionId'] | null>(null);
+  /** AbortController for the in-flight sectionChat SSE stream — aborted on unmount to prevent state updates after navigation. */
+  const chatAbortRef = useRef<AbortController | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
   // RIAI-4963 fidelity: the section checklist lives in the bottom Progress
@@ -454,6 +483,10 @@ export default function UmpBriefEditPage() {
     };
   }, []);
 
+  // Abort any in-flight sectionChat SSE stream on unmount to prevent
+  // React state updates on an unmounted component.
+  useEffect(() => () => { chatAbortRef.current?.abort(); }, []);
+
   // Hydrate attachments from localStorage when brief id is known.
   useEffect(() => {
     if (!briefId || briefId === 'pending') return;
@@ -572,9 +605,13 @@ export default function UmpBriefEditPage() {
     // TODO(RIAI-3656): backend schema for rich KPI rows; for now we
     // mirror the metricIds into the existing selectedKpis array so
     // completeness math + sticky progress pill keep working.
-    setSelectedKpis(kpiRows.map((r) => r.metricId));
-    void autoSave({ selectedKpis: kpiRows.map((r) => r.metricId) });
+    const ids = kpiRows.map((r) => r.metricId);
+    setSelectedKpis(ids);
+    void autoSave({ selectedKpis: ids });
     setKpiEditing(false);
+    // Advance phase so context chip updates from "Channel Mix" / "KPI Review" → "Timeline"
+    // when the user manually commits KPIs without going through the chat flow.
+    if (phase === 'channels' || phase === 'kpi') setPhase('timeline');
   }
 
   // Persist a field + refresh the auto-save timestamp on success. Soft-fail:
@@ -921,7 +958,46 @@ export default function UmpBriefEditPage() {
     setRegionEditing(true);
   }
 
-  function handleChatSubmit(text: string) {
+  function buildSectionContext(
+    phase: Phase,
+    brief: Brief | null,
+    currentFields: SectionCurrentFields = {},
+  ): WrtSectionContext {
+    const phaseMap: Record<Phase, { sectionId: WrtSectionContext['sectionId']; sectionName: string }> = {
+      generating:     { sectionId: 'workflow-overview',  sectionName: 'Brief Generation' },
+      selectAudience: { sectionId: 'audience-strategy',  sectionName: 'Audience Strategy' },
+      competitive:    { sectionId: 'audience-strategy',  sectionName: 'Audience Strategy' },
+      messaging:      { sectionId: 'workflow-overview',  sectionName: 'Messaging' },
+      channels:       { sectionId: 'channel-mix',        sectionName: 'Channel Mix' },
+      kpi:            { sectionId: 'kpi-review',         sectionName: 'KPI Review' },
+      timeline:       { sectionId: 'workflow-overview',  sectionName: 'Timeline' },
+      complete:       { sectionId: 'workflow-overview',  sectionName: 'Brief Complete' },
+      submitted:      { sectionId: 'workflow-overview',  sectionName: 'Brief Submitted' },
+    };
+    const { sectionId, sectionName } = phaseMap[phase];
+    return {
+      sectionId,
+      sectionName,
+      campaignName: brief?.name ?? brief?.projectId ?? '',
+      data: {
+        briefId:        brief?.id ?? null,
+        phase,
+        sectionType:    sectionId,
+        currentFields: {
+          selectedAudience:   currentFields.selectedAudience   ?? brief?.selectedAudience   ?? null,
+          competitiveContext: currentFields.competitiveContext ?? brief?.competitiveContext  ?? null,
+          messaging:          currentFields.messaging          ?? brief?.messaging           ?? null,
+          selectedChannels:   currentFields.selectedChannels  ?? brief?.selectedChannels    ?? [],
+          selectedKpis:       currentFields.selectedKpis      ?? brief?.selectedKpis        ?? [],
+          region:             currentFields.region            ?? brief?.region              ?? [],
+        },
+        validationRules: SECTION_VALIDATION[sectionId],
+        audienceOptions: brief?.audienceOptions?.length ?? 0,
+      },
+    };
+  }
+
+  async function handleChatSubmit(text: string) {
     if (phase === 'competitive') {
       setCompetitiveContext(text);
       void autoSave({ competitiveContext: text });
@@ -934,6 +1010,141 @@ export default function UmpBriefEditPage() {
       const cleaned = text.replace(/^add a kpi[:-]?\s*/i, '').trim();
       setCustomKpiUserMessage(text);
       setCustomKpi(cleaned.length > 30 ? cleaned.slice(0, 30) : cleaned || 'Custom KPI');
+    }
+
+    // 2. Append user bubble then stream AI response via AG-UI SSE (RIAI-4686)
+    const now = new Date().toISOString();
+    setLiveMessages((prev) => [...prev, { from: 'user' as const, text, timestamp: now }]);
+    setChatLoading(true);
+    streamingTextRef.current = '';
+
+    // Build section context with current field snapshot (RIAI-4685 AC4).
+    // Fix #1 (Copilot): use activeSection → phase mapping so the sectionId
+    // sent to the backend always matches the context chip shown in ChatPanel.
+    // Fix #2 (Copilot): pass the submitted `text` as the value for the active
+    // section's field so the agent sees what the user just typed, not the
+    // stale pre-update state value.
+    const SECTION_TO_PHASE: Record<string, Phase> = {
+      audience:   'selectAudience',
+      competitor: 'competitive',
+      messaging:  'messaging',
+      channels:   'channels',
+      kpi:        'kpi',
+      timeline:   'timeline',
+      region:     'timeline',
+    };
+    const effectivePhase = (activeSection && SECTION_TO_PHASE[activeSection]) ?? phase;
+    const sectionCtx = buildSectionContext(effectivePhase, brief, {
+      selectedAudience:   selectedAudiences[0],
+      // Include submitted text for whichever section is active so the agent
+      // sees the value the user just entered (state update hasn't flushed yet).
+      competitiveContext: phase === 'competitive' ? text : competitiveContext,
+      messaging:          phase === 'messaging'   ? text : messaging,
+      selectedChannels,
+      selectedKpis,
+      region,
+    });
+
+    // scopeChanged = true when user crosses a section boundary mid-conversation (RIAI-4685 AC5)
+    const scopeChanged =
+      prevSectionIdRef.current !== null &&
+      prevSectionIdRef.current !== sectionCtx.sectionId;
+    prevSectionIdRef.current = sectionCtx.sectionId;
+
+    const abortController = new AbortController();
+    chatAbortRef.current = abortController;
+
+    try {
+      await sectionChat(
+        {
+          message: text,
+          sectionContext: sectionCtx,
+          conversationId: null,
+          scopeChanged,
+        },
+        {
+          onToken: (token) => {
+            streamingTextRef.current += token;
+          },
+          onDone: () => {
+            const responseText = streamingTextRef.current;
+            if (responseText) {
+              setLiveMessages((prev) => [
+                ...prev,
+                { from: 'agent' as const, text: responseText, timestamp: new Date().toISOString() },
+              ]);
+            }
+            // setChatLoading cleared in finally block — single clearing point
+
+            // Best-effort: apply AI-mentioned selections to the brief UI
+            const lower = responseText.toLowerCase();
+
+            // Audience — match segment name → auto-select
+            if ((phase === 'selectAudience' || phase === 'competitive') && selectedAudiences.length === 0 && brief?.audienceOptions) {
+              const matched = brief.audienceOptions.find((a) => lower.includes(a.name.toLowerCase()));
+              if (matched) {
+                setSelectedAudiences([matched.id]);
+                setAudienceDraft([matched.id]);
+                setAudienceEditing(false);
+                void autoSaveAudiences([matched.id]);
+                if (phase === 'selectAudience' || phase === 'generating') setPhase('competitive');
+              }
+            }
+
+            // Channels — match channel names → bulk-add any mentioned
+            if (brief?.channels?.length) {
+              const toAdd = brief.channels
+                .filter((ch) => !selectedChannels.includes(ch.id) && lower.includes(ch.name.toLowerCase()))
+                .map((ch) => ch.id);
+              if (toAdd.length > 0) {
+                const next = [...selectedChannels, ...toAdd];
+                setSelectedChannels(next);
+                void autoSave({ selectedChannels: next });
+                // Advance phase just like manual toggleChannel does
+                if (phase === 'channels') setPhase('kpi');
+              }
+            }
+
+            // KPIs — match KPI names → bulk-add any mentioned
+            if (brief?.kpiSuggestions?.length) {
+              const toAdd = brief.kpiSuggestions
+                .filter((k) => !selectedKpis.includes(k.id) && lower.includes(k.name.toLowerCase()))
+                .map((k) => k.id);
+              if (toAdd.length > 0) {
+                const next = [...selectedKpis, ...toAdd];
+                setSelectedKpis(next);
+                void autoSave({ selectedKpis: next });
+                if (phase === 'channels' || phase === 'kpi') setPhase('timeline');
+              }
+            }
+          },
+          onError: (code, message) => {
+            console.error(`[sectionChat] ${code}: ${message}`);
+            // setChatLoading cleared in finally block — single clearing point
+            setLiveMessages((prev) => [
+              ...prev,
+              { from: 'agent' as const, text: `Sorry, something went wrong (${code}). Please try again.`, timestamp: new Date().toISOString() },
+            ]);
+          },
+        },
+        abortController.signal,
+      );
+    } catch (err) {
+      // Fix #3 (Copilot): surface fetch/non-2xx errors to the user — previously
+      // only console.error'd, leaving the spinner with no visible failure message.
+      console.error('[sectionChat] unexpected error', err);
+      setLiveMessages((prev) => [
+        ...prev,
+        {
+          from: 'agent' as const,
+          text: 'Sorry, the request failed. Please check your connection and try again.',
+          timestamp: new Date().toISOString(),
+        },
+      ]);
+    } finally {
+      // Safety net: always clear loading state even if the stream closes
+      // without firing onDone/onError (e.g. empty body on server error).
+      setChatLoading(false);
     }
   }
 
@@ -1041,8 +1252,8 @@ export default function UmpBriefEditPage() {
       m.push({ text: 'Great! KPI added!', kpiChip: { label: customKpi, value: '≥ 2,000,000' } });
     }
 
-    return m;
-  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice, viewingSubmitted]);
+    return [...m, ...liveMessages];
+  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice, viewingSubmitted, liveMessages]);
 
   const isGenerating = phase === 'generating';
   const isStreaming = briefStream.isRunning;
@@ -1306,6 +1517,22 @@ export default function UmpBriefEditPage() {
           collapsed={chatCollapsed}
           onToggleCollapsed={() => setChatCollapsed((v) => !v)}
           onSubmit={isGenerating ? undefined : handleChatSubmit}
+          isLoading={chatLoading}
+          contextLabel={(() => {
+            // Only show context chip after "Do it myself" is chosen (RIAI-4684)
+            if (prefillChoice !== 'diy') return undefined;
+            if (!activeSection) return undefined;
+            const sectionLabels: Record<string, string> = {
+              audience:   'Audience Strategy',
+              competitor: 'Competitive Context',
+              messaging:  'Messaging',
+              channels:   'Channel Mix',
+              kpi:        'KPI Review',
+              timeline:   'Timeline',
+              region:     'Region',
+            };
+            return sectionLabels[activeSection] ?? undefined;
+          })()}
           inputPlaceholder={
             phase === 'competitive' ? 'Write the competitive context…'
             : phase === 'messaging' ? 'Describe the messaging architecture…'
@@ -1710,7 +1937,7 @@ export default function UmpBriefEditPage() {
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !audienceEditing && !!autoSavedAt}
                   onMenuClick={canEdit ? startAudienceEditing : undefined}
-                  onFocus={() => setFocusedBlock('audience')}
+                  onFocus={() => { setFocusedBlock('audience'); setActiveSection('audience'); }}
                 >
                   {audienceShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -1760,8 +1987,16 @@ export default function UmpBriefEditPage() {
                                 toggleAudienceDraft(seg.id);
                               }}
                               disabled={isGenerating || !inEditing}
-                              className={`flex flex-col text-left bg-white border rounded-xl overflow-hidden transition disabled:opacity-50 ${sel ? 'border-ink-900' : 'border-ink-100 hover:border-ink-300'}`}
+                              className={`relative flex flex-col text-left bg-white border-2 rounded-xl overflow-hidden transition disabled:opacity-50 ${sel ? 'border-ink-900 ring-2 ring-ink-900 ring-offset-1' : 'border-ink-100 hover:border-ink-300'}`}
                             >
+                              {/* Selected checkmark badge */}
+                              {sel && (
+                                <div className="absolute top-2 right-2 z-10 w-6 h-6 bg-ink-900 rounded-full flex items-center justify-center shadow">
+                                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                                    <path d="M2 6l3 3 5-5" stroke="white" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"/>
+                                  </svg>
+                                </div>
+                              )}
                               {/* Photo — TODO(RIAI-3656): replace imageBg gradient with
                                   a.imageUrl once Canon serves audience imagery. */}
                               {a.imageUrl ? (
@@ -1889,7 +2124,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
                   onMenuClick={canEdit ? startEdit : undefined}
-                  onFocus={() => setFocusedBlock('competitor')}
+                  onFocus={() => { setFocusedBlock('competitor'); setActiveSection('competitor'); }}
                 >
                   {competitorShimmer ? (
                     <div className="space-y-2">
@@ -2003,7 +2238,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
                   onMenuClick={canEdit ? startEdit : undefined}
-                  onFocus={() => setFocusedBlock('messaging')}
+                  onFocus={() => { setFocusedBlock('messaging'); setActiveSection('messaging'); }}
                 >
                   {messagingEditing ? (
                     <div className="relative">
@@ -2121,7 +2356,7 @@ export default function UmpBriefEditPage() {
                     hasContent: selectedChannels.length > 0,
                   })}
                   source="canon"
-                  onFocus={() => setFocusedBlock('channels')}
+                  onFocus={() => { setFocusedBlock('channels'); setActiveSection('channels'); }}
                   meta={
                     channelsShimmer
                       ? 'Ranking…'
@@ -2242,7 +2477,7 @@ export default function UmpBriefEditPage() {
                 <SectionCard
                   label="KPI"
                   // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
-                  onFocus={() => setFocusedBlock('kpi')}
+                  onFocus={() => { setFocusedBlock('kpi'); setActiveSection('kpi'); }}
                   state={deriveCardState({
                     backendStatus: brief?.sectionStatus?.kpi?.status,
                     isEditing: kpiEditing,
@@ -2441,7 +2676,7 @@ export default function UmpBriefEditPage() {
                     setTimelineError(null);
                     setTimelineEditing(true);
                   } : undefined}
-                  onFocus={() => setFocusedBlock('timeline')}
+                  onFocus={() => { setFocusedBlock('timeline'); setActiveSection('timeline'); }}
                 >
                   {timelineEditing ? (
                     <div>
@@ -2618,7 +2853,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
                   onMenuClick={canEdit ? startRegionEdit : undefined}
-                  onFocus={() => setFocusedBlock('region')}
+                  onFocus={() => { setFocusedBlock('region'); setActiveSection('region'); }}
                 >
                   {/* RIAI-5227 (Carlo QA): collapse on load. The grid only
                       shows while editing; an un-filled card shows a clickable
