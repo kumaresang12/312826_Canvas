@@ -106,8 +106,9 @@ def create_app() -> FastAPI:
         return response
 
     @app.get("/", tags=["Health"])
-    async def root():
+    async def root(request: Request):
         """Root endpoint for server status."""
+        enforce_internal_request(request, "root_status")
         return {"message": "Server successfully running"}
 
     @app.get("/health", tags=["Health"])
