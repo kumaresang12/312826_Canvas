@@ -23,10 +23,6 @@ function getAppBaseUrl(): string {
   return new URL(normalizedBase, window.location.origin).toString().replace(/\/$/, '');
 }
 
-function getAppHomeUrl(): string {
-  return `${getAppBaseUrl()}/home`;
-}
-
 function buildUrl(path: string): string {
   return `${API_BASE_URL}${path}`;
 }
@@ -91,10 +87,6 @@ export async function getCurrentSessionUser(): Promise<User | null> {
   }
   if (data.refresh_token_expires_at) {
     sessionStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT, data.refresh_token_expires_at);
-  }
-
-  if (window.location.href !== getAppHomeUrl()) {
-    window.location.assign(getAppHomeUrl());
   }
 
   return {
