@@ -1472,13 +1472,21 @@ export default function UmpBriefEditPage() {
           onToggleCollapsed={() => setChatCollapsed((v) => !v)}
           onSubmit={isGenerating ? undefined : handleChatSubmit}
           isLoading={chatLoading}
-          contextLabel={
-            phase === 'selectAudience' || phase === 'competitive' ? 'Audience Strategy'
-            : phase === 'channels' ? 'Channel Mix'
-            : phase === 'kpi' ? 'KPI Review'
-            : phase === 'timeline' ? 'Timeline'
-            : undefined
-          }
+          contextLabel={(() => {
+            // Only show context chip after "Do it myself" is chosen (RIAI-4684)
+            if (prefillChoice !== 'diy') return undefined;
+            if (!activeSection) return undefined;
+            const sectionLabels: Record<string, string> = {
+              audience:   'Audience Strategy',
+              competitor: 'Competitive Context',
+              messaging:  'Messaging',
+              channels:   'Channel Mix',
+              kpi:        'KPI Review',
+              timeline:   'Timeline',
+              region:     'Region',
+            };
+            return sectionLabels[activeSection] ?? undefined;
+          })()}
           inputPlaceholder={
             phase === 'competitive' ? 'Write the competitive context…'
             : phase === 'messaging' ? 'Describe the messaging architecture…'
@@ -1873,7 +1881,7 @@ export default function UmpBriefEditPage() {
                   meta={audienceShimmer ? 'Analysing via AI…' : segmentsFound > 0 ? `${segmentsFound} Audience segments found` : undefined}
                   saved={done && !audienceEditing && !!autoSavedAt}
                   onMenuClick={canEdit ? startAudienceEditing : undefined}
-                  onFocus={() => setFocusedBlock('audience')}
+                  onFocus={() => { setFocusedBlock('audience'); setActiveSection('audience'); }}
                 >
                   {audienceShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -2060,7 +2068,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !competitorEditing && !competitorShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !competitorEditing && !!autoSavedAt}
                   onMenuClick={canEdit ? startEdit : undefined}
-                  onFocus={() => setFocusedBlock('competitor')}
+                  onFocus={() => { setFocusedBlock('competitor'); setActiveSection('competitor'); }}
                 >
                   {competitorShimmer ? (
                     <div className="space-y-2">
@@ -2174,7 +2182,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !messagingEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !messagingEditing && !!autoSavedAt}
                   onMenuClick={canEdit ? startEdit : undefined}
-                  onFocus={() => setFocusedBlock('messaging')}
+                  onFocus={() => { setFocusedBlock('messaging'); setActiveSection('messaging'); }}
                 >
                   {messagingEditing ? (
                     <div className="relative">
@@ -2292,7 +2300,7 @@ export default function UmpBriefEditPage() {
                     hasContent: selectedChannels.length > 0,
                   })}
                   source="canon"
-                  onFocus={() => setFocusedBlock('channels')}
+                  onFocus={() => { setFocusedBlock('channels'); setActiveSection('channels'); }}
                   meta={
                     channelsShimmer
                       ? 'Ranking…'
@@ -2413,7 +2421,7 @@ export default function UmpBriefEditPage() {
                 <SectionCard
                   label="KPI"
                   // RIAI-4963 #4: previously unwired → rail stayed on EmptyState
-                  onFocus={() => setFocusedBlock('kpi')}
+                  onFocus={() => { setFocusedBlock('kpi'); setActiveSection('kpi'); }}
                   state={deriveCardState({
                     backendStatus: brief?.sectionStatus?.kpi?.status,
                     isEditing: kpiEditing,
@@ -2612,7 +2620,7 @@ export default function UmpBriefEditPage() {
                     setTimelineError(null);
                     setTimelineEditing(true);
                   } : undefined}
-                  onFocus={() => setFocusedBlock('timeline')}
+                  onFocus={() => { setFocusedBlock('timeline'); setActiveSection('timeline'); }}
                 >
                   {timelineEditing ? (
                     <div>
@@ -2789,7 +2797,7 @@ export default function UmpBriefEditPage() {
                   attribution={done && !regionEditing ? 'Last edited by Amara O.' : undefined}
                   saved={done && !regionEditing && !!autoSavedAt}
                   onMenuClick={canEdit ? startRegionEdit : undefined}
-                  onFocus={() => setFocusedBlock('region')}
+                  onFocus={() => { setFocusedBlock('region'); setActiveSection('region'); }}
                 >
                   {/* RIAI-5227 (Carlo QA): collapse on load. The grid only
                       shows while editing; an un-filled card shows a clickable

@@ -59,6 +59,10 @@ interface ChatPanelProps {
   onSubmit?: (text: string) => void;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
+  /** Show a context chip above the input (e.g. "Audience Strategy") — RIAI-4684 */
+  contextLabel?: string;
+  /** Show a loading spinner in the input area while AI is streaming — RIAI-4684 */
+  isLoading?: boolean;
 }
 
 export default function ChatPanel({
@@ -68,6 +72,8 @@ export default function ChatPanel({
   onSubmit,
   collapsed,
   onToggleCollapsed,
+  contextLabel,
+  isLoading,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -234,6 +240,28 @@ export default function ChatPanel({
       </div>
 
       <div className="px-5 py-4">
+        {/* Context chip — shows which section the chat is scoped to (RIAI-4684) */}
+        {contextLabel && (
+          <div className="flex items-center gap-1 mb-2">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-ink-100 text-[11px] text-ink-600">
+              Context: {contextLabel}
+              <button
+                type="button"
+                className="ml-0.5 text-ink-400 hover:text-ink-700"
+                onClick={() => {/* dismiss handled by parent via activeSection */}}
+              >✕</button>
+            </span>
+          </div>
+        )}
+        {/* Loading indicator while AI is streaming (RIAI-4684) */}
+        {isLoading && (
+          <div className="flex items-center gap-1.5 mb-2 text-[11px] text-ink-400">
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-ink-400 animate-bounce [animation-delay:0ms]" />
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-ink-400 animate-bounce [animation-delay:150ms]" />
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-ink-400 animate-bounce [animation-delay:300ms]" />
+            <span>AI is thinking…</span>
+          </div>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
