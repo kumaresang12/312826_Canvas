@@ -59,7 +59,10 @@ jobs:
 
       - name: Write auth.json from secret
         working-directory: QA
-        run: echo '${{ secrets.AUTH_STATE }}' > auth.json
+        run: |
+          cat > auth.json <<'EOF'
+          ${{ secrets.AUTH_STATE }}
+          EOF
 
       - name: Run smoke tests
         working-directory: QA

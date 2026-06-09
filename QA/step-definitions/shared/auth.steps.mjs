@@ -36,9 +36,24 @@ Given(
 
     // Final check — if we are still on a login page, the session has expired
     const url = this.page.url();
+    let hostname = "";
+    let pathname = "";
+    try {
+      const parsedUrl = new URL(url);
+      hostname = parsedUrl.hostname.toLowerCase();
+      pathname = parsedUrl.pathname;
+    } catch {
+      // Keep graceful behavior if URL parsing fails
+    }
+
+    const isMicrosoftLoginHost =
+      hostname === "login.microsoftonline.com" ||
+      hostname === "microsoftonline.com" ||
+      hostname.endsWith(".microsoftonline.com");
+
     const isStuckOnLogin =
-      url.includes("login.microsoftonline") ||
-      url.includes("microsoftonline.com")   ||
+      isMicrosoftLoginHost ||
+      pathname.includes("/keycloak") ||
       url.includes("/keycloak");
 
     if (isStuckOnLogin) {
