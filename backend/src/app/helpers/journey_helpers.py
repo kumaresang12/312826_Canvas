@@ -347,10 +347,19 @@ def _normalize_requested_phases(
     indexed_phases = list(enumerate(raw_phases))
     indexed_phases.sort(
         key=lambda item: (
-            _to_int_or_none(item[1].get("order"))
-            or _to_int_or_none(item[1].get("phaseIndex"))
-            or (_to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) or -1) + 1
-            or (item[0] + 1),
+            (
+                _to_int_or_none(item[1].get("order"))
+                if _to_int_or_none(item[1].get("order")) is not None
+                else (
+                    _to_int_or_none(item[1].get("phaseIndex"))
+                    if _to_int_or_none(item[1].get("phaseIndex")) is not None
+                    else (
+                        (_to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) + 1)
+                        if _to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) is not None
+                        else (item[0] + 1)
+                    )
+                )
+            ),
             item[0],
         )
     )
@@ -755,10 +764,19 @@ def reconcile_put_draft_update_flow(
         indexed_phases = list(enumerate(requested_phases))
         indexed_phases.sort(
             key=lambda item: (
-                _to_int_or_none(item[1].get("order"))
-                or _to_int_or_none(item[1].get("phaseIndex"))
-                or (_to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) or -1) + 1
-                or (item[0] + 1),
+                (
+                    _to_int_or_none(item[1].get("order"))
+                    if _to_int_or_none(item[1].get("order")) is not None
+                    else (
+                        _to_int_or_none(item[1].get("phaseIndex"))
+                        if _to_int_or_none(item[1].get("phaseIndex")) is not None
+                        else (
+                            (_to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) + 1)
+                            if _to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) is not None
+                            else (item[0] + 1)
+                        )
+                    )
+                ),
                 item[0],
             )
         )

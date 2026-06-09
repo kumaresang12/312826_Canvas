@@ -3292,7 +3292,7 @@ async def handleIHResponse(
                         chat_id=chat_id,
                         project_id=project_id,
                         flow_json=fallback_flow,
-                        execution_payload=exec_payload if isinstance(exec_payload, dict) else None,
+                        execution_payload=exec_payload if isinstance(exec_payload, dict) else {},
                         existing_journey_id=existing_jid,
                         draft_update_context=draft_update_context,
                         tenant_id=tenant_id,
