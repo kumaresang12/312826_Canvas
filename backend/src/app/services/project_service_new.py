@@ -435,10 +435,20 @@ def _initialize_em_project(
 
         logger.error("EM project initialization failed: %s", error_detail)
         if isinstance(error_detail, dict):
-            raise ValidationError(
-                str(error_detail.get("detail", "Enterprise Memory project initialization failed")),
-                details=error_detail,
+            raw_message = str(
+                error_detail.get("detail", "Enterprise Memory project initialization failed")
             )
+            # EM appends internal scoping ("for tenant '…', context '…', language '…'")
+            # to its duplicate-project message. Surface only the user-facing portion;
+            # the full detail is preserved in ``details`` for logs/debugging.
+            marker = " already exists"
+            marker_idx = raw_message.find(marker)
+            user_message = (
+                raw_message[: marker_idx + len(marker)] + "."
+                if marker_idx != -1
+                else raw_message
+            )
+            raise ValidationError(user_message, details=error_detail)
 
         raise ValidationError(str(error_detail))
 
