@@ -59,10 +59,6 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
       title: 'Enterprise Memory Admin',
       thumbnailKind: 'enterprise-memory-admin',
       group: 'recent',
-      projectLabel: 'Project Meridian',
-      ownerName: 'Pratap Shinde',
-      ownerInitials: 'PS',
-      updatedAtLabel: 'Just now',
     },
   },
 ];
