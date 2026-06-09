@@ -404,6 +404,7 @@ export default function UmpBriefEditPage() {
   // bypass) is removed: getObjective/getBudget(brief) now drive the cards
   // directly, and a manual edit simply updates brief.objective/budget.
   const [kpiRows, setKpiRows] = useState<KpiRow[]>([]);
+  const [kpiRowsSnapshot, setKpiRowsSnapshot] = useState<KpiRow[]>([]);
   const [kpiEditing, setKpiEditing] = useState(false);
   const [kpiAddOpen, setKpiAddOpen] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
@@ -612,6 +613,19 @@ export default function UmpBriefEditPage() {
     // Advance phase so context chip updates from "Channel Mix" / "KPI Review" → "Timeline"
     // when the user manually commits KPIs without going through the chat flow.
     if (phase === 'channels' || phase === 'kpi') setPhase('timeline');
+  }
+
+  // Snapshot the current rows when entering edit mode so Cancel can restore
+  // them — same pattern as startChannelsEdit / startRegionEdit (RIAI-6380).
+  function startKpiEdit() {
+    setKpiRowsSnapshot(kpiRows);
+    setKpiEditing(true);
+  }
+
+  function cancelKpiEdit() {
+    setKpiRows(kpiRowsSnapshot);
+    setKpiAddOpen(false);
+    setKpiEditing(false);
   }
 
   // Persist a field + refresh the auto-save timestamp on success. Soft-fail:
@@ -2495,7 +2509,7 @@ export default function UmpBriefEditPage() {
                   // RIAI-5033 — see Competitor Context for the TODO.
                   attribution={done && !kpiEditing && !kpisShimmer ? 'Last edited by Amara O.' : undefined}
                   saved={done && !kpiEditing && !!autoSavedAt}
-                  onMenuClick={canEdit ? () => setKpiEditing(true) : undefined}
+                  onMenuClick={canEdit ? startKpiEdit : undefined}
                 >
                   {kpisShimmer ? (
                     <div className="grid grid-cols-3 gap-3">
@@ -2507,7 +2521,7 @@ export default function UmpBriefEditPage() {
                     <WaitingForInput
                       onClick={() => {
                         ensureKpiSeed();
-                        setKpiEditing(true);
+                        startKpiEdit();
                       }}
                     />
                   ) : kpiEditing ? (
@@ -2594,10 +2608,7 @@ export default function UmpBriefEditPage() {
                         <div className="flex items-center gap-3">
                           <button
                             type="button"
-                            onClick={() => {
-                              setKpiAddOpen(false);
-                              setKpiEditing(false);
-                            }}
+                            onClick={cancelKpiEdit}
                             className="text-[12px] text-ink-500 hover:text-ink-900 transition"
                           >
                             Cancel

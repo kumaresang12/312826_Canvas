@@ -13,6 +13,10 @@ const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
 const APP_ORIGIN_SESSION_KEY = 'canvas.app.origin';
 const AUTH_ME_TIMEOUT_MS = window.location.hostname === 'localhost' ? 2000 : 8000;
 
+// Mirrors the same guard in AuthProvider — bypasses all BFF session checks
+// so local dev (no Canvas backend running) doesn't loop to /login.
+const DEV_AUTH_BYPASS = import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === 'true';
+
 // Single-flight guard so a burst of 401s (e.g. several UMP calls failing at
 // once) triggers exactly one SSO round-trip. Cleared in getCurrentSessionUser
 // once a fresh session is confirmed. Shared by authFetch and the UMP client.
@@ -54,6 +58,7 @@ export function redirectToSsoLogin(returnTo: string): void {
  * flight (callers can use this to decide whether to keep surfacing an error).
  */
 export function triggerSsoReauth(returnTo?: string): boolean {
+  if (DEV_AUTH_BYPASS) return false;
   if (sessionStorage.getItem(SSO_REDIRECT_GUARD_KEY) === '1') {
     return false;
   }
@@ -74,6 +79,7 @@ export function triggerSsoReauth(returnTo?: string): boolean {
  * `X-Skip-Sso-Redirect` keeps authFetch (if routed through it) from reacting.
  */
 export async function hasValidBffSession(): Promise<boolean> {
+  if (DEV_AUTH_BYPASS) return true;
   try {
     const res = await fetch(buildUrl('/v1/auth/me'), {
       method: 'GET',
