@@ -62,6 +62,11 @@ import AppTooltip from "./AppTooltip";
 import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
 import { AmsIncidentDashboard } from "./dashboard/AmsIncidentDashboard";
 import { DashboardGallery } from "./dashboard/DashboardGallery";
+import { MicroFrontendHost } from "../micro-frontends/MicroFrontendHost";
+import {
+  registerMicroFrontendTabListeners,
+  type MicroFrontendId,
+} from "../micro-frontends/registry";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
@@ -132,6 +137,7 @@ type DocTab = {
   isDashboard?: boolean;
   isAmsDashboard?: boolean;
   isUserDashboard?: boolean;
+  microFrontendId?: MicroFrontendId;
   amsForceAskAi?: boolean;
   amsDisableDashboardTab?: boolean;
   amsInitialChatSessionId?: string;
@@ -821,6 +827,7 @@ const Canvas: React.FC<CanvasProps> = ({
         !prev[0].isAmsDashboard &&
         !prev[0].isDashboard &&
         !prev[0].isUserDashboard &&
+        !prev[0].microFrontendId &&
         !prev[0].isMarketplace &&
         !prev[0].isProjects &&
         !prev[0].isWorklist &&
@@ -3125,6 +3132,12 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("open-favorites", handleOpenFavorites);
     window.addEventListener("open-dashboard", handleOpenDashboard);
     window.addEventListener("open-legacy-dashboard", handleOpenLegacyDashboard);
+    const unregisterMicroFrontendTabs = registerMicroFrontendTabListeners({
+      docTabsRef,
+      setDocTabs,
+      setActiveDocTabId,
+    });
+
     window.addEventListener("open-ams-dashboard", handleOpenAmsDashboard);
     window.addEventListener("open-chat-tab", handleOpenChatTab);
     window.addEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
@@ -3140,6 +3153,7 @@ const Canvas: React.FC<CanvasProps> = ({
         "open-legacy-dashboard",
         handleOpenLegacyDashboard,
       );
+      unregisterMicroFrontendTabs();
       window.removeEventListener("open-ams-dashboard", handleOpenAmsDashboard);
       window.removeEventListener("open-chat-tab", handleOpenChatTab);
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
@@ -3180,6 +3194,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isFavoritesActive = activeTab?.isFavorites === true;
   const isDashboardActive = activeTab?.isDashboard === true;
   const isUserDashboardActive = activeTab?.isUserDashboard === true;
+  const activeMicroFrontendId = activeTab?.microFrontendId;
   const isAmsDashboardActive = activeTab?.isAmsDashboard === true;
   const isAgentCreationActive = activeTab?.isAgentCreation === true;
   const isAgentsActive = activeTab?.isAgents === true;
@@ -3209,7 +3224,8 @@ const Canvas: React.FC<CanvasProps> = ({
                   const tabDisplayTitle =
                     tab.isAmsDashboard === true ||
                     tab.isDashboard === true ||
-                    tab.isUserDashboard === true
+                    tab.isUserDashboard === true ||
+                    tab.microFrontendId != null
                       ? tab.title
                       : (conversationTitle ?? tab.title);
                   return (
@@ -3356,6 +3372,16 @@ const Canvas: React.FC<CanvasProps> = ({
               }}
             >
               <MarketplaceDashboard />
+            </div>
+          ) : activeMicroFrontendId ? (
+            <div
+              className="w-full overflow-hidden bg-bg-default"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <MicroFrontendHost appId={activeMicroFrontendId} />
             </div>
           ) : isAmsDashboardActive ? (
             <div
