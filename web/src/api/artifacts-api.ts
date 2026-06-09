@@ -151,8 +151,9 @@ export async function downloadNotificationArtifact(opts: {
   const { artifactId, fileName, exportFormat, bucket, storageKey } = opts;
 
   if (bucket && storageKey) {
+    const apiBase = (getConfig('VITE_API_BASE_URL') ?? '').replace(/\/$/, '');
     const params = new URLSearchParams({ bucket_name: bucket, document_path: storageKey });
-    const url = `/v1/artifact/presigned-url?${params.toString()}`;
+    const url = `${apiBase}/v1/artifact/presigned-url?${params.toString()}`;
     const response = await authFetch(url);
     if (!response.ok) {
       const errorText = await response.text();
