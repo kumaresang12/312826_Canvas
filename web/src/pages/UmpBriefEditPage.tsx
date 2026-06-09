@@ -252,7 +252,7 @@ function shortBriefName(text: string): string {
     const lastSpace = clipped.lastIndexOf(' ');
     s = lastSpace > 0 ? clipped.slice(0, lastSpace) : clipped;
   }
-  return s.replace(/[\s.,;:\-]+$/, '').trim();
+  return s.replace(/[\s.,;:-]+$/, '').trim();
 }
 
 export default function UmpBriefEditPage() {
@@ -1201,7 +1201,7 @@ export default function UmpBriefEditPage() {
           <Link to={backUrl} className="text-ink-500 hover:text-ink-900 transition">Brief Creation</Link>
           <span className="text-ink-300">/</span>
           {briefNameLoading ? (
-            <span role="status" aria-live="polite" aria-busy="true" aria-current="page">
+            <span role="status" aria-busy="true">
               <span
                 className="inline-block h-4 w-40 bg-ink-100 shimmer rounded align-middle"
                 aria-hidden="true"
@@ -1209,7 +1209,7 @@ export default function UmpBriefEditPage() {
               <span className="sr-only">Generating brief name…</span>
             </span>
           ) : (
-            <span className="text-ink-900 font-medium" aria-current="page">{briefDisplayName}</span>
+            <span className="text-ink-900 font-medium">{briefDisplayName}</span>
           )}
         </nav>
         <div className="flex items-center gap-4 text-ink-500">
