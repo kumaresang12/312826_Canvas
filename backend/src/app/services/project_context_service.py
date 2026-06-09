@@ -950,7 +950,10 @@ def create_batch_contexts_with_files(
 					doc = documents[doc_idx]
 					if not isinstance(doc, dict):
 						raise ValidationError(f"EM response documents[{doc_idx}] must be an object")
-					presigned_url = str((doc.get("presigned_url_info") or {}).get("presigned_url") or "").strip()
+					presigned_url_info = doc.get("presigned_url_info")
+					presigned_url = ""
+					if isinstance(presigned_url_info, dict):
+						presigned_url = str(presigned_url_info.get("presigned_url") or "").strip()
 					if presigned_url:
 						context_presigned_urls.append(presigned_url)
 					context_attachments.append({
