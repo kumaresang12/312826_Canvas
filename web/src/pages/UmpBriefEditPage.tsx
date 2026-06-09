@@ -258,6 +258,24 @@ const SECTION_VALIDATION: Record<WrtSectionContext['sectionId'], Record<string, 
   },
 };
 
+// Shorten a free-text value to a short brief name (mirrors the server rule:
+// <=6 words AND <=48 chars, truncated on a word boundary, trailing punctuation
+// stripped). Returns "" when nothing usable remains. Shared by briefDisplayName
+// (what to show) and briefNameResolved (whether a real name exists) so the two
+// can never disagree and reintroduce the slug flash.
+function shortBriefName(text: string): string {
+  let s = text.trim().replace(/\s+/g, ' ');
+  const term = s.search(/[.!?](\s|$)/);
+  if (term > 0) s = s.slice(0, term);
+  const words = s.split(' ');
+  if (words.length > 6) s = words.slice(0, 6).join(' ');
+  if (s.length > 48) {
+    const clipped = s.slice(0, 48);
+    const lastSpace = clipped.lastIndexOf(' ');
+    s = lastSpace > 0 ? clipped.slice(0, lastSpace) : clipped;
+  }
+  return s.replace(/[\s.,;:-]+$/, '').trim();
+}
 export default function UmpBriefEditPage() {
   const { projectId, briefId } = useParams<{ projectId: string; briefId: string }>();
   const [searchParams] = useSearchParams();
@@ -1261,32 +1279,18 @@ export default function UmpBriefEditPage() {
   // <=48 chars, truncated on a WORD boundary. The previous `.slice(0,48)`
   // cut mid-word — e.g. "...among lapsed" became "...among lap".
   const briefDisplayName = useMemo(() => {
-    const shortName = (text: string): string => {
-      let s = text.trim().replace(/\s+/g, ' ');
-      const term = s.search(/[.!?](\s|$)/);
-      if (term > 0) s = s.slice(0, term);
-      const words = s.split(' ');
-      if (words.length > 6) s = words.slice(0, 6).join(' ');
-      if (s.length > 48) {
-        const clipped = s.slice(0, 48);
-        const lastSpace = clipped.lastIndexOf(' ');
-        s = lastSpace > 0 ? clipped.slice(0, lastSpace) : clipped;
-      }
-      return s.replace(/[\s.,;:\-]+$/, '').trim();
-    };
-
     if (brief?.name && brief.name.trim().length > 0) return brief.name.trim();
     const ef = (brief as unknown as {
       extractedFields?: Record<string, { value?: unknown }>;
     })?.extractedFields;
     const campaignName = ef?.campaign_name?.value;
     if (typeof campaignName === 'string' && campaignName.trim().length > 0) {
-      const n = shortName(campaignName);
+      const n = shortBriefName(campaignName);
       if (n.length > 0) return n;
     }
     const campaignObjective = ef?.campaign_objective?.value;
     if (typeof campaignObjective === 'string' && campaignObjective.trim().length > 0) {
-      const n = shortName(campaignObjective);
+      const n = shortBriefName(campaignObjective);
       if (n.length > 0) return n;
     }
     const slug = brief?.projectId ?? projectId ?? '';
@@ -1297,6 +1301,28 @@ export default function UmpBriefEditPage() {
       .map((w) => w[0]?.toUpperCase() + w.slice(1))
       .join(' ');
   }, [brief, projectId]);
+
+  // Drive the brief-name loading state. `briefNameResolved` is true once a real
+  // name source exists (brief.name → campaign_name → campaign_objective).
+  // `briefNameLoading` is true while the AI is still generating and no name has
+  // resolved yet — it gates the shimmer shown in the breadcrumb + title so we
+  // don't flash the humanised project slug ("Spring 2025") before the real
+  // name lands.
+  const briefNameResolved = useMemo(() => {
+    if (brief?.name && brief.name.trim().length > 0) return true;
+    const ef = (brief as unknown as {
+      extractedFields?: Record<string, { value?: unknown }>;
+    })?.extractedFields;
+    // Mirror briefDisplayName exactly: a source only counts as a real name if
+    // shortBriefName(...) yields something non-empty. Checking the raw string
+    // here would flip "resolved" true for a value that shortens to "" (e.g.
+    // punctuation-only), hiding the shimmer while the UI still shows the slug.
+    const cn = ef?.campaign_name?.value;
+    if (typeof cn === 'string' && shortBriefName(cn).length > 0) return true;
+    const co = ef?.campaign_objective?.value;
+    return typeof co === 'string' && shortBriefName(co).length > 0;
+  }, [brief]);
+  const briefNameLoading = (isStreaming || isGenerating) && !briefNameResolved;
 
   // Section TOC — the dropdown anchored to "Edit Sections" in the sub-toolbar.
   // Each row mirrors a block on the canvas; status is derived from the same
@@ -1385,7 +1411,17 @@ export default function UmpBriefEditPage() {
           <span className="text-ink-300">/</span>
           <Link to={backUrl} className="text-ink-500 hover:text-ink-900 transition">Brief Creation</Link>
           <span className="text-ink-300">/</span>
-          <span className="text-ink-900 font-medium">{briefDisplayName}</span>
+          {briefNameLoading ? (
+            <span role="status" aria-busy="true">
+              <span
+                className="inline-block h-4 w-40 bg-ink-100 shimmer rounded align-middle"
+                aria-hidden="true"
+              />
+              <span className="sr-only">Generating brief name…</span>
+            </span>
+          ) : (
+            <span className="text-ink-900 font-medium">{briefDisplayName}</span>
+          )}
         </nav>
         <div className="flex items-center gap-4 text-ink-500">
           <button
@@ -1570,7 +1606,17 @@ export default function UmpBriefEditPage() {
                   </div>
                 </div>
                 <h1 className="font-figma text-figma-4xl leading-[1.1] font-bold text-ink-900 tracking-tight">
-                  {briefDisplayName}
+                  {briefNameLoading ? (
+                    <>
+                      <span
+                        className="inline-block h-10 w-80 max-w-full bg-ink-100 shimmer rounded-lg align-middle"
+                        aria-hidden="true"
+                      />
+                      <span className="sr-only">Generating brief name…</span>
+                    </>
+                  ) : (
+                    briefDisplayName
+                  )}
                 </h1>
                 <div className="flex items-center justify-between mt-2">
                   <div className="text-[12px] text-ink-500">
