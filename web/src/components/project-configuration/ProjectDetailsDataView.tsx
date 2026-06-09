@@ -203,6 +203,12 @@ function teamMemberName(member: GetProjectTeamMember): string {
   return name.length > 0 ? name : "Unknown";
 }
 
+function teamMemberRoleLabel(role?: string | null): string {
+  const value = toDisplayValue(role);
+  if (value === "Sub Journey Owner") return "Owner";
+  return value;
+}
+
 interface ContextViewItem {
   id: string;
   contextId: string;
@@ -850,7 +856,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       <div className="space-y-2">
         {teamMembers.map((member) => {
           const name = teamMemberName(member);
-          const role = toDisplayValue(member.role);
+          const role = teamMemberRoleLabel(member.role);
           return (
             <div
               key={`${member.id}-${name}`}

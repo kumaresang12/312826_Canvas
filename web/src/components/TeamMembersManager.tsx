@@ -58,7 +58,11 @@ const PROJECT_ROLE_OPTIONS: DropdownOption[] = [
   { id: 'reviewer', label: 'Reviewer', value: 'Reviewer' },
 ];
 
-const OWNER_ROLE_OPTION: DropdownOption = PROJECT_ROLE_OPTIONS[0];
+const OWNER_ROLE_OPTION: DropdownOption = {
+  id: 'owner',
+  label: 'Owner',
+  value: 'Owner',
+};
 
 const NON_OWNER_ROLE_OPTIONS: DropdownOption[] = PROJECT_ROLE_OPTIONS;
 
@@ -320,7 +324,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                 <Dropdown
                   options={[OWNER_ROLE_OPTION]}
                   size="sm"
-                  value={member.role || 'Sub Journey Owner'}
+                  value={OWNER_ROLE_OPTION.value}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"
@@ -661,7 +665,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
               <div className="min-w-[140px]">
                 <Dropdown
                   options={[OWNER_ROLE_OPTION]}
-                  value={member.role || 'Sub Journey Owner'}
+                  value={OWNER_ROLE_OPTION.value}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"
