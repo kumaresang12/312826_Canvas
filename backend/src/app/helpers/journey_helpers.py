@@ -459,7 +459,18 @@ def _merge_generated_step_into_requested_step(
     generated = copy.deepcopy(generated_step) if isinstance(generated_step, dict) else {}
     existing = copy.deepcopy(existing_step) if isinstance(existing_step, dict) else {}
 
-    for key in ("title", "Step Name", "description", "stepDescription", "agent", "agent_matches", "icon"):
+    for key in (
+        "agent",
+        "agent_matches",
+        "icon",
+        "primaryAgent",
+        "primaryScore",
+        "secondaryAgents",
+        "toolMetadata",
+        "justification",
+        "skills",
+        "isParallelizable",
+    ):
         generated_value = generated.get(key)
         if generated_value is None:
             continue
@@ -709,6 +720,160 @@ def reconcile_put_draft_update_flow(
             request_id_to_final_id.get(str(requested_map_step)) if requested_map_step is not None else None
         )
 
+        depends_on = requested_step.get("dependsOn")
+        if isinstance(depends_on, list):
+            remapped_depends: list[str] = []
+            for dep in depends_on:
+                if dep is None:
+                    continue
+                dep_text = str(dep)
+                remapped_depends.append(request_id_to_final_id.get(dep_text, dep_text))
+            final_step["dependsOn"] = remapped_depends
+
+    # Preserve nested phase/subPhase structure from requested payload when present.
+    requested_phases = [
+        copy.deepcopy(phase)
+        for phase in list(requested_norm.get("phases") or [])
+        if isinstance(phase, dict)
+    ]
+    has_any_subphases = any(
+        isinstance(phase.get("subPhases"), list) and len(phase.get("subPhases")) > 0
+        for phase in requested_phases
+    )
+    if requested_phases and has_any_subphases:
+        final_by_id = {
+            str(step.get("id")): step
+            for step in final_steps
+            if step.get("id") is not None
+        }
+
+        preserved_phases: list[dict] = []
+        preserved_phase_by_source: dict[str, dict] = {}
+        preserved_phase_by_title: dict[str, dict] = {}
+        used_final_ids: set[str] = set()
+
+        indexed_phases = list(enumerate(requested_phases))
+        indexed_phases.sort(
+            key=lambda item: (
+                _to_int_or_none(item[1].get("order"))
+                or _to_int_or_none(item[1].get("phaseIndex"))
+                or (_to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) or -1) + 1
+                or (item[0] + 1),
+                item[0],
+            )
+        )
+
+        for phase_index, (_, phase_source) in enumerate(indexed_phases, start=1):
+            phase_id = str(phase_source.get("id") or f"phase-{phase_index}")
+            phase_title = _extract_phase_title_from_phase(phase_source) or f"Phase {phase_index}"
+            phase_out = {
+                "id": phase_id,
+                "order": phase_index,
+                "title": phase_title,
+                "phaseIndex": phase_index,
+                "layout": {"columnIndex": phase_index - 1},
+            }
+            if phase_source.get("description") is not None:
+                phase_out["description"] = phase_source.get("description")
+            if phase_source.get("color") is not None:
+                phase_out["color"] = phase_source.get("color")
+
+            subphases_out: list[dict] = []
+            for subphase_index, subphase_source in enumerate(
+                [sp for sp in list(phase_source.get("subPhases") or []) if isinstance(sp, dict)],
+                start=1,
+            ):
+                subphase_id = str(
+                    subphase_source.get("id") or f"subphase-{phase_index}-{subphase_index}"
+                )
+                subphase_out = {
+                    "id": subphase_id,
+                    "parentPhaseId": phase_id,
+                    "order": subphase_index,
+                    "title": subphase_source.get("title")
+                    or subphase_source.get("subPhaseTitle")
+                    or f"Subphase {subphase_index}",
+                    "description": subphase_source.get("description") or "",
+                    "steps": [],
+                }
+
+                for nested_order, requested_nested_step in enumerate(
+                    [s for s in list(subphase_source.get("steps") or []) if isinstance(s, dict)],
+                    start=1,
+                ):
+                    requested_nested_id = requested_nested_step.get("id")
+                    if requested_nested_id is None:
+                        continue
+                    mapped_id = request_id_to_final_id.get(
+                        str(requested_nested_id), str(requested_nested_id)
+                    )
+                    final_step = final_by_id.get(mapped_id)
+                    if not final_step:
+                        continue
+                    nested_step_out = copy.deepcopy(final_step)
+                    nested_step_out["order"] = nested_order
+                    subphase_out["steps"].append(nested_step_out)
+                    used_final_ids.add(str(mapped_id))
+
+                subphases_out.append(subphase_out)
+
+            phase_out["subPhases"] = subphases_out
+            preserved_phases.append(phase_out)
+            preserved_phase_by_source[phase_id] = phase_out
+            normalized_title = _normalize_text(phase_title)
+            if normalized_title and normalized_title not in preserved_phase_by_title:
+                preserved_phase_by_title[normalized_title] = phase_out
+
+        # Keep unmatched flat steps visible in nested tree.
+        for step in final_steps:
+            step_id = str(step.get("id") or "")
+            if not step_id or step_id in used_final_ids:
+                continue
+            phase_id = str(step.get("phaseId") or "")
+            phase_target = preserved_phase_by_source.get(phase_id)
+            if not phase_target:
+                continue
+            subphases = phase_target.get("subPhases") or []
+            if not subphases:
+                subphases = [
+                    {
+                        "id": f"subphase-{phase_target.get('phaseIndex', 1)}-1",
+                        "parentPhaseId": phase_target["id"],
+                        "order": 1,
+                        "title": "Unspecified Subphase",
+                        "description": "",
+                        "steps": [],
+                    }
+                ]
+                phase_target["subPhases"] = subphases
+
+            nested_step_out = copy.deepcopy(step)
+            nested_step_out["order"] = len(subphases[0].get("steps") or []) + 1
+            subphases[0]["steps"].append(nested_step_out)
+
+        phases = preserved_phases
+        phase_by_source = preserved_phase_by_source
+        phase_by_title = preserved_phase_by_title
+
+        # Reflect subphase assignment on flat steps for UI consumers that rely on
+        # top-level step fields in workflow-definition shape.
+        step_subphase_id: dict[str, str] = {}
+        for phase in phases:
+            for subphase in list(phase.get("subPhases") or []):
+                subphase_id = subphase.get("id")
+                for nested_step in list(subphase.get("steps") or []):
+                    sid = nested_step.get("id")
+                    if sid is not None and subphase_id is not None:
+                        step_subphase_id[str(sid)] = str(subphase_id)
+
+        for step in final_steps:
+            sid = step.get("id")
+            if sid is None:
+                continue
+            resolved_subphase_id = step_subphase_id.get(str(sid))
+            if resolved_subphase_id:
+                step["subPhaseId"] = resolved_subphase_id
+
     workflow_source = copy.deepcopy(requested_norm.get("workflow") or {})
     if not workflow_source and requested_norm.get("workflow_title"):
         workflow_source = {"title": requested_norm.get("workflow_title")}
@@ -729,7 +894,12 @@ def reconcile_put_draft_update_flow(
         "edges": _build_edges_from_step_relationships(final_steps),
         "steps": final_steps,
         "phases": phases,
-        "$schema": "workflow-definition",
+        "$schema": str(
+            requested_norm.get("$schema")
+            or existing_norm.get("$schema")
+            or generated_norm.get("$schema")
+            or "workflow-definition"
+        ),
         "version": str(
             requested_norm.get("version")
             or existing_norm.get("version")
