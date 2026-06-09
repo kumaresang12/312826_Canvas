@@ -21,6 +21,7 @@ from sqlmodel import Session, select
 from app.db.engine import engine
 from app.db.models import ChatIngestion, ChatSession, ConversationHistory
 from app.services.chat_service import stream_and_log_chat_completion
+from app.helpers.conversation_helpers import update_conversation_message_content
 from app.utils.minio_client import MinioClient, build_object_path
 from app.utils.keycloak import exchange_token_for_access
 from app.utils.em_poller import wait_for_ingestion_ready_async
@@ -126,6 +127,7 @@ class ArtifactService:
         ask_mode: bool = False,
         model: str | None = None,
         reset_context: bool = False,
+        prompt_message_id: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Upload one or more documents to MinIO + Enterprise Memory and stream IH.
 
@@ -267,17 +269,34 @@ class ArtifactService:
             if not any(d.get("ingestion_id") == ingestion_id for d in documents):
                 documents.append({"ingestion_id": ingestion_id})
 
+        escaped_documents = ", ".join(
+            '{"ingestion_id": "%s"}' % doc["ingestion_id"]
+            for doc in documents
+        )
+        escaped_payload = '{"documents": [%s]}' % escaped_documents
+        chat_context_block = (
+            f"<!-- CHAT_CONTEXT -->\n{escaped_payload}\n<!-- CHAT_CONTEXT_END -->"
+        )
+
         if message:
-            escaped_documents = ", ".join(
-                '{"ingestion_id": "%s"}' % doc["ingestion_id"]
-                for doc in documents
-            )
-            escaped_payload = '{"documents": [%s]}' % escaped_documents
-            message = (
-                f"{message}\n<!-- CHAT_CONTEXT -->\n"
-                f"{escaped_payload}\n"
-                "<!-- CHAT_CONTEXT_END -->"
-            )
+            message = f"{message}\n{chat_context_block}"
+
+            if prompt_message_id:
+                try:
+                    update_conversation_message_content(
+                        prompt_message_id, message, message
+                    )
+                except Exception:
+                    logger.exception(
+                        "Failed to anchor CHAT_CONTEXT onto prompt row %s for chat_id=%s",
+                        prompt_message_id,
+                        chat_id,
+                    )
+        else:
+            # No prompt accompanied the upload. Send a minimal default prompt so
+            # IH still receives a non-empty user turn that references the
+            # documents, rather than an empty message.
+            message = f"Here is the document for reference.\n{chat_context_block}"
 
         # Decide whether to use a fixed delay or poll EM for readiness based
         # on the localized in-file config above. Keep behavior localized

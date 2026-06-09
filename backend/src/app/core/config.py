@@ -236,7 +236,9 @@ class Settings(BaseSettings):
     em_api_key: str = Field(default="",description="Enterprise Memory API key")
     em_audience: str = Field(default="", description="Audience for Enterprise Memory access tokens")
     
+    # AWS Agent Build & Deployment settings
     s3_build_bucket: str = Field(default="riai-dev01-builder-agent-artifacts", description="S3 bucket name for CodeBuild agent source zips")
+    codebuild_project_name: str = Field(default="dev01-canvas-agent-builder", description="AWS CodeBuild project name for building agent Docker images")
     
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")

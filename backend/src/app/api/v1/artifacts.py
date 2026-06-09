@@ -535,6 +535,7 @@ async def upload_document(
         )
 
         # Persist the optional prompt as an explicit user chat message row.
+        # ``prompt_text`` was already computed above for the guardrails check.
         prompt_message_id: str | None = None
         if prompt_text:
             prompt_message_id = log_conversation_message(
@@ -569,6 +570,7 @@ async def upload_document(
                 ask_mode=ask_mode,
                 reset_context=bool(guardrails_confirmed and reset_context),
                 model=model,
+                prompt_message_id=prompt_message_id,
             ),
             media_type="text/event-stream",
         )

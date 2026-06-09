@@ -19,6 +19,54 @@ const EARLY_ACCESS_REQUEST_URL = API_BASE_URL
   ? `${API_BASE_URL}/v1/early-access/request`
   : '/v1/early-access/request';
 
+const DISALLOWED_SQL_TOKENS = [';', '--', "'", '"', '/*', '*/'];
+const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+function containsDisallowedSqlTokens(value: string): boolean {
+  return DISALLOWED_SQL_TOKENS.some((token) => value.includes(token));
+}
+
+function validateEarlyPreviewPayload(payload: EarlyPreviewFormState): string | null {
+  const email = payload.email.trim().toLowerCase();
+  const businessAndRegions = payload.businessAndRegions.trim();
+  const marketsIndustryDetails = payload.marketsIndustryDetails.trim();
+  const location = payload.location.trim();
+
+  if (!email || !businessAndRegions || !marketsIndustryDetails || !location) {
+    return 'Please fill all required fields.';
+  }
+
+  if (email.length > 254) {
+    return 'Email must be 254 characters or fewer.';
+  }
+
+  if (!EMAIL_PATTERN.test(email)) {
+    return 'Please enter a valid email address.';
+  }
+
+  if (businessAndRegions.length > 255) {
+    return 'Business Unit must be 255 characters or fewer.';
+  }
+
+  if (marketsIndustryDetails.length > 1000) {
+    return 'Industry must be 1000 characters or fewer.';
+  }
+
+  if (location.length > 255) {
+    return 'Country must be 255 characters or fewer.';
+  }
+
+  if (
+    [email, businessAndRegions, marketsIndustryDetails, location].some((value) =>
+      containsDisallowedSqlTokens(value)
+    )
+  ) {
+    return 'Input contains disallowed characters.';
+  }
+
+  return null;
+}
+
 async function submitEarlyPreviewRequest(payload: EarlyPreviewFormState): Promise<boolean> {
   const requestPayload = {
     email: payload.email,
@@ -86,6 +134,12 @@ const EarlyPreviewPage: React.FC = () => {
 
       if (!formState.consentAccepted) {
         setSubmitError('Please accept the consent to continue.');
+        return;
+      }
+
+      const validationError = validateEarlyPreviewPayload(formState);
+      if (validationError) {
+        setSubmitError(validationError);
         return;
       }
 

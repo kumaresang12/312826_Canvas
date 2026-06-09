@@ -36,6 +36,18 @@ function isRemediateContextHistoryMessage(
   return normalizeHistoryMessageType(apiMessage.type) === "remediate-context";
 }
 
+/**
+ * `workflow_id`, `execution_payload`, and `conversation_summary` rows are persisted
+ * only so Integration Hub can replay/summarize them; they carry no user-facing
+ * content. Hide from the chat transcript.
+ */
+function isInternalIhReplayHistoryMessage(
+  apiMessage: ChatSessionHistoryMessage,
+): boolean {
+  const type = normalizeHistoryMessageType(apiMessage.type);
+  return type === "workflow-id" || type === "execution-payload" || type === "conversation-summary";
+}
+
 function getMcpUiExtraFromHistory(
   msg: ChatSessionHistoryMessage,
 ): string | undefined {
@@ -354,7 +366,19 @@ export function historyApiMessageToChatMessages(
     return [];
   }
 
+  if (isInternalIhReplayHistoryMessage(apiMessage)) {
+    return [];
+  }
+
   if (normalizeHistoryMessageType(apiMessage.type) === "journey-source") {
+    return [];
+  }
+
+  // system_generated rows carry reasoning/chain-of-thought data; they are
+  // processed separately by mergeHistoryChainOfThought and must not appear
+  // as visible chat bubbles (mirrors the streaming path where these events
+  // are routed to reasoningThread, never to message content).
+  if (normalizeHistoryMessageType(apiMessage.type) === "system-generated") {
     return [];
   }
 

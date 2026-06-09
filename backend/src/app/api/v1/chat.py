@@ -39,7 +39,10 @@ from app.services.chat_service import (
     _log_project_context_message,
     _format_message_with_project_context,
 )
-from app.helpers.conversation_helpers import update_conversation_system_event
+from app.helpers.conversation_helpers import (
+    get_conversation_history_with_raw_content,
+    update_conversation_system_event,
+)
 from app.guardrails.reason_sanitizer import sanitize_user_visible_reason
 from app.guardrails.runner import check_user_prompt
 from app.services.project_service_new import get_project_context_for_ih
@@ -1179,21 +1182,6 @@ async def stream_chat_handler(
             trigger_reason,
         )
 
-        # Log user message to conversation history
-        user_message_id = log_conversation_message(
-            chat_id=chat_id,
-            project_id=project_id,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            message=payload.message,
-            raw_message=payload.message,
-            role="User",
-            message_type="chat_message",
-            ask_mode=ask_mode,
-        )
-
-        # Retrieve all ingestion_ids previously uploaded under this chat so the
-        # IH request can reference every uploaded document for context.
         chat_documents = ArtifactService.get_documents_for_chat(chat_id)
         if chat_documents:
             logger.info(
@@ -1201,6 +1189,52 @@ async def stream_chat_handler(
                 len(chat_documents),
                 chat_id,
             )
+
+        doc_context_block = ""
+        if chat_documents:
+            _current_iids = {d.get("ingestion_id") for d in chat_documents if d.get("ingestion_id")}
+            _new_iids: set[str] = _current_iids
+            try:
+                _hist = get_conversation_history_with_raw_content(str(chat_id), tenant_id, user_id=user_id)
+                _hist_text = " ".join(h.get("raw_content") or h.get("content") or "" for h in (_hist or []))
+                _new_iids = {iid for iid in _current_iids if iid not in _hist_text}
+            except Exception:
+                logger.debug(
+                    "Failed to inspect conversation history for document-context anchoring (chat %s)",
+                    chat_id,
+                    exc_info=True,
+                )
+            if _new_iids:
+                _new_docs = [d for d in chat_documents if d.get("ingestion_id") in _new_iids]
+                doc_context_block = f"<!-- CHAT_CONTEXT -->\n{{'documents': {_new_docs}}}\n<!-- CHAT_CONTEXT_END -->"
+
+        # Build the message to persist, including CHAT_CONTEXT when new docs are present.
+        message_to_log = payload.message
+        if doc_context_block:
+            message_to_log = (
+                f"{payload.message}\n\n{doc_context_block}"
+                if payload.message.strip()
+                else f"Here is the document for reference. {doc_context_block}"
+            )
+            # Also append to message_to_send so IH receives it on this turn.
+            message_to_send = (
+                f"{message_to_send}\n\n{doc_context_block}"
+                if message_to_send.strip()
+                else f"Here is the document for reference. {doc_context_block}"
+            )
+
+        # Log user message to conversation history
+        user_message_id = log_conversation_message(
+            chat_id=chat_id,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=message_to_log,
+            raw_message=message_to_log,
+            role="User",
+            message_type="chat_message",
+            ask_mode=ask_mode,
+        )
 
         # Stream from Integration Hub and log assistant response
         return StreamingResponse(

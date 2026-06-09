@@ -402,6 +402,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const getCanvasDocument = useTabContentStore(
     (state) => state.getCanvasDocument,
   );
+  const getTabSessionSnapshot = useTabContentStore(
+    (state) => state.getSessionSnapshot,
+  );
   const setCanvasDocument = useTabContentStore(
     (state) => state.setCanvasDocument,
   );
@@ -465,7 +468,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         if (id) next.add(id);
       });
       if (currentChatIDState) next.add(currentChatIDState);
-      return Array.from(next);
+      const nextArray = Array.from(next);
+      if (
+        nextArray.length === prev.length &&
+        nextArray.every((id, index) => id === prev[index])
+      ) {
+        return prev;
+      }
+      return nextArray;
     });
   }, [activeChatIDs, currentChatIDState]);
 
@@ -576,6 +586,25 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         : initialAskMode === false
           ? "Agent"
           : undefined;
+  const effectiveRightPanelProjectId = useMemo(() => {
+    if (session?.projectId) {
+      return session.projectId;
+    }
+    if (sessionProjectId) {
+      return sessionProjectId;
+    }
+    const activeChatId = session?.sessionId ?? currentChatIDState ?? null;
+    if (!activeChatId) {
+      return undefined;
+    }
+    return getTabSessionSnapshot(activeChatId)?.projectId ?? undefined;
+  }, [
+    currentChatIDState,
+    getTabSessionSnapshot,
+    sessionProjectId,
+    session?.projectId,
+    session?.sessionId,
+  ]);
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
   const sendMessage = activeWorkerActions?.sendMessage;
@@ -981,10 +1010,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   // aborts in-flight requests, which would silently kill the user's
   // response. We poll the worker's ``activeStreams`` count for the current
   // chat and only send once it drops to 0 (with a 30s safety cap).
+  // shareProjectContext is intentionally omitted — only the plain confirmation
+  // text is sent to IH; no project name, project ID, or client name is injected.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
-        e as CustomEvent<{ message: string; chatSessionId?: string }>
+        e as CustomEvent<{ message: string; ihMessage?: string; chatSessionId?: string }>
       ).detail;
       if (
         detail?.chatSessionId != null &&
@@ -993,11 +1024,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       ) {
         return;
       }
-      const message = detail?.message;
-      if (!(typeof message === "string" && message.trim() && sendMessage)) {
+      const displayMessage = detail?.message;
+      const apiMessage = detail?.ihMessage ?? displayMessage;
+      if (!(typeof apiMessage === "string" && apiMessage.trim() && sendMessage)) {
         return;
       }
-      const trimmed = message.trim();
+      const trimmedApi = apiMessage.trim();
+      const targetChatId = detail?.chatSessionId ?? currentChatIDState ?? null;
+      const selectedAgent = targetChatId
+        ? useTabUiStore.getState().getSelectedAgent(targetChatId)
+        : null;
+      const isAskMode = selectedAgent === "Ask";
 
       const sendWhenIdle = (attempt = 0) => {
         const targetChat = detail?.chatSessionId ?? currentChatIdRef.current;
@@ -1011,8 +1048,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           setTimeout(() => sendWhenIdle(attempt + 1), 500);
           return;
         }
-        sendMessage(trimmed, undefined, {
-          shareProjectContext: true,
+        sendMessage(trimmedApi, undefined, {
+          askMode: isAskMode,
+          displayContent: displayMessage?.trim(),
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
         });
@@ -1337,7 +1375,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onSendMessage: sendMessage,
                       onCloseChat: handleCloseChat,
                       onMetadataSubmit: handleMetadataSubmit,
-                      projectId: session?.projectId,
+                      projectId: effectiveRightPanelProjectId,
                       chatSessionId: session?.sessionId,
                       onAddFileUploadMessages: addFileUploadMessages,
                       startTextStreamOnly,

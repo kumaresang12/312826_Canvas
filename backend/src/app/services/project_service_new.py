@@ -183,12 +183,19 @@ def _project_has_access(session: Session, project: Project, tenant_id: str, user
     if project.user_id == user_id or project.created_by == user_id:
         return True
 
-    for member in project.team_members or []:
-        if not isinstance(member, dict):
-            continue
-        member_user_id = member.get("user_id") or member.get("id")
-        if member_user_id is not None and str(member_user_id) == user_id:
-            return True
+    team_members = project.team_members
+    if isinstance(team_members, list):
+        for member in team_members:
+            if not isinstance(member, dict):
+                continue
+            member_user_id = member.get("user_id") or member.get("id")
+            if member_user_id is not None and str(member_user_id) == user_id:
+                return True
+
+        # When team_members JSON is present, treat it as the source of truth.
+        # This prevents stale rows in the legacy project_team_member table from
+        # granting access after a user is removed from the project team.
+        return False
 
     team_member_stmt = select(ProjectTeamMemberRecord).where(
         ProjectTeamMemberRecord.project_id == project.project_id,
@@ -868,9 +875,19 @@ def get_project_context_for_ih(
                 select(ProjectContext).where(ProjectContext.project_id == project_id)
             ).all()
             
+            chat_history_contexts: list[dict] = []
             for ctx in context_rows:
                 if ctx.ingestion_id:
                     documents.append({"ingestion_id": ctx.ingestion_id})
+                if str(ctx.status or "").strip().lower() == "chat_history_boundary":
+                    chat_history_contexts.append(
+                        {
+                            "context_id": str(ctx.context_id),
+                            "title": ctx.context_title or "Chat History Context",
+                            "content": ctx.context_description or "",
+                            "attachments": ctx.attachments or [],
+                        }
+                    )
 
             # Build response with project context
             return {
@@ -880,11 +897,36 @@ def get_project_context_for_ih(
                 "client": project.client or "",
                 "industry": project.industry or [],
                 "documents": documents,
+                "chat_history_contexts": chat_history_contexts,
             }
 
     except Exception as e:
         logger.error("Error fetching project context for IH %s: %s", project_id, e, exc_info=True)
         return {}
+
+
+def is_chat_session_in_ask_mode(chat_session_id: UUID, tenant_id: str) -> bool:
+    """Return True when the chat session has ask-mode conversation entries."""
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ConversationHistory.message_id)
+                .where(
+                    ConversationHistory.chat_id == chat_session_id,
+                    ConversationHistory.tenant_id == tenant_id,
+                    ConversationHistory.is_deleted.is_(False),
+                    func.lower(func.coalesce(ConversationHistory.mode, "")) == "ask",
+                )
+                .limit(1)
+            )
+            return session.exec(statement).first() is not None
+    except Exception:
+        logger.exception(
+            "Failed to evaluate ask mode for chat_session_id=%s tenant_id=%s",
+            chat_session_id,
+            tenant_id,
+        )
+        return False
 
 
 ITSM_PROJECT_NAME = "ITSM Remediation"
