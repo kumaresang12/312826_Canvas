@@ -334,6 +334,8 @@ export default function UmpBriefEditPage() {
   /** Accumulates AG-UI TEXT_MESSAGE_CHUNK tokens; flushed to liveMessages on RUN_FINISHED */
   const streamingTextRef = useRef('');
   const prevSectionIdRef = useRef<WrtSectionContext['sectionId'] | null>(null);
+  /** AbortController for the in-flight sectionChat SSE stream — aborted on unmount to prevent state updates after navigation. */
+  const chatAbortRef = useRef<AbortController | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
   // RIAI-4963 fidelity: the section checklist lives in the bottom Progress
@@ -462,6 +464,10 @@ export default function UmpBriefEditPage() {
       cancelled = true;
     };
   }, []);
+
+  // Abort any in-flight sectionChat SSE stream on unmount to prevent
+  // React state updates on an unmounted component.
+  useEffect(() => () => { chatAbortRef.current?.abort(); }, []);
 
   // Hydrate attachments from localStorage when brief id is known.
   useEffect(() => {
@@ -954,7 +960,7 @@ export default function UmpBriefEditPage() {
     return {
       sectionId,
       sectionName,
-      campaignName: brief ? `${brief.type} · ${brief.projectId}` : '',
+      campaignName: brief?.name ?? brief?.projectId ?? '',
       data: {
         briefId:        brief?.id ?? null,
         phase,
@@ -1027,6 +1033,9 @@ export default function UmpBriefEditPage() {
       prevSectionIdRef.current !== sectionCtx.sectionId;
     prevSectionIdRef.current = sectionCtx.sectionId;
 
+    const abortController = new AbortController();
+    chatAbortRef.current = abortController;
+
     try {
       await sectionChat(
         {
@@ -1047,7 +1056,7 @@ export default function UmpBriefEditPage() {
                 { from: 'agent' as const, text: responseText, timestamp: new Date().toISOString() },
               ]);
             }
-            setChatLoading(false);
+            // setChatLoading cleared in finally block — single clearing point
 
             // Best-effort: apply AI-mentioned selections to the brief UI
             const lower = responseText.toLowerCase();
@@ -1093,13 +1102,14 @@ export default function UmpBriefEditPage() {
           },
           onError: (code, message) => {
             console.error(`[sectionChat] ${code}: ${message}`);
-            setChatLoading(false);
+            // setChatLoading cleared in finally block — single clearing point
             setLiveMessages((prev) => [
               ...prev,
               { from: 'agent' as const, text: `Sorry, something went wrong (${code}). Please try again.`, timestamp: new Date().toISOString() },
             ]);
           },
         },
+        abortController.signal,
       );
     } catch (err) {
       // Fix #3 (Copilot): surface fetch/non-2xx errors to the user — previously
@@ -1225,7 +1235,7 @@ export default function UmpBriefEditPage() {
     }
 
     return [...m, ...liveMessages];
-  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice, viewingSubmitted, liveMessages]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [brief, briefStream.isRunning, customKpi, customKpiUserMessage, prefillChoice, viewingSubmitted, liveMessages]);
 
   const isGenerating = phase === 'generating';
   const isStreaming = briefStream.isRunning;

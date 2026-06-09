@@ -311,13 +311,19 @@ export interface SectionChatCallbacks {
  *
  * Token text arrives in `event.content` (not `event.token`).
  * Single-turn only — no server-side conversation history.
+ *
+ * Pass an `AbortSignal` to cancel the stream on component unmount and avoid
+ * state updates on an unmounted component.
  */
 export async function sectionChat(
   payload: WrtChatRequest,
   callbacks: SectionChatCallbacks,
+  signal?: AbortSignal,
 ): Promise<void> {
   const res = await fetch(`${umpBase()}/v1/section-chat/chat`, {
     method: 'POST',
+    credentials: 'include',  // send BFF session cookie so proxy can inject upstream Bearer
+    signal,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
@@ -326,6 +332,13 @@ export async function sectionChat(
     },
     body: JSON.stringify(payload),
   });
+
+  // Mirror umpFetch's 401 → reauth gate so an expired session triggers a
+  // transparent SSO round-trip instead of a raw error bubble.
+  if (await isSessionRequired(res)) {
+    beginUmpReauth();
+    throw new UmpSessionExpiredError();
+  }
 
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
