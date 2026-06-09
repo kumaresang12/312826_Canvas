@@ -73,10 +73,10 @@ async def ump_proxy(path: str, request: Request) -> Response:
             content=body,
         )
         upstream_resp = await client.send(upstream_req, stream=True)
-    except Exception as exc:
+    except Exception:
         await client.aclose()
-        logger.error("UMP proxy error — %s %s: %s", request.method, target, exc)
-        return Response(status_code=502, content=str(exc))
+        logger.exception("UMP proxy error — %s %s", request.method, target)
+        return Response(status_code=502, content="Upstream service unavailable")
 
     resp_headers = {
         k: v
