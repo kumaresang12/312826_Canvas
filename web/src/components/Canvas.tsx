@@ -29,7 +29,6 @@ import AgentsPage from "../pages/AgentsPage";
 import ProjectsPage from "../pages/ProjectsPage";
 import {
   useCanvasSessionStore,
-  getUiKindsFromPersistedTabs,
   useConversationTitleStore,
   useRightPanel,
   useStepProgress,
@@ -252,7 +251,7 @@ const Canvas: React.FC<CanvasProps> = ({
   sessionJourneyId,
   sessionProjectId,
   activeChatSessionId,
-  allChatSessionIds,
+  allChatSessionIds: _allChatSessionIds,
   onRequestNewChatTabStart,
   onRequestNewChatTab,
   onSelectChatTab,

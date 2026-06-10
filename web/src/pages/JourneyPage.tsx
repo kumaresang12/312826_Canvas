@@ -62,7 +62,6 @@ const JourneyPage: React.FC = () => {
     );
     const isRefresh = chatSessionIdParam != null && stored.includes(chatSessionIdParam);
     if (!isRefresh) clearPersistedTabs();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // intentionally mount-only
 
   // When the URL param changes while JourneyPage stays mounted (e.g. sidebar opens a
