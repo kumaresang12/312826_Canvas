@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { federation } from '@module-federation/vite';
 
 /**
- * @canvas/plugin-vite — Vite config factory for Canvas plugins.
+ * @canvas/federation — Vite config factory for Canvas plugins.
  *
  * External plugin teams install this package and call createPluginConfig()
  * in their vite.config.ts. It wires up Module Federation (Phase 2) so the
@@ -12,7 +12,7 @@ import { federation } from '@module-federation/vite';
  * @example
  * ```ts
  * // my-plugin/vite.config.ts
- * import { createPluginConfig } from '@canvas/plugin-vite';
+ * import { createPluginConfig } from '@canvas/federation';
  * export default createPluginConfig('my-plugin', './src/index.tsx');
  * ```
  *

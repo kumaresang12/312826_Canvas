@@ -14,7 +14,7 @@ unchanged; remote plugins are additive.
 
 | Piece | Role |
 |---|---|
-| `@canvas/plugin-vite` → `createPluginConfig(id, entry)` | Builds a plugin into a **Module Federation remote** — emits `remoteEntry.js`, exposes `./plugin`, shares React as a singleton. |
+| `@canvas/federation` → `createPluginConfig(id, entry)` | Builds a plugin into a **Module Federation remote** — emits `remoteEntry.js`, exposes `./plugin`, shares React as a singleton. |
 | `index.html` (in the plugin) | The remote is built as a small app that *also* emits `remoteEntry.js`, so Vite needs an HTML entry. (`canvas new plugin` generates it.) |
 | `VITE_CANVAS_PLUGINS` (env / runtime config) | A **JSON array of remotes** the host should load: `[{ id, entryPoint, name, version, metadata }]`. |
 | `pluginRegistry.registerRemote(config)` | Initialises the MF runtime (shared React singleton), `loadRemote('<id>/plugin')` over the network, and registers the returned `PluginModule`. Loads ESM remotes via `type: 'module'`. |

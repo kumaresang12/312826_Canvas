@@ -35,7 +35,7 @@ packages/
   ui/               @canvas/ui          — components, ThemeProvider, toasts (useToast), design tokens
   shell/            @canvas/shell       — host: AppRoutes, CanvasProvider, pluginRegistry, DevPanel,
                                             NotFound, auth adapters, routing, plugin lifecycle
-  plugin-vite/      @canvas/plugin-vite — createPluginConfig(): builds a plugin as an MF remote (Phase 2)
+  federation/      @canvas/federation — createPluginConfig(): builds a plugin as an MF remote (Phase 2)
   create-app/       @canvas/create-app  — app scaffolder
   cli/              @canvas/cli         — dev CLI: canvas new workspace | new plugin | new app | list plugins
   plugins/
@@ -102,7 +102,7 @@ pnpm install
 ```bash
 # point @canvas at your private registry (.npmrc), then:
 pnpm build               # builds all four packages to dist
-pnpm publish:packages    # publishes contracts, ui, plugin-vite, shell
+pnpm publish:packages    # publishes contracts, ui, federation, shell
 # a product app then installs "@canvas/shell": "^x" etc. — no vendored copy.
 ```
 

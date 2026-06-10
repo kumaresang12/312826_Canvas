@@ -422,7 +422,7 @@ function newPlugin(pluginName: string | undefined) {
       scripts: { build: 'vite build', typecheck: 'tsc --noEmit' },
       dependencies: { '@canvas/contracts': canvasRef },
       devDependencies: {
-        '@canvas/plugin-vite': canvasRef,
+        '@canvas/federation': canvasRef,
         '@module-federation/vite': '^1.16.4',
         '@types/react': '^18.3.12',
         '@vitejs/plugin-react': '^4.3.1',
@@ -443,7 +443,7 @@ function newPlugin(pluginName: string | undefined) {
       author: '',
     }, null, 2),
 
-    'vite.config.ts': `import { createPluginConfig } from '@canvas/plugin-vite';\n\nexport default createPluginConfig('${pluginId}', './src/index.tsx');\n`,
+    'vite.config.ts': `import { createPluginConfig } from '@canvas/federation';\n\nexport default createPluginConfig('${pluginId}', './src/index.tsx');\n`,
 
     // Required entry for the Module Federation remote build (Phase 2): the plugin is
     // built as a small app that also emits remoteEntry.js. Harmless in Phase 1.

@@ -4,9 +4,11 @@
   "version": "0.0.1",
   "scripts": {
     "dev": "pnpm --filter @canvas/shell dev",
-    "build": "pnpm --filter @canvas/contracts build && pnpm --filter @canvas/ui build && pnpm --filter @canvas/plugin-vite build && pnpm --filter @canvas/shell build",
+    "build": "pnpm --filter @canvas/contracts build && pnpm --filter @canvas/ui build && pnpm --filter @canvas/federation build && pnpm --filter @canvas/shell build",
     "preview": "pnpm --filter @canvas/shell preview",
-    "publish:packages": "pnpm --filter @canvas/contracts --filter @canvas/ui --filter @canvas/plugin-vite --filter @canvas/shell publish --access restricted --no-git-checks",
+    "publish:packages": "pnpm --filter @canvas/contracts --filter @canvas/ui --filter @canvas/federation --filter @canvas/shell publish --access restricted --no-git-checks",
+    "packages:pack": "node scripts/pack-packages.mjs",
+    "packages:ci": "node scripts/pack-packages.mjs --checks",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "test": "vitest run",

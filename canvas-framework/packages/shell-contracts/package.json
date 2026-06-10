@@ -1,6 +1,6 @@
 {
   "name": "@canvas/contracts",
-  "version": "0.1.0",
+  "version": "0.0.1-alpha.0",
   "description": "Shared types + hooks between @canvas/shell and all guest plugins (the seam).",
   "type": "module",
   "exports": {
@@ -13,7 +13,12 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "restricted"
+  },
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",

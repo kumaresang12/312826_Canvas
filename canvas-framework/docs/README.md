@@ -32,7 +32,7 @@ riai-canvas/
 │   ├── shell-contracts/          @canvas/contracts    — shared types + hooks (the seam)
 │   ├── ui/                       @canvas/ui           — components, ThemeProvider, toasts, tokens
 │   ├── shell/                    @canvas/shell        — host app: routing, auth, CanvasProvider
-│   ├── plugin-vite/              @canvas/plugin-vite  — createPluginConfig() (Phase 2 / MF)
+│   ├── federation/              @canvas/federation  — createPluginConfig() (Phase 2 / MF)
 │   ├── create-app/               @canvas/create-app   — app scaffolder (buildAppFiles)
 │   ├── cli/                      @canvas/cli          — dev CLI: canvas new workspace|plugin|app
 │   └── plugins/

@@ -34,7 +34,7 @@ packages/
   shell/               — host app (@canvas/shell): routing, auth, AppRoutes, pluginRegistry
   shell-contracts/     — shared types only (@canvas/contracts): zero runtime deps
   ui/                  — shared component library (@canvas/ui): ThemeProvider, components
-  plugin-vite/         — Vite config factory (@canvas/plugin-vite): createPluginConfig()
+  federation/         — Vite config factory (@canvas/federation): createPluginConfig()
   create-app/          — scaffold CLI (@canvas/create-app): pnpm create @canvas/app
   cli/                 — developer CLI (@canvas/cli): canvas new plugin | canvas list plugins
   plugins/

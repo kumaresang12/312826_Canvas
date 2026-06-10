@@ -95,7 +95,7 @@ describe('canvas new plugin', () => {
     const pkg = readJson(join(outDir, 'auth-panel-plugin/package.json'));
     expect(pkg.name).toBe('@canvas/auth-panel');
     expect(pkg.dependencies['@canvas/contracts']).toBeDefined();
-    expect(pkg.devDependencies?.['@canvas/plugin-vite']).toBeDefined();
+    expect(pkg.devDependencies?.['@canvas/federation']).toBeDefined();
     // Must NOT depend on @canvas/shell (architectural rule)
     expect(pkg.dependencies?.['@canvas/shell']).toBeUndefined();
     expect(pkg.peerDependencies).toMatchObject({ react: expect.any(String) });
@@ -144,12 +144,12 @@ describe('canvas new plugin', () => {
     expect(src).toContain('component: MetricsPage');
   });
 
-  it('vite.config.ts uses createPluginConfig from @canvas/plugin-vite', () => {
+  it('vite.config.ts uses createPluginConfig from @canvas/federation', () => {
     const outDir = makeTempDir();
     runCli(CLI, ['new', 'plugin', 'search', '--outdir', outDir], ROOT);
 
     const vite = readFileSync(join(outDir, 'search-plugin/vite.config.ts'), 'utf8');
-    expect(vite).toContain("from '@canvas/plugin-vite'");
+    expect(vite).toContain("from '@canvas/federation'");
     expect(vite).toContain('createPluginConfig');
   });
 
@@ -425,7 +425,7 @@ describe('canvas new workspace', () => {
   it('all @canvas/* packages are publishable (built dist + types, consistent)', () => {
     // For npm publishing (Option B) every package ships built dist + .d.ts and
     // points exports/main/module/types at it — consistently across all four.
-    for (const pkg of ['shell', 'ui', 'shell-contracts', 'plugin-vite']) {
+    for (const pkg of ['shell', 'ui', 'shell-contracts', 'federation']) {
       const json = readJson(join(ROOT, `packages/${pkg}/package.json`));
       const exp = json.exports?.['.'];
       expect(exp?.types, `${pkg} ships built types`).toBe('./dist/index.d.ts');

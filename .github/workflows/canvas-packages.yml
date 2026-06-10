@@ -1,0 +1,328 @@
+# =============================================================================
+# Canvas Framework — Build & Publish npm Packages
+# =============================================================================
+# Builds, tests, and publishes the four core @canvas/* packages:
+#   @canvas/contracts  @canvas/ui  @canvas/federation  @canvas/shell
+#
+# Follows the same install/lint/typecheck/test job pattern as pnpm-build-publish.yml
+# in 312826_ci-cd, but replaces Docker/ECR/S3 with npm package publishing.
+#
+# Registry is controlled entirely by the registry-url input — no registry URL is
+# baked into package.json. Swap the input to point at CodeArtifact, GitHub Packages,
+# Verdaccio, or any other npm-compatible registry without touching source.
+#
+# Triggers:
+#   - Push / PR touching canvas-framework/** → runs install + test + build (no publish)
+#   - workflow_dispatch → runs everything; defaults to dry-run for safety
+#
+# To publish for real:
+#   1. Trigger manually via Actions → Canvas Framework Packages → Run workflow
+#   2. Set dry-run = false and supply the target version (e.g. 0.2.0)
+# =============================================================================
+
+name: Canvas Framework Packages
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'canvas-framework/**'
+      - '!canvas-framework/**/*.md'
+      - '!canvas-framework/docs/**'
+      - '!canvas-framework/questions/**'
+
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'canvas-framework/**'
+      - '!canvas-framework/**/*.md'
+      - '!canvas-framework/docs/**'
+      - '!canvas-framework/questions/**'
+
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version to publish (e.g. 0.2.0). Leave empty to keep current package.json version.'
+        required: false
+        type: string
+        default: ''
+
+      registry-url:
+        description: 'npm registry URL. Defaults to GitHub Packages — swap for CodeArtifact URL when ready.'
+        required: false
+        type: string
+        default: 'https://npm.pkg.github.com'
+
+      dry-run:
+        description: 'Build and validate without actually publishing to the registry.'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write  # required for GitHub Packages publish
+
+env:
+  NODE_VERSION: '20'
+  PNPM_VERSION: '9'
+  WORKING_DIR: 'canvas-framework'
+
+jobs:
+  # ============================================
+  # JOB: INSTALL
+  # ============================================
+  install:
+    name: Install Dependencies
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: ${{ env.WORKING_DIR }}/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: ${{ env.WORKING_DIR }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache node_modules
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.WORKING_DIR }}/node_modules
+            ${{ env.WORKING_DIR }}/packages/*/node_modules
+          key: canvas-fw-${{ runner.os }}-${{ hashFiles('canvas-framework/pnpm-lock.yaml') }}
+
+  # ============================================
+  # JOB: TYPE CHECK  (parallel with test)
+  # ============================================
+  typecheck:
+    name: Type Check
+    runs-on: ubuntu-latest
+    needs: install
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.WORKING_DIR }}/node_modules
+            ${{ env.WORKING_DIR }}/packages/*/node_modules
+          key: canvas-fw-${{ runner.os }}-${{ hashFiles('canvas-framework/pnpm-lock.yaml') }}
+
+      - name: Type check all packages
+        working-directory: ${{ env.WORKING_DIR }}
+        run: pnpm -r typecheck
+
+  # ============================================
+  # JOB: TEST  (parallel with typecheck)
+  # ============================================
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    needs: install
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.WORKING_DIR }}/node_modules
+            ${{ env.WORKING_DIR }}/packages/*/node_modules
+          key: canvas-fw-${{ runner.os }}-${{ hashFiles('canvas-framework/pnpm-lock.yaml') }}
+
+      - name: Run test suite
+        working-directory: ${{ env.WORKING_DIR }}
+        run: pnpm test
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: ${{ env.WORKING_DIR }}/coverage/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ============================================
+  # JOB: BUILD & PACK
+  # Runs after both typecheck and test pass.
+  # Produces .tgz tarballs — the exact artifacts that get published.
+  # pnpm pack replaces workspace:* with the resolved version automatically.
+  # ============================================
+  build:
+    name: Build & Pack
+    runs-on: ubuntu-latest
+    needs: [typecheck, test]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.WORKING_DIR }}/node_modules
+            ${{ env.WORKING_DIR }}/packages/*/node_modules
+          key: canvas-fw-${{ runner.os }}-${{ hashFiles('canvas-framework/pnpm-lock.yaml') }}
+
+      - name: Sync version across all core packages
+        if: inputs.version != ''
+        working-directory: ${{ env.WORKING_DIR }}
+        run: node scripts/sync-version.mjs "${{ inputs.version }}"
+
+      - name: Build packages (dependency order)
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          pnpm --filter @canvas/contracts build
+          pnpm --filter @canvas/ui build
+          pnpm --filter @canvas/federation build
+          pnpm --filter @canvas/shell build
+
+      - name: Pack packages into tarballs
+        # pnpm pack replaces workspace:* → resolved version in the tarball.
+        # These are the exact files that will be published.
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          mkdir -p /tmp/canvas-tarballs
+          pnpm --filter @canvas/contracts pack --pack-destination /tmp/canvas-tarballs
+          pnpm --filter @canvas/ui pack --pack-destination /tmp/canvas-tarballs
+          pnpm --filter @canvas/federation pack --pack-destination /tmp/canvas-tarballs
+          pnpm --filter @canvas/shell pack --pack-destination /tmp/canvas-tarballs
+          echo ""
+          echo "📦 Tarballs created:"
+          ls -lh /tmp/canvas-tarballs/
+
+      - name: Upload tarballs as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: canvas-packages
+          path: /tmp/canvas-tarballs/*.tgz
+          retention-days: 30
+
+  # ============================================
+  # JOB: PUBLISH
+  # Only runs on push to main or workflow_dispatch.
+  # PRs and dev pushes run build/test but stop here.
+  # Dry-run is the default — must explicitly set dry-run=false to publish.
+  # ============================================
+  publish:
+    name: Publish to Registry
+    runs-on: ubuntu-latest
+    needs: build
+    if: |
+      always() &&
+      needs.build.result == 'success' &&
+      (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+
+    steps:
+      - name: Download tarballs
+        uses: actions/download-artifact@v4
+        with:
+          name: canvas-packages
+          path: /tmp/canvas-tarballs
+
+      - name: Setup Node.js with registry auth
+        # registry-url writes the correct .npmrc entry for the chosen registry.
+        # NODE_AUTH_TOKEN is picked up automatically by npm/pnpm from the environment.
+        # For CodeArtifact the token comes from AWS CLI (aws codeartifact get-authorization-token).
+        # For GitHub Packages it's GITHUB_TOKEN.
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          registry-url: ${{ inputs.registry-url || 'https://npm.pkg.github.com' }}
+
+      - name: Publish packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # For CodeArtifact, replace GITHUB_TOKEN with a CodeArtifact auth token secret:
+          # NODE_AUTH_TOKEN: ${{ secrets.CODEARTIFACT_AUTH_TOKEN }}
+        run: |
+          IS_DRY="${{ inputs.dry-run }}"
+          DRY_FLAG=""
+          if [ "$IS_DRY" != "false" ]; then
+            DRY_FLAG="--dry-run"
+            echo "🧪 DRY RUN — packages will be validated but not pushed to the registry"
+          else
+            echo "🚀 Publishing to ${{ inputs.registry-url || 'https://npm.pkg.github.com' }}"
+          fi
+
+          for tarball in /tmp/canvas-tarballs/*.tgz; do
+            echo ""
+            echo "→ Publishing: $(basename $tarball)"
+            npm publish "$tarball" $DRY_FLAG
+          done
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "## 📦 Canvas Framework Packages" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          VERSION="${{ inputs.version }}"
+          [ -z "$VERSION" ] && VERSION="(package.json version)"
+          REGISTRY="${{ inputs.registry-url || 'https://npm.pkg.github.com' }}"
+          IS_DRY="${{ inputs.dry-run }}"
+
+          echo "| | |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| Version | \`$VERSION\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| Registry | \`$REGISTRY\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| Dry run | $IS_DRY |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          echo "| Package | |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| \`@canvas/contracts\` | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| \`@canvas/ui\` | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| \`@canvas/federation\` | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| \`@canvas/shell\` | ✅ |" >> $GITHUB_STEP_SUMMARY
+
+          if [ "$IS_DRY" != "false" ]; then
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "> 🧪 Dry run — no packages were published" >> $GITHUB_STEP_SUMMARY
+            echo "> Re-run with **dry-run = false** to publish for real." >> $GITHUB_STEP_SUMMARY
+          fi

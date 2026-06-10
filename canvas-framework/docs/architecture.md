@@ -42,7 +42,7 @@ Every package has a defined position in this hierarchy. **The positions don't mo
 | `packages/ui/` | `@canvas/ui` | Shared React component library and component override registry |
 | `packages/shell/` | `@canvas/shell` | The running host application |
 | `packages/plugins/hello-world-plugin/` | `@canvas/example-plugin` | Skeleton example guest plugin |
-| `packages/plugins/` (root) | `@canvas/plugin-vite` | Universal Vite build config for plugins (Phase 2) |
+| `packages/plugins/` (root) | `@canvas/federation` | Universal Vite build config for plugins (Phase 2) |
 
 ---
 

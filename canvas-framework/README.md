@@ -22,7 +22,7 @@ canvas/
     shell/            @canvas/shell     — host app: routing, auth, plugin lifecycle
     shell-contracts/  @canvas/contracts — shared types + useAuth (no runtime deps)
     ui/               @canvas/ui        — ThemeProvider, components, override registry
-    plugin-vite/      @canvas/plugin-vite — Vite config factory for MF plugins
+    federation/      @canvas/federation — Vite config factory for MF plugins
     create-app/       @canvas/create-app  — scaffold CLI: pnpm create @canvas/app
     cli/              @canvas/cli         — dev CLI: canvas new plugin | list plugins
     plugins/
@@ -139,7 +139,7 @@ Generated structure:
 my-feature-plugin/
   package.json          ← depends on @canvas/contracts only (never @canvas/shell)
   plugin.config.json    ← id, name, version (auto-discovered by shell's vite.config)
-  vite.config.ts        ← uses createPluginConfig() from @canvas/plugin-vite
+  vite.config.ts        ← uses createPluginConfig() from @canvas/federation
   src/
     index.tsx           ← exports a PluginModule as default
     pages/
@@ -263,7 +263,7 @@ React is shared as a singleton so remotes don't ship their own.
 VITE_CANVAS_PLUGINS=[{"id":"reports","entryPoint":"https://cdn.example.com/reports/remoteEntry.js","name":"Reports","version":"1.0.0","metadata":{"author":"","description":""}}]
 ```
 
-A plugin builds into a remote via `createPluginConfig()` from `@canvas/plugin-vite`
+A plugin builds into a remote via `createPluginConfig()` from `@canvas/federation`
 (`pnpm build` → `dist/remoteEntry.js`).
 
 ➡️ **Proven end-to-end with a local run-through in [docs/module-federation.md](./docs/module-federation.md).**

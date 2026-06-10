@@ -738,7 +738,7 @@ const PluginLoadingModes: React.FC<{ plugins: LoadedPlugin[] }> = ({ plugins }) 
         <LayerBox
           color={C.plugin}
           label={`Remote / Module Federation · ${remote.length}`}
-          subtitle="Loaded at runtime from a URL via registry.registerRemote(config, url) — no rebuild of this app. React is shared as a singleton (@canvas/plugin-vite)."
+          subtitle="Loaded at runtime from a URL via registry.registerRemote(config, url) — no rebuild of this app. React is shared as a singleton (@canvas/federation)."
         />
       </div>
       <Rule text="Both modes are supported today. Static suits in-repo plugins; Module Federation suits independently-deployed ones — pick per plugin, no migration required." />

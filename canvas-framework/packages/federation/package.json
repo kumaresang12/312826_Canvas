@@ -1,7 +1,7 @@
 {
-  "name": "@canvas/plugin-vite",
-  "version": "0.1.0",
-  "description": "Vite config factory for Canvas plugins — creates a Module Federation remote build.",
+  "name": "@canvas/federation",
+  "version": "0.0.1-alpha.0",
+  "description": "Vite config factory for Canvas remote plugins — sets up Module Federation for independent plugin deploys.",
   "type": "module",
   "exports": {
     ".": {
@@ -13,7 +13,12 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "restricted"
+  },
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit"
