@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 
 /**
  * 404 Not Found Page

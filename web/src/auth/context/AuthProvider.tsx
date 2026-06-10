@@ -1,8 +1,14 @@
 import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
 
-import { ROUTE_PATHS } from '../../router/routes';
+import { ROUTE_PATHS } from '../../router/paths';
 import { STORAGE_KEYS } from '../authUtils';
-import { buildLogoutUrl, getCurrentSessionUser, redirectToSsoLogin } from '../services/BffAuthAPI';
+import { useIdleSessionManager } from '../hooks/useIdleSessionManager';
+import {
+  buildLogoutUrl,
+  createOrUpdateCurrentUser,
+  getCurrentSessionUser,
+  redirectToSsoLogin,
+} from '../services/BffAuthAPI';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { AuthState, User } from '../types';
 import AuthSkeletonScreen from '../components/AuthSkeletonScreen';
@@ -34,6 +40,13 @@ const DEV_USER = {
   groups: ['312826-RIAI-ump-N-marketeer'],
 };
 
+function isPublicAuthRoute(pathname: string): boolean {
+  return (
+    pathname === ROUTE_PATHS.LOGOUT ||
+    pathname === ROUTE_PATHS.AUTH_CALLBACK
+  );
+}
+
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [authState, setAuthState] = useState<AuthState>(
     DEV_AUTH_BYPASS
@@ -41,6 +54,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       : { status: 'loading', user: null, error: null },
   );
   const didInitializeRef = useRef(false);
+  const didSyncCurrentUserRef = useRef(false);
 
   // Sync user to notification store for X-User-ID header
   const setNotificationStoreUser = useNotificationStore((s) => s.setCurrentUser);
@@ -56,8 +70,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     // Guard to avoid duplicate /v1/auth/me calls and long initial loading.
     if (didInitializeRef.current) return;
     didInitializeRef.current = true;
+
+    const isLogoutInProgress = sessionStorage.getItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS) === '1';
+    if (isLogoutInProgress && isPublicAuthRoute(window.location.pathname)) {
+      setAuthState({
+        status: 'unauthenticated',
+        user: null,
+        error: null,
+      });
+      setNotificationStoreUser(null);
+      return;
+    }
+
     void initializeAuth();
-  }, []);
+  }, [setNotificationStoreUser]);
 
   const initializeAuth = async () => {
     try {
@@ -79,6 +105,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         error: null,
       });
       setNotificationStoreUser(user);
+      if (!didSyncCurrentUserRef.current) {
+        // Keep user record in backend synchronized exactly once after successful auth/me.
+        didSyncCurrentUserRef.current = true;
+        void createOrUpdateCurrentUser().catch((error) => {
+          console.warn('[Auth] Failed to create/update current user:', error);
+        });
+      }
       sessionStorage.removeItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS);
     } catch (error) {
       console.error('[Auth] Initialization failed:', error);
@@ -106,10 +139,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const fullPath = window.location.pathname;
     const currentPath =
       basename && fullPath.startsWith(basename) ? fullPath.slice(basename.length) || '/' : fullPath;
+    const normalizeRouterPath = (path: string): string => {
+      const normalizedPath =
+        basename && path.startsWith(basename) ? path.slice(basename.length) || '/' : path;
+      return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+    };
     const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);
+    const normalizedSavedPath = savedPath ? normalizeRouterPath(savedPath) : null;
     const returnTo =
-      savedPath && savedPath !== ROUTE_PATHS.LOGIN
-        ? savedPath
+      normalizedSavedPath && normalizedSavedPath !== ROUTE_PATHS.LOGIN
+        ? normalizedSavedPath
         : currentPath !== ROUTE_PATHS.LOGIN
           ? currentPath
           : ROUTE_PATHS.HOME;
@@ -152,10 +191,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     sessionStorage.setItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS, '1');
     setNotificationStoreUser(null);
     // Navigate immediately to backend logout endpoint to clear server session/cookie.
-    window.location.assign(buildLogoutUrl(ROUTE_PATHS.LOGIN));
+    window.location.assign(buildLogoutUrl(ROUTE_PATHS.LOGOUT));
   }, [setNotificationStoreUser]);
 
   const isAuthenticated = authState.status === 'authenticated';
+  useIdleSessionManager(isAuthenticated);
 
   return (
     <AuthContext.Provider

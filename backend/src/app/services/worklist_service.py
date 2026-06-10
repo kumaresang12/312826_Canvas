@@ -694,12 +694,20 @@ def list_worklist_tasks(
                 WorklistTaskResponse.model_validate(_serialize_task_row(row))
                 for row in rows
             ]
+            total_completed_task = sum(
+                1 for task in tasks if task.task_status == WorklistTaskStatus.COMPLETED
+            )
+            total_pending_task = sum(
+                1 for task in tasks if task.task_status == WorklistTaskStatus.PENDING
+            )
             has_more = query.offset + len(tasks) < total
 
             return WorklistTaskListResponse(
                 tasks=tasks,
                 total=total,
                 total_tasks=total_tasks,
+                total_completed_task=total_completed_task,
+                total_pending_task=total_pending_task,
                 limit=query.limit,
                 offset=query.offset,
                 has_more=has_more,

@@ -1,0 +1,92 @@
+.ams-step-preview-markdown.markdown-body {
+  font-family: "Inter", var(--font-family-primary), sans-serif;
+  color: var(--color-text-primary);
+  background-color: transparent !important;
+
+  // GitHub markdown CSS uses CSS vars for text/background/borders. Map them
+  // to app tokens so light mode stays consistent and does not inherit stale vars.
+  --fgColor-default: var(--color-text-primary);
+  --fgColor-muted: var(--color-text-secondary);
+  --fgColor-accent: var(--color-primary);
+  --bgColor-default: var(--color-bg-white);
+  --bgColor-muted: var(--color-bg-muted);
+  --borderColor-default: var(--color-border-default);
+
+  // Legacy variable names used by older github-markdown-css versions.
+  --color-fg-default: var(--color-text-primary);
+  --color-fg-muted: var(--color-text-secondary);
+  --color-canvas-default: var(--color-bg-white);
+  --color-canvas-subtle: var(--color-bg-muted);
+  --color-border-default: var(--color-border-default);
+
+  a {
+    color: var(--color-primary);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: var(--color-text-primary);
+    border-bottom-color: var(--color-border-default);
+  }
+
+  p,
+  li,
+  strong,
+  em {
+    color: var(--color-text-primary);
+  }
+
+  blockquote {
+    color: var(--color-text-secondary);
+    border-left-color: var(--color-border-default);
+  }
+
+  pre {
+    background: var(--color-bg-muted);
+    border: 1px solid var(--color-border-default);
+    border-radius: 8px;
+  }
+
+  :not(pre) > code,
+  p code,
+  li code,
+  td code,
+  th code {
+    background-color: color-mix(
+      in srgb,
+      var(--color-text-primary) 8%,
+      transparent
+    );
+    color: var(--color-text-primary);
+  }
+
+  pre code {
+    background-color: transparent;
+    color: inherit;
+    padding: 0;
+    border-radius: 0;
+  }
+
+  table {
+    background-color: var(--color-bg-default);
+  }
+
+  th,
+  td {
+    border-color: var(--color-border-default);
+  }
+
+  th {
+    background-color: var(--color-bg-muted);
+    color: var(--color-text-primary);
+  }
+
+  td {
+    background-color: var(--color-bg-default);
+    color: var(--color-text-primary);
+  }
+}

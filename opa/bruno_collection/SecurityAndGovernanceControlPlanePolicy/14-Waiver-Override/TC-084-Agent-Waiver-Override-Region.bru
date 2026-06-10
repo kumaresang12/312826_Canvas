@@ -1,0 +1,76 @@
+meta {
+  name: TC-084-Agent-Waiver-Override-Region
+  type: http
+  seq: 6
+}
+
+post {
+  url: http://localhost:8181/v1/data/authz/v1/decision/decision
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "input": {
+      "tenant_id": "tenant_a",
+      "region": "eu-west-1",
+      "identity": {
+        "user_id": "user-admin-001",
+        "roles": ["admin"]
+      },
+      "jwt": {
+        "azp": "asset-research-agent"
+      },
+      "agent": {
+        "agent_id": "canvas-design-assistant"
+      },
+      "trace_context": {
+        "trace_id": "{{generated_uuid}}",
+        "request_id": "{{generated_uuid}}"
+      }
+    }
+  }
+}
+
+script:pre-request {
+  function uuidv4() {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+      const r = Math.random() * 16 | 0;
+      const v = c === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+  }
+  
+  bru.setEnvVar("generated_uuid", uuidv4());
+}
+
+tests {
+  const result = res.getBody().result;
+  
+  // canvas-design-assistant allowed_regions = [us-east-1, us-west-2]
+  // eu-west-1 → AGENT_REGION_DENIED at policy level
+  // waiver-agent-001 (region=eu-west-1, expires 2027-06-01) overrides the denial
+  expect(result.decision).to.equal("allow");
+  expect(result.tenant_id).to.equal("tenant_a");
+  expect(result.reasons).to.deep.equal([]);
+  
+  expect(result.waivers_applied).to.be.an("array");
+  expect(result.waivers_applied).to.have.length(1);
+  
+  const w = result.waivers_applied[0];
+  expect(w.waiver_id).to.equal("waiver-agent-001");
+  expect(w.policy).to.equal("agent_access");
+  expect(w.approved_by).to.be.a("string");
+  expect(w.expires_at).to.be.a("string");
+  
+  // One denial was overridden: region
+  expect(w.overridden_reasons).to.be.an("array");
+  expect(w.overridden_reasons).to.have.length(1);
+  expect(w.overridden_reasons[0].code).to.equal("AGENT_REGION_DENIED");
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

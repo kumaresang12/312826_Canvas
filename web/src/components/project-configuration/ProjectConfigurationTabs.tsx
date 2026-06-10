@@ -1,5 +1,11 @@
 import type { FC } from "react";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { MdCheck } from "react-icons/md";
 
 import {
@@ -14,6 +20,7 @@ import {
   useGetProjectModels,
   useGetProjectTypes,
   useUpdateProject,
+  type CreateProjectCreateRequest,
   type GetProjectResponse,
   type ProjectAgentSelectionPolicyOption,
   type ProjectClientOption,
@@ -55,6 +62,16 @@ type TabId =
   | "properties"
   | "activity-log";
 
+function isTabId(value: string): value is TabId {
+  return (
+    value === "general" ||
+    value === "context" ||
+    value === "team-members" ||
+    value === "properties" ||
+    value === "activity-log"
+  );
+}
+
 interface TabDef {
   id: TabId;
   label: string;
@@ -74,6 +91,8 @@ interface ProjectConfigurationTabsProps {
   onSave?: (projectId?: string) => void;
   onClose?: () => void;
   chatSessionId?: string;
+  initialTab?: TabId;
+  initialTabVersion?: number;
   /** When set, the panel fetches existing project details and opens in edit mode. */
   existingProjectId?: string;
 }
@@ -181,6 +200,10 @@ function stripAttachmentSizeSuffix(label: string): string {
   return label.replace(/\s+\((?:\d+(?:\.\d+)?)(?:KB|MB|B)\)$/i, "").trim();
 }
 
+function normalizeContextDescriptionText(value: string): string {
+  return value.replace(/\*\*/g, "").replace(/\s{2,}/g, " ").trim();
+}
+
 function attachmentEntryToMeta(
   entry: unknown,
 ): ProjectContextAttachmentMeta | null {
@@ -218,6 +241,7 @@ function attachmentEntryToMeta(
     size,
     displayLabel:
       size != null ? `${filename} (${formatAttachmentSize(size)})` : filename,
+    objectPath: minioPath || undefined,
   };
 }
 
@@ -319,9 +343,10 @@ function apiContextToPayloadItems(
       if (ctx && typeof ctx === "object") {
         const c = ctx as unknown as Record<string, unknown>;
         const name = String(c.context_title ?? c.name ?? c.title ?? "").trim();
-        const desc = String(
-          c.context_description ?? c.desc ?? c.description ?? "",
-        ).trim();
+        const desc = normalizeContextDescriptionText(
+          String(c.context_description ?? c.desc ?? c.description ?? "").trim(),
+        );
+        const status = String(c.status ?? "active").trim() || "active";
         const existingAttachments = Array.isArray(c.attachments)
           ? c.attachments
               .map((attachment) => attachmentEntryToMeta(attachment))
@@ -348,6 +373,8 @@ function apiContextToPayloadItems(
             ),
             originalName: name,
             originalDesc: desc,
+            status,
+            originalStatus: status,
             existingAttachments,
             dateLabel: formatContextDate(
               c.updated_at ?? c.updatedAt ?? c.created_at ?? c.createdAt,
@@ -534,9 +561,19 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   onSave,
   onClose,
   chatSessionId,
+  initialTab,
+  initialTabVersion,
   existingProjectId,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabId>("general");
+  const tabStorageKey = `project-config-active-tab:${chatSessionId ?? "default"}:${existingProjectId ?? "new"}`;
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    if (typeof window === "undefined") return "general";
+    const savedTab = window.sessionStorage.getItem(tabStorageKey) ?? "";
+    return isTabId(savedTab) ? savedTab : "general";
+  });
+  const previousTabStorageKeyRef = useRef(tabStorageKey);
+  const skipNextTabStorageWriteRef = useRef(false);
+  const lastInitialTabVersionRef = useRef<number | undefined>(undefined);
   const DEFAULT_HEIGHT_PX = 340;
   const MIN_HEIGHT_PX = 70;
   const MAX_HEIGHT_RATIO = 0.75;
@@ -596,6 +633,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     models: "",
     agentSelectionPolicy: "",
   });
+  const [githubRepoLink, setGithubRepoLink] = useState("");
+  const [branchName, setBranchName] = useState("");
+  const [patToken, setPatToken] = useState("");
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
@@ -630,6 +670,40 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     }
   }, [existingProjectId]);
 
+  useLayoutEffect(() => {
+    if (typeof window === "undefined") return;
+
+    if (
+      initialTabVersion !== undefined &&
+      lastInitialTabVersionRef.current !== initialTabVersion
+    ) {
+      lastInitialTabVersionRef.current = initialTabVersion;
+      if (initialTab && isTabId(initialTab)) {
+        skipNextTabStorageWriteRef.current = true;
+        setActiveTab(initialTab);
+      }
+      return;
+    }
+
+    if (previousTabStorageKeyRef.current !== tabStorageKey) {
+      const savedTab = window.sessionStorage.getItem(tabStorageKey) ?? "";
+      skipNextTabStorageWriteRef.current = true;
+      setActiveTab(isTabId(savedTab) ? savedTab : "general");
+      previousTabStorageKeyRef.current = tabStorageKey;
+    }
+  }, [initialTab, initialTabVersion, tabStorageKey]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    if (skipNextTabStorageWriteRef.current) {
+      skipNextTabStorageWriteRef.current = false;
+      return;
+    }
+
+    window.sessionStorage.setItem(tabStorageKey, activeTab);
+  }, [activeTab, tabStorageKey]);
+
   // --- Dropdown data from API ---
   const [clientOptions, setClientOptions] = useState<ProjectClientOption[]>([]);
   const [industryOptions, setIndustryOptions] = useState<
@@ -642,6 +716,116 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [agentSelectionPolicyOptions, setAgentSelectionPolicyOptions] =
     useState<ProjectAgentSelectionPolicyOption[]>([]);
   const dropdownsFetchedRef = useRef(false);
+  const [openAddContextNonce, setOpenAddContextNonce] = useState(0);
+  const [openEditContextNonce, setOpenEditContextNonce] = useState(0);
+  const [openEditContextId, setOpenEditContextId] = useState<string | null>(
+    null,
+  );
+  const [openEditContextTitle, setOpenEditContextTitle] = useState<
+    string | null
+  >(null);
+  // Set to true when a context-tab action was requested so project load doesn't override activeTab.
+  const pendingContextActionRef = useRef(false);
+  // Set to true when the user explicitly clicks a tab so auto-navigation doesn't override their choice.
+  const userSelectedTabRef = useRef(false);
+  // Bumped to force a project reload when the edit panel is opened from the read-only details view,
+  // ensuring stale context data is refreshed before the edit nonce effect tries to find the context.
+  const [contextRefreshNonce, setContextRefreshNonce] = useState(0);
+
+  const applyContextOpenRequest = useCallback(
+    (detail?: {
+      projectId?: string;
+      openAddPanel?: boolean;
+      openEditPanel?: boolean;
+      contextId?: string;
+      contextTitle?: string;
+    }) => {
+      if (!detail) return;
+      const targetProjectId = detail.projectId;
+
+      if (
+        targetProjectId &&
+        existingProjectId &&
+        targetProjectId !== existingProjectId
+      ) {
+        return;
+      }
+
+      setActiveTab("context");
+      // Mark as user-chosen so the project re-fetch (triggered by
+      // contextRefreshNonce below) does not yank the tab back to "general"
+      // even if pendingContextActionRef is cleared early by onEditContextOpened.
+      userSelectedTabRef.current = true;
+      pendingContextActionRef.current = true;
+      if (detail.openAddPanel) {
+        setOpenAddContextNonce((prev) => prev + 1);
+      }
+      if (detail.openEditPanel && detail.contextId) {
+        setOpenEditContextId(detail.contextId);
+        setOpenEditContextTitle(detail.contextTitle ?? null);
+        setOpenEditContextNonce((prev) => prev + 1);
+        // Force a fresh project reload so stale context data is updated before the edit form opens.
+        prefillingProjectIdRef.current = null;
+        setContextRefreshNonce((prev) => prev + 1);
+      }
+    },
+    [existingProjectId],
+  );
+
+  useEffect(() => {
+    const handleOpenContextTab = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        projectId?: string;
+        openAddPanel?: boolean;
+        openEditPanel?: boolean;
+        contextId?: string;
+        contextTitle?: string;
+      }>;
+      applyContextOpenRequest(customEvent.detail);
+    };
+
+    window.addEventListener(
+      "project-open-context-tab",
+      handleOpenContextTab as EventListener,
+    );
+    return () => {
+      window.removeEventListener(
+        "project-open-context-tab",
+        handleOpenContextTab as EventListener,
+      );
+    };
+  }, [applyContextOpenRequest]);
+
+  useEffect(() => {
+    const win = window as Window & {
+      __pendingProjectContextAction?: {
+        projectId?: string;
+        openAddPanel?: boolean;
+        openEditPanel?: boolean;
+        contextId?: string;
+        contextTitle?: string;
+      };
+    };
+    const pending = win.__pendingProjectContextAction;
+    if (!pending) return;
+
+    applyContextOpenRequest(pending);
+    win.__pendingProjectContextAction = undefined;
+  }, [applyContextOpenRequest, existingProjectId]);
+
+  // When a chat bookmark is added/removed while the panel is open, refresh the
+  // context list so the panel shows the current DB state rather than stale data.
+  useEffect(() => {
+    if (!existingProjectId) return;
+    const handleProjectSaved = (event: Event) => {
+      const detail = (event as CustomEvent<{ projectId?: string }>).detail;
+      if (detail?.projectId && detail.projectId !== existingProjectId) return;
+      prefillingProjectIdRef.current = null;
+      setContextRefreshNonce((prev) => prev + 1);
+    };
+    window.addEventListener("project-saved", handleProjectSaved);
+    return () => window.removeEventListener("project-saved", handleProjectSaved);
+  }, [existingProjectId]);
 
   useEffect(() => {
     if (dropdownsFetchedRef.current) return;
@@ -693,10 +877,21 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     getAgentSelectionPolicies,
   ]);
 
-  // Single fetch when editing an existing project (sets edit mode + form; avoids duplicate parallel GETs)
+  // Reset the "user has navigated away from General" guard whenever a
+  // *different* project is loaded.  We do this here (not inside the async
+  // project-fetch callback) so it only fires on an actual project change and
+  // not on every contextRefreshNonce reload of the same project.
+  const prevExistingProjectIdRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (prevExistingProjectIdRef.current === existingProjectId) return;
+    prevExistingProjectIdRef.current = existingProjectId;
+    userSelectedTabRef.current = false;
+  }, [existingProjectId]);
   useEffect(() => {
     if (!existingProjectId) return;
     if (prefillingProjectIdRef.current === existingProjectId) return;
+    // contextRefreshNonce is included as a dependency so the effect re-runs when forced.
+    void contextRefreshNonce;
 
     let isCancelled = false;
     setLoadingProject(true);
@@ -704,6 +899,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     getProject(existingProjectId)
       .then((project: GetProjectResponse) => {
         if (isCancelled) return;
+        setSaveError(null);
+        const itsmCfg = project.external_config?.itsm ?? null;
         setEditProjectId(project.project_id);
         setIsEditMode(true);
         const nextProjectName = project.project_name ?? "";
@@ -716,6 +913,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         setDescription(nextDescription);
         setStartDate(nextStartDate);
         setEndDate(nextEndDate);
+        setGithubRepoLink((itsmCfg?.github_url ?? "").toString());
+        setBranchName((itsmCfg?.github_branch ?? "").toString());
+        setPatToken((itsmCfg?.github_token ?? "").toString());
         const initialContexts = apiContextToPayloadItems(project);
         setContextData({
           client: firstStringValue(project.client),
@@ -746,11 +946,18 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           agentSelectionPolicy: (
             firstStringValue(project.agent_selection_policy) ?? ""
           ).trim(),
+          githubRepoLink: ((itsmCfg?.github_url ?? "") as string).trim(),
+          branchName: ((itsmCfg?.github_branch ?? "") as string).trim(),
+          patToken: ((itsmCfg?.github_token ?? "") as string).trim(),
           contexts: serializeContexts(initialContexts),
           teamMembers: serializeTeamMembers(resolvedTeamMembers),
         });
         setGeneralErrors({});
-        setActiveTab("general");
+        // Only switch to General tab if no context-tab action is pending AND the
+        // user has not explicitly navigated to a different tab already.
+        if (!pendingContextActionRef.current && !userSelectedTabRef.current) {
+          setActiveTab("general");
+        }
         prefillingProjectIdRef.current = existingProjectId;
         console.info(
           "[ProjectConfigurationTabs] Loaded existing project:",
@@ -772,7 +979,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [existingProjectId, getProject, user]);
+  }, [contextRefreshNonce, existingProjectId, getProject, user]);
 
   // Keep General tab name in sync when the project is renamed from the sidebar (ProjectsContext).
   useEffect(() => {
@@ -792,6 +999,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     editBaselineRef.current = null;
     setEditProjectId(null);
     setIsEditMode(false);
+    setSaveError(null);
     setProjectName("");
     setDescription("");
     setStartDate("");
@@ -806,6 +1014,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       models: "",
       agentSelectionPolicy: "",
     });
+    setGithubRepoLink("");
+    setBranchName("");
+    setPatToken("");
     setGeneralErrors({});
   }, [existingProjectId]);
 
@@ -905,11 +1116,15 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         const documentList = [
           ...retainedExistingAttachments.map((attachment) => ({
             filename: attachment.filename,
+            status: context.status ?? "active",
             ...(attachment.documentId
               ? { document_id: attachment.documentId }
               : {}),
           })),
-          ...newFiles.map((file) => ({ filename: file.name })),
+          ...newFiles.map((file) => ({
+            filename: file.name,
+            status: context.status ?? "active",
+          })),
         ];
         const titleChanged =
           (context.name ?? "").trim() !==
@@ -917,10 +1132,15 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         const descriptionChanged =
           (context.desc ?? "").trim() !==
           (context.originalDesc ?? context.desc ?? "").trim();
+        const statusChanged =
+          (context.status ?? "active").trim().toLowerCase() !==
+          (context.originalStatus ?? context.status ?? "active")
+            .trim()
+            .toLowerCase();
         const filesChanged =
           JSON.stringify(currentFiles) !== JSON.stringify(originalFiles);
 
-        if (!titleChanged && !descriptionChanged && !filesChanged) {
+        if (!titleChanged && !descriptionChanged && !filesChanged && !statusChanged) {
           continue;
         }
 
@@ -1011,6 +1231,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       teamMembers: teamMembersForApi,
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
+      githubRepoLink: githubRepoLink.trim(),
+      branchName: branchName.trim(),
+      patToken: patToken.trim(),
     };
     let finalProjectName = formData.projectName;
     const contextAttachments = [...(contextData.attachments ?? [])];
@@ -1134,7 +1357,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
-        await updateProject(editProjectId, {
+        const updatePayload: Parameters<typeof updateProject>[1] = {
           project_name: finalProjectName,
           project_type: formData.projectType || null,
           client: formData.client || null,
@@ -1155,7 +1378,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_end_date: formData.endDate
             ? toIsoDateTimeOrNull(formData.endDate)
             : null,
-        });
+        };
+
+        if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
+          updatePayload.itsm_config = {
+            github_url: (formData.githubRepoLink || "").trim(),
+            github_branch: (formData.branchName || "").trim(),
+            github_token: (formData.patToken || "").trim(),
+          };
+        }
+
+        await updateProject(editProjectId, updatePayload);
         await syncEditedContexts(
           editProjectId,
           formData.context,
@@ -1247,6 +1480,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         );
         refreshProjects();
         onSave?.(editProjectId ?? undefined);
+        onClose?.();
         window.dispatchEvent(
           new CustomEvent("project-saved", {
             detail: {
@@ -1259,6 +1493,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           new CustomEvent("project-saved-send-to-chat", {
             detail: {
               message: "The project has been successfully updated.",
+              ihMessage: `The project '${refreshedProjectName}' has been successfully updated.`,
               chatSessionId,
             },
           }),
@@ -1279,7 +1514,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
-        const res = await createProjectCreate({
+        const createPayload: CreateProjectCreateRequest = {
           project_name: finalProjectName,
           project_type: formData.projectType ?? "",
           chat_session_id: resolvedChatSessionId,
@@ -1306,7 +1541,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_end_date: formData.endDate
             ? toIsoDateTimeOrNull(formData.endDate)
             : null,
-        });
+        };
+
+        if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
+          createPayload.itsm_config = {
+            github_url: (formData.githubRepoLink || "").trim(),
+            github_branch: (formData.branchName || "").trim(),
+            github_token: (formData.patToken || "").trim(),
+          };
+        }
+
+        const res = await createProjectCreate(createPayload);
         const createContextsRequest = buildBatchContextsPayload(
           formData.context,
           contextAttachments,
@@ -1318,6 +1563,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         });
 
         addProject(finalProjectName, res.project_id);
+
         useCanvasSessionStore.getState().setProjectTeamMembers(
           res.project_id,
           formData.teamMembers.map((member) => ({
@@ -1363,6 +1609,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           new CustomEvent("project-saved-send-to-chat", {
             detail: {
               message: "The project has been successfully saved.",
+              ihMessage: `The project '${finalProjectName}' has been successfully saved.`,
               chatSessionId,
             },
           }),
@@ -1380,10 +1627,48 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
   const handleCloseClick = () => {
     onClose?.();
-    // Store a history-only message; do not trigger stream.
-    emitCustomChatMessage("No changes have been made to the project", {
-      addToChat: true,
-    });
+    // Only emit the "no changes" chat message if the user actually opened the
+    // panel without saving anything (i.e. there is a known baseline and it
+    // matches the current state).  If the baseline is absent (new-project
+    // flow) or if changes were made, close silently.
+    if (editBaselineRef.current !== null) {
+      const currentContexts = contextData.contexts ?? [];
+      const currentSnapshot = JSON.stringify({
+        projectName: projectName.trim(),
+        projectType: projectType.trim(),
+        description: description.trim(),
+        startDate,
+        endDate,
+        client: (contextData.client ?? "").trim(),
+        industry: (contextData.industry ?? "").trim(),
+        contexts: serializeContexts(currentContexts),
+      });
+      const baselineObj = (() => {
+        try {
+          return JSON.parse(editBaselineRef.current) as Record<string, unknown>;
+        } catch {
+          return null;
+        }
+      })();
+      const baselinePartial = baselineObj
+        ? JSON.stringify({
+            projectName: baselineObj.projectName,
+            projectType: baselineObj.projectType,
+            description: baselineObj.description,
+            startDate: baselineObj.startDate,
+            endDate: baselineObj.endDate,
+            client: baselineObj.client,
+            industry: baselineObj.industry,
+            contexts: baselineObj.contexts,
+          })
+        : null;
+      if (baselinePartial && currentSnapshot === baselinePartial) {
+        // Truly no changes — emit the informational message.
+        emitCustomChatMessage("No changes have been made to the project", {
+          addToChat: true,
+        });
+      }
+    }
     resetActivityLogState();
   };
 
@@ -1526,7 +1811,12 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => !tab.disabled && setActiveTab(tab.id)}
+                onClick={() => {
+                  if (!tab.disabled) {
+                    userSelectedTabRef.current = true;
+                    setActiveTab(tab.id);
+                  }
+                }}
                 disabled={tab.disabled}
                 className={`w-48 h-12 flex-shrink-0 relative flex items-center justify-between pl-4 pr-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 focus:outline-none ${
                   tab.disabled
@@ -1572,6 +1862,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 endDate={endDate}
                 client={contextData.client}
                 industry={contextData.industry}
+                githubRepoLink={githubRepoLink}
+                branchName={branchName}
+                patToken={patToken}
                 projectTypeOptions={projectTypeOptions}
                 clientOptions={clientOptions}
                 industryOptions={industryOptions}
@@ -1605,6 +1898,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                     industry: v,
                   }))
                 }
+                onGithubRepoLinkChange={(v) => setGithubRepoLink(v)}
+                onBranchNameChange={(v) => setBranchName(v)}
+                onPatTokenChange={(v) => setPatToken(v)}
               />
             )}
             <div
@@ -1617,6 +1913,14 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 onChange={handleContextChange}
                 showClientIndustry={false}
                 existingProjectId={existingProjectId}
+                openAddContextNonce={openAddContextNonce}
+                openEditContextNonce={openEditContextNonce}
+                openEditContextId={openEditContextId ?? undefined}
+                openEditContextTitle={openEditContextTitle ?? undefined}
+                onEditContextOpened={() => {
+                  pendingContextActionRef.current = false;
+                }}
+               refreshDataNonce={contextRefreshNonce}
               />
             </div>
             {activeTab === "team-members" && (

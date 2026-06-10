@@ -11,8 +11,9 @@ from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import Agent
+from app.db.models import Agent, Tenant, User
 from app.models.agent import AgentBuildRequest, AgentUpdateRequest
+from app.helpers.conversation_helpers import ensure_tenant_and_user
 from app.services import sdk_agent_service, http_agent_service
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ def create_agent_building(
         knowledge_files = [{"ingestion_id": iid} for iid in payload.em_config.ingestion_ids]
 
     with Session(engine) as session:
+        ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
         agent = Agent(
             tenant_id=tenant_id,
             user_id=user_id,

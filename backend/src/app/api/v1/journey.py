@@ -20,7 +20,9 @@ from app.models.journey import (
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
     JourneyTemplateDraftRequest,
-    JourneyStepExecutionRequest
+    JourneyStepExecutionRequest,
+    IHJourneyStatusResponse,
+    BackfillCompletedStepsResponse,
 )
 from app.core.config import settings
 
@@ -39,11 +41,12 @@ from app.services.journey_service import (
     get_journey_template_for_user,
     get_journey_template_details,
     seed_prompt_templates_from_json_content,
-    update_journey_draft_for_user,
     get_journey_draft_context_for_user,
     create_journey_version_for_user,
     list_journey_versions_for_user,
     get_journey_version_for_user,
+    backfill_pending_step_outputs_for_draft_response,
+    get_presigned_urls_for_execute_steps,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
@@ -51,6 +54,10 @@ from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
+from app.services.ih_service import get_ih_journey_status, get_ih_step_output
+from app.services.visualization_service import VisualizationService
+from app.db.engine import engine
+from sqlmodel import Session
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -516,7 +523,7 @@ async def api_create_journey(
             chat_id=request.chat_id,
             flow_json=request.flow_json,
             tenant_id=tenant_id,
-            source_type="gitlab",
+            source_type=None,
             repo_config=None
         )
 
@@ -587,28 +594,23 @@ async def api_get_journey_template(
     template_type: TemplateType | None = Query(default=None, description="Optional template type filter"),
     role: list[str] | None = Query(default=None, description="Filter templates containing all provided roles"),
     industry: list[str] | None = Query(default=None, description="Filter templates containing all provided industries"),
-    buyer_persona_group: str | None = Query(
+    buyer_persona_group: list[str] | None = Query(
         default=None,
-        max_length=200,
         description=(
-            "Strict buyer persona object match: group value in the same object as cxo_level/vp_level filters. "
-            "Example: ?buyer_persona_group=Cybersecurity&cxo_level=Chief%20Information%20Security%20Office"
+            "Buyer persona group filter. Provide repeated params for OR semantics "
+            "(example: ?buyer_persona_group=Song&buyer_persona_group=Talent)."
         ),
     ),
-    cxo_level: str | None = Query(
+    cxo_level: list[str] | None = Query(
         default=None,
-        max_length=200,
         description=(
-            "Strict buyer persona object match for cxo_level entry. "
-            "Works with buyer_persona_group/vp_level on the same buyer_persona object."
+            "Buyer persona CxO level filter. Provide repeated params for OR semantics."
         ),
     ),
-    vp_level: str | None = Query(
+    vp_level: list[str] | None = Query(
         default=None,
-        max_length=200,
         description=(
-            "Strict buyer persona object match for vp_level entry. "
-            "Works with buyer_persona_group/cxo_level on the same buyer_persona object."
+            "Buyer persona VP level filter. Provide repeated params for OR semantics."
         ),
     ),
     description: str | None = Query(
@@ -731,6 +733,15 @@ async def api_get_journey_draft(
             tenant_id=tenant_id,
             user_id=user_id,
         )
+
+        draft = await backfill_pending_step_outputs_for_draft_response(
+            journey_id=str(journey_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            access_token=credentials.credentials,
+            draft=draft,
+        )
+
         # Debug: log draft keys and step count to help frontend rendering issues
         try:
             steps = draft.get("flow_json", {}).get("steps") if isinstance(draft, dict) else None
@@ -860,6 +871,10 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
+            draft_update_context={
+                "journey_id": str(journey_id),
+                "requested_flow": request.flow_json,
+            },
             model=request.model if request.model is not None else None,
         )
 
@@ -1423,11 +1438,7 @@ async def api_execute_journey_step(
             for step_id in request.steps
             if str(step_id).strip()
         ]
-        if not normalized_steps:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="At least one valid step ID is required",
-            )
+        
         # Preserve order while removing duplicates.
         steps_to_execute = list(dict.fromkeys(normalized_steps))
 
@@ -1588,7 +1599,14 @@ async def stream_execute_steps(
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
-    payload = {"step_ids": steps}
+    presigned_urls = get_presigned_urls_for_execute_steps(
+        chat_id=chat_id,
+        tenant_id=tenant_id,
+    )
+
+    payload: dict[str, object] = {"step_ids": steps}
+    if presigned_urls:
+        payload["presigned_urls"] = presigned_urls
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
@@ -1713,4 +1731,192 @@ async def stream_execute_steps(
                 yield "data: [DONE]\n\n"
                 _stream_state["stream_ended"] = True
         except Exception:
-            logger.debug("Failed to yield final stream_end/[DONE]")      
+            logger.debug("Failed to yield final stream_end/[DONE]")
+
+
+@router.get("/{journey_id}/ih-status", response_model=IHJourneyStatusResponse)
+async def api_get_ih_journey_status(
+    journey_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> IHJourneyStatusResponse:
+    """Proxy the IH journey execution status for a Canvas journey."""
+    try:
+        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
+
+        workflow_id, _flow_json = get_workflowid_for_journey(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        ih_access_token = await exchange_token_for_access(
+            credentials.credentials, audience=settings.ih_audience
+        )
+
+        data = await get_ih_journey_status(
+            workflow_id=workflow_id,
+            ih_access_token=ih_access_token,
+            tenant_id=settings.ih_tenant_id,
+        )
+
+        return IHJourneyStatusResponse(**data)
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error fetching IH journey status: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch IH journey status",
+        ) from e
+
+
+@router.post("/{journey_id}/backfill-completed-steps", response_model=BackfillCompletedStepsResponse)
+async def api_backfill_completed_steps(
+    journey_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> BackfillCompletedStepsResponse:
+    """Fetch outputs for IH-completed steps that are missing from our visualizations table.
+
+    For each step that IH reports as completed but has no visualization stored,
+    this endpoint calls the IH step-output API and persists the result.
+    Returns which steps were backfilled and which still need to be executed.
+    """
+    try:
+        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
+
+        workflow_id, flow_json = get_workflowid_for_journey(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        ih_access_token = await exchange_token_for_access(
+            credentials.credentials, audience=settings.ih_audience
+        )
+
+        ih_status_data = await get_ih_journey_status(
+            workflow_id=workflow_id,
+            ih_access_token=ih_access_token,
+            tenant_id=settings.ih_tenant_id,
+        )
+
+        steps_completed_count: int = int(ih_status_data.get("steps_completed", 0))
+        ih_journey_status: str = str(ih_status_data.get("status", "unknown"))
+
+        # Build step_id → step UUID map from flow_json
+        steps_in_flow: list[dict] = flow_json.get("steps", []) if isinstance(flow_json, dict) else []
+        step_id_to_uuid: dict[str, str] = {}
+        all_step_ids: list[str] = []
+        for step in steps_in_flow:
+            if not isinstance(step, dict):
+                continue
+            sid = str(step.get("step_id") or "").strip()
+            uuid_val = str(step.get("id") or "").strip()
+            if sid:
+                all_step_ids.append(sid)
+            if sid and uuid_val:
+                step_id_to_uuid[sid] = uuid_val
+
+        # IH step IDs are 1-indexed: step_1 … step_N
+        ih_completed_step_ids = [f"step_{i}" for i in range(1, steps_completed_count + 1)]
+
+        backfilled_steps: list[str] = []
+
+        with Session(engine) as db_session:
+            viz_service = VisualizationService(db_session)
+
+            for step_id in ih_completed_step_ids:
+                step_uuid_str = step_id_to_uuid.get(step_id)
+                if not step_uuid_str:
+                    logger.debug(
+                        "No UUID mapping for step_id=%s in flow_json (journey=%s); skipping backfill",
+                        step_id, journey_id,
+                    )
+                    continue
+
+                try:
+                    step_uuid = UUID(step_uuid_str)
+                except ValueError:
+                    logger.warning("Invalid UUID %s for step_id=%s; skipping", step_uuid_str, step_id)
+                    continue
+
+                existing = viz_service.get_latest_visualization_by_step_id(step_uuid)
+                if existing:
+                    logger.debug("Visualization already exists for step_id=%s; skipping backfill", step_id)
+                    continue
+
+                try:
+                    step_data = await get_ih_step_output(
+                        workflow_id=workflow_id,
+                        step_id=step_id,
+                        ih_access_token=ih_access_token,
+                        tenant_id=settings.ih_tenant_id,
+                    )
+                except HTTPException as exc:
+                    logger.warning(
+                        "Could not fetch IH step output for step_id=%s (status=%s); skipping",
+                        step_id, exc.status_code,
+                    )
+                    continue
+
+                output_text: str | None = step_data.get("output")
+                if not output_text:
+                    logger.debug("IH returned no output for step_id=%s; skipping backfill", step_id)
+                    continue
+
+                raw_output = {
+                    "step_id": step_id,
+                    "status": step_data.get("status"),
+                    "output": output_text,
+                    "error": step_data.get("error"),
+                    "duration_ms": step_data.get("duration_ms"),
+                    "agent_used": step_data.get("agent_used"),
+                    "started_at": step_data.get("started_at"),
+                    "completed_at": step_data.get("completed_at"),
+                }
+
+                try:
+                    journey_uuid = UUID(journey_id)
+                except ValueError:
+                    journey_uuid = None
+
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=output_text,
+                    journey_id=journey_uuid,
+                    raw_output=raw_output,
+                    visualization_type="markdown",
+                )
+                backfilled_steps.append(step_id)
+                logger.info(
+                    "Backfilled visualization for step_id=%s (journey=%s)",
+                    step_id, journey_id,
+                )
+
+        # Remaining steps: those in flow_json that are NOT in the IH-completed set
+        ih_completed_set = set(ih_completed_step_ids)
+        remaining_steps = [sid for sid in all_step_ids if sid not in ih_completed_set]
+
+        return BackfillCompletedStepsResponse(
+            backfilled_steps=backfilled_steps,
+            remaining_steps=remaining_steps,
+            ih_status=ih_journey_status,
+        )
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in backfill completed steps: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to backfill completed steps",
+        ) from e      

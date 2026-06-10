@@ -123,14 +123,6 @@ class Settings(BaseSettings):
         default=600,
         description="TTL for pre-auth PKCE/state transactions",
     )
-    auth_session_ttl_seconds: int = Field(
-        default=3600,
-        description="Authentication session TTL in seconds",
-    )
-    auth_refresh_token_ttl_seconds: int = Field(
-        default=86400,
-        description="Authentication refresh token TTL in seconds",
-    )
 
     # Integration Hub settings
     ih_url: str = Field(default="", description="Integration Hub API URL")
@@ -244,7 +236,9 @@ class Settings(BaseSettings):
     em_api_key: str = Field(default="",description="Enterprise Memory API key")
     em_audience: str = Field(default="", description="Audience for Enterprise Memory access tokens")
     
+    # AWS Agent Build & Deployment settings
     s3_build_bucket: str = Field(default="riai-dev01-builder-agent-artifacts", description="S3 bucket name for CodeBuild agent source zips")
+    codebuild_project_name: str = Field(default="dev01-canvas-agent-builder", description="AWS CodeBuild project name for building agent Docker images")
     
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")
@@ -284,6 +278,11 @@ class Settings(BaseSettings):
     mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
     mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
     mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
+
+    # ServiceNow settings
+    servicenow_instance_url: str = Field(default="",description="ServiceNow instance base URL (e.g. https://<instance>.service-now.com)",)
+    servicenow_username: str = Field(default="",description="ServiceNow username for Basic authentication",)
+    servicenow_password: str = Field(default="",description="ServiceNow password for Basic authentication",)
 
     # Notification settings
     notification_enabled: bool = Field(

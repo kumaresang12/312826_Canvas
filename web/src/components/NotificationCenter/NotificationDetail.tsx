@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { exportAndDownloadArtifact } from '../../api/artifacts-api';
+import { downloadNotificationArtifact } from '../../api/artifacts-api';
 import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -9,6 +9,7 @@ import type { Notification } from '../../types/notifications';
 import AppTooltip from '../AppTooltip';
 
 import { handleNotificationInviteResponse } from './inviteResponse';
+import { formatNotificationKeyDetailValue } from './notificationDetailDisplay';
 import { NotificationIcon } from './notificationIcons';
 
 function formatRelativeTime(createdAt: string | number): string {
@@ -122,24 +123,20 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
   const handleDownload = async () => {
     if (!notification.exportContext) return;
-    const { artifactId, fileName, exportFormat } = notification.exportContext;
+    const { artifactId, fileName, exportFormat, bucket, storageKey } = notification.exportContext;
 
     try {
       setIsDownloading(true);
-      const format = exportFormat ?? 'json';
+      const format = exportFormat ?? 'pptx';
       const downloadFileName = fileName || `document.${format}`;
 
-      await exportAndDownloadArtifact(
+      await downloadNotificationArtifact({
         artifactId,
-        downloadFileName,
-        {
-          format,
-          options: {
-            watermark: true,
-            include_metadata: true,
-          },
-        }
-      );
+        fileName: downloadFileName,
+        exportFormat: format,
+        bucket,
+        storageKey,
+      });
 
       if (notification.status === 'unread') {
         markAsRead(notification.id);
@@ -267,7 +264,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
             {hasKeyDetails
               ? visibleKeyDetails.map((detail, idx) => (
                   <li key={`${detail.label}-${detail.value}-${idx}`}>
-                    {detail.label}: {detail.value}
+                    {detail.label}: {formatNotificationKeyDetailValue(detail.label, detail.value)}
                   </li>
                 ))
               : (

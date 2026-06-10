@@ -4,6 +4,7 @@
  */
 
 import { getConfig } from '../config/runtime';
+import { authFetch } from './auth-fetch';
 import { downloadFile } from '../utils/downloadFile';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -33,15 +34,6 @@ export interface ExportResponse {
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-function getToolsBaseUrl(): string {
-  const toolsUrl = getConfig('VITE_TOOLS_URL')?.trim();
-  if (!toolsUrl) {
-    console.warn('VITE_TOOLS_URL not configured, export functionality may not work');
-    return '';
-  }
-  return toolsUrl;
-}
-
 /**
  * Extract tenant ID from artifact ID.
  * Format: artifact://tenant/type/name
@@ -69,16 +61,12 @@ export async function exportArtifact(
   artifactId: string,
   exportOptions: ExportOptions
 ): Promise<ExportResponse> {
-  const baseUrl = getToolsBaseUrl();
-  if (!baseUrl) {
-    throw new Error('Tools URL not configured. Cannot export artifact.');
-  }
-
+  const apiBase = (getConfig('VITE_API_BASE_URL') ?? '').replace(/\/$/, '');
   const tenantId = extractTenantFromArtifactId(artifactId);
-  const url = `${baseUrl}/v1/artifacts/${encodeURIComponent(artifactId)}:export?tenant_id=${encodeURIComponent(tenantId)}`;
+  const params = new URLSearchParams({ artifact_id: artifactId, tenant_id: tenantId });
+  const url = `${apiBase}/v1/tools/artifact-export?${params.toString()}`;
 
   const payload = {
-    // Keep export format fixed to json until additional formats are officially supported end-to-end.
     format: 'json' as const,
     options: exportOptions.options || {
       watermark: true,
@@ -86,12 +74,11 @@ export async function exportArtifact(
     },
   };
 
-  const response = await fetch(url, {
+  const response = await authFetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    credentials: 'include',
     body: JSON.stringify(payload),
   });
 
@@ -128,13 +115,41 @@ export async function exportAndDownloadArtifact(
   exportOptions: ExportOptions
 ): Promise<void> {
   try {
-    console.log(`Exporting artifact: ${artifactId}`);
     const exportResp = await exportArtifact(artifactId, exportOptions);
-    
-    console.log(`Export complete, downloading from signed URL`);
     await downloadFromSignedUrl(exportResp.signed_url, fileName);
   } catch (error) {
     console.error('Export and download failed:', error);
     throw error;
   }
+}
+
+/**
+ * Download a notification artifact via the canvas-backend presigned URL endpoint.
+ * Uses bucket + storageKey from the notification key_details — no VITE_TOOLS_URL needed.
+ * Falls back to exportAndDownloadArtifact when bucket/storageKey are unavailable.
+ */
+export async function downloadNotificationArtifact(opts: {
+  artifactId: string;
+  fileName: string;
+  exportFormat: ExportOptions['format'];
+  bucket?: string;
+  storageKey?: string;
+}): Promise<void> {
+  const { artifactId, fileName, exportFormat, bucket, storageKey } = opts;
+
+  if (bucket && storageKey) {
+    const apiBase = (getConfig('VITE_API_BASE_URL') ?? '').replace(/\/$/, '');
+    const params = new URLSearchParams({ bucket_name: bucket, document_path: storageKey });
+    const url = `${apiBase}/v1/artifact/presigned-url?${params.toString()}`;
+    const response = await authFetch(url);
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Failed to get presigned URL: ${response.status} - ${errorText}`);
+    }
+    const data = await response.json() as { presigned_url: string };
+    await downloadFile(data.presigned_url, fileName);
+    return;
+  }
+
+  await exportAndDownloadArtifact(artifactId, fileName, { format: exportFormat });
 }

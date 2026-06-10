@@ -3,17 +3,93 @@ import logging
 import uuid
 import re
 import os
+from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
-from app.helpers.journey_helpers import persist_flow_json_and_emit_event
+from app.helpers.journey_helpers import normalize_flow_indexing, patch_draft_flow_metadata, persist_flow_json_and_emit_event
+from app.helpers.canvas_intent import (
+    derive_quick_actions,
+    has_structure_markers,
+    split_markdown_table,
+)
+from app.services.canvas_ui_service import (
+    build_canvas_view_ui,
+    build_quick_actions,
+    build_table_view,
+    classify_and_build_canvas_ui,
+    generate_quick_actions_via_llm,
+)
 from app.helpers.streaming_helpers import assign_step_icon
 from app.helpers.tool_response_handlers import handle_tool_response
+from app.services.hitl_service import register_request, attach_workflow_id_to_pending
+from app.helpers.conversation_helpers import log_conversation_message
+from app.services.hitl_ui_service import generate_hitl_mcp_ui
 
 logger = logging.getLogger(__name__)
 
 
 _ASK_MODE_ICON_BASE_PATH = os.getenv("ASK_MODE_ICON_BASE_PATH", "/assets").strip() or "/assets"
+
+_PROJECT_SAVE_CANNED_RESPONSE = (
+    "Got it, converting your ongoing sessions into a project.\n\n"
+    "Please add the required details to create your project."
+)
+
+_PROJECT_ALREADY_EXISTS_CANNED_RESPONSE = (
+    "It looks like this conversation already has a project — opening it for you now."
+)
+
+# Confirmation messages sent back to IH after project save/update.
+# These should never trigger canvas generation.
+_PROJECT_SAVED_CONFIRMATION = "The project has been successfully saved."
+_PROJECT_UPDATED_CONFIRMATION = "The project has been successfully updated."
+# Matches dynamic forms: "The project 'Foo Bar' has been successfully saved/updated."
+_PROJECT_CONFIRMATION_RE = re.compile(
+    r"^the project .+ has been successfully (?:saved|updated)\.$",
+    re.IGNORECASE,
+)
+
+
+async def _is_project_save_intent_llm(user_question: str) -> bool:
+    """LLM-based classifier to detect project-save intent.
+
+    Uses a tiny classification prompt (max 5 tokens) with a 3-second timeout so
+    it adds minimal latency.  Returns False on any failure so the caller always
+    degrades gracefully to the normal Ask Mode flow.
+    """
+    from app.core.llm_client import LLMClient  # local import avoids circular deps
+    try:
+        client = LLMClient(timeout=3)
+        if not client._is_configured():
+            return False
+        result = await client.complete(
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a binary classifier. "
+                        "Reply with exactly YES if the user wants to save, create the current chat/conversation as a project. "
+                        "Reply with exactly NO otherwise."
+                    ),
+                },
+                {"role": "user", "content": user_question},
+            ],
+            extra_body={"max_tokens": 5},
+        )
+        intent = (result or "").strip().upper().startswith("YES")
+        logger.info(
+            "LLM project-intent classifier: question=%r  raw_response=%r  intent=%s",
+            user_question[:120],
+            (result or "").strip(),
+            intent,
+        )
+        return intent
+    except Exception:
+        logger.debug("_is_project_save_intent_llm failed, skipping", exc_info=True)
+        return False
+
+
 if not _ASK_MODE_ICON_BASE_PATH.startswith("/"):
     _ASK_MODE_ICON_BASE_PATH = f"/{_ASK_MODE_ICON_BASE_PATH}"
 _ASK_MODE_ICON_BASE_PATH = _ASK_MODE_ICON_BASE_PATH.rstrip("/")
@@ -328,6 +404,7 @@ def _persist_step_execution_status(
     state: Dict,
     context: Dict,
     status: str,
+    metadata_patch: Dict[str, Any] | None = None,
 ) -> UUID | None:
     update_fn = context.get("update_journey_step_status")
     if not callable(update_fn):
@@ -343,17 +420,43 @@ def _persist_step_execution_status(
         chat_id = _to_uuid(context.get("chat_id"))
         if chat_id is None:
             return None
-        persisted_journey_id = update_fn(
+        result = update_fn(
             chat_id=chat_id,
             step_identifier=step_identifier,
             status=status,
             journey_id=journey_id,
         )
+        # Back-compat: old callers may return UUID | None.
+        if isinstance(result, tuple):
+            persisted_journey_id, step_uuid = result
+        else:
+            persisted_journey_id, step_uuid = result, None
+
         if persisted_journey_id:
             try:
                 state["journey_building_journey_id"] = str(persisted_journey_id)
             except Exception:
                 pass
+
+            if step_uuid is not None:
+                try:
+                    from app.services.journey_service import record_step_execution
+                    now = datetime.now(timezone.utc)
+                    started_at = now if status == "started" else None
+                    ended_at = now if status in {"completed", "failed", "skipped"} else None
+                    record_step_execution(
+                        journey_id=persisted_journey_id,
+                        step_uuid=step_uuid,
+                        status=status,
+                        started_at=started_at,
+                        ended_at=ended_at,
+                        metadata_patch=metadata_patch,
+                    )
+                except Exception:
+                    logger.exception(
+                        "record_step_execution failed for journey=%s step=%s status=%s",
+                        persisted_journey_id, step_uuid, status,
+                    )
         return persisted_journey_id
     except Exception:
         logger.exception(
@@ -410,9 +513,22 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
     state["journey_run_started_emitted"] = True
 
     content = event_data.get("message")
+    if context.get("itsm_mode"):
+        incident_id = context.get("incident_id", "")
+        total_steps = event_data.get("total_steps")
+        steps_part = f" — running {total_steps} automated steps" if total_steps else ""
+        ticket_part = f" for ticket {incident_id}" if incident_id else ""
+        display_content = (
+            f"Resolving{ticket_part}{steps_part} to analyze the issue, "
+            "apply the fix, and close the ticket."
+        )
+    else:
+        display_content = (
+            f"{content}.\n\nPlease switch to the Deliverables tab to review the output of each step. \n\n"
+        )
     stream_content_event = {
         "type": "content",
-        "content": f"{content}.\n\nPlease switch to the Deliverables tab to review the output of each step. \n\n",
+        "content": display_content,
     }
     _append_journey_run_content(state, stream_content_event.get("content"))
     events.append(_make_sse(stream_content_event))
@@ -438,6 +554,10 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
     except Exception:
         logger.exception("handle_journey_run_started: building metadata")
         metadata = {"event": "journey_run_started", "message": "Journey run has started"}
+
+    # Persist latest workflow_id into state so it can be saved to DB after stream ends
+    if event_data.get("workflow_id"):
+        state["latest_workflow_id"] = event_data["workflow_id"]
 
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
 
@@ -574,21 +694,6 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                     jid_uuid = jid_val
 
                 try:
-                    # Persisting drafts from `journey_building_context` is suppressed.
-                    # The following call to `append_or_create_draft` is intentionally commented
-                    # out to ensure only `agentic_metadata` saves journey drafts.
-                    # res = append_or_create(
-                    #     journey_id=jid_uuid,
-                    #     project_id=context.get("project_id"),
-                    #     step_obj=step_obj,
-                    #     insert_index=current_step,
-                    # )
-                    # if isinstance(res, tuple) and res[1]:
-                    #     events.append(_make_sse(res[1]))
-                    #     try:
-                    #         state["journey_created_event_received"] = True
-                    #     except Exception:
-                    #         pass
                     created_jid = state.get("journey_building_journey_id")
                     logger.debug("append_or_create_draft call suppressed in journey_building_context (append to existing)")
                 except Exception as e:
@@ -634,9 +739,13 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
 
 def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Finalize journey run success; supports ``journey_lifecycle`` and ``stream_lifecycle`` (IH) payloads."""
-    # Only honor completed if we previously emitted a journey_run_started
     if not state.get("journey_run_started_emitted"):
-        logger.debug("Skipping journey_run_completed: no prior journey_run_started emitted")
+        logger.warning(
+            "Ignoring journey_run_completed with no prior journey_run_started; "
+            "not persisting execution_completed (chat=%s journey=%s)",
+            context.get("chat_id"),
+            context.get("journey_id") or event_data.get("journey_id"),
+        )
         return [], state
 
     if state.get("journey_run_completed_flag"):
@@ -648,6 +757,10 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     state["journey_run_completed_flag"] = True
     content = event_data.get("message")
     completion_message = str(content or "").strip()
+    if context.get("itsm_mode"):
+        incident_id = context.get("incident_id", "")
+        ticket_part = f" {incident_id}" if incident_id else ""
+        completion_message = f"Ticket{ticket_part} has been successfully resolved."
     state["journey_run_completed_message"] = completion_message
     if completion_message:
         _append_chat_response_content(state, completion_message)
@@ -664,7 +777,7 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
         ih_msg = (event_data.get("message") or event_data.get("eventMessage") or "").strip()
         metadata: Dict[str, Any] = {
             "event": "journey_run_completed",
-            "message": ih_msg or "Journey run has completed",
+            "message": completion_message or ih_msg or "Journey run has completed",
         }
         est = event_data.get("eventStatus")
         if est is not None:
@@ -698,6 +811,10 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     except Exception:
         logger.exception("handle_journey_run_completed: building metadata")
         metadata = {"event": "journey_run_completed", "message": "Journey run has completed"}
+
+    # Persist latest workflow_id into state so it can be saved to DB after stream ends
+    if event_data.get("workflow_id"):
+        state["latest_workflow_id"] = event_data["workflow_id"]
 
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
     _persist_journey_execution_status(event_data, state, context, status="execution_completed")
@@ -758,6 +875,10 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
         logger.exception("handle_journey_run_failed: building metadata")
         metadata = {"event": "journey_run_failed", "message": "Journey run has failed"}
 
+    # Persist latest workflow_id into state so it can be saved to DB after stream ends
+    if event_data.get("workflow_id"):
+        state["latest_workflow_id"] = event_data["workflow_id"]
+
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
     _persist_journey_execution_status(event_data, state, context, status="execution_failed")
     # Do NOT set stream_ended; let the outer loop emit [DONE] after handleIHResponse completes
@@ -765,7 +886,7 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
     return events, state
 
 
-def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+async def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     content = event_data.get("content")
     # Return early if there's no content; avoid emitting "None" to the stream
@@ -857,12 +978,256 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
         logger.debug("Deferred post-journey narrative content: accumulated but not emitted")
         return events, state
 
+    # In ask-mode streams the IH content is processed by generate_ask_mode_output
+    # at stream end. We must not forward it to the frontend here (that would show
+    # raw IH text as a second agent-style response) and we must not run
+    # _intercept_tabular_content (that would emit quickActions / canvas primitives
+    # as accordion items in the chat). Just accumulate and return nothing.
+    # Check both state["ask_mode"] (set from the request parameter) and
+    # state["ask_mode_context_data"] (set when IH sends the ask_mode_context event)
+    # so that the guard fires even when IH omits ask_mode_context (e.g. project-save intent).
+    if state.get("ask_mode") or state.get("ask_mode_context_data"):
+        _append_chat_response_content(state, content_str)
+        return events, state
+
+    intercepted_events, replacement_content = await _intercept_tabular_content(
+        content_str, state, event_data, context
+    )
+    if intercepted_events:
+        events.extend(intercepted_events)
+        content_str = replacement_content
+        if not content_str.strip():
+            _append_chat_response_content(state, "")
+            return events, state
+
     _append_chat_response_content(state, content_str)
     stream_content_event = {"type": "content", "content": f"{content_str}"}
     _append_journey_run_content(state, stream_content_event.get("content"))
     events.append(_make_sse(stream_content_event))
     return events, state
 
+
+async def _intercept_tabular_content(
+    content_str: str,
+    state: Dict[str, Any],
+    event_data: Dict[str, Any],
+    context: Dict[str, Any],
+) -> Tuple[List[str], str]:
+    """Promote structured assistant content into MCP UI primitives.
+
+    Decision flow:
+
+      1. Cheap pre-filter: skip entirely when ``content_str`` has no
+         structural markers (plain prose responses cost nothing extra).
+      2. LLM classifier (:func:`classify_and_build_canvas_ui`) picks the
+         best primitive — ``record`` / ``table`` / ``keyValueGrid`` — and
+         emits a ready-to-render MCP UI payload plus a short lead-in and
+         optional quickActions.
+      3. Fallback: when the classifier declines or fails AND the content
+         actually contains a markdown table, use the deterministic markdown
+         table parser as a safety net so structured tables still surface.
+
+    Returns ``(emitted_events, replacement_content)``. Empty events list
+    means caller should forward the original content unchanged.
+
+    When primitives are emitted:
+      * the primary primitive lands on the canvas (``placement: "canvas"``)
+        and is persisted into the ``visualization`` table for replay,
+      * follow-up quickActions are emitted in chat (``placement: "chat"``),
+      * the chat content is replaced with the classifier's lead-in so the
+        assistant's framing remains in the chat thread.
+    """
+    emitted: List[str] = []
+
+    # Step 1: cheap pre-filter.
+    if not has_structure_markers(content_str):
+        return emitted, content_str
+
+    journey_id = _extract_journey_id_from_state_or_event(state, event_data)
+
+    # Step 2: LLM classifier.
+    classified: dict | None = None
+    try:
+        classified = await classify_and_build_canvas_ui(content_str)
+    except Exception:
+        logger.exception("canvas_intent: classifier call failed")
+        classified = None
+
+    if classified and classified.get("ui"):
+        ui_payload = classified["ui"]
+        lead_in = classified.get("lead_in") or ""
+        quick_actions = classified.get("quick_actions") or []
+        return _emit_canvas_primitive(
+            emitted=emitted,
+            ui_payload=ui_payload,
+            quick_actions=quick_actions,
+            lead_in=lead_in,
+            journey_id=journey_id,
+            context=context,
+            raw_source={
+                "source": "content_classifier_llm",
+                "kind": classified.get("kind"),
+                "content": content_str,
+            },
+        )
+
+    # Step 3: deterministic markdown-table fallback when the classifier
+    # didn't return anything but the content is clearly tabular.
+    try:
+        split = split_markdown_table(content_str)
+    except Exception:
+        logger.exception("canvas_intent: split_markdown_table failed")
+        return emitted, content_str
+    if split is None:
+        return emitted, content_str
+
+    try:
+        table_ui = build_table_view({"columns": split.columns, "rows": split.rows})
+    except Exception:
+        logger.exception("canvas_intent: build_table_view failed")
+        return emitted, content_str
+
+    # Best-effort LLM quickActions; fall back to deterministic primary-column derivation.
+    qa_items: list[dict[str, str]] = []
+    try:
+        qa_items = await generate_quick_actions_via_llm(
+            lead_in=split.before,
+            trailer=split.after,
+            columns=split.columns,
+            rows=split.rows,
+        )
+    except Exception:
+        logger.exception("canvas_intent: quickActions LLM failed")
+    if not qa_items:
+        qa_items = derive_quick_actions(split)
+
+    return _emit_canvas_primitive(
+        emitted=emitted,
+        ui_payload=table_ui,
+        quick_actions=qa_items,
+        lead_in=split.before,
+        journey_id=journey_id,
+        context=context,
+        raw_source={
+            "source": "content_markdown_table_fallback",
+            "before": split.before,
+            "after": split.after,
+        },
+    )
+
+
+def _emit_canvas_primitive(
+    *,
+    emitted: List[str],
+    ui_payload: dict,
+    quick_actions: list[dict[str, str]],
+    lead_in: str,
+    journey_id: Any,
+    context: Dict[str, Any],
+    raw_source: dict,
+) -> Tuple[List[str], str]:
+    """Persist + emit a canvas-placed primitive and chat-placed quickActions."""
+    try:
+        primitive_serialized = json.dumps(ui_payload, ensure_ascii=False, separators=(",", ":"))
+    except Exception:
+        logger.exception("canvas_intent: primitive serialization failed")
+        return emitted, lead_in
+
+    if journey_id:
+        try:
+            from sqlmodel import Session  # noqa: PLC0415
+            from app.db.engine import engine  # noqa: PLC0415
+            from app.services.visualization_service import (  # noqa: PLC0415
+                VisualizationService,
+            )
+
+            with Session(engine) as session:
+                VisualizationService(session).save_mcp_ui_visualization(
+                    ui_payload=ui_payload,
+                    raw_event=raw_source,
+                    journey_id=journey_id,
+                )
+        except Exception:
+            logger.exception("canvas_intent: persist failed")
+
+    emitted.append(
+        _make_sse(
+            {
+                "type": "mcp-ui",
+                "placement": "canvas",
+                "content": primitive_serialized,
+                "workflow_id": str(journey_id) if journey_id else None,
+            }
+        )
+    )
+
+    if quick_actions:
+        try:
+            qa_ui = build_quick_actions({"items": quick_actions})
+            qa_serialized = json.dumps(qa_ui, ensure_ascii=False, separators=(",", ":"))
+            emitted.append(
+                _make_sse(
+                    {
+                        "type": "mcp-ui",
+                        "placement": "chat",
+                        "content": qa_serialized,
+                    }
+                )
+            )
+            # Defer persistence: write the row AFTER the assistant chat
+            # message is logged at journey finalization so it sorts below
+            # the assistant text on history hydration.
+            _stash_deferred_chat_mcp_ui(state, qa_serialized, "quick_actions")
+        except Exception:
+            logger.exception("canvas_intent: quickActions emit failed")
+
+    return emitted, lead_in
+
+
+def _stash_deferred_chat_mcp_ui(
+    state: Dict[str, Any], mcp_ui_json: str, message_type: str
+) -> None:
+    """Buffer a chat-placed mcp-ui payload for post-assistant-message persistence."""
+    if not isinstance(state, dict):
+        return
+    deferred = state.get("deferred_chat_mcp_ui")
+    if not isinstance(deferred, list):
+        deferred = []
+        state["deferred_chat_mcp_ui"] = deferred
+    deferred.append({"mcp_ui": mcp_ui_json, "message_type": message_type})
+
+
+def flush_deferred_chat_mcp_ui(
+    state: Dict[str, Any],
+    *,
+    chat_id: Any,
+    project_id: Any,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Persist any buffered chat-placed mcp-ui rows after the assistant
+    chat message has been logged. Called from chat_service finalization."""
+    if not isinstance(state, dict):
+        return
+    deferred = state.get("deferred_chat_mcp_ui")
+    if not isinstance(deferred, list) or not deferred:
+        return
+    state["deferred_chat_mcp_ui"] = []
+    for item in deferred:
+        try:
+            log_conversation_message(
+                chat_id=_to_uuid(chat_id) or chat_id,
+                project_id=project_id,
+                tenant_id=str(tenant_id),
+                user_id=str(user_id),
+                message="",
+                raw_message=item.get("mcp_ui") or "",
+                role="assistant",
+                message_type=item.get("message_type") or "mcp_ui",
+                mcp_ui=item.get("mcp_ui") or "",
+            )
+        except Exception:
+            logger.exception("flush_deferred_chat_mcp_ui: persist failed")
 
 async def handle_step_completed_visualization(
     event_data: Dict[str, Any],
@@ -927,6 +1292,21 @@ async def handle_step_completed_visualization(
                         except Exception:
                             saved_flag = False
                     logger.debug("save_visualization_for_step returned saved=%s uuid_step=%s (raw=%r)", saved_flag, uuid_step, res)
+
+                    # --- AMS Ticket Details mcp-ui visualization (no SSE emission) ---
+                    _step_name = (event_data.get("stepName") or event_data.get("step_name") or "").strip()
+                    if uuid_step is not None and _step_name.lower().startswith("collect ticket details"):
+                        try:
+                            from app.services.ticket_step_ui_service import build_ticket_step_mcp_ui  # noqa: PLC0415
+                            await build_ticket_step_mcp_ui(
+                                event_data=event_data,
+                                step_id=uuid_step,
+                                journey_id=_extract_journey_id_from_state_or_event(state, event_data),
+                                message_id=str(message_id) if message_id is not None else None,
+                            )
+                        except Exception:
+                            logger.exception("Failed to build/save AMS ticket details mcp-ui visualization")
+
                     if saved_flag:
                         try:
                             # prefer explicit event type if present (e.g., "Step: 5_completed")
@@ -1350,7 +1730,9 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
 
     workflow_title = str(exec_payload.get("strategy") or "").strip() or "Workflow"
 
-    return {
+    # Renumber phases/subphases/steps contiguously so IH-supplied numbers with
+    # gaps (e.g. a skipped phase) are normalized before persistence.
+    return normalize_flow_indexing({
         "$schema": "workflow-definition-v2.5",
         "version": "2.5",
         "workflow": {
@@ -1369,7 +1751,7 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
                 "timeElapsed": "00:00",
             },
         },
-    }
+    })
 
 
 def handle_ask_mode_context(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
@@ -1396,6 +1778,8 @@ async def generate_ask_mode_output(
     ih_content: str,
     model: str | None = None,
     ask_mode_context_data: Dict[str, Any] | None = None,
+    project_already_exists: bool = False,
+    skip_canvas: bool = False,
 ) -> AsyncIterator[tuple[str, str]]:
     """Stream ask-mode output using two parallel LLM calls.
 
@@ -1403,11 +1787,19 @@ async def generate_ask_mode_output(
     - Canvas call: full structured document, runs in parallel as a background task
 
     Yields:
-      ("chat", chunk)        — chat tokens streamed to UI as generated (~5s)
-      ("canvas", full_md)    — canvas document once complete (~12s, runs in parallel)
+      ("chat", chunk)          — chat tokens streamed to UI as generated (~5s)
+      ("canvas", full_md)      — canvas document once complete (~12s, runs in parallel)
+      ("project_init", text)   — project-save intent detected; caller should emit project_init_response SSE
     """
     from app.core.llm_client import LLMClient  # local import avoids circular deps
     import asyncio
+
+    # Short-circuit: if the user's message is a project-save intent, emit a canned
+    # acknowledgement + signal the caller to open the project config panel.
+    if await _is_project_save_intent_llm(user_question):
+        canned = _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE if project_already_exists else _PROJECT_SAVE_CANNED_RESPONSE
+        yield "project_init", canned
+        return
 
     system_prompt = (
         "You are a business intelligence assistant for Accenture's sales and advisory teams. "
@@ -1428,7 +1820,8 @@ Reply with the chat response only, no section headers:
 Line 1-2: Start with Yes/No, give a concise 1-2 sentence answer using specific names and terms from the content.
 Line 3: A blank line, then the label: "Here are a few questions to help me assist you further:"
 Lines 4+: A numbered list of short follow-up questions (max 10 words each). Generate only genuinely relevant questions — minimum 1, maximum 4.
-Do NOT mention any canvas, panel, or document."""
+Do NOT mention any canvas, panel, or document.
+Do NOT include internal project IDs or technical codes (e.g. PR_123456_78 or any PR_ prefixed identifier) in your response."""
 
     canvas_prompt = f"""Given the retrieved information below, produce a comprehensive structured Markdown document.
 
@@ -1447,23 +1840,28 @@ Extract all relevant detail from the retrieved information."""
 
     client = LLMClient()
 
-    # Start canvas generation immediately as a background task
-    async def _generate_canvas() -> str:
-        try:
-            result = await client.complete(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": canvas_prompt},
-                ]
-            )
-            return (result or "").strip() or ih_content.strip()
-        except Exception:
-            logger.exception("generate_ask_mode_output: canvas generation failed")
-            return ih_content.strip()
+    # Start canvas generation immediately as a background task (skipped for
+    # project confirmation messages which need no canvas document).
+    canvas_task = None
+    if not skip_canvas:
+        async def _generate_canvas() -> str:
+            try:
+                result = await client.complete(
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": canvas_prompt},
+                    ]
+                )
+                return (result or "").strip() or ih_content.strip()
+            except Exception:
+                logger.exception("generate_ask_mode_output: canvas generation failed")
+                return ih_content.strip()
 
-    canvas_task = asyncio.create_task(_generate_canvas())
+        canvas_task = asyncio.create_task(_generate_canvas())
 
     # Stream chat response immediately while canvas generates in parallel
+    # Regex used to scrub any project IDs that slip through to the LLM output.
+    _proj_id_re = re.compile(r"\bPR_[A-Za-z0-9_]+\b")
     streamed_chat_parts: List[str] = []
     try:
         async for chunk in client.stream_complete(
@@ -1473,12 +1871,14 @@ Extract all relevant detail from the retrieved information."""
             ]
         ):
             if not any(kw in chunk.lower().replace("'", "'") for kw in _canvas_hint_keywords):
+                chunk = _proj_id_re.sub("", chunk)
                 streamed_chat_parts.append(chunk)
                 yield "chat", chunk
 
         links_block = _build_ask_mode_links_markdown(
             ih_content=ih_content,
             ask_mode_context_data=ask_mode_context_data,
+            user_question=user_question,
             exclude_text="".join(streamed_chat_parts),
         )
         if links_block:
@@ -1489,6 +1889,9 @@ Extract all relevant detail from the retrieved information."""
         if isinstance(ask_mode_context_data, dict):
             fallback_state["ask_mode_context_data"] = ask_mode_context_data
         yield "chat", condense_ask_mode_chat_response(ih_content, fallback_state)
+
+    if skip_canvas:
+        return
 
     # Chat done — notify UI that canvas is still being prepared
     yield "status", "Generating Canvas"
@@ -1710,7 +2113,7 @@ def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
         key = clean_url.lower()
         if key in seen:
             return
-        clean_label = label.strip() or _url_label_from_url(clean_url)
+        clean_label = label.strip() if _is_meaningful_label(label) else _url_label_from_url(clean_url)
         links.append((clean_label, clean_url))
         seen.add(key)
 
@@ -1748,8 +2151,111 @@ def _extract_links_from_ih_text(text: str) -> List[Tuple[str, str]]:
     return links
 
 
-def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] | None) -> List[Tuple[str, str]]:
-    """Extract link components from ask_mode_context event payload."""
+# ---------------------------------------------------------------------------
+# Link relevance ranking helpers
+# ---------------------------------------------------------------------------
+
+_LINK_TYPE_SCORE: Dict[str, float] = {
+    "deep_link": 3.0,
+    "demo_videos": 2.0,
+    "microsite": 2.0,
+    "direct": 1.0,
+    "product_roadmap": 1.0,
+    "additional_docs": 0.0,
+    "ih_text": 2.0,  # URL cited directly inside the IH chat response
+}
+
+
+def _is_meaningful_label(label: str) -> bool:
+    """Return True only if *label* contains at least one alphanumeric character."""
+    return any(c.isalnum() for c in str(label or ""))
+
+
+def _query_relevance_score(user_question: str, label: str, entity_name: str) -> float:
+    """Return 0–2 based on word overlap between *user_question* and label/entity name.
+
+    Uses a simple linear character-class split — no regex backtracking risk.
+    """
+    if not user_question.strip():
+        return 0.0
+
+    def _words(text: str) -> set:
+        result: set = set()
+        for word in text.lower().split():
+            clean = "".join(c for c in word if c.isalnum())
+            if clean:
+                result.add(clean)
+        return result
+
+    query_words = _words(user_question)
+    candidate_words = _words(label + " " + entity_name)
+    if not query_words or not candidate_words:
+        return 0.0
+    overlap = len(query_words & candidate_words)
+    return min(2.0, overlap / len(query_words) * 2.0)
+
+
+def _rank_ask_mode_links(
+    candidates: List[Dict[str, Any]],
+    ih_content: str,
+    user_question: str,
+    max_links: int = 3,
+) -> List[Tuple[str, str]]:
+    """Score every link candidate and return the top *max_links* as (label, url) pairs.
+
+    Scoring (max ~9):
+      +3    IH citation     — URL already appears in the IH chat response text (exact match)
+      +0–3  Link type       — deep_link > demo_videos/microsite > direct/roadmap > docs
+      +0–2  Confidence      — entity.confidence / 100 × 2  (IH's own RAG score)
+      +0–2  Query relevance — word overlap between user question and label + entity name
+
+    Ties are broken by original insertion order so context links are preferred over
+    plain IH-text links when scores are equal.
+    """
+    # Extract all URLs from IH content for exact matching (no substring false positives)
+    ih_urls: set = {url.lower() for _, url in _extract_links_from_ih_text(ih_content)}
+
+    scored: List[Tuple[float, int, str, str]] = []  # (score, order, label, url)
+    seen_urls: set = set()
+
+    for order, candidate in enumerate(candidates):
+        url = str(candidate.get("url") or "").strip()
+        if not url:
+            continue
+        url_key = url.lower()
+        if url_key in seen_urls:
+            continue
+        seen_urls.add(url_key)
+
+        label = str(candidate.get("label") or "").strip()
+        if not _is_meaningful_label(label):
+            label = _url_label_from_url(url)
+
+        link_type = str(candidate.get("link_type") or "direct").strip().lower()
+        entity_confidence = float(candidate.get("entity_confidence") or 0.0)
+        entity_name = str(candidate.get("entity_name") or "").strip()
+
+        ih_bonus = 3.0 if url_key in ih_urls else 0.0
+        type_score = _LINK_TYPE_SCORE.get(link_type, 0.0)
+        confidence_score = min(2.0, entity_confidence / 100.0 * 2.0)
+        relevance_score = _query_relevance_score(user_question, label, entity_name)
+
+        total = ih_bonus + type_score + confidence_score + relevance_score
+        scored.append((total, order, label, url))
+
+    # Descending by score; stable tie-break by original insertion order
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [(label, url) for _, _, label, url in scored[:max_links]]
+
+
+def _extract_links_from_ask_mode_context(
+    ask_mode_context_data: Dict[str, Any] | None,
+) -> List[Dict[str, Any]]:
+    """Extract link components from the ask_mode_context event payload.
+
+    Returns a list of candidate dicts carrying the metadata needed for ranking:
+    ``label``, ``url``, ``link_type``, ``entity_confidence``, ``entity_name``.
+    """
     if not isinstance(ask_mode_context_data, dict):
         return []
 
@@ -1761,11 +2267,13 @@ def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] |
     if not isinstance(entities, list):
         return []
 
-    links: List[Tuple[str, str]] = []
-    seen: set[str] = set()
+    results: List[Dict[str, Any]] = []
+    seen: set = set()
     for entity in entities:
         if not isinstance(entity, dict):
             continue
+        entity_name = str(entity.get("name") or "").strip()
+        entity_confidence = float(entity.get("confidence") or 0.0)
         components = entity.get("components")
         if not isinstance(components, list):
             continue
@@ -1780,6 +2288,7 @@ def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] |
             key = url.lower()
             if key in seen:
                 continue
+            seen.add(key)
             label = str(component.get("label") or "").strip() or _url_label_from_url(url)
             asset_name = str(component.get("asset") or "").strip()
             if asset_name and label.strip().lower() in {
@@ -1791,53 +2300,91 @@ def _extract_links_from_ask_mode_context(ask_mode_context_data: Dict[str, Any] |
                 "view in console",
             }:
                 label = f"{label} ({asset_name})"
-            links.append((label, url))
-            seen.add(key)
+            link_type = str(component.get("link_type") or "direct").strip().lower()
+            results.append(
+                {
+                    "label": label,
+                    "url": url,
+                    "link_type": link_type,
+                    "entity_confidence": entity_confidence,
+                    "entity_name": entity_name,
+                }
+            )
 
-    return links
+    return results
 
 
 def _build_ask_mode_links_markdown(
     ih_content: str,
     ask_mode_context_data: Dict[str, Any] | None = None,
     *,
+    user_question: str = "",
     exclude_text: str = "",
-    max_links: int = 8,
+    max_links: int = 3,
 ) -> str:
-    """Build a markdown links section for ask-mode chat without duplicating existing links."""
-    extracted: List[Tuple[str, str]] = []
-    # Prefer labels from ask_mode_context (Demo Video, Product Roadmap, etc.) over host fallbacks.
-    extracted.extend(_extract_links_from_ask_mode_context(ask_mode_context_data))
-    extracted.extend(_extract_links_from_ih_text(ih_content))
+    """Build a relevance-ranked markdown links block for ask-mode chat (top 3 by default).
 
-    if not extracted:
+    Candidates are gathered from two sources — ask_mode_context entity components
+    (which carry link_type, entity confidence and name) and plain/markdown URLs found
+    directly inside the IH chat response text.  The ranker then scores every candidate
+    on four signals and returns the *max_links* highest-scoring ones:
+
+    1. IH citation bonus (+3): URL already visible in the IH text
+    2. Link-type priority (+0–3): deep_link > demo/microsite > direct/roadmap > docs
+    3. Entity confidence (+0–2): IH's own RAG confidence score, normalised to 0–2
+    4. Query relevance (+0–2): word overlap between user question and label/entity name
+    """
+    candidates: List[Dict[str, Any]] = []
+
+    # 1. Context links — carry full metadata for ranking
+    candidates.extend(_extract_links_from_ask_mode_context(ask_mode_context_data))
+
+    # 2. IH-text links — IH cited them inline; they get the ih_bonus signal in the ranker
+    context_urls = {c["url"].lower() for c in candidates}
+    for label, url in _extract_links_from_ih_text(ih_content):
+        if url.lower() not in context_urls:
+            candidates.append(
+                {
+                    "label": label,
+                    "url": url,
+                    "link_type": "ih_text",
+                    "entity_confidence": 0.0,
+                    "entity_name": "",
+                }
+            )
+
+    if not candidates:
         return ""
 
-    deduped_by_url: Dict[str, Tuple[str, str]] = {}
-    url_order: List[str] = []
+    original_candidates = list(candidates)
+
+    # Filter URLs that already appear in the streamed chat text
     lowered_exclude = str(exclude_text or "").lower()
-    for label, url in extracted:
-        key = str(url).lower()
-        if lowered_exclude and key in lowered_exclude:
-            continue
+    if lowered_exclude:
+        candidates = [c for c in candidates if str(c.get("url") or "").lower() not in lowered_exclude]
 
-        existing = deduped_by_url.get(key)
-        if existing is None:
-            deduped_by_url[key] = (label, url)
-            url_order.append(key)
-            continue
+    ranked = _rank_ask_mode_links(
+        candidates=candidates,
+        ih_content=ih_content,
+        user_question=user_question,
+        max_links=max_links,
+    )
 
-        existing_label, existing_url = existing
-        if _is_fallback_host_label(existing_label, existing_url) and not _is_fallback_host_label(label, url):
-            deduped_by_url[key] = (label, url)
+    # If chat-text exclusion removed every link, fall back to original candidates
+    # so the UI still receives a link event when IH provided valid URLs.
+    if not ranked and lowered_exclude:
+        ranked = _rank_ask_mode_links(
+            candidates=original_candidates,
+            ih_content=ih_content,
+            user_question=user_question,
+            max_links=max_links,
+        )
 
-    deduped: List[Tuple[str, str]] = [deduped_by_url[key] for key in url_order[:max_links]]
-
-    if not deduped:
+    if not ranked:
         return ""
 
     lines: List[str] = []
-    for idx, (label, url) in enumerate(deduped):
+    for idx, (label, url) in enumerate(ranked):
         prefix = "" if idx == 0 else "- "
         lines.append(f"{prefix}[{label}]({url})")
     return "\n".join(lines)
@@ -1912,7 +2459,13 @@ def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict
             if v is not None:
                 metadata.setdefault(k, v)
 
-        if est == "Plan Approved" and event_data.get("status") == "completed":
+        _should_mark_approved = (
+            est == "Plan Approved" and event_data.get("status") == "completed"
+        ) or (
+            est == "Awaiting Review" and event_data.get("status") == "started"
+        )
+
+        if _should_mark_approved:
             journey_id = _extract_journey_id_from_state_or_event(state, event_data)
             if journey_id is None:
                 try:
@@ -1951,6 +2504,10 @@ def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict
     except Exception:
         logger.exception("handle_agent_activity: building metadata")
         metadata = {"event": "agent_activity", "message": "Agent activity"}
+
+    # Persist latest workflow_id into state so it can be saved to DB after stream ends
+    if event_data.get("workflow_id"):
+        state["latest_workflow_id"] = event_data["workflow_id"]
 
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
     return events, state
@@ -1993,6 +2550,10 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     """
     events: List[str] = []
     try:
+        # Ask-mode streams never create journeys — skip entirely.
+        if state.get("ask_mode"):
+            return events, state
+
         exec_payload = event_data.get("execution_payload")
         if exec_payload is None:
             logger.info("Ignoring event as execution_payload is None")
@@ -2060,9 +2621,11 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
                 chat_id=cast(UUID, chat_id_param),
                 project_id=context.get("project_id"),
                 flow_json=flow,
+                execution_payload=exec_payload,
                 existing_journey_id=existing_jid_uuid,
                 draft_update_context=context.get("draft_update_context"),
                 tenant_id=context.get("tenant_id"),
+                external_ref=context.get("external_ref"),
             )
 
             if isinstance(res, (list, tuple)) and len(res) >= 2:
@@ -2103,6 +2666,287 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     return events, state
 
 
+def handle_canvas_view(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Transform an agent ``canvas_view`` event into a canvas-placed MCP UI SSE.
+
+    Also persists the rendered UI into the ``visualization`` table with
+    ``visualization_type="mcp-ui"`` so the FE can hydrate on session resume.
+    """
+    _ = context
+    events: List[str] = []
+    try:
+        ev = event_data if isinstance(event_data, dict) else {}
+        _, serialized = build_canvas_view_ui(ev)
+        if not serialized:
+            return events, state
+
+        journey_id = _extract_journey_id_from_state_or_event(state, event_data)
+        step_obj = ev.get("step") if isinstance(ev.get("step"), dict) else {}
+
+        # Persist to visualization table (best-effort — never block the stream).
+        if journey_id:
+            try:
+                from sqlmodel import Session  # noqa: PLC0415
+                from app.db.engine import engine  # noqa: PLC0415
+                from app.services.visualization_service import VisualizationService  # noqa: PLC0415
+
+                step_id_val = None
+                try:
+                    raw_step_id = ev.get("step_id") or step_obj.get("step_id") or step_obj.get("stepId")
+                    if raw_step_id:
+                        step_id_val = UUID(str(raw_step_id))
+                except Exception:
+                    step_id_val = None
+
+                ui_obj_for_db = json.loads(serialized)
+                with Session(engine) as session:
+                    VisualizationService(session).save_mcp_ui_visualization(
+                        ui_payload=ui_obj_for_db,
+                        raw_event=ev,
+                        journey_id=journey_id,
+                        step_id=step_id_val,
+                    )
+            except Exception:
+                logger.exception("handle_canvas_view: failed to persist mcp-ui visualization")
+
+        # Emit canvas-placed mcp-ui SSE so live sessions paint immediately.
+        try:
+            payload: Dict[str, Any] = {
+                "type": "mcp-ui",
+                "placement": "canvas",
+                "content": serialized,
+                "workflow_id": str(journey_id) if journey_id else None,
+                "step_id": ev.get("step_id") or step_obj.get("step_id") or step_obj.get("stepId"),
+                "step_name": ev.get("step_name") or step_obj.get("name"),
+                "kind": ev.get("kind"),
+            }
+            events.append(_make_sse(payload))
+        except Exception:
+            logger.exception("handle_canvas_view: failed to emit mcp-ui SSE")
+    except Exception:
+        logger.exception("handle_canvas_view: unexpected error")
+    return events, state
+
+
+def handle_journey_source(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Capture the ``flow_name`` declared by the orchestrator for a journey.
+
+    Persists ``flow_name`` in three places so the FE can determine render
+    mode on any reload path:
+
+      * ``state["flow_name"]`` — for downstream handlers in the same stream
+      * ``JourneyDraft.flow_metadata.flow_name`` — for journey-scoped readers
+      * ``conversation_history`` row (``type="journey_source"``) — so the
+        FE knows the active render mode from the first history fetch on
+        session reload, before any draft API call lands.
+
+    Forwards the event verbatim to the frontend.
+    """
+    events: List[str] = []
+    try:
+        ev = event_data if isinstance(event_data, dict) else {}
+        flow_name = ev.get("flow_name") or ev.get("flowName")
+
+        if flow_name:
+            try:
+                state["flow_name"] = flow_name
+            except Exception:
+                logger.debug("handle_journey_source: failed to write flow_name to state", exc_info=True)
+
+            journey_id = _extract_journey_id_from_state_or_event(state, event_data)
+            if journey_id:
+                try:
+                    patch_draft_flow_metadata(
+                        journey_id,
+                        {
+                            "flow_name": flow_name,
+                            "event_source": ev.get("eventSource") or ev.get("event_source"),
+                            "model": ev.get("model"),
+                        },
+                    )
+                except Exception:
+                    logger.exception("handle_journey_source: failed to persist flow_name to draft")
+
+            try:
+                chat_id = context.get("chat_id") if isinstance(context, dict) else None
+                tenant_id = context.get("tenant_id") if isinstance(context, dict) else None
+                user_id = context.get("user_id") if isinstance(context, dict) else None
+                if chat_id and tenant_id and user_id:
+                    payload = {
+                        "flow_name": flow_name,
+                        "event_source": ev.get("eventSource") or ev.get("event_source"),
+                        "model": ev.get("model"),
+                    }
+                    payload_json = json.dumps(payload, ensure_ascii=False)
+                    # Stored in `content` (not raw_content) so it survives the
+                    # FE-facing history serializer which strips raw_content.
+                    log_conversation_message(
+                        chat_id=_to_uuid(chat_id) or chat_id,
+                        project_id=context.get("project_id"),
+                        tenant_id=str(tenant_id),
+                        user_id=str(user_id),
+                        message=payload_json,
+                        raw_message=payload_json,
+                        role="system",
+                        message_type="journey_source",
+                    )
+            except Exception:
+                logger.exception("handle_journey_source: failed to persist row to conversation_history")
+
+        try:
+            events.append(_make_sse(ev))
+        except Exception:
+            logger.exception("handle_journey_source: failed to forward event")
+    except Exception:
+        logger.exception("handle_journey_source: unexpected error")
+    return events, state
+
+
+async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Normalize IH hitl_request events into a consistent SSE payload,
+    generate an MCP UI via LLM, persist to conversation history, and
+    register the pending request so frontend responses can be correlated.
+    """
+    events: List[str] = []
+    try:
+        req_id = str(uuid.uuid4())
+        try:
+            logger.info("handle_hitl_request: generated request_id=%s for event: %s", req_id, (str(event_data)[:1000] + '...') if isinstance(event_data, dict) and len(str(event_data)) > 1000 else str(event_data))
+        except Exception:
+            logger.exception("Failed to log handle_hitl_request event")
+        try:
+            workflow_id = _extract_journey_id_from_state_or_event(state, event_data)
+            if workflow_id:
+                try:
+                    state["workflow_id"] = workflow_id
+                except Exception:
+                    logger.debug("handle_hitl_request: failed to persist workflow_id to state", exc_info=True)
+            try:
+                register_request(
+                    req_id,
+                    {
+                        "workflow_id": workflow_id,
+                        "event": event_data,
+                        "chat_id": context.get("chat_id"),
+                        "project_id": context.get("project_id"),
+                        "tenant_id": context.get("tenant_id"),
+                        "user_id": context.get("user_id"),
+                    },
+                )
+            except Exception:
+                logger.exception("Failed to register HITL pending request")
+
+            try:
+                _persist_step_execution_status(
+                    event_type="hitl_request",
+                    event_data=event_data if isinstance(event_data, dict) else {},
+                    state=state,
+                    context=context,
+                    status="hitl_awaiting",
+                    metadata_patch={
+                        "_hitl": {
+                            "request_id": req_id,
+                            "state": "awaiting_input",
+                            "event": event_data if isinstance(event_data, dict) else None,
+                            "requested_at": datetime.now(timezone.utc).isoformat(),
+                            "responded": False,
+                        }
+                    },
+                )
+            except Exception:
+                logger.exception("Failed to record HITL awaiting in journey_step_execution")
+
+            # Generate MCP UI and persist to conversation history
+            mcp_ui_json: str | None = None
+            try:
+                emit_mcp, mcp_ui_json = await generate_hitl_mcp_ui(event_data if isinstance(event_data, dict) else {})
+                if not emit_mcp:
+                    mcp_ui_json = None
+            except Exception:
+                logger.exception("handle_hitl_request: MCP UI generation failed")
+                mcp_ui_json = None
+
+            # Inject _hitl correlation block so FE can pair the request with its later response row.
+            if mcp_ui_json:
+                try:
+                    _ui = json.loads(mcp_ui_json)
+                    if isinstance(_ui, dict):
+                        _ev = event_data if isinstance(event_data, dict) else {}
+                        _step_obj = _ev.get("step") if isinstance(_ev.get("step"), dict) else {}
+                        _ui["_hitl"] = {
+                            "request_id": req_id,
+                            "workflow_id": str(workflow_id) if workflow_id else None,
+                            "step_id": _ev.get("step_id") or _step_obj.get("step_id") or _step_obj.get("stepId"),
+                            "step_name": _ev.get("step_name") or _step_obj.get("name"),
+                            "tool_name": _ev.get("tool_name") or _ev.get("toolName"),
+                            "scenario": _ev.get("scenario"),
+                            "input_type": _ev.get("input_type"),
+                            "responded": False,
+                        }
+                        mcp_ui_json = json.dumps(_ui, ensure_ascii=False, separators=(",", ":"))
+                except Exception:
+                    logger.exception("handle_hitl_request: failed to inject _hitl metadata into mcp_ui")
+
+            if mcp_ui_json:
+                try:
+                    chat_id = context.get("chat_id")
+                    tenant_id = context.get("tenant_id")
+                    user_id = context.get("user_id")
+                    if chat_id and tenant_id and user_id:
+                        log_conversation_message(
+                            chat_id=_to_uuid(chat_id) or chat_id,
+                            project_id=context.get("project_id"),
+                            tenant_id=str(tenant_id),
+                            user_id=str(user_id),
+                            message="",
+                            raw_message=json.dumps(event_data) if isinstance(event_data, dict) else str(event_data),
+                            role="assistant",
+                            message_type="hitl_request",
+                            mcp_ui=mcp_ui_json,
+                        )
+                except Exception:
+                    logger.exception("handle_hitl_request: failed to persist HITL MCP UI to conversation history")
+
+            # Emit hitl-mcp-ui SSE so the frontend can render the MCP UI inline
+            if mcp_ui_json:
+                try:
+                    _ev = event_data if isinstance(event_data, dict) else {}
+                    _step_obj = _ev.get("step") if isinstance(_ev.get("step"), dict) else {}
+                    hitl_mcp_payload: Dict[str, Any] = {
+                        "type": "mcp-ui",
+                        "placement": "chat",
+                        "content": mcp_ui_json,
+                        "request_id": req_id,
+                        "workflow_id": str(workflow_id) if workflow_id else None,
+                        "step_id": _ev.get("step_id") or _step_obj.get("step_id") or _step_obj.get("stepId"),
+                        "step_name": _ev.get("step_name") or _step_obj.get("name"),
+                        "scenario": _ev.get("scenario"),
+                        "tool_name": _ev.get("tool_name") or _ev.get("toolName"),
+                        "input_type": _ev.get("input_type"),
+                        "hitl": True,
+                    }
+                    events.append(_make_sse(hitl_mcp_payload))
+                except Exception:
+                    logger.exception("handle_hitl_request: failed to emit hitl-mcp-ui SSE")
+
+            # Also emit the original HITL request event with request_id (fallback / debug)
+            try:
+                if isinstance(event_data, dict):
+                    emitted = dict(event_data)
+                    emitted["request_id"] = req_id
+                else:
+                    emitted = {"raw": event_data, "request_id": req_id}
+                logger.info("handle_hitl_request: emitting hitl_request with request_id=%s", req_id)
+                events.append(_make_sse(emitted))
+            except Exception:
+                logger.exception("Failed to attach request_id to emitted hitl_request event")
+        except Exception:
+            logger.exception("Failed to emit raw hitl_request event")
+    except Exception:
+        logger.exception("Failed to normalize hitl_request event")
+    return events, state
+
+
 async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Dispatch a single parsed event to the appropriate handler.
 
@@ -2134,6 +2978,42 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         ih_en = str(event_data.get("eventName") or "").strip().lower()
         ih_estatus = str(event_data.get("eventStatus") or "").strip().lower()
 
+        # Ask-mode streams must never create or update journeys / steps / workflows.
+        # Drop all journey-flow related events at the dispatcher level so handlers
+        # like handle_agentic_metadata, handle_journey_source, handle_journey_run_*,
+        # handle_step_*, handle_workflow_step_generation_complete are never invoked.
+        if state.get("ask_mode"):
+            _ASK_MODE_DROPPED_IH_EVENTS = {
+                "journey_lifecycle",
+                "stream_lifecycle",
+                "step_lifecycle",
+                "journey_source",
+                "agentic_metadata",
+                "journey_building_context",
+                "journey_run_started",
+                "journey_run_completed",
+                "journey_run_failed",
+                "workflow_step_generation_complete",
+                "canvas_view",
+            }
+            _ASK_MODE_DROPPED_EVENT_NAMES = {
+                "journey_run_started",
+                "journey_run_completed",
+                "journey_run_failed",
+                "journey_building_context",
+                "agentic_metadata",
+                "workflow_step_generation_complete",
+                "journey_source",
+                "canvas_view",
+            }
+            if ih_en in _ASK_MODE_DROPPED_IH_EVENTS or event_name_lc in _ASK_MODE_DROPPED_EVENT_NAMES:
+                logger.debug(
+                    "Dropping journey/flow event in ask-mode: ih_en=%s event_name=%s",
+                    ih_en,
+                    event_name_str,
+                )
+                return [], state
+
         if ih_en == "journey_lifecycle":
             if ih_estatus == "journey_run_started":
                 return handle_journey_run_started(work_data, state, context)
@@ -2145,12 +3025,33 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         # IH ends journey execution with stream_lifecycle (stats + journey_status), not only journey_lifecycle.
         if ih_en == "stream_lifecycle":
             if ih_estatus == "started":
+                state["journey_run_started_emitted"] = True
                 return [], state
             if ih_estatus == "failed":
                 return handle_journey_run_failed(work_data, state, context)
             if ih_estatus == "completed":
                 tm = str(work_data.get("task_name") or "").strip().lower()
                 js = str(work_data.get("journey_status") or "").strip().lower()
+                # IH signals a completed PPT-generation task via task_name="generate_ppt".
+                # Forward an explicit signal so the client auto-invokes the generate-ppt
+                # tool, reusing the manual button's loading indicator + artifact tile UX.
+                if tm == "generate_ppt":
+                    logger.info(
+                        "Auto-trigger generate-ppt: emitting auto_generate_ppt signal (chat=%s)",
+                        context.get("chat_id"),
+                    )
+                    signal = {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": "auto_generate_ppt",
+                            "eventName": "auto_generate_ppt",
+                            "task_name": "generate_ppt",
+                            "tool_name": "generate-ppt",
+                        },
+                    }
+                    return [_make_sse(signal)], state
+                if tm and tm != "execution":
+                    return [], state
                 if tm == "execution" and js == "failed":
                     return handle_journey_run_failed(work_data, state, context)
                 return handle_journey_run_completed(work_data, state, context)
@@ -2168,6 +3069,44 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
             if ih_estatus == "failed":
                 canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "failed")
                 return handle_step_failed(work_data, state, context, event_name=canon)
+
+        if ih_en == "journey_source":
+            return handle_journey_source(work_data, state, context)
+
+        if ih_en == "canvas_view":
+            return handle_canvas_view(work_data, state, context)
+
+        if ih_en == "hitl_request":
+            return await handle_hitl_request(work_data, state, context)
+
+        # Buffer tool_result outputs so HITL handlers can use the preceding tool call.
+        if ih_en == "tool_result":
+            try:
+                tool_output_raw = work_data.get("tool_output")
+                parsed_output = None
+                if isinstance(tool_output_raw, str):
+                    try:
+                        parsed_output = json.loads(tool_output_raw)
+                    except Exception:
+                        parsed_output = None
+
+                block = {
+                    "type": "tool_result",
+                    "tool_name": work_data.get("tool_name"),
+                    "tool_index": work_data.get("tool_index"),
+                    "tool_status": work_data.get("tool_status"),
+                    "tool_output": parsed_output if parsed_output is not None else tool_output_raw,
+                    "raw": work_data,
+                }
+                buf = state.get("recent_tool_results") if isinstance(state.get("recent_tool_results"), list) else []
+                buf.append(block)
+                logger.info("Buffered tool_result: tool_name=%s tool_index=%s buffer_len=%d", block.get("tool_name"), block.get("tool_index"), len(buf))
+                # Keep only the most recent tool result — HITL UI only needs the preceding tool call.
+                state["recent_tool_results"] = buf[-1:]
+                return [_make_sse(work_data)], state
+            except Exception:
+                logger.exception("Failed to capture tool_result into state")
+                return [_make_sse(work_data)], state
 
     # special-case IH chat completion chunks
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
@@ -2234,7 +3173,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         return handle_workflow_step_generation_complete(work_data, state, context)
     
     if event_name_str == "content":
-        return handle_content_event(work_data, state, context)
+        return await handle_content_event(work_data, state, context)
 
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="started"):
         return handle_step_started(work_data, state, context, event_name=event_name_str)
@@ -2349,6 +3288,23 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             # Regular chat content - yield to frontend
             _append_chat_response_content(state, content)
             events.append(_make_sse({"type": "content", "content": content}))
+            # Scan for HTML comment style workflow id (e.g. <!-- workflow_id: `wf-...` -->)
+            try:
+                if isinstance(content, str):
+                    m = re.search(r"<!--\s*workflow_id\s*:\s*`([^`]+)`\s*-->", content)
+                    if m:
+                        wid = m.group(1)
+                        try:
+                            state["workflow_id"] = wid
+                        except Exception:
+                            logger.debug("Failed to persist workflow_id to state", exc_info=True)
+                        try:
+                            attached = attach_workflow_id_to_pending(wid)
+                            logger.info("Detected workflow_id comment and attached to %d pending requests: %s", attached, wid)
+                        except Exception:
+                            logger.debug("Failed to attach workflow_id to pending requests", exc_info=True)
+            except Exception:
+                logger.debug("Workflow id scan failed for content chunk", exc_info=True)
 
     # Track model if present
     if "model" in event_data and not state.get("model_used"):

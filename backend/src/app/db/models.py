@@ -118,6 +118,10 @@ class Project(SQLModel, table=True):
     ingestion_id: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     
     classification: Optional[str] = Field(default=None)
+    external_config: Optional[dict] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+    )
     current_version: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
     created_at: datetime = Field(sa_column=Column(TIMESTAMP, server_default=text("now()")))
     updated_at: datetime = Field(
@@ -177,7 +181,14 @@ class ProjectContext(SQLModel, table=True):
     context_description: Optional[str] = Field(default=None)
     status: Optional[str] = Field(default=None)
     ingestion_id: Optional[str] = Field(default=None, index=True)
+    # Chat history context tracking fields
+    chat_session_id: Optional[uuid.UUID] = Field(default=None)
+    boundary_message_id: Optional[str] = Field(default=None)
     attachments: list[dict] = Field(sa_column=Column(JSONB), default_factory=list)
+    presigned_urls: list[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
@@ -502,12 +513,24 @@ class Journey(SQLModel, table=True):
         default=None,
         sa_column=Column(JSONB, nullable=True),
     )
+    external_ref: Optional[dict] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+    )
     status: str = Field(nullable=False)
     summary: Optional[str] = Field(
         default=None,
         sa_column=Column(Text, nullable=True)
     )
     summary_updated_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True)
+    )
+    execution_started_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True)
+    )
+    execution_ended_at: Optional[datetime] = Field(
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True), nullable=True)
     )
@@ -677,6 +700,37 @@ class JourneyVersion(SQLModel, table=True):
     journey: Optional["Journey"] = Relationship(back_populates="versions")
 
 
+class JourneyStepExecution(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_step_execution"
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    journey_id: uuid.UUID = Field(
+        sa_column=Column(ForeignKey("journey.journey_id", ondelete="CASCADE"), nullable=False)
+    )
+    step_id: uuid.UUID = Field(
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=False)
+    )
+    status: str = Field(max_length=50, nullable=False)
+    execution_started_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    execution_ended_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+    step_metadata: Optional[dict] = Field(
+        default=None,
+        sa_column=Column("metadata", JSONB, nullable=True),
+    )
+
+
 # --------------------
 # Chat & Conversation
 # --------------------
@@ -751,6 +805,10 @@ class ChatIngestion(SQLModel, table=True):
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     )
     minio_document_path: list[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    presigned_urls: list[str] = Field(
         default_factory=list,
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     )

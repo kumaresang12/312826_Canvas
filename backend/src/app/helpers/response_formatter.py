@@ -449,53 +449,6 @@ async def generate_journey_summary_fields_from_payload(exec_payload: dict) -> tu
     return await generate_journey_summary_fields(source_json)
 
 
-def build_mode_change_confirmation_payload(from_mode: str, to_mode: str) -> str | None:
-    """Build the MCP UI button payload JSON string for a mode-change confirmation.
-
-    Only shows confirmation when the transition involves `ask` mode:
-    - Previous mode is `ask` and current is not: "Your mode is changing from Ask to Agent. Do you want to continue?"
-    - Previous mode is not `ask` and current is `ask`: "Your mode is changing from Agent to Ask. Do you want to continue?"
-    - Neither mode is `ask`: Returns None (no confirmation needed)
-
-    Args:
-        from_mode: The previous/saved mode (e.g., "ask", "nond_journey_builder")
-        to_mode: The current mode (e.g., "itsm_engineering", "ask")
-
-    Returns:
-        JSON string ready for mcp-ui SSE, or None if no confirmation needed
-    """
-    from_is_ask = from_mode.lower().strip() == "ask"
-    to_is_ask = to_mode.lower().strip() == "ask"
-
-    # Only show confirmation when ask is involved in the transition
-    if not (from_is_ask or to_is_ask):
-        return None
-
-    # Build message based on transition type
-    if from_is_ask and not to_is_ask:
-        message = "You are about to switch from Ask mode to Agent mode. Would you like to continue?"
-        yes_value = "Yes, switch from Ask mode to Agent mode"
-        no_value = "No, continue with Ask mode"
-    elif not from_is_ask and to_is_ask:
-        message = "You are about to switch from Agent mode to Ask mode. Would you like to continue?"
-        yes_value = "Yes, switch from Agent mode to Ask mode"
-        no_value = "No, continue with Agent mode"
-    else:
-        # Both are ask (no mode change) or edge case
-        return None
-
-    payload = {
-        "responseType": "ui",
-        "uiKind": "button",
-        "title": message,
-        "data": [
-            {"label": "Yes", "action": "refresh", "value": yes_value},
-            {"label": "No", "action": "refresh", "value": no_value},
-        ],
-    }
-    return json.dumps(payload, ensure_ascii=False)
-
-
 async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
     """LLM decides whether to emit mcp-ui SSE.
 

@@ -107,6 +107,15 @@ data:
   MINIO_SECURE: "true"
 
   # ==========================================================================
+  # AWS Services - Agent Build & Deployment
+  # S3_BUILD_BUCKET: S3 bucket for CodeBuild agent source zips
+  # CODEBUILD_PROJECT_NAME: AWS CodeBuild project name for building agent Docker images
+  # Values are substituted from SSM Parameter Store during deployment
+  # ==========================================================================
+  S3_BUILD_BUCKET: "${S3_BUILD_BUCKET}"
+  CODEBUILD_PROJECT_NAME: "${CODEBUILD_PROJECT_NAME}"
+
+  # ==========================================================================
   # Tools settings - Application-specific, no infrastructure provisioning
   # These values should be configured per environment
   # ==========================================================================
@@ -157,3 +166,10 @@ data:
   HELP_S3_VERIFY_SSL: "true"
   HELP_BUCKET_NAME: "canvas-help"
   HELP_THUMBNAILS_BUCKET_NAME: "canvas-help-thumbnails"
+
+  # ==========================================================================
+  # ServiceNow ITSM integration settings
+  # ==========================================================================
+  SERVICENOW_INSTANCE_URL: "${SERVICENOW_INSTANCE_URL}"
+  SERVICENOW_USERNAME: "${SERVICENOW_USERNAME}"
+  SERVICENOW_PASSWORD: "${SERVICENOW_PASSWORD}"
