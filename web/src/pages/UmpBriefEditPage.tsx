@@ -687,10 +687,12 @@ export default function UmpBriefEditPage() {
     getBrief(briefId)
       .then((b) => {
         setBrief(b);
-        // Non-Draft briefs loaded via GET (InReview / Approved / Locked) have no
-        // prefill-vs-DIY decision to make — seed prefillChoice so cardsReady flips
-        // true without waiting for the ?view=submitted URL param (RIAI-5585 followup).
-        if (b.state !== 'Draft') setPrefillChoice('prefill');
+        // All existing briefs loaded via GET have already gone through the
+        // Pre-fill / DIY choice — seed prefillChoice so cardsReady flips true
+        // immediately. Draft briefs opened from the brief list need this too
+        // (RIAI-5778); the streaming creation path is unaffected because its
+        // guard `if (brief && brief.id === briefId) return` skips this GET.
+        setPrefillChoice('prefill');
         setLoadError(null);
         // RIAI-3656 (Stream G) — read singular field until backend ships
         // a `selectedAudiences` array, then prefer the array if present.
@@ -1513,14 +1515,35 @@ export default function UmpBriefEditPage() {
         </div>
       )}
 
-      {/* RIAI-4963 #10 follow-up: when reviewing an already-submitted brief
-          (clicked from the Pending Approval card on the Success screen),
-          show a persistent banner so the user knows this is a read-only
-          review view — the brief is in approval, no edits or resubmits. */}
+      {/* RIAI-4963 #10 / RIAI-5778: state-aware read-only banner.
+          Approved briefs show "Approved on [date]" (green); all other
+          submitted states show "Pending Approval — review only" (amber). */}
       {viewingSubmitted && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-xs shadow">
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-          <span>Pending Approval — review only</span>
+        <div
+          className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-full text-xs shadow border ${
+            brief?.state === 'Approved'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-amber-50 text-amber-800 border-amber-200'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              brief?.state === 'Approved' ? 'bg-emerald-500' : 'bg-amber-500'
+            }`}
+          />
+          <span>
+            {brief?.state === 'Approved'
+              ? `Approved on ${
+                  brief.approvedAt
+                    ? new Date(brief.approvedAt).toLocaleDateString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })
+                    : '—'
+                }`
+              : 'Pending Approval — review only'}
+          </span>
         </div>
       )}
 

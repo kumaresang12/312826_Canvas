@@ -100,4 +100,6 @@ export interface Brief {
    * either case.
    */
   contextProduct?: ContextProductStamp | null;
+  /** ISO-8601 UTC timestamp of the InReview → Approved transition (RIAI-5778). */
+  approvedAt?: string | null;
 }
