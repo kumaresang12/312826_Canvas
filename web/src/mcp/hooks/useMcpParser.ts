@@ -67,6 +67,19 @@ type ButtonItem = {
   [key: string]: unknown;
 };
 
+const OPTIONAL_FORM_FIELD_TYPES = new Set([
+  "text",
+  "password",
+  "checkbox",
+  "multiselect",
+]);
+
+/** FE always treats form input fields as optional, regardless of upstream required. */
+function clearInputFieldRequired(field: McpFieldConfig): McpFieldConfig {
+  if (!OPTIONAL_FORM_FIELD_TYPES.has(field.type)) return field;
+  return { ...field, required: false };
+}
+
 function toButtonArray(data: unknown): ButtonItem[] {
   if (Array.isArray(data)) {
     return data.map((b) => ({
@@ -157,9 +170,9 @@ function normalizeApiPayload(
                 return o.label ?? o.value ?? "";
               });
             } else {
-              return f;
+              return clearInputFieldRequired(f);
             }
-            return { ...f, options };
+            return clearInputFieldRequired({ ...f, options });
           }
           if (f.type === "button" && Array.isArray(f.data)) {
             const buttons = (
@@ -180,14 +193,14 @@ function normalizeApiPayload(
             f.type === "text" &&
             (f as Record<string, unknown>)["!placeholder"] != null
           ) {
-            return {
+            return clearInputFieldRequired({
               ...f,
               placeholder: (f as Record<string, unknown>)[
                 "!placeholder"
               ] as string,
-            };
+            });
           }
-          return f;
+          return clearInputFieldRequired(f);
         })
       : [];
   }
