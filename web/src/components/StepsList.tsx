@@ -9,6 +9,7 @@ import React, {
 
 import {
   type JourneyExecutionTimingResponse,
+  useGetJourneyDraft,
   useGetJourneyExecutionTiming,
   useUpdateJourneyDraft,
 } from "../api/session-api";
@@ -33,6 +34,10 @@ import {
   getStepDisplayDescription,
   getStepDisplayTitle,
 } from "../utils/journeyFlowTypes";
+import {
+  applyStepConfigUpdateToDocument,
+  getAllStepsFromFlowDocument,
+} from "../utils/journeyFlowStepUpdates";
 
 import AgentMarketplaceGrid from "./AgentMarketplaceGrid";
 import StepAgent from "./StepAgent";
@@ -131,6 +136,7 @@ const StepsList: FC<StepsListProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
+  const getJourneyDraft = useGetJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const [isSaving, setIsSaving] = useState(false);
@@ -391,14 +397,14 @@ const StepsList: FC<StepsListProps> = ({
     [step?.id, updateDocument],
   );
 
-  // Prepare available steps for mapped-step dropdown
+  // Prepare available steps for step-type / map-step dropdowns (flat + hierarchical).
   const availableSteps: StepOverviewType[] = useMemo(() => {
     const doc = storeDocument ?? getDocumentOrEmpty();
-    return doc.steps
+    return getAllStepsFromFlowDocument(doc)
       .filter((s) => s.parentStepId === null || s.parentStepId === "")
       .sort((a, b) => a.order - b.order)
       .map((s) => ({ id: s.id, name: getStepDisplayTitle(s), order: s.order }));
-  }, [storeDocument]);
+  }, [storeDocument, getDocumentOrEmpty]);
 
   const assignSaveRef = useRef<(() => Promise<void>) | null>(null);
 
@@ -509,26 +515,34 @@ const StepsList: FC<StepsListProps> = ({
           : 'draft'
         : undefined;
 
-    const nextDoc = storeDocument
-      ? {
-          ...storeDocument,
-          steps: storeDocument.steps.map((s) =>
-            s.id === stepId
-              ? {
-                  ...s,
-                  title: overviewFormData.stepName,
-                  description: overviewFormData.description,
-                  stepType: overviewFormData.stepType,
-                  execution_mode: overviewFormData.execution_mode,
-                  mapStepId: resolvedMapStepId,
-                  users: stepUsers ?? [],
-                  agent: resolvedAgent,
-                  status: nextStatus,
-                  ...(nextDefinitionStatus !== undefined ? { definitionStatus: nextDefinitionStatus } : {}),
-                }
-              : s,
-          ),
+    let baseDoc = storeDocument;
+    if (
+      !baseDoc ||
+      ((baseDoc.phases?.length ?? 0) === 0 && (baseDoc.steps?.length ?? 0) === 0)
+    ) {
+      if (journeyId) {
+        try {
+          baseDoc = await getJourneyDraft(journeyId);
+        } catch (err) {
+          console.warn("[StepsList] Failed to load draft before save:", err);
         }
+      }
+    }
+
+    const nextDoc = baseDoc
+      ? applyStepConfigUpdateToDocument(baseDoc, stepId, {
+          title: overviewFormData.stepName,
+          description: overviewFormData.description,
+          stepType: overviewFormData.stepType,
+          execution_mode: overviewFormData.execution_mode,
+          mapStepId: resolvedMapStepId,
+          users: stepUsers ?? [],
+          agent: resolvedAgent,
+          status: nextStatus,
+          ...(nextDefinitionStatus !== undefined
+            ? { definitionStatus: nextDefinitionStatus }
+            : {}),
+        })
       : null;
 
     if (nextDoc) {
@@ -600,6 +614,7 @@ const StepsList: FC<StepsListProps> = ({
     activeTab,
     updateDocument,
     updateJourneyDraft,
+    getJourneyDraft,
     setContentProps,
     postCustomMessage,
   ]);
