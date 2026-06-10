@@ -4,7 +4,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
+from app.api.exceptions import ValidationError
 from app.services.project_context_service import (
+    _extract_presigned_urls_from_em_documents,
     _is_chat_history_boundary_context,
     _render_chat_history_context_content,
 )
@@ -45,6 +47,53 @@ class ProjectChatHistoryContextServiceTests(unittest.TestCase):
 
         self.assertTrue(_is_chat_history_boundary_context(context, chat_id))
         self.assertFalse(_is_chat_history_boundary_context(context, uuid4()))
+
+    def test_extract_presigned_urls_from_em_documents_valid_shape(self):
+        documents = [
+            {"presigned_url_info": {"presigned_url": " https://signed.example/a "}},
+            {"presigned_url_info": {"presigned_url": "https://signed.example/b"}},
+        ]
+
+        urls = _extract_presigned_urls_from_em_documents(documents)
+
+        self.assertEqual(urls, ["https://signed.example/a", "https://signed.example/b"])
+
+    def test_extract_presigned_urls_from_em_documents_ignores_missing_and_invalid_info(self):
+        documents = [
+            {"presigned_url_info": {"presigned_url": "https://signed.example/ok"}},
+            {"presigned_url_info": "unexpected-string"},
+            {"presigned_url_info": 123},
+            {},
+            {"presigned_url_info": {"presigned_url": "   "}},
+            {"presigned_url_info": None},
+        ]
+
+        urls = _extract_presigned_urls_from_em_documents(documents)
+
+        self.assertEqual(urls, ["https://signed.example/ok"])
+
+    def test_extract_presigned_urls_from_em_documents_preserves_order_and_validates_document_shape(self):
+        documents = [
+            {"presigned_url_info": {"presigned_url": "https://signed.example/first"}},
+            {"presigned_url_info": {"presigned_url": "https://signed.example/second"}},
+            {"presigned_url_info": {"presigned_url": "https://signed.example/third"}},
+        ]
+
+        urls = _extract_presigned_urls_from_em_documents(documents)
+        self.assertEqual(
+            urls,
+            [
+                "https://signed.example/first",
+                "https://signed.example/second",
+                "https://signed.example/third",
+            ],
+        )
+
+        with self.assertRaises(ValidationError):
+            _extract_presigned_urls_from_em_documents([
+                {"presigned_url_info": {"presigned_url": "https://signed.example/ok"}},
+                "not-a-dict",
+            ])
 
 
 class AskModeDetectionTests(unittest.TestCase):
