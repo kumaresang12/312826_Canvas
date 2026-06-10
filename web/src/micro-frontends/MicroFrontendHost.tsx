@@ -79,7 +79,7 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
           </div>
         }
       >
-        {/* <RemoteComponent /> */}
+        <RemoteComponent />
       </Suspense>
     </RemoteErrorBoundary>
   );
