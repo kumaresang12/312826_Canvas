@@ -29,6 +29,7 @@ import AgentsPage from "../pages/AgentsPage";
 import ProjectsPage from "../pages/ProjectsPage";
 import {
   useCanvasSessionStore,
+  useConversationTitleByChatStore,
   useConversationTitleStore,
   useRightPanel,
   useStepProgress,
@@ -3116,6 +3117,10 @@ const Canvas: React.FC<CanvasProps> = ({
             ? titleFromEvent
             : "New tab";
       const tabId = customEvent.detail?.tabId ?? `chat-${chatSessionId}`;
+
+      if (titleFromEvent && titleFromEvent.length > 0) {
+        useConversationTitleByChatStore.getState().setTitleForChat(chatSessionId, titleFromEvent);
+      }
 
       setDocTabs((prev) => {
         if (prev.some((tab) => tab.chatSessionId === chatSessionId)) {
