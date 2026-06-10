@@ -44,6 +44,8 @@ const EMPTY_PRE_OPPORTUNITIES = 'There are no pre opportunities currently.';
 const EMPTY_PROJECTS = 'There are no active projects to show.';
 const EMPTY_TASKS = 'There are no key tasks at the moment.';
 const EMPTY_FAVORITES = 'No favorites yet.';
+const PRE_OPPORTUNITIES_PREVIEW_LIMIT = 2;
+const FAVORITES_PREVIEW_LIMIT = 5;
 
 function nonEmpty(s: string | null | undefined): string | undefined {
   const t = typeof s === 'string' ? s.trim() : '';
@@ -126,12 +128,14 @@ const MARKETPLACE_VIEW_ALL_HREF = '/home/marketplace';
  */
 const DASHBOARD_PROJECT_LIST_SCROLL_CLASS =
   'dashboard-hover-scroll-area min-h-0 max-h-dashboard-project-list overflow-y-auto overflow-x-hidden flex flex-col gap-3';
+const DASHBOARD_ACTIVE_PROJECT_LIST_SCROLL_CLASS =
+  'dashboard-hover-scroll-area min-h-0 max-h-[52rem] overflow-y-auto overflow-x-hidden flex flex-col gap-3';
 const DASHBOARD_SECTION_HEADER_WRAP_CLASS = 'shrink-0 px-5 pt-5 md:px-6';
 const DASHBOARD_SECTION_LIST_WRAP_CLASS = 'dashboard-section-list-wrap min-h-0 pl-5 pr-6 pb-5 md:pl-6 md:pr-6';
 const DASHBOARD_STACKED_PROJECT_SECTION_CLASS =
-  'dashboard-hover-scroll-card flex min-h-[288px] w-full min-w-0 flex-1 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
+  'dashboard-hover-scroll-card flex min-h-[295px] w-full min-w-0 flex-1 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
 const DASHBOARD_SINGLE_PROJECT_SECTION_CLASS =
-  'dashboard-hover-scroll-card flex min-h-[600px] w-full min-w-0 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
+  'dashboard-hover-scroll-card flex min-h-[920px] w-full min-w-0 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
 
 /** App dashboard routes (see `routes.tsx`: `/home/dashboard` and `/dashboard`). */
 function isDashboardPathname(pathname: string): boolean {
@@ -956,7 +960,9 @@ export const MarketplaceDashboard: React.FC = () => {
                       <p>{EMPTY_PRE_OPPORTUNITIES}</p>
                     </div>
                   ) : (
-                    data.preOpportunities.items.map((row) => <ListRowCard key={row.id} row={row} />)
+                    data.preOpportunities.items
+                      .slice(0, PRE_OPPORTUNITIES_PREVIEW_LIMIT)
+                      .map((row) => <ListRowCard key={row.id} row={row} />)
                   )}
                 </DashboardHoverScrollableList>
               </section>
@@ -972,7 +978,7 @@ export const MarketplaceDashboard: React.FC = () => {
               </div>
               <DashboardHoverScrollableList
                 wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
-                areaClassName={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}
+                areaClassName={DASHBOARD_ACTIVE_PROJECT_LIST_SCROLL_CLASS}
               >
                 {projectsLoadError ? (
                   <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
@@ -1005,7 +1011,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 </div>
                 <DashboardHoverScrollableList
                   wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
-                  areaClassName="dashboard-hover-scroll-area flex min-h-0 flex-col gap-3 overflow-y-auto"
+                  areaClassName="dashboard-hover-scroll-area flex min-h-0 flex-col gap-3 overflow-y-auto pb-2"
                 >
                   {keyTasksLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
@@ -1065,7 +1071,7 @@ export const MarketplaceDashboard: React.FC = () => {
                       <p>Unable to load favorites. Please try again later.</p>
                     </div>
                   ) : apiFavorites.length > 0 ? (
-                    apiFavorites.slice(0, 3).map((source) => {
+                    apiFavorites.slice(0, FAVORITES_PREVIEW_LIMIT).map((source) => {
                       const row = favoriteResponseToListRow(source, projectById);
                       return (
                         <FavoriteListRowCard
