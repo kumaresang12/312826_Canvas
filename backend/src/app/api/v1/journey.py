@@ -593,28 +593,23 @@ async def api_get_journey_template(
     template_type: TemplateType | None = Query(default=None, description="Optional template type filter"),
     role: list[str] | None = Query(default=None, description="Filter templates containing all provided roles"),
     industry: list[str] | None = Query(default=None, description="Filter templates containing all provided industries"),
-    buyer_persona_group: str | None = Query(
+    buyer_persona_group: list[str] | None = Query(
         default=None,
-        max_length=200,
         description=(
-            "Strict buyer persona object match: group value in the same object as cxo_level/vp_level filters. "
-            "Example: ?buyer_persona_group=Cybersecurity&cxo_level=Chief%20Information%20Security%20Office"
+            "Buyer persona group filter. Provide repeated params for OR semantics "
+            "(example: ?buyer_persona_group=Song&buyer_persona_group=Talent)."
         ),
     ),
-    cxo_level: str | None = Query(
+    cxo_level: list[str] | None = Query(
         default=None,
-        max_length=200,
         description=(
-            "Strict buyer persona object match for cxo_level entry. "
-            "Works with buyer_persona_group/vp_level on the same buyer_persona object."
+            "Buyer persona CxO level filter. Provide repeated params for OR semantics."
         ),
     ),
-    vp_level: str | None = Query(
+    vp_level: list[str] | None = Query(
         default=None,
-        max_length=200,
         description=(
-            "Strict buyer persona object match for vp_level entry. "
-            "Works with buyer_persona_group/cxo_level on the same buyer_persona object."
+            "Buyer persona VP level filter. Provide repeated params for OR semantics."
         ),
     ),
     description: str | None = Query(
