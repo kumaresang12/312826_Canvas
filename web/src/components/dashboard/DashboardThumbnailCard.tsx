@@ -10,6 +10,8 @@ const DASHBOARD_THUMBNAIL_IMAGE_BY_KIND: Partial<
   ams: "/images/dashboard-thumbnails/ams.png",
   worklist: "/images/dashboard-thumbnails/worklist.png",
   marketplace: "/images/dashboard-thumbnails/user-dashboard.png",
+  "enterprise-memory-admin":
+    "/images/dashboard-thumbnails/enterprise-memory-admin.png",
 };
 
 function ThumbnailMock({
@@ -57,6 +59,39 @@ function ThumbnailMock({
           <div className="flex items-center gap-2">
             <div className="h-2 w-2 rounded-full bg-emerald-400" />
             <div className="h-1.5 w-10/12 rounded bg-bg-muted/55" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "enterprise-memory-admin") {
+    return (
+      <div className="h-full w-full rounded-lg border border-border-light bg-bg-white p-3">
+        <div className="mb-2 flex gap-2">
+          <div className="w-8 shrink-0 space-y-1.5">
+            <div className="h-1.5 w-full rounded bg-bg-muted/70" />
+            <div className="h-1.5 w-full rounded bg-bg-muted/55" />
+            <div className="h-1.5 w-full rounded bg-bg-muted/55" />
+            <div className="h-1.5 w-full rounded bg-bg-muted/45" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="h-2 w-20 rounded bg-bg-muted/80" />
+            <div className="space-y-1.5">
+              {[72, 58, 44, 31].map((width) => (
+                <div key={width} className="flex items-center gap-1.5">
+                  <div className="h-1.5 w-8 rounded bg-bg-muted/45" />
+                  <div
+                    className="h-2 rounded-full bg-brand-teal/70"
+                    style={{ width: `${width}%` }}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="h-8 rounded-md border border-border-light bg-bg-muted/25" />
+              <div className="h-8 rounded-md border border-border-light bg-bg-muted/25" />
+            </div>
           </div>
         </div>
       </div>
@@ -208,13 +243,34 @@ export function DashboardThumbnailCard({
 
       {/* Card Footer */}
       <div className="mt-3 flex flex-1 flex-col justify-between">
-        <div className="mb-2 flex items-start justify-between gap-2">
-          <div className="flex-1 text-left">
-            <h3 className="line-clamp-1 text-body-md font-medium leading-snug text-text-primary">
-              {item.title}
-            </h3>
-          </div>
+        <div className="mb-2 flex flex-col gap-1 text-left">
+          {item.projectLabel ? (
+            <p className="line-clamp-1 text-[12px] text-text-secondary">{item.projectLabel}</p>
+          ) : null}
+          <h3 className="line-clamp-1 text-body-md font-medium leading-snug text-text-primary">
+            {item.title}
+          </h3>
         </div>
+        {item.ownerName || item.updatedAtLabel ? (
+          <div className="flex items-center justify-between gap-2 border-t border-border-light pt-3">
+            {item.ownerName ? (
+              <div className="flex min-w-0 items-center gap-2">
+                <span
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[11px] font-medium text-violet-700"
+                  aria-hidden
+                >
+                  {item.ownerInitials ?? item.ownerName.slice(0, 2).toUpperCase()}
+                </span>
+                <span className="truncate text-body-sm text-text-primary">{item.ownerName}</span>
+              </div>
+            ) : (
+              <span />
+            )}
+            {item.updatedAtLabel ? (
+              <span className="shrink-0 text-[12px] text-text-secondary">{item.updatedAtLabel}</span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </button>
   );

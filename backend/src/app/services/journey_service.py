@@ -12,12 +12,14 @@ from app.api.exceptions import DatabaseError, NotFoundError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import (
+    ChatIngestion,
     Journey,
     JourneyDraft,
     JourneyChatSession,
     JourneyStepExecution,
     ChatSession,
-    JourneyStepExecution,
+    Project,
+    ProjectContext,
     JourneyTemplate,
     JourneyVersion,
     User,
@@ -735,12 +737,26 @@ async def backfill_pending_step_outputs_for_draft_response(
         )
         return draft
 
-    eligible_statuses = {"pending", "started"}
+    # Stream disconnects can leave draft step status at its default (""/ready)
+    # even though IH executed the step. Include common non-terminal states so
+    # refresh-time backfill can still reconcile outputs from IH.
+    eligible_statuses = {
+        "",
+        "pending",
+        "started",
+        "in_progress",
+        "ready",
+        "not_started",
+        "queued",
+        "running",
+        "execution_started",
+    }
     pending_steps: list[dict[str, Any]] = []
     for step in steps:
         if not isinstance(step, dict):
             continue
-        if str(step.get("status") or "").strip().lower() not in eligible_statuses:
+        status_value = str(step.get("status") or "").strip().lower()
+        if status_value not in eligible_statuses:
             continue
         if not str(step.get("step_id") or "").strip():
             continue
@@ -1254,6 +1270,61 @@ def get_journey_draft_context_for_user(
         raise DatabaseError(
             message="Failed to build journey draft context", details=str(e)
         ) from e
+
+
+def get_presigned_urls_for_execute_steps(
+    chat_id: UUID,
+    tenant_id: str,
+) -> list[str]:
+    """Collect deduplicated presigned URLs for journey step execution payload."""
+    try:
+        with Session(engine) as session:
+            urls: list[str] = []
+
+            chat_ingestions = session.exec(
+                select(ChatIngestion).where(
+                    ChatIngestion.chat_id == chat_id,
+                    ChatIngestion.tenant_id == tenant_id,
+                ).order_by(
+                    ChatIngestion.created_at,
+                    ChatIngestion.id,
+                )
+            ).all()
+            for row in chat_ingestions:
+                row_urls = row.presigned_urls if isinstance(row.presigned_urls, list) else []
+                for url in row_urls:
+                    if isinstance(url, str):
+                        cleaned = url.strip()
+                        if cleaned:
+                            urls.append(cleaned)
+
+            project_contexts = session.exec(
+                select(ProjectContext)
+                .join(Project, Project.project_id == ProjectContext.project_id)
+                .where(
+                    ProjectContext.chat_session_id == chat_id,
+                    Project.tenant_id == tenant_id,
+                    Project.deleted_at.is_(None),
+                )
+                .order_by(ProjectContext.created_at)
+            ).all()
+            for row in project_contexts:
+                row_urls = row.presigned_urls if isinstance(row.presigned_urls, list) else []
+                for url in row_urls:
+                    if isinstance(url, str):
+                        cleaned = url.strip()
+                        if cleaned:
+                            urls.append(cleaned)
+
+            return list(dict.fromkeys(urls))
+    except Exception:
+        logger.debug(
+            "Failed to collect presigned_urls for execute steps payload (chat_id=%s, tenant_id=%s)",
+            chat_id,
+            tenant_id,
+            exc_info=True,
+        )
+        return []
 
 
 def create_journey_version_for_user(
