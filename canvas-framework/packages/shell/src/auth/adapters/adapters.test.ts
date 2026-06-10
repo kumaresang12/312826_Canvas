@@ -20,7 +20,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 describe('OfflineDevelopmentAdapter', () => {
   async function getAdapter() {
     const { OfflineDevelopmentAdapter } = await import(
-      '../../packages/shell/src/auth/adapters/OfflineDevelopmentAdapter'
+      './OfflineDevelopmentAdapter'
     );
     return new OfflineDevelopmentAdapter();
   }
@@ -72,7 +72,7 @@ describe('BffCookieAdapter', () => {
 
   async function getAdapter() {
     const { BffCookieAdapter } = await import(
-      '../../packages/shell/src/auth/adapters/BffCookieAdapter'
+      './BffCookieAdapter'
     );
     return new BffCookieAdapter();
   }
@@ -156,7 +156,7 @@ describe('AuthAdapter interface conformance', () => {
     {
       name: 'OfflineDevelopmentAdapter',
       factory: async () => {
-        const { OfflineDevelopmentAdapter } = await import('../../packages/shell/src/auth/adapters/OfflineDevelopmentAdapter');
+        const { OfflineDevelopmentAdapter } = await import('./OfflineDevelopmentAdapter');
         return new OfflineDevelopmentAdapter();
       },
     },
@@ -164,7 +164,7 @@ describe('AuthAdapter interface conformance', () => {
       name: 'BffCookieAdapter',
       factory: async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
-        const { BffCookieAdapter } = await import('../../packages/shell/src/auth/adapters/BffCookieAdapter');
+        const { BffCookieAdapter } = await import('./BffCookieAdapter');
         return new BffCookieAdapter();
       },
     },

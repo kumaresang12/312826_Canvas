@@ -1,5 +1,5 @@
-import React from 'react';
-import { Routes, Route } from 'react-router-dom';
+import React, { useContext } from 'react';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { HelloWorld, PageLayout } from '@canvas/ui';
 import { pluginRegistry } from '../services/PluginRegistry';
 import { ROUTE_PATHS } from './paths';
@@ -9,6 +9,36 @@ import { UserProfilePage } from '../components/UserProfilePage/UserProfilePage';
 import { NotFound } from '../components/NotFound/NotFound';
 import { ErrorBoundary, DefaultErrorPage, type ErrorPageProps } from '../components/ErrorBoundary/ErrorBoundary';
 import { useAuth } from '../hooks/useAuth';
+import { AuthConfigContext } from '../contexts/AuthConfigContext';
+
+/**
+ * Decide what a route guard should do, given auth state + the host's auth config.
+ * Pure (exported for testing). Outcomes:
+ *   'allow'          render the route
+ *   'blank'          render nothing (auth still loading, or auto-login is bouncing to SSO)
+ *   'redirect-login' send to the app's login landing (unauthenticated, guarded route)
+ *   'forbidden'      authenticated but missing a required group (access denied)
+ */
+export type RouteAccess = 'allow' | 'blank' | 'redirect-login' | 'forbidden';
+export function resolveRouteAccess(opts: {
+  state: 'loading' | 'loaded';
+  isAuthenticated: boolean;
+  userGroups: string[];
+  requiredGroups: string[];
+  autoLogin: boolean;
+  hasLoginPath: boolean;
+}): RouteAccess {
+  if (opts.state === 'loading') return 'blank';
+  if (!opts.isAuthenticated) {
+    // autoLogin=true: AuthProvider is bouncing to SSO — render nothing meanwhile.
+    if (opts.autoLogin) return 'blank';
+    // autoLogin=false (own login landing): public routes render; guarded routes go to login.
+    if (opts.requiredGroups.length === 0) return 'allow';
+    return opts.hasLoginPath ? 'redirect-login' : 'blank';
+  }
+  if (opts.requiredGroups.length === 0) return 'allow';
+  return opts.requiredGroups.some((g) => opts.userGroups.includes(g)) ? 'allow' : 'forbidden';
+}
 
 const ShellHome: React.FC = () => {
   const { user } = useAuth();
@@ -58,24 +88,38 @@ const PluginScopeWrapper: React.FC<{
 };
 
 /**
- * Guards a route against the plugin's requiredGroups.
- *
- * If the user's Keycloak groups do not include any of the required groups,
- * renders an access-denied message instead of the plugin page.
- * An empty requiredGroups array means any authenticated user can access the route.
+ * Guards a route against the plugin's requiredGroups, honouring the host's auth config
+ * (AuthConfig). See resolveRouteAccess for the decision table. Key point: when the host
+ * runs its own login landing (autoLogin=false), an unauthenticated user can still render
+ * PUBLIC routes (no requiredGroups) — e.g. the login page — instead of getting a blank
+ * screen; guarded routes are sent to `loginPath` with a `?returnTo=`.
  */
 const RouteGuard: React.FC<{
   requiredGroups: string[];
   children: React.ReactNode;
 }> = ({ requiredGroups, children }) => {
   const { user, isAuthenticated, state } = useAuth();
+  const { autoLogin, loginPath } = useContext(AuthConfigContext);
+  const location = useLocation();
 
-  if (state === 'loading') return null;
-  if (!isAuthenticated) return null; // AuthProvider handles redirect
-  if (requiredGroups.length === 0) return <>{children}</>;
+  const access = resolveRouteAccess({
+    state,
+    isAuthenticated,
+    userGroups: user?.groups ?? [],
+    requiredGroups,
+    autoLogin,
+    hasLoginPath: !!loginPath,
+  });
 
-  const hasAccess = requiredGroups.some((g) => user?.groups?.includes(g));
-  if (!hasAccess) {
+  if (access === 'blank') return null;
+
+  if (access === 'redirect-login') {
+    const returnTo = `${location.pathname}${location.search}${location.hash}`;
+    const to = `${loginPath}?returnTo=${encodeURIComponent(returnTo)}`;
+    return <Navigate to={to} replace />;
+  }
+
+  if (access === 'forbidden') {
     return (
       <div style={{ padding: 24 }}>
         <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: 'var(--riai-text-primary)' }}>

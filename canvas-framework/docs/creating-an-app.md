@@ -89,7 +89,10 @@ export function App() {
 - **`CanvasProvider`** is the one-stop host provider — it resolves the auth adapter,
   wires auth + plugin-registry + toasts + feature flags, runs an optional async
   `init`, shows a `splash` until boot, and takes the **`branding`** for the shell
-  (app name, logo, Support link — see §4).
+  (app name, logo, Support link — see §4). Pass **`auth`** to control the login gate:
+  by default unauthenticated users are bounced to SSO; `auth={{ autoLogin: false,
+  loginPath: '/' }}` renders your own login landing instead — see
+  [auth.md](./auth.md#login-ux--auto-redirect-vs-your-own-landing).
 - **`DevPanel`** is the dev-only ⚡ overlay (stripped from production).
 
 See [shell-services.md](./shell-services.md) for the full host API.

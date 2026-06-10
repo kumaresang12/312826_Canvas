@@ -8,12 +8,20 @@ export default defineConfig({
   test: {
     name: 'riai-canvas',
     globals: true,
+    // Default node (fast; pure-logic + adapter unit tests). Component tests
+    // (`*.test.tsx`) run in jsdom so React Testing Library can render them.
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    environmentMatchGlobs: [['**/*.test.tsx', 'jsdom']],
+    setupFiles: ['./vitest.setup.ts'],
+    // CO-LOCATED unit/component tests live next to their source in packages/*/src.
+    // Central tests/ holds only cross-cutting suites (architecture, cli, bundle, e2e)
+    // that aren't tied to a single source file. See docs/testing.md.
+    include: ['packages/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],
       include: ['packages/*/src/**'],
+      exclude: ['**/*.test.{ts,tsx}', '**/*.d.ts'],
     },
   },
   resolve: {

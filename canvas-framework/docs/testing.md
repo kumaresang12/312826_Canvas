@@ -1,6 +1,11 @@
 # Testing
 
-RIAI Canvas ships with a test suite designed to protect the architecture as the codebase grows and multiple teams contribute. The tests are intentionally split into two concerns: **architecture tests** (rules that must never break) and **unit tests** (behaviour verification for core services).
+RIAI Canvas ships with a test suite designed to protect the architecture as the codebase grows and multiple teams contribute. Tests fall into two kinds, which live in **two places**:
+
+- **Co-located unit/component tests** — a `*.test.ts` / `*.test.tsx` sitting **next to the source file it covers** (e.g. `AuthProvider.test.ts` beside `AuthProvider.tsx`). This is the default for anything tied to a single module, so coverage is visible per-file and the test moves with the code. **Rule: ship a test in the same change that adds the logic/component.**
+- **Central `tests/`** — only **cross-cutting** suites that aren't tied to one source file: architecture rules, the CLI/scaffold output, bundle rules, and e2e.
+
+> Pattern: prefer testing **pure functions**. Decision logic is deliberately extracted into exported pure helpers (`resolveRouteAccess`, `computeBuiltinVisibility`, `shouldRedirectToLogin`, …) so it can be unit-tested in the fast node environment without rendering. Reach for React Testing Library (`*.test.tsx`, jsdom) only when you must assert on rendered output. Co-located `*.test.*` files are excluded from each package's `tsc` build (see the `exclude` in the package `tsconfig.json`); vitest brings its own + RTL types.
 
 ---
 
@@ -26,22 +31,29 @@ Tests run from the monorepo root via `vitest`. No package-level test commands ar
 
 ## Test Structure
 
+Co-located (next to source, the default):
+
+```
+packages/shell/src/
+├── auth/adapters/adapters.test.ts   — BffCookieAdapter + OfflineDevelopmentAdapter
+├── providers/AuthProvider.test.ts   — shouldRedirectToLogin (SSO gate)
+├── router/routes.test.ts            — resolveRouteAccess + computeBuiltinVisibility
+└── services/registries.test.ts      — PluginRegistry + ComponentOverrideRegistry
+```
+
+Central (cross-cutting only):
+
 ```
 tests/
 ├── architecture/
-│   ├── dependency-rules.test.ts     — enforces the dependency law
+│   ├── dependency-rules.test.ts     — enforces the dependency law (scans ALL packages)
 │   └── plugin-contract.test.ts      — validates every plugin's PluginModule shape
 ├── bundle/
 │   └── dynamic-imports.test.ts      — enforces Rollup chunk boundary rules
 ├── cli/
-│   └── scaffold.test.ts             — CLI + scaffold output: new workspace/plugin/app,
-│                                       auto-discovery, flags, CanvasProvider/404/toast wiring
-├── shell/
-│   ├── services.test.ts             — PluginRegistry + ComponentOverrideRegistry
-│   └── auth-adapters.test.ts        — BffCookieAdapter + OfflineDevelopmentAdapter
+│   └── scaffold.test.ts             — CLI + scaffold output (asserts GENERATED apps)
 └── e2e/
     └── workspace.e2e.test.ts        — opt-in: real generate → install → `pnpm build`
-                                        (runs tsc + vite on a generated workspace)
 ```
 
 The `cli/scaffold.test.ts` suite is the main guard that **generated apps stay

@@ -679,7 +679,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-button {
+/* button {
   background: none;
   border: 1px solid var(--riai-divider);
   border-radius: 4px;
@@ -689,7 +689,7 @@ button {
   font-size: 13px;
   font-family: inherit;
   transition: background 0.15s;
-}
+} */
 
 button:hover {
   background: var(--riai-surface-variant);

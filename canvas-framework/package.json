@@ -15,7 +15,11 @@
     "test:e2e": "CANVAS_E2E=1 vitest run tests/e2e"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@testing-library/user-event": "^14.5.2",
     "@vitest/coverage-v8": "^2.1.0",
+    "jsdom": "^25.0.1",
     "tsup": "^8.5.1",
     "vitest": "^2.1.0"
   },

@@ -92,7 +92,31 @@ routes: [
 ],
 ```
 
-> **Implementation note:** `requiredGroups` is enforced by the shell's `RouteGuard` (in `router/routes.tsx`) — it checks `user.groups` before rendering the plugin's page and shows an "Access denied" message if the user lacks every required group. An empty array means any authenticated user can access the route. Plugins just declare `requiredGroups`; they don't implement the check.
+> **Implementation note:** `requiredGroups` is enforced by the shell's `RouteGuard` (in `router/routes.tsx`) — it checks `user.groups` before rendering the plugin's page and shows an "Access denied" message if the user lacks every required group. An empty array means any authenticated user can access the route. How an **unauthenticated** user is treated depends on the host's `auth` config (next section). Plugins just declare `requiredGroups`; they don't implement the check.
+
+---
+
+## Login UX — auto-redirect vs your own landing
+
+By default the shell **bounces unauthenticated users straight to SSO** (the production gate). A host app can opt out and show its **own login landing** (e.g. a "Login with SSO" page) via the `auth` prop on `CanvasProvider`:
+
+```tsx
+<CanvasProvider
+  auth={{
+    autoLogin: false,   // don't auto-bounce; render the app so it can show a login landing
+    loginPath: '/',     // where to send an unauthenticated user who hits a GUARDED route
+  }}
+>
+```
+
+`auth` is an `AuthConfig` (defaults to `{ autoLogin: true }`):
+
+| Field | Default | Behaviour |
+|---|---|---|
+| `autoLogin` | `true` | `true`: unauthenticated users are redirected to SSO immediately. `false`: resolve as unauthenticated and render the app — **public routes (no `requiredGroups`) render**, so your landing/login page shows. The landing calls `useAuth().login()` to start SSO. |
+| `loginPath` | – | Only used when `autoLogin: false`. An unauthenticated user who hits a **guarded** route (one with `requiredGroups`) is redirected here (your landing route), with the attempted location preserved as `?returnTo=<path>` so you can return them after login. |
+
+Both the `AuthProvider` (whether to bounce to SSO) and the `RouteGuard` (how to treat each route) read this **one** config, so the gate is coherent — there is no lone flag that half the auth system ignores. The decision is a pure, tested helper, `resolveRouteAccess()` in `router/routes.tsx` (`allow` / `blank` / `redirect-login` / `forbidden`; see `tests/shell/auth-redirect.test.ts`).
 
 ---
 
@@ -122,8 +146,10 @@ logout()     → redirects to {API}/logout?return_to=/ (a navigation, NOT a fetc
 
 Two more pieces wire up around it:
 
-- **`AuthProvider`** exposes `login()` and, in production, **bounces unauthenticated
-  users to SSO** after `initialize()` (guarded against a logout→re-login loop).
+- **`AuthProvider`** exposes `login()` and, by default, **bounces unauthenticated users
+  to SSO** after `initialize()` (guarded against a logout→re-login loop). Set
+  `auth={{ autoLogin: false }}` on `CanvasProvider` to render your own login landing
+  instead — see [Login UX](#login-ux--auto-redirect-vs-your-own-landing).
 - **`authFetch`** (`api/auth-fetch.ts`) sends cookies, strips `Authorization`, and on
   **401/403 redirects to SSO** (except `/v1/auth/me`, or with an `X-Skip-Sso-Redirect`
   header).

@@ -28,8 +28,28 @@ riai-ui  ── @riai/legacy  (catch-all `*` plugin — hosts everything not yet
 React Router ranks it above the legacy `*`, so the shell serves the new plugin for that route
 automatically — **no change to the legacy bridge**. The bridge shrinks as pages move out.
 
-**`web/` is deleted only at the very end** (§7), after every page is migrated and nothing references
-it. Until then, do **not** copy web's code or delete `web/` — it would fork/orphan teammates' branches.
+**Process (decided 2026-06-10):** push the bridge state to **main as the new source of truth** first
+(web still intact → nobody breaks; everyone rebases onto it), then migrate + **delete from `web`
+incrementally**, pushing and testing each unit. Do **not** copy web's code wholesale or delete `web/`
+in one go. `web` standalone is being retired (riai-ui is the deploy target); each migration shrinks
+`web` for real, and `web/` disappears when the last unit is out.
+
+**Shim discipline (so this isn't double effort):** `web` cannot import `@canvas/*`. So **pages are
+moved** into plugins and deleted from web (no bridge). Only **cross-cutting shared infra that
+remaining web pages depend on** (auth, the API client) gets a thin **riai-ui-boundary shim** — the
+only place that can wire still-in-web code to the framework. Those shims are few and transitional;
+each is deleted when its last consuming page migrates. See **auth** below as the worked example.
+
+### ✅ Done: auth (the first framework adoption + web shrink)
+
+`riai-ui/vite.config.ts`'s `legacy-auth-shim` plugin redirects web's `useAuth` / `AuthProvider` /
+`ProtectedRoute` to shims in `packages/legacy/src/shims/auth/` backed by the shell's
+`@canvas/contracts` `useAuth` (BffCookieAdapter / Offline dev). The now-dead web auth files
+(`useAuth`, `AuthProvider`, `ProtectedRoute`, `useTokenRefresh`, `useIdleSessionManager`, `BffAuthAPI`,
+`KeycloakAPI`, `pkce`) were **deleted from `web`**. Kept: `authUtils`, `keycloak.config`,
+`AuthSkeletonScreen`, `AuthCallback`, `types` (still used by the login/callback/logout pages, which
+migrate with the auth-page retirement). Follow-up: shim doesn't sync `notificationStore.setCurrentUser`
+(avoids a circular import) → notifications won't populate until `notificationStore` migrates (no crash).
 
 ---
 
@@ -209,7 +229,8 @@ Tick as completed. (Keep this current — it's the at-a-glance effort/▢progres
 - [ ] `collaboration`
 - [ ] `llm-form-engine`
 - [ ] `journey` / `canvas` / `strategy` / `playground` (core cluster)
-- [ ] auth switch (retire login pages → shell BFF auth)
+- [x] **auth core** → shell BFF auth via `legacy-auth-shim` (web auth impl deleted) ✅
+- [ ] auth finish: retire login/callback/logout pages + remaining `authUtils`/`keycloak.config`
 - [ ] demos → Storybook stories in `@canvas/ui`; drop demo routes
 - [ ] **delete `web/`** + aliases + bridge + root workspace cleanup
 

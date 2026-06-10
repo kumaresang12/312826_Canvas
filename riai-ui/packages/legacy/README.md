@@ -37,6 +37,12 @@ The legacy app's npm deps (monaco, bpmn, yjs, …) resolve from `web/node_module
 declares no deps of its own. Public assets are mirrored from `web/public` by
 `riai-ui/scripts/sync-public-assets.mjs` on `predev`/`prebuild`.
 
+> **These shims are LEGACY-ONLY — do NOT copy them into new plugins.** They exist solely because
+> the old `web` code calls `useAuth()` expecting web's *shape* (`status`, `userInfo`, `refreshSession`).
+> A **new** `@canvas` plugin just does `import { useAuth } from '@canvas/contracts'` and uses the
+> shell's shape directly — the core auth is wired once by `CanvasProvider` in `riai-ui/src/App.tsx`
+> and reaches every plugin. The shims get deleted when the legacy auth consumers are gone.
+
 This package itself is just **glue**:
 
 - `src/index.tsx` — a `PluginModule` registering a single catch-all route

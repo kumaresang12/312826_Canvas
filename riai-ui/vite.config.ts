@@ -1,16 +1,53 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { resolve } from 'path';
+import { resolve, dirname, join, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
 
 // riai-ui consumes the Canvas framework from the sibling canvas-framework/ SOURCE
 // (no vendored copy, no npm install) — see spec/canvas-riai-separation-plan.md §4.
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
-// Repo root (312826_Canvas) — needed because the framework (../canvas-framework) is
-// resolved from source outside riai-ui/. The legacy app now lives INSIDE riai-ui
-// (packages/legacy), so it doesn't need this.
+// Repo root (312826_Canvas) — the framework (../canvas-framework) and the live legacy
+// app (../web) are both resolved from source outside riai-ui/.
 const repoRoot = resolve(__dirname, '..');
+
+// ─────────────────────────────────────────────────────────────────────────────
+// legacy-auth-shim — the first real framework adoption + web shrink.
+//
+// Redirects the legacy `web` app's three auth entry points to riai-ui shims backed by
+// the Canvas shell's auth (@canvas/contracts useAuth → BffCookieAdapter / Offline dev
+// adapter resolved by CanvasProvider). So the legacy app, when hosted in riai-ui, uses
+// the FRAMEWORK's auth instead of web's bespoke Keycloak/BFF auth.
+//
+// It computes the target from source+importer itself (no this.resolve), so it keeps
+// working after the now-dead web auth files are deleted. web/src is otherwise untouched.
+// ─────────────────────────────────────────────────────────────────────────────
+function legacyAuthShim() {
+  const webSrc = resolve(repoRoot, 'web/src').replace(/\\/g, '/');
+  const shimDir = resolve(__dirname, 'packages/legacy/src/shims/auth');
+  const targets: Array<[string, string]> = [
+    [`${webSrc}/auth/hooks/useAuth`, resolve(shimDir, 'useAuth.ts')],
+    [`${webSrc}/auth/context/AuthProvider`, resolve(shimDir, 'AuthProvider.tsx')],
+    [`${webSrc}/auth/components/ProtectedRoute`, resolve(shimDir, 'ProtectedRoute.tsx')],
+  ];
+  return {
+    name: 'legacy-auth-shim',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer: string | undefined) {
+      if (!importer || !/useAuth|AuthProvider|ProtectedRoute/.test(source)) return null;
+      let abs: string;
+      if (source.startsWith('@/')) abs = join(webSrc, source.slice(2));
+      else if (source.startsWith('.')) abs = resolve(dirname(importer), source);
+      else if (isAbsolute(source)) abs = source; // alias may have pre-resolved it
+      else return null;
+      const norm = abs.replace(/\\/g, '/').replace(/\.(t|j)sx?$/, '');
+      for (const [needle, shim] of targets) {
+        if (norm === needle) return shim;
+      }
+      return null;
+    },
+  };
+}
 
 function bundleBuckets() {
   function classify(id) {
@@ -43,7 +80,7 @@ function bundleBuckets() {
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [react(), bundleBuckets()],
+  plugins: [legacyAuthShim(), react(), bundleBuckets()],
   resolve: {
     alias: {
       // Canvas framework (the product's dependency) — from sibling source.

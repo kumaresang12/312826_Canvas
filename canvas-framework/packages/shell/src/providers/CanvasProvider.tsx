@@ -7,6 +7,7 @@ import { PluginRegistryProvider } from './PluginRegistryProvider';
 import { getAvailableAdapters } from '../auth/Adapters';
 import { setAdapter } from '../auth/adapterInstance';
 import { BrandingProvider, type ShellBranding } from '../branding/BrandingContext';
+import { AuthConfigContext, DEFAULT_AUTH_CONFIG, type AuthConfig } from '../contexts/AuthConfigContext';
 
 /** Parse the VITE_CANVAS_FLAGS env var (a JSON object of name → boolean). */
 function envFlags(): Record<string, boolean> {
@@ -145,10 +146,17 @@ export const CanvasProvider: React.FC<{
    * fall back to the RIAI defaults. See ShellBranding.
    */
   branding?: ShellBranding;
-}> = ({ children, splash, fallback, init, flags, branding }) => {
+  /**
+   * Auth gate behaviour (see AuthConfig). Defaults to `{ autoLogin: true }` — the
+   * production gate that bounces unauthenticated users to SSO. Pass
+   * `{ autoLogin: false, loginPath: '/' }` to instead render your own login landing.
+   */
+  auth?: Partial<AuthConfig>;
+}> = ({ children, splash, fallback, init, flags, branding, auth }) => {
   const splashNode = splash ?? fallback ?? <DefaultSplash />;
   const [adapter, setAdapterState] = useState<AuthAdapter | null>(null);
   const resolvedFlags = useMemo(() => ({ ...envFlags(), ...(flags ?? {}) }), [flags]);
+  const authConfig = useMemo<AuthConfig>(() => ({ ...DEFAULT_AUTH_CONFIG, ...auth }), [auth]);
 
   useEffect(() => {
     let mounted = true;
@@ -165,18 +173,20 @@ export const CanvasProvider: React.FC<{
   if (!adapter) return <>{splashNode}</>;
 
   return (
-    <FlagsContext.Provider value={resolvedFlags}>
-      <BrandingProvider branding={branding}>
-        <AuthProvider adapter={adapter}>
-          <PluginRegistryProvider>
-            <ToastProvider>
-              <InitGate init={init} splash={splashNode}>
-                {children}
-              </InitGate>
-            </ToastProvider>
-          </PluginRegistryProvider>
-        </AuthProvider>
-      </BrandingProvider>
-    </FlagsContext.Provider>
+    <AuthConfigContext.Provider value={authConfig}>
+      <FlagsContext.Provider value={resolvedFlags}>
+        <BrandingProvider branding={branding}>
+          <AuthProvider adapter={adapter}>
+            <PluginRegistryProvider>
+              <ToastProvider>
+                <InitGate init={init} splash={splashNode}>
+                  {children}
+                </InitGate>
+              </ToastProvider>
+            </PluginRegistryProvider>
+          </AuthProvider>
+        </BrandingProvider>
+      </FlagsContext.Provider>
+    </AuthConfigContext.Provider>
   );
 };

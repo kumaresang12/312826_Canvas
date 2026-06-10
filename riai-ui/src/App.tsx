@@ -14,7 +14,11 @@ const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL
 export function App() {
   return (
     <ThemeProvider initialTenant="default" initialMode="light">
-      <CanvasProvider branding={{ appName: 'Reinvention AI' }}>
+      {/* auth: don't auto-bounce to SSO — let the legacy app show its own "Login with SSO"
+          landing (like-for-like with the old web app). Public routes render unauthenticated;
+          guarded routes go to loginPath ('/', the landing) with ?returnTo=. The shell still
+          owns auth (BffCookieAdapter); the landing's button calls login(). */}
+      <CanvasProvider branding={{ appName: 'Reinvention AI' }} auth={{ autoLogin: false, loginPath: '/' }}>
         <BrowserRouter>
           {/* The legacy plugin's catch-all `*` route currently owns the whole space
               (bypassLayout — it brings its own chrome). As pages become real plugins,

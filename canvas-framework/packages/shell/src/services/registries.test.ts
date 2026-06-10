@@ -22,7 +22,7 @@ describe('ComponentOverrideRegistry', () => {
   });
 
   async function getRegistry() {
-    const mod = await import('../../packages/ui/src/overrides/services/ComponentOverrideRegistry');
+    const mod = await import('../../../ui/src/overrides/services/ComponentOverrideRegistry');
     // Return a fresh instance to avoid cross-test state
     const { ComponentOverrideRegistry } = mod as unknown as {
       ComponentOverrideRegistry: new () => typeof mod.componentOverrideRegistry;
@@ -96,7 +96,7 @@ describe('PluginRegistry', () => {
 
   async function getFreshRegistry() {
     // Import the class directly — we create a fresh instance per test
-    const mod = await import('../../packages/shell/src/services/PluginRegistry');
+    const mod = await import('./PluginRegistry');
     // Re-export the class if available, otherwise use module-level singleton
     return mod as unknown as {
       pluginRegistry: {
