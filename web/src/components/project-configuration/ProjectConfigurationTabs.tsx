@@ -216,10 +216,10 @@ function attachmentEntryToMeta(
       "",
   ).trim();
   const minioPath = String(
-    record.em_minio_path ??
-      record.canvas_minio_path ??
-      record.minio_path ??
+    record.canvas_minio_path ??
       record.object_path ??
+      record.em_minio_path ??
+      record.minio_path ??
       "",
   ).trim();
   const filename =
