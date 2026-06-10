@@ -136,8 +136,16 @@ const DASHBOARD_SECTION_HEADER_WRAP_CLASS = 'shrink-0 px-5 pt-5 md:px-6';
 const DASHBOARD_SECTION_LIST_WRAP_CLASS = 'dashboard-section-list-wrap min-h-0 pl-5 pr-6 pb-5 md:pl-6 md:pr-6';
 const DASHBOARD_STACKED_PROJECT_SECTION_CLASS =
   'dashboard-hover-scroll-card flex min-h-[240px] w-full min-w-0 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
+const DASHBOARD_ACTIVE_OPPORTUNITIES_SECTION_CLASS =
+  'dashboard-hover-scroll-card flex shrink-0 w-full min-w-0 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
 const DASHBOARD_SINGLE_PROJECT_SECTION_CLASS =
-  'dashboard-hover-scroll-card flex min-h-[240px] w-full min-w-0 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
+  'dashboard-hover-scroll-card flex min-h-[245px] w-full min-w-0 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
+/** Scroll viewport for Active Opportunities only — shorter than other project lists. */
+const DASHBOARD_ACTIVE_OPPORTUNITIES_SCROLL_ROWS = 4;
+/** Scroll viewport for Favorites — fixed at 4 rows before internal scroll. */
+const DASHBOARD_FAVORITES_SCROLL_ROWS = 4;
+const DASHBOARD_FAVORITES_SECTION_CLASS =
+  'dashboard-hover-scroll-card flex min-h-[405px] flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
 const DASHBOARD_LIST_GAP_PX = 12;
 const DASHBOARD_PROJECT_ROW_HEIGHT_PX = 82;
 const DASHBOARD_COMPACT_ROW_HEIGHT_PX = 74;
@@ -145,19 +153,26 @@ const DASHBOARD_VISIBLE_COUNTS = {
   activeOpportunities: 7,
   activeProjects: 7,
   keyTasks: 5,
-  preOpportunities: 5,
-  favorites: 5,
+  preOpportunities: 2,
+  favorites: 4,
 } as const;
 
-function buildScrollAreaStyle(rowHeight: number, rowCount: number): CSSProperties {
+function buildScrollAreaStyle(rowHeight: number, rowCount: number, extraHeightPx = 0): CSSProperties {
+  const heightPx = rowHeight * rowCount + DASHBOARD_LIST_GAP_PX * Math.max(0, rowCount - 1) + extraHeightPx;
   return {
-    maxHeight: `${rowHeight * rowCount + DASHBOARD_LIST_GAP_PX * Math.max(0, rowCount - 1)}px`,
+    maxHeight: `${heightPx}px`,
   };
+}
+
+function buildScrollAreaViewportStyle(rowHeight: number, rowCount: number, extraHeightPx = 0): CSSProperties {
+  const heightPx = rowHeight * rowCount + DASHBOARD_LIST_GAP_PX * Math.max(0, rowCount - 1) + extraHeightPx;
+  const height = `${heightPx}px`;
+  return { minHeight: height, maxHeight: height };
 }
 
 const ACTIVE_OPPORTUNITIES_SCROLL_STYLE = buildScrollAreaStyle(
   DASHBOARD_PROJECT_ROW_HEIGHT_PX,
-  DASHBOARD_VISIBLE_COUNTS.activeOpportunities,
+  DASHBOARD_ACTIVE_OPPORTUNITIES_SCROLL_ROWS,
 );
 const PRE_OPPORTUNITIES_SCROLL_STYLE = buildScrollAreaStyle(
   DASHBOARD_PROJECT_ROW_HEIGHT_PX,
@@ -166,14 +181,17 @@ const PRE_OPPORTUNITIES_SCROLL_STYLE = buildScrollAreaStyle(
 const ACTIVE_PROJECTS_SCROLL_STYLE = buildScrollAreaStyle(
   DASHBOARD_PROJECT_ROW_HEIGHT_PX,
   DASHBOARD_VISIBLE_COUNTS.activeProjects,
+  5,
 );
 const KEY_TASKS_SCROLL_STYLE = buildScrollAreaStyle(
   DASHBOARD_COMPACT_ROW_HEIGHT_PX,
   DASHBOARD_VISIBLE_COUNTS.keyTasks,
+  5,
 );
-const FAVORITES_SCROLL_STYLE = buildScrollAreaStyle(
+const FAVORITES_SCROLL_STYLE = buildScrollAreaViewportStyle(
   DASHBOARD_COMPACT_ROW_HEIGHT_PX,
-  DASHBOARD_VISIBLE_COUNTS.favorites,
+  DASHBOARD_FAVORITES_SCROLL_ROWS,
+  5,
 );
 
 /** App dashboard routes (see `routes.tsx`: `/home/dashboard` and `/dashboard`). */
@@ -956,7 +974,7 @@ export const MarketplaceDashboard: React.FC = () => {
           {/* Column rhythm: gap-6 (24px); nested list rows use muted surface inside white/panel sections */}
           <div className="grid min-h-0 min-w-0 grid-cols-1 items-start gap-6 pb-1 xl:grid-cols-3 xl:gap-6">
             <div className="flex min-h-[600px] min-w-0 flex-col gap-6">
-              <section className={DASHBOARD_STACKED_PROJECT_SECTION_CLASS}>
+              <section className={DASHBOARD_ACTIVE_OPPORTUNITIES_SECTION_CLASS}>
                 <div className={DASHBOARD_SECTION_HEADER_WRAP_CLASS}>
                   <SectionHeader
                     title={data.activeOpportunities.title}
@@ -1053,7 +1071,7 @@ export const MarketplaceDashboard: React.FC = () => {
             </section>
 
             <aside className="flex h-full flex-col gap-6 min-w-0 w-full overflow-visible">
-              <section className="dashboard-hover-scroll-card flex min-h-[240px] flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel">
+              <section className="dashboard-hover-scroll-card flex min-h-[290px] flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel">
                 <div className={DASHBOARD_SECTION_HEADER_WRAP_CLASS}>
                   <SectionHeader
                     title={data.keyTasks.title}
@@ -1067,7 +1085,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 </div>
                 <DashboardHoverScrollableList
                   wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
-                  areaClassName="dashboard-hover-scroll-area flex min-h-0 flex-col gap-3 overflow-y-auto"
+                  areaClassName="dashboard-hover-scroll-area flex min-h-0 flex-col gap-3 overflow-y-auto pb-2"
                   areaStyle={KEY_TASKS_SCROLL_STYLE}
                 >
                   {keyTasksLoadError ? (
@@ -1107,7 +1125,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 </DashboardHoverScrollableList>
               </section>
 
-              <section className="dashboard-hover-scroll-card flex min-h-[240px] flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel">
+              <section className={DASHBOARD_FAVORITES_SECTION_CLASS}>
                 <div className={DASHBOARD_SECTION_HEADER_WRAP_CLASS}>
                   <SectionHeader
                     title={data.favorites.title}
@@ -1121,7 +1139,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 </div>
                 <DashboardHoverScrollableList
                   wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
-                  areaClassName="dashboard-hover-scroll-area flex min-h-0 flex-col gap-3 overflow-y-auto"
+                  areaClassName="dashboard-hover-scroll-area flex min-h-0 flex-col gap-3 overflow-y-auto pb-2"
                   areaStyle={FAVORITES_SCROLL_STYLE}
                 >
                   {favoritesLoadError ? (
