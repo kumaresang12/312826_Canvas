@@ -874,6 +874,10 @@ export interface ListWorklistTasksResponse {
   offset: number;
   has_more: boolean;
   total_tasks: number;
+  /** Optional status filter: pending, in_progress, or completed */
+  status?: "pending" | "in_progress" | "completed";
+  total_completed_task?: number;
+  total_pending_task?: number;
 }
 
 export interface ListWorklistTasksParams {
@@ -928,6 +932,9 @@ export async function fetchListWorklistTasks(
   }
   if (params?.sort_order) {
     searchParams.set("sort_order", params.sort_order);
+  }
+  if (params?.status) {
+    searchParams.set("status", params.status);
   }
 
   const query = searchParams.toString();

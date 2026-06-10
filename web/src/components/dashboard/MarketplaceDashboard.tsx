@@ -45,6 +45,13 @@ const EMPTY_PROJECTS = 'There are no active projects to show.';
 const EMPTY_TASKS = 'There are no key tasks at the moment.';
 const EMPTY_FAVORITES = 'No favorites yet.';
 
+function normalizeTaskStatus(task: { task_status?: string; status?: string }): string {
+  return String(task.task_status ?? task.status ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(' ', '_');
+}
+
 function nonEmpty(s: string | null | undefined): string | undefined {
   const t = typeof s === 'string' ? s.trim() : '';
   return t.length > 0 ? t : undefined;
@@ -690,8 +697,13 @@ export const MarketplaceDashboard: React.FC = () => {
       .then((response) => {
         if (cancelled) return;
         const tasks = Array.isArray(response.tasks) ? response.tasks : [];
-        setKeyTaskRows(worklistTasksToKeyTaskPreviewRows(tasks, DASHBOARD_KEY_TASKS_PREVIEW_LIMIT));
-        setKeyTasksTotal(typeof response.total === 'number' ? response.total : tasks.length);
+        const pendingTasks = tasks.filter((task) => normalizeTaskStatus(task) === 'pending');
+        setKeyTaskRows(worklistTasksToKeyTaskPreviewRows(pendingTasks, DASHBOARD_KEY_TASKS_PREVIEW_LIMIT));
+        setKeyTasksTotal(
+          typeof response.total_pending_task === 'number'
+            ? response.total_pending_task
+            : pendingTasks.length,
+        );
       })
       .catch((err: unknown) => {
         if (cancelled) return;
