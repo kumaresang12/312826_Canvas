@@ -9,30 +9,25 @@ import { getMcpFieldKey } from "../utils/fieldKey";
 /** Derive a JSON Schema object from MCP field configs. */
 function deriveSchema(fields: McpFieldConfig[]): object {
   const properties: Record<string, object> = {};
-  const required: string[] = [];
 
   for (const field of fields) {
     if (field.type === "button") continue;
     const key = getMcpFieldKey(field);
     if (!key) continue;
 
-    if (field.type === "text") {
-      properties[key] = (field as { required?: boolean }).required
-        ? { type: "string", minLength: 1 }
-        : { type: "string" };
+    // Upstream may send required: true; FE treats all form fields as optional.
+    if (field.type === "text" || field.type === "password") {
+      properties[key] = { type: "string" };
     } else if (field.type === "multiselect") {
       properties[key] = { type: "array", items: { type: "string" } };
-    }
-
-    if ((field as { required?: boolean }).required === true) {
-      required.push(key);
+    } else if (field.type === "checkbox") {
+      properties[key] = { type: "string" };
     }
   }
 
   return {
     type: "object",
     properties,
-    ...(required.length > 0 ? { required } : {}),
     additionalProperties: true,
   };
 }
