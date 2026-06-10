@@ -29,6 +29,7 @@ import AgentsPage from "../pages/AgentsPage";
 import ProjectsPage from "../pages/ProjectsPage";
 import {
   useCanvasSessionStore,
+  useConversationTitleByChatStore,
   useConversationTitleStore,
   useRightPanel,
   useStepProgress,
@@ -2663,6 +2664,116 @@ const Canvas: React.FC<CanvasProps> = ({
         { id: tabId, title: "Dashboard", isDashboard: true },
       ]);
       setActiveDocTabId(tabId);
+    };
+
+    const handleOpenLegacyDashboard = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      const existingUserDashboardTab = docTabsRef.current.find(
+        (tab) => tab.isUserDashboard,
+      );
+      if (existingUserDashboardTab) {
+        setActiveDocTabId(existingUserDashboardTab.id);
+        return;
+      }
+
+      const shouldReplaceDefaultTab =
+        docTabsRef.current.length === 1 &&
+        docTabsRef.current[0].id === "default" &&
+        !docTabsRef.current[0].chatSessionId &&
+        !docTabsRef.current[0].isMarketplace &&
+        !docTabsRef.current[0].isWorklist &&
+        !docTabsRef.current[0].isCollections &&
+        !docTabsRef.current[0].isProjects &&
+        !docTabsRef.current[0].isFavorites &&
+        !docTabsRef.current[0].isDashboard &&
+        !docTabsRef.current[0].isAmsDashboard &&
+        !docTabsRef.current[0].isAgentCreation &&
+        !docTabsRef.current[0].isAgents;
+
+      if (shouldReplaceDefaultTab) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === "default"
+              ? {
+                  ...tab,
+                  title: "User Dashboard",
+                  isUserDashboard: true,
+                }
+              : tab,
+          ),
+        );
+        setActiveDocTabId("default");
+        return;
+      }
+
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "User Dashboard", isUserDashboard: true },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
+    const handleOpenAmsDashboard = (e: Event) => {
+      const customEvent = e as CustomEvent<{
+        tabId: string;
+        chatSessionId?: string;
+        forceNew?: boolean;
+        forceAskAi?: boolean;
+        disableDashboardTab?: boolean;
+      }>;
+      openAmsDashboardTab(customEvent.detail);
+    };
+
+    const handleOpenChatTab = (e: Event) => {
+      const customEvent = e as CustomEvent<{
+        tabId?: string;
+        chatSessionId?: string;
+        chatTitle?: string;
+      }>;
+
+      const chatSessionId = customEvent.detail?.chatSessionId?.trim();
+      if (!chatSessionId) return;
+
+      const existingTab = docTabsRef.current.find(
+        (tab) => tab.chatSessionId === chatSessionId,
+      );
+      if (existingTab) {
+        setActiveDocTabId(existingTab.id);
+        onSelectChatTab?.(chatSessionId);
+        return;
+      }
+
+      const titleFromStore = getConversationTitle(chatSessionId)?.trim();
+      const titleFromEvent = customEvent.detail?.chatTitle?.trim();
+      const nextTitle =
+        titleFromStore && titleFromStore.length > 0
+          ? titleFromStore
+          : titleFromEvent && titleFromEvent.length > 0
+            ? titleFromEvent
+            : "New tab";
+      const tabId = customEvent.detail?.tabId ?? `chat-${chatSessionId}`;
+
+      if (titleFromEvent && titleFromEvent.length > 0) {
+        useConversationTitleByChatStore.getState().setTitleForChat(chatSessionId, titleFromEvent);
+      }
+
+      setDocTabs((prev) => {
+        if (prev.some((tab) => tab.chatSessionId === chatSessionId)) {
+          return prev;
+        }
+        return [
+          ...prev,
+          {
+            id: tabId,
+            title: nextTitle,
+            chatSessionId,
+          },
+        ];
+      });
+      setActiveDocTabId(tabId);
+      onSelectChatTab?.(chatSessionId);
     };
 
     const handleOpenCanvasMcpTab = (e: Event) => {
