@@ -280,12 +280,14 @@ interface AppShellInnerProps {
     chatId: string,
     initiator: "new-tab" | "home" | "journey-page",
   ) => void;
+  onChatTabClosed?: (chatId: string) => void;
 }
 
 const AppShellInner: React.FC<AppShellInnerProps> = ({
   currentChatID,
   activeChatIDs,
   onCurrentChatCreated,
+  onChatTabClosed,
 }) => {
   const location = useLocation();
   const { logout } = useAuth();
@@ -457,9 +459,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     setKnownChatIds((prev) => {
       const next = new Set(prev);
-      (activeChatIDs ?? []).forEach((id) => {
-        if (id) next.add(id);
-      });
       if (currentChatIDState) next.add(currentChatIDState);
       const nextArray = Array.from(next);
       if (
@@ -470,7 +469,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       return nextArray;
     });
-  }, [activeChatIDs, currentChatIDState]);
+  }, [currentChatIDState]);
 
   useEffect(() => {
     if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
@@ -854,6 +853,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       prev.includes(chatId) ? prev : [...prev, chatId],
     );
     setCurrentChatIDState(chatId);
+    useCanvasSessionStore.getState().addPersistedTab(`chat:${chatId}`);
   };
 
   const handleCloseChatTab = (chatId: string) => {
@@ -877,6 +877,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setKnownChatIds((prev) => prev.filter((id) => id !== chatId));
     removeTabContent(chatId);
     removeTabUi(chatId);
+    onChatTabClosed?.(chatId);
   };
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
@@ -1313,6 +1314,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                 sessionJourneyId={canvasHasResolvedActiveSession ? session?.journeyId : undefined}
                 sessionProjectId={canvasHasResolvedActiveSession ? session?.projectId : undefined}
                 activeChatSessionId={canvasActiveChatSessionId}
+                allChatSessionIds={activeChatIDs}
                 onRequestNewChatTabStart={handleStartNewChatTab}
                 onRequestNewChatTab={() => {
                   void handleCreateNewChatTab();
@@ -1397,6 +1399,7 @@ interface AppShellProps {
     chatId: string,
     initiator: "new-tab" | "home" | "journey-page",
   ) => void;
+  onChatTabClosed?: (chatId: string) => void;
 }
 
 /**
@@ -1407,6 +1410,7 @@ const AppShell: React.FC<AppShellProps> = ({
   currentChatID,
   activeChatIDs,
   onCurrentChatCreated,
+  onChatTabClosed,
 }) => {
   return (
     <StrategyFlowChannelEffects>
@@ -1415,6 +1419,7 @@ const AppShell: React.FC<AppShellProps> = ({
           currentChatID={currentChatID}
           activeChatIDs={activeChatIDs}
           onCurrentChatCreated={onCurrentChatCreated}
+          onChatTabClosed={onChatTabClosed}
         />
       </StepProgressEffects>
     </StrategyFlowChannelEffects>
