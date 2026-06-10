@@ -18,7 +18,6 @@ from app.db.models import (
     JourneyChatSession,
     JourneyStepExecution,
     ChatSession,
-    JourneyStepExecution,
     Project,
     ProjectContext,
     JourneyTemplate,
@@ -1286,6 +1285,9 @@ def get_presigned_urls_for_execute_steps(
                 select(ChatIngestion).where(
                     ChatIngestion.chat_id == chat_id,
                     ChatIngestion.tenant_id == tenant_id,
+                ).order_by(
+                    ChatIngestion.created_at,
+                    ChatIngestion.id,
                 )
             ).all()
             for row in chat_ingestions:
@@ -1304,6 +1306,7 @@ def get_presigned_urls_for_execute_steps(
                     Project.tenant_id == tenant_id,
                     Project.deleted_at.is_(None),
                 )
+                .order_by(ProjectContext.created_at)
             ).all()
             for row in project_contexts:
                 row_urls = row.presigned_urls if isinstance(row.presigned_urls, list) else []
