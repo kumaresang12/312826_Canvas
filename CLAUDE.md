@@ -7,6 +7,26 @@ This is the **Canvas web** repo — the browser-facing surface of the RIAI platf
 
 ---
 
+## Agentic workflow commands
+
+This repo carries the team's Claude Code slash commands in `.claude/commands/`, so they work when you run `claude` from **inside this repo** — no workspace-root symlink needed.
+
+> **Source of truth is the PM repo** (`312826_ump-productmanagement/.claude/commands/`). These are synced copies — to change a command, edit it there and run `node agentic-workflow/sync-commands.mjs` from the PM repo. Don't edit the copies here; they'll be overwritten on the next sync.
+
+| Command | What it does |
+|---|---|
+| `/story RIAI-XXX` | Load full Jira + cross-repo context for a story before starting dev work |
+| `/fix-bug RIAI-XXX` | End-to-end single-bug fix: load ticket → branch → fix → verify → transition → hand off to `/open-pr` + `/review-fix` |
+| `/open-pr` | Branch-name check → secret scan → push → create PR → request Copilot review |
+| `/review-fix <pr>` | Fetch Copilot + human review comments, fix the valid ones, reply, resolve threads |
+| `/story-review RIAI-XXX` | PM / tech-lead acceptance review of a dev's branch against the AC |
+
+**Prerequisites:** the commands shell out to the PM repo's PAT-based Jira scripts (`<workspace>/312826_ump-productmanagement/tools/jira-mcp-server/`, MCP is blocked by enterprise policy) and grep sibling repos — so clone the workspace side-by-side per the PM repo's `agentic-workflow/SETUP.md`.
+
+**Repo-specific verify (this repo):** UI / right-rail / card bugs verify in the **preview browser** (`pnpm --filter @reinvention-ai/canvas-web dev`, :3000) — drive `/brief/pending?prompt=<encoded>` to exercise the stream without native typing. Most UMP brief-flow work targets the shared integration branch `feat/RIAI-0000-ump-dev`, **not** `dev` — `/open-pr` defaults to `dev`, so override the base when working brief-flow tickets.
+
+---
+
 ## Branching
 
 - **Default branch:** `dev`
