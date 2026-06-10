@@ -145,5 +145,5 @@ export interface NotificationsListParams {
 /** Sort options shown in UI; only Newest First and Oldest First per design. */
 export type NotificationSortOption = 'newest_first' | 'oldest_first';
 
-/** Default page size for "Load Older" (show 5 more) */
-export const NOTIFICATIONS_PAGE_SIZE = 5;
+/** Default page size for notification list requests. */
+export const NOTIFICATIONS_PAGE_SIZE = 20;

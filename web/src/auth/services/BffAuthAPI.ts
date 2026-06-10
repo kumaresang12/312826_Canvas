@@ -98,6 +98,31 @@ export async function getCurrentSessionUser(): Promise<User | null> {
   };
 }
 
+/**
+ * Create or update the authenticated user in backend user store.
+ * Uses the active cookie-backed session (and bearer token when available).
+ */
+export async function createOrUpdateCurrentUser(): Promise<void> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'X-Skip-Sso-Redirect': '1',
+  };
+
+  const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+  if (token && token.trim().length > 0) {
+    headers.Authorization = `Bearer ${token.trim()}`;
+  }
+
+  const response = await authFetch(buildUrl('/v1/users'), {
+    method: 'POST',
+    headers,
+  });
+
+  if (!response.ok) {
+    throw new Error(`POST /v1/users failed with status ${response.status}`);
+  }
+}
+
 export function buildLoginUrl(returnTo: string, frontendOrigin?: string): string {
   const resolvedOrigin = frontendOrigin ?? sessionStorage.getItem(APP_ORIGIN_SESSION_KEY) ?? getAppBaseUrl();
   return buildUrl(`/login?return_to=${encodeURIComponent(returnTo)}&frontend_origin=${encodeURIComponent(resolvedOrigin)}`);
