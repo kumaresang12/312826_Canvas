@@ -29,6 +29,7 @@ import AgentsPage from "../pages/AgentsPage";
 import ProjectsPage from "../pages/ProjectsPage";
 import {
   useCanvasSessionStore,
+  getUiKindsFromPersistedTabs,
   useConversationTitleStore,
   useRightPanel,
   useStepProgress,
@@ -106,6 +107,8 @@ interface CanvasProps {
   sessionJourneyId?: string;
   sessionProjectId?: string;
   activeChatSessionId?: string;
+  /** All open chat session IDs — used to restore tabs on refresh */
+  allChatSessionIds?: string[];
   onRequestNewChatTabStart?: () => void;
   onRequestNewChatTab?: () => void;
   onSelectChatTab?: (chatSessionId: string) => void;
@@ -265,6 +268,7 @@ const Canvas: React.FC<CanvasProps> = ({
   sessionJourneyId,
   sessionProjectId,
   activeChatSessionId,
+  allChatSessionIds,
   onRequestNewChatTabStart,
   onRequestNewChatTab,
   onSelectChatTab,
@@ -851,6 +855,56 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     docTabsRef.current = docTabs;
   }, [docTabs]);
+
+  // On mount: once activeChatSessionId is resolved, restore any additional tabs
+  // (chat sessions + UI tabs) that were persisted before the last refresh. Runs once.
+  const tabsRestoredRef = useRef(false);
+  useEffect(() => {
+    if (tabsRestoredRef.current) return;
+    if (!activeChatSessionId) return;
+    tabsRestoredRef.current = true;
+
+    const UI_TAB_MAP: Record<string, Omit<DocTab, "id">> = {
+      marketplace: { title: "Marketplace", isMarketplace: true },
+      collections:  { title: "Collections",  isCollections: true },
+      projects:     { title: "Projects",      isProjects: true },
+      worklist:     { title: "Worklist",      isWorklist: true },
+      favorites:    { title: "Favorites",     isFavorites: true },
+    };
+
+    const stored = useCanvasSessionStore.getState().persistedTabs;
+
+    setDocTabs((prev) => {
+      const existingChatIds = new Set(prev.map((t) => t.chatSessionId).filter(Boolean));
+      const existingKinds = new Set<string>([
+        prev.some((t) => t.isMarketplace) ? "marketplace" : "",
+        prev.some((t) => t.isCollections)  ? "collections"  : "",
+        prev.some((t) => t.isProjects)     ? "projects"     : "",
+        prev.some((t) => t.isWorklist)     ? "worklist"     : "",
+        prev.some((t) => t.isFavorites)    ? "favorites"    : "",
+      ].filter(Boolean));
+
+      const restoredTabs: DocTab[] = [];
+      for (const entry of stored) {
+        if (entry.startsWith("chat:")) {
+          const id = entry.slice(5);
+          if (id && id !== activeChatSessionId && !existingChatIds.has(id)) {
+            restoredTabs.push({ id, title: "New chat", chatSessionId: id });
+            existingChatIds.add(id);
+          }
+        } else if (entry.startsWith("ui:")) {
+          const kind = entry.slice(3);
+          if (kind && !existingKinds.has(kind) && UI_TAB_MAP[kind]) {
+            restoredTabs.push({ id: `restored-${kind}`, ...UI_TAB_MAP[kind] });
+            existingKinds.add(kind);
+          }
+        }
+      }
+
+      if (restoredTabs.length === 0) return prev;
+      return [...prev, ...restoredTabs];
+    });
+  }, [activeChatSessionId]);
 
   // Fire the deferred AMS intent-consume navigate AFTER docTabs commits.
   // See pendingAmsConsumeNavigateRef for the full explanation.
@@ -2709,6 +2763,12 @@ const Canvas: React.FC<CanvasProps> = ({
     if (closingTab?.isAgentCreation) {
       sessionStorage.removeItem("agentCreationActive");
     }
+    // Remove UI tab kind from persistence when it's closed
+    if (closingTab?.isMarketplace) useCanvasSessionStore.getState().removePersistedTab("ui:marketplace");
+    else if (closingTab?.isCollections) useCanvasSessionStore.getState().removePersistedTab("ui:collections");
+    else if (closingTab?.isProjects) useCanvasSessionStore.getState().removePersistedTab("ui:projects");
+    else if (closingTab?.isWorklist) useCanvasSessionStore.getState().removePersistedTab("ui:worklist");
+    else if (closingTab?.isFavorites) useCanvasSessionStore.getState().removePersistedTab("ui:favorites");
 
     const hasSiblingTabForChat =
       closingTab?.chatSessionId != null
@@ -2835,6 +2895,7 @@ const Canvas: React.FC<CanvasProps> = ({
         { id: tabId, title: "Marketplace", isMarketplace: true },
       ]);
       setActiveDocTabId(tabId);
+      useCanvasSessionStore.getState().addPersistedTab("ui:marketplace");
     };
     const handleOpenCollections = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
@@ -2854,6 +2915,7 @@ const Canvas: React.FC<CanvasProps> = ({
         { id: tabId, title: "Collections", isCollections: true },
       ]);
       setActiveDocTabId(tabId);
+      useCanvasSessionStore.getState().addPersistedTab("ui:collections");
     };
     const handleOpenProjects = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
@@ -2873,6 +2935,7 @@ const Canvas: React.FC<CanvasProps> = ({
         { id: tabId, title: "Projects", isProjects: true },
       ]);
       setActiveDocTabId(tabId);
+      useCanvasSessionStore.getState().addPersistedTab("ui:projects");
     };
     const handleWorklist = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
@@ -2892,6 +2955,7 @@ const Canvas: React.FC<CanvasProps> = ({
         { id: tabId, title: "Worklist", isWorklist: true },
       ]);
       setActiveDocTabId(tabId);
+      useCanvasSessionStore.getState().addPersistedTab("ui:worklist");
     };
 
     const handleOpenFavorites = (e: Event) => {
@@ -2907,6 +2971,7 @@ const Canvas: React.FC<CanvasProps> = ({
         return;
       }
       // Create new favorites tab
+      useCanvasSessionStore.getState().addPersistedTab("ui:favorites");
       setDocTabs((prev) => [
         ...prev,
         { id: tabId, title: "Favorites", isFavorites: true },
