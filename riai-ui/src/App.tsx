@@ -6,6 +6,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@canvas/shell';
 import { ThemeProvider } from '@canvas/ui';
 import { registerPlugins } from './plugins';
+import { AppLayout } from './components/AppLayout';
 
 registerPlugins(pluginRegistry);
 
@@ -23,7 +24,7 @@ export function App() {
           {/* The legacy plugin's catch-all `*` route currently owns the whole space
               (bypassLayout — it brings its own chrome). As pages become real plugins,
               their specific paths win over `*` and start rendering inside this shell. */}
-          <AppRoutes />
+          <AppRoutes layout={AppLayout} />
           {showDevPanel && <DevPanel />}
         </BrowserRouter>
       </CanvasProvider>

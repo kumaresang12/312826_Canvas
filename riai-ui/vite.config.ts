@@ -49,6 +49,40 @@ function legacyAuthShim() {
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// stub-federation-remotes
+//
+// web/ uses @originjs/vite-plugin-federation to load micro-frontends at runtime
+// (e.g. canvasEmWeb/EnterpriseMemoryAdminApp). That plugin is only present in
+// web's own Vite config. When riai-ui hosts web source files, any dynamic
+// import('canvasEmWeb/...') in web/src/micro-frontends/registry.ts would fail
+// to resolve — blocking Vite's transformation of the whole JourneyPage chunk.
+//
+// This plugin intercepts any `remoteName/module` import that matches a known
+// federation remote and returns a no-op stub so the rest of the module graph
+// resolves cleanly. The enterprise-memory-admin feature simply won't render in
+// riai-ui (expected — that micro-frontend is developed separately).
+// ─────────────────────────────────────────────────────────────────────────────
+const FEDERATION_REMOTES = ['canvasEmWeb'];
+function stubFederationRemotes() {
+  return {
+    name: 'stub-federation-remotes',
+    enforce: 'pre' as const,
+    resolveId(id: string) {
+      if (FEDERATION_REMOTES.some((r) => id === r || id.startsWith(r + '/'))) {
+        return '\0virtual:federation-stub:' + id;
+      }
+      return null;
+    },
+    load(id: string) {
+      if (id.startsWith('\0virtual:federation-stub:')) {
+        return 'export default function FederatedStub() { return null; }\nexport { FederatedStub };';
+      }
+      return null;
+    },
+  };
+}
+
 function bundleBuckets() {
   function classify(id) {
     if (id.includes('/canvas-framework/packages/') || id.includes('node_modules/@canvas/')) return 'canvas (framework)';
@@ -80,7 +114,7 @@ function bundleBuckets() {
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [legacyAuthShim(), react(), bundleBuckets()],
+  plugins: [stubFederationRemotes(), legacyAuthShim(), react(), bundleBuckets()],
   resolve: {
     alias: {
       // Canvas framework (the product's dependency) — from sibling source.

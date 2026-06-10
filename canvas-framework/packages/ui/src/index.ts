@@ -2,6 +2,29 @@
 export { HelloWorld } from './components/HelloWorld/HelloWorld';
 export type { HelloWorldProps } from './components/HelloWorld/HelloWorld';
 
+// Error boundaries — live in @canvas/ui so their error UIs are overrideable
+// via componentOverrideRegistry, and so host apps don't need @canvas/shell.
+export { ErrorBoundary, DefaultErrorPage } from './components/ErrorBoundary';
+export type { ErrorPageProps } from './components/ErrorBoundary';
+export { GuestErrorBoundary } from './components/ErrorBoundary';
+export type { PluginErrorPageProps } from './components/ErrorBoundary';
+
+// 404 page — dumb, no router dep. Shell wraps it with useLocation.
+// Override: componentOverrideRegistry.register('NotFoundPage', My404, 'my-plugin')
+export { NotFoundPage } from './components/NotFound';
+export type { NotFoundPageProps } from './components/NotFound';
+
+// Landing page — dumb presentational splash/login. No auth, no router.
+// Use @canvas/shell CanvasLandingPage for the wired-up version.
+export { LandingPage } from './components/LandingPage';
+export type { LandingPageProps } from './components/LandingPage';
+
+// Sidebar — dumb presentational sidebar chrome with collapse logic.
+// Shell consumers: feed nav items via the nav prop using @canvas/shell SidebarNavItem.
+// riai-ui: wrap this and add a children slot for projects/chats.
+export { Sidebar } from './components/Sidebar';
+export type { SidebarProps, SidebarUser } from './components/Sidebar';
+
 // Page layout variants — core but overrideable via componentOverrideRegistry.
 // Override one style by name ('StandardPageLayout' | 'CenteredPageLayout' |
 // 'FullBleedPageLayout'), or 'PageLayout' to replace the dispatcher entirely.

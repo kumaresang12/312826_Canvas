@@ -147,9 +147,22 @@ export const CanvasProvider: React.FC<{
    */
   branding?: ShellBranding;
   /**
-   * Auth gate behaviour (see AuthConfig). Defaults to `{ autoLogin: true }` — the
-   * production gate that bounces unauthenticated users to SSO. Pass
-   * `{ autoLogin: false, loginPath: '/' }` to instead render your own login landing.
+   * Auth gate behaviour. Defaults to `{ autoLogin: true }` — the production gate that
+   * bounces unauthenticated users directly to SSO with no landing page.
+   *
+   * Set `autoLogin: false` to show a landing/splash page instead. The shell
+   * automatically mounts the built-in `CanvasLandingPage` at `loginPath` (default `/`)
+   * as a full-screen bypass route — reading `appName` from your branding config. After
+   * login, users are sent to `?returnTo` (if set by a guarded-route redirect) or to
+   * `successPath` (defaults to the first registered plugin route).
+   *
+   * Override only what you need:
+   *   `{ autoLogin: false }` — built-in landing at '/', successPath auto-detected
+   *   `{ autoLogin: false, successPath: '/dashboard' }` — explicit post-login target
+   *   `{ autoLogin: false, loginPath: '/login' }` — custom landing path
+   *
+   * To use a fully custom landing (different branding/layout) register a plugin at
+   * `loginPath` with `bypassLayout: true` — the plugin wins over the built-in.
    */
   auth?: Partial<AuthConfig>;
 }> = ({ children, splash, fallback, init, flags, branding, auth }) => {

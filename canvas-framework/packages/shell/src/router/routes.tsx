@@ -1,5 +1,5 @@
 import React, { useContext } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { HelloWorld, PageLayout } from '@canvas/ui';
 import { pluginRegistry } from '../services/PluginRegistry';
 import { ROUTE_PATHS } from './paths';
@@ -10,6 +10,7 @@ import { NotFound } from '../components/NotFound/NotFound';
 import { ErrorBoundary, DefaultErrorPage, type ErrorPageProps } from '../components/ErrorBoundary/ErrorBoundary';
 import { useAuth } from '../hooks/useAuth';
 import { AuthConfigContext } from '../contexts/AuthConfigContext';
+import { CanvasLandingPage } from '../components/LandingPage/CanvasLandingPage';
 
 /**
  * Decide what a route guard should do, given auth state + the host's auth config.
@@ -99,7 +100,10 @@ const RouteGuard: React.FC<{
   children: React.ReactNode;
 }> = ({ requiredGroups, children }) => {
   const { user, isAuthenticated, state } = useAuth();
-  const { autoLogin, loginPath } = useContext(AuthConfigContext);
+  const { autoLogin, loginPath: configuredLoginPath } = useContext(AuthConfigContext);
+  // When autoLogin=false the built-in landing defaults to '/', so we always have
+  // a valid login destination — even when loginPath wasn't explicitly set.
+  const loginPath = configuredLoginPath ?? (autoLogin ? undefined : '/');
   const location = useLocation();
 
   const access = resolveRouteAccess({
@@ -207,11 +211,27 @@ export function computeBuiltinVisibility(claimedPaths: Set<string>): {
   };
 }
 
+/**
+ * Thin wrapper rendered when the built-in landing is active.
+ * Reads `?returnTo=` from the URL (put there by RouteGuard) so after login
+ * the user lands back on the page they tried to access. Falls back to
+ * `successPath` when there is no returnTo param.
+ */
+const BuiltinLandingRoute: React.FC<{ successPath: string }> = ({ successPath }) => {
+  const [searchParams] = useSearchParams();
+  const encoded = searchParams.get('returnTo');
+  const redirectTo = encoded ? decodeURIComponent(encoded) : successPath;
+  return <CanvasLandingPage redirectTo={redirectTo} />;
+};
+
 export const AppRoutes: React.FC<AppRoutesProps> = ({
   layout: LayoutComponent = Layout,
   notFound: NotFoundComponent = NotFound,
   errorPage: ErrorPageComponent = DefaultErrorPage,
 }) => {
+  const { autoLogin, loginPath: configuredLoginPath, successPath: configuredSuccessPath } =
+    useContext(AuthConfigContext);
+
   const allPlugins = pluginRegistry
     .getAllPlugins()
     .filter((p) => p.isLoaded && p.module?.routeManifest);
@@ -231,7 +251,26 @@ export const AppRoutes: React.FC<AppRoutesProps> = ({
   const claimedPaths = new Set<string>(
     [...layoutEntries, ...bypassEntries].map((e) => e.route.path),
   );
-  const { showHome, showProfile, showNotFound } = computeBuiltinVisibility(claimedPaths);
+
+  // ── Built-in landing ──────────────────────────────────────────────────────
+  // When autoLogin=false the shell automatically mounts CanvasLandingPage as a
+  // bypass (full-screen, no chrome) route at loginPath (default '/') UNLESS a
+  // plugin has already claimed that path — in which case the plugin wins.
+  const landingPath = configuredLoginPath ?? '/';
+  const showBuiltinLanding = !autoLogin && !claimedPaths.has(landingPath);
+
+  // After a successful login, where to send the user when there is no ?returnTo.
+  // Prefer explicit config → first non-root plugin path → landingPath itself
+  // (which won't loop because CanvasLandingPage only redirects while not authenticated).
+  const allPluginPaths = [...layoutEntries, ...bypassEntries]
+    .map((e) => e.route.path)
+    .filter((p) => p !== landingPath && p !== '*');
+  const firstPluginPath = allPluginPaths[0];
+  const successPath = configuredSuccessPath ?? firstPluginPath ?? landingPath;
+
+  const { showHome: rawShowHome, showProfile, showNotFound } = computeBuiltinVisibility(claimedPaths);
+  // Suppress the built-in shell home if the landing occupies the same path
+  const showHome = rawShowHome && !(showBuiltinLanding && landingPath === ROUTE_PATHS.HOME);
 
   return (
     <ErrorBoundary fallback={ErrorPageComponent}>
@@ -305,6 +344,20 @@ export const AppRoutes: React.FC<AppRoutesProps> = ({
           }
         />
       ))}
+
+      {/* Built-in landing — only when autoLogin=false and no plugin claimed the loginPath.
+          Full-screen (bypass). Unauthenticated: shows the splash. Authenticated: redirects
+          to ?returnTo or successPath immediately, so it never loops. */}
+      {showBuiltinLanding && (
+        <Route
+          path={landingPath}
+          element={
+            <React.Suspense fallback={null}>
+              <BuiltinLandingRoute successPath={successPath} />
+            </React.Suspense>
+          }
+        />
+      )}
     </Routes>
     </ErrorBoundary>
   );

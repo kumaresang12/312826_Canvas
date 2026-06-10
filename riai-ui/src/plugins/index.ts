@@ -1,5 +1,6 @@
 import type { pluginRegistry } from '@canvas/shell';
 import type { PluginConfig, PluginModule } from '@canvas/contracts';
+import landingPlugin from './landingPlugin';
 
 type PluginRegistry = typeof pluginRegistry;
 
@@ -34,6 +35,21 @@ export function registerPlugins(registry: PluginRegistry): void {
       .filter(Boolean),
   );
 
+  // ── First-party plugins (not auto-discoverable via glob) ──────────────────
+  // Landing page — registered before the legacy catch-all so its '/' route wins.
+  if (!disabled.has(landingPlugin.id)) {
+    registry.registerStatic(
+      {
+        id: landingPlugin.id,
+        name: 'RIAI Landing Page',
+        version: '1.0.0',
+        metadata: { author: 'Reinvention AI', description: 'Full-screen SSO landing page' },
+      },
+      landingPlugin,
+    );
+  }
+
+  // ── Auto-discovered plugins (packages/*/src/index.tsx) ────────────────────
   for (const [path, mod] of Object.entries(modules)) {
     const plugin = mod.default;
     if (!plugin?.id) continue;
