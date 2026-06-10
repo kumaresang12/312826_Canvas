@@ -6,7 +6,7 @@ from uuid import UUID
 from datetime import datetime, timezone
 
 from sqlmodel import Session, select
-from sqlalchemy import desc, func
+from sqlalchemy import desc, func, or_
 
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.core.config import settings
@@ -1859,9 +1859,9 @@ def get_journey_template_for_user(
     template_type: str | None = None,
     role: list[str] | None = None,
     industry: list[str] | None = None,
-    buyer_persona_group: str | None = None,
-    cxo_level: str | None = None,
-    vp_level: str | None = None,
+    buyer_persona_group: list[str] | None = None,
+    cxo_level: list[str] | None = None,
+    vp_level: list[str] | None = None,
     description: str | None = None,
 ) -> dict:
     """Retrieve paginated JourneyTemplates with optional filtering.
@@ -1872,9 +1872,9 @@ def get_journey_template_for_user(
         template_type: Filter by template type ('journey' or 'prompt')
         role: Filter by roles (JSONB array contains)
         industry: Filter by industries (JSONB array contains)
-        buyer_persona_group: Strict same-object buyer persona group filter
-        cxo_level: Strict same-object buyer persona cxo_level filter
-        vp_level: Strict same-object buyer persona vp_level filter
+        buyer_persona_group: Buyer persona group filter (OR within the category)
+        cxo_level: Buyer persona cxo_level filter (OR within the category)
+        vp_level: Buyer persona vp_level filter (OR within the category)
         description: Case-insensitive substring search on template_prompt
     
     Returns:
@@ -1885,11 +1885,20 @@ def get_journey_template_for_user(
     """
     try:
         with Session(engine) as session:
-            normalized_buyer_persona_group = (
-                buyer_persona_group.strip() if buyer_persona_group and buyer_persona_group.strip() else None
-            )
-            normalized_cxo_level = cxo_level.strip() if cxo_level and cxo_level.strip() else None
-            normalized_vp_level = vp_level.strip() if vp_level and vp_level.strip() else None
+            def _normalize_values(values: list[str] | None) -> list[str]:
+                if not values:
+                    return []
+
+                normalized: list[str] = []
+                for value in values:
+                    trimmed = value.strip()
+                    if trimmed and trimmed not in normalized:
+                        normalized.append(trimmed)
+                return normalized
+
+            normalized_buyer_persona_groups = _normalize_values(buyer_persona_group)
+            normalized_cxo_levels = _normalize_values(cxo_level)
+            normalized_vp_levels = _normalize_values(vp_level)
 
             # Helper to apply all filters to a query
             def _apply_filters(query):
@@ -1899,22 +1908,61 @@ def get_journey_template_for_user(
                     query = query.where(JourneyTemplate.role.contains(role))
                 if industry:
                     query = query.where(JourneyTemplate.industry.contains(industry))
-                if normalized_buyer_persona_group or normalized_cxo_level or normalized_vp_level:
-                    strict_persona_filter: dict[str, object] = {}
-                    if normalized_buyer_persona_group:
-                        strict_persona_filter["group"] = normalized_buyer_persona_group
-                    if normalized_cxo_level:
-                        strict_persona_filter["cxo_level"] = [normalized_cxo_level]
-                    if normalized_vp_level:
-                        strict_persona_filter["vp_level"] = [normalized_vp_level]
-                    query = query.where(
-                        JourneyTemplate.buyer_persona.contains([strict_persona_filter])
-                    )
+                if (
+                    normalized_buyer_persona_groups
+                    or normalized_cxo_levels
+                    or normalized_vp_levels
+                ):
+                    persona_conditions = []
+
+                    if (
+                        normalized_buyer_persona_groups
+                        and not normalized_cxo_levels
+                        and not normalized_vp_levels
+                    ):
+                        for group_name in normalized_buyer_persona_groups:
+                            persona_conditions.append(
+                                JourneyTemplate.buyer_persona.contains([{"group": group_name}])
+                            )
+
+                    if normalized_buyer_persona_groups and normalized_cxo_levels:
+                        for group_name in normalized_buyer_persona_groups:
+                            for cxo_value in normalized_cxo_levels:
+                                persona_conditions.append(
+                                    JourneyTemplate.buyer_persona.contains(
+                                        [{"group": group_name, "cxo_level": [cxo_value]}]
+                                    )
+                                )
+                    elif normalized_cxo_levels:
+                        for cxo_value in normalized_cxo_levels:
+                            persona_conditions.append(
+                                JourneyTemplate.buyer_persona.contains(
+                                    [{"cxo_level": [cxo_value]}]
+                                )
+                            )
+
+                    if normalized_buyer_persona_groups and normalized_vp_levels:
+                        for group_name in normalized_buyer_persona_groups:
+                            for vp_value in normalized_vp_levels:
+                                persona_conditions.append(
+                                    JourneyTemplate.buyer_persona.contains(
+                                        [{"group": group_name, "vp_level": [vp_value]}]
+                                    )
+                                )
+                    elif normalized_vp_levels:
+                        for vp_value in normalized_vp_levels:
+                            persona_conditions.append(
+                                JourneyTemplate.buyer_persona.contains(
+                                    [{"vp_level": [vp_value]}]
+                                )
+                            )
+
+                    if persona_conditions:
+                        query = query.where(or_(*persona_conditions))
                 if description and description.strip():
                     query = query.where(
                         JourneyTemplate.template_prompt.ilike(f"%{description.strip()}%")
                     )
-                print("Constructed query with filters:", query)    
                 return query
             
             # Count total matching records
@@ -1959,9 +2007,9 @@ def get_journey_template_for_user(
                 "template_type": template_type,
                 "role": role,
                 "industry": industry,
-                "buyer_persona_group": normalized_buyer_persona_group,
-                "cxo_level": normalized_cxo_level,
-                "vp_level": normalized_vp_level,
+                "buyer_persona_group": normalized_buyer_persona_groups,
+                "cxo_level": normalized_cxo_levels,
+                "vp_level": normalized_vp_levels,
                 "description": description,
                 "total": total,
                 "total_pages": total_pages,
