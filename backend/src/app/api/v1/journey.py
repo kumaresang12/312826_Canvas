@@ -46,6 +46,7 @@ from app.services.journey_service import (
     list_journey_versions_for_user,
     get_journey_version_for_user,
     backfill_pending_step_outputs_for_draft_response,
+    get_presigned_urls_for_execute_steps,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
@@ -1603,7 +1604,14 @@ async def stream_execute_steps(
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
-    payload = {"step_ids": steps}
+    presigned_urls = get_presigned_urls_for_execute_steps(
+        chat_id=chat_id,
+        tenant_id=tenant_id,
+    )
+
+    payload: dict[str, object] = {"step_ids": steps}
+    if presigned_urls:
+        payload["presigned_urls"] = presigned_urls
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
