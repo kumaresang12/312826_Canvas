@@ -7,9 +7,8 @@
 # Follows the same install/lint/typecheck/test job pattern as pnpm-build-publish.yml
 # in 312826_ci-cd, but replaces Docker/ECR/S3 with npm package publishing.
 #
-# Registry is controlled entirely by the registry-url input — no registry URL is
-# baked into package.json. Swap the input to point at CodeArtifact, GitHub Packages,
-# Verdaccio, or any other npm-compatible registry without touching source.
+# Packages are published to AWS CodeArtifact (domain: riai, repo: npm-internal).
+# Authentication uses OIDC — no long-lived AWS credentials are stored as secrets.
 #
 # Triggers:
 #   - Push / PR touching canvas-framework/** → runs install + test + build (no publish)
@@ -47,12 +46,6 @@ on:
         type: string
         default: ''
 
-      registry-url:
-        description: 'npm registry URL. Defaults to GitHub Packages — swap for CodeArtifact URL when ready.'
-        required: false
-        type: string
-        default: 'https://npm.pkg.github.com'
-
       dry-run:
         description: 'Build and validate without actually publishing to the registry.'
         required: false
@@ -61,12 +54,16 @@ on:
 
 permissions:
   contents: read
-  packages: write  # required for GitHub Packages publish
+  id-token: write  # required for OIDC authentication with AWS
 
 env:
   NODE_VERSION: '20'
   PNPM_VERSION: '9'
   WORKING_DIR: 'canvas-framework'
+  CODEARTIFACT_DOMAIN: 'riai'
+  CODEARTIFACT_DOMAIN_OWNER: '952787156724'
+  CODEARTIFACT_REPOSITORY: 'npm-internal'
+  CODEARTIFACT_REGION: 'us-east-1'
 
 jobs:
   # ============================================
@@ -266,29 +263,36 @@ jobs:
           name: canvas-packages
           path: /tmp/canvas-tarballs
 
-      - name: Setup Node.js with registry auth
-        # registry-url writes the correct .npmrc entry for the chosen registry.
-        # NODE_AUTH_TOKEN is picked up automatically by npm/pnpm from the environment.
-        # For CodeArtifact the token comes from AWS CLI (aws codeartifact get-authorization-token).
-        # For GitHub Packages it's GITHUB_TOKEN.
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          registry-url: ${{ inputs.registry-url || 'https://npm.pkg.github.com' }}
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.CODEARTIFACT_DOMAIN_OWNER }}:role/github-actions-deploy
+          aws-region: ${{ env.CODEARTIFACT_REGION }}
+
+      - name: Authenticate npm with CodeArtifact
+        run: |
+          aws codeartifact login \
+            --tool npm \
+            --repository ${{ env.CODEARTIFACT_REPOSITORY }} \
+            --domain ${{ env.CODEARTIFACT_DOMAIN }} \
+            --domain-owner ${{ env.CODEARTIFACT_DOMAIN_OWNER }} \
+            --region ${{ env.CODEARTIFACT_REGION }}
 
       - name: Publish packages
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # For CodeArtifact, replace GITHUB_TOKEN with a CodeArtifact auth token secret:
-          # NODE_AUTH_TOKEN: ${{ secrets.CODEARTIFACT_AUTH_TOKEN }}
         run: |
           IS_DRY="${{ inputs.dry-run }}"
           DRY_FLAG=""
           if [ "$IS_DRY" != "false" ]; then
             DRY_FLAG="--dry-run"
-            echo "🧪 DRY RUN — packages will be validated but not pushed to the registry"
+            echo "DRY RUN — packages will be validated but not pushed to the registry"
           else
-            echo "🚀 Publishing to ${{ inputs.registry-url || 'https://npm.pkg.github.com' }}"
+            REGISTRY_URL="https://${{ env.CODEARTIFACT_DOMAIN }}-${{ env.CODEARTIFACT_DOMAIN_OWNER }}.d.codeartifact.${{ env.CODEARTIFACT_REGION }}.amazonaws.com/npm/${{ env.CODEARTIFACT_REPOSITORY }}/"
+            echo "Publishing to $REGISTRY_URL"
           fi
 
           for tarball in /tmp/canvas-tarballs/*.tgz; do
@@ -304,7 +308,7 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           VERSION="${{ inputs.version }}"
           [ -z "$VERSION" ] && VERSION="(package.json version)"
-          REGISTRY="${{ inputs.registry-url || 'https://npm.pkg.github.com' }}"
+          REGISTRY="https://${{ env.CODEARTIFACT_DOMAIN }}-${{ env.CODEARTIFACT_DOMAIN_OWNER }}.d.codeartifact.${{ env.CODEARTIFACT_REGION }}.amazonaws.com/npm/${{ env.CODEARTIFACT_REPOSITORY }}/"
           IS_DRY="${{ inputs.dry-run }}"
 
           echo "| | |" >> $GITHUB_STEP_SUMMARY

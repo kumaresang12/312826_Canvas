@@ -28,10 +28,10 @@ const withChecks = args.includes('--checks');
 const dryRun = args.includes('--dry-run');
 
 const PACKAGES = [
-  { name: '@canvas/contracts', dir: 'packages/shell-contracts' },
-  { name: '@canvas/ui',        dir: 'packages/ui' },
-  { name: '@canvas/federation',dir: 'packages/federation' },
-  { name: '@canvas/shell',     dir: 'packages/shell' },
+  { name: '@riai/canvas-contracts', dir: 'packages/shell-contracts' },
+  { name: '@riai/canvas-ui',        dir: 'packages/ui' },
+  { name: '@riai/canvas-federation',dir: 'packages/federation' },
+  { name: '@riai/canvas-shell',     dir: 'packages/shell' },
 ];
 
 function run(cmd) {
