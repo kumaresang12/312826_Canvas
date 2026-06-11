@@ -19,9 +19,18 @@ export default defineConfig({
     include: ['packages/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'html'],
+      reporter: ['text', 'html', 'lcov', 'json-summary'],
+      reportsDirectory: './coverage',
       include: ['packages/*/src/**'],
-      exclude: ['**/*.test.{ts,tsx}', '**/*.d.ts'],
+      exclude: ['**/*.test.{ts,tsx}', '**/*.d.ts', '**/*.stories.tsx'],
+      // Coverage ratchet: 40% now → 50% at v0.2 → 60% at v0.3 → 70% at v0.5 → 80% at v1.0
+      // Update all vitest.config.ts files together when bumping.
+      thresholds: {
+        lines: 40,
+        functions: 40,
+        branches: 40,
+        statements: 40,
+      },
     },
   },
   resolve: {

@@ -36,6 +36,9 @@ function runCli(script: string, args: string[], cwd: string) {
     cwd,
     encoding: 'utf8',
     timeout: 30_000,
+    // On Windows, .cmd wrappers (pnpm.cmd, tsx.cmd) require shell:true to be
+    // found via PATH. No-op on macOS/Linux.
+    shell: process.platform === 'win32',
   });
 }
 
