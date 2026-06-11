@@ -927,7 +927,7 @@ const Canvas: React.FC<CanvasProps> = ({
     [onSelectChatTab],
   );
 
-  const handleAmsIncidentChatSessionChange = useCallback(
+  const _handleAmsIncidentChatSessionChange = useCallback(
     (chatSessionId: string) => {
       const normalizedChatSessionId = chatSessionId.trim();
       if (!normalizedChatSessionId) return;
@@ -2666,7 +2666,7 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
-    const handleOpenLegacyDashboard = (e: Event) => {
+    const _handleOpenLegacyDashboard = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
@@ -2715,7 +2715,7 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
-    const handleOpenAmsDashboard = (e: Event) => {
+    const _handleOpenAmsDashboard = (e: Event) => {
       const customEvent = e as CustomEvent<{
         tabId: string;
         chatSessionId?: string;
@@ -2726,7 +2726,7 @@ const Canvas: React.FC<CanvasProps> = ({
       openAmsDashboardTab(customEvent.detail);
     };
 
-    const handleOpenChatTab = (e: Event) => {
+    const _handleOpenChatTab = (e: Event) => {
       const customEvent = e as CustomEvent<{
         tabId?: string;
         chatSessionId?: string;
