@@ -38,6 +38,8 @@ import closeIcon from "../../icons/x.svg";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useEntitySyncStore } from "../../stores/useEntitySyncStore";
 import type { TeamMember, TeamMemberRole } from "../TeamMembersManager";
+import AppTooltip from "../AppTooltip";
+import { img } from "../../utils/assets";
 
 import ProjectActivityLog from "./ProjectActivityLog";
 import type {
@@ -85,6 +87,9 @@ const TABS: TabDef[] = [
   { id: "properties", label: "Policies", disabled: true },
   { id: "activity-log", label: "Activity log" },
 ];
+
+const projectSettingsIcon = img("file-explorer-journey.svg");
+const journeySaveIcon = img("journey-save.svg");
 
 interface ProjectConfigurationTabsProps {
   className?: string;
@@ -1766,19 +1771,49 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           />
           <span>{isEditMode ? "Project Details" : "Create Project"}</span>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleSaveClick}
-            disabled={loadingProject || isSaving}
-            aria-label={isEditMode ? "Update project" : "Save project"}
-            className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <MdCheck
-              className={`w-4 h-4 ${isSaving ? "animate-pulse" : ""}`}
-              aria-hidden
-            />
-          </button>
+        <div className="flex items-center gap-4">
+          {/* Project-specific buttons in ask-mode style */}
+          <div className="flex items-center gap-1 border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)] overflow-hidden flex-shrink-0">
+            {/* Project Settings Button */}
+            <AppTooltip content={isEditMode ? "Project Settings" : "Project Settings (available after save)"}>
+              <button
+                type="button"
+                onClick={handleSaveClick}
+                disabled={loadingProject || isSaving || !isEditMode}
+                aria-label="Project Settings"
+                className="p-2 transition-colors hover:bg-[var(--color-bg-muted)] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center"
+              >
+                <img
+                  src={projectSettingsIcon}
+                  alt=""
+                  aria-hidden
+                  className="w-5 h-5"
+                />
+              </button>
+            </AppTooltip>
+
+            <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
+            {/* Save Button */}
+            <AppTooltip content={isEditMode ? "Update project" : "Save project"}>
+              <button
+                type="button"
+                onClick={handleSaveClick}
+                disabled={loadingProject || isSaving}
+                aria-label={isEditMode ? "Update project" : "Save project"}
+                className="p-2 transition-colors hover:bg-[var(--color-bg-muted)] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center"
+              >
+                <img
+                  src={journeySaveIcon}
+                  alt=""
+                  aria-hidden
+                  className="w-5 h-5"
+                />
+              </button>
+            </AppTooltip>
+          </div>
+
+          {/* Close button */}
           <button
             type="button"
             onClick={handleCloseClick}
