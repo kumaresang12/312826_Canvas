@@ -50,16 +50,16 @@ export interface AgentCreationState {
 
 export const AGENT_CREATION_STEPS: Record<
   AgentCreationStep,
-  { label: string; order: number }
+  { labelKey: string; order: number }
 > = {
-  identity: { label: "Identity", order: 0 },
-  instructions: { label: "Instructions", order: 1 },
-  intelligence: { label: "Intelligence", order: 2 },
-  knowledge: { label: "Knowledge", order: 3 },
-  catalog: { label: "Catalog Info", order: 4 },
-  roi: { label: "ROI & Value", order: 5 },
-  preview: { label: "Test & Preview", order: 6 },
-  publish: { label: "Publish", order: 7 },
+  identity: { labelKey: "steps.identity", order: 0 },
+  instructions: { labelKey: "steps.instructions", order: 1 },
+  intelligence: { labelKey: "steps.intelligence", order: 2 },
+  knowledge: { labelKey: "steps.knowledge", order: 3 },
+  catalog: { labelKey: "steps.catalog", order: 4 },
+  roi: { labelKey: "steps.roi", order: 5 },
+  preview: { labelKey: "steps.preview", order: 6 },
+  publish: { labelKey: "steps.publish", order: 7 },
 };
 
 import { img } from "../../utils/assets";

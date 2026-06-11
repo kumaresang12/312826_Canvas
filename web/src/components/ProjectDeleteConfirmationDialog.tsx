@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 
 interface ProjectDeleteConfirmationDialogProps {
   isOpen: boolean;
@@ -19,6 +20,7 @@ export default function ProjectDeleteConfirmationDialog({
   promptTitle,
   promptDescription,
 }: ProjectDeleteConfirmationDialogProps) {
+  const { t } = useTranslation("navigation");
   useEffect(() => {
     if (!isOpen || isDeleting) return;
 
@@ -48,7 +50,7 @@ export default function ProjectDeleteConfirmationDialog({
       >
         <button
           type="button"
-          aria-label="Close delete confirmation"
+          aria-label={t("dialog.closeAria")}
           className="absolute right-3 top-3 flex size-[1.75rem] items-center justify-center rounded-full border border-border-default bg-bg-white text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60 sm:right-4 sm:top-4 sm:size-[2rem]"
           onClick={onCancel}
           disabled={isDeleting}
@@ -81,12 +83,11 @@ export default function ProjectDeleteConfirmationDialog({
             id="project-delete-dialog-title"
             className="text-[0.9375rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1rem]"
           >
-            {promptTitle || "Are you sure?"}
+            {promptTitle || t("dialog.defaultTitle")}
           </h2>
 
           <p className="mt-2 max-w-[18.5rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[22.5rem] sm:text-[1rem]">
-            {promptDescription ||
-              "This action cannot be undone. This will permanently delete the project and all associated data."}
+            {promptDescription || t("dialog.defaultDescription")}
           </p>
 
           <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
@@ -96,7 +97,7 @@ export default function ProjectDeleteConfirmationDialog({
               onClick={onCancel}
               disabled={isDeleting}
             >
-              No, Cancel
+              {t("dialog.cancel")}
             </button>
             <button
               type="button"
@@ -104,7 +105,7 @@ export default function ProjectDeleteConfirmationDialog({
               onClick={onConfirm}
               disabled={isDeleting}
             >
-              {isDeleting ? "Archiving..." : "Yes, Proceed"}
+              {isDeleting ? t("dialog.archiving") : t("dialog.confirm")}
             </button>
           </div>
         </div>

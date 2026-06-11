@@ -1,0 +1,59 @@
+{
+  "loading": {
+    "default": "Chargement…",
+    "clientContextAssembly": "Chargement de l'assemblage du contexte client",
+    "more": "Chargement supplémentaire…",
+    "loadMore": "Charger plus",
+    "scrollToLoadMore": "Faites défiler pour charger plus",
+    "loadOlderNotifications": "Charger les notifications plus anciennes",
+    "activityLog": "Chargement du journal d'activité…",
+    "stepActivityLog": "Chargement du journal d'activité de l'étape…",
+    "agentDetails": "Chargement des détails de l'agent…",
+    "similarAgents": "Chargement d'agents similaires…",
+    "fetchingRecommendations": "Récupération des recommandations…",
+    "publishedCode": "Chargement du code publié…",
+    "folderStructure": "Chargement de la structure des dossiers…",
+    "favorites": "Chargement des favoris…",
+    "favoritesAria": "Chargement des favoris",
+    "playground": "Chargement du playground…",
+    "playgroundAria": "Chargement du playground",
+    "application": "Chargement de l'application",
+    "stepContent": "Chargement du contenu pour {{step}}, veuillez patienter…",
+    "directory": "Chargement de {{name}}…"
+  },
+  "preparing": {
+    "journey": "Préparation du parcours…",
+    "settingUpAgent": "Configuration de {{name}}…",
+    "startingUpAgent": "Démarrage de {{name}}…",
+    "yourAgent": "votre agent"
+  },
+  "executing": {
+    "inProgressTitle": "Exécution en cours",
+    "stepWait": "Veuillez patienter pendant l'exécution de {{step}}. Le résultat s'affichera ici sous peu.",
+    "stepPickup": "Veuillez patienter pendant que cette étape est prise en charge pour exécution."
+  },
+  "downloading": "Téléchargement…",
+  "download": "Télécharger",
+  "saving": "Enregistrement…",
+  "save": "Enregistrer",
+  "archiving": "Archivage…",
+  "archive": "Archiver",
+  "success": {
+    "exclamation": "Succès !",
+    "agentPublished": "Agent publié !",
+    "agentPublishedSubtitle": "Votre agent est en ligne et prêt à l'emploi. Utilisez-le ou créez-en un autre.",
+    "loggedOut": "Déconnexion réussie"
+  },
+  "build": {
+    "failed": "Échec de la compilation",
+    "defaultMessage": "Cela prend généralement 5 à 10 minutes. Revenez plus tard pour vérifier le statut — nous le préparerons pour vous.",
+    "timedOut": "Plus long que prévu — vérification en cours…",
+    "checkStatus": "Vérifier le statut",
+    "retryBuild": "Relancer la compilation",
+    "almostReady": "Presque prêt — le premier lancement prend environ 30 secondes."
+  },
+  "aria": {
+    "downloading": "Téléchargement",
+    "success": "Succès"
+  }
+}

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { getMicroFrontendGalleryItems } from '../../micro-frontends/registry';
@@ -32,10 +33,14 @@ export type DashboardGalleryItem = {
   updatedAtLabel?: string;
 };
 
-const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
+type DashboardGalleryItemConfig = Omit<DashboardGalleryItem, 'title'> & {
+  titleKey: string;
+};
+
+const DASHBOARD_GALLERY_ITEM_CONFIGS: DashboardGalleryItemConfig[] = [
   {
     id: 'ams-dashboard',
-    title: 'AMS Incident management',
+    titleKey: 'items.amsIncidentManagement',
     route: '/home/ams-incidents',
     openEvent: 'open-ams-dashboard',
     group: 'recent',
@@ -43,7 +48,7 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
   },
   {
     id: 'worklist',
-    title: 'Worklist',
+    titleKey: 'items.worklist',
     route: '/home/worklist',
     openEvent: 'open-worklist',
     group: 'recent',
@@ -51,32 +56,58 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
   },
   {
     id: 'user-dashboard',
-    title: 'User Dashboard',
+    titleKey: 'items.userDashboard',
     route: '/playground',
     openEvent: 'open-legacy-dashboard',
     group: 'recent',
     thumbnailKind: 'marketplace',
   },
-  ...getMicroFrontendGalleryItems(),
 ];
 
-const DASHBOARD_FILTER_TABS: Array<{ id: DashboardGroup; label: string }> = [
-  { id: 'recent', label: 'Recent' },
-  { id: 'owned', label: 'Owned by me' },
-  { id: 'shared', label: 'Shared with me' },
-];
+const MICRO_FRONTEND_TITLE_KEYS: Record<string, string> = {
+  'enterprise-memory-admin': 'items.enterpriseMemoryAdmin',
+};
 
 type DashboardGalleryProps = {
   isCanvasEmbedded?: boolean;
 };
 
 export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryProps) {
+  const { t } = useTranslation('dashboard');
   const [activeTab, setActiveTab] = useState<DashboardGroup>('recent');
   const navigate = useNavigate();
 
+  const galleryItems = useMemo(() => {
+    const staticItems: DashboardGalleryItem[] = DASHBOARD_GALLERY_ITEM_CONFIGS.map(
+      ({ titleKey, ...item }) => ({
+        ...item,
+        title: t(titleKey),
+      }),
+    );
+
+    const microFrontendItems: DashboardGalleryItem[] = getMicroFrontendGalleryItems().map(
+      (item) => ({
+        ...item,
+        title: t(MICRO_FRONTEND_TITLE_KEYS[item.id] ?? item.title),
+      }),
+    );
+
+    return [...staticItems, ...microFrontendItems];
+  }, [t]);
+
+  const filterTabs = useMemo(
+    () =>
+      [
+        { id: 'recent' as const, label: t('filters.recent') },
+        { id: 'owned' as const, label: t('filters.ownedByMe') },
+        { id: 'shared' as const, label: t('filters.sharedWithMe') },
+      ] satisfies Array<{ id: DashboardGroup; label: string }>,
+    [t],
+  );
+
   const visibleItems = useMemo(() => {
-    return DASHBOARD_GALLERY_ITEMS.filter((item) => item.group === activeTab);
-  }, [activeTab]);
+    return galleryItems.filter((item) => item.group === activeTab);
+  }, [activeTab, galleryItems]);
 
   const handleOpenDashboardItem = (item: DashboardGalleryItem) => {
     if (isCanvasEmbedded) {
@@ -95,18 +126,16 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
     <section className="h-full min-h-0 overflow-auto px-5 py-5 md:px-6 md:py-6">
       <header className="mb-6">
         <h1 className="text-dashboard-display font-medium tracking-tight text-text-primary">
-          All dashboards
+          {t('header.title')}
         </h1>
         <div className="mt-spacing-xs flex flex-wrap items-center gap-2 text-body-sm text-text-secondary">
-          <span>Collection of your preferred dashboards from across your tools.</span>
-          <span className="text-brand-teal">
-            Show more
-          </span>
+          <span>{t('header.subtitle')}</span>
+          <span className="text-brand-teal">{t('header.showMore')}</span>
         </div>
       </header>
 
       <div className="mb-6 flex items-center gap-spacing-xl border-b border-border-light">
-        {DASHBOARD_FILTER_TABS.map((tab) => {
+        {filterTabs.map((tab) => {
           const isActive = tab.id === activeTab;
           return (
             <button
@@ -128,7 +157,7 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
 
       {visibleItems.length === 0 ? (
         <div className="rounded-xl border border-border-light bg-bg-white p-6 text-[14px] text-text-secondary">
-          No dashboards found in this section.
+          {t('emptyState.noDashboards')}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

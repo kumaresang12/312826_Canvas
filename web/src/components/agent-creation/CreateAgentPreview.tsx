@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { LuRefreshCw } from "react-icons/lu";
 import { MarkdownRenderer } from "../chat/MarkdownRenderer";
 import { maskSecrets } from "../../chat/utils/secretMasking";
@@ -105,7 +106,11 @@ const BuildingState: React.FC<{
   timedOut?: boolean;
   onCheckStatus?: () => void;
   onRebuild?: () => void;
-}> = ({ agentName, buildMessage, timedOut, onCheckStatus, onRebuild }) => (
+}> = ({ agentName, buildMessage, timedOut, onCheckStatus, onRebuild }) => {
+  const { t } = useTranslation("status");
+  const displayName = agentName || t("preparing.yourAgent");
+
+  return (
   <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-6">
     <div
       className="w-14 h-14 rounded-full animate-spin"
@@ -117,12 +122,12 @@ const BuildingState: React.FC<{
     />
     <div>
       <p className="text-sm font-medium text-text-primary">
-        Setting up <span className="font-semibold">{agentName || "your agent"}</span>…
+        {t("preparing.settingUpAgent", { name: displayName })}
       </p>
       <p className="shimmer-text text-xs font-medium mt-1 min-h-[1.25rem]">
         {timedOut
-          ? "Taking longer than expected — still checking…"
-          : (buildMessage ?? "This usually takes 5–10 minutes. Feel free to come back later to check the status — we'll have it ready for you.")}
+          ? t("build.timedOut")
+          : (buildMessage ?? t("build.defaultMessage"))}
       </p>
     </div>
     {timedOut && (
@@ -134,7 +139,7 @@ const BuildingState: React.FC<{
             className="h-9 px-4 rounded-lg text-sm font-medium text-white transition hover:opacity-90"
             style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)" }}
           >
-            Check Status
+            {t("build.checkStatus")}
           </button>
         )}
         {onRebuild && (
@@ -144,15 +149,20 @@ const BuildingState: React.FC<{
             className="h-9 px-4 rounded-lg text-sm font-medium transition hover:opacity-90"
             style={{ background: "transparent", border: "1px solid #46AFB8", color: "#46AFB8" }}
           >
-            Retry Build
+            {t("build.retryBuild")}
           </button>
         )}
       </div>
     )}
   </div>
-);
+  );
+};
 
-const WarmingState: React.FC<{ agentName: string }> = ({ agentName }) => (
+const WarmingState: React.FC<{ agentName: string }> = ({ agentName }) => {
+  const { t } = useTranslation("status");
+  const displayName = agentName || t("preparing.yourAgent");
+
+  return (
   <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-6">
     <div
       className="w-14 h-14 rounded-full animate-spin"
@@ -164,22 +174,26 @@ const WarmingState: React.FC<{ agentName: string }> = ({ agentName }) => (
     />
     <div>
       <p className="text-sm font-medium text-text-primary">
-        Starting up <span className="font-semibold">{agentName || "your agent"}</span>…
+        {t("preparing.startingUpAgent", { name: displayName })}
       </p>
       <p className="shimmer-text text-xs font-medium mt-1 min-h-[1.25rem]">
-        Almost ready — first launch takes about 30 seconds.
+        {t("build.almostReady")}
       </p>
     </div>
   </div>
-);
+  );
+};
 
 const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({
   error,
   onRebuild,
-}) => (
+}) => {
+  const { t } = useTranslation("status");
+
+  return (
   <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-6">
     <span className="text-3xl">⚠️</span>
-    <p className="text-sm font-medium text-red-500">Build failed</p>
+    <p className="text-sm font-medium text-red-500">{t("build.failed")}</p>
     <p className="text-xs text-text-secondary max-w-xs">{error}</p>
     <button
       type="button"
@@ -187,10 +201,11 @@ const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({
       className="mt-2 h-9 px-4 rounded-lg text-sm font-medium text-white transition hover:opacity-90"
       style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)" }}
     >
-      Retry Build
+      {t("build.retryBuild")}
     </button>
   </div>
-);
+  );
+};
 
 const ChatPanel: React.FC<{
   agentId: string;

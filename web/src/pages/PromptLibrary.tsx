@@ -1,5 +1,6 @@
 import { EllipseLoader, Toast, Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
+import { useTranslation } from "react-i18next";
 import {
   LuArrowLeft,
   LuChevronDown,
@@ -606,6 +607,7 @@ const BuyerPersonaDropdown = ({
 };
 
 const PromptLibrary: React.FC = () => {
+  const { t } = useTranslation("status");
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
   const [activeTab, setActiveTab] = React.useState<PromptTab>("ALL");
@@ -1098,7 +1100,7 @@ const PromptLibrary: React.FC = () => {
                     onClick={handleLoadMore}
                     disabled={isLoading}
                   >
-                    <span>{isLoading ? "Loading more..." : "Load more"}</span>
+                    <span>{isLoading ? t("loading.more") : t("loading.loadMore")}</span>
                     <LuArrowDown
                       className="prompt-library-load-more-icon"
                       aria-hidden="true"

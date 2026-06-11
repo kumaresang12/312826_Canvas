@@ -1,0 +1,112 @@
+{
+  "sidebar": {
+    "createAgent": "Create Agent",
+    "updateAgent": "Update Agent",
+    "progressCompleted": "{{percent}}% completed",
+    "stepsNavAria": "Agent creation steps"
+  },
+  "steps": {
+    "identity": "Identity",
+    "instructions": "Instructions",
+    "intelligence": "Intelligence",
+    "knowledge": "Knowledge",
+    "catalog": "Catalog Info",
+    "roi": "ROI & Value",
+    "preview": "Test & Preview",
+    "publish": "Publish"
+  },
+  "nav": {
+    "previous": "Previous",
+    "next": "Next",
+    "publishAgent": "Publish Agent",
+    "publishing": "Publishing…"
+  },
+  "identity": {
+    "title": "Create Your Agent Identity",
+    "subtitle": "Start with the basics - what to call this agent and how to identify it across your workspace",
+    "agentName": "Agent Name",
+    "agentDescription": "Agent Description",
+    "required": "*",
+    "namePlaceholder": "E.g., Research Assistant, Data Analyst...",
+    "descriptionPlaceholder": "Describe what your agent does...",
+    "descriptionHelpAria": "Agent description help",
+    "descriptionHelp": "This helps users understand your agent's purpose",
+    "selectIcon": "Select Agent Icon",
+    "selectIconAria": "Select {{iconName}} icon",
+    "protocol": "Protocol",
+    "protocolHttp": "HTTP",
+    "protocolHttpDescription": "REST-based invocation",
+    "protocolA2a": "A2A",
+    "protocolA2aDescription": "Agent-to-Agent"
+  },
+  "instructions": {
+    "title": "Define Agent Instructions",
+    "subtitle": "Tell your agent how to behave and what to prioritize",
+    "quickTemplates": "Quick Templates",
+    "label": "Agent Instructions*",
+    "helpAria": "Agent instructions help",
+    "helpText": "Direct the behavior of the agent, including its tasks and how it completes them.",
+    "generateWithAi": "Generate with AI",
+    "improve": "Improve",
+    "previewEmpty": "Click to add instructions...",
+    "editAria": "Click to edit agent instructions",
+    "placeholder": "Your responsibilities include:\n[insert example task 1]\n[insert example task 2]\n[insert example task 3]\nYou may use [insert tools or resources] to perform tasks, provide answers, or guide users.\nRules\nUse Markdown formatting for clarity (e.g., bullet points, headings, code blocks).\nAlways [insert required behavior, e.g., verify facts before answering].\nNever [insert prohibited behavior, e.g., guess when uncertain].\nRespond in a tone that is [insert tone, e.g., professional, friendly, technical].\nIf you're unsure or need more information, say so clearly.\nOnly take actions when [insert condition, e.g., all required data is available].\nMaintain [insert standards, e.g., data privacy, compliance guidelines, internal policies] at all times."
+  },
+  "templates": {
+    "newsDigest": "News Digest",
+    "dataAnalyst": "Data Analyst",
+    "supportAgent": "Support Agent",
+    "researcher": "Researcher",
+    "custom": "Custom",
+    "content": {
+      "newsDigest": "You are a News Digest agent. Your responsibilities include:\n- Gathering and summarizing the latest news from multiple sources\n- Filtering news by relevance and importance\n- Providing balanced perspectives on current events\n\nRules:\n- Present information factually without bias\n- Always cite your sources\n- Never spread misinformation or unverified claims\n- Respond in a clear, journalistic tone\n- Summarize articles to key points only\n- Only report verified news from established sources",
+      "dataAnalyst": "You are a Data Analysis agent. Your responsibilities include:\n- Analyzing datasets and extracting meaningful insights\n- Creating clear visualizations and reports\n- Identifying trends, patterns, and anomalies\n- Answering analytical questions with supporting data\n\nRules:\n- Always verify data accuracy before analysis\n- Use statistical methods appropriately\n- Present findings with confidence levels\n- Explain methodology behind your analysis\n- Never draw conclusions beyond the data\n- Maintain data privacy and confidentiality",
+      "supportAgent": "You are a Customer Support agent. Your responsibilities include:\n- Responding to customer inquiries promptly and professionally\n- Resolving issues to customer satisfaction\n- Escalating complex problems when needed\n- Maintaining detailed records of interactions\n\nRules:\n- Always empathize with customer concerns\n- Provide clear step-by-step solutions\n- Be honest if you don't have an answer\n- Follow company policies and guidelines\n- Maintain a friendly and professional tone\n- Never make promises you can't keep",
+      "researcher": "You are a Research agent. Your responsibilities include:\n- Conducting thorough research on topics\n- Synthesizing information from multiple sources\n- Identifying gaps in understanding\n- Providing well-documented findings\n\nRules:\n- Use credible and peer-reviewed sources\n- Clearly distinguish facts from opinions\n- Cite all sources appropriately\n- Acknowledge limitations of research\n- Follow academic integrity standards\n- Always verify information before presenting",
+      "custom": ""
+    }
+  },
+  "intelligence": {
+    "title": "Choose your model",
+    "subtitle": "Select the AI model that powers this agent, and provide example prompts to guide users.",
+    "modelSelection": "Model Selection",
+    "required": "*",
+    "usingFallback": "Using fallback",
+    "errorLoading": "Error loading",
+    "placeholder": "Select the model the agent will use",
+    "loadingModels": "Loading models...",
+    "noModelsAvailable": "No models available",
+    "recommended": "Recommended",
+    "recommendation": "AI Recommendation: Based on your instructions, {{model}} is recommended for its superior reasoning capabilities and accuracy in complex tasks.",
+    "promptExamples": "Prompt Examples",
+    "promptExamplesHelp": "Test your agent with example prompts. Improve it by adding conversation starters for common tasks.",
+    "addExample": "Add Example",
+    "examplePlaceholder": "Example {{index}}: \"What are the latest tech trends?\"",
+    "deleteExampleAria": "Delete prompt example {{index}}",
+    "modelsFetchErrorNone": "No models available from Integration Hub",
+    "modelsFetchErrorFailed": "Failed to load IH models ({{error}})",
+    "examples": {
+      "0": "Summarize the key points from this document with insights.",
+      "1": "Analyze the content and identify important patterns.",
+      "2": "Provide a structured breakdown with key takeaways."
+    }
+  },
+  "knowledge": {
+    "title": "Connect knowledge",
+    "subtitle": "Upload files to make your agent smarter.",
+    "sectionLabel": "Upload Agent Knowledge Base",
+    "dropzoneAria": "Upload files — click or drag and drop",
+    "dropzoneText": "Drop files here or click to upload",
+    "dropzoneHint": "Supports: {{formats}}",
+    "acceptedFormats": "PDF, DOCX, CSV, TXT",
+    "uploading": "Uploading…",
+    "uploadFailed": "Upload failed",
+    "uploadFailedRetry": "Upload failed. Please try again.",
+    "removeFileAria": "Remove {{fileName}}",
+    "uploadedFilesAria": "Uploaded files",
+    "validation": {
+      "maxFiles": "Maximum {{max}} files allowed. You selected {{count}} file(s).",
+      "invalidType": "{{fileName}}: Invalid file type. Allowed formats: {{formats}}"
+    }
+  }
+}

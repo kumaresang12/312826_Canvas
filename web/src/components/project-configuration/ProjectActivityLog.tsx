@@ -8,6 +8,7 @@ import {
   type FC,
   type ReactNode,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LuArrowRight } from 'react-icons/lu';
 import { formatDateLabel } from '../../utils/formatDates';
 import {
@@ -622,6 +623,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   isReadOnly = false,
   refreshTrigger = 0,
 }) => {
+  const { t } = useTranslation('status');
   const getAuditLog = useGetAuditLog();
   const [users, setUsers] = useState<{ username: string; active: boolean }[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
@@ -930,7 +932,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
 
   const content = (() => {
     if (loading) {
-      return <ActivityLogStatusMessage message="Loading activity log..." />;
+      return <ActivityLogStatusMessage message={t('loading.activityLog')} />;
     }
 
     if (error) {

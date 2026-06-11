@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import { MdClose } from "react-icons/md";
 import { RiAttachment2 } from "react-icons/ri";
@@ -779,6 +780,7 @@ interface ProjectDetailLocationState {
 }
 
 export default function ProjectDetailPage() {
+  const { t } = useTranslation("status");
   const { projectId } = useParams<{ projectId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
@@ -2713,7 +2715,7 @@ export default function ProjectDetailPage() {
                                     className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     {isSaving
-                                      ? "Saving..."
+                                      ? t("saving")
                                       : editingContextId
                                         ? "Submit"
                                         : "Add"}
@@ -2988,7 +2990,7 @@ export default function ProjectDetailPage() {
                 className="h-10 px-6 rounded-full text-white text-[14px] font-medium transition-opacity hover:opacity-95 disabled:opacity-60 shadow-[var(--shadow-md)]"
                 style={{ background: "var(--gradient-reinvent)" }}
               >
-                {isSaving ? "Saving..." : "Save"}
+                {isSaving ? t("saving") : t("save")}
               </button>
             </div>
           </div>,

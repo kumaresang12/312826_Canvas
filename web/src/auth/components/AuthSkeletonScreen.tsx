@@ -1,8 +1,11 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 const AuthSkeletonScreen: React.FC = () => {
+  const { t } = useTranslation("status");
+
   return (
-    <div className="auth-skeleton" aria-label="Loading application" aria-busy="true">
+    <div className="auth-skeleton" aria-label={t("loading.application")} aria-busy="true">
       {/* Header */}
       <div className="auth-skeleton__header">
         <div className="auth-skeleton__brand auth-skeleton__shimmer" />

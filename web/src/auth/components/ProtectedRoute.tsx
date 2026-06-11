@@ -31,7 +31,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
   }, [status, location.pathname, location.search, location.hash]);
 
   if (status === 'loading') {
-    return <Loader text="Loading..." />;
+    return <Loader textKey="loading.default" />;
   }
   if (status === 'error') {
     return <Navigate to={ROUTE_PATHS.UNAUTHORIZED} replace />;

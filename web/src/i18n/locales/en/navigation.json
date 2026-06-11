@@ -1,0 +1,55 @@
+{
+  "header": {
+    "primaryNavAria": "Primary navigation",
+    "support": "Support",
+    "supportAria": "Support",
+    "toggleDarkMode": "Toggle dark mode",
+    "notifications": "Notifications",
+    "unreadNotifications": "{{count}} unread notifications"
+  },
+  "userMenu": {
+    "aria": "User menu",
+    "settings": "Settings",
+    "logout": "Logout",
+    "avatarAlt": "User avatar"
+  },
+  "routes": {
+    "home": "Home",
+    "dashboard": "Dashboard",
+    "worklist": "Worklist",
+    "marketplace": "Marketplace",
+    "projects": "Projects",
+    "projectDetail": "Project",
+    "agents": "Agents",
+    "favorites": "Favorites",
+    "collections": "Collections",
+    "amsIncidents": "AMS Incident management",
+    "support": "Support",
+    "enterpriseMemoryAdmin": "Enterprise Memory Admin",
+    "playground": "Canvas",
+    "promptLibrary": "Prompt Library",
+    "archive": "Archive",
+    "createAgent": "Create Agent",
+    "reviewAndPublish": "Review and Publish"
+  },
+  "dialog": {
+    "closeAria": "Close confirmation dialog",
+    "defaultTitle": "Are you sure?",
+    "defaultDescription": "This action cannot be undone. This will permanently delete the project and all associated data.",
+    "cancel": "No, Cancel",
+    "confirm": "Yes, Proceed",
+    "archiving": "Archiving..."
+  },
+  "canvasTabs": {
+    "dashboard": "Dashboard",
+    "documentViewer": "Document Viewer",
+    "document": "Document",
+    "amsticketdetails": "AMS Ticket Details"
+  },
+  "microFrontends": {
+    "enterprise-memory-admin": "Enterprise Memory Admin",
+    "loading": "Loading {{title}}…",
+    "loadFailed": "Unable to load {{title}}",
+    "retry": "Retry"
+  }
+}

@@ -1,5 +1,6 @@
 import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useGetFavorites, useUnfavorite, type UnfavoritePayload } from '../api/session-api';
 import { useOpenFavoriteNavigation } from '../hooks/useOpenFavoriteNavigation';
@@ -168,6 +169,7 @@ function getMetadataBadges(
 }
 
 const FavoritesPage: React.FC = () => {
+  const { t } = useTranslation('status');
   const { openFavorite } = useOpenFavoriteNavigation();
   const [activeTab, setActiveTab] = useState<FavoritesTab>('all');
   const [query, setQuery] = useState('');
@@ -997,10 +999,10 @@ const FavoritesPage: React.FC = () => {
               className="flex min-h-full flex-col items-center justify-center py-16"
               role="status"
               aria-busy="true"
-              aria-label="Loading Favorites"
+              aria-label={t('loading.favoritesAria')}
             >
               <EllipseLoader />
-              <p className="mt-4 text-[13px] text-text-secondary">Loading Favorites...</p>
+              <p className="mt-4 text-[13px] text-text-secondary">{t('loading.favorites')}</p>
             </div>
           ) :
           visibleItems.length === 0 ? (

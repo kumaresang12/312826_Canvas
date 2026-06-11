@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { LuChevronDown } from "react-icons/lu";
 import type { AgentCreationState } from "./types";
 import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
@@ -25,6 +26,10 @@ interface PromptExampleState {
   text: string;
   enabled: boolean;
 }
+
+type ModelsFetchError =
+  | { kind: "none" }
+  | { kind: "failed"; message: string };
 
 // SDK (Bedrock) models — used when protocol is "sdk"
 const SDK_MODEL_OPTIONS: ModelOption[] = [
@@ -97,13 +102,9 @@ const getFriendlyModelName = (modelId: string): string => {
 
 export const MODEL_OPTIONS: ModelOption[] = SDK_MODEL_OPTIONS;
 
-const MODEL_EXAMPLES = [
-  "Summarize the key points from this document with insights.",
-  "Analyze the content and identify important patterns.",
-  "Provide a structured breakdown with key takeaways.",
-];
+const MODEL_EXAMPLE_KEYS = ["0", "1", "2"] as const;
 
-const MODEL_SELECTION_PLACEHOLDER = "Select the model the agent will use";
+const MODEL_SELECTION_PLACEHOLDER_KEY = "intelligence.placeholder";
 
 const DEFAULT_PROMPT_EXAMPLES: PromptExampleState[] = [
   { id: "example-1", text: "", enabled: false },
@@ -116,10 +117,13 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
   onStateChange,
   ihModels = [],
 }) => {
+  const { t } = useTranslation("agentCreation");
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const [models, setModels] = useState<ModelOption[]>(SDK_MODEL_OPTIONS);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
-  const [modelsFetchError, setModelsFetchError] = useState<string | null>(null);
+  const [modelsFetchError, setModelsFetchError] = useState<ModelsFetchError | null>(
+    null,
+  );
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   const promptExamples =
@@ -222,14 +226,14 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               }
           } else {
             console.warn("No models returned from IH API, using fallback");
-            setModelsFetchError("No models available from Integration Hub");
+            setModelsFetchError({ kind: "none" });
             setModels(HTTP_FALLBACK_MODELS);
           }
         } catch (error) {
           if (!mounted) return;
           const errorMsg = error instanceof Error ? error.message : String(error);
           console.error("Failed to load IH models:", errorMsg);
-          setModelsFetchError(`Failed to load IH models (${errorMsg})`);
+          setModelsFetchError({ kind: "failed", message: errorMsg });
           setModels(HTTP_FALLBACK_MODELS);
         } finally {
           if (mounted) setIsLoadingModels(false);
@@ -249,6 +253,16 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
       mounted = false;
     };
   }, [state.protocol, ihModels]);
+
+  const modelsFetchErrorMessage = useMemo(() => {
+    if (!modelsFetchError) return null;
+    if (modelsFetchError.kind === "none") {
+      return t("intelligence.modelsFetchErrorNone");
+    }
+    return t("intelligence.modelsFetchErrorFailed", {
+      error: modelsFetchError.message,
+    });
+  }, [modelsFetchError, t]);
 
   // Handle click outside to close dropdown
   useEffect(() => {
@@ -286,7 +300,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
       ? promptExamples
       : DEFAULT_PROMPT_EXAMPLES.map((example, index) => ({
           ...example,
-          text: MODEL_EXAMPLES[index] ?? "",
+          text: t(`intelligence.examples.${MODEL_EXAMPLE_KEYS[index] ?? "0"}`),
         }));
 
     onStateChange({
@@ -326,20 +340,26 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
     <section className="flex w-full flex-col gap-[14px]">
       <header className="flex flex-col gap-[2px]">
         <h2 className="m-0 text-[18px] font-medium leading-[1.4] text-text-primary">
-          Choose your model
+          {t("intelligence.title")}
         </h2>
         <p className="m-0 text-[13px] text-text-secondary">
-          Select the AI model that powers this agent, and provide example
-          prompts to guide users.
+          {t("intelligence.subtitle")}
         </p>
       </header>
 
       <div className="flex flex-col gap-[6px]">
         <p className="m-0 inline-flex items-center gap-[6px] text-[12px] font-normal text-text-secondary">
-          Model Selection <span className="text-red-500">*</span>
+          {t("intelligence.modelSelection")}{" "}
+          <span className="text-red-500">{t("intelligence.required")}</span>
           {modelsFetchError && (
-            <span className="text-[10px] text-orange-600" title={modelsFetchError}>
-              ⚠️ {modelsFetchError.includes("No models") ? "Using fallback" : "Error loading"}
+            <span
+              className="text-[10px] text-orange-600"
+              title={modelsFetchErrorMessage ?? undefined}
+            >
+              ⚠️{" "}
+              {modelsFetchError.kind === "none"
+                ? t("intelligence.usingFallback")
+                : t("intelligence.errorLoading")}
             </span>
           )}
         </p>
@@ -364,7 +384,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
                   {selectedModel.recommended && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-white px-[7px] py-[2px] text-[10px] text-text-primary">
                       <span className="h-[5px] w-[5px] rounded-full bg-accent-teal" />
-                      Recommended
+                      {t("intelligence.recommended")}
                     </span>
                   )}
                 </span>
@@ -374,7 +394,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               </span>
             ) : (
               <span className="justify-start text-[14px] font-normal leading-6 text-text-tertiary">
-                {MODEL_SELECTION_PLACEHOLDER}
+                {t(MODEL_SELECTION_PLACEHOLDER_KEY)}
               </span>
             )}
             <LuChevronDown
@@ -392,11 +412,11 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
             >
               {isLoadingModels ? (
                 <div className="flex items-center justify-center px-4 py-8 text-[13px] text-text-secondary">
-                  Loading models...
+                  {t("intelligence.loadingModels")}
                 </div>
               ) : models.length === 0 ? (
                 <div className="flex items-center justify-center px-4 py-8 text-[13px] text-text-secondary">
-                  No models available
+                  {t("intelligence.noModelsAvailable")}
                 </div>
               ) : (
                 models.map((option) => {
@@ -421,7 +441,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
                           {option.recommended && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-white px-[7px] py-[2px] text-[10px] text-text-primary">
                               <span className="h-[5px] w-[5px] rounded-full bg-accent-teal" />
-                              Recommended
+                              {t("intelligence.recommended")}
                             </span>
                           )}
                         </div>
@@ -446,9 +466,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
                 <img src={starsIcon} alt="" className="block h-5 w-5" />
               </div>
               <p className="m-0 w-full min-w-0 justify-start text-xs font-normal text-text-primary">
-                AI Recommendation: Based on your instructions, {selectedModel.label} is
-                recommended for its superior reasoning capabilities and accuracy in
-                complex tasks.
+                {t("intelligence.recommendation", { model: selectedModel.label })}
               </p>
             </div>
           </div>
@@ -457,14 +475,14 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
 
       <div className="flex items-center justify-between gap-[10px]">
         <p className="m-0 inline-flex items-center gap-[6px] text-[12px] font-normal text-text-secondary">
-          <span className="text-[12px] font-normal text-text-secondary">Prompt Examples</span>
+          <span className="text-[12px] font-normal text-text-secondary">
+            {t("intelligence.promptExamples")}
+          </span>
           <div className="group relative">
             <img src={infoCircleIcon} alt="" className="h-[18px] w-[18px]" />
             <div className="absolute left-full top-0 ml-2 hidden group-hover:block w-48 bg-white dark:bg-[#1E293B] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-zinc-500 dark:border-[#334155] z-10">
               <div className="w-46 justify-start text-zinc-500 dark:text-[#94A3B8] text-xs font-normal font-['Graphik'] leading-4 pl-2 pt-2 pb-2 pr-2">
-                Test your agent with example prompts.
-                Improve it by adding conversation
-                starters for common tasks.
+                {t("intelligence.promptExamplesHelp")}
               </div>
             </div>
           </div>
@@ -482,7 +500,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
           >
             <img src={plusIcon} alt="" className="h-[14px] w-[14px]" style={{filter: "brightness(0) invert(1)"}} />
           </div>
-          Add Example
+          {t("intelligence.addExample")}
         </button>
       </div>
 
@@ -496,7 +514,9 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               type="text"
               className="box-border h-12 w-full overflow-hidden rounded-lg border-0 bg-bg-white px-4 py-3 text-[14px] font-normal leading-6 text-text-primary outline outline-1 outline-offset-[-1px] outline-border-default placeholder:text-[14px] placeholder:font-normal placeholder:leading-6 placeholder:text-text-tertiary focus:outline-border-focus focus:ring-[3px] focus:ring-[rgba(70,175,184,0.1)]"
               value={example.text}
-              placeholder={`Example ${index + 1}: "What are the latest tech trends?"`}
+              placeholder={t("intelligence.examplePlaceholder", {
+                index: index + 1,
+              })}
               onChange={(event) =>
                 handleExampleTextChange(example.id, event.target.value)
               }
@@ -506,7 +526,9 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               type="button"
               className="inline-flex h-[47px] w-[45px] items-center justify-center rounded-[6px] border border-border-default bg-bg-white text-text-secondary hover:border-danger/50 hover:text-danger max-sm:justify-self-end"
               onClick={() => handleDeleteExample(example.id)}
-              aria-label={`Delete prompt example ${index + 1}`}
+              aria-label={t("intelligence.deleteExampleAria", {
+                index: index + 1,
+              })}
             >
               <img src={trashIcon} alt="" className="h-5 w-5" />
             </button>

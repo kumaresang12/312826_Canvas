@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import IconSvg from '../../icons/Icon.svg';
 import { ROUTE_PATHS } from '../../router/paths';
@@ -15,6 +16,7 @@ export const AgentPublished: React.FC<AgentPublishedProps> = ({
   agentName: _agentName = 'Agent',
   testResult,
 }) => {
+  const { t } = useTranslation('status');
   const navigate = useNavigate();
 
   return (
@@ -23,16 +25,15 @@ export const AgentPublished: React.FC<AgentPublishedProps> = ({
         {/* Icon Circle with Gradient Background */}
         <div className="relative">
           <div className="w-20 h-20 md:w-24 md:h-24 rounded-full flex items-center justify-center shadow-lg" style={{ background: 'linear-gradient(135deg, #46AFB8, #D9A439)' }}>
-            <img src={IconSvg} alt="Success" className="w-10 h-10 md:w-12 md:h-12" />
+            <img src={IconSvg} alt={t('aria.success')} className="w-10 h-10 md:w-12 md:h-12" />
           </div>
         </div>
 
         {/* Heading */}
         <div className="text-center space-y-2">
-          <div className="text-center justify-start text-text-primary text-3xl font-medium font-['Inter'] leading-9 tracking-tight">Agent Published! 🎉</div>
+          <div className="text-center justify-start text-text-primary text-3xl font-medium font-['Inter'] leading-9 tracking-tight">{t('success.agentPublished')} 🎉</div>
           <p className="w-full max-w-[26rem] text-center justify-start text-text-secondary dark:text-[#9CA3AF] text-sm md:text-base font-normal font-['Inter'] leading-6 px-2 md:px-0">
-            <span className="block whitespace-nowrap">Your agent is now live and ready to use. Start using it or</span>
-            <span className="block">create another one.</span>
+            {t('success.agentPublishedSubtitle')}
           </p>
         </div>
 

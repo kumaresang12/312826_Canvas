@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type FC, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LuArrowRight } from 'react-icons/lu';
 
 import noActivityLogIcon from '../../../icons/No_activity_log.svg';
@@ -207,6 +208,7 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
 );
 
 const StepActivityLogContent: FC = () => {
+  const { t } = useTranslation('status');
   const {
     activities,
     users,
@@ -243,7 +245,7 @@ const StepActivityLogContent: FC = () => {
 
   const content = (() => {
     if (isLoading) {
-      return <ActivityLogEmptyState message="Loading step activity log..." />;
+      return <ActivityLogEmptyState message={t('loading.stepActivityLog')} />;
     }
 
     if (activities.length === 0) {

@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
@@ -664,6 +665,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   projectId: _projectId,
   onOpenPublishedCode,
 }) => {
+  const { t } = useTranslation("status");
   const { mode } = useTheme();
   const { document: journeyDocument } = useStrategyFlowStore();
   const rawProgress = useStepProgress();
@@ -2083,15 +2085,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
             {isAllPhasesCollapsed ? null : shouldShowLoadingState ? (
               selectedStepStatus === "in_progress" ? (
                 <div className="fmp-state-error" aria-live="polite">
-                  <h4>Execution in progress</h4>
+                  <h4>{t("executing.inProgressTitle")}</h4>
                   <p>
-                    Please wait while {selectedStepLabel} is being executed. The
-                    output will be displayed here shortly.
+                    {t("executing.stepWait", { step: selectedStepLabel })}
                   </p>
                 </div>
               ) : (
                 <div className="fmp-loading" aria-live="polite">
-                  Loading content for {selectedStepLabel}, please wait...
+                  {t("loading.stepContent", { step: selectedStepLabel })}
                 </div>
               )
             ) : shouldShowErrorState ? (

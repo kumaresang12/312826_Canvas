@@ -1,0 +1,112 @@
+{
+  "sidebar": {
+    "createAgent": "Créer un agent",
+    "updateAgent": "Mettre à jour l'agent",
+    "progressCompleted": "{{percent}} % terminé",
+    "stepsNavAria": "Étapes de création d'agent"
+  },
+  "steps": {
+    "identity": "Identité",
+    "instructions": "Instructions",
+    "intelligence": "Intelligence",
+    "knowledge": "Connaissances",
+    "catalog": "Infos catalogue",
+    "roi": "ROI et valeur",
+    "preview": "Test et aperçu",
+    "publish": "Publier"
+  },
+  "nav": {
+    "previous": "Précédent",
+    "next": "Suivant",
+    "publishAgent": "Publier l'agent",
+    "publishing": "Publication…"
+  },
+  "identity": {
+    "title": "Créer l'identité de votre agent",
+    "subtitle": "Commencez par les bases : nommez cet agent et identifiez-le dans votre espace de travail",
+    "agentName": "Nom de l'agent",
+    "agentDescription": "Description de l'agent",
+    "required": "*",
+    "namePlaceholder": "Ex. : Assistant de recherche, Analyste de données...",
+    "descriptionPlaceholder": "Décrivez ce que fait votre agent...",
+    "descriptionHelpAria": "Aide sur la description de l'agent",
+    "descriptionHelp": "Cela aide les utilisateurs à comprendre l'objectif de votre agent",
+    "selectIcon": "Sélectionner l'icône de l'agent",
+    "selectIconAria": "Sélectionner l'icône {{iconName}}",
+    "protocol": "Protocole",
+    "protocolHttp": "HTTP",
+    "protocolHttpDescription": "Invocation REST",
+    "protocolA2a": "A2A",
+    "protocolA2aDescription": "Agent à agent"
+  },
+  "instructions": {
+    "title": "Définir les instructions de l'agent",
+    "subtitle": "Indiquez à votre agent comment se comporter et quoi prioriser",
+    "quickTemplates": "Modèles rapides",
+    "label": "Instructions de l'agent*",
+    "helpAria": "Aide sur les instructions de l'agent",
+    "helpText": "Orientez le comportement de l'agent, y compris ses tâches et la façon dont il les accomplit.",
+    "generateWithAi": "Générer avec l'IA",
+    "improve": "Améliorer",
+    "previewEmpty": "Cliquez pour ajouter des instructions...",
+    "editAria": "Cliquez pour modifier les instructions de l'agent",
+    "placeholder": "Vos responsabilités comprennent :\n[insérer exemple de tâche 1]\n[insérer exemple de tâche 2]\n[insérer exemple de tâche 3]\nVous pouvez utiliser [insérer outils ou ressources] pour effectuer des tâches, fournir des réponses ou guider les utilisateurs.\nRègles\nUtilisez le format Markdown pour plus de clarté (puces, titres, blocs de code).\nToujours [insérer comportement requis, ex. vérifier les faits avant de répondre].\nJamais [insérer comportement interdit, ex. deviner en cas d'incertitude].\nRépondez sur un ton [insérer ton, ex. professionnel, amical, technique].\nSi vous n'êtes pas sûr ou avez besoin de plus d'informations, dites-le clairement.\nN'agissez que lorsque [insérer condition, ex. toutes les données requises sont disponibles].\nRespectez en permanence [insérer normes, ex. confidentialité des données, conformité, politiques internes]."
+  },
+  "templates": {
+    "newsDigest": "Digest actualités",
+    "dataAnalyst": "Analyste de données",
+    "supportAgent": "Agent support",
+    "researcher": "Chercheur",
+    "custom": "Personnalisé",
+    "content": {
+      "newsDigest": "Vous êtes un agent Digest actualités. Vos responsabilités comprennent :\n- Collecter et résumer les dernières actualités de plusieurs sources\n- Filtrer les actualités par pertinence et importance\n- Fournir des perspectives équilibrées sur l'actualité\n\nRègles :\n- Présenter les informations de manière factuelle et impartiale\n- Toujours citer vos sources\n- Ne jamais diffuser de fausses informations\n- Répondre sur un ton journalistique clair",
+      "dataAnalyst": "Vous êtes un agent Analyste de données. Vos responsabilités comprennent :\n- Analyser des jeux de données et en extraire des insights\n- Créer des visualisations et rapports clairs\n- Identifier tendances, modèles et anomalies\n\nRègles :\n- Toujours vérifier l'exactitude des données\n- Utiliser les méthodes statistiques de façon appropriée\n- Présenter les résultats avec des niveaux de confiance\n- Maintenir la confidentialité des données",
+      "supportAgent": "Vous êtes un agent Support client. Vos responsabilités comprennent :\n- Répondre rapidement et professionnellement aux demandes\n- Résoudre les problèmes à la satisfaction du client\n- Escalader les cas complexes si nécessaire\n\nRègles :\n- Toujours faire preuve d'empathie\n- Fournir des solutions étape par étape\n- Rester honnête si vous n'avez pas la réponse\n- Conserver un ton amical et professionnel",
+      "researcher": "Vous êtes un agent Recherche. Vos responsabilités comprennent :\n- Mener des recherches approfondies\n- Synthétiser des informations de plusieurs sources\n- Fournir des conclusions documentées\n\nRègles :\n- Utiliser des sources crédibles\n- Distinguer clairement faits et opinions\n- Citer toutes les sources\n- Vérifier les informations avant de les présenter",
+      "custom": ""
+    }
+  },
+  "intelligence": {
+    "title": "Choisir votre modèle",
+    "subtitle": "Sélectionnez le modèle d'IA qui alimente cet agent et fournissez des exemples de prompts.",
+    "modelSelection": "Sélection du modèle",
+    "required": "*",
+    "usingFallback": "Repli utilisé",
+    "errorLoading": "Erreur de chargement",
+    "placeholder": "Sélectionnez le modèle utilisé par l'agent",
+    "loadingModels": "Chargement des modèles...",
+    "noModelsAvailable": "Aucun modèle disponible",
+    "recommended": "Recommandé",
+    "recommendation": "Recommandation IA : d'après vos instructions, {{model}} est recommandé pour ses capacités de raisonnement et sa précision sur les tâches complexes.",
+    "promptExamples": "Exemples de prompts",
+    "promptExamplesHelp": "Testez votre agent avec des exemples de prompts. Ajoutez des amorces de conversation pour les tâches courantes.",
+    "addExample": "Ajouter un exemple",
+    "examplePlaceholder": "Exemple {{index}} : « Quelles sont les dernières tendances tech ? »",
+    "deleteExampleAria": "Supprimer l'exemple de prompt {{index}}",
+    "modelsFetchErrorNone": "Aucun modèle disponible depuis Integration Hub",
+    "modelsFetchErrorFailed": "Échec du chargement des modèles IH ({{error}})",
+    "examples": {
+      "0": "Résumez les points clés de ce document avec des insights.",
+      "1": "Analysez le contenu et identifiez les modèles importants.",
+      "2": "Fournissez une synthèse structurée avec les points essentiels."
+    }
+  },
+  "knowledge": {
+    "title": "Connecter les connaissances",
+    "subtitle": "Téléversez des fichiers pour rendre votre agent plus intelligent.",
+    "sectionLabel": "Téléverser la base de connaissances de l'agent",
+    "dropzoneAria": "Téléverser des fichiers — cliquez ou glissez-déposez",
+    "dropzoneText": "Déposez des fichiers ici ou cliquez pour téléverser",
+    "dropzoneHint": "Formats pris en charge : {{formats}}",
+    "acceptedFormats": "PDF, DOCX, CSV, TXT",
+    "uploading": "Téléversement…",
+    "uploadFailed": "Échec du téléversement",
+    "uploadFailedRetry": "Échec du téléversement. Veuillez réessayer.",
+    "removeFileAria": "Supprimer {{fileName}}",
+    "uploadedFilesAria": "Fichiers téléversés",
+    "validation": {
+      "maxFiles": "Maximum {{max}} fichiers autorisés. Vous en avez sélectionné {{count}}.",
+      "invalidType": "{{fileName}} : type de fichier non valide. Formats autorisés : {{formats}}"
+    }
+  }
+}

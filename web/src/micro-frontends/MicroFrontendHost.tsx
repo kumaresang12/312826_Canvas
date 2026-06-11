@@ -1,4 +1,5 @@
 import React, { Component, Suspense, lazy, useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import {
   MICRO_FRONTEND_LOADERS,
@@ -58,7 +59,9 @@ class RemoteErrorBoundary extends Component<
 }
 
 export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
+  const { t } = useTranslation('navigation');
   const app = getMicroFrontendApp(appId);
+  const tabTitle = t(app.tabTitleKey);
   const remoteEntryUrl = getMicroFrontendDevRemoteEntryUrl(app);
   const [retryKey, setRetryKey] = useState(0);
 
@@ -66,7 +69,7 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
 
   return (
     <RemoteErrorBoundary
-      title={app.tabTitle}
+      title={tabTitle}
       remoteEntryUrl={remoteEntryUrl}
       packagePath={app.dev.packagePath}
       onRetry={() => setRetryKey((k) => k + 1)}
@@ -75,7 +78,7 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
       <Suspense
         fallback={
           <div className="flex h-full items-center justify-center text-[14px] text-text-secondary">
-            Loading {app.tabTitle}…
+            {t('microFrontends.loading', { title: tabTitle })}
           </div>
         }
       >

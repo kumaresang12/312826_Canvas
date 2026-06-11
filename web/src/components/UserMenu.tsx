@@ -1,6 +1,7 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { AiOutlineLogout, AiOutlineSetting } from 'react-icons/ai';
 
 import { useAuth } from '../auth/hooks/useAuth';
@@ -34,6 +35,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
   onLogout,
   onSettings,
 }) => {
+  const { t } = useTranslation('navigation');
   const { user } = useAuth();
   const menuRef = React.useRef<HTMLDivElement>(null);
   const [resolvedPosition, setResolvedPosition] = React.useState(position);
@@ -97,14 +99,14 @@ const UserMenu: React.FC<UserMenuProps> = ({
   const menuItems = [
     {
       id: 'settings',
-      label: 'Settings',
+      label: t('userMenu.settings'),
       icon: <AiOutlineSetting className="text-[var(--font-size-body-lg)] flex-shrink-0" />,
       onClick: onSettings,
       hasDivider: true,
     },
     {
       id: 'logout',
-      label: 'Logout',
+      label: t('userMenu.logout'),
       icon: <AiOutlineLogout className="text-[var(--font-size-body-lg)] flex-shrink-0" />,
       onClick: onLogout,
       hasDivider: false,
@@ -117,7 +119,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
       className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-card-width)] shadow-dropdown border border-[color:var(--color-border-light)]"
       style={{ left: resolvedPosition.x, top: resolvedPosition.y, height: 'auto' }}
       role="menu"
-      aria-label="User menu"
+      aria-label={t('userMenu.aria')}
     >
       <div className="px-[var(--spacing-md)] py-[var(--spacing-md)] border-b border-b-[color:var(--color-border-light)]">
         <div className="flex items-center gap-[var(--spacing-sm)]">
@@ -134,7 +136,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
               <div className="w-[var(--size-avatar-ring)] h-[var(--size-avatar-ring)] rounded-full bg-[var(--color-bg-muted)] relative flex items-center justify-center overflow-hidden">
                 <img
                   src={AVATAR_IMAGE}
-                  alt="User"
+                  alt={t('userMenu.avatarAlt')}
                   className="absolute inset-0 w-full h-full object-cover rounded-full block"
                 />
                 <img

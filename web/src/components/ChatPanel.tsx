@@ -11,6 +11,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { BsCheck } from "react-icons/bs";
 import { LuChevronRight } from "react-icons/lu";
 
@@ -260,6 +261,7 @@ const ArtifactCard: React.FC<{
   chatSessionId,
   projectId,
 }) => {
+  const { t } = useTranslation("status");
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
   const [openingViewer, setOpeningViewer] = useState(false);
@@ -383,7 +385,7 @@ const ArtifactCard: React.FC<{
               <div
                 className="pptCard__download-spinner"
                 role="status"
-                aria-label="Downloading"
+                aria-label={t("aria.downloading")}
               />
             </div>
           ) : (

@@ -6,6 +6,7 @@ import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import AmsTicketDetails from "../../mcp/components/AmsTicketDetails";
 import type { AmsTicketDetailsPayload } from "../../mcp/components/AmsTicketDetails";
 import CommitDiffViewer from "../../components/CommitDiffViewer";
@@ -338,6 +339,7 @@ export function AmsAskAiStepOnlyPreview({
   stepStatuses: initialStepStatuses,
   journeyId,
 }: AmsAskAiStepOnlyPreviewProps) {
+  const { t } = useTranslation("status");
   const chatSessionId =
     typeof incident?.chat_id === "string" && incident.chat_id.trim()
       ? incident.chat_id.trim()
@@ -872,7 +874,7 @@ export function AmsAskAiStepOnlyPreview({
             className="text-sm font-normal text-center"
             style={{ color: "#74777A", letterSpacing: "0.01em" }}
           >
-            {journeyPrepMessage || "Preparing journey..."}
+            {journeyPrepMessage || t("preparing.journey")}
           </span>
         </div>
       </div>

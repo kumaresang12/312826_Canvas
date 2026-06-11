@@ -1,0 +1,19 @@
+{
+  "status": {
+    "connected": "Ready",
+    "connecting": "Loading…",
+    "reconnecting": "Reconnecting…",
+    "disconnected": "Offline",
+    "error": "Error"
+  },
+  "save": {
+    "default": "Save",
+    "saving": "Saving…",
+    "saved": "Saved ✓",
+    "error": "Save failed"
+  },
+  "discard": "Discard",
+  "saveDocumentAria": "Save document",
+  "discardChangesAria": "Discard changes",
+  "loadingEditor": "Loading editor…"
+}

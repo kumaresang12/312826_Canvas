@@ -1,0 +1,19 @@
+{
+  "status": {
+    "connected": "Prêt",
+    "connecting": "Chargement…",
+    "reconnecting": "Reconnexion…",
+    "disconnected": "Hors ligne",
+    "error": "Erreur"
+  },
+  "save": {
+    "default": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré ✓",
+    "error": "Échec de l'enregistrement"
+  },
+  "discard": "Annuler",
+  "saveDocumentAria": "Enregistrer le document",
+  "discardChangesAria": "Annuler les modifications",
+  "loadingEditor": "Chargement de l'éditeur…"
+}

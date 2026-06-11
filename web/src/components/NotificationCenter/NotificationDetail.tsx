@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { downloadNotificationArtifact } from '../../api/artifacts-api';
@@ -35,6 +36,7 @@ interface NotificationDetailProps {
 }
 
 export function NotificationDetail({ notification }: NotificationDetailProps) {
+  const { t } = useTranslation('status');
   const closePanel = useNotificationStore((s) => s.closePanel);
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
@@ -229,7 +231,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
               disabled={isDownloading}
               className="notification-download-btn shrink-0 px-2 py-1 text-notification-caption font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
+              {isDownloading ? t('downloading') : t('download')}{' '}<span className="notification-download-arrow" aria-hidden>↓</span>
             </button>
           )}
           {hasCollabInviteAction && (

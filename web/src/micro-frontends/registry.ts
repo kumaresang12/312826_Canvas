@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import type { DashboardGalleryItem } from '../components/dashboard/DashboardGallery';
+import i18n from '../i18n/config';
 
 export type MicroFrontendId = 'enterprise-memory-admin';
 
@@ -26,7 +27,7 @@ export type MicroFrontendAppConfig = {
   /** Exposed module name (matches remote `exposes` key without `./`). */
   exposedModule: string;
   dev: MicroFrontendDevRemote;
-  tabTitle: string;
+  tabTitleKey: string;
   openEvent: MicroFrontendOpenEvent;
   route?: string;
   gallery?: {
@@ -52,7 +53,7 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
       remoteEntryPath: '/assets/remoteEntry.js',
       packagePath: '../../312826_canvas-enterprise-memory/web',
     },
-    tabTitle: 'Enterprise Memory Admin',
+    tabTitleKey: 'microFrontends.enterprise-memory-admin',
     openEvent: 'open-enterprise-memory-admin',
     route: '/home/enterprise-memory-admin',
     gallery: {
@@ -126,7 +127,14 @@ export function registerMicroFrontendTabListeners<T extends { id: string; title:
       return;
     }
 
-    setDocTabs((prev) => [...prev, { id: tabId, title: app.tabTitle, microFrontendId: app.id } as T]);
+    setDocTabs((prev) => [
+      ...prev,
+      {
+        id: tabId,
+        title: i18n.t(app.tabTitleKey, { ns: 'navigation' }),
+        microFrontendId: app.id,
+      } as T,
+    ]);
     setActiveDocTabId(tabId);
   };
 

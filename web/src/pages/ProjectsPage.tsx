@@ -1,5 +1,6 @@
 import { Toast } from '@reinvention-ai/canvas-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import type { ListProjectItemWithMetadata } from '../api/session-api';
@@ -82,6 +83,7 @@ function mapApiProjectToProject(apiProject: ListProjectItemWithMetadata): Projec
 }
 
 export default function ProjectsPage() {
+  const { t } = useTranslation('status');
   const navigate = useNavigate();
   const location = useLocation();
   const [activeFilter, setActiveFilter] = useState<'all' | 'created-by-me' | 'assigned-to-me'>(
@@ -497,8 +499,8 @@ export default function ProjectsPage() {
                               }
                             >
                               {isDeletingProject && projectDeleteTarget?.projectId === project.id
-                                ? 'Archiving...'
-                                : 'Archive'}
+                                ? t('archiving')
+                                : t('archive')}
                             </button>
                           </div>
                         </div>

@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 import type { AgentCreationStep } from "./types";
 
 interface CreateAgentBottomNavProps {
@@ -29,6 +30,7 @@ const CreateAgentBottomNav: React.FC<CreateAgentBottomNavProps> = ({
   canProceed = true,
   isPublishing = false,
 }) => {
+  const { t } = useTranslation("agentCreation");
   const currentStepIndex = STEP_ORDER.indexOf(currentStep);
   const isFirstStep = currentStepIndex === 0;
 
@@ -40,7 +42,7 @@ const CreateAgentBottomNav: React.FC<CreateAgentBottomNavProps> = ({
         onClick={onPrevious}
         disabled={isFirstStep}
       >
-        Previous
+        {t("nav.previous")}
       </button>
 
       <button
@@ -49,7 +51,11 @@ const CreateAgentBottomNav: React.FC<CreateAgentBottomNavProps> = ({
         onClick={onNext}
         disabled={!canProceed || isPublishing}
       >
-        {isLastStep ? (isPublishing ? "Publishing…" : "Publish Agent") : "Next"}
+        {isLastStep
+          ? isPublishing
+            ? t("nav.publishing")
+            : t("nav.publishAgent")
+          : t("nav.next")}
       </button>
     </div>
   );

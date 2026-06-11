@@ -1,0 +1,21 @@
+{
+  "header": {
+    "title": "All dashboards",
+    "subtitle": "Collection of your preferred dashboards from across your tools.",
+    "showMore": "Show more"
+  },
+  "filters": {
+    "recent": "Recent",
+    "ownedByMe": "Owned by me",
+    "sharedWithMe": "Shared with me"
+  },
+  "emptyState": {
+    "noDashboards": "No dashboards found in this section."
+  },
+  "items": {
+    "amsIncidentManagement": "AMS Incident management",
+    "worklist": "Worklist",
+    "userDashboard": "User Dashboard",
+    "enterpriseMemoryAdmin": "Enterprise Memory Admin"
+  }
+}

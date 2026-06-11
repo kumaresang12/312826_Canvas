@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { downloadNotificationArtifact } from '../../api/artifacts-api';
@@ -37,6 +38,7 @@ interface NotificationItemProps {
 }
 
 export function NotificationItem({ notification, isSelected, onSelect }: NotificationItemProps) {
+  const { t } = useTranslation('status');
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const markAsUnread = useNotificationStore((s) => s.markAsUnread);
   const closePanel = useNotificationStore((s) => s.closePanel);
@@ -346,7 +348,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
             disabled={isDownloading}
             className="notification-download-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
+            {isDownloading ? t('downloading') : t('download')}{' '}<span className="notification-download-arrow" aria-hidden>↓</span>
           </button>
         )}
         {hasCollabInviteAction && (

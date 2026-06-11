@@ -1,5 +1,6 @@
 import { EllipseLoader, Typography } from "@reinvention-ai/canvas-core";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { useCreateChatSession } from "../api/session-api";
@@ -17,6 +18,7 @@ import { useCanvasSessionStore, getChatIdsFromPersistedTabs } from "../stores/ca
  * Initial message from Home is sent once via location state.
  */
 const JourneyPage: React.FC = () => {
+  const { t } = useTranslation("status");
   const { chatSessionId: chatSessionIdParam } = useParams<{
     chatSessionId: string;
   }>();
@@ -387,11 +389,11 @@ const JourneyPage: React.FC = () => {
         className="fixed top-0 left-0 right-0 bottom-0 w-full h-screen-dynamic z-[9999] flex flex-col items-center justify-center bg-bg-default"
         aria-busy="true"
         role="status"
-        aria-label="Loading playground..."
+        aria-label={t("loading.playgroundAria")}
       >
         <EllipseLoader />
         <Typography variant="body-lg" className="mt-4">
-          Loading playground...
+          {t("loading.playground")}
         </Typography>
       </div>
     );

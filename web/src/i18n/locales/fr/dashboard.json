@@ -1,0 +1,21 @@
+{
+  "header": {
+    "title": "Tous les tableaux de bord",
+    "subtitle": "Collection de vos tableaux de bord préférés, issus de l'ensemble de vos outils.",
+    "showMore": "Afficher plus"
+  },
+  "filters": {
+    "recent": "Récents",
+    "ownedByMe": "Mes tableaux de bord",
+    "sharedWithMe": "Partagés avec moi"
+  },
+  "emptyState": {
+    "noDashboards": "Aucun tableau de bord dans cette section."
+  },
+  "items": {
+    "amsIncidentManagement": "Gestion des incidents AMS",
+    "worklist": "Liste de travail",
+    "userDashboard": "Tableau de bord utilisateur",
+    "enterpriseMemoryAdmin": "Administration Enterprise Memory"
+  }
+}

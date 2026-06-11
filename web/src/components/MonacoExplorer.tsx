@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
 import {
@@ -314,6 +315,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   publishedHeaderTitle,
   publishedHeaderSubtitle,
 }) => {
+  const { t } = useTranslation('status');
   const folderInputRef = useRef<HTMLInputElement>(null);
   const explorerSource = source;
   const publishedResourceId =
@@ -464,7 +466,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
           return;
         }
         setIsLoadingTree(true);
-        setStatusText('Loading published code...');
+        setStatusText(t('loading.publishedCode'));
         try {
           const tree = await fetchPublishedCodeTree(
             publishedSource === 'github'
@@ -535,7 +537,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       preserveOpenFiles: options?.preserveOpenFiles === true,
     });
     setIsLoadingTree(true);
-    setStatusText('Loading folder structure...');
+    setStatusText(t('loading.folderStructure'));
     try {
       const tree = await buildShallowLocalFolderTreeFromDirectoryHandle(_dirHandle);
       console.log('[MonacoExplorer] loadDirectoryTree result', {
@@ -574,7 +576,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       name: directoryNode.name,
     });
     setLoadingDirectoryPath(directoryNode.path);
-    setStatusText(`Loading ${directoryNode.name}...`);
+    setStatusText(t('loading.directory', { name: directoryNode.name }));
     try {
       const subtree = await buildShallowLocalFolderTreeFromDirectoryHandle(directoryNode.directoryHandle, directoryNode.path);
       console.log('[MonacoExplorer] loadChildrenForDirectory result', {
@@ -794,7 +796,9 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
             <div className="min-h-0 flex-1 overflow-auto p-2">
               {isLoadingTree ? (
                 <div className="rounded-lg border border-dashed border-[var(--color-border-default)] bg-[var(--color-bg-muted)] p-4 text-sm text-[var(--color-text-secondary)]">
-                  {explorerSource === 'published' ? 'Loading published code...' : 'Loading folder structure...'}
+                  {explorerSource === 'published'
+                    ? t('loading.publishedCode')
+                    : t('loading.folderStructure')}
                 </div>
               ) : !hasFolder ? (
                 <div className="rounded-lg border border-dashed border-[var(--color-border-default)] bg-[var(--color-bg-muted)] p-4 text-sm text-[var(--color-text-secondary)]">

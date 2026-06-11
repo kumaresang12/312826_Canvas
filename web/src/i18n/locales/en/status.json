@@ -1,0 +1,59 @@
+{
+  "loading": {
+    "default": "Loading…",
+    "clientContextAssembly": "Loading Client Context Assembly",
+    "more": "Loading more…",
+    "loadMore": "Load more",
+    "scrollToLoadMore": "Scroll to load more",
+    "loadOlderNotifications": "Load older notifications",
+    "activityLog": "Loading activity log…",
+    "stepActivityLog": "Loading step activity log…",
+    "agentDetails": "Loading agent details…",
+    "similarAgents": "Loading similar agents…",
+    "fetchingRecommendations": "Fetching recommendations…",
+    "publishedCode": "Loading published code…",
+    "folderStructure": "Loading folder structure…",
+    "favorites": "Loading favorites…",
+    "favoritesAria": "Loading favorites",
+    "playground": "Loading playground…",
+    "playgroundAria": "Loading playground",
+    "application": "Loading application",
+    "stepContent": "Loading content for {{step}}, please wait…",
+    "directory": "Loading {{name}}…"
+  },
+  "preparing": {
+    "journey": "Preparing journey…",
+    "settingUpAgent": "Setting up {{name}}…",
+    "startingUpAgent": "Starting up {{name}}…",
+    "yourAgent": "your agent"
+  },
+  "executing": {
+    "inProgressTitle": "Execution in progress",
+    "stepWait": "Please wait while {{step}} is being executed. The output will be displayed here shortly.",
+    "stepPickup": "Please wait while this step is picked up for execution."
+  },
+  "downloading": "Downloading…",
+  "download": "Download",
+  "saving": "Saving…",
+  "save": "Save",
+  "archiving": "Archiving…",
+  "archive": "Archive",
+  "success": {
+    "exclamation": "Success!",
+    "agentPublished": "Agent published!",
+    "agentPublishedSubtitle": "Your agent is now live and ready to use. Start using it or create another one.",
+    "loggedOut": "Successfully logged out"
+  },
+  "build": {
+    "failed": "Build failed",
+    "defaultMessage": "This usually takes 5–10 minutes. Feel free to come back later to check the status — we'll have it ready for you.",
+    "timedOut": "Taking longer than expected — still checking…",
+    "checkStatus": "Check status",
+    "retryBuild": "Retry build",
+    "almostReady": "Almost ready — first launch takes about 30 seconds."
+  },
+  "aria": {
+    "downloading": "Downloading",
+    "success": "Success"
+  }
+}

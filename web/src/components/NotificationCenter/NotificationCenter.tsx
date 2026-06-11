@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 
 import expandIcon from '../../icons/expand.png';
 import minimizeIcon from '../../icons/minimize.png';
@@ -15,6 +16,7 @@ import { NotificationItem } from './NotificationItem';
 import { NotificationSortDropdown } from './NotificationSortDropdown';
 
 export function NotificationCenter() {
+  const { t } = useTranslation('status');
   useNotificationRealtime();
 
   const isOpen = useNotificationStore((s) => s.isOpen);
@@ -318,7 +320,7 @@ export function NotificationCenter() {
             <div className="flex h-full min-h-0 w-[380px] shrink-0 flex-col self-stretch border-r border-[var(--color-border-default)] bg-[var(--color-bg-notification-panel)]">
               {loading && notifications.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center py-12 text-[var(--color-text-tertiary)] text-notification-body">
-                  Loading…
+                  {t('loading.default')}
                 </div>
               ) : notifications.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center">
@@ -338,7 +340,7 @@ export function NotificationCenter() {
                       ))}
                       {hasMore && (
                         <div className="w-full border-t border-[var(--color-border-default)] bg-[var(--color-bg-white)] py-3 px-4 text-notification-body text-[var(--color-text-tertiary)]">
-                          {loadingMore ? 'Loading…' : 'Scroll to load more'}
+                          {loadingMore ? t('loading.default') : t('loading.scrollToLoadMore')}
                         </div>
                       )}
                     </div>
@@ -488,7 +490,7 @@ export function NotificationCenter() {
       >
         {loading && notifications.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-[var(--color-text-tertiary)] text-notification-body">
-            Loading…
+            {t('loading.default')}
           </div>
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
@@ -513,7 +515,7 @@ export function NotificationCenter() {
                   disabled={loadingMore}
                   className="notification-center-load-more w-full border-t border-[var(--color-border-default)] bg-[var(--color-bg-white)] py-3 px-4 text-notification-body font-medium text-[var(--color-text-secondary)] disabled:opacity-60 hover:bg-[var(--color-bg-hover)]"
                 >
-                  {loadingMore ? 'Loading…' : 'Load Older Notifications'}
+                  {loadingMore ? t('loading.default') : t('loading.loadOlderNotifications')}
                 </button>
               )}
             </div>

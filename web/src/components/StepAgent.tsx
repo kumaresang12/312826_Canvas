@@ -7,6 +7,7 @@ import {
   type FC,
   type KeyboardEvent,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { HiOutlineChartBar } from "react-icons/hi";
 import {
   IoArrowBackOutline,
@@ -763,9 +764,9 @@ const EmptyState: FC<{ message: string }> = ({ message }) => (
   </div>
 );
 
-const AgentLoadingCard: FC<{ label?: string }> = ({
-  label = "Loading agent details...",
-}) => (
+const AgentLoadingCard: FC<{ label?: string }> = ({ label }) => {
+  const { t } = useTranslation('status');
+  return (
   <div className="rounded-md border border-border-default bg-bg-muted px-spacing-md py-spacing-md shadow-sm animate-pulse">
     <div className="flex items-center gap-spacing-md">
       <div className="h-spacing-xxl w-spacing-xxl rounded-md border border-border-default bg-bg-default" />
@@ -775,9 +776,12 @@ const AgentLoadingCard: FC<{ label?: string }> = ({
         <div className="mt-spacing-sm h-3 w-64 rounded bg-bg-elevated" />
       </div>
     </div>
-    <p className="mt-spacing-sm text-helper text-text-secondary">{label}</p>
+    <p className="mt-spacing-sm text-helper text-text-secondary">
+      {label ?? t('loading.agentDetails')}
+    </p>
   </div>
-);
+  );
+};
 
 const AgentChip: FC<{ label: string; className?: string }> = ({
   label,
@@ -1455,7 +1459,10 @@ const SimilarAgents: FC<{
   isLoading?: boolean;
   onMap?: (agent: AgentViewModel) => void;
   onOpen?: (agent: AgentViewModel) => void;
-}> = ({ agents, isLoading = false, onMap, onOpen }) => (
+}> = ({ agents, isLoading = false, onMap, onOpen }) => {
+  const { t } = useTranslation('status');
+
+  return (
   <div className="mt-spacing-lg">
     <div className="mb-spacing-sm flex items-center gap-spacing-sm">
       <p className="text-body-md text-text-secondary">Similar Agents</p>
@@ -1465,8 +1472,8 @@ const SimilarAgents: FC<{
     </div>
     {isLoading ? (
       <div className="grid gap-spacing-sm grid-cols-1">
-        <AgentLoadingCard label="Loading similar agents..." />
-        <AgentLoadingCard label="Fetching recommendations..." />
+        <AgentLoadingCard label={t('loading.similarAgents')} />
+        <AgentLoadingCard label={t('loading.fetchingRecommendations')} />
       </div>
     ) : agents.length === 0 ? (
       <div className="rounded-md border border-border-muted bg-bg-elevated px-spacing-md py-spacing-md text-body-sm text-text-secondary">
@@ -1486,7 +1493,8 @@ const SimilarAgents: FC<{
       </div>
     )}
   </div>
-);
+  );
+};
 
 const StepAgent: FC<StepAgentProps> = ({
   step,
