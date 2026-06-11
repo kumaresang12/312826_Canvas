@@ -1,0 +1,55 @@
+name: Build Canvas Collab
+
+on:
+  push:
+    branches: [main, dev]
+    tags: ['v*']
+    paths:
+      - 'collab/**'
+      - '!**.md'
+      - '!docs/**'
+
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - 'collab/**'
+      - '!**.md'
+      - '!docs/**'
+
+  workflow_dispatch:
+    inputs:
+      version-override:
+        description: 'Override version (leave empty for auto)'
+        required: false
+        type: string
+
+  repository_dispatch:
+    types: [build]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build:
+    name: Build & Publish
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/npm-build-publish.yml@main
+    with:
+      app-name: canvas-collab
+      ecr-repository: reinvention-ai/canvas-collab
+      working-directory: 'collab'
+      node-version: '20'
+      lockfile-path: 'collab/package-lock.json'
+      skip-tests: true
+      skip-lint: true
+      skip-typecheck: true
+      dockerfile: 'Dockerfile'
+      docker-context: '.'
+      deployment-type: kustomize
+      manifests-path: 'collab/k8s/'
+      deploy-values-path: 'collab/deploy/'
+      version-override: ${{ inputs.version-override || github.event.client_payload.version || '' }}
+      caller-ref: ${{ github.event.client_payload.ref || github.ref }}
+      caller-ref-name: ${{ github.event.client_payload.ref_name || github.ref_name }}
+      caller-sha: ${{ github.event.client_payload.sha || github.sha }}
+    secrets: inherit
