@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { PluginModule } from '@riai/canvas-contracts';
 
+// Isolate from .env.local — VITE_CANVAS_PLUGINS may be set in a developer's local
+// environment, which would make registerRemotePlugins() a non-op.
+vi.mock('../config/runtime', () => ({
+  getConfig: vi.fn(() => undefined),
+}));
+
 vi.mock('@riai/canvas-example-plugin', () => ({
   default: {
     id: 'hello-world-plugin',
