@@ -1,6 +1,6 @@
 # Building a Plugin
 
-A plugin is a workspace package that exports a `PluginModule` as its default export. The shell reads it and adds the plugin's routes to the router, its nav items to the sidebar, any `componentOverrides` to the `@canvas/ui` registry, and wraps its pages in a `themeTokens` CSS scope — all without you touching `routes.tsx`, `Sidebar.tsx`, or `App.tsx`.
+A plugin is a workspace package that exports a `PluginModule` as its default export. The shell reads it and adds the plugin's routes to the router, its nav items to the sidebar, any `componentOverrides` to the `@riai/canvas-ui` registry, and wraps its pages in a `themeTokens` CSS scope — all without you touching `routes.tsx`, `Sidebar.tsx`, or `App.tsx`.
 
 ---
 
@@ -42,15 +42,15 @@ mkdir -p packages/plugins/my-plugin/src
 
 ```json
 {
-  "name": "@canvas/my-plugin",
+  "name": "@riai/canvas-my-plugin",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "src/index.tsx",
   "peerDependencies": {
     "react": "^18.3.1",
-    "@canvas/ui": "workspace:*",
-    "@canvas/contracts": "workspace:*"
+    "@riai/canvas-ui": "workspace:*",
+    "@riai/canvas-contracts": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",
@@ -67,8 +67,8 @@ mkdir -p packages/plugins/my-plugin/src
   "extends": "../../shell/tsconfig.json",
   "compilerOptions": {
     "paths": {
-      "@canvas/ui": ["../../ui/src/index.ts"],
-      "@canvas/contracts": ["../../shell-contracts/src/index.ts"]
+      "@riai/canvas-ui": ["../../ui/src/index.ts"],
+      "@riai/canvas-contracts": ["../../shell-contracts/src/index.ts"]
     }
   },
   "include": ["src"]
@@ -83,7 +83,7 @@ mkdir -p packages/plugins/my-plugin/src
 
 ```tsx
 import React from 'react';
-import type { PluginModule } from '@canvas/contracts';
+import type { PluginModule } from '@riai/canvas-contracts';
 
 // ── Page component ────────────────────────────────────────────────────────────
 
@@ -132,7 +132,7 @@ In `packages/shell/package.json`, add to `dependencies`:
 ```json
 {
   "dependencies": {
-    "@canvas/my-plugin": "workspace:*"
+    "@riai/canvas-my-plugin": "workspace:*"
   }
 }
 ```
@@ -142,7 +142,7 @@ In `packages/shell/package.json`, add to `dependencies`:
 In `packages/shell/vite.config.ts`, add to `resolve.alias`:
 
 ```ts
-'@canvas/my-plugin': resolve(__dirname, '../plugins/my-plugin/src/index.tsx'),
+'@riai/canvas-my-plugin': resolve(__dirname, '../plugins/my-plugin/src/index.tsx'),
 ```
 
 ### Add a TypeScript path
@@ -152,7 +152,7 @@ In `packages/shell/tsconfig.json`, add to `compilerOptions.paths`:
 ```json
 {
   "paths": {
-    "@canvas/my-plugin": ["../plugins/my-plugin/src/index.tsx"]
+    "@riai/canvas-my-plugin": ["../plugins/my-plugin/src/index.tsx"]
   }
 }
 ```
@@ -166,7 +166,7 @@ async registerStaticPlugins(): Promise<void> {
   // ... existing plugins ...
 
   try {
-    const { default: myPluginModule } = await import('@canvas/my-plugin') as { default: PluginModule };
+    const { default: myPluginModule } = await import('@riai/canvas-my-plugin') as { default: PluginModule };
     pluginRegistry.registerStatic({
       id: myPluginModule.id,
       name: 'My Plugin',
@@ -207,7 +207,7 @@ routeManifest: {
       path: '/my-plugin',
       component: MyListPage,
       navLabel: 'My Plugin',          // appears in sidebar
-      navIcon: 'grid',                // @canvas/ui icon name (real SVG); or an emoji
+      navIcon: 'grid',                // @riai/canvas-ui icon name (real SVG); or an emoji
       layout: 'standard',             // page style: 'standard' | 'centered' | 'full-bleed'
     },
     {
@@ -224,7 +224,7 @@ routeManifest: {
 },
 ```
 
-**`navIcon`** accepts a `@canvas/ui` icon name for a real SVG icon (e.g. `home`,
+**`navIcon`** accepts a `@riai/canvas-ui` icon name for a real SVG icon (e.g. `home`,
 `dashboard`, `clipboard`, `grid`, `folder`, `bot`, `bookmark`, `chat`, `shield`,
 `layers`, `users`, `sparkles`) — anything else (e.g. an emoji) renders as-is.
 The active item's icon is shown in the shell's teal→gold gradient badge.
@@ -239,7 +239,7 @@ component registry — see [design-language.md](./design-language.md).
 ## Step 5 — Use auth in your plugin (optional)
 
 ```tsx
-import { useAuth } from '@canvas/contracts';
+import { useAuth } from '@riai/canvas-contracts';
 
 const MyPage: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
@@ -255,7 +255,7 @@ const MyPage: React.FC = () => {
 };
 ```
 
-> **Note:** To use `useAuth`, your plugin needs `@canvas/shell` as a peer dependency. Add it to `peerDependencies` in your plugin's `package.json`. The architecture test will flag a direct `@canvas/shell` import in source code — `useAuth` is the approved path via the public barrel.
+> **Note:** To use `useAuth`, your plugin needs `@riai/canvas-shell` as a peer dependency. Add it to `peerDependencies` in your plugin's `package.json`. The architecture test will flag a direct `@riai/canvas-shell` import in source code — `useAuth` is the approved path via the public barrel.
 
 ---
 
@@ -274,7 +274,7 @@ const pluginModule: PluginModule = {
     '--color-text-primary': '#1a0533',
   },
 
-  // Replace @canvas/ui components with your own versions
+  // Replace @riai/canvas-ui components with your own versions
   componentOverrides: {
     HelloWorld: MyCustomHelloWorld,
   },
@@ -294,7 +294,7 @@ Before opening a PR with a new plugin, verify:
 - [ ] `plugin.config.json` exists with `id`, `name`, `version`
 - [ ] Default export is a `PluginModule` with `id` matching `plugin.config.json`
 - [ ] All route `path` values start with `/`
-- [ ] Plugin does not import directly from `@canvas/shell` internal files
+- [ ] Plugin does not import directly from `@riai/canvas-shell` internal files
 - [ ] Plugin is registered in `PluginInitializer.ts`
 - [ ] Vite alias and TS path are added to the shell config
 - [ ] `pnpm test` passes (the plugin contract tests auto-discover your plugin)

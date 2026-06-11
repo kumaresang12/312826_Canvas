@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { Sidebar } from './Sidebar';
 
 // Minimal stand-in for SidebarNavItem — avoids a react-router-dom dependency
-// in this package. Real apps use @canvas/shell SidebarNavItem with NavLink.
+// in this package. Real apps use @riai/canvas-shell SidebarNavItem with NavLink.
 const NavItem: React.FC<{ icon: string; label: string; active?: boolean }> = ({
   icon,
   label,

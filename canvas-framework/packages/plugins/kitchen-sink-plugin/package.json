@@ -1,5 +1,5 @@
 {
-  "name": "@canvas/kitchen-sink",
+  "name": "@riai/canvas-kitchen-sink",
   "version": "0.0.1",
   "private": true,
   "description": "Kitchen-sink guest plugin — one live example of every plugin contract feature.",
@@ -12,8 +12,8 @@
   },
   "peerDependencies": {
     "react": "^18.0.0",
-    "@canvas/ui": "workspace:*",
-    "@canvas/contracts": "workspace:*"
+    "@riai/canvas-ui": "workspace:*",
+    "@riai/canvas-contracts": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",

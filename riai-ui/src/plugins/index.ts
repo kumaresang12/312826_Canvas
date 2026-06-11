@@ -1,5 +1,5 @@
-import type { pluginRegistry } from '@canvas/shell';
-import type { PluginConfig, PluginModule } from '@canvas/contracts';
+import type { pluginRegistry } from '@riai/canvas-shell';
+import type { PluginConfig, PluginModule } from '@riai/canvas-contracts';
 import landingPlugin from './landingPlugin';
 
 type PluginRegistry = typeof pluginRegistry;

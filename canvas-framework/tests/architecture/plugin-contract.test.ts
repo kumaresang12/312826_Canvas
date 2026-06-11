@@ -2,7 +2,7 @@
  * Plugin Contract Conformance Tests
  *
  * Every plugin that ships with this monorepo must satisfy the PluginModule contract
- * defined in @canvas/contracts. These tests load each plugin's default export
+ * defined in @riai/canvas-contracts. These tests load each plugin's default export
  * and verify it structurally conforms — catching contract breaks before they reach
  * the shell at runtime.
  *

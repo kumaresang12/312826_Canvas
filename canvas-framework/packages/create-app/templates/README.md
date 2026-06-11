@@ -9,7 +9,7 @@ The **consumer-facing documentation** that ships inside each generated app (at t
 app's `docs/`). It's written for *app authors* (people building a product on Canvas),
 not for framework contributors — so it references the CLI through the app's own
 `canvas` npm script (`pnpm canvas …`), which works the same whether Canvas is the
-vendored `canvas/` copy or a published `@canvas/*` package.
+vendored `canvas/` copy or a published `@riai/canvas-*` package.
 
 This is the **single source of truth** for the in-app docs — edit the markdown here,
 not inside generated apps. Placeholders `{{APP_TITLE}}` and `{{APP_NAME}}` are

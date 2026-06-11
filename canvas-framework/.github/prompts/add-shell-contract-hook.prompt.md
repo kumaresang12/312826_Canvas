@@ -1,6 +1,6 @@
 ---
 mode: agent
-description: Add a new cross-cutting hook or service to @canvas/contracts. Follows the interface → implementation → re-export pattern. Use this for hooks that every guest plugin might need (e.g. useToast, useBasePath, useShellNavigate).
+description: Add a new cross-cutting hook or service to @riai/canvas-contracts. Follows the interface → implementation → re-export pattern. Use this for hooks that every guest plugin might need (e.g. useToast, useBasePath, useShellNavigate).
 ---
 
 You are adding a new cross-cutting hook or service to the RIAI Canvas shell
@@ -21,7 +21,7 @@ Ask the user: **Is this hook needed by guest plugins, or only by the shell itsel
 
 ---
 
-## Step 1 — Define the interface in `@canvas/contracts`
+## Step 1 — Define the interface in `@riai/canvas-contracts`
 
 Create `packages/shell-contracts/src/<hookName>.ts`.
 
@@ -38,7 +38,7 @@ The file should contain:
 /**
  * <One sentence: what this hook provides and why it is shell-owned>
  *
- * Consumed by guest plugins via import from '@canvas/shell'.
+ * Consumed by guest plugins via import from '@riai/canvas-shell'.
  * Implementation lives in packages/shell/src/hooks/<hookName>.ts.
  */
 export interface <HookReturnType> {
@@ -73,11 +73,11 @@ export { <hookName> } from './<hookName>';
 Note: since `shell-contracts` has no runtime code, hook re-exports from here
 only work if the hook implementation is injected at the shell level. The
 standard pattern is: types are exported from `shell-contracts`, the implementation
-lives in `@canvas/shell` and is re-exported from `packages/shell/src/index.ts`.
+lives in `@riai/canvas-shell` and is re-exported from `packages/shell/src/index.ts`.
 
 ---
 
-## Step 3 — Implement in `@canvas/shell`
+## Step 3 — Implement in `@riai/canvas-shell`
 
 Create `packages/shell/src/hooks/<hookName>.ts`.
 
@@ -91,7 +91,7 @@ The implementation:
 ```ts
 // packages/shell/src/hooks/<hookName>.ts
 import { useCallback } from 'react';
-import type { <HookReturnType> } from '@canvas/contracts';
+import type { <HookReturnType> } from '@riai/canvas-contracts';
 
 export const <hookName> = (): <HookReturnType> => {
   // implementation
@@ -103,7 +103,7 @@ export const <hookName> = (): <HookReturnType> => {
 ```ts
 // packages/shell/src/hooks/<hookName>.ts
 import { useContext } from 'react';
-import type { <HookReturnType> } from '@canvas/contracts';
+import type { <HookReturnType> } from '@riai/canvas-contracts';
 import { <HookContext> } from '../contexts/<HookContext>';
 
 export const <hookName> = (): <HookReturnType> => {
@@ -132,7 +132,7 @@ This is the only file guest plugins should ever import from when using shell hoo
 
 ```ts
 // Correct guest usage:
-import { <hookName> } from '@canvas/shell';
+import { <hookName> } from '@riai/canvas-shell';
 ```
 
 ---
@@ -165,7 +165,7 @@ pnpm test             # all tests must pass
 ```
 
 Check that `tests/architecture/dependency-rules.test.ts` still passes — the new
-hook in `shell-contracts` must not import from `@canvas/shell`.
+hook in `shell-contracts` must not import from `@riai/canvas-shell`.
 
 ---
 
@@ -177,7 +177,7 @@ hook in `shell-contracts` must not import from `@canvas/shell`.
 - ❌ Forgetting to add the Provider to `App.tsx` when the hook needs a Context
 - ❌ Exporting the hook from `shell-contracts` directly when the implementation
   lives in `shell` — types come from `shell-contracts`, the hook itself
-  comes from `@canvas/shell`
+  comes from `@riai/canvas-shell`
 - ❌ Using `any` in the interface — use proper types or `unknown`
 
 ---

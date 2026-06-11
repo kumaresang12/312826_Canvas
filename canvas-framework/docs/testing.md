@@ -73,10 +73,10 @@ Enforces the three-layer dependency law:
 
 | Rule | What it checks |
 |---|---|
-| `@canvas/contracts` has no deps | No source file in `shell-contracts/src` imports from `@canvas/*` |
-| `@canvas/ui` has no shell deps | No source file in `ui/src` imports from `@canvas/shell` or `@canvas/contracts` |
-| Plugins don't import `@canvas/shell` | No plugin source file imports `@canvas/shell` directly (only `@canvas/contracts` and `@canvas/ui` are allowed) |
-| Shell sanity check | Shell actually uses both `@canvas/ui` and `@canvas/contracts` (verifies the test helper works) |
+| `@riai/canvas-contracts` has no deps | No source file in `shell-contracts/src` imports from `@riai/canvas-*` |
+| `@riai/canvas-ui` has no shell deps | No source file in `ui/src` imports from `@riai/canvas-shell` or `@riai/canvas-contracts` |
+| Plugins don't import `@riai/canvas-shell` | No plugin source file imports `@riai/canvas-shell` directly (only `@riai/canvas-contracts` and `@riai/canvas-ui` are allowed) |
+| Shell sanity check | Shell actually uses both `@riai/canvas-ui` and `@riai/canvas-contracts` (verifies the test helper works) |
 
 If any of these fail, someone has violated a package boundary. Fix the import, not the test.
 
@@ -86,10 +86,10 @@ Enforces the Rollup chunk boundaries that keep each plugin in its own separate J
 
 | Rule | What it checks |
 |---|---|
-| No static plugin imports in shell | No file under `shell/src/` has a top-level `import` of a `@canvas/*-plugin` package — only `await import()` is allowed |
-| Plugins registered via dynamic import | `PluginInitializer.ts` registers every plugin with `await import('@canvas/...')`, not a static import |
+| No static plugin imports in shell | No file under `shell/src/` has a top-level `import` of a `@riai/canvas-*-plugin` package — only `await import()` is allowed |
+| Plugins registered via dynamic import | `PluginInitializer.ts` registers every plugin with `await import('@riai/canvas-...')`, not a static import |
 | Every dynamic import has a `manualChunks` entry | `vite.config.ts` names a `manualChunks` chunk for every plugin that `PluginInitializer` loads |
-| No plugin imports a sibling plugin | No plugin source file imports from another `@canvas/*-plugin` package |
+| No plugin imports a sibling plugin | No plugin source file imports from another `@riai/canvas-*-plugin` package |
 
 **Why this matters:** if a plugin were statically imported, Rollup would bundle it into the shell's main chunk — every user downloads every plugin's code regardless of access. Dynamic imports with named `manualChunks` mean each plugin is a separate `.js` file that is only downloaded when the user actually navigates to a plugin-owned route (or has been granted access).
 
@@ -200,7 +200,7 @@ Add them to the Vitest `include` pattern if you want them picked up from the wor
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { AuthContext } from '@canvas/shell';   // or mock the context directly
+import { AuthContext } from '@riai/canvas-shell';   // or mock the context directly
 
 describe('MyPage', () => {
   it('renders the page heading', () => {
@@ -219,7 +219,7 @@ describe('MyPage', () => {
 Mock the `AuthContext` directly rather than using a real adapter:
 
 ```tsx
-import { AuthContext } from '@canvas/shell/src/contexts/AuthContext';
+import { AuthContext } from '@riai/canvas-shell/src/contexts/AuthContext';
 
 const mockAuth = {
   user: { email: 'test@riai.com', groups: ['riai-users'] },

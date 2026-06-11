@@ -1,7 +1,7 @@
 {
-  "name": "@canvas/create-app",
+  "name": "@riai/canvas-create-app",
   "version": "0.0.1",
-  "description": "Scaffold a new Canvas shell application. Run: pnpm create @canvas/app <my-app>",
+  "description": "Scaffold a new Canvas shell application. Run: pnpm create @riai/canvas-app <my-app>",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {

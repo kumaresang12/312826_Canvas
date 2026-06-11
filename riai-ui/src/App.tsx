@@ -3,8 +3,8 @@
 // extracted into standalone @canvas plugins over time (strangler — see
 // spec/canvas-riai-separation-plan.md). registerPlugins auto-discovers packages/*.
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@canvas/shell';
-import { ThemeProvider } from '@canvas/ui';
+import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
+import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
 import { createOrUpdateCurrentUser } from './api/users';

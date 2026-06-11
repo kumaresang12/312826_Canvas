@@ -1,4 +1,4 @@
-# `@canvas/shell`
+# `@riai/canvas-shell`
 
 **Location:** `packages/shell/`
 
@@ -14,7 +14,7 @@ Plugins are registered into the shell. The shell never imports from plugins dire
 packages/shell/src/
 ├── main.tsx                  — app entry point, provider stack bootstrap
 ├── App.tsx                   — plugin readiness gate, BrowserRouter mount
-├── index.css                 — near-empty; design tokens + reset live in @canvas/ui/src/styles.css
+├── index.css                 — near-empty; design tokens + reset live in @riai/canvas-ui/src/styles.css
 ├── index.ts                  — public barrel: AppRoutes, CanvasProvider, pluginRegistry, DevPanel, NotFound, useAuth
 │
 ├── auth/
@@ -141,11 +141,11 @@ This is the one file you edit when adding a new Phase 1 plugin:
 
 async registerStaticPlugins(): Promise<void> {
   // existing
-  const { default: helloWorldModule } = await import('@canvas/example-plugin');
+  const { default: helloWorldModule } = await import('@riai/canvas-example-plugin');
   pluginRegistry.registerStatic({ id: helloWorldModule.id, ... }, helloWorldModule);
 
   // add yours here:
-  const { default: myPluginModule } = await import('@canvas/my-plugin');
+  const { default: myPluginModule } = await import('@riai/canvas-my-plugin');
   pluginRegistry.registerStatic({
     id: myPluginModule.id,
     name: 'My Plugin',
@@ -180,15 +180,15 @@ Both are fully data-driven. Neither file needs to change when a new plugin is ad
 ## Public API for Plugins
 
 The shell barrel (`src/index.ts`) is what a **host app** wires up. Plugins generally
-import hooks from `@canvas/contracts` / `@canvas/ui` (not the shell) to avoid
+import hooks from `@riai/canvas-contracts` / `@riai/canvas-ui` (not the shell) to avoid
 depending on it — but `useAuth` is also re-exported here for convenience.
 
 ```ts
 // host app
-import { AppRoutes, CanvasProvider, pluginRegistry, DevPanel, NotFound } from '@canvas/shell';
+import { AppRoutes, CanvasProvider, pluginRegistry, DevPanel, NotFound } from '@riai/canvas-shell';
 
 // ❌ wrong — never import internal paths
-import { useAuth } from '@canvas/shell/src/hooks/useAuth';
+import { useAuth } from '@riai/canvas-shell/src/hooks/useAuth';
 ```
 
 Exported from the shell barrel:
@@ -207,7 +207,7 @@ Exported from the shell barrel:
 ## CSS Design Tokens
 
 The RIAI design tokens — `--color-*`, `--font-*`, `--spacing-*`, `--size-*`,
-`--radius-*` — are defined in `@canvas/ui/src/styles.css` (imported by ThemeProvider).
+`--radius-*` — are defined in `@riai/canvas-ui/src/styles.css` (imported by ThemeProvider).
 They apply to the shell chrome and provide defaults for plugin page content. A small
 set of legacy `--riai-*` aliases remain for back-compat (e.g. `--riai-primary` →
 `var(--color-primary)`).

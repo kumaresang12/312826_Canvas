@@ -51,10 +51,10 @@ themes are handled by `ThemeProvider`. A plugin can scope its own palette via
 
 ## 4. Overriding chrome or a page layout (advanced)
 
-Replace a built-in `@canvas/ui` component everywhere via the override registry:
+Replace a built-in `@riai/canvas-ui` component everywhere via the override registry:
 
 ```ts
-import { componentOverrideRegistry } from '@canvas/ui';
+import { componentOverrideRegistry } from '@riai/canvas-ui';
 componentOverrideRegistry.register('StandardPageLayout', MyPanel, '{{APP_NAME}}');
 // names: StandardPageLayout | CenteredPageLayout | FullBleedPageLayout | HeroBackground | …
 ```

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useMemo, type ReactNode } from 'react';
-import type { ThemeMode } from '@canvas/ui';
+import type { ThemeMode } from '@riai/canvas-ui';
 
 /** Logo image configuration for the header brand. */
 export interface ShellLogoConfig {

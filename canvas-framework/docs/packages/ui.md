@@ -1,4 +1,4 @@
-# `@canvas/ui`
+# `@riai/canvas-ui`
 
 **Location:** `packages/ui/`
 
@@ -8,7 +8,7 @@ This is the shared component library for RIAI Canvas. Both the shell and guest p
 
 ## Rule
 
-> **`@canvas/ui` must not import from `@canvas/shell` or `@canvas/contracts`.**
+> **`@riai/canvas-ui` must not import from `@riai/canvas-shell` or `@riai/canvas-contracts`.**
 
 This is enforced by `tests/architecture/dependency-rules.test.ts`. The library must be independently usable — it should not need to know anything about the shell, auth, or routing.
 
@@ -24,7 +24,7 @@ export { HelloWorld } from './components/HelloWorld/HelloWorld';
 export { PageLayout, StandardPageLayout, CenteredPageLayout, FullBleedPageLayout } from './components/Layout/PageLayout';
 export type { PageLayoutProps, PageLayoutVariant } from './components/Layout/PageLayout';
 
-// Shell-frame chrome primitives (presentational; composed by @canvas/shell)
+// Shell-frame chrome primitives (presentational; composed by @riai/canvas-shell)
 export { HeaderBar, LogoImage, ThemeToggleButton, NotificationBell, Avatar, SupportIcon, HeroBackground } from './components/shell-frame/…';
 
 // Icon library — inline SVG icons (currentColor) ported from RIAI web
@@ -49,8 +49,8 @@ See [`packages/ui/src/components/README.md`](../../packages/ui/src/components/RE
 for the component folder map (`shell-frame/` chrome vs `Layout/` page styles) and the
 override mechanisms.
 
-> Note: `@canvas/ui` exports its **source** (`exports: "./src/index.ts"`), consistent
-> with `@canvas/shell` and `@canvas/contracts` — so consumer apps that resolve it via
+> Note: `@riai/canvas-ui` exports its **source** (`exports: "./src/index.ts"`), consistent
+> with `@riai/canvas-shell` and `@riai/canvas-contracts` — so consumer apps that resolve it via
 > Vite aliases get types that always match the running source (no stale built `dist`).
 
 ---
@@ -62,7 +62,7 @@ design tokens as CSS custom properties on `<html>` and manages light/dark + tena
 themes. It wraps the whole app.
 
 ```tsx
-import { ThemeProvider } from '@canvas/ui';
+import { ThemeProvider } from '@riai/canvas-ui';
 
 <ThemeProvider initialTenant="default" initialMode="light">
   <App />
@@ -71,14 +71,14 @@ import { ThemeProvider } from '@canvas/ui';
 
 It sets **both** the `.light`/`.dark` class and the `data-theme` attribute on `<html>`,
 and merges the active theme's `darkColors` over `colors` at runtime. The canonical
-tokens are the full RIAI set in `@canvas/ui/src/styles.css` (`--color-*`, `--font-*`,
+tokens are the full RIAI set in `@riai/canvas-ui/src/styles.css` (`--color-*`, `--font-*`,
 `--spacing-*`, `--size-*`, `--radius-*`); e.g. `--color-primary: #46afb8` (teal).
 A small set of legacy `--riai-*` aliases remain for back-compat.
 
 ### `useTheme()`
 
 ```tsx
-import { useTheme } from '@canvas/ui';
+import { useTheme } from '@riai/canvas-ui';
 
 const { mode, setMode, currentTheme, tenantId, setTheme } = useTheme();
 ```
@@ -104,14 +104,14 @@ const { mode, setMode, currentTheme, tenantId, setTheme } = useTheme();
 A skeleton component demonstrating the component override pattern. In a real application this would be your design system primitives — `Button`, `Card`, `Table`, etc.
 
 ```tsx
-import { HelloWorld } from '@canvas/ui';
+import { HelloWorld } from '@riai/canvas-ui';
 
 <HelloWorld message="Custom message" accentColor="#46afb8" />
 ```
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
-| `message` | `string` | `'Hello from @canvas/ui'` | Text to display |
+| `message` | `string` | `'Hello from @riai/canvas-ui'` | Text to display |
 | `accentColor` | `string` | `var(--color-primary)` | Override the accent colour |
 
 The component checks `ComponentOverrideRegistry` first — if a plugin has registered an override for `'HelloWorld'`, that version is rendered instead.
@@ -120,10 +120,10 @@ The component checks `ComponentOverrideRegistry` first — if a plugin has regis
 
 ## ComponentOverrideRegistry
 
-The registry allows plugins to replace any `@canvas/ui` component globally. When the shell renders a component that checks the registry, the plugin's version is used instead.
+The registry allows plugins to replace any `@riai/canvas-ui` component globally. When the shell renders a component that checks the registry, the plugin's version is used instead.
 
 ```ts
-import { componentOverrideRegistry } from '@canvas/ui';
+import { componentOverrideRegistry } from '@riai/canvas-ui';
 ```
 
 ### API
@@ -137,7 +137,7 @@ componentOverrideRegistry.register(
   10,                   // priority (optional, default 0 — higher wins)
 );
 
-// Resolve the current override (used inside @canvas/ui components)
+// Resolve the current override (used inside @riai/canvas-ui components)
 const Component = componentOverrideRegistry.resolve<MyProps>('HelloWorld');
 
 // Remove all overrides for a plugin (called on plugin unload)
@@ -175,7 +175,7 @@ See [design-language.md](../design-language.md) for the full picture of how over
 
 ---
 
-## Adding Components to `@canvas/ui`
+## Adding Components to `@riai/canvas-ui`
 
 When adding a new shared component:
 
@@ -195,4 +195,4 @@ export const MyComponent: React.FC<MyProps> = (props) => {
 };
 ```
 
-**Do not import from `@canvas/shell` or `@canvas/contracts` inside this package.** If a component needs auth or routing, it should receive those values as props.
+**Do not import from `@riai/canvas-shell` or `@riai/canvas-contracts` inside this package.** If a component needs auth or routing, it should receive those values as props.

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { AuthAdapter, AuthUser } from '@canvas/contracts';
-import { useAuth, FlagsContext } from '@canvas/contracts';
-import { ToastProvider } from '@canvas/ui';
+import type { AuthAdapter, AuthUser } from '@riai/canvas-contracts';
+import { useAuth, FlagsContext } from '@riai/canvas-contracts';
+import { ToastProvider } from '@riai/canvas-ui';
 import { AuthProvider } from './AuthProvider';
 import { PluginRegistryProvider } from './PluginRegistryProvider';
 import { getAvailableAdapters } from '../auth/Adapters';

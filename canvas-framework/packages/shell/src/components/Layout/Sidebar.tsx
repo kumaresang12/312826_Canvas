@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Sidebar as UiSidebar } from '@canvas/ui';
-import type { SidebarUser } from '@canvas/ui';
-import type { LoadedPlugin } from '@canvas/contracts';
+import { Sidebar as UiSidebar } from '@riai/canvas-ui';
+import type { SidebarUser } from '@riai/canvas-ui';
+import type { LoadedPlugin } from '@riai/canvas-contracts';
 import { pluginRegistry } from '../../services/PluginRegistry';
 import { useAuth } from '../../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
@@ -25,7 +25,7 @@ function buildNavItems(plugins: LoadedPlugin[]): NavItem[] {
 }
 
 /**
- * Shell sidebar — wires the dumb @canvas/ui Sidebar to the plugin registry,
+ * Shell sidebar — wires the dumb @riai/canvas-ui Sidebar to the plugin registry,
  * auth, and router. Nav items are built from registered plugin RouteManifests.
  * Adding a plugin automatically adds its nav entries.
  */

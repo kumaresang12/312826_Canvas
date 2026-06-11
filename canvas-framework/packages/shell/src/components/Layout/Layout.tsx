@@ -18,11 +18,11 @@ export interface LayoutProps {
  * Three levels of swappability for an undecided UX:
  *   1. Whole chrome: pass a different `layout` to <AppRoutes/>.
  *   2. A single region: pass `header` / `sidebar` here (built-ins are defaults).
- *   3. Chrome atoms / page styles: swap the @canvas/ui primitives, recompose
+ *   3. Chrome atoms / page styles: swap the @riai/canvas-ui primitives, recompose
  *      the Header slots, or override a PageLayout variant via the registry.
  *
  * Page backgrounds: the per-page backdrop (centered hero image) is provided by
- * the route's PageLayout (@canvas/ui), not here.
+ * the route's PageLayout (@riai/canvas-ui), not here.
  *
  * Routes with bypassLayout: true render outside this component (at the Routes
  * root in routes.tsx), so they get a full-screen canvas with no chrome.

@@ -15,7 +15,7 @@
 // its specific path (e.g. `/agents`), which beats this `*` automatically. This plugin shrinks
 // until it's empty and can be deleted with web/.
 import React from 'react';
-import type { PluginModule } from '@canvas/contracts';
+import type { PluginModule } from '@riai/canvas-contracts';
 
 const LegacyApp = React.lazy(() =>
   import('./LegacyApp').then((m) => ({ default: m.LegacyApp })),

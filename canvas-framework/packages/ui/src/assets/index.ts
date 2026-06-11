@@ -7,7 +7,7 @@
  * automatically using Vite's BASE_URL.
  *
  * Usage:
- *   import { img } from '@canvas/ui';
+ *   import { img } from '@riai/canvas-ui';
  *   <img src={img('re-ai-full-logo.svg')} />
  */
 

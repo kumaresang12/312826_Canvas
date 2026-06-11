@@ -12,7 +12,7 @@ export interface SidebarUser {
 
 export interface SidebarProps {
   /**
-   * Fixed top nav items — e.g. <SidebarNavItem> elements from @canvas/shell.
+   * Fixed top nav items — e.g. <SidebarNavItem> elements from @riai/canvas-shell.
    * Renders in the upper nav rail, non-scrolling.
    */
   nav?: React.ReactNode;

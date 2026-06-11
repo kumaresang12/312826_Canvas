@@ -8,15 +8,15 @@ import { FlagsContext } from './FlagsContext';
 /**
  * Hook to read the current auth state from within any component — shell or guest plugin.
  *
- * Import this hook from '@canvas/contracts' — never from the shell package directly.
- *   import { useAuth } from '@canvas/contracts';
+ * Import this hook from '@riai/canvas-contracts' — never from the shell package directly.
+ *   import { useAuth } from '@riai/canvas-contracts';
  *
- * Why this lives here (not in @canvas/shell):
- *   @canvas/shell imports guest plugins at startup. If plugins imported @canvas/shell
+ * Why this lives here (not in @riai/canvas-shell):
+ *   @riai/canvas-shell imports guest plugins at startup. If plugins imported @riai/canvas-shell
  *   they would create a circular dependency — especially problematic in Phase 2
  *   Module Federation where the shell and plugins are separate build artifacts.
  *   Placing useAuth here breaks that cycle: both shell and plugins depend on
- *   @canvas/contracts, and neither depends on the other.
+ *   @riai/canvas-contracts, and neither depends on the other.
  *
  * Auth model reminder:
  *   In production (BFF cookie adapter), user.groups comes from the Keycloak session
@@ -35,7 +35,7 @@ export function useAuth(): AuthContextValue {
  * Returns a reactive snapshot of the plugin registry — updates automatically
  * whenever a plugin is registered or unregistered.
  *
- * Import from '@canvas/contracts' — never from @canvas/shell directly.
+ * Import from '@riai/canvas-contracts' — never from @riai/canvas-shell directly.
  *
  * Typical use: dev tooling, architecture dashboards, plugin-discovery UIs.
  * Not needed for normal plugin pages (the shell handles routing automatically).

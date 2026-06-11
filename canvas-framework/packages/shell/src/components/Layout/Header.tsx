@@ -1,15 +1,15 @@
 import React from 'react';
-import { HeaderBar } from '@canvas/ui';
+import { HeaderBar } from '@riai/canvas-ui';
 import { HeaderBrand } from './HeaderBrand';
 import { HeaderActions } from './HeaderActions';
 
 /**
- * Shell header — a thin composition of the slotted HeaderBar (@canvas/ui) with
+ * Shell header — a thin composition of the slotted HeaderBar (@riai/canvas-ui) with
  * the brand region on the left and the actions region on the right.
  *
  * Ported in spirit from web/src/components/Header.tsx (the real RIAI shell),
  * but deliberately componentised because the UX is still undecided:
- *   - Presentation (bar layout/styling) lives in @canvas/ui `HeaderBar`.
+ *   - Presentation (bar layout/styling) lives in @riai/canvas-ui `HeaderBar`.
  *   - Wiring lives in the small `HeaderBrand` / `HeaderActions` pieces.
  *   - Swap any region by changing a slot here, or replace the whole header by
  *     passing a different `header` to <Layout/>.

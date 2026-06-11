@@ -1,9 +1,9 @@
 #!/usr/bin/env tsx
 /**
- * @canvas/create-app
+ * @riai/canvas-create-app
  *
  * Scaffold a new Canvas shell application.
- * Exports buildAppFiles() + scaffoldApp() for programmatic use by @canvas/cli.
+ * Exports buildAppFiles() + scaffoldApp() for programmatic use by @riai/canvas-cli.
  */
 
 import { mkdirSync, writeFileSync, existsSync, readdirSync, readFileSync } from 'fs';
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'url';
  * Returns the full file-content map for a Canvas shell app.
  *
  * @param appName      Directory / package name (e.g. "ump-app")
- * @param canvasRef    Version ref for @canvas/* deps. Use 'workspace:*' inside
+ * @param canvasRef    Version ref for @riai/canvas-* deps. Use 'workspace:*' inside
  *                     a pnpm workspace, or a semver range when packages are published.
  * @param viteAliases  Optional indented lines to inject into vite resolve.alias.
  *                     Provide when canvas packages must be resolved from source
@@ -65,7 +65,7 @@ export function buildAppFiles(
   // "app" chunk. Writes dist/.vite/module-buckets.json (read by bundle-stats.mjs).
   const bucketsPlugin = `function bundleBuckets() {
   function classify(id) {
-    if (id.includes('/canvas/packages/') || id.includes('node_modules/@canvas/')) return 'canvas (framework)';
+    if (id.includes('/canvas/packages/') || id.includes('node_modules/@riai/canvas-')) return 'canvas (framework)';
     if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/') || id.includes('react/jsx-runtime') || id.includes('node_modules/scheduler')) return 'react';
     if (id.includes('-plugin/')) return 'plugins';
     if (id.includes('node_modules')) return 'vendor';
@@ -139,13 +139,13 @@ ${buildBlock}
         typecheck: 'tsc --noEmit',
         // Canvas CLI via one stable entry point, so docs say `pnpm canvas …`
         // regardless of vendored-vs-published. Vendored (canvas/ copy) for now;
-        // when @canvas/* is published, change this to the published bin (`canvas`).
+        // when @riai/canvas-* is published, change this to the published bin (`canvas`).
         canvas: 'tsx canvas/packages/cli/src/index.ts',
       },
       dependencies: {
-        '@canvas/contracts': canvasRef,
-        '@canvas/shell': canvasRef,
-        '@canvas/ui': canvasRef,
+        '@riai/canvas-contracts': canvasRef,
+        '@riai/canvas-shell': canvasRef,
+        '@riai/canvas-ui': canvasRef,
         'react': '^18.3.1',
         'react-dom': '^18.3.1',
         'react-router-dom': '^6.28.0',
@@ -157,7 +157,7 @@ ${buildBlock}
         'typescript': '^5.5.3',
         'vite': '^6.0.0',
         // Runs the vendored Canvas CLI via the `canvas` script. Drop once
-        // @canvas/* is published and the script points at the published bin.
+        // @riai/canvas-* is published and the script points at the published bin.
         'tsx': '^4.19.0',
       },
       // pnpm v10 blocks dependency build scripts by default. Vite needs esbuild's,
@@ -216,8 +216,8 @@ createRoot(document.getElementById('root')!).render(
 `,
 
     'src/App.tsx': `import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@canvas/shell';
-import { ThemeProvider } from '@canvas/ui';
+import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
+import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 
 registerPlugins(pluginRegistry);
@@ -357,7 +357,7 @@ if (existsSync(join(root, 'dist'))) writeFileSync(join(root, 'dist', 'bundle-sta
 console.log('[bundle-stats] wrote bundle-stats.json (' + stats.chunks.length + ' chunks)');
 `,
 
-    'src/plugins/index.ts': `import type { pluginRegistry } from '@canvas/shell';
+    'src/plugins/index.ts': `import type { pluginRegistry } from '@riai/canvas-shell';
 
 type PluginRegistry = typeof pluginRegistry;
 
@@ -426,10 +426,10 @@ plugin-driven sidebar, and page layouts — out of the box.
 - Use the **built-in shell**; brand it via \`CanvasProvider\`'s \`branding\` prop in
   \`src/App.tsx\`. **Don't hand-roll a header/sidebar.**
 - **UI rules:** \`.github/instructions/ui.instructions.md\` — keep components small
-  (≲ 200 lines; split into components + hooks), reuse \`@canvas/ui\` components + icons,
+  (≲ 200 lines; split into components + hooks), reuse \`@riai/canvas-ui\` components + icons,
   style with design tokens (\`var(--color-*)\`), no Tailwind/MUI, no hardcoded colours.
 - **Dependency Law / BFF auth / plugin contract:** \`canvas/AGENTS.md\` (source of truth).
-  Plugins import only \`@canvas/ui\` + \`@canvas/contracts\` — never \`@canvas/shell\`
+  Plugins import only \`@riai/canvas-ui\` + \`@riai/canvas-contracts\` — never \`@riai/canvas-shell\`
   internals or another plugin; no \`localStorage\` token handling.
 
 > These were seeded from Canvas at scaffold time. The canonical versions live in
@@ -441,11 +441,11 @@ plugin-driven sidebar, and page layouts — out of the box.
 Read \`AGENTS.md\` and \`canvas/AGENTS.md\` before writing code. Always-on rules:
 
 - Build features as **Canvas plugins** under \`packages/\`; never edit \`canvas/\`.
-- Use the **built-in shell + branding**; reuse \`@canvas/ui\` components + icons.
+- Use the **built-in shell + branding**; reuse \`@riai/canvas-ui\` components + icons.
 - **Design tokens only** — \`var(--color-*)\` / \`--spacing-*\` / \`--size-*\`; no Tailwind,
   MUI, styled-components, or hardcoded colours.
 - **Keep components small** (≲ 200 lines) — split into components + hooks. No god components.
-- Plugins import only \`@canvas/ui\` + \`@canvas/contracts\`, never \`@canvas/shell\`
+- Plugins import only \`@riai/canvas-ui\` + \`@riai/canvas-contracts\`, never \`@riai/canvas-shell\`
   internals or another plugin. No \`localStorage\`/\`sessionStorage\` token handling (BFF auth).
 
 UI rules (auto-applied to \`*.tsx\`/\`*.css\`): \`.github/instructions/ui.instructions.md\`.

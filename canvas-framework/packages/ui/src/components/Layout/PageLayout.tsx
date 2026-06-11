@@ -12,9 +12,9 @@ import { HeroBackground } from '../shell-frame/HeroBackground';
  *                 (home / landing)
  *  - 'full-bleed' edge-to-edge, hero image behind (canvases, maps, embeds)
  *
- * NOTE: this union is mirrored by RouteDefinition.layout in @canvas/contracts.
- * Keep the two in sync (the dependency law forbids @canvas/ui importing
- * @canvas/contracts, so they can't share the type directly).
+ * NOTE: this union is mirrored by RouteDefinition.layout in @riai/canvas-contracts.
+ * Keep the two in sync (the dependency law forbids @riai/canvas-ui importing
+ * @riai/canvas-contracts, so they can't share the type directly).
  */
 export type PageLayoutVariant = 'standard' | 'centered' | 'full-bleed';
 
@@ -31,7 +31,7 @@ export interface PageLayoutProps {
  * Every layout here is core but replaceable via the componentOverrideRegistry.
  * To override ONE full-page style across the whole app (shell + all plugins):
  *
- *   import { componentOverrideRegistry } from '@canvas/ui';
+ *   import { componentOverrideRegistry } from '@riai/canvas-ui';
  *   componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'my-app');
  *
  * Override names:

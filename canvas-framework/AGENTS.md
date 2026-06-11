@@ -31,15 +31,15 @@ plugin-based shell that any product team can adopt.
 
 ```
 packages/
-  shell/               — host app (@canvas/shell): routing, auth, AppRoutes, pluginRegistry
-  shell-contracts/     — shared types only (@canvas/contracts): zero runtime deps
-  ui/                  — shared component library (@canvas/ui): ThemeProvider, components
-  federation/         — Vite config factory (@canvas/federation): createPluginConfig()
-  create-app/          — scaffold CLI (@canvas/create-app): pnpm create @canvas/app
-  cli/                 — developer CLI (@canvas/cli): canvas new plugin | canvas list plugins
+  shell/               — host app (@riai/canvas-shell): routing, auth, AppRoutes, pluginRegistry
+  shell-contracts/     — shared types only (@riai/canvas-contracts): zero runtime deps
+  ui/                  — shared component library (@riai/canvas-ui): ThemeProvider, components
+  federation/         — Vite config factory (@riai/canvas-federation): createPluginConfig()
+  create-app/          — scaffold CLI (@riai/canvas-create-app): pnpm create @riai/canvas-app
+  cli/                 — developer CLI (@riai/canvas-cli): canvas new plugin | canvas list plugins
   plugins/
-    hello-world-plugin/ — skeleton guest (@canvas/example-plugin)
-    kitchen-sink-plugin/ — contract showcase (@canvas/kitchen-sink)
+    hello-world-plugin/ — skeleton guest (@riai/canvas-example-plugin)
+    kitchen-sink-plugin/ — contract showcase (@riai/canvas-kitchen-sink)
 
 ump/                    — example consumer workspace (sibling of canvas/, made by: canvas new workspace ump)
   canvas/               — a copy of the framework (the "installed" version)
@@ -54,24 +54,24 @@ ump/                    — example consumer workspace (sibling of canvas/, made
 ## The single most important rule: The Dependency Law
 
 ```
-@canvas/contracts  →  no dependencies at all
-@canvas/ui         →  no dependency on @canvas/shell or @canvas/contracts
-@canvas/shell      →  may depend on @canvas/ui + @canvas/contracts
-plugins/*          →  may depend on @canvas/ui + @canvas/contracts  ⚠️ NEVER on @canvas/shell directly
+@riai/canvas-contracts  →  no dependencies at all
+@riai/canvas-ui         →  no dependency on @riai/canvas-shell or @riai/canvas-contracts
+@riai/canvas-shell      →  may depend on @riai/canvas-ui + @riai/canvas-contracts
+plugins/*          →  may depend on @riai/canvas-ui + @riai/canvas-contracts  ⚠️ NEVER on @riai/canvas-shell directly
 ```
 
-Plugins **never** import from `@canvas/shell` internals. The only legal shell
+Plugins **never** import from `@riai/canvas-shell` internals. The only legal shell
 imports for a plugin are:
 
 ```ts
-import { useAuth, useFeatureFlag } from '@canvas/contracts';   // hooks + types
-import type { PluginModule, RouteManifest } from '@canvas/contracts';
-import { ThemeProvider, componentOverrideRegistry, useToast } from '@canvas/ui';
+import { useAuth, useFeatureFlag } from '@riai/canvas-contracts';   // hooks + types
+import type { PluginModule, RouteManifest } from '@riai/canvas-contracts';
+import { ThemeProvider, componentOverrideRegistry, useToast } from '@riai/canvas-ui';
 ```
 
 If you find yourself writing `from '../../../shell/src/...'` or
-`from '@canvas/shell/src/...'` in a plugin — stop. That import violates the
-architecture. Put the needed contract in `@canvas/contracts` instead.
+`from '@riai/canvas-shell/src/...'` in a plugin — stop. That import violates the
+architecture. Put the needed contract in `@riai/canvas-contracts` instead.
 
 The dependency law is enforced by: `tests/architecture/dependency-rules.test.ts`
 (static source analysis — runs in CI and will fail the build on violation).
@@ -104,13 +104,13 @@ Consequences for every AI-generated code change:
    value is used, and only in dev.
 
 5. **`useAuth()` is the only auth surface for plugins.** Import it from
-   `@canvas/contracts` (the shell re-exports it too, but plugins use contracts to
+   `@riai/canvas-contracts` (the shell re-exports it too, but plugins use contracts to
    avoid depending on the shell). It returns `{ user, isAuthenticated, state,
    logout }`. There is no `getToken()` in the public surface by design.
 
 ```ts
 // Correct — plugin auth usage
-import { useAuth } from '@canvas/contracts';
+import { useAuth } from '@riai/canvas-contracts';
 
 const MyPage: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
@@ -126,7 +126,7 @@ const MyPage: React.FC = () => {
 Every plugin is a TypeScript module that exports a default `PluginModule` object.
 
 ```ts
-import type { PluginModule } from '@canvas/contracts';
+import type { PluginModule } from '@riai/canvas-contracts';
 
 const pluginModule: PluginModule = {
   id: 'my-plugin',                    // unique, kebab-case, stable
@@ -145,7 +145,7 @@ const pluginModule: PluginModule = {
     ],
   },
 
-  // Optional: override @canvas/ui components globally for this plugin's pages
+  // Optional: override @riai/canvas-ui components globally for this plugin's pages
   componentOverrides: {
     // 'ComponentDisplayName': ReplacementComponent,
   },
@@ -187,8 +187,8 @@ and router build from each plugin's `RouteManifest`.
 
 These are hard rules — the architectural tests will catch most of them.
 
-- ❌ Import from `@canvas/shell` internals (only `@canvas/shell` public barrel is allowed)
-- ❌ Import from another plugin (`@canvas/plugin-a` must not import from `@canvas/plugin-b`)
+- ❌ Import from `@riai/canvas-shell` internals (only `@riai/canvas-shell` public barrel is allowed)
+- ❌ Import from another plugin (`@riai/canvas-plugin-a` must not import from `@riai/canvas-plugin-b`)
 - ❌ Instantiate their own `BrowserRouter` or `createBrowserRouter`
 - ❌ Build or store `Authorization` headers in JavaScript
 - ❌ Call `localStorage` or `sessionStorage` for auth tokens
@@ -201,7 +201,7 @@ These are hard rules — the architectural tests will catch most of them.
 
 ## Styling rules
 
-The shell and `@canvas/ui` style with **inline styles + CSS custom properties**
+The shell and `@riai/canvas-ui` style with **inline styles + CSS custom properties**
 (`var(--color-*)`). There is **no Tailwind**, no Material UI (MUI), no
 styled-components, no CSS Modules in the framework itself. When you see MUI
 component names (Box, Paper, etc.) or Tailwind classes in a suggestion — don't use
@@ -253,7 +253,7 @@ import, don't comment out the test.
 Before implementing anything in these areas, check `questions/` at the repo root.
 These contain decisions that need stakeholder input before we build:
 
-- `questions/component-library.md` — @canvas/ui strategy, Storybook, token ownership
+- `questions/component-library.md` — @riai/canvas-ui strategy, Storybook, token ownership
 - `questions/plugin-model.md` — plugin discovery, Phase 2 triggers, auth gating
 - `questions/design-language.md` — per-plugin visual identity, UMP-Brief Figma
 - `questions/testing-strategy.md` — visual regression, CI requirements, E2E scope

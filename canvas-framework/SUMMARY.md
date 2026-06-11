@@ -16,7 +16,7 @@ opt-in generate→install→build e2e), and the MF path has been run host↔remo
 | Model (from the analysis) | What it means | Status here |
 |---|---|---|
 | **A — Monorepo workspace** | Shell + guests as workspace packages, source-consumed, one build | ✅ Done (this repo) |
-| **B — Published npm packages** | `@canvas/*` published; a product app installs them as versioned deps and deploys independently | ✅ Proven — packages build to `dist` (ESM/CJS/`.d.ts`), and a standalone app builds + runs against the **built** packages |
+| **B — Published npm packages** | `@riai/canvas-*` published; a product app installs them as versioned deps and deploys independently | ✅ Proven — packages build to `dist` (ESM/CJS/`.d.ts`), and a standalone app builds + runs against the **built** packages |
 | **C — Module Federation** | Shell (or any app) loads **remote** plugins at runtime from URLs (a "marketplace"), no host rebuild | ✅ Proven — a separately-built/served remote loads into a running shell with shared React |
 
 The team's current build is essentially **C** (shell loads remotes). This repo proves C
@@ -30,14 +30,14 @@ Canvas), so you get both: deploy the shell standalone with a marketplace of remo
 
 ```
 packages/
-  shell-contracts/  @canvas/contracts   — shared types + hooks (the seam): useAuth, usePlugins,
+  shell-contracts/  @riai/canvas-contracts   — shared types + hooks (the seam): useAuth, usePlugins,
                                             useFeatureFlag, RouteManifest, PluginModule, RuntimeConfig
-  ui/               @canvas/ui          — components, ThemeProvider, toasts (useToast), design tokens
-  shell/            @canvas/shell       — host: AppRoutes, CanvasProvider, pluginRegistry, DevPanel,
+  ui/               @riai/canvas-ui          — components, ThemeProvider, toasts (useToast), design tokens
+  shell/            @riai/canvas-shell       — host: AppRoutes, CanvasProvider, pluginRegistry, DevPanel,
                                             NotFound, auth adapters, routing, plugin lifecycle
-  federation/      @canvas/federation — createPluginConfig(): builds a plugin as an MF remote (Phase 2)
-  create-app/       @canvas/create-app  — app scaffolder
-  cli/              @canvas/cli         — dev CLI: canvas new workspace | new plugin | new app | list plugins
+  federation/      @riai/canvas-federation — createPluginConfig(): builds a plugin as an MF remote (Phase 2)
+  create-app/       @riai/canvas-create-app  — app scaffolder
+  cli/              @riai/canvas-cli         — dev CLI: canvas new workspace | new plugin | new app | list plugins
   plugins/
     hello-world-plugin/   skeleton guest
     kitchen-sink-plugin/  every-feature showcase (useAuth, requiredGroups, bypassLayout, overrides,
@@ -54,8 +54,8 @@ docs/                 full guides (see index below)
    shell reads it and wires the router + sidebar automatically — no shell edits.
 2. **Plugins can reskin.** `componentOverrides` (swap a shared component globally) and
    `themeTokens` (scoped CSS-var overrides) — without touching the shell or other plugins.
-3. **One enforced rule (the dependency law).** Plugins depend only on `@canvas/contracts`
-   and `@canvas/ui` — **never** `@canvas/shell`. Enforced by `tests/architecture/`. This is
+3. **One enforced rule (the dependency law).** Plugins depend only on `@riai/canvas-contracts`
+   and `@riai/canvas-ui` — **never** `@riai/canvas-shell`. Enforced by `tests/architecture/`. This is
    what makes plugins independently buildable and (Phase 2) independently deployable.
 
 ---
@@ -103,7 +103,7 @@ pnpm install
 # point @canvas at your private registry (.npmrc), then:
 pnpm build               # builds all four packages to dist
 pnpm publish:packages    # publishes contracts, ui, federation, shell
-# a product app then installs "@canvas/shell": "^x" etc. — no vendored copy.
+# a product app then installs "@riai/canvas-shell": "^x" etc. — no vendored copy.
 ```
 
 **Load remote plugins at runtime (Option C / marketplace):** build a plugin as a remote,
@@ -114,14 +114,14 @@ serve its `remoteEntry.js`, and list it in `VITE_CANVAS_PLUGINS` — see
 
 ## Relationship to the analysis
 
-Built against Camilo's requirements (R1–R8). Delivered: the `@canvas/contracts` seam,
+Built against Camilo's requirements (R1–R8). Delivered: the `@riai/canvas-contracts` seam,
 design-language isolation (overrides + tokens), runtime isolation (error boundaries),
 multi-guest readiness, no-big-bang migration path, and A→B→C all proven.
 
 **Deliberate deviations (worth knowing):**
-- **Naming** `@riai/*` → `@canvas/*` (made it a generic, reusable framework).
+- **Naming** `@riai/*` → `@riai/canvas-*` (made it a generic, reusable framework).
 - **No separate `@riai/ump-ui`** — per the later "force one design language + allow overrides"
-  decision, guests reskin via `componentOverrides`/`themeTokens` on the shared `@canvas/ui`.
+  decision, guests reskin via `componentOverrides`/`themeTokens` on the shared `@riai/canvas-ui`.
 - **The shell uses inline styles + CSS custom properties — not Tailwind.**
 
 ---
@@ -131,7 +131,7 @@ multi-guest readiness, no-big-bang migration path, and A→B→C all proven.
 - **Publishing** is wired and proven locally (built packages, `publish:packages` script), but
   the actual `npm publish` to a **private registry** needs your registry + credentials.
 - **CLI scaffold for the B model** — `new workspace` currently vendors a Canvas *source copy*
-  (great for dev-against-source); a "create an app that depends on the *published* `@canvas/*`"
+  (great for dev-against-source); a "create an app that depends on the *published* `@riai/canvas-*`"
   scaffold mode is the natural next step once published.
 - **Optional shell services not built** (deferred in the analysis too): `useModal`/`useConfirm`,
   breadcrumbs, `useShellNavigate`/base-path, analytics, i18n, an inter-plugin event bus. The

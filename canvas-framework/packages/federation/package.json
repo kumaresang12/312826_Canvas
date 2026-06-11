@@ -1,5 +1,5 @@
 {
-  "name": "@canvas/federation",
+  "name": "@riai/canvas-federation",
   "version": "0.0.1-alpha.0",
   "description": "Vite config factory for Canvas remote plugins — sets up Module Federation for independent plugin deploys.",
   "type": "module",

@@ -27,10 +27,10 @@ export default defineConfig({
   resolve: {
     alias: {
       // Mirror the shell's Vite aliases so tests can import packages from source
-      '@canvas/ui': resolve(__dirname, 'packages/ui/src/index.ts'),
-      '@canvas/contracts': resolve(__dirname, 'packages/shell-contracts/src/index.ts'),
-      '@canvas/example-plugin': resolve(__dirname, 'packages/plugins/hello-world-plugin/src/index.tsx'),
-      '@canvas/kitchen-sink': resolve(__dirname, 'packages/plugins/kitchen-sink-plugin/src/index.tsx'),
+      '@riai/canvas-ui': resolve(__dirname, 'packages/ui/src/index.ts'),
+      '@riai/canvas-contracts': resolve(__dirname, 'packages/shell-contracts/src/index.ts'),
+      '@riai/canvas-example-plugin': resolve(__dirname, 'packages/plugins/hello-world-plugin/src/index.tsx'),
+      '@riai/canvas-kitchen-sink': resolve(__dirname, 'packages/plugins/kitchen-sink-plugin/src/index.tsx'),
     },
   },
 });

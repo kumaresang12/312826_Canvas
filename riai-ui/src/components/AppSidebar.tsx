@@ -1,11 +1,11 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sidebar } from '@canvas/ui';
-import { SidebarNavItem } from '@canvas/shell';
-import { useAuth } from '@canvas/contracts';
+import { Sidebar } from '@riai/canvas-ui';
+import { SidebarNavItem } from '@riai/canvas-shell';
+import { useAuth } from '@riai/canvas-contracts';
 
 /**
- * riai-ui's smart sidebar — uses the dumb @canvas/ui Sidebar for the chrome
+ * riai-ui's smart sidebar — uses the dumb @riai/canvas-ui Sidebar for the chrome
  * and wires it to real auth + router. Nav items are defined here (not driven
  * by the plugin registry, unlike the shell's default Sidebar).
  *

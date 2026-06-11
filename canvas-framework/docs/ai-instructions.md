@@ -46,7 +46,7 @@ Rules a machine checks never go stale. Where a rule *can* be executable, make it
   and the plugin contract (`plugin-contract.test.ts`) — CI fails on violation.
 - **Recommended next:** add ESLint with `max-lines` (~250) + `max-lines-per-function`
   (~80) + `complexity` as **warnings**, and a `no-restricted-imports` rule banning
-  `@canvas/shell` from plugins. This catches the "god component" and seam mistakes at the
+  `@riai/canvas-shell` from plugins. This catches the "god component" and seam mistakes at the
   keystroke, independent of whether anyone read the instructions. (Known large file to
   refactor first: `packages/shell/src/components/DevPanel/DevPanel.tsx`.)
 - The prose instruction then just *explains* the enforced rule — they reinforce, not carry, it.

@@ -17,7 +17,7 @@ export interface RouteDefinition {
    *   - 'standard'   full-width with page padding
    *   - 'centered'   centred max-width column (home, forms, landing)
    *   - 'full-bleed' edge-to-edge, no padding (canvases, maps, embeds)
-   * Mirrors @canvas/ui PageLayoutVariant.
+   * Mirrors @riai/canvas-ui PageLayoutVariant.
    */
   layout?: 'standard' | 'centered' | 'full-bleed';
   /** Label shown in the sidebar nav. Omit to hide from nav. */

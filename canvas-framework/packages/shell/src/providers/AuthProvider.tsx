@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState, type ReactNode } from 'react';
-import type { AuthAdapter, AuthContextValue, AuthUser } from '@canvas/contracts';
+import type { AuthAdapter, AuthContextValue, AuthUser } from '@riai/canvas-contracts';
 import { AuthContext } from '../contexts/AuthContext';
 import { AuthConfigContext } from '../contexts/AuthConfigContext';
 import { LOGOUT_IN_PROGRESS_KEY } from '../auth/bff';

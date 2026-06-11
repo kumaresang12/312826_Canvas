@@ -9,7 +9,7 @@
     "strict": true,
     "skipLibCheck": true,
     "paths": {
-      "@canvas/contracts": ["../../shell-contracts/src/index.ts"]
+      "@riai/canvas-contracts": ["../../shell-contracts/src/index.ts"]
     }
   },
   "include": ["src"]

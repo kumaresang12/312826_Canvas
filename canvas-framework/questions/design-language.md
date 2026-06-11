@@ -13,10 +13,10 @@
   _Context: The original Accenture PowerPoint (written earlier) had listed a separate `@riai/ump-ui` based on Figma RIAI-4963 as a requirement. Ji's subsequent decision supersedes that. The PowerPoint reflects the earlier thinking, not the current direction._  
   - The `themeTokens` mechanism stays in the architecture — it costs nothing and will be needed when a future guest (e.g. `@riai/collaboration`) genuinely has its own visual brand
   - The `@riai/ump-ui` package is NOT planned
-  - UMP plugins will use Canvas tokens (`cream-*`, `ink-*`, `--riai-primary` etc.) and `@canvas/ui` components directly
+  - UMP plugins will use Canvas tokens (`cream-*`, `ink-*`, `--riai-primary` etc.) and `@riai/canvas-ui` components directly
 
-- [ ] **Can UMP-Brief plugins import from `@canvas/ui`, or just use the CSS tokens?**  
-  The PowerPoint (now superseded for UMP) said guests must not import `@canvas/ui`. Since Ji's decision means UMP shares the Canvas design language, this rule may be relaxed for UMP. Clarify on Monday — the answer affects the hello-world-plugin demo which currently imports from `@canvas/ui`.
+- [ ] **Can UMP-Brief plugins import from `@riai/canvas-ui`, or just use the CSS tokens?**  
+  The PowerPoint (now superseded for UMP) said guests must not import `@riai/canvas-ui`. Since Ji's decision means UMP shares the Canvas design language, this rule may be relaxed for UMP. Clarify on Monday — the answer affects the hello-world-plugin demo which currently imports from `@riai/canvas-ui`.
 
 - [ ] **Does the shell chrome (sidebar, header) ever change appearance when a plugin page is active?**  
   Current model: shell chrome is always outside the `PluginScopeWrapper`, so it never inherits plugin tokens. If the shell chrome *should* change (e.g. sidebar accent colour changes per plugin), that requires a different approach (context-based token injection rather than DOM scoping).

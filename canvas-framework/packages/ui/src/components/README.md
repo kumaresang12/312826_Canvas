@@ -1,7 +1,7 @@
-# @canvas/ui components
+# @riai/canvas-ui components
 
 Presentational building blocks for the shell. **No router, no auth, no app
-state** — the shell (`@canvas/shell`) composes these and wires them up. Every
+state** — the shell (`@riai/canvas-shell`) composes these and wires them up. Every
 component here is *core but overrideable* via the `componentOverrideRegistry`.
 
 ## Folders
@@ -24,7 +24,7 @@ Two complementary mechanisms:
 Replace a built-in everywhere it renders (shell + all plugins):
 
 ```ts
-import { componentOverrideRegistry } from '@canvas/ui';
+import { componentOverrideRegistry } from '@riai/canvas-ui';
 
 // Replace ONE full-page style:
 componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'my-app');
@@ -39,7 +39,7 @@ componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'my-app');
 Plugins do this declaratively via `PluginModule.componentOverrides`.
 
 ### 2. Composition props (shell-level)
-The composed chrome (Header/Sidebar/Layout) lives in `@canvas/shell` because it
+The composed chrome (Header/Sidebar/Layout) lives in `@riai/canvas-shell` because it
 needs the router + auth. Swap whole regions there:
 
 - `<AppRoutes layout={MyLayout} />` — replace the entire chrome.

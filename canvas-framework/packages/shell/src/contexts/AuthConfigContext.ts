@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import type { AuthUser } from '@canvas/contracts';
+import type { AuthUser } from '@riai/canvas-contracts';
 
 /**
  * Host-app auth behaviour, set once on `CanvasProvider` via the `auth` prop and read by

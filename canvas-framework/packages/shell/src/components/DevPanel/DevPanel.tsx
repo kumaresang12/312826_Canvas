@@ -16,8 +16,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { usePlugins } from '@canvas/contracts';
-import type { LoadedPlugin } from '@canvas/contracts';
+import { usePlugins } from '@riai/canvas-contracts';
+import type { LoadedPlugin } from '@riai/canvas-contracts';
 
 // ─── Bundle stats (written by scripts/generate-bundle-stats.mjs after build) ─
 
@@ -76,26 +76,26 @@ const LayerDiagram: React.FC<{ plugins: LoadedPlugin[] }> = ({ plugins }) => {
   const appName = (typeof document !== 'undefined' && document.title) || 'Host app';
 
   const layers = [
-    { label: '@canvas/shell', subtitle: 'auth · routing · layout · plugin lifecycle', color: C.shell, arrow: true },
-    { label: '@canvas/ui', subtitle: 'ThemeProvider · components · ComponentOverrideRegistry', color: C.ui, arrow: true },
-    { label: '@canvas/contracts', subtitle: 'types only · useAuth · usePlugins · zero runtime deps', color: C.contracts, arrow: false },
+    { label: '@riai/canvas-shell', subtitle: 'auth · routing · layout · plugin lifecycle', color: C.shell, arrow: true },
+    { label: '@riai/canvas-ui', subtitle: 'ThemeProvider · components · ComponentOverrideRegistry', color: C.ui, arrow: true },
+    { label: '@riai/canvas-contracts', subtitle: 'types only · useAuth · usePlugins · zero runtime deps', color: C.contracts, arrow: false },
   ];
 
   const pluginNames = plugins.map((p) => p.config.name);
   const pluginSubtitle =
     pluginNames.length > 0
-      ? `${pluginNames.join(' · ')}  ·  may import @canvas/ui + @canvas/contracts  ·  NEVER @canvas/shell`
-      : 'no plugins registered yet  ·  may import @canvas/ui + @canvas/contracts  ·  NEVER @canvas/shell';
+      ? `${pluginNames.join(' · ')}  ·  may import @riai/canvas-ui + @riai/canvas-contracts  ·  NEVER @riai/canvas-shell`
+      : 'no plugins registered yet  ·  may import @riai/canvas-ui + @riai/canvas-contracts  ·  NEVER @riai/canvas-shell';
 
   return (
     <div>
       <SectionTitle>Dependency Law</SectionTitle>
 
-      {/* Host app — this app (e.g. "Ump"): the only thing that imports @canvas/shell */}
+      {/* Host app — this app (e.g. "Ump"): the only thing that imports @riai/canvas-shell */}
       <LayerBox
         color={C.primary}
         label={`${appName}  (this app)`}
-        subtitle="host — composes @canvas/shell + registers plugins"
+        subtitle="host — composes @riai/canvas-shell + registers plugins"
       />
       <div style={{ textAlign: 'center', fontSize: 11, color: C.textSecondary, lineHeight: 1.2, margin: '2px 0' }}>↓ builds on</div>
 
@@ -738,7 +738,7 @@ const PluginLoadingModes: React.FC<{ plugins: LoadedPlugin[] }> = ({ plugins }) 
         <LayerBox
           color={C.plugin}
           label={`Remote / Module Federation · ${remote.length}`}
-          subtitle="Loaded at runtime from a URL via registry.registerRemote(config, url) — no rebuild of this app. React is shared as a singleton (@canvas/federation)."
+          subtitle="Loaded at runtime from a URL via registry.registerRemote(config, url) — no rebuild of this app. React is shared as a singleton (@riai/canvas-federation)."
         />
       </div>
       <Rule text="Both modes are supported today. Static suits in-repo plugins; Module Federation suits independently-deployed ones — pick per plugin, no migration required." />

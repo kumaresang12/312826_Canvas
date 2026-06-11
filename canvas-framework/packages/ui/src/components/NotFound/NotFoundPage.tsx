@@ -11,7 +11,7 @@ export interface NotFoundPageProps {
 /**
  * Dumb 404 page. No router dependency — receives the pathname as a prop.
  *
- * The router-aware shell wrapper (NotFound in @canvas/shell) calls useLocation
+ * The router-aware shell wrapper (NotFound in @riai/canvas-shell) calls useLocation
  * and passes pathname here. Overrideable via:
  *   componentOverrideRegistry.register('NotFoundPage', MyNotFound, 'my-plugin')
  */

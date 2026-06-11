@@ -5,12 +5,12 @@
 
 ---
 
-## `@canvas/ui` — Who can import it?
+## `@riai/canvas-ui` — Who can import it?
 
-The original Accenture PowerPoint said `@canvas/ui` is shell-only and guests must never import it. Ji's subsequent decision that UMP shares the Canvas design language means this rule may need to be relaxed specifically for UMP plugins.
+The original Accenture PowerPoint said `@riai/canvas-ui` is shell-only and guests must never import it. Ji's subsequent decision that UMP shares the Canvas design language means this rule may need to be relaxed specifically for UMP plugins.
 
-- [ ] **Can UMP-Brief plugins import from `@canvas/ui`?**  
-  The hello-world-plugin currently does this as a demo. If the answer is yes, `@canvas/ui` effectively becomes a shared component library (not shell-only). The dependency rule in AGENTS.md and the architecture tests should then reflect that guests _may_ import `@canvas/ui`.  
+- [ ] **Can UMP-Brief plugins import from `@riai/canvas-ui`?**  
+  The hello-world-plugin currently does this as a demo. If the answer is yes, `@riai/canvas-ui` effectively becomes a shared component library (not shell-only). The dependency rule in AGENTS.md and the architecture tests should then reflect that guests _may_ import `@riai/canvas-ui`.  
   If the answer is still no (guests bring their own UI, just share the tokens), the hello-world demo should be updated and the rule stays.  
   _This is a cheap clarification on Monday — the code handles either case._
 
@@ -19,20 +19,20 @@ The original Accenture PowerPoint said `@canvas/ui` is shell-only and guests mus
 ## Strategy
 
 - [ ] **Does the team actually want a shared component library?**  
-  Right now `@canvas/ui` is a skeleton — `ThemeProvider`, `useTheme`, `HelloWorld` (placeholder), and `ComponentOverrideRegistry`. There are no real UI components in it. Is building a shared component library a goal, or will each team (Canvas shell, UMP-Brief) write Tailwind inline as they go?
+  Right now `@riai/canvas-ui` is a skeleton — `ThemeProvider`, `useTheme`, `HelloWorld` (placeholder), and `ComponentOverrideRegistry`. There are no real UI components in it. Is building a shared component library a goal, or will each team (Canvas shell, UMP-Brief) write Tailwind inline as they go?
 
-- [ ] **Who owns `@canvas/ui`?**  
+- [ ] **Who owns `@riai/canvas-ui`?**  
   Is there a dedicated design system team? Or is this a shared contribution model where both teams (Canvas shell + any guest plugin teams) contribute? Or is it just the shell team?
 
-- [ ] **What is the relationship between `@canvas/ui` and UMP-Brief's Figma design?**  
-  UMP-Brief appears to have a distinct visual identity (separate Figma). Does UMP-Brief's plugin consume `@canvas/ui` components and override them, or does it bring its own component set entirely? The current `themeTokens` + `componentOverrides` contract supports both — but we need to know which model is expected.
+- [ ] **What is the relationship between `@riai/canvas-ui` and UMP-Brief's Figma design?**  
+  UMP-Brief appears to have a distinct visual identity (separate Figma). Does UMP-Brief's plugin consume `@riai/canvas-ui` components and override them, or does it bring its own component set entirely? The current `themeTokens` + `componentOverrides` contract supports both — but we need to know which model is expected.
 
 ---
 
 ## Tooling
 
 - [ ] **Storybook (or equivalent)?**  
-  Camilo's analysis did not mention Storybook or any component development environment. Before setting it up: is there enough in `@canvas/ui` to warrant it? The right trigger is "we have 3+ real components and multiple consumers" — we're not there yet.  
+  Camilo's analysis did not mention Storybook or any component development environment. Before setting it up: is there enough in `@riai/canvas-ui` to warrant it? The right trigger is "we have 3+ real components and multiple consumers" — we're not there yet.  
   _Options when ready:_ Storybook 8 in `packages/ui/`, scoped to that package only.
 
 - [ ] **Is there a Figma design file for the Canvas shell itself?**  

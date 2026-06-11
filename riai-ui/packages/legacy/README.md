@@ -6,7 +6,7 @@ architecture. It is deliberately temporary.
 
 ## Why this exists (read this first)
 
-We are moving the RIAI UI onto the Canvas framework (`@canvas/*`). We are **not** rewriting it
+We are moving the RIAI UI onto the Canvas framework (`@riai/canvas-*`). We are **not** rewriting it
 in a big bang, and we are **not** copying `web`'s code in here. Instead:
 
 - **`web/` stays the single source of truth.** Teams keep working in `web/` on their own
@@ -39,7 +39,7 @@ declares no deps of its own. Public assets are mirrored from `web/public` by
 
 > **These shims are LEGACY-ONLY — do NOT copy them into new plugins.** They exist solely because
 > the old `web` code calls `useAuth()` expecting web's *shape* (`status`, `userInfo`, `refreshSession`).
-> A **new** `@canvas` plugin just does `import { useAuth } from '@canvas/contracts'` and uses the
+> A **new** `@canvas` plugin just does `import { useAuth } from '@riai/canvas-contracts'` and uses the
 > shell's shape directly — the core auth is wired once by `CanvasProvider` in `riai-ui/src/App.tsx`
 > and reaches every plugin. The shims get deleted when the legacy auth consumers are gone.
 

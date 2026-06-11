@@ -1,4 +1,4 @@
-import type { AuthAdapter } from '@canvas/contracts';
+import type { AuthAdapter } from '@riai/canvas-contracts';
 import { getConfig } from '../config/runtime';
 
 /**

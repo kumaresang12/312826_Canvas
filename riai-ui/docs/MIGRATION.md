@@ -12,7 +12,7 @@
 
 ## 1. The model (where we are)
 
-`riai-ui` runs the Canvas shell (`@canvas/*`). The **entire live `web` app** is currently hosted by
+`riai-ui` runs the Canvas shell (`@riai/canvas-*`). The **entire live `web` app** is currently hosted by
 one interim plugin, `packages/legacy` (`@riai/legacy`), which **references `../web` source** (it does
 NOT copy it). See [`packages/legacy/README.md`](../packages/legacy/README.md).
 
@@ -34,7 +34,7 @@ incrementally**, pushing and testing each unit. Do **not** copy web's code whole
 in one go. `web` standalone is being retired (riai-ui is the deploy target); each migration shrinks
 `web` for real, and `web/` disappears when the last unit is out.
 
-**Shim discipline (so this isn't double effort):** `web` cannot import `@canvas/*`. So **pages are
+**Shim discipline (so this isn't double effort):** `web` cannot import `@riai/canvas-*`. So **pages are
 moved** into plugins and deleted from web (no bridge). Only **cross-cutting shared infra that
 remaining web pages depend on** (auth, the API client) gets a thin **riai-ui-boundary shim** — the
 only place that can wire still-in-web code to the framework. Those shims are few and transitional;
@@ -44,7 +44,7 @@ each is deleted when its last consuming page migrates. See **auth** below as the
 
 `riai-ui/vite.config.ts`'s `legacy-auth-shim` plugin redirects web's `useAuth` / `AuthProvider` /
 `ProtectedRoute` to shims in `packages/legacy/src/shims/auth/` backed by the shell's
-`@canvas/contracts` `useAuth` (BffCookieAdapter / Offline dev). The now-dead web auth files
+`@riai/canvas-contracts` `useAuth` (BffCookieAdapter / Offline dev). The now-dead web auth files
 (`useAuth`, `AuthProvider`, `ProtectedRoute`, `useTokenRefresh`, `useIdleSessionManager`, `BffAuthAPI`,
 `KeycloakAPI`, `pkce`) were **deleted from `web`**. Kept: `authUtils`, `keycloak.config`,
 `AuthSkeletonScreen`, `AuthCallback`, `types` (still used by the login/callback/logout pages, which
@@ -59,7 +59,7 @@ Every file you touch ends up in exactly one of these. Picking correctly is the w
 
 | Home | What goes here | Examples |
 |---|---|---|
-| **`canvas-framework` (`@canvas/*`)** | Product-agnostic. **Any** module (not just RIAI) would want it unchanged. Respects the Dependency Law. | Generic UI primitives, the plugin/route contracts, shell capabilities, the canvas engine, generic hooks (`useDebounce`). |
+| **`canvas-framework` (`@riai/canvas-*`)** | Product-agnostic. **Any** module (not just RIAI) would want it unchanged. Respects the Dependency Law. | Generic UI primitives, the plugin/route contracts, shell capabilities, the canvas engine, generic hooks (`useDebounce`). |
 | **`riai-ui/src/shared/`** (a RIAI-internal shared lib) | RIAI-specific, but used by **more than one** RIAI plugin. | RIAI API client, RIAI auth glue, cross-cutting stores (notifications, favorites), RIAI brand tokens/icons. |
 | **The plugin itself** (`riai-ui/packages/<feature>/`) | Used by **only that one** page/feature. | A page's bespoke components, its page-specific store/hooks, its mock data. |
 
@@ -85,7 +85,7 @@ riai-ui/
       api/             ← from web/src/api  (RIAI backend client)
       stores/          ← cross-cutting stores promoted here when a 2nd plugin needs them
       auth/            ← RIAI auth glue not handled by the shell
-      icons/ theme/    ← RIAI brand assets (until/unless promoted to @canvas/ui)
+      icons/ theme/    ← RIAI brand assets (until/unless promoted to @riai/canvas-ui)
   packages/
     legacy/            ← the shrinking interim bridge
     marketplace/       ← migrated plugins, one per feature
@@ -120,7 +120,7 @@ From `web/src/router/paths.ts` + `routes.tsx`. **Effort:** S(≤1d) · M(2–4d)
 
 | web page | Disposition |
 |---|---|
-| TypographyDemo, IconShowcasePage, DropdownDemo, SuccessToastExample, ExampleScreen, Loader | **Drop.** These are component demos → become **Storybook stories/examples in `@canvas/ui`** (or the owning package), not routes. |
+| TypographyDemo, IconShowcasePage, DropdownDemo, SuccessToastExample, ExampleScreen, Loader | **Drop.** These are component demos → become **Storybook stories/examples in `@riai/canvas-ui`** (or the owning package), not routes. |
 | LoginPage, AuthCallback, AuthLogoutPage, UnauthorizedPage | **Retire**, don't port. Auth becomes the shell's **BFF-cookie `CanvasProvider`/`useAuth`** (Phase 3.4). Keep them in the legacy bridge until auth is switched over. |
 | NotFoundPage | **Drop** — the shell provides a 404 (overridable). |
 
@@ -142,7 +142,7 @@ Given a target (e.g. "marketplace"):
    then `pnpm install`. (Auto-discovered by `src/plugins/index.ts`.)
 5. **Build the page** in the plugin, rebuilt to standard — don't just copy:
    - Page + plugin-local components/hooks/stores live in the plugin.
-   - Shared deps imported from `@canvas/ui` / `@canvas/contracts` or `@/shared/*`.
+   - Shared deps imported from `@riai/canvas-ui` / `@riai/canvas-contracts` or `@/shared/*`.
    - **Add: unit tests, a Storybook story, an example/fixture, offline mock data**, and design-language
      isolation (`themeTokens` if it needs RIAI brand scoping).
 6. **Register routes.** In the plugin's `PluginModule.routeManifest`, claim the page's specific
@@ -168,9 +168,9 @@ Journey/Canvas clusters are **blocked** until the relevant ones land.
 
 | web area | Files | Likely home | Notes |
 |---|---|---|---|
-| `@reinvention-ai/canvas-core` **UI primitives** (Button, Input, Dropdown, TextArea, Toast, Typography, IconButton, ChatTextArea, EllipseLoader) | `web/library/components` | **`@canvas/ui`** (framework) | Generic; already shared with the VS Code fork → strong framework case. Reconcile with existing `@canvas/ui` components. |
-| `@reinvention-ai/canvas-core` **engine** (canvas-engine/events/state, nodes, connections, types) | `web/library/core,nodes,connections` | **framework** (e.g. a `@canvas/canvas-engine` pkg) *or* `riai-ui/src/shared` | Used by web **and** vscode-fork. If other modules want a node/canvas engine → framework; if it's RIAI-journey-specific → shared. Decide when the journey plugin is tackled. |
-| `mcp/` (MCP console, integration, schemas) | 30 files | **own plugin** `@riai/mcp` or framework `@canvas/mcp` | Called out as a future guest. Big subsystem. |
+| `@reinvention-ai/canvas-core` **UI primitives** (Button, Input, Dropdown, TextArea, Toast, Typography, IconButton, ChatTextArea, EllipseLoader) | `web/library/components` | **`@riai/canvas-ui`** (framework) | Generic; already shared with the VS Code fork → strong framework case. Reconcile with existing `@riai/canvas-ui` components. |
+| `@reinvention-ai/canvas-core` **engine** (canvas-engine/events/state, nodes, connections, types) | `web/library/core,nodes,connections` | **framework** (e.g. a `@riai/canvas-canvas-engine` pkg) *or* `riai-ui/src/shared` | Used by web **and** vscode-fork. If other modules want a node/canvas engine → framework; if it's RIAI-journey-specific → shared. Decide when the journey plugin is tackled. |
+| `mcp/` (MCP console, integration, schemas) | 30 files | **own plugin** `@riai/mcp` or framework `@riai/canvas-mcp` | Called out as a future guest. Big subsystem. |
 | `collaboration/` (yjs) | 2 + `components/collaboration` | framework capability or `riai-ui/src/shared` | Real-time collab is generic → framework candidate. |
 | `llm-form-engine/` (dynamic forms from LLM metadata) | 11 files | **own plugin** or framework | Future guest; self-contained-ish. |
 | `chat/` (+ `components/chat`) | chat UI/hooks | shared or part of `journey` plugin | Coupled to canvas/playground. |
@@ -178,8 +178,8 @@ Journey/Canvas clusters are **blocked** until the relevant ones land.
 | `contexts/` | 9 | with their plugin, or `shared` | JourneyFlow* → journey; Projects → projects/shared; Theme → shell. |
 | `api/` | 7 (session-api etc.) | **`riai-ui/src/shared/api`** | RIAI backend client. |
 | `hooks/` | 24 | split: generic → framework; RIAI cross-cutting → `shared`; page-specific → plugin | e.g. `useAuth` → shell; format/util hooks → framework. |
-| `icons/` | 87 | `@canvas/ui` icons (generic) or `riai-ui/src/shared/icons` (brand) | |
-| `utils/`, `theme/`, `styles/`, `constants/` | — | generic → framework; RIAI → `shared`; brand tokens → `@canvas/ui` theme or shell branding | The `--riai-*` token rename is its own deferred task. |
+| `icons/` | 87 | `@riai/canvas-ui` icons (generic) or `riai-ui/src/shared/icons` (brand) | |
+| `utils/`, `theme/`, `styles/`, `constants/` | — | generic → framework; RIAI → `shared`; brand tokens → `@riai/canvas-ui` theme or shell branding | The `--riai-*` token rename is its own deferred task. |
 
 ---
 
@@ -190,7 +190,7 @@ Journey/Canvas clusters are **blocked** until the relevant ones land.
    document the pattern. Refine this guide from what you learn.
 2. **Leaf/CRUD pages** — favorites, marketplace, collections, support, prompt-library, dashboard/ams.
    These parallelize across people/AIs once the recipe is solid.
-3. **Shared infra** (§6) — `api`, cross-cutting stores, `@canvas/ui` reconciliation of canvas-core
+3. **Shared infra** (§6) — `api`, cross-cutting stores, `@riai/canvas-ui` reconciliation of canvas-core
    primitives. Unblocks the heavy pages.
 4. **Medium** — home, agents.
 5. **Heavy** — projects (after its stores/components are placed).
@@ -222,7 +222,7 @@ Tick as completed. (Keep this current — it's the at-a-glance effort/▢progres
 - [ ] `dashboard` / `ams`
 - [ ] `home`
 - [ ] `agents` (+ review-and-publish)
-- [ ] **shared infra**: `api`, cross-cutting stores, `@canvas/ui` ← canvas-core primitives
+- [ ] **shared infra**: `api`, cross-cutting stores, `@riai/canvas-ui` ← canvas-core primitives
 - [ ] `projects` (+ project/step configuration)
 - [ ] **canvas-core engine** placement decision (framework vs shared)
 - [ ] `mcp`
@@ -231,7 +231,7 @@ Tick as completed. (Keep this current — it's the at-a-glance effort/▢progres
 - [ ] `journey` / `canvas` / `strategy` / `playground` (core cluster)
 - [x] **auth core** → shell BFF auth via `legacy-auth-shim` (web auth impl deleted) ✅
 - [ ] auth finish: retire login/callback/logout pages + remaining `authUtils`/`keycloak.config`
-- [ ] demos → Storybook stories in `@canvas/ui`; drop demo routes
+- [ ] demos → Storybook stories in `@riai/canvas-ui`; drop demo routes
 - [ ] **delete `web/`** + aliases + bridge + root workspace cleanup
 
 ---

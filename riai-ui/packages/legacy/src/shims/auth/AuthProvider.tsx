@@ -1,6 +1,6 @@
 // Shim: replaces the legacy web app's AuthProvider with one backed by the Canvas
-// shell's auth (@canvas/shell's CanvasProvider → BffCookieAdapter in prod /
-// OfflineDevelopmentAdapter in dev), exposed via @canvas/contracts' useAuth().
+// shell's auth (@riai/canvas-shell's CanvasProvider → BffCookieAdapter in prod /
+// OfflineDevelopmentAdapter in dev), exposed via @riai/canvas-contracts' useAuth().
 //
 // riai-ui's vite.config `legacy-auth-shim` plugin redirects web/src/auth's
 // useAuth / AuthProvider / ProtectedRoute modules to these shims — so the LIVE web
@@ -10,7 +10,7 @@
 //
 // This shim reproduces web's AuthContextValue shape so legacy components keep working.
 import React, { createContext, useEffect } from 'react';
-import { useAuth as useShellAuth } from '@canvas/contracts';
+import { useAuth as useShellAuth } from '@riai/canvas-contracts';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 

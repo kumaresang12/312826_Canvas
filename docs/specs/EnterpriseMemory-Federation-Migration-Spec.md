@@ -35,7 +35,7 @@ The `web` application loads enterprise-memory as a micro-frontend, but this wiri
 ## 3. Non-Goals
 
 - Deleting `web/src/micro-frontends/` — that is a separate PR, done once EM is confirmed working in the new shell.
-- Publishing `@canvas/contracts`, `@canvas/federation`, or `@riai/contracts` to an npm registry — tracked separately.
+- Publishing `@riai/canvas-contracts`, `@riai/canvas-federation`, or `@riai/contracts` to an npm registry — tracked separately.
 - Migrating any other micro-frontend from `web`.
 - Changes to the enterprise-memory backend.
 
@@ -77,9 +77,9 @@ interface PluginModule {
 
 The shell reads the `routeManifest` and automatically wires up React Router routes and sidebar entries. No shell code changes are needed to add a new plugin.
 
-The `@canvas/federation` package (`canvas-framework/packages/federation`) provides `createPluginConfig(pluginId, entry)` — a Vite config factory that sets up Module Federation with the correct name, expose path (`./plugin`), and shared React singleton. Plugin teams use this in their `vite.config.ts`.
+The `@riai/canvas-federation` package (`canvas-framework/packages/federation`) provides `createPluginConfig(pluginId, entry)` — a Vite config factory that sets up Module Federation with the correct name, expose path (`./plugin`), and shared React singleton. Plugin teams use this in their `vite.config.ts`.
 
-The `@canvas/contracts` package (`canvas-framework/packages/shell-contracts`) defines the `PluginModule` interface and provides hooks (`useAuth`, `usePlugins`, `useFeatureFlag`) that plugins can use to access framework state. Plugins import from `@canvas/contracts` only — never from `@canvas/shell`.
+The `@riai/canvas-contracts` package (`canvas-framework/packages/shell-contracts`) defines the `PluginModule` interface and provides hooks (`useAuth`, `usePlugins`, `useFeatureFlag`) that plugins can use to access framework state. Plugins import from `@riai/canvas-contracts` only — never from `@riai/canvas-shell`.
 
 ### 4.2 The typed event system
 
@@ -88,7 +88,7 @@ Plugins need to communicate with the shell (e.g. signal a 401 so the shell trigg
 The solution is a **typed event catalog** with three layers:
 
 ```
-@canvas/contracts     CanvasEventMap — framework events every plugin can use
+@riai/canvas-contracts     CanvasEventMap — framework events every plugin can use
        ↑ augments
 @riai/contracts       Product-level events specific to riai-ui
        ↑ optional devDependency (or local re-declaration)
@@ -99,14 +99,14 @@ plugin repos          Consume framework events directly; consume product events
 **`CanvasEventMap`** is a TypeScript `interface` — intentionally chosen over a type alias so other packages can extend it via declaration merging without touching the framework:
 
 ```ts
-// @canvas/contracts
+// @riai/canvas-contracts
 export interface CanvasEventMap {
   'auth:required': void;   // plugin API got 401/403 → shell should logout
   'auth:logout':   void;   // shell is logging out — plugins can clear caches
 }
 ```
 
-Product-level events (e.g. `'riai:tenant:scope-changed'`) belong in `@riai/contracts`, not `@canvas/contracts`. Adding an event to the framework requires a PR to canvas-framework; adding a product event only requires a change to `@riai/contracts`.
+Product-level events (e.g. `'riai:tenant:scope-changed'`) belong in `@riai/contracts`, not `@riai/canvas-contracts`. Adding an event to the framework requires a PR to canvas-framework; adding a product event only requires a change to `@riai/contracts`.
 
 **Two APIs, one underlying mechanism** — both dispatch/listen via DOM `CustomEvent` (namespaced as `canvas:<event-name>`), which is natively shared across all Module Federation bundles via `window`. No singleton deduplication concerns:
 
@@ -123,7 +123,7 @@ useOn('riai:tenant:scope-changed', ({ tenantId }) => refetch(tenantId)); // with
 
 ```ts
 // web/src/riai-events.d.ts  (short-term, owned by the plugin)
-declare module '@canvas/contracts' {
+declare module '@riai/canvas-contracts' {
   interface CanvasEventMap {
     'riai:tenant:scope-changed': { tenantId: string; scope: string };
   }
@@ -155,7 +155,7 @@ Enterprise-memory does not currently use any product-level riai events, so no lo
 
 ### 5.2 Module Federation protocol
 
-Enterprise-memory currently builds with `@originjs/vite-plugin-federation` (v1). The canvas-framework shell uses `@module-federation/runtime`'s `loadRemote()` (v2). These are wire-incompatible — the new shell **cannot load** the current enterprise-memory build at all. Adopting `createPluginConfig()` from `@canvas/federation` fixes this by switching to the v2 protocol.
+Enterprise-memory currently builds with `@originjs/vite-plugin-federation` (v1). The canvas-framework shell uses `@module-federation/runtime`'s `loadRemote()` (v2). These are wire-incompatible — the new shell **cannot load** the current enterprise-memory build at all. Adopting `createPluginConfig()` from `@riai/canvas-federation` fixes this by switching to the v2 protocol.
 
 ### 5.3 Plugin entry point
 
@@ -163,7 +163,7 @@ The shell calls `loadRemote('enterprise-memory-admin/plugin')` and expects a `Pl
 
 ### 5.4 Self-mounting workaround
 
-`EnterpriseMemoryAdminApp.tsx` uses `createRoot` to self-mount in production — a workaround for the old Canvas host's inability to share React properly. With `@canvas/federation`'s React singleton sharing, this workaround is unnecessary. The new `plugin.ts` should wrap `EnterpriseMemoryAdminDashboard` directly, bypassing `EnterpriseMemoryAdminApp` entirely.
+`EnterpriseMemoryAdminApp.tsx` uses `createRoot` to self-mount in production — a workaround for the old Canvas host's inability to share React properly. With `@riai/canvas-federation`'s React singleton sharing, this workaround is unnecessary. The new `plugin.ts` should wrap `EnterpriseMemoryAdminDashboard` directly, bypassing `EnterpriseMemoryAdminApp` entirely.
 
 ---
 
@@ -187,7 +187,7 @@ import { useEffect, useCallback } from 'react';
  * (e.g. @riai/contracts) and plugin repos can extend it without touching
  * this package:
  *
- *   declare module '@canvas/contracts' {
+ *   declare module '@riai/canvas-contracts' {
  *     interface CanvasEventMap {
  *       'riai:tenant:scope-changed': { tenantId: string; scope: string };
  *     }
@@ -277,7 +277,7 @@ export { CanvasEventMap, emitCanvasEvent, useOn, useEmit } from './events';
 Replace the raw `addEventListener` approach (previously proposed as `CANVAS_AUTH_REQUIRED_EVENT`) with `useOn`. Add the import and a single hook call after `useIdleSessionManager`:
 
 ```ts
-import { useOn } from '@canvas/contracts';
+import { useOn } from '@riai/canvas-contracts';
 
 // Inside AuthProvider component body, after useIdleSessionManager:
 useOn('auth:required', () => { void adapter?.logout(); });
@@ -315,7 +315,7 @@ This package is `private: true` for now. It is not published. Its purpose at thi
   "name": "@riai/contracts",
   "version": "0.0.1",
   "private": true,
-  "description": "Product-level contracts for riai-ui — augments @canvas/contracts with riai-specific event types and any other product-layer interfaces.",
+  "description": "Product-level contracts for riai-ui — augments @riai/canvas-contracts with riai-specific event types and any other product-layer interfaces.",
   "type": "module",
   "exports": {
     ".": {
@@ -324,7 +324,7 @@ This package is `private: true` for now. It is not published. Its purpose at thi
     }
   },
   "dependencies": {
-    "@canvas/contracts": "file:../../../canvas-framework/packages/shell-contracts"
+    "@riai/canvas-contracts": "file:../../../canvas-framework/packages/shell-contracts"
   }
 }
 ```
@@ -353,7 +353,7 @@ The augmentation file. This is where riai-ui declares product-level events. Empt
 /**
  * riai-ui product-level event augmentations.
  *
- * Extends CanvasEventMap from @canvas/contracts with events that are specific
+ * Extends CanvasEventMap from @riai/canvas-contracts with events that are specific
  * to riai-ui and meaningless to the framework itself.
  *
  * Naming convention: all riai-ui events are prefixed 'riai:'
@@ -366,7 +366,7 @@ The augmentation file. This is where riai-ui declares product-level events. Empt
  *   Copy the specific event declarations into the plugin's own riai-events.d.ts
  *   and remove the copy once @riai/contracts becomes a devDependency.
  */
-declare module '@canvas/contracts' {
+declare module '@riai/canvas-contracts' {
   interface CanvasEventMap {
     // Add riai-ui product events here as they are needed.
     // Example (uncomment and adapt when required):
@@ -381,9 +381,9 @@ export {};  // ensure this file is treated as a module, not a global script
 #### `riai-ui/packages/contracts/src/index.ts`
 
 ```ts
-// Re-export everything from @canvas/contracts so consumers can use
-// @riai/contracts as a drop-in replacement for @canvas/contracts.
-export * from '@canvas/contracts';
+// Re-export everything from @riai/canvas-contracts so consumers can use
+// @riai/contracts as a drop-in replacement for @riai/canvas-contracts.
+export * from '@riai/canvas-contracts';
 
 // Side-effect import — ensures the CanvasEventMap augmentation in
 // events.ts is applied whenever @riai/contracts is imported.
@@ -407,13 +407,13 @@ Documents/Reinvention AI/
 
 #### `web/package.json`
 
-1. Add `@canvas/contracts` to `dependencies`:
+1. Add `@riai/canvas-contracts` to `dependencies`:
    ```json
-   "@canvas/contracts": "file:../../312826_Canvas/canvas-framework/packages/shell-contracts"
+   "@riai/canvas-contracts": "file:../../312826_Canvas/canvas-framework/packages/shell-contracts"
    ```
-2. Add `@canvas/federation` and `vitest` to `devDependencies`:
+2. Add `@riai/canvas-federation` and `vitest` to `devDependencies`:
    ```json
-   "@canvas/federation": "file:../../312826_Canvas/canvas-framework/packages/federation",
+   "@riai/canvas-federation": "file:../../312826_Canvas/canvas-framework/packages/federation",
    "vitest": "^2.1.0"
    ```
 3. Remove `@originjs/vite-plugin-federation` from `devDependencies`.
@@ -424,11 +424,11 @@ Documents/Reinvention AI/
 
 #### `web/vite.config.ts`
 
-Replace the `federation(...)` plugin block with `createPluginConfig()` from `@canvas/federation`. The rest of the config (CSS/postcss, proxy, port, build flags) is preserved in a `mergeConfig` layer:
+Replace the `federation(...)` plugin block with `createPluginConfig()` from `@riai/canvas-federation`. The rest of the config (CSS/postcss, proxy, port, build flags) is preserved in a `mergeConfig` layer:
 
 ```ts
 import { mergeConfig, defineConfig, loadEnv } from 'vite';
-import { createPluginConfig } from '@canvas/federation';
+import { createPluginConfig } from '@riai/canvas-federation';
 import autoprefixer from 'autoprefixer';
 import tailwindcss from 'tailwindcss';
 
@@ -498,7 +498,7 @@ The `PluginModule` entry point. Wraps `EnterpriseMemoryAdminDashboard` directly 
 
 ```ts
 import React from 'react';
-import type { PluginModule } from '@canvas/contracts';
+import type { PluginModule } from '@riai/canvas-contracts';
 import { EnterpriseMemoryAdminDashboard } from './components/dashboard/EnterpriseMemoryAdminDashboard';
 
 const EmbeddedDashboard: React.FC = () => <EnterpriseMemoryAdminDashboard embedded />;
@@ -540,7 +540,7 @@ Replace the raw string event dispatch with the typed `emitCanvasEvent`:
 
 ```ts
 // Add import at top of file
-import { emitCanvasEvent } from '@canvas/contracts';
+import { emitCanvasEvent } from '@riai/canvas-contracts';
 
 // Replace (line ~80):
 // window.dispatchEvent(new CustomEvent('canvas-auth-required'));
@@ -647,7 +647,7 @@ describe('enterprise-memory-admin plugin contract', () => {
 After all changes are made:
 
 ```bash
-# Step 1 — Install EM dependencies (picks up @canvas/contracts and @canvas/federation)
+# Step 1 — Install EM dependencies (picks up @riai/canvas-contracts and @riai/canvas-federation)
 cd 312826_canvas-enterprise-memory/web
 pnpm install
 
@@ -689,8 +689,8 @@ pnpm dev
 
 | Dependency | Status | Notes |
 |---|---|---|
-| `@canvas/contracts` dist rebuilt | Required | Run `npm run build` after adding `events.ts` |
-| `@canvas/federation` dist built | Already done | `dist/` exists on `feat/RIAI-0000-ui-rearch-npm-packages` |
+| `@riai/canvas-contracts` dist rebuilt | Required | Run `npm run build` after adding `events.ts` |
+| `@riai/canvas-federation` dist built | Already done | `dist/` exists on `feat/RIAI-0000-ui-rearch-npm-packages` |
 | Both repos in same parent folder | Already done | Both are under `Documents/Reinvention AI/` |
 | canvas-framework tests passing before starting | Recommended | Run `pnpm test` from `canvas-framework/` to establish baseline |
 | `@riai/contracts` scaffold in place | Part of this spec | Created in `riai-ui/packages/contracts/` |
@@ -701,7 +701,7 @@ pnpm dev
 
 1. **Delete `web/src/micro-frontends/`** — separate PR once EM is confirmed working in the new shell.
 
-2. **Publish `@canvas/contracts`, `@canvas/federation`, `@riai/contracts`** — `file:` references work locally but break in CI for teams without all repos checked out. The `canvas-framework` root already has a `publish:packages` script. Once published, all `file:` references are replaced with versioned package references.
+2. **Publish `@riai/canvas-contracts`, `@riai/canvas-federation`, `@riai/contracts`** — `file:` references work locally but break in CI for teams without all repos checked out. The `canvas-framework` root already has a `publish:packages` script. Once published, all `file:` references are replaced with versioned package references.
 
 3. **Refactor `EnterpriseMemoryAdminApp.tsx`** — the self-mounting `createRoot` pattern is unused with the new shell. Remove or simplify in a follow-up cleanup PR.
 

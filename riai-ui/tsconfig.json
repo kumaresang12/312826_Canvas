@@ -17,9 +17,9 @@
     "jsx": "react-jsx",
     "strict": true,
     "paths": {
-      "@canvas/contracts": ["../canvas-framework/packages/shell-contracts/src/index.ts"],
-      "@canvas/ui": ["../canvas-framework/packages/ui/src/index.ts"],
-      "@canvas/shell": ["../canvas-framework/packages/shell/src/index.ts"],
+      "@riai/canvas-contracts": ["../canvas-framework/packages/shell-contracts/src/index.ts"],
+      "@riai/canvas-ui": ["../canvas-framework/packages/ui/src/index.ts"],
+      "@riai/canvas-shell": ["../canvas-framework/packages/shell/src/index.ts"],
       "@reinvention-ai/canvas-core": ["../web/library/index.ts"],
       "@reinvention-ai/canvas-core/*": ["../web/library/*"],
       "@/*": ["../web/src/*"]

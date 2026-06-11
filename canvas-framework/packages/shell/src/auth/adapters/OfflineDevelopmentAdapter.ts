@@ -1,4 +1,4 @@
-import type { AuthAdapter, AuthUser } from '@canvas/contracts';
+import type { AuthAdapter, AuthUser } from '@riai/canvas-contracts';
 
 const DEV_USER: AuthUser = {
   email: 'dev@riai.local',

@@ -30,7 +30,7 @@ Browser                  BFF                    Keycloak / Upstream API
 ## `useAuth()` — The plugin API
 
 ```tsx
-import { useAuth } from '@canvas/contracts';
+import { useAuth } from '@riai/canvas-contracts';
 
 const MyComponent: React.FC = () => {
   const { user, isAuthenticated, state, logout } = useAuth();
@@ -122,7 +122,7 @@ Both the `AuthProvider` (whether to bounce to SSO) and the `RouteGuard` (how to 
 
 ## Auth Adapters
 
-The shell selects an adapter at startup based on the `VITE_CANVAS_AUTH` config value. Both adapters satisfy the `AuthAdapter` interface from `@canvas/contracts`.
+The shell selects an adapter at startup based on the `VITE_CANVAS_AUTH` config value. Both adapters satisfy the `AuthAdapter` interface from `@riai/canvas-contracts`.
 
 ### `BffCookieAdapter` — Production
 
@@ -187,7 +187,7 @@ This means you can develop and test any plugin that gates on `riai-developers` g
 If a new deployment environment requires a different auth mechanism (e.g. VS Code extension token bridge, PKCE flow for a non-BFF deployment), add a new adapter:
 
 1. Create `packages/shell/src/auth/adapters/MyNewAdapter.ts`
-2. Implement the `AuthAdapter` interface from `@canvas/contracts`
+2. Implement the `AuthAdapter` interface from `@riai/canvas-contracts`
 3. Add a case to `packages/shell/src/auth/Adapters.ts`:
 
 ```ts

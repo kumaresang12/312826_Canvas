@@ -1,15 +1,15 @@
 {
-  "name": "@canvas/plugin-tools",
+  "name": "@riai/canvas-plugin-tools",
   "version": "0.0.1",
   "private": true,
-  "description": "Build system for Canvas plugins — wraps @canvas/federation for monorepo builds.",
+  "description": "Build system for Canvas plugins — wraps @riai/canvas-federation for monorepo builds.",
   "scripts": {
     "build": "tsx build-plugins.ts",
     "dev": "tsx build-plugins.ts --watch",
     "serve": "tsx dev-server.ts"
   },
   "dependencies": {
-    "@canvas/federation": "workspace:*"
+    "@riai/canvas-federation": "workspace:*"
   },
   "devDependencies": {
     "@module-federation/vite": "^1.16.4",

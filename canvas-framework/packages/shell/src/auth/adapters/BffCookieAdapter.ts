@@ -1,4 +1,4 @@
-import type { AuthAdapter, AuthUser } from '@canvas/contracts';
+import type { AuthAdapter, AuthUser } from '@riai/canvas-contracts';
 import { authFetch } from '../../api/auth-fetch';
 import {
   buildApiUrl,

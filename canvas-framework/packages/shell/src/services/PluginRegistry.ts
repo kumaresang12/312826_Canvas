@@ -1,8 +1,8 @@
 import { init, loadRemote } from '@module-federation/runtime';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import type { LoadedPlugin, PluginConfig, PluginModule } from '@canvas/contracts';
-import { componentOverrideRegistry } from '@canvas/ui';
+import type { LoadedPlugin, PluginConfig, PluginModule } from '@riai/canvas-contracts';
+import { componentOverrideRegistry } from '@riai/canvas-ui';
 
 /**
  * Central registry for all plugins (guest apps) loaded into the shell.

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { NotificationBell, SupportIcon, ThemeToggleButton, useTheme } from '@canvas/ui';
+import { NotificationBell, SupportIcon, ThemeToggleButton, useTheme } from '@riai/canvas-ui';
 import { useBranding } from '../../branding/BrandingContext';
 import type { ShellSupportConfig } from '../../branding/BrandingContext';
 

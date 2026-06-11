@@ -8,7 +8,7 @@ There are two ways to start:
 
 | Command | Use it when |
 |---|---|
-| `canvas new workspace <name>` | **Recommended.** A product app with its own copy of the framework, as a sibling of `canvas/`. Self-contained; migrates cleanly to published `@canvas/*` later. |
+| `canvas new workspace <name>` | **Recommended.** A product app with its own copy of the framework, as a sibling of `canvas/`. Self-contained; migrates cleanly to published `@riai/canvas-*` later. |
 | `canvas new app <name> [--outdir <path>]` | A standalone shell app **without** the framework copy — e.g. inside an existing workspace, or a quick experiment. |
 
 > The CLI runs via `tsx`. From the framework root: `tsx packages/cli/src/index.ts <command>`. Inside a generated workspace: `tsx canvas/packages/cli/src/index.ts <command>`. See [cli.md](./cli.md).
@@ -36,7 +36,7 @@ ump/
     vite-env.d.ts
   packages/               local plugins you build (created on demand)
   index.html
-  vite.config.ts          aliases @canvas/* → ./canvas/ source (no build step; HMR works)
+  vite.config.ts          aliases @riai/canvas-* → ./canvas/ source (no build step; HMR works)
   scripts/bundle-stats.mjs
   package.json            the app AND the pnpm workspace root
   pnpm-workspace.yaml      wires canvas/packages/* + packages/* together
@@ -50,7 +50,7 @@ pnpm install
 pnpm dev          # http://localhost:5173
 ```
 
-The app's `vite.config.ts` aliases `@canvas/*` to the copied `canvas/` **source**, so
+The app's `vite.config.ts` aliases `@riai/canvas-*` to the copied `canvas/` **source**, so
 there's no build step for the framework and HMR works across the boundary.
 
 ---
@@ -61,8 +61,8 @@ The generated `App.tsx` composes the provider stack:
 
 ```tsx
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@canvas/shell';
-import { ThemeProvider } from '@canvas/ui';
+import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
+import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 
 registerPlugins(pluginRegistry);
@@ -149,7 +149,7 @@ to RIAI defaults):
 registry (e.g. `'StandardPageLayout' | 'CenteredPageLayout' | 'FullBleedPageLayout'`):
 
 ```ts
-import { componentOverrideRegistry } from '@canvas/ui';
+import { componentOverrideRegistry } from '@riai/canvas-ui';
 componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'ump');
 ```
 
@@ -186,15 +186,15 @@ Full plugin guide: [building-a-plugin.md](./building-a-plugin.md).
 
 ## 6. Shell services your pages & plugins can use
 
-Imported from `@canvas/contracts` / `@canvas/ui` — never from `@canvas/shell`:
+Imported from `@riai/canvas-contracts` / `@riai/canvas-ui` — never from `@riai/canvas-shell`:
 
 | Hook | From | Purpose |
 |---|---|---|
-| `useAuth()` | `@canvas/contracts` | Current user, auth state, logout |
-| `useToast()` | `@canvas/ui` | Fire toasts into the shell-wide stack |
-| `useFeatureFlag(name)` / `useFlags()` | `@canvas/contracts` | Read feature flags |
-| `usePlugins()` | `@canvas/contracts` | Live registry of loaded plugins |
-| `useTheme()` | `@canvas/ui` | Light/dark theme state |
+| `useAuth()` | `@riai/canvas-contracts` | Current user, auth state, logout |
+| `useToast()` | `@riai/canvas-ui` | Fire toasts into the shell-wide stack |
+| `useFeatureFlag(name)` / `useFlags()` | `@riai/canvas-contracts` | Read feature flags |
+| `usePlugins()` | `@riai/canvas-contracts` | Live registry of loaded plugins |
+| `useTheme()` | `@riai/canvas-ui` | Light/dark theme state |
 
 See [shell-services.md](./shell-services.md).
 
@@ -230,11 +230,11 @@ so the DevPanel's **Bundle** tab shows real chunk sizes — including a breakdow
 
 ## 9. Migrating off the local Canvas copy
 
-The `canvas/` copy is the "installed framework". When `@canvas/*` is published to npm:
+The `canvas/` copy is the "installed framework". When `@riai/canvas-*` is published to npm:
 
 1. Delete `canvas/` from the workspace.
 2. Remove the `canvas/packages/*` lines from `pnpm-workspace.yaml`.
-3. Set the `@canvas/*` deps in `package.json` to real semver versions (e.g. `^1.0.0`).
+3. Set the `@riai/canvas-*` deps in `package.json` to real semver versions (e.g. `^1.0.0`).
 4. `pnpm install`.
 
 Nothing in `src/` changes — that's the point of the package boundary.

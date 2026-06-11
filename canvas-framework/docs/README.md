@@ -29,15 +29,15 @@ The dev server starts at **http://localhost:5173**. No backend is required — t
 ```
 riai-canvas/
 ├── packages/
-│   ├── shell-contracts/          @canvas/contracts    — shared types + hooks (the seam)
-│   ├── ui/                       @canvas/ui           — components, ThemeProvider, toasts, tokens
-│   ├── shell/                    @canvas/shell        — host app: routing, auth, CanvasProvider
-│   ├── federation/              @canvas/federation  — createPluginConfig() (Phase 2 / MF)
-│   ├── create-app/               @canvas/create-app   — app scaffolder (buildAppFiles)
-│   ├── cli/                      @canvas/cli          — dev CLI: canvas new workspace|plugin|app
+│   ├── shell-contracts/          @riai/canvas-contracts    — shared types + hooks (the seam)
+│   ├── ui/                       @riai/canvas-ui           — components, ThemeProvider, toasts, tokens
+│   ├── shell/                    @riai/canvas-shell        — host app: routing, auth, CanvasProvider
+│   ├── federation/              @riai/canvas-federation  — createPluginConfig() (Phase 2 / MF)
+│   ├── create-app/               @riai/canvas-create-app   — app scaffolder (buildAppFiles)
+│   ├── cli/                      @riai/canvas-cli          — dev CLI: canvas new workspace|plugin|app
 │   └── plugins/
-│       ├── hello-world-plugin/   @canvas/example-plugin — skeleton guest plugin
-│       └── kitchen-sink-plugin/  @canvas/kitchen-sink   — every-feature showcase
+│       ├── hello-world-plugin/   @riai/canvas-example-plugin — skeleton guest plugin
+│       └── kitchen-sink-plugin/  @riai/canvas-kitchen-sink   — every-feature showcase
 ├── tests/
 │   ├── architecture/             — dependency-law + plugin-contract static analysis
 │   ├── bundle/                   — code-split boundary enforcement
@@ -83,6 +83,6 @@ riai-canvas/
 
 1. **Plugins register themselves** — a plugin exports a `PluginModule` with a `routeManifest`. The shell reads it and automatically adds the plugin's pages to the router and sidebar. No shell code changes needed.
 2. **Plugins can reskin the UI** — via `componentOverrides` (replace a shared component globally) and `themeTokens` (override CSS variables scoped to the plugin's pages).
-3. **Plugins never import from `@canvas/shell`** — they only consume `@canvas/ui` and `@canvas/contracts`. This boundary is enforced by architecture tests.
+3. **Plugins never import from `@riai/canvas-shell`** — they only consume `@riai/canvas-ui` and `@riai/canvas-contracts`. This boundary is enforced by architecture tests.
 
 Start with [building-a-plugin.md](./building-a-plugin.md) if you want to ship something. Start with [architecture.md](./architecture.md) if you want to understand the full system.

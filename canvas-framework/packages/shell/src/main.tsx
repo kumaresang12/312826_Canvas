@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { ThemeProvider, ToastProvider } from '@canvas/ui';
-import { FlagsContext } from '@canvas/contracts';
+import { ThemeProvider, ToastProvider } from '@riai/canvas-ui';
+import { FlagsContext } from '@riai/canvas-contracts';
 import { AuthProvider } from './providers/AuthProvider';
 import { PluginRegistryProvider } from './providers/PluginRegistryProvider';
 import { getAvailableAdapters } from './auth/Adapters';
