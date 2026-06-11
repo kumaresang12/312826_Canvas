@@ -2,10 +2,9 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
 import Loader from '../../components/Loader';
-import { ROUTE_PATHS } from '../../router/routes';
+import { ROUTE_PATHS } from '../../router/paths';
 import { STORAGE_KEYS } from '../authUtils';
 import { useAuth } from '../hooks/useAuth';
-import { redirectToSsoLogin } from '../services/BffAuthAPI';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -38,10 +37,6 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   React.useEffect(() => {
     const isLogoutInProgress = sessionStorage.getItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS) === '1';
-    if (isLogoutInProgress) {
-      return;
-    }
-
     if (status === 'authenticated') {
       return;
     }
@@ -50,8 +45,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     }
 
     const returnTo = `${location.pathname}${location.search}${location.hash}`;
-    localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, returnTo);
-    redirectToSsoLogin(returnTo || ROUTE_PATHS.HOME);
+    if (!isLogoutInProgress) {
+      localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, returnTo);
+    }
   }, [status, location.pathname, location.search, location.hash]);
 
   if (status === 'loading') {
@@ -61,7 +57,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return <Navigate to={ROUTE_PATHS.UNAUTHORIZED} replace />;
   }
   if (status !== 'authenticated') {
-    return <Loader text="Redirecting to SSO..." />;
+    return <Navigate to={ROUTE_PATHS.LOGIN} replace />;
   }
 
   // Group-based gate (coarse-grained, current default).

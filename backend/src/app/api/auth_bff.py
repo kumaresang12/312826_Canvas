@@ -7,14 +7,21 @@ refresh token, and JWT validation lifecycle.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
+from sqlmodel import Session as DBSession
+
+import logging
 
 from app.core.config import settings
+from app.db.engine import engine
+from app.models.user import UserCreate
+from app.services.user_service import UserService
 from app.services.bff_auth import (
     AuthSession,
     BFFAuthError,
@@ -46,12 +53,23 @@ from app.services.bff_auth import (
     infer_frontend_base_from_request,
 )
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(tags=["BFF Auth"])
+
+
+def _epoch_to_iso(ts: int | None) -> str | None:
+    """Convert a Unix-epoch integer (seconds) to an ISO 8601 UTC string."""
+    if ts is None:
+        return None
+    return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class AuthMeResponse(BaseModel):
     authenticated: bool
     user: dict | None
+    access_token_expires_at: str | None = None
+    refresh_token_expires_at: str | None = None
 
 
 def _frontend_redirect_to_origin(
@@ -188,7 +206,31 @@ async def auth_callback(
         await save_session(session)
     except BFFAuthError as exc:
         await delete_session(session.session_id)
+        clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    # Hydrate user profile into the database on every successful login.
+    if session.user and session.user.tenant:
+        try:
+            given = session.user.given_name or ""
+            family = session.user.family_name or ""
+            derived_display = f"{given} {family}".strip() or session.user.name or session.user.preferred_username
+            user_data = UserCreate(
+                user_id=session.user.sub,
+                tenant_id=session.user.tenant,
+                name=session.user.name,
+                email=session.user.email,
+                preferred_username=session.user.preferred_username,
+                given_name=session.user.given_name,
+                family_name=session.user.family_name,
+                display_name=derived_display,
+                roles=session.user.roles,
+                email_verified=session.user.email_verified,
+            )
+            with DBSession(engine) as db:
+                UserService(db).create_or_update_user(user_data)
+        except Exception:
+            logger.exception("Failed to upsert user profile on login for sub=%s", session.user.sub)
 
     redirect_url = _frontend_redirect_to_origin(session.frontend_origin, session.return_to)
     redirect = RedirectResponse(url=redirect_url, status_code=302)
@@ -267,8 +309,55 @@ async def auth_me(request: Request, response: Response) -> AuthMeResponse:
     return AuthMeResponse(
         authenticated=True,
         user=user_payload,
+        access_token_expires_at=_epoch_to_iso(session.expires_at),
+        refresh_token_expires_at=_epoch_to_iso(session.refresh_expires_at),
     )
 
+
+@router.post("/v1/auth/refresh")
+async def auth_refresh(request: Request, response: Response) -> AuthMeResponse:
+    """Proactively refresh the BFF session tokens.
+
+    Called by the frontend's idle-session manager shortly before the refresh
+    token expires, but only when the user is still active.  Returns updated
+    expiry timestamps so the client can reschedule its idle timer.
+    """
+    session = getattr(request.state, "auth_session", None)
+    if not session:
+        session = await load_session(request)
+
+    if not session or not session.is_authenticated():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+        )
+
+    try:
+        session = await refresh_session_tokens(session)
+    except BFFAuthError as exc:
+        await delete_session(session.session_id)
+        clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        ) from exc
+
+    set_session_cookie(
+        response,
+        session.session_id,
+        session.ttl_seconds(),
+        request=request,
+        frontend_origin=session.frontend_origin,
+    )
+    user_payload = session.user.model_dump() if session.user else None
+    if user_payload:
+        user_payload.setdefault("id", user_payload.get("sub"))
+    return AuthMeResponse(
+        authenticated=True,
+        user=user_payload,
+        access_token_expires_at=_epoch_to_iso(session.expires_at),
+        refresh_token_expires_at=_epoch_to_iso(session.refresh_expires_at),
+    )
 
 
 @router.get("/api/example")

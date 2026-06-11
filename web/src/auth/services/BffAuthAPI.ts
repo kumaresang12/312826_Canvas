@@ -1,10 +1,14 @@
 import { getConfig } from '../../config/runtime';
+import { authFetch } from '../../api/auth-fetch';
+import { STORAGE_KEYS } from '../authUtils';
 
 import type { User } from '../types';
 
 interface AuthMeResponse {
   authenticated: boolean;
   user: User | null;
+  access_token_expires_at?: string | null;
+  refresh_token_expires_at?: string | null;
 }
 
 type AuthMeUserWire = Partial<User> & { sub?: string; preferred_username?: string };
@@ -26,10 +30,6 @@ function getAppBaseUrl(): string {
   const baseUrl = import.meta.env.BASE_URL || '/';
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   return new URL(normalizedBase, window.location.origin).toString().replace(/\/$/, '');
-}
-
-function getAppHomeUrl(): string {
-  return `${getAppBaseUrl()}/home`;
 }
 
 function buildUrl(path: string): string {
@@ -105,9 +105,9 @@ export async function getCurrentSessionUser(): Promise<User | null> {
 
   let response: Response;
   try {
-    response = await fetch(buildUrl('/v1/auth/me'), {
+    // Use authFetch to ensure 401 responses redirect to login automatically
+    response = await authFetch(buildUrl('/v1/auth/me'), {
       method: 'GET',
-      credentials: 'include',
       signal: controller.signal,
     });
   } catch (error) {
@@ -140,8 +140,11 @@ export async function getCurrentSessionUser(): Promise<User | null> {
 
   sessionStorage.removeItem(SSO_REDIRECT_GUARD_KEY);
 
-  if (window.location.href !== getAppHomeUrl()) {
-    window.location.assign(getAppHomeUrl());
+  if (data.access_token_expires_at) {
+    sessionStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN_EXPIRES_AT, data.access_token_expires_at);
+  }
+  if (data.refresh_token_expires_at) {
+    sessionStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT, data.refresh_token_expires_at);
   }
 
   return {
@@ -154,6 +157,31 @@ export async function getCurrentSessionUser(): Promise<User | null> {
   };
 }
 
+/**
+ * Create or update the authenticated user in backend user store.
+ * Uses the active cookie-backed session (and bearer token when available).
+ */
+export async function createOrUpdateCurrentUser(): Promise<void> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'X-Skip-Sso-Redirect': '1',
+  };
+
+  const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+  if (token && token.trim().length > 0) {
+    headers.Authorization = `Bearer ${token.trim()}`;
+  }
+
+  const response = await authFetch(buildUrl('/v1/users'), {
+    method: 'POST',
+    headers,
+  });
+
+  if (!response.ok) {
+    throw new Error(`POST /v1/users failed with status ${response.status}`);
+  }
+}
+
 export function buildLoginUrl(returnTo: string, frontendOrigin?: string): string {
   const resolvedOrigin = frontendOrigin ?? sessionStorage.getItem(APP_ORIGIN_SESSION_KEY) ?? getAppBaseUrl();
   return buildUrl(`/login?return_to=${encodeURIComponent(returnTo)}&frontend_origin=${encodeURIComponent(resolvedOrigin)}`);
@@ -161,4 +189,31 @@ export function buildLoginUrl(returnTo: string, frontendOrigin?: string): string
 
 export function buildLogoutUrl(returnTo = '/'): string {
   return buildUrl(`/logout?return_to=${encodeURIComponent(returnTo)}`);
+}
+
+/**
+ * Refresh server-side BFF session tokens and return updated expiry metadata.
+ */
+export async function refreshBffSession(): Promise<AuthMeResponse | null> {
+  try {
+    const response = await authFetch(buildUrl('/v1/auth/refresh'), {
+      method: 'POST',
+      headers: { 'X-Skip-Sso-Redirect': '1' },
+    });
+
+    if (response.status === 401 || !response.ok) {
+      return null;
+    }
+
+    const data = (await response.json()) as AuthMeResponse;
+    if (data.access_token_expires_at) {
+      sessionStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN_EXPIRES_AT, data.access_token_expires_at);
+    }
+    if (data.refresh_token_expires_at) {
+      sessionStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT, data.refresh_token_expires_at);
+    }
+    return data;
+  } catch {
+    return null;
+  }
 }

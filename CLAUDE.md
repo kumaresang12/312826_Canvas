@@ -21,7 +21,7 @@ This is the **Canvas web** repo — the browser-facing surface of the RIAI platf
 
 | Repo | Local path | Role |
 |---|---|---|
-| [`312826_ump`](https://github.com/Accenture-NEU/312826_ump) | `<workspace>/312826_ump-agui-v2` (active worktree on `feat/RIAI-4161-agui-on-sheel`, PR #20 — AG-UI streaming) | UMP API (FastAPI) — backend that Canvas calls |
+| [`312826_ump`](https://github.com/Accenture-NEU/312826_ump) | `<workspace>/312826_ump` (run from `dev`) | UMP API (FastAPI) — backend that Canvas calls. The AG-UI streaming work (PR #20, `feat/RIAI-4161-agui-on-sheel`) is merged into `dev`, so `dev` now serves `/v1/briefs:stream` + section-chat directly — no separate worktree needed. |
 | [`312826_ump-productmanagement`](https://github.com/Accenture-NEU/312826_ump-productmanagement) | `<workspace>/312826_ump-productmanagement` | Backlog, decisions, design references, planning |
 
 > Local paths above use `<workspace>` as a placeholder — substitute the parent directory where you've cloned the RIAI repos (e.g. `~/code/riai`, `~/work/riai`, etc.).
@@ -35,11 +35,11 @@ See the UMP API repo's `CLAUDE.md` for API design conventions (AIP-136 colon-ver
 Bring up bottom-up: Postgres → UMP API → Canvas web.
 
 ```bash
-# 1. Postgres (from the UMP API worktree)
-cd <workspace>/312826_ump-agui-v2 && docker-compose up -d   # ump-postgres on :5433
+# 1. Postgres (from the UMP API repo)
+cd <workspace>/312826_ump && docker compose up -d   # ump-postgres on :5432
 
-# 2. UMP API
-cd <workspace>/312826_ump-agui-v2 && uv run uvicorn ump_api.app:app --port 8002 --reload
+# 2. UMP API (run from dev; remember to `alembic upgrade head` first if the DB has been idle)
+cd <workspace>/312826_ump && uv run uvicorn ump_api.app:app --port 8002 --reload
 
 # 3. Canvas web (from this repo)
 pnpm --filter @reinvention-ai/canvas-web dev    # :3000
@@ -153,6 +153,6 @@ Expect noisy false positives (prose, commit SHAs, placeholders) — eyeball each
 
 ## See also
 
-- [`<workspace>/312826_ump-agui-v2/CLAUDE.md`](../312826_ump-agui-v2/CLAUDE.md) — UMP API conventions, AG-UI streaming gotchas, LiteLLM env, naming standards
+- [`<workspace>/312826_ump/CLAUDE.md`](../312826_ump/CLAUDE.md) — UMP API conventions, AG-UI streaming gotchas, LiteLLM env, naming standards
 - [`<workspace>/312826_ump-productmanagement/CLAUDE.md`](../312826_ump-productmanagement/CLAUDE.md) — backlog, decisions, AWS / SSM access
 - [`<workspace>/CLAUDE.md`](../CLAUDE.md) — workspace-level RIAI context, live env URLs, MCP setup

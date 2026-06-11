@@ -110,8 +110,11 @@ class BFFAuthError(Exception):
 class SessionUser(BaseModel):
     sub: str
     email: str | None = None
+    email_verified: bool = False
     name: str | None = None
     preferred_username: str | None = None
+    given_name: str | None = None
+    family_name: str | None = None
     tenant: str | None = None
     roles: list[str] = Field(default_factory=list)
     groups: list[str] = Field(default_factory=list)
@@ -141,7 +144,9 @@ class AuthSession(BaseModel):
     def ttl_seconds(self) -> int:
         if self.refresh_expires_at:
             return max(self.refresh_expires_at - _now_ts(), 60)
-        return settings.auth_session_ttl_seconds
+        if self.expires_at:
+            return max(self.expires_at - _now_ts(), 60)
+        return 60
 
 
 class KeycloakTokenSet(BaseModel):
@@ -454,8 +459,11 @@ def build_user(payload: dict) -> SessionUser:
     return SessionUser(
         sub=str(payload.get("sub") or ""),
         email=str(payload.get("email") or "") or None,
+        email_verified=bool(payload.get("email_verified", False)),
         name=str(payload.get("name") or "") or None,
         preferred_username=str(payload.get("preferred_username") or "") or None,
+        given_name=str(payload.get("given_name") or "") or None,
+        family_name=str(payload.get("family_name") or "") or None,
         tenant=str(tenant) if tenant else None,
         roles=_normalize_roles(payload),
         groups=merged_groups,
@@ -474,17 +482,12 @@ def apply_token_set(session: AuthSession, token_set: KeycloakTokenSet) -> AuthSe
     session.id_token = token_set.id_token
     session.expires_at = now + token_set.expires_in
 
-    refresh_ttl = token_set.refresh_expires_in
-    refresh_cap = max(settings.auth_refresh_token_ttl_seconds, 60)
-    if refresh_ttl is None:
-        refresh_ttl = refresh_cap
-    else:
-        refresh_ttl = min(refresh_ttl, refresh_cap)
-
-    session.refresh_expires_at = now + refresh_ttl if refresh_ttl else None
+    refresh_ttl = token_set.refresh_expires_in or token_set.expires_in
+    session.refresh_expires_at = now + max(refresh_ttl, 60)
     session.user = build_user(payload)
     session.state = None
     session.code_verifier = None
+
     return session
 
 
@@ -663,6 +666,7 @@ class BFFSessionRefreshMiddleware(BaseHTTPMiddleware):
                 request=request,
                 frontend_origin=session.frontend_origin,
             )
+        await save_session(session)
         return response
 
     async def _is_session_deleted(self, session_id: str) -> bool:

@@ -211,3 +211,202 @@ class GitHubClient:
                 payload["encoding"] = "base64"
 
         return payload
+
+    def get_branch_commit_shas(
+        self,
+        owner: str,
+        repo: str,
+        branch: str,
+    ) -> dict:
+        """Return the current and previous commit SHAs for a branch.
+
+        Calls ``GET /repos/{owner}/{repo}/commits?sha={branch}&per_page=2`` and
+        returns the first two entries so that the caller can identify the HEAD
+        commit and its immediate parent.
+
+        Args:
+            owner: Repository owner (user or organisation)
+            repo: Repository name
+            branch: Branch name
+
+        Returns:
+            Dictionary with keys:
+              - ``branch``             — the requested branch name
+              - ``current_commit_sha`` — SHA of the HEAD commit on the branch
+              - ``previous_commit_sha``— SHA of the parent commit, or None for a
+                                         root commit
+
+        Raises:
+            FileNotFoundError: If the branch or repository is not found
+            PermissionError: If the token is missing or has insufficient scope
+        """
+        if not owner or not owner.strip():
+            raise ValueError("owner is required")
+        if not repo or not repo.strip():
+            raise ValueError("repo is required")
+        if not branch or not branch.strip():
+            raise ValueError("branch is required")
+
+        url = f"{self.base_url}/repos/{owner.strip()}/{repo.strip()}/commits"
+        params: dict[str, str | int] = {"sha": branch.strip(), "per_page": 2}
+        headers = self._headers()
+
+        self._log_request_payload(
+            method="GET",
+            url=url,
+            headers=headers,
+            params=params,
+        )
+
+        response = requests.get(url, headers=headers, params=params, timeout=self.timeout_seconds)
+
+        if response.status_code == 404:
+            raise FileNotFoundError(
+                f"Branch '{branch}' not found in repository '{owner}/{repo}'"
+            )
+        if response.status_code in {401, 403}:
+            raise PermissionError("Unauthorized to access the GitHub repository")
+
+        response.raise_for_status()
+        commits = response.json()
+
+        if not isinstance(commits, list) or len(commits) == 0:
+            raise ValueError(
+                f"No commits found for branch '{branch}' in repository '{owner}/{repo}'"
+            )
+
+        current_sha = commits[0]["sha"]
+        previous_sha = commits[1]["sha"] if len(commits) > 1 else None
+
+        return {
+            "branch": branch.strip(),
+            "current_commit_sha": current_sha,
+            "previous_commit_sha": previous_sha,
+        }
+
+    def get_commit(
+        self,
+        owner: str,
+        repo: str,
+        sha: str,
+    ) -> dict:
+        """Get details of a specific commit from GitHub.
+
+        Args:
+            owner: Repository owner (user or organisation)
+            repo: Repository name
+            sha: Commit SHA
+
+        Returns:
+            Dictionary containing commit details as returned by GitHub
+
+        Raises:
+            FileNotFoundError: If the commit or repository is not found
+            PermissionError: If the token is missing or has insufficient scope
+        """
+        if not owner or not owner.strip():
+            raise ValueError("owner is required")
+        if not repo or not repo.strip():
+            raise ValueError("repo is required")
+        if not sha or not sha.strip():
+            raise ValueError("sha is required")
+
+        url = f"{self.base_url}/repos/{owner.strip()}/{repo.strip()}/commits/{sha.strip()}"
+        headers = self._headers()
+
+        self._log_request_payload(
+            method="GET",
+            url=url,
+            headers=headers,
+            params={},
+        )
+
+        response = requests.get(url, headers=headers, timeout=self.timeout_seconds)
+
+        if response.status_code == 404:
+            raise FileNotFoundError(
+                f"Commit '{sha}' not found in repository '{owner}/{repo}'"
+            )
+        if response.status_code in {401, 403}:
+            raise PermissionError("Unauthorized to access the GitHub repository")
+
+        response.raise_for_status()
+        return response.json()
+
+    def get_contents(
+        self,
+        owner: str,
+        repo: str,
+        path: str,
+        ref: str,
+    ) -> "dict | list[dict]":
+        """Get file or directory contents from a GitHub repository at a given ref.
+
+        Args:
+            owner: Repository owner (user or organisation)
+            repo: Repository name
+            path: Path to the file or directory within the repository
+            ref: Git reference — branch, tag, or commit SHA (including parent commit SHA)
+
+        Returns:
+            A dict for a single file or a list of dicts for a directory listing,
+            as returned by the GitHub Contents API.
+
+        Raises:
+            FileNotFoundError: If the path or repository is not found
+            PermissionError: If the token is missing or has insufficient scope
+        """
+        if not owner or not owner.strip():
+            raise ValueError("owner is required")
+        if not repo or not repo.strip():
+            raise ValueError("repo is required")
+        if not ref or not ref.strip():
+            raise ValueError("ref is required")
+
+        normalized_path = (path or "").strip().lstrip("/")
+        url = f"{self.base_url}/repos/{owner.strip()}/{repo.strip()}/contents/{normalized_path}"
+        params: dict[str, str] = {"ref": ref.strip()}
+        headers = self._headers()
+
+        self._log_request_payload(
+            method="GET",
+            url=url,
+            headers=headers,
+            params=params,
+        )
+
+        response = requests.get(
+            url,
+            headers=headers,
+            params=params,
+            timeout=self.timeout_seconds,
+        )
+
+        if response.status_code == 404:
+            raise FileNotFoundError(
+                f"Path '{path}' not found in repository '{owner}/{repo}' at ref '{ref}'"
+            )
+        if response.status_code in {401, 403}:
+            raise PermissionError("Unauthorized to access the GitHub repository")
+
+        response.raise_for_status()
+        payload = response.json()
+
+        # Directory listing returns a list; file returns a dict
+        if isinstance(payload, list):
+            return payload
+
+        if not isinstance(payload, dict):
+            raise ValueError("Unexpected GitHub contents response format")
+
+        # Decode base64 file content if present
+        content = payload.get("content", "")
+        encoding = payload.get("encoding", "")
+        if encoding == "base64" and content:
+            try:
+                payload["content"] = b64decode(content).decode("utf-8")
+                payload["encoding"] = "utf-8"
+            except Exception as e:
+                logger.error("Failed to decode base64 content for path '%s': %s", path, e)
+
+        return payload
