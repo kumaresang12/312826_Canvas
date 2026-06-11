@@ -5056,15 +5056,19 @@ export interface JourneyTemplatesResponse {
   applied_filters?: Record<string, unknown>;
 }
 
+export interface BuyerPersonaTemplateFilter {
+  group: string;
+  cxoLevels?: string[];
+  vpLevels?: string[];
+}
+
 export interface FetchJourneyTemplatesParams {
   templateType?: "journey" | "prompt";
   page?: number;
   pageSize?: number;
   roles?: string[];
   industries?: string[];
-  buyerPersonaGroup?: string[];
-  cxoLevel?: string[];
-  vpLevel?: string[];
+  buyerPersonas?: BuyerPersonaTemplateFilter[];
   description?: string;
 }
 
@@ -5095,16 +5099,17 @@ export async function fetchJourneyTemplates(
       searchParams.append("industry", industry),
     );
   }
-  if (params?.buyerPersonaGroup && params.buyerPersonaGroup.length > 0) {
-    params.buyerPersonaGroup.forEach((group) =>
-      searchParams.append("buyer_persona_group", group),
+  if (params?.buyerPersonas && params.buyerPersonas.length > 0) {
+    params.buyerPersonas.forEach((persona) =>
+      searchParams.append(
+        "buyer_persona",
+        JSON.stringify({
+          group: persona.group,
+          cxo_level: persona.cxoLevels || [],
+          vp_level: persona.vpLevels || [],
+        }),
+      ),
     );
-  }
-  if (params?.cxoLevel && params.cxoLevel.length > 0) {
-    params.cxoLevel.forEach((value) => searchParams.append("cxo_level", value));
-  }
-  if (params?.vpLevel && params.vpLevel.length > 0) {
-    params.vpLevel.forEach((value) => searchParams.append("vp_level", value));
   }
   if (params?.description) {
     searchParams.set("description", params.description);

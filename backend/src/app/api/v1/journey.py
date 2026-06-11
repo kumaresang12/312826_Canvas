@@ -594,23 +594,11 @@ async def api_get_journey_template(
     template_type: TemplateType | None = Query(default=None, description="Optional template type filter"),
     role: list[str] | None = Query(default=None, description="Filter templates containing all provided roles"),
     industry: list[str] | None = Query(default=None, description="Filter templates containing all provided industries"),
-    buyer_persona_group: list[str] | None = Query(
-        default=None,
+    buyer_persona: list[str] = Query(
+        default_factory=list,
         description=(
-            "Buyer persona group filter. Provide repeated params for OR semantics "
-            "(example: ?buyer_persona_group=Song&buyer_persona_group=Talent)."
-        ),
-    ),
-    cxo_level: list[str] | None = Query(
-        default=None,
-        description=(
-            "Buyer persona CxO level filter. Provide repeated params for OR semantics."
-        ),
-    ),
-    vp_level: list[str] | None = Query(
-        default=None,
-        description=(
-            "Buyer persona VP level filter. Provide repeated params for OR semantics."
+            "Filter templates matching any provided buyer persona object as JSON. "
+            "Example: ?buyer_persona={\"group\":\"Cybersecurity\",\"cxo_level\":[\"CIO\"],\"vp_level\":[]}"
         ),
     ),
     description: str | None = Query(
@@ -633,9 +621,7 @@ async def api_get_journey_template(
             template_type=template_type.value if template_type is not None else None,
             role=role,
             industry=industry,
-            buyer_persona_group=buyer_persona_group,
-            cxo_level=cxo_level,
-            vp_level=vp_level,
+            buyer_persona=buyer_persona,
             description=description,
         )
 
