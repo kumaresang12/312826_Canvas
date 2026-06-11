@@ -90,10 +90,10 @@ data:
   EM_AUDIENCE: "${EM_AUDIENCE}"
 
   # ==========================================================================
-  # Open Policy Agent (OPA)
-  # Use the Canvas OPA ingress endpoint in each environment.
+  # Open Policy Agent (OPA) / security-api BFF
+  # Authorization decisions are routed via security-api (POST /v1/policies/decide).
   # ==========================================================================
-  OPA_URL: "${ENVIRONMENT_URL}/riai/canvas-opa"
+  OPA_URL: "${ENVIRONMENT_URL}/api/security-api"
 
   # ==========================================================================
   # Notifications

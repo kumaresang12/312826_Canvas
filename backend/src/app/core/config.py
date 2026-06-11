@@ -143,11 +143,13 @@ class Settings(BaseSettings):
         ),
     )
     opa_project_decision_path: str = Field(
-        default="authz/v1/decision/decision",
+        default="v1/policies/decide",
         description=(
-            "OPA data path appended to opa_url for project authorization "
-            "checks. Defaults to the centralized aggregator endpoint at "
-            "/v1/data/authz/v1/decision/decision (see 312826_OPA)."
+            "Authorization decision path appended to opa_url. Use "
+            "v1/policies/decide for the security-api BFF "
+            "(/api/security-api/v1/policies/decide). For direct OPA, set "
+            "authz/v1/decision/decision (the /v1/data/ prefix is added "
+            "automatically)."
         ),
     )
     opa_request_timeout_seconds: float = Field(

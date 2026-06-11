@@ -23,6 +23,28 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 
+def _build_opa_decision_url() -> str:
+    """Build the authorization decision URL for OPA or the security-api BFF.
+
+    Direct OPA uses ``/v1/data/{path}`` (e.g. ``authz/v1/decision/decision``).
+    The security-api BFF exposes ``/v1/policies/decide`` without the data prefix.
+    """
+    base = settings.opa_url.rstrip("/")
+    path = settings.opa_project_decision_path.lstrip("/")
+    if path.startswith("v1/policies/"):
+        return f"{base}/{path}"
+    return f"{base}/v1/data/{path}"
+
+
+def _parse_opa_decision_response(body: object) -> str:
+    """Return the normalized decision string from an OPA or security-api response."""
+    payload = body if isinstance(body, dict) else {}
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        result = payload
+    return str(result.get("decision") or "").lower()
+
+
 _OWNER = "owner"
 _EDITOR = "editor"
 _MEMBER = "member"
@@ -151,12 +173,11 @@ def evaluate_project_permission(
         payload["input"]["trace_context"] = trace_context
 
     if settings.opa_url:
-        url = f"{settings.opa_url.rstrip('/')}/v1/data/{settings.opa_project_decision_path}"
+        url = _build_opa_decision_url()
         try:
             response = httpx.post(url, json=payload, timeout=settings.opa_request_timeout_seconds)
             response.raise_for_status()
-            result = (response.json() or {}).get("result") or {}
-            decision = str(result.get("decision") or "").lower()
+            decision = _parse_opa_decision_response(response.json())
             allow = decision == "allow"
             return OpaDecision(
                 allow=allow,

@@ -6,9 +6,12 @@ repository and is no longer maintained in this repo.
 - **Source of truth:** `312826_OPA` →
   `opa/policies/authz/v1/access/canvas_project.rego` (package
   `authz.v1.access.canvas_project`).
-- **Decision endpoint:** `POST /v1/data/authz/v1/decision/decision` on the
-  central OPA service.  The pipeline aggregates twelve policy modules,
-  including `project_access`.
+- **Decision endpoint (deployed):** `POST /v1/policies/decide` on the
+  security-api BFF (`/api/security-api`).  The BFF forwards to the central
+  OPA aggregator (`authz.v1.decision` in `312826_OPA`), which evaluates
+  twelve policy modules including `project_access`.
+- **Direct OPA (local):** `POST /v1/data/authz/v1/decision/decision` when
+  calling OPA without the security-api wrapper.
 
 ## Python client
 
@@ -30,7 +33,8 @@ if not decision.allow:
 ```
 
 `settings.opa_url` controls the base URL; `settings.opa_project_decision_path`
-defaults to `authz/v1/decision/decision` to target the central aggregator.
+defaults to `v1/policies/decide` for the security-api BFF.  Set
+`authz/v1/decision/decision` when pointing `opa_url` at a direct OPA instance.
 When `opa_url` is empty (e.g. local dev without OPA) the engine falls back
 to an in-process copy of the role → permission matrix.  The fallback **must
 stay in lockstep** with the central Rego module.
