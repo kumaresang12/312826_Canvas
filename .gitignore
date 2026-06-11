@@ -133,6 +133,8 @@ temp/
 # ─────────────────────────────────────────────────────────────────────────────
 package-lock.json
 yarn.lock
+# Allow collab lockfile (required by npm ci in CI pipeline)
+!collab/package-lock.json
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Changeset
