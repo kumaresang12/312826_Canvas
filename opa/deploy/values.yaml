@@ -1,7 +1,6 @@
-apiVersion: riai.accenture.com/v1
-kind: PlaceholderValues
-metadata:
-  name: canvas-opa
+# Placeholder registry for canvas-opa
+# Resolved by deploy-application.yml during deployment via envsubst
+# Sources: ssm:// (AWS SSM), secret:// (GitHub Secret), env:// (workflow env), var:// (GitHub Variable)
 
 values:
   # ── From workflow environment ──────────────────────────────────────
