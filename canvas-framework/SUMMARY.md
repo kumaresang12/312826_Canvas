@@ -100,7 +100,7 @@ pnpm install
 
 **Publish Canvas as packages (Option B):**
 ```bash
-# point @canvas at your private registry (.npmrc), then:
+# point @riai at your private registry (.npmrc), then:
 pnpm build               # builds all four packages to dist
 pnpm publish:packages    # publishes contracts, ui, federation, shell
 # a product app then installs "@riai/canvas-shell": "^x" etc. — no vendored copy.

@@ -13,7 +13,7 @@ in a big bang, and we are **not** copying `web`'s code in here. Instead:
   branches exactly as before. Nothing about their workflow changes.
 - **riai-ui *references* `web` from source** (via Vite aliases — see below) and hosts it as a
   single catch-all Canvas plugin. So riai-ui always reflects the latest `web` automatically.
-- **Pages are migrated one at a time** out of this bridge into proper `@canvas` plugins — rebuilt
+- **Pages are migrated one at a time** out of this bridge into proper `@riai/canvas-*` plugins — rebuilt
   the right way (unit tests, Storybook stories, examples, offline support, design-language
   isolation, etc.).
 - **`web/` is deleted only at the very end**, once every page has been migrated and nothing
@@ -39,7 +39,7 @@ declares no deps of its own. Public assets are mirrored from `web/public` by
 
 > **These shims are LEGACY-ONLY — do NOT copy them into new plugins.** They exist solely because
 > the old `web` code calls `useAuth()` expecting web's *shape* (`status`, `userInfo`, `refreshSession`).
-> A **new** `@canvas` plugin just does `import { useAuth } from '@riai/canvas-contracts'` and uses the
+> A **new** `@riai/canvas-*` plugin just does `import { useAuth } from '@riai/canvas-contracts'` and uses the
 > shell's shape directly — the core auth is wired once by `CanvasProvider` in `riai-ui/src/App.tsx`
 > and reaches every plugin. The shims get deleted when the legacy auth consumers are gone.
 
@@ -58,7 +58,7 @@ the Canvas shell chrome on top of it.
 
 ## The migration path (how this package shrinks to nothing)
 
-1. Pick a page from `web`. Rebuild it as a standalone `@canvas` plugin under `riai-ui/packages/<feature>`
+1. Pick a page from `web`. Rebuild it as a standalone `@riai/canvas-*` plugin under `riai-ui/packages/<feature>`
    — with tests, stories, examples, proper design-language isolation.
 2. The new plugin registers its **specific** path (e.g. `/agents`). React Router ranks it above this
    bridge's `*`, so the shell renders the new plugin for that route automatically — no change here.

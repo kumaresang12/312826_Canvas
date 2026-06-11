@@ -1,8 +1,8 @@
 # =============================================================================
 # Canvas Framework — Build & Publish npm Packages
 # =============================================================================
-# Builds, tests, and publishes the four core @canvas/* packages:
-#   @canvas/contracts  @canvas/ui  @canvas/federation  @canvas/shell
+# Builds, tests, and publishes the four core @riai/canvas-* packages:
+#   @riai/canvas-contracts  @riai/canvas-ui  @riai/canvas-federation  @riai/canvas-shell
 #
 # Follows the same install/lint/typecheck/test job pattern as pnpm-build-publish.yml
 # in 312826_ci-cd, but replaces Docker/ECR/S3 with npm package publishing.
@@ -218,10 +218,10 @@ jobs:
       - name: Build packages (dependency order)
         working-directory: ${{ env.WORKING_DIR }}
         run: |
-          pnpm --filter @canvas/contracts build
-          pnpm --filter @canvas/ui build
-          pnpm --filter @canvas/federation build
-          pnpm --filter @canvas/shell build
+          pnpm --filter @riai/canvas-contracts build
+          pnpm --filter @riai/canvas-ui build
+          pnpm --filter @riai/canvas-federation build
+          pnpm --filter @riai/canvas-shell build
 
       - name: Pack packages into tarballs
         # pnpm pack replaces workspace:* → resolved version in the tarball.
@@ -229,10 +229,10 @@ jobs:
         working-directory: ${{ env.WORKING_DIR }}
         run: |
           mkdir -p /tmp/canvas-tarballs
-          pnpm --filter @canvas/contracts pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @canvas/ui pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @canvas/federation pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @canvas/shell pack --pack-destination /tmp/canvas-tarballs
+          pnpm --filter @riai/canvas-contracts pack --pack-destination /tmp/canvas-tarballs
+          pnpm --filter @riai/canvas-ui pack --pack-destination /tmp/canvas-tarballs
+          pnpm --filter @riai/canvas-federation pack --pack-destination /tmp/canvas-tarballs
+          pnpm --filter @riai/canvas-shell pack --pack-destination /tmp/canvas-tarballs
           echo ""
           echo "📦 Tarballs created:"
           ls -lh /tmp/canvas-tarballs/
@@ -316,10 +316,10 @@ jobs:
 
           echo "| Package | |" >> $GITHUB_STEP_SUMMARY
           echo "|---------|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| \`@canvas/contracts\` | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| \`@canvas/ui\` | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| \`@canvas/federation\` | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| \`@canvas/shell\` | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| \`@riai/canvas-contracts\` | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| \`@riai/canvas-ui\` | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| \`@riai/canvas-federation\` | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| \`@riai/canvas-shell\` | ✅ |" >> $GITHUB_STEP_SUMMARY
 
           if [ "$IS_DRY" != "false" ]; then
             echo "" >> $GITHUB_STEP_SUMMARY

@@ -123,7 +123,7 @@ export default defineConfig({
       '@riai/canvas-shell':     resolve(__dirname, '../canvas-framework/packages/shell/src/index.ts'),
       // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
       // stays the single source of truth (teams keep working there; riai-ui reflects it).
-      // INTERIM: pages get migrated into real @canvas plugins; web is deleted only at the
+      // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
       // end. See packages/legacy/README.md.
       // `@reinvention-ai/canvas-core` must come BEFORE `@` so it isn't shadowed.
       '@reinvention-ai/canvas-core/styles': resolve(repoRoot, 'web/library/styles/index.css'),

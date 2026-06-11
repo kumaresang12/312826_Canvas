@@ -12,7 +12,7 @@ type PluginRegistry = typeof pluginRegistry;
  * and it registers automatically — no edits here.
  *
  * Today that's `packages/legacy` (the whole old `web` app as one catch-all plugin). As
- * pages are extracted into standalone @canvas plugins, they land in packages/ too and
+ * pages are extracted into standalone @riai/canvas-* plugins, they land in packages/ too and
  * register the same way — see spec/canvas-riai-separation-plan.md.
  */
 const modules = import.meta.glob('../../packages/*/src/index.tsx', { eager: true }) as Record<

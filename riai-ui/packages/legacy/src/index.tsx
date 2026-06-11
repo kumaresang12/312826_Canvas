@@ -11,7 +11,7 @@
 // LegacyApp is React.lazy so the (heavy) legacy bundle is code-split and only fetched when
 // a legacy route is actually visited — not at boot.
 //
-// STRANGLER: as pages are extracted into standalone @canvas plugins, each new plugin claims
+// STRANGLER: as pages are extracted into standalone @riai/canvas-* plugins, each new plugin claims
 // its specific path (e.g. `/agents`), which beats this `*` automatically. This plugin shrinks
 // until it's empty and can be deleted with web/.
 import React from 'react';
