@@ -18,5 +18,12 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: canvas-web
+      ports:
+        - protocol: TCP
+          port: 8000
   egress:
     - {}
