@@ -37,7 +37,7 @@ const getAdapterUser = (a: AuthAdapter): AuthUser | null =>
     : null;
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ adapter, children }) => {
-  const { autoLogin } = useContext(AuthConfigContext);
+  const { autoLogin, onAuthenticated } = useContext(AuthConfigContext);
   const [value, setValue] = useState<AuthContextValue>({
     user: null,
     isAuthenticated: false,
@@ -74,6 +74,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ adapter, children })
         ? getAdapterUser(adapter) ?? { email: 'unknown@riai.local', groups: [] }
         : null;
 
+      if (isAuthenticated && user) {
+        onAuthenticated?.(user);
+      }
+
       setValue({
         user,
         isAuthenticated,
@@ -87,7 +91,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ adapter, children })
     return () => {
       mounted = false;
     };
-  }, [adapter, autoLogin]);
+  }, [adapter, autoLogin, onAuthenticated]);
 
   // End the session after a period of inactivity (only while authenticated).
   useIdleSessionManager({
