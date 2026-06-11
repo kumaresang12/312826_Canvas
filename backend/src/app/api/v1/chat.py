@@ -1025,7 +1025,58 @@ async def add_custom_message(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Adding custom message failed: {exc!s}",
         ) from exc
-    
+
+
+@router.post("/{chat_id}/custom-assistant", status_code=status.HTTP_201_CREATED)
+async def add_custom_assistant_message(
+    chat_id: UUID,
+    payload: ChatStreamRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Add a custom assistant message to the conversation history.
+
+    Same as /custom but saves with role "Assistant" so it is rehydrated
+    as an assistant bubble on page refresh.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        if not chat_session:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found",
+            )
+
+        log_conversation_message(
+            chat_id=chat_id,
+            project_id=chat_session.get("project_id"),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=payload.message,
+            raw_message=payload.message,
+            role="Assistant",
+            message_type="chat_message",
+        )
+
+        return {"status": True, "detail": "Custom assistant message added to conversation history"}
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to add custom assistant message: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Adding custom assistant message failed: {exc!s}",
+        ) from exc
 
 
 @router.put(
