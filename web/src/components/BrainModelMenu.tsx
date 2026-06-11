@@ -213,7 +213,9 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       <div className="brain-model-menu__list">
         {MODEL_OPTIONS.map((option) => {
           const isSelected = !intelligentDigitalBrain && value === option.value;
-          const isAvailable = agentList?.includes(option.id) ?? availableModelIds?.includes(option.id);
+          const isAvailable = agentList?.length > 0
+            ? agentList.includes(option.id)
+            : availableModelIds.includes(option.id);
           const isOptionDisabled = intelligentDigitalBrain || (option.comingSoon && !isAvailable);
           return (
             <button

@@ -132,7 +132,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           ? JSON.stringify(options.overrideBody)
           : JSON.stringify({
               message: userMessage,
-              model: typeof model === 'string' && model.trim() ? model : 'auto',
+              model: typeof model === 'string' && model.trim() ? model.trim() : 'auto',
               ...(options?.askMode === true && { ask_mode: true }),
               ...(options?.shareProjectContext === true && { share_project_context: true }),
             });
