@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { EllipseLoader } from '@reinvention-ai/canvas-core';
 import { IoAlertCircleOutline, IoBookmarkOutline } from 'react-icons/io5';
 import { Link, useLocation } from 'react-router-dom';
@@ -27,7 +27,6 @@ import {
   buildMarketplaceDashboardStatsFromAgents,
   countForSummaryStat,
   DASHBOARD_KEY_TASKS_FETCH_LIMIT,
-  DASHBOARD_KEY_TASKS_PREVIEW_LIMIT,
   DASHBOARD_PAGE_SUBTITLE,
   DASHBOARD_PAGE_TITLE,
   DASHBOARD_SUMMARY_STATS,
@@ -44,6 +43,13 @@ const EMPTY_PRE_OPPORTUNITIES = 'There are no pre opportunities currently.';
 const EMPTY_PROJECTS = 'There are no active projects to show.';
 const EMPTY_TASKS = 'There are no key tasks at the moment.';
 const EMPTY_FAVORITES = 'No favorites yet.';
+
+function normalizeTaskStatus(task: { task_status?: string; status?: string }): string {
+  return String(task.task_status ?? task.status ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(' ', '_');
+}
 
 function nonEmpty(s: string | null | undefined): string | undefined {
   const t = typeof s === 'string' ? s.trim() : '';
@@ -129,9 +135,46 @@ const DASHBOARD_PROJECT_LIST_SCROLL_CLASS =
 const DASHBOARD_SECTION_HEADER_WRAP_CLASS = 'shrink-0 px-5 pt-5 md:px-6';
 const DASHBOARD_SECTION_LIST_WRAP_CLASS = 'dashboard-section-list-wrap min-h-0 pl-5 pr-6 pb-5 md:pl-6 md:pr-6';
 const DASHBOARD_STACKED_PROJECT_SECTION_CLASS =
-  'dashboard-hover-scroll-card flex min-h-[288px] w-full min-w-0 flex-1 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
+  'dashboard-hover-scroll-card flex min-h-[240px] w-full min-w-0 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
 const DASHBOARD_SINGLE_PROJECT_SECTION_CLASS =
-  'dashboard-hover-scroll-card flex min-h-[600px] w-full min-w-0 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
+  'dashboard-hover-scroll-card flex min-h-[240px] w-full min-w-0 flex-col rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel';
+const DASHBOARD_LIST_GAP_PX = 12;
+const DASHBOARD_PROJECT_ROW_HEIGHT_PX = 82;
+const DASHBOARD_COMPACT_ROW_HEIGHT_PX = 74;
+const DASHBOARD_VISIBLE_COUNTS = {
+  activeOpportunities: 7,
+  activeProjects: 7,
+  keyTasks: 5,
+  preOpportunities: 5,
+  favorites: 5,
+} as const;
+
+function buildScrollAreaStyle(rowHeight: number, rowCount: number): CSSProperties {
+  return {
+    maxHeight: `${rowHeight * rowCount + DASHBOARD_LIST_GAP_PX * Math.max(0, rowCount - 1)}px`,
+  };
+}
+
+const ACTIVE_OPPORTUNITIES_SCROLL_STYLE = buildScrollAreaStyle(
+  DASHBOARD_PROJECT_ROW_HEIGHT_PX,
+  DASHBOARD_VISIBLE_COUNTS.activeOpportunities,
+);
+const PRE_OPPORTUNITIES_SCROLL_STYLE = buildScrollAreaStyle(
+  DASHBOARD_PROJECT_ROW_HEIGHT_PX,
+  DASHBOARD_VISIBLE_COUNTS.preOpportunities,
+);
+const ACTIVE_PROJECTS_SCROLL_STYLE = buildScrollAreaStyle(
+  DASHBOARD_PROJECT_ROW_HEIGHT_PX,
+  DASHBOARD_VISIBLE_COUNTS.activeProjects,
+);
+const KEY_TASKS_SCROLL_STYLE = buildScrollAreaStyle(
+  DASHBOARD_COMPACT_ROW_HEIGHT_PX,
+  DASHBOARD_VISIBLE_COUNTS.keyTasks,
+);
+const FAVORITES_SCROLL_STYLE = buildScrollAreaStyle(
+  DASHBOARD_COMPACT_ROW_HEIGHT_PX,
+  DASHBOARD_VISIBLE_COUNTS.favorites,
+);
 
 /** App dashboard routes (see `routes.tsx`: `/home/dashboard` and `/dashboard`). */
 function isDashboardPathname(pathname: string): boolean {
@@ -299,10 +342,12 @@ function DashboardHoverScrollableList({
   children,
   wrapperClassName,
   areaClassName,
+  areaStyle,
 }: {
   children: React.ReactNode;
   wrapperClassName: string;
   areaClassName: string;
+  areaStyle?: CSSProperties;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [isOverflowing, setIsOverflowing] = useState(false);
@@ -370,6 +415,7 @@ function DashboardHoverScrollableList({
       <div
         ref={ref}
         className={`${areaClassName}${isOverflowing ? ' dashboard-hover-scroll-area--scrollable' : ''}`}
+        style={areaStyle}
       >
         {children}
       </div>
@@ -393,7 +439,8 @@ function ListRowCard({ row }: { row: DashboardListRow }) {
   return (
     <Link
       to={projectDetailHref(row.id)}
-      className="flex gap-3 rounded-md border border-border-light bg-bg-white px-4 py-4 shadow-sm no-underline transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus min-w-0 text-left"
+      className="flex shrink-0 gap-3 rounded-md border border-border-light bg-bg-white px-4 py-4 shadow-sm no-underline transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus min-w-0 text-left"
+      style={{ height: `${DASHBOARD_PROJECT_ROW_HEIGHT_PX}px`, minHeight: `${DASHBOARD_PROJECT_ROW_HEIGHT_PX}px` }}
       aria-label={`Open project: ${row.title}`}
     >
       <DashboardListRowIconTile />
@@ -445,7 +492,8 @@ function FavoriteListRowCard({
     <div
       role="button"
       tabIndex={0}
-      className="min-w-0 cursor-pointer rounded-md border border-border-light bg-bg-white px-4 py-4 text-left shadow-sm transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+      className="min-w-0 shrink-0 cursor-pointer rounded-md border border-border-light bg-bg-white px-4 py-4 text-left shadow-sm transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+      style={{ height: `${DASHBOARD_COMPACT_ROW_HEIGHT_PX}px`, minHeight: `${DASHBOARD_COMPACT_ROW_HEIGHT_PX}px` }}
       aria-label={`Open favorite: ${label}`}
       onClick={() => onOpen(source)}
       onKeyDown={(e) => {
@@ -690,8 +738,13 @@ export const MarketplaceDashboard: React.FC = () => {
       .then((response) => {
         if (cancelled) return;
         const tasks = Array.isArray(response.tasks) ? response.tasks : [];
-        setKeyTaskRows(worklistTasksToKeyTaskPreviewRows(tasks, DASHBOARD_KEY_TASKS_PREVIEW_LIMIT));
-        setKeyTasksTotal(typeof response.total === 'number' ? response.total : tasks.length);
+        const pendingTasks = tasks.filter((task) => normalizeTaskStatus(task) === 'pending');
+        setKeyTaskRows(worklistTasksToKeyTaskPreviewRows(pendingTasks, pendingTasks.length));
+        setKeyTasksTotal(
+          typeof response.total_pending_task === 'number'
+            ? response.total_pending_task
+            : pendingTasks.length,
+        );
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -769,10 +822,16 @@ export const MarketplaceDashboard: React.FC = () => {
 
   const summaryCounts = useMemo(
     () => ({
-      opportunities: opportunityItems.length,
-      projects: projectItems.length,
-      tasks: keyTasksTotal,
-      favorites: apiFavorites.length,
+      opportunities: Math.min(
+        opportunityItems.length,
+        DASHBOARD_VISIBLE_COUNTS.activeOpportunities,
+      ),
+      projects: Math.min(
+        projectItems.length,
+        DASHBOARD_VISIBLE_COUNTS.activeProjects,
+      ),
+      tasks: Math.min(keyTasksTotal, DASHBOARD_VISIBLE_COUNTS.keyTasks),
+      favorites: Math.min(apiFavorites.length, DASHBOARD_VISIBLE_COUNTS.favorites),
     }),
     [opportunityItems.length, projectItems.length, apiFavorites.length, keyTasksTotal],
   );
@@ -912,6 +971,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 <DashboardHoverScrollableList
                   wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
                   areaClassName={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}
+                  areaStyle={ACTIVE_OPPORTUNITIES_SCROLL_STYLE}
                 >
                   {projectsLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
@@ -944,6 +1004,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 <DashboardHoverScrollableList
                   wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
                   areaClassName={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}
+                  areaStyle={PRE_OPPORTUNITIES_SCROLL_STYLE}
                 >
                   {projectsLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
@@ -973,6 +1034,7 @@ export const MarketplaceDashboard: React.FC = () => {
               <DashboardHoverScrollableList
                 wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
                 areaClassName={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}
+                areaStyle={ACTIVE_PROJECTS_SCROLL_STYLE}
               >
                 {projectsLoadError ? (
                   <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
@@ -991,7 +1053,7 @@ export const MarketplaceDashboard: React.FC = () => {
             </section>
 
             <aside className="flex h-full flex-col gap-6 min-w-0 w-full overflow-visible">
-              <section className="dashboard-hover-scroll-card flex flex-1 min-h-0 flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel">
+              <section className="dashboard-hover-scroll-card flex min-h-[240px] flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel">
                 <div className={DASHBOARD_SECTION_HEADER_WRAP_CLASS}>
                   <SectionHeader
                     title={data.keyTasks.title}
@@ -1006,6 +1068,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 <DashboardHoverScrollableList
                   wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
                   areaClassName="dashboard-hover-scroll-area flex min-h-0 flex-col gap-3 overflow-y-auto"
+                  areaStyle={KEY_TASKS_SCROLL_STYLE}
                 >
                   {keyTasksLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
@@ -1023,7 +1086,8 @@ export const MarketplaceDashboard: React.FC = () => {
                     data.keyTasks.items.map((task) => (
                       <div
                         key={task.id}
-                        className="min-w-0 rounded-md border border-border-light bg-bg-white px-3.5 py-3 shadow-sm dark:bg-bg-panel"
+                        className="min-w-0 shrink-0 rounded-md border border-border-light bg-bg-white px-3.5 py-3 shadow-sm dark:bg-bg-panel"
+                        style={{ height: `${DASHBOARD_COMPACT_ROW_HEIGHT_PX}px`, minHeight: `${DASHBOARD_COMPACT_ROW_HEIGHT_PX}px` }}
                       >
                         <div className="min-w-0 overflow-hidden">
                           <TruncatedWithTooltip
@@ -1043,7 +1107,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 </DashboardHoverScrollableList>
               </section>
 
-              <section className="dashboard-hover-scroll-card flex flex-1 min-h-0 flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel">
+              <section className="dashboard-hover-scroll-card flex min-h-[240px] flex-col overflow-hidden rounded-lg border border-border-light bg-bg-white shadow-sm dark:bg-bg-panel">
                 <div className={DASHBOARD_SECTION_HEADER_WRAP_CLASS}>
                   <SectionHeader
                     title={data.favorites.title}
@@ -1058,6 +1122,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 <DashboardHoverScrollableList
                   wrapperClassName={DASHBOARD_SECTION_LIST_WRAP_CLASS}
                   areaClassName="dashboard-hover-scroll-area flex min-h-0 flex-col gap-3 overflow-y-auto"
+                  areaStyle={FAVORITES_SCROLL_STYLE}
                 >
                   {favoritesLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
@@ -1065,7 +1130,7 @@ export const MarketplaceDashboard: React.FC = () => {
                       <p>Unable to load favorites. Please try again later.</p>
                     </div>
                   ) : apiFavorites.length > 0 ? (
-                    apiFavorites.slice(0, 3).map((source) => {
+                    apiFavorites.map((source) => {
                       const row = favoriteResponseToListRow(source, projectById);
                       return (
                         <FavoriteListRowCard

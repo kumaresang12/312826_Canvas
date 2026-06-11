@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { AuthUser } from '@canvas/contracts';
 
 /**
  * Host-app auth behaviour, set once on `CanvasProvider` via the `auth` prop and read by
@@ -32,6 +33,13 @@ export interface AuthConfig {
    * Example: `{ autoLogin: false, successPath: '/dashboard' }`.
    */
   successPath?: string;
+  /**
+   * Called once per session immediately after the adapter resolves a successful
+   * authentication (any adapter). Use this for product-specific post-auth work such as
+   * syncing the user record to a backend store. Runs fire-and-forget; errors are the
+   * caller's responsibility.
+   */
+  onAuthenticated?: (user: AuthUser) => void;
 }
 
 export const DEFAULT_AUTH_CONFIG: AuthConfig = { autoLogin: true };

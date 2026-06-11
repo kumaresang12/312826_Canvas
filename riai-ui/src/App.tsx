@@ -7,8 +7,15 @@ import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@canvas/she
 import { ThemeProvider } from '@canvas/ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
+import { createOrUpdateCurrentUser } from './api/users';
 
 registerPlugins(pluginRegistry);
+
+function handleAuthenticated() {
+  void createOrUpdateCurrentUser().catch((err) =>
+    console.warn('[Auth] Failed to sync user:', err),
+  );
+}
 
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
 
@@ -19,7 +26,14 @@ export function App() {
           landing (like-for-like with the old web app). Public routes render unauthenticated;
           guarded routes go to loginPath ('/', the landing) with ?returnTo=. The shell still
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
-      <CanvasProvider branding={{ appName: 'Reinvention AI' }} auth={{ autoLogin: false, loginPath: '/' }}>
+      <CanvasProvider
+        branding={{ appName: 'Reinvention AI' }}
+        auth={{
+          autoLogin: false,
+          loginPath: '/',
+          onAuthenticated: handleAuthenticated,
+        }}
+      >
         <BrowserRouter>
           {/* The legacy plugin's catch-all `*` route currently owns the whole space
               (bypassLayout — it brings its own chrome). As pages become real plugins,
