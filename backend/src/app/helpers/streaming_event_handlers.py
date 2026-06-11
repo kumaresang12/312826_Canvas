@@ -975,7 +975,8 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
 
         stream_content_event = {"type": "content", "content": f"{content_str}\n\n"}
         _append_journey_run_content(state, stream_content_event.get("content"))
-        logger.debug("Deferred post-journey narrative content: accumulated but not emitted")
+        events.append(_make_sse(stream_content_event))
+        logger.debug("Emitting post-journey narrative content chunk immediately")
         return events, state
 
     # In ask-mode streams the IH content is processed by generate_ask_mode_output

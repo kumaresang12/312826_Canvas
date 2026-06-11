@@ -2026,7 +2026,7 @@ async def stream_and_log_chat_completion(
         "stream_started": False,
         "needs_handleIH": False,
         "ih_handled": False,
-        "prioritize_formatted_response": True,
+        "prioritize_formatted_response": False,
         "post_format_event_queue": [],
         "summary_triggered_keys": set(),
         "summary_pending_trigger_keys": set(),
@@ -2165,7 +2165,9 @@ async def stream_and_log_chat_completion(
                             bypass_queue_for_event = _should_bypass_post_format_buffer(
                                 resolved_event_name
                             )
-                            defer_assistant_content = _should_defer_assistant_content(
+                            # In non-ask_mode, stream content chunks immediately as IH produces them.
+                            # Deferral is only needed for ask_mode where BFF re-formats content via LLM.
+                            defer_assistant_content = ask_mode and _should_defer_assistant_content(
                                 event_type,
                                 event_data,
                                 _stream_state,
@@ -2294,13 +2296,9 @@ async def stream_and_log_chat_completion(
                                                         if canvas_sse:
                                                             yield canvas_sse
                                             else:
-                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
-                                                    formatted_chat_response += chunk
-                                                    yield (
-                                                        "data: "
-                                                        + json.dumps({"type": "content", "content": chunk})
-                                                        + "\n\n"
-                                                    )
+                                                # Non-ask_mode: content was already streamed live as IH produced it.
+                                                # Use accumulated parts only for persistence/formatting metadata.
+                                                formatted_chat_response = chat_response_for_formatting
                                             if _mcp_src and not ask_mode:
                                                 (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
                                                     transform_json_to_mcp_ui(_mcp_src),
@@ -2508,13 +2506,8 @@ async def stream_and_log_chat_completion(
                                 if canvas_sse:
                                     yield canvas_sse
                     else:
-                        async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
-                            formatted_chat_response += chunk
-                            yield (
-                                "data: "
-                                + json.dumps({"type": "content", "content": chunk})
-                                + "\n\n"
-                            )
+                        # Non-ask_mode: content was already streamed live as IH produced it.
+                        formatted_chat_response = chat_response_for_formatting
                     if _mcp_src and not _stream_state.get("ask_mode") and not _stream_state.get("ask_mode_context_data"):
                         (_mcp_emit, _mcp_ui), (_journey_desc, _journey_title) = await asyncio.gather(
                             transform_json_to_mcp_ui(_mcp_src),
@@ -3517,4 +3510,3 @@ def delete_chat_session(
         raise DatabaseError(
             message="Failed to delete chat_session", details=str(e)
         ) from e
-
