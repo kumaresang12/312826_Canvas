@@ -39,16 +39,17 @@ jobs:
     with:
       app-name: canvas-web
       ecr-repository: reinvention-ai/canvas-web
-      working-directory: '.'
+      working-directory: 'web'
       node-version: '22'
       pnpm-version: '9'
       skip-tests: false
-      dockerfile: 'web/Dockerfile'
-      docker-context: '.'
+      dockerfile: 'Dockerfile'
+      docker-context: '..'
       docker-build-args: |
         VITE_BASE_PATH=/riai/canvas-web
-      manifests-path: 'web/k8s/'
-      deploy-values-path: 'web/deploy/'
+      deployment-type: kustomize
+      manifests-path: 'k8s/'
+      deploy-values-path: 'deploy/'
       version-override: ${{ inputs.version-override || github.event.client_payload.version || '' }}
       caller-ref: ${{ github.event.client_payload.ref || github.ref }}
       caller-ref-name: ${{ github.event.client_payload.ref_name || github.ref_name }}
