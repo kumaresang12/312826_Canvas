@@ -580,12 +580,18 @@ const BuyerPersonaDropdown = ({
           <button
             type="button"
             className="prompt-library-multiselect-option"
-            onClick={() => onApply(allPartnersSelected ? [] : buyerPersonaPartners)}
+            onClick={() =>
+              onApply(
+                allPartnersSelected && selectedChildCount === 0
+                  ? []
+                  : buyerPersonaPartners,
+              )
+            }
           >
             <span
-              className={`prompt-library-option-checkbox ${allPartnersSelected ? "is-checked" : ""}`}
+              className={`prompt-library-option-checkbox ${allPartnersSelected && selectedChildCount === 0 ? "is-checked" : ""}`}
             >
-              {allPartnersSelected ? "✓" : ""}
+              {allPartnersSelected && selectedChildCount === 0 ? "✓" : ""}
             </span>
             <span>All</span>
           </button>

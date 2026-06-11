@@ -590,7 +590,7 @@ async def api_get_journey_template(
     buyer_persona: list[str] = Query(
         default_factory=list,
         description=(
-            "Filter templates containing all provided buyer persona objects as JSON. "
+            "Filter templates matching any provided buyer persona object as JSON. "
             "Example: ?buyer_persona={\"group\":\"Cybersecurity\",\"cxo_level\":[\"CIO\"],\"vp_level\":[]}"
         ),
     ),

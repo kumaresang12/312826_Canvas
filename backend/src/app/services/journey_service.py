@@ -1770,7 +1770,10 @@ def get_journey_template_for_user(
                 if isinstance(raw_persona, str):
                     if not raw_persona.strip():
                         continue
-                    parsed_persona = json.loads(raw_persona)
+                    try:
+                        parsed_persona = json.loads(raw_persona)
+                    except json.JSONDecodeError:
+                        continue
                 else:
                     parsed_persona = raw_persona
 
@@ -1805,46 +1808,6 @@ def get_journey_template_for_user(
 
                 normalized_buyer_persona.append(persona_filter)
 
-            def _template_matches_buyer_persona(template: JourneyTemplate) -> bool:
-                if not normalized_buyer_persona:
-                    return True
-
-                template_personas = template.buyer_persona or []
-                for persona_filter in normalized_buyer_persona:
-                    filter_group = persona_filter.get("group")
-                    if not isinstance(filter_group, str):
-                        continue
-
-                    filter_cxo_levels = persona_filter.get("cxo_level", [])
-                    filter_vp_levels = persona_filter.get("vp_level", [])
-                    if not isinstance(filter_cxo_levels, list):
-                        filter_cxo_levels = []
-                    if not isinstance(filter_vp_levels, list):
-                        filter_vp_levels = []
-
-                    for template_persona in template_personas:
-                        if not isinstance(template_persona, dict):
-                            continue
-                        if template_persona.get("group") != filter_group:
-                            continue
-
-                        if not filter_cxo_levels and not filter_vp_levels:
-                            return True
-
-                        template_cxo_levels = template_persona.get("cxo_level", [])
-                        template_vp_levels = template_persona.get("vp_level", [])
-                        if not isinstance(template_cxo_levels, list):
-                            template_cxo_levels = []
-                        if not isinstance(template_vp_levels, list):
-                            template_vp_levels = []
-
-                        if any(level in template_cxo_levels for level in filter_cxo_levels):
-                            return True
-                        if any(level in template_vp_levels for level in filter_vp_levels):
-                            return True
-
-                return False
-
             # Helper to apply database filters to a query
             def _apply_filters(query):
                 if template_type is not None:
@@ -1876,22 +1839,13 @@ def get_journey_template_for_user(
                 )
             )
             template_statement = _apply_filters(template_statement)
-            if normalized_buyer_persona:
-                matched_templates = [
-                    template
-                    for template in session.exec(template_statement).all()
-                    if _template_matches_buyer_persona(template)
-                ]
-                total = len(matched_templates)
-                templates = matched_templates[offset : offset + page_size]
-            else:
-                total_statement = select(func.count()).select_from(JourneyTemplate)
-                total_statement = _apply_filters(total_statement)
-                total = session.exec(total_statement).one()
-                template_result = session.exec(
-                    template_statement.offset(offset).limit(page_size)
-                )
-                templates = template_result.all()
+            total_statement = select(func.count()).select_from(JourneyTemplate)
+            total_statement = _apply_filters(total_statement)
+            total = session.exec(total_statement).one()
+            template_result = session.exec(
+                template_statement.offset(offset).limit(page_size)
+            )
+            templates = template_result.all()
 
             items = [
                 {
