@@ -68,7 +68,8 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: 3000,
+    strictPort: true,
     // Vite 6: cors defaults to false (was true in v5). The proxy below keeps BFF
     // calls same-origin, so this is the correct setting.
     cors: false,

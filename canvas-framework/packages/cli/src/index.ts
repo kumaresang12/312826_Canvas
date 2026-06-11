@@ -321,7 +321,7 @@ ${name}/
 
 \`\`\`bash
 pnpm install
-pnpm dev          # starts the app on http://localhost:5173
+pnpm dev          # starts the app on http://localhost:3000
 \`\`\`
 
 ### Dev tools (DevPanel)

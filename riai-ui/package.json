@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "postbuild": "node scripts/bundle-stats.mjs",
-    "preview": "vite preview --port 5173",
+    "preview": "vite preview --port 3000",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -145,6 +145,9 @@ export default defineConfig({
     exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
   },
   server: {
+    port: 3000,
+    strictPort: true,
+    open: true,
     fs: {
       // Allow serving the framework + legacy source from outside riai-ui/.
       allow: [repoRoot],
