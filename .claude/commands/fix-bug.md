@@ -10,6 +10,8 @@ You are fixing a single Jira bug, `$1` (must match `RIAI-\d+` — if not, stop a
 
 **Scope discipline:** these brief-config bugs mostly live in the same Canvas files (`UmpBriefEditPage.tsx`, `SectionCard.tsx`). If the user is working a cluster of related UI bugs, fix them on **one branch / one PR** rather than one branch per ticket — note that up front and confirm the batch before branching.
 
+> **Workspace paths:** examples below use `~/code/riai/` as the workspace root (where the `312826_*` repos sit side by side). If yours differs, substitute it — or resolve it as the parent of the current repo: `WORKSPACE="$(dirname "$(git rev-parse --show-toplevel)")"`.
+
 ---
 
 ## 1. Load the bug from Jira (local PAT script — NOT MCP)

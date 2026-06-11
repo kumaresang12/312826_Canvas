@@ -14,10 +14,19 @@ Resolve repo + branch up front:
 
 ```bash
 ROOT="$(git rev-parse --show-toplevel)"
-REPO_SLUG="${1:-$(basename "$ROOT" | sed 's/^312826_//')}"
+# Args are order-independent: a repo slug and/or --draft. Parse them apart so
+# `/open-pr --draft` doesn't get mistaken for a repo named "--draft".
+DRAFT=""; REPO_ARG=""
+for a in "$@"; do
+  case "$a" in
+    --draft) DRAFT="--draft" ;;
+    *)       REPO_ARG="$a" ;;
+  esac
+done
+REPO_SLUG="${REPO_ARG:-$(basename "$ROOT" | sed 's/^312826_//')}"
 REPO="Accenture-NEU/312826_${REPO_SLUG}"
 BRANCH="$(git -C "$ROOT" branch --show-current)"
-echo "Repo: $REPO  Branch: $BRANCH"
+echo "Repo: $REPO  Branch: $BRANCH  Draft: ${DRAFT:-no}"
 ```
 
 ---
@@ -56,6 +65,7 @@ if git -C "$ROOT" diff origin/dev...HEAD | grep -iE 'sk-[a-zA-Z0-9_-]{20,}|clien
 else
   echo "clean"
 fi
+```
 
 Lockfile sha256 hashes are false positives. If a real value matches, **abort** — scrub and rotate before pushing.
 
@@ -75,8 +85,10 @@ git -C "$ROOT" push -u origin "$BRANCH"
 
 Write a real body — summary, root cause (for fixes), changes, verification — and link the Jira ticket. Do **not** add a `Co-Authored-By: Claude` or `🤖 Generated with Claude Code` trailer (workspace rule).
 
+`$DRAFT` (resolved up front) adds `--draft` when requested. Capture the new PR's number into `PR` from the URL `gh` prints — step 5 needs it:
+
 ```bash
-gh pr create --repo "$REPO" --base dev --head "$BRANCH" \
+PR_URL="$(gh pr create --repo "$REPO" --base dev --head "$BRANCH" $DRAFT \
   --title "<type>(${TICKET}): <concise summary>" \
   --body "$(cat <<'EOF'
 ## Summary
@@ -90,10 +102,10 @@ gh pr create --repo "$REPO" --base dev --head "$BRANCH" \
 
 Jira: https://acn-reinvention-ai.atlassian.net/browse/<TICKET>
 EOF
-)"
+)")"
+PR="$(printf '%s\n' "$PR_URL" | grep -oE '[0-9]+$')"
+echo "Opened PR #$PR — $PR_URL"
 ```
-
-Add `--draft` if `--draft` was passed. Capture the new PR number into `PR`.
 
 ---
 

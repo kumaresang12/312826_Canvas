@@ -10,6 +10,8 @@ You are helping a developer start work on a Jira story. The argument is `$1` —
 
 > **This is a v0 prototype** — Confluence integration is not yet wired up (script doesn't exist). When you encounter Confluence links in the issue body, list them for the dev to open manually rather than fetching them.
 
+> **Workspace paths:** examples below use `~/code/riai/` as the workspace root (where the `312826_*` repos sit side by side). If yours differs, substitute it — or resolve it as the parent of the current repo: `WORKSPACE="$(dirname "$(git rev-parse --show-toplevel)")"`.
+
 ## Steps to perform
 
 ### 1. Fetch the Jira issue

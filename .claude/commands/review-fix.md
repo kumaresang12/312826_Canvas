@@ -35,8 +35,10 @@ Inline comments (Copilot + humans), with file + line + body:
 
 ```bash
 gh api "repos/$REPO/pulls/$1/comments" \
-  --jq '.[] | {id, user: .user.login, path, line, body}'
+  --jq '.[] | {id, user: .user.login, path, line: (.line // .original_line), outdated: (.line == null), body}'
 ```
+
+`line` is `null` on **outdated** comments (the code moved since the comment) — fall back to `original_line` so `path:line` still resolves, and flag `outdated` so you read the *current* source at that location before classifying.
 
 Unresolved review threads (need the GraphQL thread node IDs to resolve later):
 
@@ -90,7 +92,7 @@ For each **Valid** item:
 Run the relevant tests for what you changed — not the whole suite unless the change is broad.
 
 - **ump (Python):** `uv run pytest <path-to-affected-test-file> -q` (or `-k <pattern>`)
-- **Canvas (TS):** `pnpm -C web test --run <pattern>` and/or `pnpm -C web tsc --noEmit` for type-only changes
+- **Canvas (TS):** `pnpm -C web test <pattern>` (the `test` script is already `vitest run`, so the pattern is forwarded — don't re-add `--run`) and/or `pnpm -C web run typecheck` for type-only changes (the script is `tsc --noEmit`; there is no bare `tsc` binary on `pnpm -C web tsc`)
 
 If a comment asked for new test coverage, add the test and confirm it passes. Do not push if tests you touched are red — report and stop.
 
@@ -98,13 +100,15 @@ If a comment asked for new test coverage, add the test and confirm it passes. Do
 
 ## 5. Commit + push
 
-**Pre-commit secret scan** (mandatory, per workspace rule):
+**Pre-commit secret scan** (mandatory, per workspace rule). Scan `git diff HEAD` so it covers **both staged and unstaged** changes about to be committed — plain `git diff` misses anything already staged:
 
-if git -C "$(git rev-parse --show-toplevel)" diff | grep -iE 'sk-[a-zA-Z0-9]{20}|client_secret|password|api_key|bearer [a-zA-Z0-9]'; then
+```bash
+if git -C "$(git rev-parse --show-toplevel)" diff HEAD | grep -iE 'sk-[a-zA-Z0-9_-]{20,}|client[_-]?secret[[:space:]]*[=:].{4,}|password[[:space:]]*[=:].{4,}|api[_-]?key[[:space:]]*[=:].{4,}|bearer[[:space:]]+[a-zA-Z0-9._-]{30,}'; then
   echo "REVIEW MANUALLY — possible secret"; exit 1
 else
   echo "clean"
 fi
+```
 
 Note: pip/uv lockfile sha256 hashes (`[a-f0-9]{32}`) are false positives — ignore lockfile-only matches, and never stage an incidental `uv.lock` / lockfile churn that isn't part of the fix.
 

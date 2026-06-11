@@ -15,6 +15,8 @@ This is NOT a line-level code review. It is a **story-vs-implementation check** 
 
 The goal is to be fast on healthy stories and thorough only where it matters.
 
+> **Workspace paths:** examples below use `~/code/riai/` as the workspace root (where the `312826_*` repos sit side by side). If yours differs, substitute it — or resolve it as the parent of the current repo: `WORKSPACE="$(dirname "$(git rev-parse --show-toplevel)")"`.
+
 ---
 
 ## PASS 1 — Always run
