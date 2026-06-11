@@ -1,0 +1,129 @@
+# Module Federation — Remote Plugins (Phase 2)
+
+Canvas can load plugins **at runtime, from a URL**, instead of bundling them at build
+time. A host (the Canvas shell, or any app built on Canvas) reads a list of remote
+plugin URLs from config and pulls each one in — a "marketplace" of independently-built,
+independently-deployed modules.
+
+This is **Phase 2**. Phase 1 (workspace packages / auto-discovery) keeps working
+unchanged; remote plugins are additive.
+
+---
+
+## How it works
+
+| Piece | Role |
+|---|---|
+| `@canvas/plugin-vite` → `createPluginConfig(id, entry)` | Builds a plugin into a **Module Federation remote** — emits `remoteEntry.js`, exposes `./plugin`, shares React as a singleton. |
+| `index.html` (in the plugin) | The remote is built as a small app that *also* emits `remoteEntry.js`, so Vite needs an HTML entry. (`canvas new plugin` generates it.) |
+| `VITE_CANVAS_PLUGINS` (env / runtime config) | A **JSON array of remotes** the host should load: `[{ id, entryPoint, name, version, metadata }]`. |
+| `pluginRegistry.registerRemote(config)` | Initialises the MF runtime (shared React singleton), `loadRemote('<id>/plugin')` over the network, and registers the returned `PluginModule`. Loads ESM remotes via `type: 'module'`. |
+
+The host loads remotes from `VITE_CANVAS_PLUGINS` automatically. Once loaded, a remote
+plugin behaves exactly like a local one — its routes, `navLabel`, overrides, etc. all
+work the same.
+
+---
+
+## Run it locally (end-to-end)
+
+### 1. Build a plugin as a remote
+
+A scaffolded plugin is already remote-ready (`vite.config.ts` uses `createPluginConfig`,
+and an `index.html` is generated):
+
+```bash
+tsx canvas/packages/cli/src/index.ts new plugin remote-demo --outdir packages
+pnpm install
+( cd packages/remote-demo-plugin && pnpm build )   # → dist/remoteEntry.js
+```
+
+### 2. Serve the built remote (its own origin, with CORS)
+
+The host fetches `remoteEntry.js` cross-origin, so the server must send CORS headers:
+
+```bash
+npx http-server packages/remote-demo-plugin/dist --cors -p 5200
+# → serves http://localhost:5200/remoteEntry.js
+```
+
+> Quick alternative (no CORS needed): copy the remote's `dist/` into the host's
+> `public/remotes/remote-demo/` and use a **same-origin** `entryPoint` like
+> `/remotes/remote-demo/remoteEntry.js`.
+
+### 3. Tell the host which remotes to load
+
+Add to the host app's `.env.local` (the shell, or your `canvas new workspace` app):
+
+```env
+VITE_CANVAS_PLUGINS=[{"id":"remote-demo","entryPoint":"http://localhost:5200/remoteEntry.js","name":"Remote Demo","version":"1.0.0","metadata":{"author":"","description":""}}]
+```
+
+It's an **array** — list as many remotes as you like.
+
+### 4. Run the host
+
+```bash
+pnpm dev
+```
+
+The remote loads at runtime and appears in the sidebar (any route with a `navLabel`).
+Navigate to it — its page is served from the separately-built bundle, sharing the host's
+single React instance.
+
+---
+
+## Who can be the host?
+
+The host is simply *whoever loads the remotes*:
+
+- **The Canvas shell, deployed standalone** — its `PluginInitializer` reads
+  `VITE_CANVAS_PLUGINS` and loads them. This is the "Canvas + marketplace" model.
+- **A product app built on Canvas** (`canvas new workspace`) — it can host its own
+  marketplace too, either by setting `VITE_CANVAS_PLUGINS`, or by calling
+  `pluginRegistry.registerRemote({ id, entryPoint })` inside `CanvasProvider`'s `init`:
+
+  ```tsx
+  import { pluginRegistry } from '@canvas/shell';
+
+  <CanvasProvider init={async () => {
+    await pluginRegistry.registerRemote({
+      id: 'reports', entryPoint: 'https://cdn.example.com/reports/remoteEntry.js',
+      name: 'Reports', version: '1.0.0', metadata: { author: '', description: '' },
+    });
+  }}>
+  ```
+
+So a product app can both **consume Canvas as a package** (Option B) **and** load remote
+modules at runtime (Option C).
+
+---
+
+## Production
+
+In production the remote URLs come from runtime config, not a build-time `.env`:
+
+```js
+// window.__CANVAS_CONFIG__ (injected by your deploy / K8s ConfigMap)
+window.__CANVAS_CONFIG__ = {
+  VITE_CANVAS_PLUGINS: '[{"id":"reports","entryPoint":"https://cdn.example.com/reports/remoteEntry.js", ...}]'
+};
+```
+
+Each remote is built (`pnpm build` in the plugin) and its `dist/` is deployed to a URL
+your host can reach. Updating a remote = redeploy *it*; the host doesn't rebuild.
+
+---
+
+## Gotchas (all handled, but worth knowing)
+
+- **Shared React singleton** — the host shares its React with remotes (via the MF
+  runtime `shared` config) so there's never a second React / "invalid hook call".
+- **ESM remotes** — Vite builds ESM `remoteEntry.js`; `registerRemote` loads them with
+  `type: 'module'` (dynamic `import()`), not a classic `<script>`.
+- **CORS** — a cross-origin remote must serve `Access-Control-Allow-Origin`.
+- **Version skew** — host and remotes should agree on the shared React major; the
+  singleton config pins `^18.3.1`.
+
+See also: [creating-an-app.md](./creating-an-app.md), [cli.md](./cli.md),
+[shell-services.md](./shell-services.md).

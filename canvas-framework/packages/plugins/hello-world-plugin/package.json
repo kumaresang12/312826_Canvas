@@ -1,0 +1,23 @@
+{
+  "name": "@canvas/example-plugin",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Skeleton guest plugin for RIAI Canvas — demonstrates the Shell + Guest contract.",
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0",
+    "@canvas/ui": "workspace:*",
+    "@canvas/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "react": "^18.3.1",
+    "typescript": "^5.5.0"
+  }
+}

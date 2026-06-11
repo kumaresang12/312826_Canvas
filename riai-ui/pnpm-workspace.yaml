@@ -1,0 +1,6 @@
+# riai-ui is its own pnpm workspace root (independent of the 312826_Canvas root
+# workspace and of canvas-framework). @canvas/* are resolved from canvas-framework
+# SOURCE via Vite aliases + tsconfig paths — NOT as workspace packages here.
+# Members are riai-ui's own product plugins, added under packages/ over time.
+packages:
+  - 'packages/*'
