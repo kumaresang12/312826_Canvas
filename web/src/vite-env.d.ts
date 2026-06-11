@@ -1,5 +1,12 @@
 /// <reference types="vite/client" />
 
+declare module 'canvasEmWeb/EnterpriseMemoryAdminApp' {
+  import type { ComponentType } from 'react';
+
+  const EnterpriseMemoryAdminApp: ComponentType<Record<string, never>>;
+  export default EnterpriseMemoryAdminApp;
+}
+
 interface ImportMetaEnv {
   readonly VITE_KEYCLOAK_URL: string;
   readonly VITE_KEYCLOAK_REALM: string;

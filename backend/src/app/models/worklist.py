@@ -126,6 +126,8 @@ class WorklistTaskListResponse(BaseModel):
     tasks: list[WorklistTaskResponse]
     total: int
     total_tasks: int
+    total_completed_task: int = 0
+    total_pending_task: int = 0
     limit: int
     offset: int
     has_more: bool

@@ -608,6 +608,7 @@ function apiTeamMembersToTeamMemberFormat(
 }
 
 function apiProjectToDisplay(api: GetProjectResponse) {
+  const resolvedIndustry = normalizeIndustry(api.industry);
   const teamMembers =
     api.team_members?.map((m) => ({
       id: m.id ?? m.user_id ?? "",
@@ -633,7 +634,7 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     date: formatDate(api.project_end_date ?? api.created_at),
     createdFormatted,
     teamMembers,
-    industry: api.industry?.[0] ?? "Healthcare",
+    industry: resolvedIndustry,
     projectStartDate: api.project_start_date,
     projectEndDate: api.project_end_date,
     // Forward the OPA-derived capability flags so the details page can
@@ -645,6 +646,25 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     hasPatToken: Boolean(api.external_config?.itsm?.has_github_token),
     patToken: "",
   };
+}
+
+function normalizeIndustry(value: GetProjectResponse["industry"]): string {
+  if (typeof value === "string") {
+    return value.trim();
+  }
+
+  if (!Array.isArray(value)) {
+    return "";
+  }
+
+  for (const industry of value) {
+    const nextIndustry = (industry ?? "").trim();
+    if (nextIndustry) {
+      return nextIndustry;
+    }
+  }
+
+  return "";
 }
 
 function teamMembersToProjectDisplay(members: TeamMember[]) {
@@ -820,7 +840,7 @@ export default function ProjectDetailPage() {
   const [editForm, setEditForm] = useState<GeneralEditForm>({
     title: "",
     projectType: "",
-    industry: "Healthcare",
+    industry: "",
     description: "",
     associatedEntity: "",
     projectStartDate: "",
@@ -848,11 +868,24 @@ export default function ProjectDetailPage() {
   const [editingContextId, setEditingContextId] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [activityLogRefreshKey, setActivityLogRefreshKey] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [contextFormErrors, setContextFormErrors] = useState<{
     name?: string;
     file?: string;
   }>({});
+
+  const hasAnyAddContextFormValue = useMemo(() => {
+    return (
+      addContextForm.title.trim().length > 0 ||
+      addContextForm.description.trim().length > 0 ||
+      addContextForm.files.length > 0 ||
+      addContextForm.attachment !== null
+    );
+  }, [addContextForm]);
+
+  const isAddContextActionDisabled =
+    isSaving || (!editingContextId && !hasAnyAddContextFormValue);
   const [activeProjectNameEntries, setActiveProjectNameEntries] = useState<
     { id: string; name: string }[]
   >([]);
@@ -992,11 +1025,11 @@ export default function ProjectDetailPage() {
       existingAttachments: existingAtts,
     });
     setEditingContextId(item.id);
-    setSaveError(null);
     setIsAddContextModalOpen(true);
+    setSaveError(null);
   }, []);
 
-  const handleCopyContext = useCallback((item: ContextItem) => {
+  const _handleCopyContext = useCallback((item: ContextItem) => {
     const newItem: ContextItem = {
       ...item,
       id: `context-copy-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
@@ -1119,7 +1152,7 @@ export default function ProjectDetailPage() {
       const nextEditForm = {
         title: project.title,
         projectType: project.projectType ?? "",
-        industry: project.industry ?? "Healthcare",
+        industry: project.industry ?? "",
         description: project.description ?? "",
         associatedEntity: project.associatedEntity ?? "",
         projectStartDate: project.projectStartDate
@@ -1360,22 +1393,20 @@ export default function ProjectDetailPage() {
 
           await editProjectContext(rawContextId, payload);
 
+          closeAddContextModal();
+
           // Refresh from server so item.attachments (document_id list) is always up-to-date
           if (projectId) {
-            const fresh = await getProject(projectId);
-            applyProjectApiToDetailState(fresh);
+            try {
+              const fresh = await getProject(projectId);
+              applyProjectApiToDetailState(fresh);
+            } catch (refreshErr) {
+              console.warn(
+                "[ProjectDetailPage] Failed to refresh project after context edit",
+                refreshErr,
+              );
+            }
           }
-
-          setAddContextForm({
-            title: "",
-            description: "",
-            attachment: null,
-            files: [],
-            existingAttachmentLabels: [],
-            existingAttachments: [],
-          });
-          setEditingContextId(null);
-          setIsAddContextModalOpen(false);
         } catch (err: unknown) {
           setSaveError(err instanceof Error ? err.message : String(err));
           return;
@@ -1409,20 +1440,18 @@ export default function ProjectDetailPage() {
               files: filesToUpload,
             });
 
-            // Refresh project data from server and update UI
-            const fresh = await getProject(projectId);
-            applyProjectApiToDetailState(fresh);
+            closeAddContextModal();
 
-            setAddContextForm({
-              title: "",
-              description: "",
-              attachment: null,
-              files: [],
-              existingAttachmentLabels: [],
-              existingAttachments: [],
-            });
-            setEditingContextId(null);
-            setIsAddContextModalOpen(false);
+            // Refresh project data from server and update UI
+            try {
+              const fresh = await getProject(projectId);
+              applyProjectApiToDetailState(fresh);
+            } catch (refreshErr) {
+              console.warn(
+                "[ProjectDetailPage] Failed to refresh project after context create",
+                refreshErr,
+              );
+            }
           } catch (err: unknown) {
             setSaveError(err instanceof Error ? err.message : String(err));
             return;
@@ -1439,16 +1468,7 @@ export default function ProjectDetailPage() {
           };
           setContextItems((prev) => [...prev, newItem]);
           setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
-          setAddContextForm({
-            title: "",
-            description: "",
-            attachment: null,
-            files: [],
-            existingAttachmentLabels: [],
-            existingAttachments: [],
-          });
-          setEditingContextId(null);
-          setIsAddContextModalOpen(false);
+          closeAddContextModal();
         }
       }
     },
@@ -1518,7 +1538,7 @@ export default function ProjectDetailPage() {
     const nextEditForm = {
       title: project.title,
       projectType: project.projectType ?? "",
-      industry: project.industry ?? "Healthcare",
+      industry: project.industry ?? "",
       description: project.description ?? "",
       associatedEntity: project.associatedEntity ?? "",
       projectStartDate: project.projectStartDate
@@ -1551,7 +1571,7 @@ export default function ProjectDetailPage() {
     const baseline = editFormBaselineRef.current ?? {
       title: project.title,
       projectType: project.projectType ?? "",
-      industry: project.industry ?? "Healthcare",
+      industry: project.industry ?? "",
       description: project.description ?? "",
       associatedEntity: project.associatedEntity ?? "",
       projectStartDate: normalizeEditDate(project.projectStartDate),
@@ -1684,6 +1704,7 @@ export default function ProjectDetailPage() {
       }
       const fresh = await getProject(projectId);
       applyProjectApiToDetailState(fresh, optimisticTeamMembers);
+      setActivityLogRefreshKey((value) => value + 1);
       setIsGeneralEditing(false);
       editFormBaselineRef.current = null;
       teamMembersBaselineRef.current = [];
@@ -1739,7 +1760,7 @@ export default function ProjectDetailPage() {
       setEditForm({
         title: project.title,
         projectType: project.projectType ?? "",
-        industry: project.industry ?? "Healthcare",
+        industry: project.industry ?? "",
         description: project.description ?? "",
         associatedEntity: project.associatedEntity ?? "",
         projectStartDate: project.projectStartDate
@@ -2204,7 +2225,7 @@ export default function ProjectDetailPage() {
                     : section === "activity-log"
                       ? "Activity log"
                       : section === "context"
-                        ? isAddContextModalOpen
+                        ? isGeneralEditing && isAddContextModalOpen
                           ? editingContextId
                             ? "Update Context"
                             : "Add New Context"
@@ -2304,7 +2325,7 @@ export default function ProjectDetailPage() {
                                   />
                                 ) : (
                                   <p className="text-[15px] text-[color:var(--color-text-primary)]">
-                                    {project.industry ?? "Healthcare"}
+                                    {project.industry || "—"}
                                   </p>
                                 )}
                               </div>
@@ -2485,7 +2506,7 @@ export default function ProjectDetailPage() {
                         )}
                         {section === "context" && (
                           <div className="py-4">
-                            {isAddContextModalOpen ? (
+                            {isGeneralEditing && isAddContextModalOpen ? (
                               <div className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] p-4">
                                 <div className="flex flex-col gap-6 w-full">
                                   <div className="flex flex-col w-full">
@@ -2711,7 +2732,7 @@ export default function ProjectDetailPage() {
                                     onClick={() =>
                                       void handleAddContext(editingContextId)
                                     }
-                                    disabled={isSaving}
+                                    disabled={isAddContextActionDisabled}
                                     className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     {isSaving
@@ -2819,15 +2840,8 @@ export default function ProjectDetailPage() {
                                           type="button"
                                           role="switch"
                                           aria-checked={contextToggles[item.id]}
-                                          disabled={!isGeneralEditing}
-                                          onClick={() =>
-                                            isGeneralEditing &&
-                                            setContextToggles((prev) => ({
-                                              ...prev,
-                                              [item.id]: !prev[item.id],
-                                            }))
-                                          }
-                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                                          disabled
+                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-not-allowed opacity-50 ${
                                             contextToggles[item.id]
                                               ? "bg-primary"
                                               : "bg-[var(--color-border-default-alt)]"
@@ -2863,13 +2877,9 @@ export default function ProjectDetailPage() {
                                         </button>
                                         <button
                                           type="button"
-                                          disabled={!isGeneralEditing}
-                                          className="flex size-8 items-center justify-center rounded hover:bg-[var(--color-bg-muted-alt)] text-[color:var(--color-text-secondary)] disabled:cursor-not-allowed"
+                                          disabled
+                                          className="flex size-8 items-center justify-center rounded text-[color:var(--color-text-secondary)] opacity-50 cursor-not-allowed"
                                           aria-label="Copy"
-                                          onClick={() =>
-                                            isGeneralEditing &&
-                                            handleCopyContext(item)
-                                          }
                                         >
                                           <img
                                             src={CopyIcon}
@@ -2935,6 +2945,7 @@ export default function ProjectDetailPage() {
                             projectName={project?.title}
                             showTitle={false}
                             isReadOnly={isReadOnlyArchive}
+                            refreshTrigger={activityLogRefreshKey}
                           />
                         )}
                       </div>

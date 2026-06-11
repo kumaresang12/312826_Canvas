@@ -113,12 +113,28 @@ data:
   MINIO_SECURE: "true"
 
   # ==========================================================================
+  # AWS Services - Agent Build & Deployment
+  # S3_BUILD_BUCKET: S3 bucket for CodeBuild agent source zips
+  # CODEBUILD_PROJECT_NAME: AWS CodeBuild project name for building agent Docker images
+  # Values are substituted from SSM Parameter Store during deployment
+  # ==========================================================================
+  S3_BUILD_BUCKET: "${S3_BUILD_BUCKET}"
+  CODEBUILD_PROJECT_NAME: "${CODEBUILD_PROJECT_NAME}"
+
+  # ==========================================================================
   # Tools settings - Application-specific, no infrastructure provisioning
   # These values should be configured per environment
   # ==========================================================================
   TOOLS_REGION: "${TOOLS_REGION}"
   TOOLS_SERVICE_URL: "${ENVIRONMENT_URL}/riai/tools-mcp/mcp"
   TOOLS_AUDIENCE: "tools-backend-core"
+
+  # Web search — defaults to "parallel"; set WEB_SEARCH_PROVIDER to "tavily" to opt in. Keys substituted from SSM.
+  WEB_SEARCH_PROVIDER: "parallel"
+  TAVILY_API_KEY: "${TAVILY_API_KEY}"
+  PARALLEL_API_KEY: "${PARALLEL_API_KEY}"
+  # Read timeout (s) when the backend invokes a deployed agent (web-search tools add latency).
+  AGENT_INVOKE_TIMEOUT: "300"
 
   # =========================
   # Canvas LLM Layer (LiteLLM proxy)

@@ -1664,8 +1664,10 @@ def get_project_notification_data(
 ) -> tuple[str | None, str, list[str]]:
     """Return ``(creator_user_id, project_name, member_user_ids)`` for notification use.
 
-    Fetches project creator, title, and all ``project_team_member`` user IDs in
-    a single query.  Returns ``(None, "", [])`` when the project is not found.
+    Fetches project creator, title, and all associated member IDs from both the
+    dedicated ``project_team_member`` table and legacy/current ``project.team_members``
+    JSON payload in a single query. Returns ``(None, "", [])`` when the project
+    is not found.
     """
     conn = None
     try:
@@ -1678,9 +1680,22 @@ def get_project_notification_data(
                     p.title           AS project_name,
                     COALESCE(
                         (
-                            SELECT array_agg(ptm.user_id::text)
-                            FROM project_team_member ptm
-                            WHERE ptm.project_id = p.project_id
+                            SELECT array_agg(DISTINCT member_id) FILTER (WHERE member_id IS NOT NULL)
+                            FROM (
+                                SELECT ptm.user_id::text AS member_id
+                                FROM project_team_member ptm
+                                WHERE ptm.project_id = p.project_id
+
+                                UNION
+
+                                SELECT NULLIF(TRIM(COALESCE(tm->>'id', tm->>'user_id')), '') AS member_id
+                                FROM jsonb_array_elements(
+                                    CASE jsonb_typeof(COALESCE(p.team_members, '[]'::jsonb))
+                                        WHEN 'array' THEN COALESCE(p.team_members, '[]'::jsonb)
+                                        ELSE '[]'::jsonb
+                                    END
+                                ) tm
+                            ) all_members
                         ),
                         ARRAY[]::text[]
                     ) AS member_user_ids

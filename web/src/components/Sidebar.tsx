@@ -42,6 +42,7 @@ import { useTabContentStore } from "../stores/useTabContentStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useFavoritesStore } from "../stores/useFavoritesStore";
+import { useNotificationStore } from "../stores/notificationStore";
 import { img } from "../utils/assets";
 import { syncDeletionSuccess } from "../utils/deletionWorkflow";
 import { getRoleByEmail } from "../utils/userRoles";
@@ -270,6 +271,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   const favoritedChatSessionIds = useFavoritesStore(
     (s) => s.favoritedChatSessionIds,
   );
+  const setInviteResponseToast = useNotificationStore(
+    (s) => s.setInviteResponseToast,
+  );
   const deleteChatSession = useDeleteChatSession();
   const archiveProject = useDeleteProject();
   const putUpdateProject = useUpdateProject();
@@ -430,21 +434,38 @@ const Sidebar: React.FC<SidebarProps> = ({
       );
       setChatDeleteTarget(null);
 
-      if (pathname === `${ROUTE_PATHS.PLAYGROUND}/${chatDeleteTarget.chatId}`) {
-        navigate(ROUTE_PATHS.HOME, { replace: true });
-      }
-
-      showToast({
+      setInviteResponseToast({
         title: "Chat deleted successfully",
+        message: "The selected chat has been removed.",
         variant: "success",
       });
+
+      const currentState =
+        (location.state as
+          | {
+              sessionId?: string;
+            }
+          | null) ?? null;
+      const pathSessionId = pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`)
+        ? pathname.slice(`${ROUTE_PATHS.PLAYGROUND}/`.length).split("/")[0]
+        : undefined;
+      const activeSessionId = currentState?.sessionId ?? pathSessionId;
+
+      if (activeSessionId === chatDeleteTarget.chatId) {
+        // Leave the deleted chat route immediately (avoids error boundary),
+        // then send user home after the toast has been visible briefly.
+        navigate(ROUTE_PATHS.PLAYGROUND, { replace: true });
+        setTimeout(() => {
+          navigate(ROUTE_PATHS.HOME, { replace: true });
+        }, 1200);
+      }
     } catch (err) {
       console.error("Failed to delete chat", err);
       const detail =
         err instanceof Error && err.message.trim() !== ""
           ? err.message
           : "Something went wrong. Please try again.";
-      showToast({
+      setInviteResponseToast({
         title: "Couldn’t delete chat",
         message: detail,
         variant: "error",
@@ -456,9 +477,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     chatDeleteTarget,
     deleteChatSession,
     isDeletingChat,
+    location.state,
     navigate,
     pathname,
-    showToast,
+    setInviteResponseToast,
   ]);
 
   const finalizeProjectRename = useCallback(async () => {

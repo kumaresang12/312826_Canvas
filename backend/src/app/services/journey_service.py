@@ -6,17 +6,20 @@ from uuid import UUID
 from datetime import datetime, timezone
 
 from sqlmodel import Session, select
-from sqlalchemy import desc, func
+from sqlalchemy import desc, func, or_
 
 from app.api.exceptions import DatabaseError, NotFoundError
+from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import (
+    ChatIngestion,
     Journey,
     JourneyDraft,
     JourneyChatSession,
     JourneyStepExecution,
     ChatSession,
-    JourneyStepExecution,
+    Project,
+    ProjectContext,
     JourneyTemplate,
     JourneyVersion,
     User,
@@ -28,6 +31,9 @@ from app.helpers.authorization_helpers import (
 from app.helpers.journey_helpers import append_or_create_draft
 from app.helpers.servicenow_helpers import EXTERNAL_REF_SOURCE_SERVICENOW
 from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
+from app.services.ih_service import get_ih_journey_status, get_ih_step_output
+from app.services.visualization_service import VisualizationService
+from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +141,64 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
             )
 
     return journey_payload
+
+
+def _apply_step_status_updates_to_hierarchical_steps(
+    flow_json: dict[str, Any],
+    updates_by_step_id: dict[str, dict[str, Any]],
+) -> None:
+    """Mirror flat flow_json.steps status updates into phases[].subPhases[].steps[]."""
+    if not updates_by_step_id:
+        return
+
+    normalized_updates: dict[str, dict[str, Any]] = {}
+    for raw_step_id, step_updates in updates_by_step_id.items():
+        if not isinstance(step_updates, dict):
+            continue
+        normalized_step_id = str(raw_step_id or "").strip()
+        if not normalized_step_id:
+            continue
+        normalized_updates[normalized_step_id] = step_updates
+
+    if not normalized_updates:
+        return
+
+    def _apply_updates(step_obj: dict[str, Any]) -> None:
+        step_identifier_candidates = [
+            str(step_obj.get("id") or "").strip(),
+            str(step_obj.get("step_id") or "").strip(),
+        ]
+        for candidate in step_identifier_candidates:
+            if not candidate:
+                continue
+            step_updates = normalized_updates.get(candidate)
+            if isinstance(step_updates, dict):
+                step_obj.update(step_updates)
+                break
+
+    # Traverse the hierarchical graph recursively so status updates are mirrored
+    # even when phases/subphases use shape variants.
+    nodes_to_visit: list[Any] = [flow_json.get("phases")]
+    while nodes_to_visit:
+        current = nodes_to_visit.pop()
+        if isinstance(current, list):
+            nodes_to_visit.extend(current)
+            continue
+        if not isinstance(current, dict):
+            continue
+
+        steps = current.get("steps")
+        if isinstance(steps, list):
+            for step in steps:
+                if isinstance(step, dict):
+                    _apply_updates(step)
+
+        sub_phases = current.get("subPhases")
+        if isinstance(sub_phases, list):
+            nodes_to_visit.extend(sub_phases)
+        alt_sub_phases = current.get("sub_phases")
+        if isinstance(alt_sub_phases, list):
+            nodes_to_visit.extend(alt_sub_phases)
 
 
 def _resolve_journey_draft_access_context(
@@ -647,6 +711,338 @@ def get_journey_draft_for_user(
             message="Failed to fetch journey draft", details=str(e)
         ) from e
 
+
+async def backfill_pending_step_outputs_for_draft_response(
+    *,
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+    access_token: str,
+    draft: dict[str, Any],
+) -> dict[str, Any]:
+    """Backfill pending-step outputs from IH and persist status updates before draft response."""
+    flow_json = draft.get("flow_json")
+    if not isinstance(flow_json, dict):
+        logger.info(
+            "Skipping pending-step backfill for journey=%s because flow_json is missing or invalid",
+            journey_id,
+        )
+        return draft
+
+    steps = flow_json.get("steps")
+    if not isinstance(steps, list):
+        logger.info(
+            "Skipping pending-step backfill for journey=%s because flow_json.steps is missing or invalid",
+            journey_id,
+        )
+        return draft
+
+    # Stream disconnects can leave draft step status at its default (""/ready)
+    # even though IH executed the step. Include common non-terminal states so
+    # refresh-time backfill can still reconcile outputs from IH.
+    eligible_statuses = {
+        "",
+        "pending",
+        "started",
+        "in_progress",
+        "ready",
+        "not_started",
+        "queued",
+        "running",
+        "execution_started",
+    }
+    pending_steps: list[dict[str, Any]] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        status_value = str(step.get("status") or "").strip().lower()
+        if status_value not in eligible_statuses:
+            continue
+        if not str(step.get("step_id") or "").strip():
+            continue
+        if not str(step.get("id") or "").strip():
+            continue
+        pending_steps.append(step)
+
+    if not pending_steps:
+        logger.info(
+            "Skipping pending-step backfill for journey=%s because there are no pending/started steps with valid identifiers",
+            journey_id,
+        )
+        return draft
+
+    draft_was_updated = False
+    backfilled_count = 0
+    completed_step_count = 0
+    journey_uuid = UUID(journey_id)
+    steps_to_mark_completed: list[dict[str, Any]] = []
+    steps_missing_visualization: list[tuple[dict[str, Any], UUID, str]] = []
+
+    # ── Phase 1: read-only DB pass — check existing visualizations.
+    # Session is closed before any IH network calls to avoid holding a
+    # connection across async I/O.
+    with Session(engine) as db_session:
+        viz_service = VisualizationService(db_session)
+
+        for step in pending_steps:
+            step_id = str(step.get("step_id") or "").strip()
+            step_uuid_raw = str(step.get("id") or "").strip()
+            try:
+                step_uuid = UUID(step_uuid_raw)
+            except ValueError:
+                logger.debug("Skipping pending step with invalid UUID id=%s", step_uuid_raw)
+                continue
+
+            existing_visualization = viz_service.get_latest_visualization_by_step_id(step_uuid)
+            if existing_visualization:
+                steps_to_mark_completed.append(step)
+                continue
+
+            steps_missing_visualization.append((step, step_uuid, step_id))
+    # DB session is now closed — safe to await network calls below.
+
+    # ── Phase 2: IH network calls (no DB session open).
+    if steps_missing_visualization:
+        # Prefer the workflow_id already present in the draft payload so that
+        # project-team/shared users (who may not own a JourneyChatSession row)
+        # can still trigger backfill. Fall back to get_workflowid_for_journey()
+        # for drafts that don't carry ih_workflow_id inline.
+        workflow_id = str(draft.get("ih_workflow_id") or "").strip()
+        if not workflow_id:
+            try:
+                workflow_id, _ = get_workflowid_for_journey(
+                    journey_id=journey_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                )
+            except NotFoundError:
+                logger.info(
+                    "Skipping IH fetch for journey=%s because no IH workflow_id was found",
+                    journey_id,
+                )
+                workflow_id = ""
+
+        ih_access_token = ""
+        if workflow_id:
+            try:
+                ih_access_token = await exchange_token_for_access(
+                    access_token,
+                    audience=settings.ih_audience,
+                )
+            except Exception:
+                logger.warning(
+                    "Token exchange failed while checking pending outputs for journey=%s",
+                    journey_id,
+                    exc_info=True,
+                )
+
+        ih_fetch_allowed = False
+        if ih_access_token:
+            try:
+                ih_status_data = await get_ih_journey_status(
+                    workflow_id=workflow_id,
+                    ih_access_token=ih_access_token,
+                    tenant_id=settings.ih_tenant_id,
+                )
+                ih_journey_status = str((ih_status_data or {}).get("status") or "").strip().lower()
+                fetch_allowed_statuses = {
+                    "execution_started",
+                    "started",
+                    "running",
+                    "execution_completed",
+                    "completed",
+                    "complete",
+                    "success",
+                    "execution_failed",
+                    "failed",
+                }
+                ih_fetch_allowed = ih_journey_status in fetch_allowed_statuses
+                if not ih_fetch_allowed:
+                    logger.info(
+                        "Skipping IH step-output fetch for journey=%s because IH journey status is not in allowed execution states (status=%s)",
+                        journey_id,
+                        ih_journey_status or "unknown",
+                    )
+            except Exception:
+                logger.info(
+                    "Could not fetch IH journey status for journey=%s while checking pending outputs",
+                    journey_id,
+                    exc_info=True,
+                )
+
+        # Collect IH outputs before opening any DB session.
+        ih_outputs: list[tuple[dict[str, Any], UUID, str, dict[str, Any]]] = []
+        if ih_fetch_allowed and ih_access_token:
+            for step, step_uuid, step_id in steps_missing_visualization:
+                try:
+                    step_data = await get_ih_step_output(
+                        workflow_id=workflow_id,
+                        step_id=step_id,
+                        ih_access_token=ih_access_token,
+                        tenant_id=settings.ih_tenant_id,
+                    )
+                except Exception as exc:
+                    logger.debug(
+                        "IH output check failed for pending step_id=%s journey=%s status=%s",
+                        step_id,
+                        journey_id,
+                        getattr(exc, "status_code", None),
+                    )
+                    continue
+
+                output_text = step_data.get("output") if isinstance(step_data, dict) else None
+                if not output_text:
+                    continue
+
+                raw_output = {
+                    "step_id": step_id,
+                    "status": step_data.get("status") if isinstance(step_data, dict) else None,
+                    "output": output_text,
+                    "error": step_data.get("error") if isinstance(step_data, dict) else None,
+                    "duration_ms": step_data.get("duration_ms") if isinstance(step_data, dict) else None,
+                    "agent_used": step_data.get("agent_used") if isinstance(step_data, dict) else None,
+                    "started_at": step_data.get("started_at") if isinstance(step_data, dict) else None,
+                    "completed_at": step_data.get("completed_at") if isinstance(step_data, dict) else None,
+                }
+                ih_outputs.append((step, step_uuid, step_id, raw_output))
+    else:
+        ih_outputs = []
+
+    # ── Phase 3: single write session — persist visualizations and batch-upsert
+    # JourneyStepExecution rows. No IH calls happen inside this block.
+    if steps_to_mark_completed or ih_outputs:
+        now_dt = datetime.now(timezone.utc)
+        now_iso = now_dt.isoformat()
+
+        with Session(engine) as db_session:
+            viz_service = VisualizationService(db_session)
+
+            # Persist any new visualizations fetched from IH.
+            for step, step_uuid, _step_id, raw_output in ih_outputs:
+                output_text = raw_output.get("output") or ""
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=output_text,
+                    journey_id=journey_uuid,
+                    raw_output=raw_output,
+                    visualization_type="markdown",
+                )
+                backfilled_count += 1
+                steps_to_mark_completed.append(step)
+
+            status_updates_by_step_id: dict[str, dict[str, Any]] = {}
+            step_exec_uuids: list[UUID] = []
+            for step_row in steps_to_mark_completed:
+                step_row["status"] = "completed"
+                step_row["updated_at"] = now_iso
+                step_row_id = str(step_row.get("id") or "").strip()
+                if step_row_id:
+                    status_updates_by_step_id[step_row_id] = {
+                        "status": "completed",
+                        "updated_at": now_iso,
+                    }
+                    try:
+                        step_exec_uuids.append(UUID(step_row_id))
+                    except ValueError:
+                        pass
+
+            # Batch-upsert JourneyStepExecution rows in the same session to
+            # avoid N separate DB transactions (one per record_step_execution call).
+            if step_exec_uuids:
+                existing_rows: dict[UUID, JourneyStepExecution] = {}
+                try:
+                    rows = db_session.exec(
+                        select(JourneyStepExecution)
+                        .where(JourneyStepExecution.journey_id == journey_uuid)
+                        .where(JourneyStepExecution.step_id.in_(step_exec_uuids))
+                    ).all()
+                    existing_rows = {row.step_id: row for row in rows}
+                except Exception:
+                    logger.warning(
+                        "Could not load existing step execution rows for journey=%s; will insert fresh",
+                        journey_id,
+                        exc_info=True,
+                    )
+
+                for step_uuid_to_upsert in step_exec_uuids:
+                    try:
+                        existing = existing_rows.get(step_uuid_to_upsert)
+                        if existing is not None:
+                            existing.status = "completed"
+                            if existing.execution_ended_at is None:
+                                existing.execution_ended_at = now_dt
+                            existing.updated_at = now_dt
+                            db_session.add(existing)
+                        else:
+                            db_session.add(
+                                JourneyStepExecution(
+                                    journey_id=journey_uuid,
+                                    step_id=step_uuid_to_upsert,
+                                    status="completed",
+                                    execution_ended_at=now_dt,
+                                    updated_at=now_dt,
+                                )
+                            )
+                    except Exception:
+                        logger.warning(
+                            "Failed to upsert step execution for step=%s journey=%s",
+                            step_uuid_to_upsert,
+                            journey_id,
+                            exc_info=True,
+                        )
+
+                try:
+                    db_session.commit()
+                except Exception:
+                    logger.warning(
+                        "Failed to commit step execution upserts for journey=%s",
+                        journey_id,
+                        exc_info=True,
+                    )
+
+        _apply_step_status_updates_to_hierarchical_steps(
+            flow_json,
+            status_updates_by_step_id,
+        )
+        completed_step_count = len(steps_to_mark_completed)
+        draft_was_updated = True
+
+    if not draft_was_updated:
+        logger.info(
+            "Pending step IH backfill made no updates for journey=%s: pending_checked=%d, visualizations_backfilled=%d, steps_marked_completed=%d",
+            journey_id,
+            len(pending_steps),
+            backfilled_count,
+            completed_step_count,
+        )
+        return draft
+
+    flow_json["steps"] = steps
+    draft["flow_json"] = flow_json
+
+    try:
+        updated_draft = update_journey_draft_for_user(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            flow_json=flow_json,
+            flow_metadata=draft.get("flow_metadata") if isinstance(draft.get("flow_metadata"), dict) else None,
+        )
+        if isinstance(updated_draft, dict):
+            updated_draft["journey_title"] = draft.get("journey_title")
+            draft = updated_draft
+    except Exception:
+        logger.exception("Failed to persist draft step status updates for journey=%s", journey_id)
+
+    logger.info(
+        "Pending step IH backfill completed for journey=%s: pending_checked=%d, visualizations_backfilled=%d, steps_marked_completed=%d",
+        journey_id,
+        len(pending_steps),
+        backfilled_count,
+        completed_step_count,
+    )
+    return draft
+
 def get_workflowid_for_journey(
     journey_id: str,
     tenant_id: str,
@@ -766,15 +1162,14 @@ def update_journey_draft_for_user(
 
             existing_flow_metadata = draft.flow_metadata or {}
 
-            if resolved_project_id is None:
-                raise NotFoundError(
-                    message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft",
-                )
+            # Some legacy/shared journeys can have missing project_id on the
+            # access-link path even though a valid draft exists. Fall back to
+            # the existing draft's project_id instead of failing with NotFound.
+            effective_project_id = resolved_project_id or draft.project_id
 
             append_or_create_draft(
                 journey_id=journey_uuid,
-                project_id=resolved_project_id,
+                project_id=effective_project_id,
                 flow_json=flow_json,
                 flow_metadata=flow_metadata if flow_metadata is not None else existing_flow_metadata,
             )
@@ -875,6 +1270,61 @@ def get_journey_draft_context_for_user(
         raise DatabaseError(
             message="Failed to build journey draft context", details=str(e)
         ) from e
+
+
+def get_presigned_urls_for_execute_steps(
+    chat_id: UUID,
+    tenant_id: str,
+) -> list[str]:
+    """Collect deduplicated presigned URLs for journey step execution payload."""
+    try:
+        with Session(engine) as session:
+            urls: list[str] = []
+
+            chat_ingestions = session.exec(
+                select(ChatIngestion).where(
+                    ChatIngestion.chat_id == chat_id,
+                    ChatIngestion.tenant_id == tenant_id,
+                ).order_by(
+                    ChatIngestion.created_at,
+                    ChatIngestion.id,
+                )
+            ).all()
+            for row in chat_ingestions:
+                row_urls = row.presigned_urls if isinstance(row.presigned_urls, list) else []
+                for url in row_urls:
+                    if isinstance(url, str):
+                        cleaned = url.strip()
+                        if cleaned:
+                            urls.append(cleaned)
+
+            project_contexts = session.exec(
+                select(ProjectContext)
+                .join(Project, Project.project_id == ProjectContext.project_id)
+                .where(
+                    ProjectContext.chat_session_id == chat_id,
+                    Project.tenant_id == tenant_id,
+                    Project.deleted_at.is_(None),
+                )
+                .order_by(ProjectContext.created_at)
+            ).all()
+            for row in project_contexts:
+                row_urls = row.presigned_urls if isinstance(row.presigned_urls, list) else []
+                for url in row_urls:
+                    if isinstance(url, str):
+                        cleaned = url.strip()
+                        if cleaned:
+                            urls.append(cleaned)
+
+            return list(dict.fromkeys(urls))
+    except Exception:
+        logger.debug(
+            "Failed to collect presigned_urls for execute steps payload (chat_id=%s, tenant_id=%s)",
+            chat_id,
+            tenant_id,
+            exc_info=True,
+        )
+        return []
 
 
 def create_journey_version_for_user(
@@ -1409,9 +1859,7 @@ def get_journey_template_for_user(
     template_type: str | None = None,
     role: list[str] | None = None,
     industry: list[str] | None = None,
-    buyer_persona_group: str | None = None,
-    cxo_level: str | None = None,
-    vp_level: str | None = None,
+    buyer_persona: list[str] | None = None,
     description: str | None = None,
 ) -> dict:
     """Retrieve paginated JourneyTemplates with optional filtering.
@@ -1422,9 +1870,7 @@ def get_journey_template_for_user(
         template_type: Filter by template type ('journey' or 'prompt')
         role: Filter by roles (JSONB array contains)
         industry: Filter by industries (JSONB array contains)
-        buyer_persona_group: Strict same-object buyer persona group filter
-        cxo_level: Strict same-object buyer persona cxo_level filter
-        vp_level: Strict same-object buyer persona vp_level filter
+        buyer_persona: Filter by buyer persona objects
         description: Case-insensitive substring search on template_prompt
     
     Returns:
@@ -1435,13 +1881,56 @@ def get_journey_template_for_user(
     """
     try:
         with Session(engine) as session:
-            normalized_buyer_persona_group = (
-                buyer_persona_group.strip() if buyer_persona_group and buyer_persona_group.strip() else None
-            )
-            normalized_cxo_level = cxo_level.strip() if cxo_level and cxo_level.strip() else None
-            normalized_vp_level = vp_level.strip() if vp_level and vp_level.strip() else None
+            normalized_buyer_persona: list[dict[str, object]] = []
+            raw_buyer_personas: list[object]
+            if isinstance(buyer_persona, str):
+                raw_buyer_personas = [buyer_persona]
+            else:
+                raw_buyer_personas = list(buyer_persona or [])
 
-            # Helper to apply all filters to a query
+            for raw_persona in raw_buyer_personas:
+                if isinstance(raw_persona, str):
+                    if not raw_persona.strip():
+                        continue
+                    try:
+                        parsed_persona = json.loads(raw_persona)
+                    except json.JSONDecodeError:
+                        continue
+                else:
+                    parsed_persona = raw_persona
+
+                if not isinstance(parsed_persona, dict):
+                    continue
+
+                group = parsed_persona.get("group")
+                if not isinstance(group, str) or not group.strip():
+                    continue
+
+                persona_filter: dict[str, object] = {"group": group.strip()}
+                raw_cxo_levels = parsed_persona.get("cxo_level", [])
+                raw_vp_levels = parsed_persona.get("vp_level", [])
+                if not isinstance(raw_cxo_levels, list):
+                    raw_cxo_levels = []
+                if not isinstance(raw_vp_levels, list):
+                    raw_vp_levels = []
+                cxo_levels = [
+                    level.strip()
+                    for level in raw_cxo_levels
+                    if isinstance(level, str) and level.strip()
+                ]
+                vp_levels = [
+                    level.strip()
+                    for level in raw_vp_levels
+                    if isinstance(level, str) and level.strip()
+                ]
+                if cxo_levels:
+                    persona_filter["cxo_level"] = cxo_levels
+                if vp_levels:
+                    persona_filter["vp_level"] = vp_levels
+
+                normalized_buyer_persona.append(persona_filter)
+
+            # Helper to apply database filters to a query
             def _apply_filters(query):
                 if template_type is not None:
                     query = query.where(JourneyTemplate.template_type == template_type)
@@ -1449,28 +1938,17 @@ def get_journey_template_for_user(
                     query = query.where(JourneyTemplate.role.contains(role))
                 if industry:
                     query = query.where(JourneyTemplate.industry.contains(industry))
-                if normalized_buyer_persona_group or normalized_cxo_level or normalized_vp_level:
-                    strict_persona_filter: dict[str, object] = {}
-                    if normalized_buyer_persona_group:
-                        strict_persona_filter["group"] = normalized_buyer_persona_group
-                    if normalized_cxo_level:
-                        strict_persona_filter["cxo_level"] = [normalized_cxo_level]
-                    if normalized_vp_level:
-                        strict_persona_filter["vp_level"] = [normalized_vp_level]
-                    query = query.where(
-                        JourneyTemplate.buyer_persona.contains([strict_persona_filter])
-                    )
+                persona_filter_clauses = [
+                    JourneyTemplate.buyer_persona.contains([persona_filter])
+                    for persona_filter in normalized_buyer_persona
+                ]
+                if persona_filter_clauses:
+                    query = query.where(or_(*persona_filter_clauses))
                 if description and description.strip():
                     query = query.where(
                         JourneyTemplate.template_prompt.ilike(f"%{description.strip()}%")
                     )
-                print("Constructed query with filters:", query)    
                 return query
-            
-            # Count total matching records
-            total_statement = select(func.count()).select_from(JourneyTemplate)
-            total_statement = _apply_filters(total_statement)
-            total = session.exec(total_statement).one()
             
             # Fetch paginated results with stable ordering
             offset = (page - 1) * page_size
@@ -1480,11 +1958,14 @@ def get_journey_template_for_user(
                     desc(JourneyTemplate.created_at),
                     desc(JourneyTemplate.template_id),
                 )
-                .offset(offset)
-                .limit(page_size)
             )
             template_statement = _apply_filters(template_statement)
-            template_result = session.exec(template_statement)
+            total_statement = select(func.count()).select_from(JourneyTemplate)
+            total_statement = _apply_filters(total_statement)
+            total = session.exec(total_statement).one()
+            template_result = session.exec(
+                template_statement.offset(offset).limit(page_size)
+            )
             templates = template_result.all()
 
             items = [
@@ -1509,9 +1990,7 @@ def get_journey_template_for_user(
                 "template_type": template_type,
                 "role": role,
                 "industry": industry,
-                "buyer_persona_group": normalized_buyer_persona_group,
-                "cxo_level": normalized_cxo_level,
-                "vp_level": normalized_vp_level,
+                "buyer_persona": normalized_buyer_persona,
                 "description": description,
                 "total": total,
                 "total_pages": total_pages,
@@ -2082,3 +2561,4 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
         },
     ],
 }
+

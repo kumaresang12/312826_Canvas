@@ -886,6 +886,10 @@ export interface ListWorklistTasksResponse {
   offset: number;
   has_more: boolean;
   total_tasks: number;
+  /** Optional status filter: pending, in_progress, or completed */
+  status?: "pending" | "in_progress" | "completed";
+  total_completed_task?: number;
+  total_pending_task?: number;
 }
 
 export interface ServiceNowIncidentStateCount {
@@ -1021,6 +1025,9 @@ export async function fetchListWorklistTasks(
   }
   if (params?.sort_order) {
     searchParams.set("sort_order", params.sort_order);
+  }
+  if (params?.status) {
+    searchParams.set("status", params.status);
   }
 
   const query = searchParams.toString();
@@ -1938,7 +1945,11 @@ export function useEditProjectContext() {
         project_id: string;
         context_title?: string;
         context_description?: string;
-        document_list: Array<{ filename: string; document_id?: string }>;
+        document_list: Array<{
+          filename: string;
+          document_id?: string;
+          status?: string;
+        }>;
         files: File[];
       },
     ): Promise<Record<string, unknown>> => {
@@ -1989,6 +2000,184 @@ export function useEditProjectContext() {
           errorMessage = response.statusText || errorMessage;
         }
         throw new Error(errorMessage);
+      }
+
+      return response.json();
+    },
+    [user],
+  );
+}
+
+export interface ChatHistoryContextToggleRequest {
+  contextTitle?: string;
+  contextDescription?: string;
+  markdownFile?: File;
+}
+
+export interface ChatHistoryContextToggleResponse {
+  context_id: string;
+  project_id: string;
+  chat_id: string;
+  boundary_message_id: string;
+  messages_included: number;
+  is_active: boolean;
+}
+
+export interface ChatHistoryContextRemoveResponse {
+  success: boolean;
+  context_id: string;
+  project_id: string;
+  chat_id: string;
+  removed_at: string;
+}
+
+/**
+ * Add chat history up to a message boundary as project context.
+ * POST /v1/projects/{project_id}/context/from-chat/{chat_id}/{message_id}
+ */
+export function useAddChatHistoryProjectContext() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      projectId: string,
+      chatId: string,
+      messageId: string,
+      payload?: ChatHistoryContextToggleRequest,
+    ): Promise<ChatHistoryContextToggleResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/from-chat/${encodeURIComponent(chatId)}/${encodeURIComponent(messageId)}`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: (() => {
+            const formData = new FormData();
+            if (payload?.contextTitle) {
+              formData.append("context_title", payload.contextTitle);
+            }
+            if (payload?.contextDescription) {
+              formData.append("context_description", payload.contextDescription);
+            }
+            if (payload?.markdownFile) {
+              formData.append("file", payload.markdownFile, payload.markdownFile.name);
+            }
+            return formData;
+          })(),
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json();
+    },
+    [user],
+  );
+}
+
+/**
+ * Remove chat-history context for a chat from a project.
+ * DELETE /v1/projects/{project_id}/context/from-chat/{chat_id}
+ */
+export function useRemoveChatHistoryProjectContext() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      projectId: string,
+      chatId: string,
+    ): Promise<ChatHistoryContextRemoveResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/from-chat/${encodeURIComponent(chatId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json();
+    },
+    [user],
+  );
+}
+
+/**
+ * Get the persisted chat-history boundary message ID for a project/chat pair.
+ * GET /v1/projects/{project_id}/context/chat-boundary/{chat_id}
+ * Returns null when no boundary has been saved (404).
+ */
+export function useGetChatHistoryBoundary() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      projectId: string,
+      chatId: string,
+    ): Promise<{ boundary_message_id: string; context_id: string } | null> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/chat-boundary/${encodeURIComponent(chatId)}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (response.status === 404) {
+        return null;
+      }
+
+      if (!response.ok) {
+        // Non-404 errors are silently ignored so callers can treat them as "no boundary".
+        return null;
       }
 
       return response.json();
@@ -2785,6 +2974,57 @@ export function useGetArchivedChatSessionHistory() {
 export interface PresignedArtifactUrlResponse {
   presigned_url: string;
   object_name: string;
+}
+
+/** Params for presigned context attachment URL */
+export interface PresignedContextAttachmentUrlParams {
+  project_id: string;
+  context_id: string;
+  object_path: string;
+}
+
+/**
+ * Get a short-lived presigned download URL for a canvas-only context attachment.
+ * GET /v1/projects/{project_id}/context/{context_id}/attachment-url?object_path=...
+ */
+export function useGetContextAttachmentUrl() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      params: PresignedContextAttachmentUrlParams,
+    ): Promise<PresignedArtifactUrlResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      const searchParams = new URLSearchParams({
+        object_path: params.object_path,
+      });
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(params.project_id)}/context/${encodeURIComponent(params.context_id)}/attachment-url?${searchParams.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+      return response.json() as Promise<PresignedArtifactUrlResponse>;
+    },
+    [user],
+  );
 }
 
 /** Params for presigned artifact URL (chat_id is mandatory) */
@@ -4877,15 +5117,19 @@ export interface JourneyTemplatesResponse {
   applied_filters?: Record<string, unknown>;
 }
 
+export interface BuyerPersonaTemplateFilter {
+  group: string;
+  cxoLevels?: string[];
+  vpLevels?: string[];
+}
+
 export interface FetchJourneyTemplatesParams {
   templateType?: "journey" | "prompt";
   page?: number;
   pageSize?: number;
   roles?: string[];
   industries?: string[];
-  buyerPersonaGroup?: string;
-  cxoLevel?: string;
-  vpLevel?: string;
+  buyerPersonas?: BuyerPersonaTemplateFilter[];
   description?: string;
 }
 
@@ -4916,14 +5160,17 @@ export async function fetchJourneyTemplates(
       searchParams.append("industry", industry),
     );
   }
-  if (params?.buyerPersonaGroup) {
-    searchParams.set("buyer_persona_group", params.buyerPersonaGroup);
-  }
-  if (params?.cxoLevel) {
-    searchParams.set("cxo_level", params.cxoLevel);
-  }
-  if (params?.vpLevel) {
-    searchParams.set("vp_level", params.vpLevel);
+  if (params?.buyerPersonas && params.buyerPersonas.length > 0) {
+    params.buyerPersonas.forEach((persona) =>
+      searchParams.append(
+        "buyer_persona",
+        JSON.stringify({
+          group: persona.group,
+          cxo_level: persona.cxoLevels || [],
+          vp_level: persona.vpLevels || [],
+        }),
+      ),
+    );
   }
   if (params?.description) {
     searchParams.set("description", params.description);

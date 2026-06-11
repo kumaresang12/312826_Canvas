@@ -280,12 +280,14 @@ interface AppShellInnerProps {
     chatId: string,
     initiator: "new-tab" | "home" | "journey-page",
   ) => void;
+  onChatTabClosed?: (chatId: string) => void;
 }
 
 const AppShellInner: React.FC<AppShellInnerProps> = ({
   currentChatID,
   activeChatIDs,
   onCurrentChatCreated,
+  onChatTabClosed,
 }) => {
   const location = useLocation();
   const { logout } = useAuth();
@@ -395,6 +397,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const getCanvasDocument = useTabContentStore(
     (state) => state.getCanvasDocument,
   );
+  const getTabSessionSnapshot = useTabContentStore(
+    (state) => state.getSessionSnapshot,
+  );
   const setCanvasDocument = useTabContentStore(
     (state) => state.setCanvasDocument,
   );
@@ -454,13 +459,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     setKnownChatIds((prev) => {
       const next = new Set(prev);
-      (activeChatIDs ?? []).forEach((id) => {
-        if (id) next.add(id);
-      });
       if (currentChatIDState) next.add(currentChatIDState);
-      return Array.from(next);
+      const nextArray = Array.from(next);
+      if (
+        nextArray.length === prev.length &&
+        nextArray.every((id, index) => id === prev[index])
+      ) {
+        return prev;
+      }
+      return nextArray;
     });
-  }, [activeChatIDs, currentChatIDState]);
+  }, [currentChatIDState]);
 
   useEffect(() => {
     if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
@@ -569,6 +578,25 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         : initialAskMode === false
           ? "Agent"
           : undefined;
+  const effectiveRightPanelProjectId = useMemo(() => {
+    if (session?.projectId) {
+      return session.projectId;
+    }
+    if (sessionProjectId) {
+      return sessionProjectId;
+    }
+    const activeChatId = session?.sessionId ?? currentChatIDState ?? null;
+    if (!activeChatId) {
+      return undefined;
+    }
+    return getTabSessionSnapshot(activeChatId)?.projectId ?? undefined;
+  }, [
+    currentChatIDState,
+    getTabSessionSnapshot,
+    sessionProjectId,
+    session?.projectId,
+    session?.sessionId,
+  ]);
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
   const sendMessage = activeWorkerActions?.sendMessage;
@@ -825,6 +853,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       prev.includes(chatId) ? prev : [...prev, chatId],
     );
     setCurrentChatIDState(chatId);
+    useCanvasSessionStore.getState().addPersistedTab(`chat:${chatId}`);
   };
 
   const handleCloseChatTab = (chatId: string) => {
@@ -848,6 +877,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setKnownChatIds((prev) => prev.filter((id) => id !== chatId));
     removeTabContent(chatId);
     removeTabUi(chatId);
+    onChatTabClosed?.(chatId);
   };
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
@@ -968,11 +998,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
   ]);
 
-  // When project config is saved, send success message to chat (render in UI + stream API)
+  // When project config is saved, send success message to chat (render in UI + stream API).
+  // shareProjectContext is intentionally omitted — only the plain confirmation text
+  // is sent to IH; no project name, project ID, or client name is injected.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
-        e as CustomEvent<{ message: string; chatSessionId?: string }>
+        e as CustomEvent<{ message: string; ihMessage?: string; chatSessionId?: string }>
       ).detail;
       if (
         detail?.chatSessionId != null &&
@@ -981,10 +1013,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       ) {
         return;
       }
-      const message = detail?.message;
-      if (typeof message === "string" && message.trim() && sendMessage) {
-        sendMessage(message.trim(), undefined, {
-          shareProjectContext: true,
+      const displayMessage = detail?.message;
+      const apiMessage = detail?.ihMessage ?? displayMessage;
+      if (typeof apiMessage === "string" && apiMessage.trim() && sendMessage) {
+        const targetChatId = detail?.chatSessionId ?? currentChatIDState ?? null;
+        const selectedAgent = targetChatId
+          ? useTabUiStore.getState().getSelectedAgent(targetChatId)
+          : null;
+        const isAskMode = selectedAgent === "Ask";
+        sendMessage(apiMessage.trim(), undefined, {
+          askMode: isAskMode,
+          displayContent: displayMessage?.trim(),
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
         });
@@ -1275,6 +1314,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                 sessionJourneyId={canvasHasResolvedActiveSession ? session?.journeyId : undefined}
                 sessionProjectId={canvasHasResolvedActiveSession ? session?.projectId : undefined}
                 activeChatSessionId={canvasActiveChatSessionId}
+                allChatSessionIds={activeChatIDs}
                 onRequestNewChatTabStart={handleStartNewChatTab}
                 onRequestNewChatTab={() => {
                   void handleCreateNewChatTab();
@@ -1308,7 +1348,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onSendMessage: sendMessage,
                       onCloseChat: handleCloseChat,
                       onMetadataSubmit: handleMetadataSubmit,
-                      projectId: session?.projectId,
+                      projectId: effectiveRightPanelProjectId,
                       chatSessionId: session?.sessionId,
                       onAddFileUploadMessages: addFileUploadMessages,
                       startTextStreamOnly,
@@ -1359,6 +1399,7 @@ interface AppShellProps {
     chatId: string,
     initiator: "new-tab" | "home" | "journey-page",
   ) => void;
+  onChatTabClosed?: (chatId: string) => void;
 }
 
 /**
@@ -1369,6 +1410,7 @@ const AppShell: React.FC<AppShellProps> = ({
   currentChatID,
   activeChatIDs,
   onCurrentChatCreated,
+  onChatTabClosed,
 }) => {
   return (
     <StrategyFlowChannelEffects>
@@ -1377,6 +1419,7 @@ const AppShell: React.FC<AppShellProps> = ({
           currentChatID={currentChatID}
           activeChatIDs={activeChatIDs}
           onCurrentChatCreated={onCurrentChatCreated}
+          onChatTabClosed={onChatTabClosed}
         />
       </StepProgressEffects>
     </StrategyFlowChannelEffects>

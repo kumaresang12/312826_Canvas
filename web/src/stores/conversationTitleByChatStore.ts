@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 
 interface ConversationTitleByChatStore {
   titleByChatId: Record<string, string>;
@@ -7,7 +8,9 @@ interface ConversationTitleByChatStore {
   clearTitleForChat: (chatSessionId: string) => void;
 }
 
-export const useConversationTitleByChatStore = create<ConversationTitleByChatStore>((set, get) => ({
+export const useConversationTitleByChatStore = create<ConversationTitleByChatStore>()(
+  persist(
+  (set, get) => ({
   titleByChatId: {},
 
   setTitleForChat: (chatSessionId, title) => {
@@ -45,4 +48,9 @@ export const useConversationTitleByChatStore = create<ConversationTitleByChatSto
       return { titleByChatId: next };
     });
   },
-}));
+  }),
+  {
+    name: 'canvas-conversation-titles',
+    storage: createJSONStorage(() => sessionStorage),
+  },
+));

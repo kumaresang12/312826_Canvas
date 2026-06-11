@@ -112,6 +112,7 @@ class ProjectContextEntityResponse(BaseModel):
     status: Optional[str] = None
     ingestion_id: Optional[str] = None
     attachments: list[dict] = Field(default_factory=list)
+    presigned_urls: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

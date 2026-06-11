@@ -203,7 +203,6 @@ export function useHierarchicalJourneyFlow(
 
     // Don't load anything if no journeyId and not using sample data
     if (!journeyId && !useSampleData) {
-      console.log('[useHierarchicalJourneyFlow] No journeyId and not using sample data - returning null for context');
       const cachedForContext = contextKey
         ? contextDocumentCacheRef.current[contextKey]
         : undefined;

@@ -3,6 +3,8 @@ import unittest
 from uuid import uuid4
 from unittest.mock import patch
 
+from fastapi import HTTPException
+
 from app.api.v1 import project as project_api
 
 
@@ -120,7 +122,11 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
             project_api,
             "extract_tenant_and_user",
             return_value=("tenant-1", "user-active"),
-        ), patch.object(project_api, "get_connection", return_value=fake_connection):
+        ), patch.object(project_api, "get_project_entity", return_value=object()), patch.object(
+            project_api,
+            "get_connection",
+            return_value=fake_connection,
+        ):
             response = asyncio.run(project_api.get_project_audit_events(project_id, credentials=None))
 
         users_map = {user.username: user.active for user in response.users}
@@ -167,7 +173,11 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
             project_api,
             "extract_tenant_and_user",
             return_value=("tenant-1", "user-active"),
-        ), patch.object(project_api, "get_connection", return_value=fake_connection):
+        ), patch.object(project_api, "get_project_entity", return_value=object()), patch.object(
+            project_api,
+            "get_connection",
+            return_value=fake_connection,
+        ):
             response = asyncio.run(project_api.get_project_audit_events(project_id, credentials=None))
 
         users_map = {user.username: user.active for user in response.users}
@@ -222,7 +232,11 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
             project_api,
             "extract_tenant_and_user",
             return_value=("tenant-1", "user-active"),
-        ), patch.object(project_api, "get_connection", return_value=fake_connection):
+        ), patch.object(project_api, "get_project_entity", return_value=object()), patch.object(
+            project_api,
+            "get_connection",
+            return_value=fake_connection,
+        ):
             response = asyncio.run(project_api.get_project_audit_events(project_id, credentials=None))
 
         general_messages = [entry.message for entry in response.audit_events.general]
@@ -230,6 +244,24 @@ class ProjectAuditEventsUsersTest(unittest.TestCase):
         self.assertNotIn("The journey has been successfully saved", general_messages)
         self.assertNotIn("The step has been successfully updated", general_messages)
         self.assertIn("Project description updated", general_messages)
+
+    def test_denies_access_for_non_project_member(self):
+        project_id = uuid4()
+
+        with patch.object(
+            project_api,
+            "extract_tenant_and_user",
+            return_value=("tenant-1", "user-outsider"),
+        ), patch.object(
+            project_api,
+            "get_project_entity",
+            side_effect=project_api.ForbiddenError("Access to project denied"),
+        ):
+            with self.assertRaises(HTTPException) as context:
+                asyncio.run(project_api.get_project_audit_events(project_id, credentials=None))
+
+        self.assertEqual(context.exception.status_code, 403)
+        self.assertEqual(context.exception.detail, "Access to project denied")
 
 
 if __name__ == "__main__":

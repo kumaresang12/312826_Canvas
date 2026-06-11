@@ -390,7 +390,7 @@ def _build_and_push_via_codebuild(
     env_vars: dict | None = None,
 ) -> str:
     """Trigger AWS CodeBuild to build and push the agent Docker image to ECR."""
-    project_name = "dev01-canvas-agent-builder"
+    project_name = settings.codebuild_project_name
     account_id = repo_uri.split(".")[0]
     region = settings.aws_region or "us-east-1"
 
@@ -693,6 +693,24 @@ async def deploy_http_agent_to_lambda(
         "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
         "AGENT_AUTH_AUDIENCES": ",".join(auth_audiences),
     }
+
+    # Web search — the web_search tool is bundled into every generated agent.
+    # Provider selected by WEB_SEARCH_PROVIDER ("parallel" default, or "tavily").
+    web_search_provider = settings.web_search_provider or "parallel"
+    effective_web_search_provider = (
+        "tavily" if web_search_provider.strip().lower() == "tavily" else "parallel"
+    )
+    env_variables.update({
+        "WEB_SEARCH_PROVIDER": web_search_provider,
+        "WEB_SEARCH_NUM_RESULTS": "5",
+        "TAVILY_API_KEY": settings.tavily_api_key or "",
+        "PARALLEL_API_KEY": settings.parallel_api_key or "",
+    })
+    logger.info(
+        "Lambda agent web search — configured=%r effective=%s",
+        web_search_provider,
+        effective_web_search_provider,
+    )
 
     if em_config:
         env_variables.update({

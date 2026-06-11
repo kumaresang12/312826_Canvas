@@ -79,6 +79,7 @@ from app.services.project_service_new import (
     create_project,
     get_project_entity,
     is_duplicate_project_name,
+    is_chat_session_in_ask_mode,
     update_project as update_project_new,
 )
 from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse, ProjectAuditUser
@@ -390,9 +391,13 @@ def _emit_project_field_level_audits(
     project_id: UUID,
     current_fields: dict[str, object],
     previous_fields: dict[str, object] | None = None,
+    provided_fields: set[str] | None = None,
 ) -> None:
     is_creation = previous_fields is None
     for field_name, new_value in current_fields.items():
+        if previous_fields is not None and provided_fields is not None and field_name not in provided_fields:
+            continue
+
         if is_creation and new_value is None:
             continue
 
@@ -1123,6 +1128,20 @@ async def create_project_handler(
                     "message": "Chat session linked to project.",
                 },
             )
+            if is_chat_session_in_ask_mode(request.chat_session_id, tenant_id):
+                emit_audit_event(
+                    event_type="project.created.from_ask_mode_session",
+                    resource_type="project",
+                    resource_id=str(project_id),
+                    tenant_id=tenant_id,
+                    user_id=str(user_id),
+                    project_id=project_id,
+                    event_data={
+                        "chat_session_id": str(request.chat_session_id),
+                        "action_type": "ask_mode_session_conversion",
+                        "message": "Project created from ask-mode session.",
+                    },
+                )
 
         return CreateProjectResponse(
             project_id=project_id,
@@ -1484,6 +1503,7 @@ async def edit_project_handler(
             user_id=str(user_id),
             project_id=updated_project_id,
             previous_fields=previous_fields,
+            provided_fields=provided_fields,
             current_fields={
                 "project_name": request.project_name,
                 "project_type": request.project_type,
@@ -2008,7 +2028,10 @@ async def get_project_audit_events(
     Entries are ordered most-recent first within each category.
     """
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+
+        # Reuse canonical project access checks so only project members can read audit logs.
+        get_project_entity(project_id, tenant_id, str(user_id))
 
         events_sql = """
             SELECT
@@ -2411,11 +2434,18 @@ async def update_project_by_id(
             "status": getattr(existing_project, "status", None),
         }
 
+        provided_fields = {
+            field_name
+            for field_name in request.model_fields_set
+            if field_name in previous_fields and getattr(request, field_name) is not None
+        }
+
         _emit_project_field_level_audits(
             tenant_id=tenant_id,
             user_id=str(user_id),
             project_id=updated_project_id,
             previous_fields=previous_fields,
+            provided_fields=provided_fields,
             current_fields={
                 "project_name": request.project_name,
                 "client": request.client,

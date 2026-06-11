@@ -54,6 +54,10 @@ export interface NotificationExportContext {
   fileName?: string;
   fileSize?: number;
   exportFormat?: 'pdf' | 'markdown' | 'json' | 'yaml' | 'csv' | 'zip' | 'ppt' | 'pptx' | 'doc' | 'docx';
+  /** Storage bucket from notification key_details — used for canvas-backend presigned URL download */
+  bucket?: string;
+  /** Object key from notification key_details — used for canvas-backend presigned URL download */
+  storageKey?: string;
 }
 
 export interface NotificationKeyDetail {
@@ -141,5 +145,5 @@ export interface NotificationsListParams {
 /** Sort options shown in UI; only Newest First and Oldest First per design. */
 export type NotificationSortOption = 'newest_first' | 'oldest_first';
 
-/** Default page size for "Load Older" (show 5 more) */
-export const NOTIFICATIONS_PAGE_SIZE = 5;
+/** Default page size for notification list requests. */
+export const NOTIFICATIONS_PAGE_SIZE = 20;
