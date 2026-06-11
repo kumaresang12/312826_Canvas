@@ -1,7 +1,6 @@
-apiVersion: riai.accenture.com/v1
-kind: PlaceholderValues
-metadata:
-  name: canvas-backend
+# Placeholder registry for canvas-backend
+# Resolved by deploy-application.yml during deployment via envsubst
+# Sources: ssm:// (AWS SSM), secret:// (GitHub Secret), env:// (workflow env), var:// (GitHub Variable)
 
 values:
   # ── From SSM Parameter Store ───────────────────────────────────────
