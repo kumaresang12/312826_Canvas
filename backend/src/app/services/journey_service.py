@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from sqlmodel import Session, select
 from sqlalchemy import desc, func, or_
+from sqlalchemy import desc, func, or_
 
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.core.config import settings
@@ -1985,7 +1986,6 @@ def get_journey_template_for_user(
                     query = query.where(
                         JourneyTemplate.template_prompt.ilike(f"%{description.strip()}%")
                     )
-                print("Constructed query with filters:", query)    
                 return query
             
             # Fetch paginated results with stable ordering
