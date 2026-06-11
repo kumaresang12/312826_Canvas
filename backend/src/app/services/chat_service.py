@@ -338,6 +338,242 @@ def _schedule_deferred_summary_triggers(
     pending_keys.clear()
 
 
+_AGENT_STREAM_LOG_PREFIX = "[AGENT_STREAM_TIMING]"
+
+_AGENT_STREAM_CHECKPOINT_ORDER = (
+    "user_prompt_received",
+    "ih_prompt_sent",
+    "ih_first_event_received",
+    "ih_last_event_received",
+    "fe_first_event_sent",
+    "fe_last_event_sent",
+)
+
+
+def _agent_stream_timestamp() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def _parse_agent_stream_timestamp(ts: str) -> datetime:
+    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+
+def _log_agent_stream_milestone(
+    milestone: str,
+    chat_id: UUID,
+    description: str,
+    *,
+    timestamp: str | None = None,
+    **details: Any,
+) -> None:
+    """Emit a prominent timestamped log for agent-mode stream timing milestones."""
+    ts = timestamp or _agent_stream_timestamp()
+    detail_parts = [f"{key}={value}" for key, value in details.items() if value is not None]
+    detail_suffix = f" | {' '.join(detail_parts)}" if detail_parts else ""
+    logger.info(
+        "%s milestone=%s chat_id=%s timestamp=%s | %s%s",
+        _AGENT_STREAM_LOG_PREFIX,
+        milestone,
+        chat_id,
+        ts,
+        description,
+        detail_suffix,
+    )
+
+
+def _record_agent_checkpoint(
+    timing: dict[str, Any] | None,
+    checkpoint: str,
+    chat_id: UUID,
+    description: str,
+    **details: Any,
+) -> None:
+    """Record a checkpoint timestamp and emit the per-milestone log line."""
+    if timing is None:
+        return
+    ts = _agent_stream_timestamp()
+    entry: dict[str, Any] = {
+        "timestamp": ts,
+        "description": description,
+    }
+    entry.update({key: value for key, value in details.items() if value is not None})
+    timing.setdefault("checkpoints", {})[checkpoint] = entry
+    timing["chat_id"] = str(chat_id)
+    _log_agent_stream_milestone(
+        checkpoint,
+        chat_id,
+        description,
+        timestamp=ts,
+        **details,
+    )
+
+
+def _compute_agent_checkpoint_durations(checkpoints: dict[str, Any]) -> dict[str, int | None]:
+    """Compute millisecond deltas between checkpoints in chronological order."""
+    durations: dict[str, int | None] = {}
+    recorded: list[tuple[str, datetime]] = []
+    for name in _AGENT_STREAM_CHECKPOINT_ORDER:
+        cp = checkpoints.get(name)
+        ts = cp.get("timestamp") if isinstance(cp, dict) else None
+        if not ts:
+            continue
+        recorded.append((name, _parse_agent_stream_timestamp(ts)))
+
+    if not recorded:
+        return durations
+
+    recorded.sort(key=lambda item: item[1])
+    for idx in range(1, len(recorded)):
+        prev_name, prev_dt = recorded[idx - 1]
+        name, dt = recorded[idx]
+        durations[f"{prev_name}_to_{name}"] = int((dt - prev_dt).total_seconds() * 1000)
+
+    first_name, first_dt = recorded[0]
+    last_name, last_dt = recorded[-1]
+    durations[f"total_{first_name}_to_{last_name}_ms"] = int(
+        (last_dt - first_dt).total_seconds() * 1000
+    )
+    return durations
+
+
+def _log_agent_stream_timing_summary(timing: dict[str, Any] | None) -> None:
+    """Emit all six checkpoint timestamps as indented JSON at end of frontend stream."""
+    if timing is None or timing.get("summary_logged"):
+        return
+    checkpoints = timing.get("checkpoints")
+    if not isinstance(checkpoints, dict) or not checkpoints:
+        return
+
+    timing["summary_logged"] = True
+    ordered_checkpoints: dict[str, Any] = {}
+    for name in _AGENT_STREAM_CHECKPOINT_ORDER:
+        if name in checkpoints:
+            ordered_checkpoints[name] = checkpoints[name]
+        else:
+            ordered_checkpoints[name] = {
+                "timestamp": None,
+                "description": None,
+                "recorded": False,
+            }
+
+    summary = {
+        "log_type": "agent_stream_timing_summary",
+        "chat_id": timing.get("chat_id"),
+        "checkpoints": ordered_checkpoints,
+        "durations_ms": _compute_agent_checkpoint_durations(checkpoints),
+    }
+    logger.info(
+        "%s SUMMARY\n%s",
+        _AGENT_STREAM_LOG_PREFIX,
+        json.dumps(summary, indent=2, default=str),
+    )
+
+
+def log_agent_stream_user_prompt_received(
+    chat_id: UUID,
+    *,
+    user_message_id: str | None,
+    message_chars: int,
+    model: str | None,
+) -> dict[str, Any]:
+    """Milestone 1: backend received the user prompt (agent mode only).
+
+    Returns a mutable timing dict passed through to ``stream_and_log_chat_completion``.
+    """
+    timing: dict[str, Any] = {"chat_id": str(chat_id), "checkpoints": {}}
+    _record_agent_checkpoint(
+        timing,
+        "user_prompt_received",
+        chat_id,
+        "Backend received user prompt from frontend",
+        user_message_id=user_message_id,
+        message_chars=message_chars,
+        model=model or "auto",
+    )
+    return timing
+
+
+def _record_agent_ih_event_received(
+    state: dict[str, Any],
+    chat_id: UUID,
+    event_data: dict[str, Any],
+    resolved_event_name: str,
+) -> None:
+    """Milestone 3 (first) + track data for milestone 4 (last IH event)."""
+    if state.get("ask_mode"):
+        return
+    timing = state.get("agent_stream_timing")
+    if not state.get("agent_ih_first_event_logged"):
+        state["agent_ih_first_event_logged"] = True
+        _record_agent_checkpoint(
+            timing,
+            "ih_first_event_received",
+            chat_id,
+            "First event received from Integration Hub",
+            event_name=resolved_event_name,
+            ih_type=event_data.get("type"),
+            ih_object=event_data.get("object"),
+        )
+    state["agent_ih_last_event_name"] = resolved_event_name
+    state["agent_ih_last_event_type"] = event_data.get("type")
+    state["agent_ih_last_event_object"] = event_data.get("object")
+
+
+def _log_agent_ih_stream_terminal(
+    state: dict[str, Any],
+    chat_id: UUID,
+    *,
+    terminal_reason: str = "ih_done_marker",
+) -> None:
+    """Milestone 4: IH stream ended ([DONE] marker or connection close)."""
+    if state.get("ask_mode") or state.get("agent_ih_terminal_logged"):
+        return
+    state["agent_ih_terminal_logged"] = True
+    _record_agent_checkpoint(
+        state.get("agent_stream_timing"),
+        "ih_last_event_received",
+        chat_id,
+        "Last event received from Integration Hub (IH stream ended)",
+        terminal_reason=terminal_reason,
+        last_event_name=state.get("agent_ih_last_event_name"),
+        last_event_type=state.get("agent_ih_last_event_type"),
+        last_event_object=state.get("agent_ih_last_event_object"),
+    )
+
+
+def _log_agent_fe_first_event_sent(
+    timing: dict[str, Any] | None,
+    chat_id: UUID,
+    event_type: str,
+) -> None:
+    """Milestone 5: first SSE event sent to frontend."""
+    _record_agent_checkpoint(
+        timing,
+        "fe_first_event_sent",
+        chat_id,
+        "First SSE event sent to frontend",
+        event_type=event_type,
+    )
+
+
+def _log_agent_fe_last_events_sent(
+    timing: dict[str, Any] | None,
+    chat_id: UUID,
+    *,
+    time_taken_ms: int | None,
+) -> None:
+    """Milestone 6: terminal SSE events sent to frontend; then log full JSON summary."""
+    _record_agent_checkpoint(
+        timing,
+        "fe_last_event_sent",
+        chat_id,
+        "Last SSE events sent to frontend (stream_end then [DONE])",
+        terminal_events="stream_end,[DONE]",
+        time_taken_ms=time_taken_ms,
+    )
+    _log_agent_stream_timing_summary(timing)
+
+
 def _resolve_stream_event_name(event_type: str | None, event_data: dict[str, Any]) -> str:
     """Resolve event name using the same precedence as stream handler routing."""
     if isinstance(event_data, dict) and str(event_data.get("type") or "").lower() == "event":
@@ -1811,6 +2047,7 @@ async def stream_and_log_chat_completion(
     ask_mode: bool = False,
     external_ref: dict | None = None,
     itsm_mode: bool = False,
+    agent_stream_timing: dict[str, Any] | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -2031,12 +2268,19 @@ async def stream_and_log_chat_completion(
         "summary_trigger_detection_enabled": summary_trigger_detection_enabled,
         "workflow_id_from_stream": None,
         "ask_mode": ask_mode,
+        "agent_stream_timing": agent_stream_timing if not ask_mode else None,
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
     try:
         yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
         _stream_state["stream_started"] = True
+        if not ask_mode:
+            _log_agent_fe_first_event_sent(
+                _stream_state.get("agent_stream_timing"),
+                chat_id,
+                "stream_start",
+            )
     except Exception:
         # non-fatal if client disconnects immediately
         logger.debug("Failed to yield initial stream_start event")
@@ -2112,6 +2356,16 @@ async def stream_and_log_chat_completion(
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0),
         ) as client:
+            if not ask_mode:
+                _record_agent_checkpoint(
+                    _stream_state.get("agent_stream_timing"),
+                    "ih_prompt_sent",
+                    chat_id,
+                    "User prompt sent to Integration Hub",
+                    ih_url=url,
+                    message_count=len(messages),
+                    model=model_for_payload,
+                )
             async with client.stream(
                 "POST", url, json=payload, headers=headers
             ) as response:
@@ -2122,6 +2376,12 @@ async def stream_and_log_chat_completion(
                         data_str = line[6:]
 
                         if data_str == "[DONE]":
+                            if not ask_mode:
+                                _log_agent_ih_stream_terminal(
+                                    _stream_state,
+                                    chat_id,
+                                    terminal_reason="ih_done_marker",
+                                )
                             # Defer terminal markers until post-processing is complete so
                             # formatted assistant content can be emitted first.
                             _stream_state["needs_handleIH"] = True
@@ -2140,6 +2400,13 @@ async def stream_and_log_chat_completion(
                             event_data = json.loads(data_str)
                             event_type = event_data.get("type")
                             resolved_event_name = _resolve_stream_event_name(event_type, event_data)
+                            if not ask_mode:
+                                _record_agent_ih_event_received(
+                                    _stream_state,
+                                    chat_id,
+                                    event_data,
+                                    resolved_event_name,
+                                )
 
                             # Capture workflow_id from content chunks: <!-- workflow_id: `wf-xxx` -->
                             if not _stream_state.get("workflow_id_from_stream"):
@@ -2414,6 +2681,12 @@ async def stream_and_log_chat_completion(
         # Optionally yield stream_end and [DONE] markers
         try:
             _err_ms = int((time.monotonic() - _stream_start_time) * 1000)
+            if not ask_mode:
+                _log_agent_fe_last_events_sent(
+                    _stream_state.get("agent_stream_timing"),
+                    chat_id,
+                    time_taken_ms=_err_ms,
+                )
             yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
             yield "data: [DONE]\n\n"
             if '_stream_state' in locals():
@@ -2436,11 +2709,23 @@ async def stream_and_log_chat_completion(
             logger.exception("Failed to yield error event")
         try:
             _err_ms = int((time.monotonic() - _stream_start_time) * 1000)
+            if not ask_mode:
+                _log_agent_fe_last_events_sent(
+                    _stream_state.get("agent_stream_timing"),
+                    chat_id,
+                    time_taken_ms=_err_ms,
+                )
             yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
             yield "data: [DONE]\n\n"
         except Exception:
             logger.debug("Failed to yield final stream_end/[DONE] after error")
     finally:
+        if not ask_mode and _stream_state.get("agent_ih_first_event_logged"):
+            _log_agent_ih_stream_terminal(
+                _stream_state,
+                chat_id,
+                terminal_reason="ih_stream_closed",
+            )
         try:
             if not _stream_state.get("ih_handled"):
                 try:
@@ -2634,6 +2919,12 @@ async def stream_and_log_chat_completion(
         try:
             if not _stream_state.get("stream_ended"):
                 _total_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                if not ask_mode:
+                    _log_agent_fe_last_events_sent(
+                        _stream_state.get("agent_stream_timing"),
+                        chat_id,
+                        time_taken_ms=_total_ms,
+                    )
                 yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _total_ms}) + "\n\n"
                 yield "data: [DONE]\n\n"
                 _stream_state["stream_ended"] = True

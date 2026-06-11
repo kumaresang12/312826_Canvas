@@ -32,6 +32,7 @@ from app.services.chat_service import (
     log_conversation_message,
     rename_chat_session_title,
     stream_and_log_chat_completion,
+    log_agent_stream_user_prompt_received,
     update_chat_session,
     create_chat_session,
     should_inject_project_context,
@@ -871,6 +872,15 @@ async def stream_chat_handler(
             ask_mode=ask_mode,
         )
 
+        agent_stream_timing = None
+        if not ask_mode:
+            agent_stream_timing = log_agent_stream_user_prompt_received(
+                chat_id,
+                user_message_id=user_message_id,
+                message_chars=len(payload.message or ""),
+                model=payload.model,
+            )
+
         # Stream from Integration Hub and log assistant response
         return StreamingResponse(
             stream_and_log_chat_completion(
@@ -884,6 +894,7 @@ async def stream_chat_handler(
                 user_id=user_id,
                 user_message_id=user_message_id,
                 documents=chat_documents or None,
+                agent_stream_timing=agent_stream_timing,
             ),
             media_type="text/event-stream",
         )
