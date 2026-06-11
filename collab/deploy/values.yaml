@@ -1,6 +1,7 @@
-# Placeholder registry for canvas-collab
-# Resolved by deploy-application.yml during deployment via envsubst
-# Sources: ssm:// (AWS SSM), secret:// (GitHub Secret), env:// (workflow env), var:// (GitHub Variable)
+apiVersion: riai.accenture.com/v1
+kind: PlaceholderValues
+metadata:
+  name: canvas-collab
 
 values:
   # ── From SSM Parameter Store ───────────────────────────────────────
