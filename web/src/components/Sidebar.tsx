@@ -37,6 +37,7 @@ import startNewChatIcon from "../icons/message-plus.svg";
 import projectsIcon from "../icons/projectsIcon.svg";
 import bookmarkIcon from "../icons/bookmarkIcon.svg";
 import agentNavIcon from "../icons/bot.svg";
+import insightsNavIcon from "../icons/bar-chart3.svg";
 import { ROUTE_PATHS } from "../router/paths";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
 import { useTabContentStore } from "../stores/useTabContentStore";
@@ -613,6 +614,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (pathname === ROUTE_PATHS.FAVORITES || pathname.endsWith("/favorites")) {
       setActiveItem("Favorites");
     }
+    if (pathname.includes("/insights")) {
+      setActiveItem("Insights");
+      return;
+    }
     if (pathname.includes("/brief")) {
       setActiveItem("Briefs");
       return;
@@ -629,6 +634,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
     { id: "Projects", label: "Projects", iconSrc: projectsIcon },
     { id: "Briefs", label: "Briefs", iconSrc: fileIcon },
+    { id: "Insights", label: "Insights", iconSrc: insightsNavIcon },
     { id: "Agents", label: "Agents", iconSrc: agentNavIcon },
     { id: "Favorites", label: "Favorites", iconSrc: bookmarkIcon },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
@@ -959,6 +965,13 @@ const Sidebar: React.FC<SidebarProps> = ({
       // project from a projects-list API, or (b) a project-picker
       // intermediate route. Copilot flagged this on PR #517.
       navigate(`${ROUTE_PATHS.HOME}/projects/spring-2025/brief/new`);
+    }
+
+    if (itemId === "Insights") {
+      // RIAI-6535: clicking "Insights" lands on the Marketing Insights intake
+      // screen ("Start your insight"). Top-level module surface (PI2 entry
+      // model); project-first entry is RIAI-6103.
+      navigate(`${ROUTE_PATHS.HOME}/insights`);
     }
   };
 

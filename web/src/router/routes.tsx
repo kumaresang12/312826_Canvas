@@ -36,6 +36,7 @@ import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
 import UmpBriefEditPage from '../pages/UmpBriefEditPage';
 import UmpBriefNewPage from '../pages/UmpBriefNewPage';
+import UmpInsightNewPage from '../pages/UmpInsightNewPage';
 import UmpProjectDetailPage from '../pages/UmpProjectDetailPage';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 import WorklistPage from '../pages/WorklistPage';
@@ -165,6 +166,17 @@ export const routes: RouteObject[] = [
     element: (
       <ProtectedRoute>
         <UmpProjectDetailPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  {
+    // RIAI-6535: Marketing Insights landing ("Start your insight"). Top-level
+    // module surface (PI2 entry model) — project-first entry is RIAI-6103.
+    path: `${ROUTE_PATHS.HOME}/insights`,
+    element: (
+      <ProtectedRoute requiredGroups={['312826-RIAI-ump-N-marketeer']}>
+        <UmpInsightNewPage />
       </ProtectedRoute>
     ),
     handle: { bypassLayout: true },
