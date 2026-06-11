@@ -11,8 +11,8 @@ data:
   # Application configuration (static values)
   # ==========================================================================
   APP_NAME: "Canvas BFF"
-  ENVIRONMENT: "dev"
-  DEBUG: "false"
+  ENVIRONMENT: "${ENVIRONMENT}"
+  DEBUG: "${DEBUG}"
   VERSION: "1.0.0"
 
   # Server configuration
@@ -20,7 +20,7 @@ data:
   SERVER_PORT: "8000"
 
   # Logging
-  LOG_LEVEL: "INFO"
+  LOG_LEVEL: "${LOG_LEVEL}"
 
   # =========================
   # OpenTelemetry
