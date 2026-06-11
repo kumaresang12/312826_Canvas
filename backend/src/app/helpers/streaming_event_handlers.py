@@ -2145,6 +2145,10 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     """
     events: List[str] = []
     try:
+        # Ask-mode streams never create journeys — skip entirely.
+        if state.get("ask_mode"):
+            return events, state
+
         exec_payload = event_data.get("execution_payload")
         if exec_payload is None:
             logger.info("Ignoring event as execution_payload is None")
@@ -2285,6 +2289,42 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         work_data = _merge_ih_wrapped_event_payload(event_data)
         ih_en = str(event_data.get("eventName") or "").strip().lower()
         ih_estatus = str(event_data.get("eventStatus") or "").strip().lower()
+
+        # Ask-mode streams must never create or update journeys / steps / workflows.
+        # Drop all journey-flow related events at the dispatcher level so handlers
+        # like handle_agentic_metadata, handle_journey_source, handle_journey_run_*,
+        # handle_step_*, handle_workflow_step_generation_complete are never invoked.
+        if state.get("ask_mode"):
+            _ASK_MODE_DROPPED_IH_EVENTS = {
+                "journey_lifecycle",
+                "stream_lifecycle",
+                "step_lifecycle",
+                "journey_source",
+                "agentic_metadata",
+                "journey_building_context",
+                "journey_run_started",
+                "journey_run_completed",
+                "journey_run_failed",
+                "workflow_step_generation_complete",
+                "canvas_view",
+            }
+            _ASK_MODE_DROPPED_EVENT_NAMES = {
+                "journey_run_started",
+                "journey_run_completed",
+                "journey_run_failed",
+                "journey_building_context",
+                "agentic_metadata",
+                "workflow_step_generation_complete",
+                "journey_source",
+                "canvas_view",
+            }
+            if ih_en in _ASK_MODE_DROPPED_IH_EVENTS or event_name_lc in _ASK_MODE_DROPPED_EVENT_NAMES:
+                logger.debug(
+                    "Dropping journey/flow event in ask-mode: ih_en=%s event_name=%s",
+                    ih_en,
+                    event_name_str,
+                )
+                return [], state
 
         if ih_en == "journey_lifecycle":
             if ih_estatus == "journey_run_started":
