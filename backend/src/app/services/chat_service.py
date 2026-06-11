@@ -1916,8 +1916,6 @@ async def stream_and_log_chat_completion(
     if model_for_payload.lower() == "auto":
         model_for_payload = "auto"
     
-    # temporary model override
-    model_for_payload = "bedrock-claude-sonnet-4-5"
 
     # Build the request payload
     payload = {

@@ -3,11 +3,22 @@ import { createPortal } from 'react-dom';
 import { fetchIhModels } from '../api/session-api';
 import { usePlaygroundDashboardStore } from '@/stores';
 
-interface ModelOption {
-  id: string;
-  label: string;
-  value: string;
-}
+const MODEL_OPTIONS = [
+  { id: 'auto', label: 'Auto', value: 'auto', comingSoon: true },
+  { id: 'sonnet-4-6', label: 'Claude Sonnet 4.6', value: 'sonnet-4-6', comingSoon: true },
+  { id: 'qwen.qwen3-next-80b-a3b', label: 'Qwen3-Next-80B-A3B-Instruct', value: 'qwen.qwen3-next-80b-a3b', comingSoon: true },
+  { id: 'gpt-4o', label: 'GPT-4o', value: 'gpt-4o', comingSoon: true },
+  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', value: 'gemini-2.5-pro', comingSoon: true },
+  { id: 'gemini-1.5-ultra', label: 'Gemini 1.5 Ultra', value: 'gemini-1.5-ultra', comingSoon: true },
+  { id: 'bedrock-claude-haiku-4-5', label: 'Claude Haiku 4.5', value: 'bedrock-claude-haiku-4-5', comingSoon: true },
+  { id: 'bedrock-claude-sonnet-4-5', label: 'Claude Sonnet 4.5', value: 'bedrock-claude-sonnet-4-5', comingSoon: true },
+  { id: 'claude-sonnet-3.7', label: 'Claude Sonnet 3.7', value: 'claude-sonnet-3.7', comingSoon: true },
+  { id: 'gpt-4o-mini', label: 'GPT-4o Mini', value: 'gpt-4o-mini', comingSoon: true },
+  { id: 'vertex-gemini-3.1-flash-lite', label: 'Vertex Gemini 3.1 Flash Lite', value: 'vertex-gemini-3.1-flash-lite', comingSoon: true },
+  { id: 'bedrock-claude-opus-4-7', label: 'Claude Opus 4.7', value: 'bedrock-claude-opus-4-7', comingSoon: true },
+  { id: 'gpt-5-mini', label: 'GPT-5 Mini', value: 'gpt-5-mini', comingSoon: true },
+  { id: 'gpt-5.5', label: 'GPT-5.5', value: 'gpt-5.5', comingSoon: true },
+];
 
 const DROPDOWN_MAX_HEIGHT = 320;
 const GAP = 4;
@@ -49,19 +60,12 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
+  const selectedLabel = value
+    ? (MODEL_OPTIONS.find((o) => o.value === value)?.label ?? value)
+    : 'Auto';
   const agentList = usePlaygroundDashboardStore((s) => s.agentList);
   const [availableModelIds, setAvailableModelIds] = useState<string[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(true);
-
-  // Build options dynamically from the fetched model ids; label === id.
-  const modelIds = agentList?.length ? agentList : availableModelIds;
-  const modelOptions: ModelOption[] = modelIds.map((id) => ({
-    id,
-    label: id,
-    value: id,
-  }));
-
-  const selectedLabel = value || 'Auto';
 
   useEffect(() => {
     let mounted = true;
@@ -207,29 +211,10 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
 
       {/* Options for Integration hub - greyed out when Intelligent Digital Brain is on */}
       <div className="brain-model-menu__list">
-        {isLoadingModels && modelOptions.length === 0 && (
-          <div className="brain-model-menu__option brain-model-menu__option--disabled">
-            <span className="brain-model-menu__option-label brain-model-menu__option-label--muted">
-              Loading models
-              <svg
-                className="brain-model-menu__spinner"
-                width="30"
-                height="30"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                aria-hidden
-              >
-                <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
-                <path d="M12 2a10 10 0 0 1 10 10" />
-              </svg>
-            </span>
-          </div>
-        )}
-        {modelOptions.map((option) => {
+        {MODEL_OPTIONS.map((option) => {
           const isSelected = !intelligentDigitalBrain && value === option.value;
-          const isOptionDisabled = intelligentDigitalBrain;
+          const isAvailable = agentList?.includes(option.id) ?? availableModelIds?.includes(option.id);
+          const isOptionDisabled = intelligentDigitalBrain || (option.comingSoon && !isAvailable);
           return (
             <button
               key={option.id}
@@ -248,6 +233,21 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
                 }
               >
                 {option.label}
+                {option.id === 'auto' && agentList?.length === 0 && isLoadingModels && (
+                  <svg
+                    className="brain-model-menu__spinner"
+                    width="30"
+                    height="30"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    aria-hidden
+                  >
+                    <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
+                    <path d="M12 2a10 10 0 0 1 10 10" />
+                  </svg>
+                )}
               </span>
               {isSelected && (
                 <svg
