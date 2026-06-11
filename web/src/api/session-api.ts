@@ -886,6 +886,10 @@ export interface ListWorklistTasksResponse {
   offset: number;
   has_more: boolean;
   total_tasks: number;
+  /** Optional status filter: pending, in_progress, or completed */
+  status?: "pending" | "in_progress" | "completed";
+  total_completed_task?: number;
+  total_pending_task?: number;
 }
 
 export interface ServiceNowIncidentStateCount {
@@ -1021,6 +1025,9 @@ export async function fetchListWorklistTasks(
   }
   if (params?.sort_order) {
     searchParams.set("sort_order", params.sort_order);
+  }
+  if (params?.status) {
+    searchParams.set("status", params.status);
   }
 
   const query = searchParams.toString();
@@ -5095,15 +5102,19 @@ export interface JourneyTemplatesResponse {
   applied_filters?: Record<string, unknown>;
 }
 
+export interface BuyerPersonaTemplateFilter {
+  group: string;
+  cxoLevels?: string[];
+  vpLevels?: string[];
+}
+
 export interface FetchJourneyTemplatesParams {
   templateType?: "journey" | "prompt";
   page?: number;
   pageSize?: number;
   roles?: string[];
   industries?: string[];
-  buyerPersonaGroup?: string;
-  cxoLevel?: string;
-  vpLevel?: string;
+  buyerPersonas?: BuyerPersonaTemplateFilter[];
   description?: string;
 }
 
@@ -5134,14 +5145,17 @@ export async function fetchJourneyTemplates(
       searchParams.append("industry", industry),
     );
   }
-  if (params?.buyerPersonaGroup) {
-    searchParams.set("buyer_persona_group", params.buyerPersonaGroup);
-  }
-  if (params?.cxoLevel) {
-    searchParams.set("cxo_level", params.cxoLevel);
-  }
-  if (params?.vpLevel) {
-    searchParams.set("vp_level", params.vpLevel);
+  if (params?.buyerPersonas && params.buyerPersonas.length > 0) {
+    params.buyerPersonas.forEach((persona) =>
+      searchParams.append(
+        "buyer_persona",
+        JSON.stringify({
+          group: persona.group,
+          cxo_level: persona.cxoLevels || [],
+          vp_level: persona.vpLevels || [],
+        }),
+      ),
+    );
   }
   if (params?.description) {
     searchParams.set("description", params.description);
