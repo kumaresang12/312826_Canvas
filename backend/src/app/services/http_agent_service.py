@@ -964,6 +964,36 @@ def _find_free_port() -> int:
         return s.getsockname()[1]
 
 
+def _python_string_fragment(value: str | None) -> str:
+    """Escape user content for safe insertion inside a double-quoted Python string literal."""
+    return json.dumps(value or "", ensure_ascii=False)[1:-1]
+
+
+def _substitute_generated_agent_metadata(
+    template: str,
+    *,
+    agent_name: str,
+    description: str,
+    agent_slug: str,
+    http_description: bool = False,
+) -> str:
+    """Substitute template placeholders with escaped metadata values.
+
+    The templates embed placeholders inside quoted literals, so this escapes
+    quotes and newlines to keep generated Python syntax valid.
+    """
+    # Keep the flag for compatibility with local repro snippets, but do not
+    # prepend here because HTTP template already includes "Canvas agent: ".
+    _ = http_description
+    description_value = description
+    return (
+        template
+        .replace("__AGENT_NAME__", _python_string_fragment(agent_name))
+        .replace("__AGENT_SLUG__", _python_string_fragment(agent_slug))
+        .replace("__DESCRIPTION__", _python_string_fragment(description_value))
+    )
+
+
 def _generate_build_files(build_id: str, agent_id: str, payload: AgentBuildRequest, port: int) -> Path:
     """Generate agent source files into a build directory and return the path."""
     build_dir = _BUILDS_DIR / f"build-{build_id}"
@@ -1046,11 +1076,12 @@ agent_graph = build_graph()'''
             "KEYCLOAK_CLIENT_SECRET=\nKEYCLOAK_VERIFY_SSL=true\nKEYCLOAK_ENABLED=true\n"
         )
 
-    server_py = (
-        _SERVER_PY_TEMPLATE
-        .replace("__AGENT_NAME__", agent_name)
-        .replace("__AGENT_SLUG__", agent_slug)
-        .replace("__DESCRIPTION__", description)
+    server_py = _substitute_generated_agent_metadata(
+        _SERVER_PY_TEMPLATE,
+        agent_name=agent_name,
+        description=description,
+        agent_slug=agent_slug,
+        http_description=True,
     )
     (build_dir / "server.py").write_text(server_py, encoding="utf-8")
     (build_dir / "Dockerfile").write_text(_DOCKERFILE_TEMPLATE, encoding="utf-8")
@@ -1378,11 +1409,11 @@ agent_graph = build_graph()'''
         .replace("__AGENT_NAME__", agent_name)
     )
 
-    server_py = (
-        _A2A_SERVER_PY_TEMPLATE
-        .replace("__AGENT_NAME__", agent_name)
-        .replace("__AGENT_SLUG__", agent_slug)
-        .replace("__DESCRIPTION__", description)
+    server_py = _substitute_generated_agent_metadata(
+        _A2A_SERVER_PY_TEMPLATE,
+        agent_name=agent_name,
+        description=description,
+        agent_slug=agent_slug,
     )
 
     (build_dir / "agent.py").write_text(agent_py, encoding="utf-8")
