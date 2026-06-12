@@ -4,7 +4,6 @@ import type { RouteObject } from 'react-router-dom';
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
 import AmsDashboardPage from '../pages/AmsDashboardPage';
 import Layout from '../components/Layout';
-import Loader from '../components/Loader';
 import { ROUTE_PATHS, type RoutePath } from './paths';
 
 const AuthCallback = lazy(() =>
@@ -68,11 +67,6 @@ const HomePageWithJourneyPreload = () => {
   return <HomePage />;
 };
 const CanvasPage = lazy(() => import('../pages/CanvasPage'));
-const ExampleScreen = lazy(() => import('../pages/ExampleScreen'));
-const TypographyDemo = lazy(() => import('../pages/TypographyDemo'));
-const SuccessToastExample = lazy(() => import('../components/successToastExample'));
-const DropdownDemo = lazy(() => import('../pages/DropdownDemo'));
-const IconShowcasePage = lazy(() => import('../pages/IconShowcasePage'));
 const MarketplacePage = lazy(() => import('../pages/MarketplacePage'));
 const CollectionsPage = lazy(() => import('../pages/CollectionsPage'));
 const ProjectsPage = lazy(() => import('../pages/ProjectsPage'));
@@ -121,12 +115,6 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <HomePageWithJourneyPreload /> },
       { path: 'canvas', element: <CanvasPage /> },
-      { path: 'example', element: <ExampleScreen /> },
-      { path: 'typography-demo', element: <TypographyDemo /> },
-      { path: 'loader', element: <Loader /> },
-      { path: 'icon-showcase', element: <IconShowcasePage /> },
-      { path: 'success-toast', element: <SuccessToastExample /> },
-      { path: 'dropdown-demo', element: <DropdownDemo /> },
       { path: 'marketplace', element: <MarketplacePage /> },
       { path: 'ams-incidents', element: <AmsDashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },

@@ -307,7 +307,3 @@ export const useLLMForm = (): LLMFormContextValue => {
   }
   return context;
 };
-
-// Backward compatibility exports
-export const MockFormProvider = LLMFormProvider;
-export const useMockForm = useLLMForm;

@@ -338,7 +338,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
           Model Selection <span className="text-red-500">*</span>
           {modelsFetchError && (
             <span className="text-[10px] text-orange-600" title={modelsFetchError}>
-              ⚠️ {modelsFetchError.includes("No models") ? "Using fallback" : "Error loading"}
+              ⚠️ {modelsFetchError.includes("No models") ? "No models available" : "Error loading"}
             </span>
           )}
         </p>

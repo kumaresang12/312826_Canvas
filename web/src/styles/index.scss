@@ -11,8 +11,7 @@
 /* Journey flow (React Flow flowchart in canvas) */
 @use "./journey-flow.scss" as *;
 
-/* Mock form styles (for LLM form metadata plugin) */
-@use "./mock-form.scss" as *;
+/* LLM form metadata plugin (chat stream forms) */
 @use "./mock-form-client.scss" as *;
 /* MCP UI (dynamic forms in chat) */
 @use "./mcp.scss" as *;
