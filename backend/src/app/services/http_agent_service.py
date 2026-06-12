@@ -252,6 +252,13 @@ _TAVILY_API_KEY = os.environ.get("TAVILY_API_KEY", "")
 _PARALLEL_API_KEY = os.environ.get("PARALLEL_API_KEY", "")
 
 
+def _effective_provider() -> str:
+    return "tavily" if _PROVIDER == "tavily" else "parallel"
+
+
+logger.info("Web search provider configured: %s", _effective_provider())
+
+
 def _search_tavily(query: str) -> str:
     if not _TAVILY_API_KEY:
         return "Web search is not configured (missing TAVILY_API_KEY)."
@@ -265,6 +272,7 @@ def _search_tavily(query: str) -> str:
             resp.raise_for_status()
             data = resp.json()
     except Exception as exc:
+        logger.error("Web search failed — provider=tavily: %s", exc)
         return f"Web search failed: {exc}"
 
     parts = []
@@ -292,6 +300,7 @@ def _search_parallel(query: str) -> str:
             resp.raise_for_status()
             data = resp.json()
     except Exception as exc:
+        logger.error("Web search failed — provider=parallel: %s", exc)
         return f"Web search failed: {exc}"
 
     parts = []
@@ -313,7 +322,9 @@ def web_search(query: str) -> str:
     results from multiple websites with titles, URLs, and content snippets.
     Use this whenever you need up-to-date facts, news, or anything that may not be
     in your training data or the internal knowledge base."""
-    if _PROVIDER == "tavily":
+    provider = _effective_provider()
+    logger.info("Web search request — provider=%s query=%r", provider, query)
+    if provider == "tavily":
         return _search_tavily(query)
     return _search_parallel(query)
 '''
