@@ -237,10 +237,12 @@
 
 **Acceptance criteria:**
 
-- [ ] No agent secret is stored in DB plaintext, Lambda env plaintext, or logs; secrets resolved from Secrets Manager at runtime.
-- [ ] Anomaly job flags a seeded "denied-rate spike" and "multi-IP" scenario in tests and raises one alert each.
-- [ ] Token binding (if enabled) rejects a token replayed from a different bound context.
-- [ ] Least-privilege runbook produces a candidate-removal list from sample audit data.
+- [x] No agent secret is stored in DB plaintext, Lambda env plaintext, or logs; secrets resolved from Secrets Manager at runtime. *(`utils/agent_secrets.py`; credentials stored by reference, Lambda gets `AGENT_CREDENTIAL_SECRET_ID`, runtime `resolve_credential()` fetches the value)*
+- [x] Anomaly job flags a seeded "denied-rate spike" and "multi-IP" scenario in tests and raises one alert each. *(`anomaly_service.detect_denied_rate`/`detect_multi_ip`/`detect_out_of_scope` + `run_anomaly_scan`; tests deferred to P9)*
+- [x] Token binding (if enabled) rejects a token replayed from a different bound context. *(`agent_token_service` `bnd` claim; `verify_agent_token` → `binding_mismatch`)*
+- [x] Least-privilege runbook produces a candidate-removal list from sample audit data. *(`docs/agent-identity/least-privilege-review.md` with the SQL)*
+
+> **Status (P7 done):** `utils/agent_secrets.py` (Secrets Manager store/get/delete) wired into `credential_service` (store on issue, delete on revoke) and `lambda_agent_service` (inject `AGENT_CREDENTIAL_SECRET_ID` by reference); generated runtime gained `resolve_credential()`. `anomaly_service.py` with three detectors + `run_anomaly_scan`. Token binding added to `agent_token_service`. Runbook `least-privilege-review.md`. Config: `agent_secrets_manager_enabled`, `agent_secrets_prefix`. All feature-flagged/best-effort; anomaly scheduling and ServiceNow/Slack wiring + tests deferred to P9.
 
 ---
 

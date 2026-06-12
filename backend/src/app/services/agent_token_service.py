@@ -12,6 +12,7 @@ and ``owner``, with ``jti=tok_<ULID>`` for revocation.
 tokens with distinct reasons.
 """
 
+import hashlib
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -55,8 +56,16 @@ def issue_via_keycloak_service_account(agent: dict) -> dict:
     raise NotImplementedError("Keycloak service-account token issuance is not yet wired")
 
 
-def issue_agent_token(agent: dict, *, ttl_minutes: int | None = None) -> dict:
-    """Issue a signed agent identity token. Returns ``{token, jti, expires_at}``."""
+def _binding_hash(binding: str) -> str:
+    return hashlib.sha256(binding.encode("utf-8")).hexdigest()
+
+
+def issue_agent_token(agent: dict, *, ttl_minutes: int | None = None, binding: str | None = None) -> dict:
+    """Issue a signed agent identity token. Returns ``{token, jti, expires_at}``.
+
+    If ``binding`` is provided (e.g. a session/task identifier), the token is
+    bound to it and ``verify_agent_token`` will reject mismatched contexts.
+    """
     now = datetime.now(timezone.utc)
     ttl = settings.agent_token_ttl_minutes if ttl_minutes is None else ttl_minutes
     expires_at = now + timedelta(minutes=ttl)
@@ -74,6 +83,8 @@ def issue_agent_token(agent: dict, *, ttl_minutes: int | None = None) -> dict:
         "iat": int(now.timestamp()),
         "exp": int(expires_at.timestamp()),
     }
+    if binding:
+        claims["bnd"] = _binding_hash(binding)
 
     token = jwt.encode(claims, _signing_key(), algorithm=settings.agent_token_algorithm)
     return {"token": token, "jti": jti, "expires_at": expires_at.isoformat()}
@@ -89,11 +100,11 @@ def is_revoked(jti: str) -> bool:
     return jti in _revoked_jtis
 
 
-def verify_agent_token(token: str, *, tenant_id: str | None = None) -> dict:
+def verify_agent_token(token: str, *, tenant_id: str | None = None, binding: str | None = None) -> dict:
     """Verify a token and return its claims, or raise ``AgentTokenError``.
 
     Distinct reasons: ``expired``, ``invalid_signature``, ``invalid_token_use``,
-    ``revoked``, ``agent_not_found``, ``agent_not_active``.
+    ``revoked``, ``binding_mismatch``, ``agent_not_found``, ``agent_not_active``.
     """
     try:
         claims = jwt.decode(token, _signing_key(), algorithms=[settings.agent_token_algorithm])
@@ -107,6 +118,10 @@ def verify_agent_token(token: str, *, tenant_id: str | None = None) -> dict:
 
     if is_revoked(claims.get("jti", "")):
         raise AgentTokenError("revoked")
+
+    bound = claims.get("bnd")
+    if bound and bound != _binding_hash(binding or ""):
+        raise AgentTokenError("binding_mismatch")
 
     agent_id = claims.get("agent_id")
     resolved_tenant = tenant_id or claims.get("tenant_id")

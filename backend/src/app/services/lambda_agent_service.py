@@ -721,11 +721,17 @@ async def deploy_http_agent_to_lambda(
 
             identity = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id) if tenant_id else None
             if identity:
+                public_id = identity.get("public_id") or ""
                 env_variables.update({
-                    "AGENT_PUBLIC_ID": identity.get("public_id") or "",
+                    "AGENT_PUBLIC_ID": public_id,
                     "AGENT_OWNER": identity.get("owner_id") or "",
                     "AGENT_PERMISSIONS": ",".join(identity.get("permissions") or []),
                 })
+                # Inject the credential by reference (Phase 7) — never the value.
+                if settings.agent_secrets_manager_enabled and public_id:
+                    from app.utils.agent_secrets import secret_id_for
+
+                    env_variables["AGENT_CREDENTIAL_SECRET_ID"] = secret_id_for(public_id)
         except Exception:
             logger.warning("Failed to inject agent identity env for %s", agent_id, exc_info=True)
 

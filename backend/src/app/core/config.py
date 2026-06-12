@@ -335,6 +335,14 @@ class Settings(BaseSettings):
         default="HS256",
         description="JWS algorithm for locally-issued agent identity tokens (HS256 or RS256)",
     )
+    agent_secrets_manager_enabled: bool = Field(
+        default=False,
+        description="When true, agent credentials are stored in AWS Secrets Manager and injected by reference (not value)",
+    )
+    agent_secrets_prefix: str = Field(
+        default="prod/agents",
+        description="AWS Secrets Manager name prefix for agent credentials, e.g. prod/agents/<public_id>",
+    )
 
     class Config:
         env_file = ".env"

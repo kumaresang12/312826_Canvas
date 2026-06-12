@@ -16,8 +16,9 @@ from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import AgentCredential
+from app.db.models import Agent, AgentCredential
 from app.services.audit_service import emit_audit_event
+from app.utils import agent_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,17 @@ def _to_uuid(agent_id) -> _uuid.UUID:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _agent_public_id(agent_id) -> str | None:
+    """Best-effort lookup of an agent's public_id for Secrets Manager keying."""
+    try:
+        with Session(engine) as session:
+            agent = session.get(Agent, _to_uuid(agent_id))
+            return agent.public_id if agent else None
+    except Exception:
+        logger.debug("public_id lookup failed for %s", agent_id)
+        return None
 
 
 def issue(agent_id, tenant_id: str, *, actor: str | None = None, ttl_hours: int | None = None) -> dict:
@@ -66,6 +78,13 @@ def issue(agent_id, tenant_id: str, *, actor: str | None = None, ttl_hours: int 
         session.refresh(cred)
         data = cred.model_dump(mode="json")
 
+    # Store the raw key in Secrets Manager (by reference) when enabled, so the
+    # value never persists in the DB/env/logs.
+    secret_id = None
+    if settings.agent_secrets_manager_enabled:
+        public_id = _agent_public_id(agent_id)
+        secret_id = agent_secrets.store_agent_credential(public_id, raw_key)
+
     emit_audit_event(
         event_type="agent.credential_issued",
         resource_type="agent",
@@ -76,11 +95,14 @@ def issue(agent_id, tenant_id: str, *, actor: str | None = None, ttl_hours: int 
             "cred_id": data["cred_id"],
             "key_prefix": data.get("key_prefix"),
             "expires_at": data.get("expires_at"),
+            "secret_id": secret_id,
         },
     )
 
     # raw_key is attached only to the returned object — never stored or logged.
     data["raw_key"] = raw_key
+    if secret_id:
+        data["secret_id"] = secret_id
     return data
 
 
@@ -160,6 +182,8 @@ def revoke_all(agent_id, *, reason: str | None = None, tenant_id: str | None = N
         session.commit()
 
     if count:
+        if settings.agent_secrets_manager_enabled:
+            agent_secrets.delete_agent_credential(_agent_public_id(agent_id))
         emit_audit_event(
             event_type="agent.credentials_revoked",
             resource_type="agent",

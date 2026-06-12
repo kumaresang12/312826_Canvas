@@ -117,6 +117,26 @@ def require_permission(permission: str, resource: str, action: str):
         return None
     audit_event(action=action, resource=resource, outcome="denied", permission=permission)
     return f"Permission denied: this agent lacks '{permission}' required to {action} {resource}."
+
+
+def resolve_credential():
+    """Resolve this agent's credential from AWS Secrets Manager by reference.
+
+    Falls back to AGENT_CREDENTIAL (if injected directly). Returns "" if neither
+    is available. The secret value is never logged.
+    """
+    secret_id = os.environ.get("AGENT_CREDENTIAL_SECRET_ID", "")
+    if not secret_id:
+        return os.environ.get("AGENT_CREDENTIAL", "")
+    try:
+        import boto3
+
+        region = os.environ.get("AWS_REGION", "us-east-1")
+        client = boto3.client("secretsmanager", region_name=region)
+        return client.get_secret_value(SecretId=secret_id).get("SecretString", "")
+    except Exception:
+        logger.warning("Failed to resolve agent credential from Secrets Manager")
+        return ""
 '''
 
 
