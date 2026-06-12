@@ -1319,7 +1319,7 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
                 "http_method": "POST",
                 "auth": {"type": "none"},
                 "headers": {},
-                "timeout": 60,
+                "timeout": settings.agent_invoke_timeout,
                 "message_field": "query",
                 "response_field": "response",
             },
@@ -1670,7 +1670,7 @@ def invoke_a2a_agent_sync(
         headers["Authorization"] = f"Bearer {access_token}"
 
     start = _time.perf_counter()
-    with httpx.Client(timeout=300) as client:
+    with httpx.Client(timeout=settings.agent_invoke_timeout) as client:
         resp = client.post(url, json=rpc_payload, headers=headers)
         if resp.is_error:
             detail = (resp.text or "").strip()
@@ -1927,7 +1927,7 @@ def invoke_http_agent_sync(
 
     url           = http_config.get("url", "")
     method        = http_config.get("http_method", "POST").upper()
-    timeout       = float(http_config.get("timeout", 60))
+    timeout       = max(float(http_config.get("timeout") or 0), float(settings.agent_invoke_timeout))
     message_field = http_config.get("message_field", "message")
     response_field = http_config.get("response_field", "response")
 
