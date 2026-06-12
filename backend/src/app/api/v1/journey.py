@@ -4,6 +4,7 @@ import json
 import time
 import difflib
 import httpx
+import copy
 from collections.abc import AsyncGenerator
 from typing import AsyncIterator
 from uuid import UUID
@@ -50,7 +51,7 @@ from app.services.journey_service import (
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
-from app.helpers.journey_helpers import format_flow_changes_plain_english
+from app.helpers.journey_helpers import append_or_create_draft, format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
@@ -194,6 +195,120 @@ def _build_identity_key(item: dict, kind: str) -> str:
     phase_id = str(item.get("phaseId") or "")
     parent_id = str(item.get("parentStepId") or "")
     return f"tmp:{kind}:{title}:{phase_id}:{parent_id}"
+
+
+def _normalized_text(value: object) -> str:
+    return str(value or "").strip()
+
+
+def _step_title(step: dict) -> str:
+    return _normalized_text(
+        step.get("title")
+        or step.get("stepName")
+        or step.get("Step Name")
+        or step.get("step_full_name")
+    )
+
+
+def _step_description(step: dict) -> str:
+    return _normalized_text(
+        step.get("description")
+        or step.get("stepDescription")
+        or step.get("step_description")
+        or step.get("Description")
+    )
+
+
+def _step_is_ready_for_ih(step: dict) -> bool:
+    # Activity name is mandatory; IH readiness requires a non-empty description too.
+    return bool(_step_title(step) and _step_description(step))
+
+
+def _iter_unique_steps(flow: dict | None) -> list[dict]:
+    if not isinstance(flow, dict):
+        return []
+
+    steps: list[dict] = []
+    seen_ids: set[str] = set()
+    seen_obj_ids: set[int] = set()
+
+    def _add(step_obj: object) -> None:
+        if not isinstance(step_obj, dict):
+            return
+        obj_id = id(step_obj)
+        if obj_id in seen_obj_ids:
+            return
+        seen_obj_ids.add(obj_id)
+
+        step_id = _normalized_text(step_obj.get("id"))
+        if step_id:
+            if step_id in seen_ids:
+                return
+            seen_ids.add(step_id)
+
+        steps.append(step_obj)
+
+    for step in list(flow.get("steps") or []):
+        _add(step)
+
+    for phase in list(flow.get("phases") or []):
+        if not isinstance(phase, dict):
+            continue
+        for subphase in list(phase.get("subPhases") or []):
+            if not isinstance(subphase, dict):
+                continue
+            for step in list(subphase.get("steps") or []):
+                _add(step)
+
+    return steps
+
+
+def _normalize_activity_definition_status(flow: dict | None) -> dict:
+    normalized = copy.deepcopy(flow) if isinstance(flow, dict) else {}
+
+    for step in _iter_unique_steps(normalized):
+        if not _step_title(step):
+            # Ignore malformed/placeholder objects.
+            continue
+        definition_status = "defined" if _step_is_ready_for_ih(step) else "draft"
+        step["definitionStatus"] = definition_status
+        step["definition_status"] = definition_status
+
+    return normalized
+
+
+def _has_incomplete_activity_changes(current_flow: dict | None, incoming_flow: dict | None) -> bool:
+    if not isinstance(incoming_flow, dict):
+        return False
+
+    current_steps_by_id: dict[str, dict] = {}
+    for step in _iter_unique_steps(current_flow if isinstance(current_flow, dict) else {}):
+        step_id = _normalized_text(step.get("id"))
+        if step_id:
+            current_steps_by_id[step_id] = step
+
+    for incoming_step in _iter_unique_steps(incoming_flow):
+        incoming_title = _step_title(incoming_step)
+        if not incoming_title:
+            continue
+
+        if _step_is_ready_for_ih(incoming_step):
+            continue
+
+        incoming_id = _normalized_text(incoming_step.get("id"))
+        if not incoming_id:
+            return True
+
+        current_step = current_steps_by_id.get(incoming_id)
+        if current_step is None:
+            return True
+
+        title_changed = _step_title(current_step) != incoming_title
+        description_changed = _step_description(current_step) != _step_description(incoming_step)
+        if title_changed or description_changed:
+            return True
+
+    return False
 
 
 def _changed_fields(old_obj: dict, new_obj: dict, ignored: set[str]) -> dict[str, dict]:
@@ -794,8 +909,10 @@ async def api_update_journey_draft(
             user_id=user_id,
         )
 
+        normalized_flow = _normalize_activity_definition_status(request.flow_json)
+
         current_json = json.dumps(current_flow, indent=2, sort_keys=True)
-        incoming_json = json.dumps(request.flow_json, indent=2, sort_keys=True)
+        incoming_json = json.dumps(normalized_flow, indent=2, sort_keys=True)
         # diff_lines = difflib.unified_diff(
         #     current_json.splitlines(),
         #     incoming_json.splitlines(),
@@ -805,7 +922,7 @@ async def api_update_journey_draft(
         # )
         # diff_text = "\n".join(diff_lines) or "(no changes detected)"
 
-        change_lines = format_flow_changes_plain_english(current_flow, request.flow_json)
+        change_lines = format_flow_changes_plain_english(current_flow, normalized_flow)
         changes_text = "\n".join(change_lines) or "(no changes detected)"
         
 
@@ -826,7 +943,7 @@ async def api_update_journey_draft(
         # New behavior: send only the plain-English change lines as the IH message.
         message = changes_text
 
-        if isinstance(request.flow_json, dict):
+        if isinstance(normalized_flow, dict):
             _emit_step_phase_audits(
                 tenant_id=tenant_id,
                 user_id=str(user_id),
@@ -834,19 +951,19 @@ async def api_update_journey_draft(
                 project_id=project_id,
                 journey_id=journey_id,
                 current_flow=current_flow,
-                incoming_flow=request.flow_json,
+                incoming_flow=normalized_flow,
                 access_token=credentials.credentials if credentials else None,
             )
 
-            removed_step_ids = _extract_removed_step_ids(current_flow, request.flow_json)
+            removed_step_ids = _extract_removed_step_ids(current_flow, normalized_flow)
             if removed_step_ids:
                 soft_delete_worklist_tasks_by_step_ids(
                     tenant_id=tenant_id,
                     step_ids=removed_step_ids,
                 )
 
-        step_count = len(request.flow_json.get("steps", [])) if isinstance(request.flow_json, dict) else 0
-        phase_count = len(request.flow_json.get("phases", [])) if isinstance(request.flow_json, dict) else 0
+        step_count = len(normalized_flow.get("steps", [])) if isinstance(normalized_flow, dict) else 0
+        phase_count = len(normalized_flow.get("phases", [])) if isinstance(normalized_flow, dict) else 0
         emit_audit_event(
             event_type="journey_draft.saved",
             resource_type="journey_draft",
@@ -864,6 +981,27 @@ async def api_update_journey_draft(
             },
         )
 
+        if _has_incomplete_activity_changes(current_flow, normalized_flow):
+            append_or_create_draft(
+                journey_id=journey_id,
+                project_id=project_id,
+                flow_json=normalized_flow,
+            )
+
+            async def _local_only_draft_stream() -> AsyncGenerator[str, None]:
+                metadata = {
+                    "type": "system_generated",
+                    "metadata": {
+                        "event": "journey_draft_saved",
+                        "journey_id": str(journey_id),
+                        "message": "Draft saved. IH trigger skipped until activity description is provided.",
+                    },
+                }
+                yield f"data: {json.dumps(metadata)}\n\n"
+                yield "data: [DONE]\n\n"
+
+            return StreamingResponse(_local_only_draft_stream(), media_type="text/event-stream")
+
         stream = stream_and_log_chat_completion(
             message=message,
             access_token=credentials.credentials,
@@ -873,7 +1011,7 @@ async def api_update_journey_draft(
             user_id=user_id,
             draft_update_context={
                 "journey_id": str(journey_id),
-                "requested_flow": request.flow_json,
+                "requested_flow": normalized_flow,
             },
             model=request.model if request.model is not None else None,
         )
