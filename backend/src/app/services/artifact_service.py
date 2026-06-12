@@ -232,6 +232,8 @@ class ArtifactService:
 
         # --- Extract & persist ingestion_id ---
         ingestion_id = self._extract_ingestion_id(em_response) if em_response else None
+        # --- Extract & persist presigned_urls ---
+        presigned_urls = self._extract_presigned_urls(em_response) if em_response else None
 
         if ingestion_id is None:
             logger.warning("Skipping Integration Hub stream: no ingestion_id available")
@@ -248,6 +250,7 @@ class ArtifactService:
                 ingestion_id=ingestion_id,
                 filenames=[meta["filename"] for meta in file_metadata],
                 minio_document_path=[meta["object_path"] for meta in file_metadata],
+                presigned_urls=[item["url"] for item in (presigned_urls or []) if item.get("url")],
                 minio_bucket_name=self.bucket_name,
             )
         except Exception:
@@ -261,19 +264,22 @@ class ArtifactService:
         # By default include historical ingestion_ids so a follow-up upload
         # still references previously uploaded documents in the IH context.
         # When ``reset_context`` is True (user explicitly confirmed a context
-        # switch) we drop history and send only this upload.
+        # switch) we drop history and send only this upload. Each document also
+        # carries presigned_urls so IH can fetch the uploaded files.
+        current_doc = {
+            "ingestion_id": ingestion_id,
+            "presigned_urls": [
+                item["url"] for item in (presigned_urls or []) if item.get("url")
+            ],
+        }
         if reset_context:
-            documents = [{"ingestion_id": ingestion_id}]
+            documents = [current_doc]
         else:
             documents = self.get_documents_for_chat(chat_id)
             if not any(d.get("ingestion_id") == ingestion_id for d in documents):
-                documents.append({"ingestion_id": ingestion_id})
+                documents.append(current_doc)
 
-        escaped_documents = ", ".join(
-            '{"ingestion_id": "%s"}' % doc["ingestion_id"]
-            for doc in documents
-        )
-        escaped_payload = '{"documents": [%s]}' % escaped_documents
+        escaped_payload = json.dumps({"documents": documents})
         chat_context_block = (
             f"<!-- CHAT_CONTEXT -->\n{escaped_payload}\n<!-- CHAT_CONTEXT_END -->"
         )
@@ -408,6 +414,7 @@ class ArtifactService:
         ingestion_id: str,
         filenames: list[str],
         minio_document_path: list[str],
+        presigned_urls: list[str],
         minio_bucket_name: str | None,
     ) -> None:
         """Insert a chat_ingestion row associating an ingestion_id with a chat."""
@@ -418,6 +425,7 @@ class ArtifactService:
                 ingestion_id=ingestion_id,
                 filenames=list(filenames),
                 minio_document_path=list(minio_document_path),
+                presigned_urls=list(presigned_urls),
                 minio_bucket_name=minio_bucket_name,
             )
             session.add(row)
@@ -433,14 +441,15 @@ class ArtifactService:
     def get_documents_for_chat(
         chat_id: str | UUID,
         since: datetime | None = None,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """Return all chat ingestion rows formatted for IH + guardrails.
 
         Returns a list of dicts ordered by upload time (oldest first):
-        ``{"ingestion_id": "...", "filenames": ["file1.pdf", ...]}``. When
-        ``since`` is provided, only rows created strictly after that
-        timestamp are returned — used by callers to scope to messages after
-        the most recent context-reset marker.
+        ``{"ingestion_id": "...", "filenames": ["file1.pdf", ...], "presigned_urls": [...]}``.
+        ``filenames`` is consumed by guardrails; ``presigned_urls`` lets IH fetch
+        the uploaded files. When ``since`` is provided, only rows created strictly
+        after that timestamp are returned — used by callers to scope to messages
+        after the most recent context-reset marker.
 
         Returns an empty list when no ingestions exist or on error.
         """
@@ -464,6 +473,7 @@ class ArtifactService:
                 {
                     "ingestion_id": row.ingestion_id,
                     "filenames": list(row.filenames or []),
+                    "presigned_urls": list(row.presigned_urls or []),
                 }
                 for row in rows
             ]
@@ -491,6 +501,30 @@ class ArtifactService:
         if len(ingestions) > 0 and isinstance(ingestions[0], dict):
             val = ingestions[0].get("ingestion_id")
             return val if isinstance(val, str) else None
+        return None
+    
+    @staticmethod
+    def _extract_presigned_urls(em_response: dict) -> list[dict[str, str]] | None:
+        """Extract presigned URLs from an Enterprise Memory response, if present.
+        Handles common EM response shapes:
+        - {"documents": [{"filename": "...", "presigned_url_info": {"presigned_url": "..."}}]}
+        """
+        documents = em_response.get("documents")
+        if isinstance(documents, list):
+            extracted: list[dict[str, str]] = []
+            for doc in documents:
+                if not isinstance(doc, dict):
+                    continue
+                filename = doc.get("filename")
+                if not isinstance(filename, str):
+                    filename = ""
+                info = doc.get("presigned_url_info")
+                if not isinstance(info, dict):
+                    continue
+                url = info.get("presigned_url")
+                if isinstance(url, str) and url:
+                    extracted.append({"url": url, "filename": filename})
+            return extracted if extracted else None
         return None
 
     async def _send_to_enterprise_memory(

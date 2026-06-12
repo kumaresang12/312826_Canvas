@@ -880,7 +880,7 @@ def get_project_context_for_ih(
                 return {}
 
             # Build documents list from project contexts
-            documents = []
+            documents: list[dict] = []
             context_rows = session.exec(
                 select(ProjectContext).where(ProjectContext.project_id == project_id)
             ).all()
@@ -888,7 +888,12 @@ def get_project_context_for_ih(
             chat_history_contexts: list[dict] = []
             for ctx in context_rows:
                 if ctx.ingestion_id:
-                    documents.append({"ingestion_id": ctx.ingestion_id})
+                    documents.append(
+                        {
+                            "ingestion_id": ctx.ingestion_id,
+                            "presigned_urls": list(ctx.presigned_urls or []),
+                        }
+                    )
                 if str(ctx.status or "").strip().lower() == "chat_history_boundary":
                     chat_history_contexts.append(
                         {

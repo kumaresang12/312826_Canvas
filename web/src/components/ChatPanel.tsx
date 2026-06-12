@@ -27,11 +27,13 @@ import {
   useGetPresignedArtifactUrl,
   useRemoveChatHistoryProjectContext,
   useRenameChatSession,
+  postHitlResponse,
   type JourneyVersionItem,
 } from "../api/session-api";
 import { authFetch } from "../api/auth-fetch";
 import { ROUTE_PATHS } from "../router/paths";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
+import { useHitlStore } from "../stores/useHitlStore";
 import {
   emitAssistantThinkingStart,
   emitAssistantThinkingStop,
@@ -808,6 +810,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
+  onAddAssistantMessageOnly,
   isAgentCreationTab = false,
   previewEmptyState,
   initialAgent,
@@ -3154,6 +3157,25 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               })
             }
             onAddUserMessageOnly={onAddUserMessageOnly}
+            onAddAssistantMessageOnly={onAddAssistantMessageOnly}
+            onHitlSubmit={async (providedInputs, hitlMeta) => {
+              if (isChatMessageSendBlocked) return;
+              if (!hitlMeta?.request_id) return;
+              try {
+                await postHitlResponse({
+                  request_id: hitlMeta.request_id,
+                  workflow_id: hitlMeta.workflow_id ?? undefined,
+                  step_id: hitlMeta.step_id ?? undefined,
+                  tool_name: hitlMeta.tool_name ?? undefined,
+                  scenario: hitlMeta.scenario ?? "missing_input",
+                  usecase: "ams",
+                  provided_inputs: providedInputs,
+                });
+                useHitlStore.getState().setPending(null);
+              } catch (error) {
+                console.error("Failed to send HITL response:", error);
+              }
+            }}
             onConfirmSubmit={async (responseText) => {
               if (isChatMessageSendBlocked) return;
               if (onSendMessage && responseText.trim()) {

@@ -1,14 +1,23 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { getMicroFrontendGalleryItems } from '../../micro-frontends/registry';
+
 import { DashboardThumbnailCard } from './DashboardThumbnailCard';
 
-export type DashboardThumbnailKind = 'ams' | 'worklist' | 'marketplace';
+export type DashboardThumbnailKind =
+  | 'ams'
+  | 'worklist'
+  | 'marketplace'
+  | 'enterprise-memory-admin';
+
 export type DashboardGroup = 'recent' | 'owned' | 'shared';
+
 export type DashboardOpenEvent =
   | 'open-ams-dashboard'
   | 'open-worklist'
-  | 'open-legacy-dashboard';
+  | 'open-legacy-dashboard'
+  | 'open-enterprise-memory-admin';
 
 export type DashboardGalleryItem = {
   id: string;
@@ -17,6 +26,10 @@ export type DashboardGalleryItem = {
   openEvent: DashboardOpenEvent;
   group: DashboardGroup;
   thumbnailKind: DashboardThumbnailKind;
+  projectLabel?: string;
+  ownerName?: string;
+  ownerInitials?: string;
+  updatedAtLabel?: string;
 };
 
 const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
@@ -44,6 +57,7 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
     group: 'recent',
     thumbnailKind: 'marketplace',
   },
+  ...getMicroFrontendGalleryItems(),
 ];
 
 const DASHBOARD_FILTER_TABS: Array<{ id: DashboardGroup; label: string }> = [

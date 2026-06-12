@@ -9,6 +9,7 @@ from fastapi import (
     File,
     Query,
     HTTPException,
+    Request,
     UploadFile,
     status,
 )
@@ -16,7 +17,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import settings
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_tenant_and_user, extract_tenant_and_user_from_cookie_or_bearer
 from app.services.artifact_service import ArtifactService
 from app.services.chat_service import get_chat_session_by_id, log_conversation_message
 from app.helpers.conversation_helpers import (
@@ -40,7 +41,7 @@ from app.services.project_service_new import get_project_context_for_ih
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 
 def _format_rule_category(rule: str | None) -> str:
@@ -607,23 +608,32 @@ async def upload_document(
     status_code=status.HTTP_200_OK,
     summary="Generate a presigned URL for artifact upload",
 )
-async def generate_presigned_url(chat_id: UUID = Query(..., description="Chat ID (UUID)"), 
-                                 project_id: UUID | None = Query(None, description="Optional project ID (UUID)"), 
-                                 bucket_name: str = Query(None, description="Bucket name for the artifact"),
-                                 document_path: str = Query(None, description="Document path for the artifact"),
-                                 credentials: HTTPAuthorizationCredentials = Depends(security)
-                        ):
+async def generate_presigned_url(
+    request: Request,
+    chat_id: UUID | None = Query(None, description="Chat ID (UUID)"),
+    project_id: UUID | None = Query(None, description="Optional project ID (UUID)"),
+    bucket_name: str = Query(None, description="Bucket name for the artifact"),
+    document_path: str = Query(None, description="Document path for the artifact"),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
     """Generate a presigned URL for direct artifact upload to MinIO."""
-    try:       
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
         if not user_id:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Missing user_id in access token",
             )
-        
+
+        if not bucket_name or not document_path:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="bucket_name and document_path are required.",
+            )
+
         artifact_service = ArtifactService()
-        artifact_service.validate_chat_session_exists(str(chat_id), str(project_id) if project_id else None)
+        if chat_id:
+            artifact_service.validate_chat_session_exists(str(chat_id), str(project_id) if project_id else None)
 
         return await artifact_service.generate_presigned_url(
                 bucket_name=bucket_name,
