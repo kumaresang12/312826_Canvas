@@ -695,9 +695,9 @@ async def deploy_http_agent_to_lambda(
     }
 
     # Web search — the web_search tool is bundled into every generated agent.
-    # Provider selected by WEB_SEARCH_PROVIDER ("tavily" default, or "parallel").
+    # Provider selected by WEB_SEARCH_PROVIDER ("parallel" default, or "tavily").
     env_variables.update({
-        "WEB_SEARCH_PROVIDER": settings.web_search_provider or "tavily",
+        "WEB_SEARCH_PROVIDER": settings.web_search_provider or "parallel",
         "WEB_SEARCH_NUM_RESULTS": "5",
         "TAVILY_API_KEY": settings.tavily_api_key or "",
         "PARALLEL_API_KEY": settings.parallel_api_key or "",
