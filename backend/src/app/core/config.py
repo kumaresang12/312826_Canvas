@@ -267,6 +267,9 @@ class Settings(BaseSettings):
         description="ServiceNow password",
     )
 
+    # Web search (Tavily) — injected into every generated agent's web_search/web_extract tools
+    tavily_api_key: str = Field(default="", description="Tavily API key for agent web search/extract tools")
+
     # Canvas LLM layer — LiteLLM proxy (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
