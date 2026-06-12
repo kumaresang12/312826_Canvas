@@ -27,7 +27,6 @@ import { LuUsers } from "react-icons/lu";
 
 import { useGetMarketplaceAgents } from "../api/session-api";
 import AppTooltip from "./AppTooltip";
-import { DUMMY_PANEL_SIMILAR_AGENTS } from "../mocks/marketplaceFixtures";
 import {
   useMarketplaceAgentsStore,
   type MarketplaceConfigureItem as ConfigureItem,
@@ -195,8 +194,7 @@ const normalizeUserCount = (value: number | string | undefined): number => {
     if (Number.isFinite(n)) return Math.max(0, n);
   }
 
-  // Fallback placeholder until backend provides user count
-  return 15419;
+  return 0;
 };
 
 type MarketplaceAgentRecordWithMetadata = Record<string, unknown> &
@@ -463,10 +461,6 @@ const toMarketplaceAgents = (
     });
 
 // Fallback for similar agents until backend supplies this data.
-// Full fixture data lives in src/mocks/marketplaceFixtures.ts.
-const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] =
-  DUMMY_PANEL_SIMILAR_AGENTS as unknown as MarketplaceAgent[];
-
 const MarketplaceChip: FC<{ label: string; className?: string }> = ({
   label,
   className = "",
@@ -1433,13 +1427,7 @@ const AgentMarketplacePanel: FC<{
       [],
     );
 
-    if (mappedSimilarAgents.length > 0) {
-      return mappedSimilarAgents;
-    }
-
-    return DUMMY_SIMILAR_AGENTS.filter(
-      (agent) => agent.id !== selectedAgent.id,
-    );
+    return mappedSimilarAgents;
   }, [selectedAgent, marketplaceAgentsData, marketplaceAgents]);
 
   useEffect(() => {

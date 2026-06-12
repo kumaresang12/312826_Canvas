@@ -1,18 +1,10 @@
 import { useState, type ReactNode } from 'react';
 
-import collectionItemsData from '../data/collections-items.json';
-import FileIcon from '../icons/file.svg';
-import FolderOpenIcon from '../icons/folderOpen.svg';
-import GlobeIcon from '../icons/globe.svg';
 import GridIcon from '../icons/grid.svg';
 import threeDotsIcon from '../icons/group 2806.svg';
 import ListIcon from '../icons/list.svg';
 import PlusIcon from '../icons/plus.svg';
 import SearchSvg from '../icons/search.svg';
-import ShieldIcon from '../icons/shield.svg';
-import UsersIcon from '../icons/users.svg';
-import WrenchIcon from '../icons/wrench.svg';
-import ZapIcon from '../icons/zap.svg';
 
 type CollectionItemType = 'agent' | 'project' | 'tool';
 
@@ -27,43 +19,7 @@ interface CollectionItem {
   timeInfo: string;
 }
 
-interface CollectionItemRecord {
-  id: string;
-  type: CollectionItemType;
-  iconKey: string;
-  title: string;
-  description: string;
-  tags: string[];
-  metadata: string;
-  timeInfo: string;
-}
-
-const ICON_BY_KEY: Record<string, { src: string; alt: string }> = {
-  globe: { src: GlobeIcon, alt: 'globe' },
-  zap: { src: ZapIcon, alt: 'zap' },
-  folder: { src: FolderOpenIcon, alt: 'folder' },
-  users: { src: UsersIcon, alt: 'users' },
-  wrench: { src: WrenchIcon, alt: 'wrench' },
-  file: { src: FileIcon, alt: 'file' },
-  shield: { src: ShieldIcon, alt: 'shield' },
-};
-
-const collectionItems: CollectionItem[] = (collectionItemsData as CollectionItemRecord[]).map(
-  (item) => {
-    const iconAsset = ICON_BY_KEY[item.iconKey] ?? ICON_BY_KEY.folder;
-
-    return {
-      id: item.id,
-      type: item.type,
-      icon: <img src={iconAsset.src} className="w-5 h-5" alt={iconAsset.alt} />,
-      title: item.title,
-      description: item.description,
-      tags: item.tags,
-      metadata: item.metadata,
-      timeInfo: item.timeInfo,
-    };
-  }
-);
+const collectionItems: CollectionItem[] = [];
 
 export default function Collections() {
   const [activeFilter, setActiveFilter] = useState<'all' | 'agents' | 'projects' | 'tools'>('all');
@@ -229,6 +185,11 @@ export default function Collections() {
 
         {/* Grid View */}
         <div className="flex-1 overflow-auto px-8 py-6">
+          {filteredItems.length === 0 ? (
+            <p className="py-12 text-center text-[15px] text-text-secondary">
+              No collection items yet.
+            </p>
+          ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {filteredItems.map((item) => (
               <div
@@ -286,6 +247,7 @@ export default function Collections() {
               </div>
             ))}
           </div>
+          )}
         </div>
 
         {/* Footer */}

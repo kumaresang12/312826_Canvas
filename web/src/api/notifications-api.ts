@@ -1,13 +1,11 @@
 /**
  * Notifications API client.
  *
- * Calls the real notification service when VITE_NOTIFICATION_API_URL is configured.
- * Falls back to in-memory mock data when the variable is absent (e.g. Storybook / unit tests).
+ * Requires VITE_NOTIFICATION_API_URL. Returns empty results when the URL is not configured.
  */
 
 import { authFetch } from './auth-fetch';
 import { getConfig } from '../config/runtime';
-import { MOCK_NOTIFICATIONS } from '../mocks/notificationFixtures';
 import type {
   Notification,
   NotificationExportContext,
@@ -36,6 +34,24 @@ function getNotifBaseUrl(): string {
 
 function isRealApiConfigured(): boolean {
   return getNotifBaseUrl() !== '';
+}
+
+function emptyNotificationsResponse(pageSize: number): NotificationsListResponse {
+  return {
+    items: [],
+    total: 0,
+    pageSize,
+    nextPage: undefined,
+    nextCursor: undefined,
+  };
+}
+
+function assertNotificationApiConfigured(action: string): void {
+  if (!isRealApiConfigured()) {
+    throw new Error(
+      `Notification API is not configured (VITE_NOTIFICATION_API_URL). Cannot ${action}.`,
+    );
+  }
 }
 
 function authHeaders(userId?: string): Record<string, string> {
@@ -309,61 +325,6 @@ async function fetchNotificationsWithClientProjectFiltering(
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Mock fallback (used when VITE_NOTIFICATION_API_URL is not set)
-// ─────────────────────────────────────────────────────────────────────────────
-
-function applyFiltersAndSort(
-  items: Notification[],
-  params: NotificationsListParams
-): Notification[] {
-  let list = [...items];
-
-  if (params.search?.trim()) {
-    const q = params.search.toLowerCase().trim();
-    list = list.filter(
-      (n) => n.title.toLowerCase().includes(q) || n.description.toLowerCase().includes(q)
-    );
-  }
-  if (params.projectIds?.length) {
-    list = list.filter((n) => params.projectIds!.includes(n.projectId));
-  }
-  if (params.types?.length) {
-    list = list.filter((n) => params.types!.includes(n.type));
-  }
-  if (params.priorities?.length) {
-    list = list.filter((n) => params.priorities!.includes(n.priority));
-  }
-  if (params.status) {
-    list = list.filter((n) => n.status === params.status);
-  }
-
-  const sortBy = params.sortBy ?? 'newest_first';
-  list.sort((a, b) => {
-    const ta = new Date(a.createdAt).getTime();
-    const tb = new Date(b.createdAt).getTime();
-    return sortBy === 'oldest_first' ? ta - tb : tb - ta;
-  });
-
-  return list;
-}
-
-function mockFetchNotifications(params: NotificationsListParams): NotificationsListResponse {
-  const fullList = applyFiltersAndSort(MOCK_NOTIFICATIONS, params);
-  const page = params.page ?? 1;
-  const pageSize = params.pageSize ?? NOTIFICATIONS_PAGE_SIZE;
-  const start = (page - 1) * pageSize;
-  const items = fullList.slice(start, start + pageSize);
-  const hasMore = start + items.length < fullList.length;
-  return {
-    items,
-    total: fullList.length,
-    pageSize,
-    nextPage: hasMore ? page + 1 : undefined,
-    nextCursor: hasMore ? `page_${page + 1}` : undefined,
-  };
-}
-
 function buildUniqueProjectOptions(items: Notification[]): NotificationProjectOption[] {
   const deduped = new Map<string, NotificationProjectOption>();
 
@@ -387,15 +348,16 @@ function buildUniqueProjectOptions(items: Notification[]): NotificationProjectOp
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Fetch paginated notifications from the real service, or mock data as fallback.
+ * Fetch paginated notifications from the notification service.
  * Pass `userId` so the backend scopes results to the authenticated user.
  */
 export async function fetchNotifications(
   params: NotificationsListParams,
   userId?: string
 ): Promise<NotificationsListResponse> {
+  const pageSize = params.pageSize ?? NOTIFICATIONS_PAGE_SIZE;
   if (!isRealApiConfigured()) {
-    return mockFetchNotifications(params);
+    return emptyNotificationsResponse(pageSize);
   }
 
   if (params.projectIds?.length) {
@@ -428,7 +390,7 @@ export async function fetchNotifications(
  */
 export async function fetchNotificationProjectOptions(userId?: string): Promise<NotificationProjectOption[]> {
   if (!isRealApiConfigured()) {
-    return buildUniqueProjectOptions(MOCK_NOTIFICATIONS);
+    return [];
   }
 
   const base = getNotifBaseUrl();
@@ -462,11 +424,7 @@ export async function fetchNotificationProjectOptions(userId?: string): Promise<
 
 /** Mark a single notification as read. */
 export async function markNotificationRead(id: string, userId?: string): Promise<void> {
-  if (!isRealApiConfigured()) {
-    const n = MOCK_NOTIFICATIONS.find((x) => x.id === id);
-    if (n) n.status = 'read';
-    return;
-  }
+  assertNotificationApiConfigured('mark notification as read');
   const base = getNotifBaseUrl();
   try {
     const res = await authFetch(`${base}/api/v1/notifications/${id}/read`, {
@@ -484,11 +442,7 @@ export async function markNotificationRead(id: string, userId?: string): Promise
 
 /** Mark a single notification as unread. */
 export async function markNotificationUnread(id: string, userId?: string): Promise<void> {
-  if (!isRealApiConfigured()) {
-    const n = MOCK_NOTIFICATIONS.find((x) => x.id === id);
-    if (n) n.status = 'unread';
-    return;
-  }
+  assertNotificationApiConfigured('mark notification as unread');
   const base = getNotifBaseUrl();
   try {
     const res = await authFetch(`${base}/api/v1/notifications/${id}/unread`, {
@@ -506,10 +460,7 @@ export async function markNotificationUnread(id: string, userId?: string): Promi
 
 /** Mark all notifications as read. */
 export async function markAllNotificationsRead(userId?: string): Promise<void> {
-  if (!isRealApiConfigured()) {
-    MOCK_NOTIFICATIONS.forEach((n) => { n.status = 'read'; });
-    return;
-  }
+  assertNotificationApiConfigured('mark all notifications as read');
   const base = getNotifBaseUrl();
   try {
     const res = await authFetch(`${base}/api/v1/notifications/mark-all-read`, {
@@ -528,7 +479,7 @@ export async function markAllNotificationsRead(userId?: string): Promise<void> {
 /** Get unread notification count. */
 export async function fetchUnreadCount(userId?: string): Promise<number> {
   if (!isRealApiConfigured()) {
-    return MOCK_NOTIFICATIONS.filter((n) => n.status === 'unread').length;
+    return 0;
   }
   const base = getNotifBaseUrl();
   try {
@@ -549,11 +500,7 @@ export async function fetchUnreadCount(userId?: string): Promise<number> {
 
 /** Hide (soft-delete) a notification. */
 export async function hideNotification(id: string, userId?: string): Promise<void> {
-  if (!isRealApiConfigured()) {
-    const idx = MOCK_NOTIFICATIONS.findIndex((x) => x.id === id);
-    if (idx !== -1) MOCK_NOTIFICATIONS.splice(idx, 1);
-    return;
-  }
+  assertNotificationApiConfigured('delete notification');
   const base = getNotifBaseUrl();
   try {
     const res = await authFetch(`${base}/api/v1/notifications/${id}`, {

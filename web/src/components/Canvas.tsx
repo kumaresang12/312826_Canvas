@@ -668,7 +668,6 @@ const Canvas: React.FC<CanvasProps> = ({
   } = useHierarchicalJourneyFlow({
       journeyId: resolvedJourneyId,
       contextKey: effectiveJourneyContextChatSessionId,
-      useSampleData: false, // Never use sample data - wait for API response only
     });
 
   // Debug logging

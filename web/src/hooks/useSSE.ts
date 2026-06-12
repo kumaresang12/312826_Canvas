@@ -66,20 +66,10 @@ function normalizeRouterPath(path: string): string {
   return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
 }
 
-// Gate mock streaming with environment variable
-// Defaults to false (real streaming) unless explicitly set to 'true'
-// Can be set via VITE_USE_MOCK_STREAM=true in .env files
-// Always uses real API in production (import.meta.env.PROD)
-const USE_MOCK_STREAM =
-  import.meta.env.PROD === true
-    ? false // Always use real API in production
-    : import.meta.env.VITE_USE_MOCK_STREAM === 'true'; // Only use mock if explicitly enabled in dev
-
 /**
  * Hook for managing Server-Sent Events (SSE) streaming
  * Handles streaming assistant responses with proper cleanup
  * Uses fetch with ReadableStream to support POST requests
- * Can be configured to use mock streaming via VITE_USE_MOCK_STREAM env var
  */
 export function useSSE(options: UseSSEOptions): UseSSEReturn {
   const { chatSessionId, onMessage, onComplete, onError, enabled = true } = options;
@@ -114,17 +104,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
-      // Use mock stream if enabled, otherwise use real API
-      if (USE_MOCK_STREAM) {
-        // Mock streaming implementation would go here
-        // For now, this is a placeholder - mock code can be added when needed
-        console.warn('Mock streaming is enabled but not implemented');
-        setIsStreaming(false);
-        onError?.(new Error('Mock streaming not implemented'));
-        return;
-      }
-
-      // Real API: use fetch with ReadableStream
       try {
         // Use fetch with ReadableStream for POST requests
         const streamUrl = options?.overrideUrl || `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;

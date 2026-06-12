@@ -19,7 +19,6 @@ import { MdFilterList } from "react-icons/md";
 
 import { useGetMarketplaceAgents } from "../api/session-api";
 import GridIcon from "../icons/grid-01.svg";
-import { DUMMY_GRID_SIMILAR_AGENTS } from "../mocks/marketplaceFixtures";
 import {
   useMarketplaceAgentsStore,
   type MarketplaceConfigureItem as ConfigureItem,
@@ -318,11 +317,6 @@ const toMarketplaceAgents = (
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-
-// Fallback for similar agents until backend supplies this data.
-// Full fixture data lives in src/mocks/marketplaceFixtures.ts.
-const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] =
-  DUMMY_GRID_SIMILAR_AGENTS as unknown as MarketplaceAgent[];
 
 const MarketplaceChip: FC<{ label: string }> = ({ label }) => (
   <span className="rounded-full border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary">
@@ -877,13 +871,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
       [],
     );
 
-    if (mappedSimilarAgents.length > 0) {
-      return mappedSimilarAgents;
-    }
-
-    return DUMMY_SIMILAR_AGENTS.filter(
-      (agent) => agent.id !== selectedAgent.id,
-    );
+    return mappedSimilarAgents;
   }, [selectedAgent, marketplaceAgentsData, marketplaceAgents]);
 
   useEffect(() => {

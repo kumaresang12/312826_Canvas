@@ -72,7 +72,6 @@ const SDK_MODEL_OPTIONS: ModelOption[] = [
 ];
 
 // HTTP models — fetched from Integration Hub API at runtime
-const HTTP_FALLBACK_MODELS: ModelOption[] = [];
 
 // Model name mapping for friendly display labels.
 const MODEL_NAME_MAPPING: Record<string, string> = {
@@ -221,16 +220,16 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
                 onStateChange({ ...state, intelligenceModel: fallback.value });
               }
           } else {
-            console.warn("No models returned from IH API, using fallback");
+            console.warn("No models returned from IH API");
             setModelsFetchError("No models available from Integration Hub");
-            setModels(HTTP_FALLBACK_MODELS);
+            setModels([]);
           }
         } catch (error) {
           if (!mounted) return;
           const errorMsg = error instanceof Error ? error.message : String(error);
           console.error("Failed to load IH models:", errorMsg);
           setModelsFetchError(`Failed to load IH models (${errorMsg})`);
-          setModels(HTTP_FALLBACK_MODELS);
+          setModels([]);
         } finally {
           if (mounted) setIsLoadingModels(false);
         }
