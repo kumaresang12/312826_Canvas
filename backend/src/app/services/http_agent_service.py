@@ -992,10 +992,14 @@ def _substitute_generated_agent_metadata(
     The templates embed placeholders inside quoted literals, so this escapes
     quotes and newlines to keep generated Python syntax valid.
     """
-    # Keep the flag for compatibility with local repro snippets, but do not
-    # prepend here because HTTP template already includes "Canvas agent: ".
-    _ = http_description
-    description_value = description
+    # The HTTP template hardcodes the "Canvas agent: " prefix in the FastAPI
+    # description string, so strip it from the value if already present to
+    # avoid duplication (the fallback in _generate_build_files adds it too).
+    if http_description:
+        prefix = "Canvas agent: "
+        description_value = description[len(prefix):] if description.startswith(prefix) else description
+    else:
+        description_value = description
     return (
         template
         .replace("__AGENT_NAME__", _python_string_fragment(agent_name))
