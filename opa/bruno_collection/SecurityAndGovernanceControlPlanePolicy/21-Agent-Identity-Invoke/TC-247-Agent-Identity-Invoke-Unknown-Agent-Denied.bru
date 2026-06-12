@@ -1,0 +1,48 @@
+meta {
+  name: TC-247-Agent-Identity-Invoke-Unknown-Agent-Denied
+  type: http
+  seq: 2
+}
+
+post {
+  url: http://localhost:8181/v1/data/authz/v1/decision/decision
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "input": {
+      "tenant_id": "tenant_a",
+      "region": "us-east-1",
+      "jwt": {
+        "azp": "canvas-web-core",
+        "aud": "canvas-backend-core"
+      },
+      "identity": {
+        "roles": ["admin"]
+      },
+      "agent": {
+        "agent_id": "agt_01J9K2XZ4P8QRVW3MNBD5T6YCH",
+        "permission": "agent:invoke"
+      }
+    }
+  }
+}
+
+tests {
+  const result = res.getBody().result;
+
+  // A freshly minted public_id that is not yet registered in agent_rules must
+  // be denied with AGENT_NOT_FOUND (gate check before policy evaluation).
+  expect(result.decision).to.equal("deny");
+  expect(result.tenant_id).to.equal("tenant_a");
+  expect(
+    result.reasons.some(r => r.code === "AGENT_NOT_FOUND")
+  ).to.be.true;
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

@@ -1,0 +1,45 @@
+meta {
+  name: TC-248-Agent-Identity-Invoke-Missing-AZP-Denied
+  type: http
+  seq: 3
+}
+
+post {
+  url: http://localhost:8181/v1/data/authz/v1/decision/decision
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "input": {
+      "tenant_id": "tenant_a",
+      "region": "us-east-1",
+      "jwt": {},
+      "identity": {
+        "roles": ["admin"]
+      },
+      "agent": {
+        "agent_id": "canvas-design-assistant",
+        "permission": "agent:invoke"
+      }
+    }
+  }
+}
+
+tests {
+  const result = res.getBody().result;
+
+  // When the backend forwards an empty jwt ({}), an existing+enabled agent must
+  // still be denied for lacking the azp client claim (AZP_REQUIRED_FOR_AGENT).
+  expect(result.decision).to.equal("deny");
+  expect(result.tenant_id).to.equal("tenant_a");
+  expect(
+    result.reasons.some(r => r.code === "AZP_REQUIRED_FOR_AGENT")
+  ).to.be.true;
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

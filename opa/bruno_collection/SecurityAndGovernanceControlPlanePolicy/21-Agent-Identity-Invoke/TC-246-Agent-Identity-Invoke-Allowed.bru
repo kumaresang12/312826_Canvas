@@ -1,0 +1,46 @@
+meta {
+  name: TC-246-Agent-Identity-Invoke-Allowed
+  type: http
+  seq: 1
+}
+
+post {
+  url: http://localhost:8181/v1/data/authz/v1/decision/decision
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "input": {
+      "tenant_id": "tenant_a",
+      "region": "us-east-1",
+      "jwt": {
+        "azp": "asset-research-agent"
+      },
+      "identity": {
+        "roles": ["admin"]
+      },
+      "agent": {
+        "agent_id": "canvas-design-assistant",
+        "permission": "agent:invoke"
+      }
+    }
+  }
+}
+
+tests {
+  const result = res.getBody().result;
+
+  // Mirrors authorization_service._opa_input for an agent:invoke request.
+  // The extra agent.permission field is ignored by access/agent.rego and the
+  // backend-shaped (leaner) input still resolves to allow.
+  expect(result.decision).to.equal("allow");
+  expect(result.tenant_id).to.equal("tenant_a");
+  expect(result.reasons).to.deep.equal([]);
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

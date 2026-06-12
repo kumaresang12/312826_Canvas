@@ -65,9 +65,9 @@ function LifecycleBadge({ status }: { status?: string }) {
   );
 }
 
-const AGENT_MANAGE_ROLES = ['admin', 'agent_admin', 'agent-admin', 'platform-admin'];
+export const AGENT_MANAGE_ROLES = ['admin', 'agent_admin', 'agent-admin', 'platform-admin'];
 
-function canManageAgents(roles?: string[]): boolean {
+export function canManageAgents(roles?: string[]): boolean {
   if (!roles?.length) return false;
   return roles.some(
     (role) =>
