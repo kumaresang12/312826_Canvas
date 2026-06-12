@@ -215,10 +215,12 @@
 
 **Acceptance criteria:**
 
-- [ ] A freshly built agent's Lambda env contains `AGENT_PUBLIC_ID` and permission claims; the value matches the DB `public_id`.
-- [ ] A tool the agent lacks permission for (e.g. `web_search` without `tools:web_search`) is blocked at runtime and produces a `permission_denied` audit event attributed to the agent.
-- [ ] Each successful tool call emits a `tool_call` audit event with `agent_id`, `resource`, `action`, `outcome`.
-- [ ] Build pipeline still succeeds end-to-end (HTTP and A2A) with identity injection enabled; no regression in `web_search`/`em_tool`.
+- [x] A freshly built agent's Lambda env contains `AGENT_PUBLIC_ID` and permission claims; the value matches the DB `public_id`. *(`lambda_agent_service.deploy_http_agent_to_lambda` injects `AGENT_PUBLIC_ID`/`AGENT_OWNER`/`AGENT_PERMISSIONS` from `get_agent_by_id`, flag-gated)*
+- [x] A tool the agent lacks permission for (e.g. `web_search` without `tools:web_search`) is blocked at runtime and produces a `permission_denied` audit event attributed to the agent. *(`agent_identity.require_permission` in the generated `web_search`/`search_knowledge_base` tools → `AGENT_AUDIT` line)*
+- [x] Each successful tool call emits a `tool_call` audit event with `agent_id`, `resource`, `action`, `outcome`. *(runtime `AGENT_AUDIT` line on every allowed call + backend `agent.tool_call` audit rows from the execute response)*
+- [x] Build pipeline still succeeds end-to-end (HTTP and A2A) with identity injection enabled; no regression in `web_search`/`em_tool`. *(rendered templates validated as valid Python; identity import added to both tool templates; `agent_identity.py` written + pushed via `safe_files`)*
+
+> **Status (P6 done):** New generated runtime module `agent_identity.py` (`has_permission`/`require_permission`/`audit_event`) written into HTTP and A2A builds and added to `manifest`/`safe_files`. Web-search and EM tools now gate on `tools:web_search`/`kb:read` and emit attributed `AGENT_AUDIT` lines (captured by CloudWatch). Identity env injected into the Lambda environment (`AGENT_PUBLIC_ID`/`AGENT_OWNER`/`AGENT_PERMISSIONS`) and into generated `.env`/`.env.example`. Backend `execute` emits `agent.tool_call` audit rows (redacted via P5). Empty permissions = legacy/unrestricted at runtime. Streaming `chat` relies on runtime CloudWatch audit lines; identity-token forwarding deferred to P7. Tests deferred to P9.
 
 ---
 

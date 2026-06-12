@@ -187,8 +187,9 @@ def _push_to_github(
         "agent.py", "server.py", "Dockerfile", "requirements.txt",
         "instructions.md", "manifest.json", ".gitignore",
     ]
-    if (build_dir / "em_tool.py").exists():
-        safe_files.append("em_tool.py")
+    for optional_file in ("agent_identity.py", "agent_executor.py", "em_tool.py", "web_search_tool.py"):
+        if (build_dir / optional_file).exists():
+            safe_files.append(optional_file)
 
     logger.info("GitHub push starting — agent: %s, branch: %s, repo: %s", agent_id, branch_name, owner_repo)
 
@@ -711,6 +712,22 @@ async def deploy_http_agent_to_lambda(
         web_search_provider,
         effective_web_search_provider,
     )
+
+    # Agent identity (RIAI-6196) — inject public id, owner and permissions so the
+    # generated runtime can gate and attribute tool calls. Feature-flagged.
+    if settings.agent_identity_enabled:
+        try:
+            from app.services.agent_build_service import get_agent_by_id
+
+            identity = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id) if tenant_id else None
+            if identity:
+                env_variables.update({
+                    "AGENT_PUBLIC_ID": identity.get("public_id") or "",
+                    "AGENT_OWNER": identity.get("owner_id") or "",
+                    "AGENT_PERMISSIONS": ",".join(identity.get("permissions") or []),
+                })
+        except Exception:
+            logger.warning("Failed to inject agent identity env for %s", agent_id, exc_info=True)
 
     if em_config:
         env_variables.update({

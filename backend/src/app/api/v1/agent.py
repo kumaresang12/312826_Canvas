@@ -52,6 +52,7 @@ from app.services import (
     credential_service,
 )
 from app.core import permissions
+from app.services.audit_service import emit_audit_event
 from app.services.agent_service import (
     create_agent_from_multipart,
     list_agents_for_tenant,
@@ -208,6 +209,34 @@ def _assert_agent_invocable(agent_id: str, tenant_id: str, user_id: str | None =
         authorization_service.require_invoke(agent_id, tenant_id, actor=user_id)
     except AppException as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+
+def _emit_tool_call_audits(agent_id: str, tenant_id: str, user_id: str | None, tool_calls: list) -> None:
+    """Record an ``agent.tool_call`` audit event per tool the agent invoked (RIAI-6196).
+
+    No-op unless agent_identity_enabled. Never raises into the request path.
+    """
+    if not settings.agent_identity_enabled or not tool_calls:
+        return
+    for call in tool_calls:
+        if not isinstance(call, dict):
+            continue
+        try:
+            emit_audit_event(
+                event_type="agent.tool_call",
+                resource_type="agent",
+                resource_id=str(agent_id),
+                tenant_id=tenant_id,
+                user_id=user_id,
+                event_data={
+                    "resource": call.get("name"),
+                    "action": "invoke",
+                    "outcome": "success",
+                    "args": call.get("args"),
+                },
+            )
+        except Exception:
+            logger.debug("tool_call audit emit failed for agent %s", agent_id)
 
 
 @router.get(
@@ -542,11 +571,11 @@ async def execute_agent(
 ):
     """Invoke a published AWS Bedrock agent synchronously."""
     try:
-        tenant_id, _ = _require_tenant_and_user(credentials)
+        tenant_id, user_id = _require_tenant_and_user(credentials)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
 
-    _assert_agent_invocable(agent_id, tenant_id)
+    _assert_agent_invocable(agent_id, tenant_id, user_id)
 
     rc = get_agent_runtime_config(agent_id=agent_id, tenant_id=tenant_id)
     if rc is None:
@@ -591,12 +620,14 @@ async def execute_agent(
                     session_id=session_id,
                 ),
             )
+        tool_calls = result.get("tool_calls") or []
+        _emit_tool_call_audits(agent_id, tenant_id, user_id, tool_calls)
         return AgentExecuteResponse(
             agent_id=agent_id,
             status="success",
             output=result["output"],
             execution_time=result["elapsed"],
-            tool_calls=result.get("tool_calls") or [],
+            tool_calls=tool_calls,
         )
     except Exception as exc:
         logger.error("Agent execute error [%s]: %s", agent_id, exc, exc_info=True)
