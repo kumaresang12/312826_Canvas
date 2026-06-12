@@ -15,6 +15,14 @@ export interface AgentCreationState {
   agentIcon: string;
   agentDescription: string;
   protocol: AgentProtocol;
+
+  // Agent identity & access (RIAI-6196)
+  agentType?: string;
+  owner?: string;
+  team?: string;
+  permissions?: string[];
+  expiresAt?: string; // ISO date (YYYY-MM-DD) or full ISO timestamp
+
   instructions?: string;
   instruction_template?: string;
   intelligence?: string;
@@ -61,6 +69,49 @@ export const AGENT_CREATION_STEPS: Record<
   preview: { label: "Test & Preview", order: 6 },
   publish: { label: "Publish", order: 7 },
 };
+
+// ── Agent identity taxonomy (RIAI-6196) — mirrors backend core/permissions.py ──
+export const DEFAULT_AGENT_TYPE = "assistant";
+
+export const AGENT_TYPE_OPTIONS = [
+  "assistant",
+  "classifier",
+  "retriever",
+  "executor",
+] as const;
+
+export const AGENT_PERMISSION_POLICY: Record<string, string[]> = {
+  assistant: ["agent:invoke", "kb:read", "memory:read", "tools:web_search"],
+  classifier: ["agent:invoke", "kb:read", "tools:web_search"],
+  retriever: ["agent:invoke", "kb:read", "memory:read", "tools:web_search"],
+  executor: [
+    "agent:invoke",
+    "kb:read",
+    "memory:read",
+    "memory:write",
+    "tools:web_search",
+    "tools:mcp",
+  ],
+};
+
+export const PERMISSION_LABELS: Record<string, string> = {
+  "agent:invoke": "Invoke agent",
+  "kb:read": "Read knowledge base",
+  "memory:read": "Read memory",
+  "memory:write": "Write memory",
+  "tools:web_search": "Web search",
+  "tools:mcp": "MCP tools",
+  "connectors:read": "Read connectors",
+  "connectors:write": "Write connectors",
+};
+
+/** Permissions allowed for an agent_type (falls back to the default policy). */
+export function allowedPermissionsFor(agentType?: string): string[] {
+  return (
+    AGENT_PERMISSION_POLICY[agentType ?? DEFAULT_AGENT_TYPE] ??
+    AGENT_PERMISSION_POLICY[DEFAULT_AGENT_TYPE]
+  );
+}
 
 import { img } from "../../utils/assets";
 

@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { listAgents, deleteAgent, type AgentStatusResponse } from '../api/agent-api';
+import {
+  listAgents,
+  deleteAgent,
+  suspendAgent,
+  reinstateAgent,
+  decommissionAgent,
+  rotateAgentCredential,
+  type AgentStatusResponse,
+} from '../api/agent-api';
+import { useAuth } from '../auth/hooks/useAuth';
 import TransparentSection from '../components/TransparentSection';
 import noActivityLogIcon from '../icons/No_activity_log.svg';
 import SearchSvg from '../icons/search.svg';
@@ -42,8 +51,34 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+function LifecycleBadge({ status }: { status?: string }) {
+  if (!status || status === 'active') return null;
+  const map: Record<string, { label: string; className: string }> = {
+    suspended: { label: 'Suspended', className: 'bg-amber-100 text-amber-700' },
+    decommissioned: { label: 'Decommissioned', className: 'bg-gray-200 text-gray-700' },
+  };
+  const config = map[status] ?? { label: status, className: 'bg-gray-100 text-gray-600' };
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${config.className}`}>
+      {config.label}
+    </span>
+  );
+}
+
+const AGENT_MANAGE_ROLES = ['admin', 'agent_admin', 'agent-admin', 'platform-admin'];
+
+function canManageAgents(roles?: string[]): boolean {
+  if (!roles?.length) return false;
+  return roles.some(
+    (role) =>
+      AGENT_MANAGE_ROLES.includes(role) || role.toLowerCase().includes('admin'),
+  );
+}
+
 export default function AgentsPage() {
   const navigate = useNavigate();
+  const { userInfo } = useAuth();
+  const canManage = canManageAgents(userInfo?.roles);
   const [agents, setAgents] = useState<AgentStatusResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +86,8 @@ export default function AgentsPage() {
   const [activeFilter, setActiveFilter] = useState<StatusFilter>('all');
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [actioningId, setActioningId] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const dropdownRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   useEffect(() => {
@@ -113,6 +150,59 @@ export default function AgentsPage() {
       console.error('Failed to delete agent:', err);
     } finally {
       setDeletingId(null);
+      setOpenDropdownId(null);
+    }
+  };
+
+  const handleLifecycleAction = async (
+    agentId: string,
+    action: 'suspend' | 'reinstate' | 'decommission',
+    e: React.MouseEvent,
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (action === 'decommission' && !window.confirm('Decommission this agent? This is permanent and revokes all credentials.')) {
+      return;
+    }
+    setActioningId(agentId);
+    setActionNotice(null);
+    try {
+      const updated = await (action === 'suspend'
+        ? suspendAgent(agentId)
+        : action === 'reinstate'
+          ? reinstateAgent(agentId)
+          : decommissionAgent(agentId));
+      setAgents((prev) =>
+        prev.map((a) =>
+          a.agent_id === agentId
+            ? { ...a, lifecycle_status: updated.lifecycle_status ?? a.lifecycle_status, status: updated.status ?? a.status }
+            : a,
+        ),
+      );
+    } catch (err) {
+      setActionNotice(err instanceof Error ? err.message : `Failed to ${action} agent`);
+    } finally {
+      setActioningId(null);
+      setOpenDropdownId(null);
+    }
+  };
+
+  const handleRotateCredential = async (agentId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setActioningId(agentId);
+    setActionNotice(null);
+    try {
+      const cred = await rotateAgentCredential(agentId);
+      setActionNotice(
+        cred.raw_key
+          ? `New credential issued — copy it now, it won't be shown again: ${cred.raw_key}`
+          : 'Credential rotated.',
+      );
+    } catch (err) {
+      setActionNotice(err instanceof Error ? err.message : 'Failed to rotate credential');
+    } finally {
+      setActioningId(null);
       setOpenDropdownId(null);
     }
   };
@@ -193,6 +283,20 @@ export default function AgentsPage() {
         ))}
       </div>
 
+      {/* Action notice (credential rotation / lifecycle errors) */}
+      {actionNotice && (
+        <div className="mx-8 mb-2 flex items-start justify-between gap-3 rounded-lg border border-border-default bg-bg-muted px-4 py-3">
+          <p className="text-xs text-text-primary break-all font-mono">{actionNotice}</p>
+          <button
+            type="button"
+            className="flex-shrink-0 text-xs font-medium text-text-secondary hover:text-text-primary"
+            onClick={() => setActionNotice(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Agent Cards */}
       <div className="flex-1 overflow-auto px-8 py-6">
         {loading ? (
@@ -245,7 +349,7 @@ export default function AgentsPage() {
                     </button>
                     {openDropdownId === agent.agent_id && (
                       <div
-                        className="absolute right-0 top-9 w-28 rounded bg-bg-white shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] outline outline-1 outline-offset-[-1px] outline-border-default"
+                        className="absolute right-0 top-9 w-44 rounded bg-bg-white shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] outline outline-1 outline-offset-[-1px] outline-border-default"
                         style={{ zIndex: 'var(--z-dropdown)' }}
                       >
                         <div className="flex flex-col gap-0.5 p-1.5">
@@ -260,6 +364,45 @@ export default function AgentsPage() {
                           >
                             Open
                           </button>
+                          {canManage && agent.lifecycle_status !== 'decommissioned' && (
+                            <>
+                              {agent.lifecycle_status === 'suspended' ? (
+                                <button
+                                  type="button"
+                                  className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted disabled:opacity-50"
+                                  disabled={actioningId === agent.agent_id}
+                                  onClick={(e) => void handleLifecycleAction(agent.agent_id, 'reinstate', e)}
+                                >
+                                  Reinstate
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted disabled:opacity-50"
+                                  disabled={actioningId === agent.agent_id}
+                                  onClick={(e) => void handleLifecycleAction(agent.agent_id, 'suspend', e)}
+                                >
+                                  Suspend
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted disabled:opacity-50"
+                                disabled={actioningId === agent.agent_id}
+                                onClick={(e) => void handleRotateCredential(agent.agent_id, e)}
+                              >
+                                Rotate credential
+                              </button>
+                              <button
+                                type="button"
+                                className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-red-500 transition-colors hover:bg-bg-muted disabled:opacity-50"
+                                disabled={actioningId === agent.agent_id}
+                                onClick={(e) => void handleLifecycleAction(agent.agent_id, 'decommission', e)}
+                              >
+                                Decommission
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
                             className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-red-500 transition-colors hover:bg-bg-muted"
@@ -286,6 +429,7 @@ export default function AgentsPage() {
                     )}
                   </div>
                   <StatusBadge status={agent.status} />
+                  <LifecycleBadge status={agent.lifecycle_status} />
                 </div>
 
                 {/* Name */}
@@ -306,7 +450,9 @@ export default function AgentsPage() {
                 {/* Footer */}
                 <div className="mt-auto flex items-center justify-between">
                   <span className="text-xs text-text-secondary">
-                    {formatDate(agent.created_at)}
+                    {agent.expires_at
+                      ? `Expires ${formatDate(agent.expires_at)}`
+                      : formatDate(agent.created_at)}
                   </span>
                   <span className="text-xs font-medium text-primary opacity-0 group-hover:opacity-100 transition-opacity">
                     Open →

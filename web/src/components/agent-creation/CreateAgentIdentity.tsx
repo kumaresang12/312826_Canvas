@@ -1,5 +1,11 @@
 import React, { useState } from "react";
-import { AGENT_ICONS } from "./types";
+import {
+  AGENT_ICONS,
+  AGENT_TYPE_OPTIONS,
+  DEFAULT_AGENT_TYPE,
+  PERMISSION_LABELS,
+  allowedPermissionsFor,
+} from "./types";
 import type { AgentCreationState, AgentProtocol } from "./types";
 import infoCircleIcon from "../../icons/info-circle.svg";
 
@@ -43,6 +49,25 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
   const handleProtocolSelect = (protocol: AgentProtocol) => {
     onStateChange({ ...state, protocol });
   };
+
+  const handleAgentTypeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const agentType = e.target.value;
+    // Prune any selected permissions that are out of scope for the new type
+    // (client-side enforcement; the backend re-validates and returns 422).
+    const allowed = allowedPermissionsFor(agentType);
+    const permissions = (state.permissions ?? []).filter((p) => allowed.includes(p));
+    onStateChange({ ...state, agentType, permissions });
+  };
+
+  const togglePermission = (permission: string) => {
+    const current = new Set(state.permissions ?? []);
+    if (current.has(permission)) current.delete(permission);
+    else current.add(permission);
+    onStateChange({ ...state, permissions: Array.from(current) });
+  };
+
+  const selectedAgentType = state.agentType ?? DEFAULT_AGENT_TYPE;
+  const allowedPermissions = allowedPermissionsFor(selectedAgentType);
 
   const PROTOCOL_OPTIONS: { value: AgentProtocol; label: string; description: string }[] = [
     { value: "http", label: "HTTP", description: "REST-based invocation" },
@@ -169,6 +194,108 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
                 <span className="agent-creation-identity__protocol-desc">{description}</span>
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Identity & Access */}
+        <div className="agent-creation-identity__field">
+          <label className="agent-creation-identity__label">Identity &amp; Access</label>
+          <p className="agent-creation-identity__help-text">
+            Define who owns this agent and what it is permitted to do. Permissions
+            are scoped to the selected agent type.
+          </p>
+        </div>
+
+        {/* Agent Type */}
+        <div className="agent-creation-identity__field">
+          <label htmlFor="agent-type" className="agent-creation-identity__label">
+            Agent Type
+          </label>
+          <select
+            id="agent-type"
+            className="agent-creation-identity__input"
+            value={selectedAgentType}
+            onChange={handleAgentTypeChange}
+          >
+            {AGENT_TYPE_OPTIONS.map((type) => (
+              <option key={type} value={type}>
+                {type.charAt(0).toUpperCase() + type.slice(1)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Owner & Team */}
+        <div className="agent-creation-identity__field">
+          <label htmlFor="agent-owner" className="agent-creation-identity__label">
+            Owner
+          </label>
+          <input
+            id="agent-owner"
+            type="text"
+            className="agent-creation-identity__input"
+            placeholder="Defaults to you"
+            value={state.owner ?? ""}
+            onChange={(e) => onStateChange({ ...state, owner: e.target.value })}
+          />
+        </div>
+
+        <div className="agent-creation-identity__field">
+          <label htmlFor="agent-team" className="agent-creation-identity__label">
+            Team
+          </label>
+          <input
+            id="agent-team"
+            type="text"
+            className="agent-creation-identity__input"
+            placeholder="E.g., Platform, Research..."
+            value={state.team ?? ""}
+            onChange={(e) => onStateChange({ ...state, team: e.target.value })}
+          />
+        </div>
+
+        {/* Expiry / TTL */}
+        <div className="agent-creation-identity__field">
+          <label htmlFor="agent-expiry" className="agent-creation-identity__label">
+            Expires On
+          </label>
+          <input
+            id="agent-expiry"
+            type="date"
+            className="agent-creation-identity__input"
+            value={state.expiresAt ? state.expiresAt.slice(0, 10) : ""}
+            onChange={(e) =>
+              onStateChange({ ...state, expiresAt: e.target.value || undefined })
+            }
+          />
+          <p className="agent-creation-identity__help-text">
+            Optional. Leave blank for no expiry.
+          </p>
+        </div>
+
+        {/* Permissions */}
+        <div className="agent-creation-identity__field">
+          <label className="agent-creation-identity__label">Permissions</label>
+          <div className="flex flex-col gap-2 mt-1">
+            {allowedPermissions.map((permission) => {
+              const checked = (state.permissions ?? []).includes(permission);
+              return (
+                <label
+                  key={permission}
+                  className="flex items-center gap-2 text-sm text-text-primary cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => togglePermission(permission)}
+                  />
+                  <span>{PERMISSION_LABELS[permission] ?? permission}</span>
+                  <span className="text-xs text-text-secondary font-mono">
+                    {permission}
+                  </span>
+                </label>
+              );
+            })}
           </div>
         </div>
       </form>

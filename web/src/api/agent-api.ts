@@ -46,6 +46,12 @@ export interface AgentBuildPayload {
   em_config?: EnterpriseMemoryConfig;
   knowledge_files_metadata?: AgentKnowledgeFileMetadata[];
   catalog_config?: Record<string, unknown>;
+  // Agent identity (RIAI-6196)
+  agent_type?: string;
+  owner_id?: string;
+  team?: string;
+  permissions?: string[];
+  expires_at?: string;
 }
 
 export interface AgentBuildResponse {
@@ -79,6 +85,14 @@ export interface AgentStatusResponse {
   test_result?: { query: string; response: string; passed: boolean };
   build_error?: string;
   catalog_config?: Record<string, unknown>;
+  // Agent identity (RIAI-6196)
+  public_id?: string;
+  owner_id?: string;
+  team?: string;
+  agent_type?: string;
+  permissions?: string[];
+  expires_at?: string;
+  lifecycle_status?: "active" | "suspended" | "decommissioned" | string;
   created_at: string;
   updated_at?: string;
 }
@@ -112,6 +126,11 @@ export interface AgentUpdatePayload {
   protocol?: string;
   catalog_config?: Record<string, unknown>;
   knowledge_files?: AgentKnowledgeFileMetadata[];
+  // Agent identity (RIAI-6196)
+  agent_type?: string;
+  team?: string;
+  permissions?: string[];
+  expires_at?: string;
 }
 
 export async function updateAgent(
@@ -522,4 +541,106 @@ export async function uploadKnowledgeFile(
     throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
   }
   return res.json() as Promise<KnowledgeFileUploadResponse>;
+}
+
+// ── Agent identity lifecycle & credentials (RIAI-6196) ────────────────────────
+
+async function postLifecycle(
+  agentId: string,
+  action: "suspend" | "reinstate" | "decommission",
+  reason?: string,
+): Promise<AgentStatusResponse> {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentStatusResponse>;
+}
+
+export function suspendAgent(agentId: string, reason?: string): Promise<AgentStatusResponse> {
+  return postLifecycle(agentId, "suspend", reason);
+}
+
+export function reinstateAgent(agentId: string, reason?: string): Promise<AgentStatusResponse> {
+  return postLifecycle(agentId, "reinstate", reason);
+}
+
+export function decommissionAgent(agentId: string, reason?: string): Promise<AgentStatusResponse> {
+  return postLifecycle(agentId, "decommission", reason);
+}
+
+export interface AgentCredential {
+  cred_id: string;
+  agent_id: string;
+  key_prefix?: string;
+  status: "active" | "revoked" | string;
+  created_at: string;
+  expires_at?: string;
+  revoked_at?: string;
+  revoke_reason?: string;
+  // Present only in the response to issue/rotate — shown once, never retrievable.
+  raw_key?: string;
+  secret_id?: string;
+}
+
+export async function issueAgentCredential(
+  agentId: string,
+  ttlHours?: number,
+): Promise<AgentCredential> {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/credentials`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ttl_hours: ttlHours }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentCredential>;
+}
+
+export async function rotateAgentCredential(
+  agentId: string,
+  graceMinutes?: number,
+): Promise<AgentCredential> {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/credentials/rotate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grace_minutes: graceMinutes }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentCredential>;
+}
+
+export async function listAgentCredentials(agentId: string): Promise<AgentCredential[]> {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/credentials`, {});
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<AgentCredential[]>;
+}
+
+export async function revokeAgentCredentials(
+  agentId: string,
+  reason?: string,
+): Promise<{ agent_id: string; revoked_count: number }> {
+  const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}/credentials`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<{ agent_id: string; revoked_count: number }>;
 }

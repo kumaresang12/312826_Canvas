@@ -91,6 +91,13 @@ function initialStateFromAgent(agent: AgentStatusResponse): AgentCreationState {
     deployUrl: agent.deploy_url,
     knowledgeFiles: knowledgeFiles.length > 0 ? knowledgeFiles : undefined,
 
+    // Identity hydration (RIAI-6196)
+    agentType: agent.agent_type,
+    owner: agent.owner_id,
+    team: agent.team,
+    permissions: agent.permissions,
+    expiresAt: agent.expires_at,
+
     // Catalog & ROI hydration
     version: cc?.version as string | undefined,
     license: cc?.license as string | undefined,
@@ -436,6 +443,13 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         tools: [],
         test_query: "Hello, what can you help me with?",
         em_config,
+        agent_type: agentState.agentType,
+        owner_id: agentState.owner || undefined,
+        team: agentState.team || undefined,
+        permissions: agentState.permissions?.length ? agentState.permissions : undefined,
+        expires_at: agentState.expiresAt
+          ? new Date(`${agentState.expiresAt.slice(0, 10)}T00:00:00Z`).toISOString()
+          : undefined,
         knowledge_files_metadata: knowledge_files_metadata.length > 0 ? knowledge_files_metadata : undefined,
         catalog_config: {
           version: agentState.version,

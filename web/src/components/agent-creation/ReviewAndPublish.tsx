@@ -3,6 +3,7 @@ import { LuFileText } from 'react-icons/lu';
 import EditIcon from '../../icons/edit.svg';
 import BotIcon from '../../icons/bot.png';
 import type { AgentCreationState, AgentCreationStep } from './types';
+import { DEFAULT_AGENT_TYPE, PERMISSION_LABELS } from './types';
 import type { AgentStatusResponse } from '../../api/agent-api';
 import { getAssetUrl } from '../../utils/assets';
 // import { LuDownload } from 'react-icons/lu';
@@ -134,6 +135,44 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
                 {agentState.agentDescription || '—'}
               </span>
             </div>
+          </div>
+        </SectionCard>
+
+        {/* Identity & Access */}
+        <SectionCard title="Identity & Access" onEdit={() => onNavigateTo('identity')}>
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              <_Field
+                label="Agent Type"
+                value={(agentState.agentType ?? DEFAULT_AGENT_TYPE)
+                  .replace(/^./, (c) => c.toUpperCase())}
+              />
+              <_Field label="Owner" value={agentState.owner || 'You'} />
+              <_Field label="Team" value={agentState.team || '—'} />
+              <_Field
+                label="Expires On"
+                value={
+                  agentState.expiresAt
+                    ? new Date(agentState.expiresAt).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : 'Never'
+                }
+              />
+            </div>
+            <_TagList
+              label="Permissions"
+              items={(agentState.permissions ?? []).map(
+                (p) => PERMISSION_LABELS[p] ?? p,
+              )}
+            />
+            {!(agentState.permissions ?? []).length && (
+              <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">
+                No permissions granted — agent will use the default policy for its type.
+              </span>
+            )}
           </div>
         </SectionCard>
 

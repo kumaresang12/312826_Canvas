@@ -259,10 +259,12 @@
 
 **Acceptance criteria:**
 
-- [ ] Creating an agent in the wizard persists owner, type, permissions, and expiry to the backend.
-- [ ] Out-of-scope permission selections are blocked client-side and server-side (422).
-- [ ] `AgentsPage` shows lifecycle status and expiry; suspend/decommission actions reflect immediately and are audited.
-- [ ] UI hides destructive actions for users without the required role.
+- [x] Creating an agent in the wizard persists owner, type, permissions, and expiry to the backend.
+- [x] Out-of-scope permission selections are blocked client-side and server-side (422).
+- [x] `AgentsPage` shows lifecycle status and expiry; suspend/decommission actions reflect immediately and are audited.
+- [x] UI hides destructive actions for users without the required role.
+
+> **Status (P8 done):** Wizard `CreateAgentIdentity` gained Agent Type / Owner / Team / Expiry (TTL) fields and a permission selector scoped to the selected `agent_type` (out-of-scope perms are simply not renderable client-side; backend re-validates → 422). Identity taxonomy mirror (`AGENT_TYPE_OPTIONS`, `AGENT_PERMISSION_POLICY`, `PERMISSION_LABELS`, `allowedPermissionsFor`) lives in `agent-creation/types.ts`; `AgentCreationState` extended with `agentType/owner/team/permissions/expiresAt`. `CreateAgentPage` sends the new fields in `buildAgent` and hydrates them from `initialAgent` (edit mode). `ReviewAndPublish` shows an "Identity & Access" summary card. `agent-api.ts` extended (`AgentBuildPayload`/`AgentUpdatePayload`/`AgentStatusResponse`) and added `suspendAgent`/`reinstateAgent`/`decommissionAgent` + credential helpers (`issue`/`rotate`/`list`/`revoke`). `AgentsPage` shows a `LifecycleBadge` + expiry, and a role-gated dropdown (admin-like roles via `canManageAgents`) with Suspend/Reinstate/Rotate credential/Decommission, optimistic local state updates, and a notice banner that surfaces the one-time rotated key. Vitest/typecheck deferred to P9.
 
 ---
 
