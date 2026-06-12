@@ -227,6 +227,28 @@ def _strip_chat_context_comment(text: str) -> str:
     return text.strip()
 
 
+def _strip_project_context_comment(text: str) -> str:
+    """Remove ``<!-- PROJECT_CONTEXT -->…<!-- PROJECT_CONTEXT_END -->`` blocks for display.
+
+    The PROJECT_CONTEXT block carries project metadata for IH and should not be
+    shown in the user-visible transcript. Uses a linear scan (not regex) to
+    avoid ReDoS risk on untrusted content.
+    """
+    if not text:
+        return text
+    end_marker = "<!-- project_context_end -->"
+    while True:
+        lower = text.lower()
+        start_idx = lower.find("<!-- project_context -->")
+        if start_idx == -1:
+            break
+        end_idx = lower.find(end_marker, start_idx)
+        if end_idx == -1:
+            break
+        text = text[:start_idx] + text[end_idx + len(end_marker):]
+    return text.strip()
+
+
 def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
     try:
         with Session(engine) as session:
@@ -248,7 +270,9 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
             return [
                 {
                     **msg.model_dump(mode="json"),
-                    "content": _strip_chat_context_comment(msg.content or ""),
+                    "content": _strip_project_context_comment(
+                        _strip_chat_context_comment(msg.content or "")
+                    ),
                     "raw_content": None
                 }
                 for msg in messages
@@ -356,7 +380,8 @@ def is_project_context_injected_prompt(message: str) -> bool:
     """
     if not isinstance(message, str):
         return False
-    return "<!-- PROJECT_CONTEXT -->" in message and "<!-- USER_PROMPT_START -->" in message
+    lower = message.lower()
+    return "<!-- project_context -->" in lower
 
 
 def prune_latest_project_context_replay(messages: list[dict], current_message: str) -> list[dict]:
@@ -372,7 +397,7 @@ def prune_latest_project_context_replay(messages: list[dict], current_message: s
     pruned = list(messages)
     for i in range(len(pruned) - 1, -1, -1):
         entry = pruned[i]
-        if (entry.get("role") or "").lower() == "system":
+        if (entry.get("role") or "").lower() == "system" and (entry.get("type") or "").lower() == "project_context":
             pruned.pop(i)
             break
     return pruned
