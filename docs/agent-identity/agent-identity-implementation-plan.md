@@ -145,11 +145,13 @@
 
 **Acceptance criteria:**
 
-- [ ] Building an agent with a permission outside its `agent_type` policy returns 422 with the offending permissions listed.
-- [ ] With `opa_enforce=true`, an agent lacking `agent:invoke` is denied on `execute`/`chat` (403) and a `permission_denied` audit event is recorded.
-- [ ] With `opa_enforce=false`, the same call is allowed but logs the would-be denial (safe rollout mode).
-- [ ] OPA client handles OPA being unreachable per a documented fail-open/closed policy (default: **fail-closed** in prod, configurable).
-- [ ] Unit tests cover `validate_permissions` and `AuthorizationEngine.check` (active/suspended/expired/missing-perm).
+- [x] Building an agent with a permission outside its `agent_type` policy returns 422 with the offending permissions listed. *(`permissions.validate_permissions` → `PermissionScopeError` 422, gated by `agent_identity_enabled`)*
+- [x] With `opa_enforce=true`, an agent lacking `agent:invoke` is denied on `execute`/`chat` (403) and a `permission_denied` audit event is recorded. *(`authorization_service.require_invoke` via `_assert_agent_invocable`)*
+- [x] With `opa_enforce=false`, the same call is allowed but logs the would-be denial (safe rollout mode).
+- [x] OPA client handles OPA being unreachable per a documented fail-open/closed policy (default: **fail-closed**, `opa_fail_open` configurable).
+- [ ] Unit tests cover `validate_permissions` and `authorization_service.check` (active/suspended/expired/missing-perm). *(deferred to P9)*
+
+> **Status (P3 done):** `core/permissions.py` (taxonomy + `validate_permissions`), `services/authorization_service.py` (local fast-path + OPA decision client), build-time validation and invoke-time gate wired in `api/v1/agent.py`, taxonomy doc at `permission-taxonomy.md`. Empty `permissions` is treated as legacy/unrestricted at runtime; actor attribution on the deny audit is left null pending richer claim extraction. Unit tests deferred to P9.
 
 ---
 

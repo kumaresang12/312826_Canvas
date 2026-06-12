@@ -43,7 +43,13 @@ from app.services.agent_build_service import (
     run_build_deploy_test_pipeline,
     update_agent_fields,
 )
-from app.services import sdk_agent_service, http_agent_service, agent_identity_service
+from app.services import (
+    sdk_agent_service,
+    http_agent_service,
+    agent_identity_service,
+    authorization_service,
+)
+from app.core import permissions
 from app.services.agent_service import (
     create_agent_from_multipart,
     list_agents_for_tenant,
@@ -188,13 +194,16 @@ def _require_tenant_and_user(
     return tenant_id, user_id
 
 
-def _assert_agent_invocable(agent_id: str, tenant_id: str) -> None:
-    """Gate invocation on the agent's identity lifecycle (RIAI-6196).
+def _assert_agent_invocable(agent_id: str, tenant_id: str, user_id: str | None = None) -> None:
+    """Gate invocation on identity lifecycle + authorization (RIAI-6196).
 
-    No-op unless agent_identity_enabled is set. Converts identity errors to HTTP.
+    No-op unless agent_identity_enabled is set. Lifecycle (active) is always
+    enforced when the flag is on; the agent:invoke authorization decision is
+    log-only unless opa_enforce is set. Converts identity errors to HTTP.
     """
     try:
         agent_identity_service.assert_invocable(agent_id, tenant_id)
+        authorization_service.require_invoke(agent_id, tenant_id, actor=user_id)
     except AppException as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
@@ -314,6 +323,8 @@ async def build_agent(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
 
     try:
+        if settings.agent_identity_enabled:
+            permissions.validate_permissions(body.agent_type, body.permissions)
         agent = create_agent_building(tenant_id=tenant_id, user_id=user_id, payload=body)
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message)
