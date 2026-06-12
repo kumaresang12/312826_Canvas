@@ -233,12 +233,6 @@ type PromptTab = "ALL" | "Journey" | "Prompts";
 
 const tabs: PromptTab[] = ["ALL", "Journey", "Prompts"];
 
-const promptTabLabel: Record<PromptTab, string> = {
-  ALL: "All",
-  Journey: "Journey",
-  Prompts: "Prompt",
-};
-
 const industryOptions: MultiSelectOption<IndustryFilter>[] = industries.map(
   (ind) => ({ value: ind, label: ind }),
 );
