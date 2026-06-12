@@ -2,6 +2,7 @@
 
 import base64
 import io
+import json
 import logging
 import os
 import re
@@ -17,6 +18,17 @@ from botocore.exceptions import ClientError
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _compact_json(value: str) -> str:
+    """Collapse a JSON string to a single line (no-op if it isn't valid JSON)."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    try:
+        return json.dumps(json.loads(value))
+    except Exception:
+        return value
 
 
 def _aws_credential_kwargs() -> dict:
@@ -693,6 +705,20 @@ async def deploy_http_agent_to_lambda(
         "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
         "AGENT_AUTH_AUDIENCES": ",".join(auth_audiences),
     }
+
+    # Web search providers (web_search tool is bundled into every generated agent).
+    # The SA JSON for Vertex is intentionally NOT passed here — see GOOGLE_SERVICE_ACCOUNT_* note.
+    env_variables.update({
+        "WEB_SEARCH_PROVIDER_ORDER": "google_cse,vertex,tavily",
+        "WEB_SEARCH_NUM_RESULTS": "5",
+        "GOOGLE_SEARCH_API_KEY": settings.google_search_api_key or "",
+        "GOOGLE_CSE_ID": settings.google_cse_id or "",
+        "VERTEX_PROJECT_ID": settings.vertex_project_id or "",
+        "VERTEX_LOCATION": settings.vertex_location or "global",
+        "VERTEX_ENGINE_ID": settings.vertex_engine_id or "",
+        "GOOGLE_SERVICE_ACCOUNT_JSON": _compact_json(settings.google_service_account_json or ""),
+        "TAVILY_API_KEY": settings.tavily_api_key or "",
+    })
 
     if em_config:
         env_variables.update({

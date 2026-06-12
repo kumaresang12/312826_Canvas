@@ -221,6 +221,11 @@ jobs:
         MP_CLIENT_ID=/riai/marketplace/keycloak/backend_client_id
         GITLAB_PRIVATE_TOKEN=/riai/gitlab/pat_token
         CANVAS_BACKEND_IRSA_ROLE_ARN=/riai/canvas/irsa/role_arn
+        GOOGLE_SEARCH_API_KEY=/riai/canvas/web_search/google_search_api_key
+        GOOGLE_CSE_ID=/riai/canvas/web_search/google_cse_id
+        VERTEX_ENGINE_ID=/riai/canvas/web_search/vertex_engine_id
+        GOOGLE_SERVICE_ACCOUNT_JSON=/riai/canvas/web_search/gcp_service_account_json
+        TAVILY_API_KEY=/riai/canvas/web_search/tavily_api_key
 
       # Whether to fail the workflow if an SSM parameter is not found
       # Default: false (missing parameters are skipped with a warning)

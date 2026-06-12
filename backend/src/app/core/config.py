@@ -267,9 +267,13 @@ class Settings(BaseSettings):
         description="ServiceNow password",
     )
 
-    # Web search (Tavily) — injected into every generated agent's web_search/web_extract tools
-    tavily_api_key: str = Field(default="", description="Tavily API key for agent web search/extract tools")
-
+    google_search_api_key: str = Field(default="", description="Google Custom Search JSON API key for agent web search")
+    google_cse_id: str = Field(default="", description="Google Programmable Search Engine id (cx) for Custom Search")
+    vertex_project_id: str = Field(default="", description="GCP project id for Vertex AI Search (Discovery Engine)")
+    vertex_location: str = Field(default="global", description="Vertex AI Search location")
+    vertex_engine_id: str = Field(default="", description="Vertex AI Search engine/app id (not derivable from the SA key — must be set)")
+    google_service_account_json: str = Field(default="", description="GCP service account key JSON (single line) for Vertex AI Search auth — from SSM via the k8s ConfigMap")
+    tavily_api_key: str = Field(default="", description="Tavily API key for agent web search (from SSM via the k8s ConfigMap)")
     # Canvas LLM layer — LiteLLM proxy (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
