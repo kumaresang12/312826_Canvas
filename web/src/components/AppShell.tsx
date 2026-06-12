@@ -998,9 +998,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
   ]);
 
-  // When project config is saved, send success message to chat (render in UI + stream API).
-  // shareProjectContext is intentionally omitted — only the plain confirmation text
-  // is sent to IH; no project name, project ID, or client name is injected.
+  // When project config is saved, send success message to chat with project context injected.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
@@ -1024,6 +1022,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         sendMessage(apiMessage.trim(), undefined, {
           askMode: isAskMode,
           displayContent: displayMessage?.trim(),
+          shareProjectContext: true,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
         });
