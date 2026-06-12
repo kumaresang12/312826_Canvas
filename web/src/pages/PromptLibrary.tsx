@@ -59,8 +59,14 @@ type SellerRoleFilter =
   | "Operations";
 
 type BuyerPersonaLevel = "CxO Level" | "VP Level";
+type BuyerPersonaChildFilter = {
+  group: ReinventionPartnerFilter;
+  level: BuyerPersonaLevel;
+  persona: string;
+};
 
 type MultiSelectOption<T extends string> = { value: T; label: string };
+const BUYER_PERSONA_CHILD_SEPARATOR = "|||";
 
 const _JOURNEY_CATEGORIES: SellerRoleFilter[] = [
   "CAL",
@@ -280,6 +286,33 @@ const isReinventionPartnerFilter = (
   value: string,
 ): value is ReinventionPartnerFilter =>
   buyerPersonaGroups.some((group) => group.partner === value);
+
+const formatBuyerPersonaChildValue = (
+  group: ReinventionPartnerFilter,
+  level: BuyerPersonaLevel,
+  persona: string,
+): string => [group, level, persona].join(BUYER_PERSONA_CHILD_SEPARATOR);
+
+const parseBuyerPersonaChildValue = (
+  value: string,
+): BuyerPersonaChildFilter | null => {
+  const [group, level, persona] = value.split(BUYER_PERSONA_CHILD_SEPARATOR);
+  if (
+    !group ||
+    !persona ||
+    !isReinventionPartnerFilter(group) ||
+    (level !== "CxO Level" && level !== "VP Level")
+  ) {
+    return null;
+  }
+
+  const personaGroup = buyerPersonaGroups.find((item) => item.partner === group);
+  if (!personaGroup?.levels[level].includes(persona)) {
+    return null;
+  }
+
+  return { group, level, persona };
+};
 
 const resolveStringValue = (value: unknown, fallback = ""): string => {
   if (typeof value === "string") return value;
@@ -547,12 +580,18 @@ const BuyerPersonaDropdown = ({
           <button
             type="button"
             className="prompt-library-multiselect-option"
-            onClick={() => onApply(allPartnersSelected ? [] : buyerPersonaPartners)}
+            onClick={() =>
+              onApply(
+                allPartnersSelected && selectedChildCount === 0
+                  ? []
+                  : buyerPersonaPartners,
+              )
+            }
           >
             <span
-              className={`prompt-library-option-checkbox ${allPartnersSelected ? "is-checked" : ""}`}
+              className={`prompt-library-option-checkbox ${allPartnersSelected && selectedChildCount === 0 ? "is-checked" : ""}`}
             >
-              {allPartnersSelected ? "✓" : ""}
+              {allPartnersSelected && selectedChildCount === 0 ? "✓" : ""}
             </span>
             <span>All</span>
           </button>
@@ -575,12 +614,20 @@ const BuyerPersonaDropdown = ({
                     className="prompt-library-persona-row-main"
                     onClick={() => {
                       const nextSelected = !isPartnerSelected;
-                      if (!nextSelected) {
-                        // Deselect partner + all its child personas
-                        const allChildPersonas = [
-                          ...group.levels["CxO Level"],
-                          ...group.levels["VP Level"],
-                        ];
+                      if (allPartnersSelected && selectedChildCount === 0) {
+                        onApply([group.partner]);
+                      } else if (!nextSelected) {
+                        const allChildPersonas = (
+                          ["CxO Level", "VP Level"] as BuyerPersonaLevel[]
+                        ).flatMap((level) =>
+                          group.levels[level].map((persona) =>
+                            formatBuyerPersonaChildValue(
+                              group.partner,
+                              level,
+                              persona,
+                            ),
+                          ),
+                        );
                         const toRemove = new Set([
                           group.partner,
                           ...allChildPersonas,
@@ -590,7 +637,7 @@ const BuyerPersonaDropdown = ({
                         toggleValue(group.partner);
                       }
                       setExpandedPartner((current) => {
-                        if (!nextSelected) {
+                        if (!nextSelected && !allPartnersSelected) {
                           return current === group.partner ? null : current;
                         }
                         return group.partner;
@@ -629,21 +676,31 @@ const BuyerPersonaDropdown = ({
                     </div>
 
                     <div className="prompt-library-persona-children">
-                      {levelOptions.map((option) => (
-                        <button
-                          key={option}
-                          type="button"
-                          className="prompt-library-multiselect-option prompt-library-persona-child-option"
-                          onClick={() => toggleValue(option)}
-                        >
-                          <span
-                            className={`prompt-library-option-checkbox ${selectedValues.includes(option) ? "is-checked" : ""}`}
+                      {levelOptions.map((option) => {
+                        const childValue = formatBuyerPersonaChildValue(
+                          group.partner,
+                          activeLevel,
+                          option,
+                        );
+                        const isChildSelected =
+                          selectedValues.includes(childValue);
+
+                        return (
+                          <button
+                            key={childValue}
+                            type="button"
+                            className="prompt-library-multiselect-option prompt-library-persona-child-option"
+                            onClick={() => toggleValue(childValue)}
                           >
-                            {selectedValues.includes(option) ? "✓" : ""}
-                          </span>
-                          <span>{option}</span>
-                        </button>
-                      ))}
+                            <span
+                              className={`prompt-library-option-checkbox ${isChildSelected ? "is-checked" : ""}`}
+                            >
+                              {isChildSelected ? "✓" : ""}
+                            </span>
+                            <span>{option}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -757,41 +814,34 @@ const PromptLibrary: React.FC = () => {
       params.industries = debouncedSelectedIndustries;
     }
 
-    // Add buyer persona filters
-    if (debouncedSelectedBuyerPersonas.length > 0) {
-      const buyerPersonaGroupNames = new Set<string>(
-        buyerPersonaGroups.map((group) => group.partner),
+    if (
+      debouncedSelectedBuyerPersonas.length > 0 &&
+      debouncedSelectedBuyerPersonas.length !== buyerPersonaPartners.length
+    ) {
+      const selectedGroups = debouncedSelectedBuyerPersonas.filter((p) =>
+        buyerPersonaGroups.some((g) => g.partner === p),
       );
-      const allCxoLevels = new Set(
-        buyerPersonaGroups.flatMap((group) => group.levels["CxO Level"]),
-      );
-      const allVpLevels = new Set(
-        buyerPersonaGroups.flatMap((group) => group.levels["VP Level"]),
-      );
+      const filteredGroups =
+        selectedGroups.length === buyerPersonaPartners.length
+          ? []
+          : selectedGroups;
+      const selectedChildFilters = debouncedSelectedBuyerPersonas
+        .map(parseBuyerPersonaChildValue)
+        .filter((filter): filter is BuyerPersonaChildFilter => filter !== null);
 
-      const selectedGroups = debouncedSelectedBuyerPersonas.filter((value) =>
-        buyerPersonaGroupNames.has(value),
-      );
-      const selectedPersonas = debouncedSelectedBuyerPersonas.filter(
-        (value) => !buyerPersonaGroupNames.has(value),
-      );
-      const selectedCxoLevels = selectedPersonas.filter((value) =>
-        allCxoLevels.has(value),
-      );
-      const selectedVpLevels = selectedPersonas.filter((value) =>
-        allVpLevels.has(value),
-      );
-
-      if (selectedGroups.length > 0) {
-        params.buyerPersonaGroup = selectedGroups;
+      if (filteredGroups.length > 0) {
+        params.buyerPersonas = filteredGroups.map((group) => ({ group }));
       }
 
-      if (selectedCxoLevels.length > 0) {
-        params.cxoLevel = selectedCxoLevels;
-      }
-
-      if (selectedVpLevels.length > 0) {
-        params.vpLevel = selectedVpLevels;
+      if (selectedChildFilters.length > 0) {
+        params.buyerPersonas = [
+          ...(params.buyerPersonas || []),
+          ...selectedChildFilters.map((filter) =>
+            filter.level === "CxO Level"
+              ? { group: filter.group, cxoLevels: [filter.persona] }
+              : { group: filter.group, vpLevels: [filter.persona] },
+          ),
+        ];
       }
     }
 
