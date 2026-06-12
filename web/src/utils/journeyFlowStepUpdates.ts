@@ -212,12 +212,10 @@ export function applyStepConfigUpdateToDocument(
 ): StrategyFlowDocument {
   let nextPhases = doc.phases;
   let nextSteps = doc.steps;
-  let found = false;
 
   if (hasHierarchicalPhases(doc)) {
     const hierarchicalResult = updatePhasesHierarchy(doc.phases, stepId, patch);
     nextPhases = hierarchicalResult.phases;
-    found = hierarchicalResult.found;
   }
 
   const flatResult = updateStepRecordsById(
@@ -227,7 +225,6 @@ export function applyStepConfigUpdateToDocument(
   );
   if (flatResult.found) {
     nextSteps = flatResult.steps as StrategyFlowStep[];
-    found = true;
   }
 
   const result: StrategyFlowDocument = {
