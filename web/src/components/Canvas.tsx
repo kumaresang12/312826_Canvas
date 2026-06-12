@@ -1,4 +1,5 @@
 import { Toast, Typography } from "@reinvention-ai/canvas-core";
+import { useTranslation } from "react-i18next";
 import React, {
   useCallback,
   useEffect,
@@ -276,11 +277,14 @@ const Canvas: React.FC<CanvasProps> = ({
   journeyStatus,
   onActiveTabChange,
 }) => {
+  const { t } = useTranslation("canvas");
+  const { t: tChat } = useTranslation("chat");
+  const { t: tTooltip } = useTranslation("tooltips");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
     Record<string, JourneyExecutionTimingResponse | null>
   >({});
-  const defaultTitle = sessionTitle || "New tab";
+  const defaultTitle = sessionTitle || t("newTab");
   const isCanvasWorkspaceFlow = useFlowKindStore((s) => s.isCanvasWorkspace);
   const hasCanvasViews = useCanvasStore((s) => s.views.length > 0);
   const isCanvasWorkspace = isCanvasWorkspaceFlow || hasCanvasViews;
@@ -319,7 +323,7 @@ const Canvas: React.FC<CanvasProps> = ({
       return [
         {
           id: "default",
-          title: "Agent creation",
+          title: t("agentCreation"),
           chatSessionId: activeChatSessionId,
           isAgentCreation: true,
         },
@@ -330,7 +334,7 @@ const Canvas: React.FC<CanvasProps> = ({
       return [
         {
           id: "default",
-          title: "AMS Dashboard",
+          title: t("amsDashboard"),
           isAmsDashboard: true,
           chatSessionId: bootstrapAmsChatSessionId,
           amsInitialChatSessionId: bootstrapAmsChatSessionId,
@@ -865,11 +869,11 @@ const Canvas: React.FC<CanvasProps> = ({
     tabsRestoredRef.current = true;
 
     const UI_TAB_MAP: Record<string, Omit<DocTab, "id">> = {
-      marketplace: { title: "Marketplace", isMarketplace: true },
-      collections:  { title: "Collections",  isCollections: true },
-      projects:     { title: "Projects",      isProjects: true },
-      worklist:     { title: "Worklist",      isWorklist: true },
-      favorites:    { title: "Favorites",     isFavorites: true },
+      marketplace: { title: t("marketplace"), isMarketplace: true },
+      collections:  { title: t("collections"),  isCollections: true },
+      projects:     { title: t("projects"),      isProjects: true },
+      worklist:     { title: t("worklist"),      isWorklist: true },
+      favorites:    { title: t("favorites"),     isFavorites: true },
     };
 
     const stored = useCanvasSessionStore.getState().persistedTabs;
@@ -889,7 +893,7 @@ const Canvas: React.FC<CanvasProps> = ({
         if (entry.startsWith("chat:")) {
           const id = entry.slice(5);
           if (id && id !== activeChatSessionId && !existingChatIds.has(id)) {
-            restoredTabs.push({ id, title: "New chat", chatSessionId: id });
+            restoredTabs.push({ id, title: t("newChat"), chatSessionId: id });
             existingChatIds.add(id);
           }
         } else if (entry.startsWith("ui:")) {
@@ -940,7 +944,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const replaceDefaultIfOnlyTab = detail.replaceDefaultIfOnlyTab === true;
       const tabTitle = normalizedChatTitle
         ? `AMS - ${normalizedChatTitle}`
-        : "AMS Dashboard";
+        : t("amsDashboard");
       const activateAmsTab = (tabIdToActivate: string, sessionId?: string) => {
         setActiveDocTabId(tabIdToActivate);
         if (sessionId) {
@@ -1053,7 +1057,7 @@ const Canvas: React.FC<CanvasProps> = ({
         ? `AMS - ${resolvedChatTitle}`
         : activeTab.title?.startsWith("AMS -")
           ? activeTab.title
-          : "AMS Dashboard";
+          : t("amsDashboard");
 
       setDocTabs((prev) =>
         prev.map((tab) =>
@@ -1091,7 +1095,7 @@ const Canvas: React.FC<CanvasProps> = ({
       setDocTabs((prev) =>
         prev.map((tab) =>
           tab.id === "default"
-            ? { ...tab, title: "Agent creation", isAgentCreation: true }
+            ? { ...tab, title: t("agentCreation"), isAgentCreation: true }
             : tab,
         ),
       );
@@ -1153,7 +1157,7 @@ const Canvas: React.FC<CanvasProps> = ({
             tab.id === "default"
               ? {
                   ...tab,
-                  title: "Dashboard",
+                  title: t("dashboard"),
                   isDashboard: true,
                 }
               : tab,
@@ -1164,7 +1168,7 @@ const Canvas: React.FC<CanvasProps> = ({
         const tabId = `dashboard-${Date.now()}`;
         setDocTabs((prev) => [
           ...prev,
-          { id: tabId, title: "Dashboard", isDashboard: true },
+          { id: tabId, title: t("dashboard"), isDashboard: true },
         ]);
         setActiveDocTabId(tabId);
       }
@@ -1441,7 +1445,7 @@ const Canvas: React.FC<CanvasProps> = ({
         ? titleFromStore
         : titleFromRouteState && titleFromRouteState.length > 0
           ? titleFromRouteState
-          : "New tab";
+          : t("newTab");
 
     setDocTabs((prev) => {
       if (prev.some((tab) => tab.chatSessionId === activeChatSessionId)) {
@@ -1506,7 +1510,7 @@ const Canvas: React.FC<CanvasProps> = ({
         ? titleFromStore
         : titleFromRouteState && titleFromRouteState.length > 0
           ? titleFromRouteState
-          : "New tab";
+          : t("newTab");
     const newTabId = `chat-${requestedChatId}`;
 
     setDocTabs((prev) => {
@@ -2699,8 +2703,8 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleJourneySave = useCallback(async () => {
     if (!resolvedJourneyId) {
       setJourneySaveToast({
-        title: "Save failed",
-        message: "Journey is not available yet. Please try again.",
+        title: t("saveFailed"),
+        message: t("journeyNotAvailable"),
         variant: "error",
       });
       return;
@@ -2712,16 +2716,16 @@ const Canvas: React.FC<CanvasProps> = ({
         draftId ? { draft_id: draftId } : undefined,
       );
       setJourneySaveToast({
-        title: "Journey saved",
-        message: "A new version of this journey has been saved.",
+        title: t("journeySaved"),
+        message: t("journeySavedMessage"),
         variant: "success",
       });
       window.dispatchEvent(new CustomEvent("journey-version-saved"));
     } catch (error) {
       console.warn("[Canvas] Failed to create journey version:", error);
       setJourneySaveToast({
-        title: "Save failed",
-        message: "Could not save the journey. Please try again.",
+        title: t("saveFailed"),
+        message: t("journeySaveRetry"),
         variant: "error",
       });
     }
@@ -2750,7 +2754,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleNewDocTab = () => {
     const id = `tab-${Date.now()}`;
     pendingChatBindingTabRef.current = id;
-    setDocTabs((prev) => [...prev, { id, title: "New tab" }]);
+    setDocTabs((prev) => [...prev, { id, title: t("newTab") }]);
     setActiveDocTabId(id);
     onRequestNewChatTab?.();
   };
@@ -2892,7 +2896,7 @@ const Canvas: React.FC<CanvasProps> = ({
       // Create new marketplace tab
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Marketplace", isMarketplace: true },
+        { id: tabId, title: t("marketplace"), isMarketplace: true },
       ]);
       setActiveDocTabId(tabId);
       useCanvasSessionStore.getState().addPersistedTab("ui:marketplace");
@@ -2912,7 +2916,7 @@ const Canvas: React.FC<CanvasProps> = ({
       // Create new collections tab
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Collections", isCollections: true },
+        { id: tabId, title: t("collections"), isCollections: true },
       ]);
       setActiveDocTabId(tabId);
       useCanvasSessionStore.getState().addPersistedTab("ui:collections");
@@ -2932,7 +2936,7 @@ const Canvas: React.FC<CanvasProps> = ({
       // Create new projects tab
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Projects", isProjects: true },
+        { id: tabId, title: t("projects"), isProjects: true },
       ]);
       setActiveDocTabId(tabId);
       useCanvasSessionStore.getState().addPersistedTab("ui:projects");
@@ -2952,7 +2956,7 @@ const Canvas: React.FC<CanvasProps> = ({
       // Create new worklist tab
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Worklist", isWorklist: true },
+        { id: tabId, title: t("worklist"), isWorklist: true },
       ]);
       setActiveDocTabId(tabId);
       useCanvasSessionStore.getState().addPersistedTab("ui:worklist");
@@ -2974,7 +2978,7 @@ const Canvas: React.FC<CanvasProps> = ({
       useCanvasSessionStore.getState().addPersistedTab("ui:favorites");
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Favorites", isFavorites: true },
+        { id: tabId, title: t("favorites"), isFavorites: true },
       ]);
       setActiveDocTabId(tabId);
     };
@@ -3011,7 +3015,7 @@ const Canvas: React.FC<CanvasProps> = ({
             tab.id === "default"
               ? {
                   ...tab,
-                  title: "Dashboard",
+                  title: t("dashboard"),
                   isDashboard: true,
                 }
               : tab,
@@ -3024,7 +3028,7 @@ const Canvas: React.FC<CanvasProps> = ({
       // Create new dashboard tab
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Dashboard", isDashboard: true },
+        { id: tabId, title: t("dashboard"), isDashboard: true },
       ]);
       setActiveDocTabId(tabId);
     };
@@ -3061,7 +3065,7 @@ const Canvas: React.FC<CanvasProps> = ({
             tab.id === "default"
               ? {
                   ...tab,
-                  title: "User Dashboard",
+                  title: t("userDashboard"),
                   isUserDashboard: true,
                 }
               : tab,
@@ -3073,7 +3077,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "User Dashboard", isUserDashboard: true },
+        { id: tabId, title: t("userDashboard"), isUserDashboard: true },
       ]);
       setActiveDocTabId(tabId);
     };
@@ -3115,7 +3119,7 @@ const Canvas: React.FC<CanvasProps> = ({
           ? titleFromStore
           : titleFromEvent && titleFromEvent.length > 0
             ? titleFromEvent
-            : "New tab";
+            : t("newTab");
       const tabId = customEvent.detail?.tabId ?? `chat-${chatSessionId}`;
 
       if (titleFromEvent && titleFromEvent.length > 0) {
@@ -3150,7 +3154,7 @@ const Canvas: React.FC<CanvasProps> = ({
       if (!mcpTabId) return;
 
       const canvasDocTabId = `mcp-doc-${mcpTabId}`;
-      const nextTitle = customEvent.detail?.title?.trim() || "MCP Canvas";
+      const nextTitle = customEvent.detail?.title?.trim() || t("mcpCanvas");
 
       const existing = docTabsRef.current.find(
         (tab) => tab.id === canvasDocTabId,
@@ -3189,7 +3193,7 @@ const Canvas: React.FC<CanvasProps> = ({
       }
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Agents", isAgents: true },
+        { id: tabId, title: t("agents"), isAgents: true },
       ]);
       setActiveDocTabId(tabId);
     };
@@ -3236,8 +3240,10 @@ const Canvas: React.FC<CanvasProps> = ({
     if (draftJourneyTitle) return draftJourneyTitle;
 
     const currentTitle = activeTab?.title?.trim();
-    if (!currentTitle) return "Your Journey Plan";
-    if (currentTitle.toLowerCase() === "new tab") return "Your Journey Plan";
+    if (!currentTitle) return t("journeyPlanTitle");
+    if (currentTitle.toLowerCase() === t("newTab").toLowerCase()) {
+      return t("journeyPlanTitle");
+    }
     return currentTitle;
   })();
   useEffect(() => {
@@ -3280,7 +3286,7 @@ const Canvas: React.FC<CanvasProps> = ({
               <div
                 className="app-canvas__doc-tabs"
                 role="tablist"
-                aria-label="Document tabs"
+                aria-label={t("documentTabs")}
               >
                 {docTabs.map((tab) => {
                   const tabConversationTitle = tab.chatSessionId
@@ -3302,7 +3308,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       key={tab.id}
                       role="tab"
                       aria-selected={activeDocTabId === tab.id}
-                      aria-label={`Document: ${tabDisplayTitle}`}
+                      aria-label={t("documentTab", { title: tabDisplayTitle })}
                       tabIndex={0}
                       className={`app-canvas__doc-tab app-canvas__doc-tab--selectable ${activeDocTabId === tab.id ? "app-canvas__doc-tab--active" : ""}`}
                       onClick={() => handleSelectDocTab(tab.id)}
@@ -3326,7 +3332,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       <button
                         type="button"
                         className="app-canvas__doc-tab-close"
-                        aria-label={`Close ${tabDisplayTitle}`}
+                        aria-label={t("closeTab", { title: tabDisplayTitle })}
                         onClick={(e) => handleCloseDocTab(e, tab.id)}
                         onMouseDown={(e) => e.stopPropagation()}
                       >
@@ -3337,11 +3343,11 @@ const Canvas: React.FC<CanvasProps> = ({
                   );
                 })}
               </div>
-              <AppTooltip content="New tab">
+              <AppTooltip content={tTooltip("canvas.newTab")}>
                 <button
                   type="button"
                   className="app-canvas__doc-tab-new"
-                  aria-label="New tab"
+                  aria-label={tTooltip("canvas.newTab")}
                   onPointerDown={() => onRequestNewChatTabStart?.()}
                   onClick={handleNewDocTab}
                 >
@@ -3355,8 +3361,8 @@ const Canvas: React.FC<CanvasProps> = ({
             <button
               type="button"
               className="app-canvas__doc-tab-new"
-              aria-label="Open local Monaco explorer"
-              title="Open local folder explorer"
+              aria-label={t("openLocalExplorer")}
+              title={t("openLocalExplorer")}
               onClick={openLocalMonacoExplorer}
             >
               <MdFolderOpen aria-hidden />
@@ -3551,9 +3557,8 @@ const Canvas: React.FC<CanvasProps> = ({
                                 const el = askModePanelBodyRef.current;
                                 if (!el?.innerText?.trim()) {
                                   setAskModeCopyToast({
-                                    title: "Nothing to copy",
-                                    message:
-                                      "This message has no text content to copy.",
+                                    title: tChat("nothingToCopy"),
+                                    message: tChat("nothingToCopyDescription"),
                                     variant: "info",
                                   });
                                   return;
@@ -3570,9 +3575,8 @@ const Canvas: React.FC<CanvasProps> = ({
                                     }),
                                   ]);
                                   setAskModeCopyToast({
-                                    title: "Copied",
-                                    message:
-                                      "Assistant message copied to clipboard.",
+                                    title: tChat("copied"),
+                                    message: tChat("copiedDescription"),
                                     variant: "success",
                                   });
                                   if (askModeCopyTimeoutRef.current) {
@@ -3588,9 +3592,8 @@ const Canvas: React.FC<CanvasProps> = ({
                                   );
                                 } catch {
                                   setAskModeCopyToast({
-                                    title: "Copy failed",
-                                    message:
-                                      "Could not access the clipboard. Check your browser permissions.",
+                                    title: tChat("copyFailed"),
+                                    message: tChat("copyFailedDescription"),
                                     variant: "error",
                                   });
                                 }
@@ -3823,7 +3826,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               >
                                 <div
                                   role="separator"
-                                  aria-label="Resize content panel"
+                                  aria-label={t("resizeContentPanel")}
                                   tabIndex={0}
                                   onPointerDown={handleContentPanelDrag}
                                   className="absolute left-0 right-0 top-0 h-spacing-12 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-size-48 before:h-spacing-4 before:rounded-full before:bg-[var(--color-border-default)]"
@@ -3844,7 +3847,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                       onClick={() =>
                                         setPreviewPanelForActiveChat(false)
                                       }
-                                      aria-label="Close content panel"
+                                      aria-label={t("closeContentPanel")}
                                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
                                     >
                                       <MdClose
@@ -3901,7 +3904,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                   >
                                     <div
                                       role="separator"
-                                      aria-label="Resize step configuration panel"
+                                      aria-label={t("resizeStepConfigPanel")}
                                       tabIndex={0}
                                       onPointerDown={handleBottomPanelDrag}
                                       className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
@@ -3975,7 +3978,7 @@ const Canvas: React.FC<CanvasProps> = ({
       </main>
       {showProjectSavedToast && (
         <Toast
-          title="Project saved successfully!"
+          title={t("projectSavedSuccessfully")}
           variant="success"
           projectName={sessionTitle}
           onClose={() => setShowProjectSavedToast(false)}

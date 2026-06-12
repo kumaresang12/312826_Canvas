@@ -1,10 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useCanvasRuntimeStore } from '../../stores/useCanvasRuntimeStore';
 import { useTabContentStore } from '../../stores/useTabContentStore';
 import JourneyFlowTextEmptyState from './JourneyFlowTextEmptyState';
 
-const STAGES = ['Thinking / analysing', 'Building your idea', 'Working out the details'];
+const STAGE_KEYS = [
+  'journey.stages.thinking',
+  'journey.stages.building',
+  'journey.stages.details',
+] as const;
 const STAGE_DUR = 240; // frames
 
 const BW = 520;
@@ -31,6 +36,7 @@ type PulseRing = { r: number; alpha: number; thick?: number };
 type FloatingDot = { x: number; y: number; alpha: number; size: number; life: number; maxLife: number };
 
 const JourneyFlowEmptyState: React.FC = () => {
+  const { t } = useTranslation('emptyState');
   // Determine if any messages have been sent in the active chat
   const activeChatId = useCanvasRuntimeStore((s) => s.activeChatId);
   const chatHistory = useTabContentStore((s) =>
@@ -46,7 +52,6 @@ const JourneyFlowEmptyState: React.FC = () => {
 
   const [activeStage, setActiveStage] = useState(0);
   const [labelOut, setLabelOut] = useState(false);
-  const [labelText, setLabelText] = useState(STAGES[0]);
 
   const rafRef = useRef<number>(0);
   const frameRef = useRef(0);
@@ -70,7 +75,6 @@ const JourneyFlowEmptyState: React.FC = () => {
     setActiveStage(idx);
     setLabelOut(true);
     setTimeout(() => {
-      setLabelText(STAGES[idx]);
       setLabelOut(false);
     }, 370);
     for (let k = 0; k < 5; k++) {
@@ -310,7 +314,9 @@ const JourneyFlowEmptyState: React.FC = () => {
 
         {/* Stage label + pip indicators */}
         <div className="jfl-label-area">
-          <div className={`jfl-label${labelOut ? ' jfl-label--out' : ''}`}>{labelText}</div>
+          <div className={`jfl-label${labelOut ? ' jfl-label--out' : ''}`}>
+            {t(STAGE_KEYS[activeStage])}
+          </div>
           <div className="jfl-pips">
             {([0, 1, 2] as const).map((i) => (
               <div key={i} className={`jfl-pip${activeStage === i ? ' is-on' : ''}`} />

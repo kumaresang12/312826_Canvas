@@ -83,11 +83,5 @@
   },
   "profile": {
     "fallbackDisplayName": "User"
-  },
-  "dialog": {
-    "archiveProjectTitle": "Archive project?",
-    "archiveProjectDescription": "It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later.",
-    "deleteChatTitle": "Delete chat?",
-    "deleteChatDescription": "This action cannot be undone. The selected chat will be permanently removed."
   }
 }

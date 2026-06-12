@@ -8,6 +8,17 @@ import commonEn from './locales/en/common.json';
 import dashboardEn from './locales/en/dashboard.json';
 import sidebarEn from './locales/en/sidebar.json';
 import statusEn from './locales/en/status.json';
+import emptyStateEn from './locales/en/emptyState.json';
+import dialogsEn from './locales/en/dialogs.json';
+import tooltipsEn from './locales/en/tooltips.json';
+import canvasEn from './locales/en/canvas.json';
+import chatEn from './locales/en/chat.json';
+import journeyEn from './locales/en/journey.json';
+import notificationsEn from './locales/en/notifications.json';
+import helpEn from './locales/en/help.json';
+import projectEn from './locales/en/project.json';
+import pagesEn from './locales/en/pages.json';
+import mcpEn from './locales/en/mcp.json';
 import navigationFr from './locales/fr/navigation.json';
 import agentCreationFr from './locales/fr/agentCreation.json';
 import collaborationFr from './locales/fr/collaboration.json';
@@ -15,6 +26,17 @@ import commonFr from './locales/fr/common.json';
 import dashboardFr from './locales/fr/dashboard.json';
 import sidebarFr from './locales/fr/sidebar.json';
 import statusFr from './locales/fr/status.json';
+import emptyStateFr from './locales/fr/emptyState.json';
+import dialogsFr from './locales/fr/dialogs.json';
+import tooltipsFr from './locales/fr/tooltips.json';
+import canvasFr from './locales/fr/canvas.json';
+import chatFr from './locales/fr/chat.json';
+import journeyFr from './locales/fr/journey.json';
+import notificationsFr from './locales/fr/notifications.json';
+import helpFr from './locales/fr/help.json';
+import projectFr from './locales/fr/project.json';
+import pagesFr from './locales/fr/pages.json';
+import mcpFr from './locales/fr/mcp.json';
 import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, type AppLocale, SUPPORTED_LOCALES } from './types';
 
 function resolveInitialLocale(): AppLocale {
@@ -47,6 +69,17 @@ void i18n.use(initReactI18next).init({
       navigation: navigationEn,
       sidebar: sidebarEn,
       status: statusEn,
+      emptyState: emptyStateEn,
+      dialogs: dialogsEn,
+      tooltips: tooltipsEn,
+      canvas: canvasEn,
+      chat: chatEn,
+      journey: journeyEn,
+      notifications: notificationsEn,
+      help: helpEn,
+      project: projectEn,
+      pages: pagesEn,
+      mcp: mcpEn,
     },
     fr: {
       agentCreation: agentCreationFr,
@@ -56,12 +89,23 @@ void i18n.use(initReactI18next).init({
       navigation: navigationFr,
       sidebar: sidebarFr,
       status: statusFr,
+      emptyState: emptyStateFr,
+      dialogs: dialogsFr,
+      tooltips: tooltipsFr,
+      canvas: canvasFr,
+      chat: chatFr,
+      journey: journeyFr,
+      notifications: notificationsFr,
+      help: helpFr,
+      project: projectFr,
+      pages: pagesFr,
+      mcp: mcpFr,
     },
   },
   lng: initialLocale,
   fallbackLng: DEFAULT_LOCALE,
   defaultNS: 'common',
-  ns: ['common', 'dashboard', 'navigation', 'sidebar', 'status', 'agentCreation', 'collaboration'],
+  ns: ['common', 'dashboard', 'navigation', 'sidebar', 'status', 'emptyState', 'agentCreation', 'collaboration', 'dialogs', 'tooltips', 'canvas', 'chat', 'journey', 'notifications', 'help', 'project', 'pages', 'mcp'],
   interpolation: {
     escapeValue: false,
   },

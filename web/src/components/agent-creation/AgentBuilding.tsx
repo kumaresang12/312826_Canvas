@@ -1,12 +1,16 @@
 import React from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 
 interface AgentBuildingProps {
   agentName?: string;
 }
 
 export const AgentBuilding: React.FC<AgentBuildingProps> = ({
-  agentName = 'Your Agent',
+  agentName,
 }) => {
+  const { t } = useTranslation('agentCreation');
+  const displayName = agentName || t('building.defaultAgentName');
+
   return (
     <div className="w-full min-h-screen flex items-center justify-center bg-bg-canvas dark:bg-[#111827] px-4 py-8">
       <div className="flex flex-col items-center justify-center max-w-md w-full gap-6 -translate-y-12 md:-translate-y-16">
@@ -24,13 +28,20 @@ export const AgentBuilding: React.FC<AgentBuildingProps> = ({
         {/* Message */}
         <div className="text-center space-y-3">
           <h2 className="text-text-primary dark:text-[#F8FAFC] text-xl md:text-2xl font-semibold font-['Inter']">
-            Setting up your agent
+            {t('building.title')}
           </h2>
           <p className="text-text-secondary dark:text-[#9CA3AF] text-sm md:text-base font-normal font-['Inter']">
-            <span className="font-medium text-text-primary dark:text-[#E5E7EB]">{agentName}</span> is being prepared...
+            <Trans
+              i18nKey="building.preparing"
+              ns="agentCreation"
+              values={{ agentName: displayName }}
+              components={{
+                bold: <span className="font-medium text-text-primary dark:text-[#E5E7EB]" />,
+              }}
+            />
           </p>
           <p className="text-text-secondary dark:text-[#94A3B8] text-xs md:text-sm font-normal font-['Inter']">
-            This usually takes about 30 seconds
+            {t('building.duration')}
           </p>
         </div>
 

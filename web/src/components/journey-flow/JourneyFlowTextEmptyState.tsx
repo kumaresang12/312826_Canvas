@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { img } from '../../utils/assets';
 
@@ -12,6 +13,8 @@ const JOURNEY_LOADER_BG = img('journey-loader-text.svg');
  * Restored to the original pre-Claude-loader visual design.
  */
 const JourneyFlowTextEmptyState: React.FC = () => {
+  const { t } = useTranslation('emptyState');
+
   return (
     <div
       className="journey-flow-view journey-flow-view--empty journey-flow-view--empty-text"
@@ -22,10 +25,8 @@ const JourneyFlowTextEmptyState: React.FC = () => {
         <div className="journey-flow-empty__icon" aria-hidden>
           <img src={JOURNEY_HEXAGON_ICON} alt="" className="svg-icon" width={20} height={20} />
         </div>
-        <h2 className="journey-flow-empty__title">Start your reinvention journey</h2>
-        <p className="journey-flow-empty__subtitle">
-          Leverage intelligence, signals, and agents to drive change
-        </p>
+        <h2 className="journey-flow-empty__title">{t('journey.title')}</h2>
+        <p className="journey-flow-empty__subtitle">{t('journey.subtitle')}</p>
       </div>
     </div>
   );

@@ -1,0 +1,65 @@
+{
+  "generic": {
+    "noResults": "No results found!",
+    "noResultsForQuery": "We couldn't find any results for '{{query}}'",
+    "noItemsFound": "No items found",
+    "noData": "No data",
+    "noMatchingResults": "No matching results were found"
+  },
+  "journey": {
+    "title": "Start your reinvention journey",
+    "subtitle": "Leverage intelligence, signals, and agents to drive change",
+    "stages": {
+      "thinking": "Thinking / analysing",
+      "building": "Building your idea",
+      "details": "Working out the details"
+    }
+  },
+  "notifications": {
+    "title": "No notifications yet.",
+    "subtitle": "Notifications for your projects will appear here."
+  },
+  "projects": {
+    "imageAlt": "No projects",
+    "noResultsTitle": "No results found!",
+    "noResultsForQuery": "We couldn't find any results for '{{query}}'",
+    "emptyTitle": "No projects yet",
+    "emptySubtitle": "Create a new project to get started"
+  },
+  "favorites": {
+    "title": "No favorites yet",
+    "subtitle": "Bookmark items to see them here"
+  },
+  "activityLog": {
+    "noActivity": "No activity is available",
+    "noMatchingResults": "No matching results were found",
+    "notFound": "No activity log found!",
+    "emptyYet": "No activity yet.",
+    "imageAlt": "No activity log"
+  },
+  "agents": {
+    "selectStep": "Select a step to view agent details.",
+    "noMapped": "No agents have been mapped yet.",
+    "noAssigned": "No agent assigned to this step.",
+    "noSimilar": "No similar agents available."
+  },
+  "agentPreview": {
+    "title": "Preview Agent",
+    "greeting": "Hello! I'm your {{name}}.",
+    "tryQuestion": "Try asking me a question!"
+  },
+  "preview": {
+    "noStepPreview": "No preview found for this step"
+  },
+  "contexts": {
+    "noneAvailable": "No contexts available for this project yet.",
+    "noMatchSearch": "No contexts match your search.",
+    "notFound": "No contexts found!",
+    "addContext": "Add Context",
+    "uploadHint": "Drag and drop files here or click Add Context to upload."
+  },
+  "visualization": {
+    "title": "No visualization available",
+    "subtitle": "This step does not have a visualization yet."
+  }
+}

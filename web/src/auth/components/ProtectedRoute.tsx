@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation } from 'react-router-dom';
 
 import Loader from '../../components/Loader';
@@ -14,6 +15,7 @@ interface ProtectedRouteProps {
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRoles }) => {
   const { status, user } = useAuth();
   const location = useLocation();
+  const { t } = useTranslation('pages');
 
   React.useEffect(() => {
     const isLogoutInProgress = sessionStorage.getItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS) === '1';
@@ -52,8 +54,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
       return (
         <div className="flex min-h-screen items-center justify-center">
           <div className="rounded-lg bg-bg-canvas p-8 shadow-lg">
-            <h2 className="mb-4 text-xl font-semibold text-red-600">Access Denied</h2>
-            <p className="text-gray-700">You don't have permission to access this page.</p>
+            <h2 className="mb-4 text-xl font-semibold text-red-600">{t('unauthorized.title')}</h2>
+            <p className="text-gray-700">{t('unauthorized.pageDescription')}</p>
           </div>
         </div>
       );

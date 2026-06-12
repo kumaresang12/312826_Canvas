@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   type JourneyExecutionTimingResponse,
@@ -116,6 +117,8 @@ const StepsList: FC<StepsListProps> = ({
   chatSessionId,
   stepFallback,
 }: StepsListProps) => {
+  const { t } = useTranslation("journey");
+  const { t: tCommon } = useTranslation("common");
   const {
     openStepConfig: _openStepConfig,
     activeStepId,
@@ -546,7 +549,10 @@ const StepsList: FC<StepsListProps> = ({
         }),
       );
       // Call custom API so message is stored in conversation history; do not add to chat UI (grey bubble only)
-      const customMessage = `Assigned ${assignedAgentName} to step "${stepName}"`;
+      const customMessage = t("stepConfig.assignedAgent", {
+        agentName: assignedAgentName,
+        stepName,
+      });
       void postCustomMessage(customMessage, { addToChat: false });
     }
 
@@ -661,7 +667,7 @@ const StepsList: FC<StepsListProps> = ({
           />
           <div className="flex flex-col leading-4 not-italic">
             <p className="font-graphik font-medium text-text-primary text-body-sm tracking-[-0.14px] h-[16px] mb-[2px]">
-              Configuration
+              {t("stepConfig.title")}
             </p>
             <p className="font-graphik font-normal text-text-secondary text-helper tracking-[-0.12px] h-[16px]">
               {overviewFormData?.stepName?.trim()
@@ -673,7 +679,7 @@ const StepsList: FC<StepsListProps> = ({
           </div>
           {isSelectedStepCompleted && (
             <div className="h-8 px-4 py-[5px] bg-[#F5F8F8] rounded-[6px] justify-center items-center gap-[6px] inline-flex">
-              <div className="text-[#262626] text-[12px] font-normal">Completed</div>
+              <div className="text-[#262626] text-[12px] font-normal">{t("stepConfig.completed")}</div>
               <div className="w-4 h-4 bg-[#27D58F] rounded-full flex items-center justify-center text-white text-[10px] leading-none">✓</div>
             </div>
           )}
@@ -686,7 +692,7 @@ const StepsList: FC<StepsListProps> = ({
               onClick={() => setShowAgentMarketplace(true)}
               className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal mr-3"
             >
-              Explore Agents
+              {t("stepConfig.exploreAgents")}
             </button>
           )}
 
@@ -709,8 +715,8 @@ const StepsList: FC<StepsListProps> = ({
                 type="button"
                 onClick={() => void handleSave()}
                 disabled={isSaving || isStepLocked}
-                aria-label={isStepLocked ? "Step is locked (completed or in-progress)" : isSaving ? "Saving step" : "Save step"}
-                title={isStepLocked ? "Cannot edit a completed or in-progress step" : undefined}
+                aria-label={isStepLocked ? t("stepConfig.stepLocked") : isSaving ? t("stepConfig.savingStep") : t("stepConfig.saveStep")}
+                title={isStepLocked ? t("stepConfig.stepLockedTitle") : undefined}
                 className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed mr-3"
               >
                 <img
@@ -729,12 +735,12 @@ const StepsList: FC<StepsListProps> = ({
             onClick={() => {
               setContentProps?.(undefined);
             }}
-            aria-label="Close step list"
+            aria-label={t("stepConfig.closeStepList")}
             className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
           >
             <img
               src={xIcon}
-              alt="Close"
+              alt={tCommon("actions.close")}
               width={18}
               height={18}
               aria-hidden="true"
@@ -762,7 +768,7 @@ const StepsList: FC<StepsListProps> = ({
         className="border-t-1 border-t-primary cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
         style={{ height: "1px" }}
         onPointerDown={handleStepsListDragStart}
-        aria-label="Resize steps list"
+        aria-label={t("stepConfig.resizeStepsList")}
       />
       {headerBlock}
 

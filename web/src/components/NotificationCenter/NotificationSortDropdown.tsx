@@ -1,16 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import sortIcon from '../../icons/sort.png';
 import type { NotificationSortOption } from '../../types/notifications';
 
-const SORT_OPTIONS: { value: NotificationSortOption; label: string }[] = [
-  { value: 'newest_first', label: 'Newest First' },
-  { value: 'oldest_first', label: 'Oldest First' },
+const SORT_OPTION_KEYS: { value: NotificationSortOption; key: string }[] = [
+  { value: 'newest_first', key: 'sort.newestFirst' },
+  { value: 'oldest_first', key: 'sort.oldestFirst' },
 ];
-
-const sortToLabel: Record<NotificationSortOption, string> = Object.fromEntries(
-  SORT_OPTIONS.map((o) => [o.value, o.label])
-) as Record<NotificationSortOption, string>;
 
 interface NotificationSortDropdownProps {
   value: NotificationSortOption;
@@ -20,6 +17,7 @@ interface NotificationSortDropdownProps {
 }
 
 export function NotificationSortDropdown({ value, onChange, onMenuOpen }: NotificationSortDropdownProps) {
+  const { t } = useTranslation('notifications');
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -44,7 +42,7 @@ export function NotificationSortDropdown({ value, onChange, onMenuOpen }: Notifi
           });
         }}
         className="notification-center-action-btn h-10 w-10 flex items-center justify-center rounded-lg text-[var(--color-icon-default)] hover:opacity-90"
-        aria-label="Sort notifications"
+        aria-label={t('panel.sortAria')}
         aria-expanded={open}
       >
         <img src={sortIcon} alt="" width={18} height={18} className="object-contain" />
@@ -55,9 +53,9 @@ export function NotificationSortDropdown({ value, onChange, onMenuOpen }: Notifi
           role="listbox"
         >
           <p className="px-3 py-2 text-notification-caption font-medium text-[var(--color-text-tertiary)] uppercase">
-            Sort by
+            {t('sort.title')}
           </p>
-          {SORT_OPTIONS.map((opt) => (
+          {SORT_OPTION_KEYS.map((opt) => (
             <button
               key={opt.value}
               type="button"
@@ -69,7 +67,7 @@ export function NotificationSortDropdown({ value, onChange, onMenuOpen }: Notifi
               role="option"
               aria-selected={value === opt.value}
             >
-              {opt.label}
+              {t(opt.key)}
               {value === opt.value && (
                 <span className="text-[var(--color-accent-teal)]" aria-hidden>✓</span>
               )}
@@ -80,5 +78,3 @@ export function NotificationSortDropdown({ value, onChange, onMenuOpen }: Notifi
     </div>
   );
 }
-
-export { sortToLabel };

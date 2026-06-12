@@ -17,5 +17,154 @@
     "worklist": "Worklist",
     "userDashboard": "User Dashboard",
     "enterpriseMemoryAdmin": "Enterprise Memory Admin"
+  },
+  "thumbnail": {
+    "active": "Active",
+    "previewAlt": "{{title}} thumbnail preview"
+  },
+  "overview": {
+    "welcomeBack": "Welcome back, {{name}} 👋",
+    "welcome": "Welcome 👋",
+    "snapshotLine": "Here's your real-time workspace snapshot.",
+    "viewAll": "View all",
+    "openProject": "Open project: {{title}}",
+    "openFavorite": "Open favorite: {{label}}",
+    "untitledProject": "Untitled project",
+    "emptyDash": "—",
+    "summaryNone": "{{label}}: none",
+    "summaryCount": "{{label}}: {{count}}",
+    "sections": {
+      "marketplace": "Marketplace",
+      "activeOpportunities": "Active Opportunities",
+      "preOpportunities": "Pre Opportunities",
+      "activeProjects": "Active Projects",
+      "keyTasks": "Key Tasks",
+      "favorites": "Favorites"
+    },
+    "stats": {
+      "activeOpportunities": "Active Opportunities",
+      "activeProjects": "Active Projects",
+      "keyTasks": "Key Tasks",
+      "favorites": "Favorites"
+    },
+    "marketplaceStats": {
+      "aiAgents": "AI Agents",
+      "industries": "Industries",
+      "newAgents": "New Agents",
+      "inLast30Days": "In Last 30 Days"
+    },
+    "empty": {
+      "opportunities": "There are no active opportunities currently.",
+      "preOpportunities": "There are no pre opportunities currently.",
+      "projects": "There are no active projects to show.",
+      "tasks": "There are no key tasks at the moment.",
+      "favorites": "No favorites yet."
+    },
+    "errors": {
+      "marketplace": "Unable to load marketplace data. Please try again later.",
+      "opportunities": "Unable to load opportunities. Please try again later.",
+      "preOpportunities": "Unable to load pre opportunities. Please try again later.",
+      "projects": "Unable to load projects. Please try again later.",
+      "tasks": "Unable to load tasks. Please try again later.",
+      "favorites": "Unable to load favorites. Please try again later."
+    },
+    "marketplaceExplore": "Explore agents, tools, and more in the marketplace.",
+    "loadingTasks": "Loading tasks…",
+    "favoriteLabels": {
+      "project": "Project:",
+      "chat": "Chat:",
+      "agent": "Agent:",
+      "tool": "Tool:",
+      "favorite": "Favorite:",
+      "projectFallback": "Project ({{id}}…)"
+    }
+  },
+  "ams": {
+    "title": "AMS Incident management",
+    "subtitle": "A real-time incident management dashboard synced from Service Now.",
+    "openInServiceNow": "Open in ServiceNow",
+    "tabs": {
+      "dashboard": "Dashboard",
+      "askAi": "Ask AI"
+    },
+    "askAiDisabledHint": "Remediate an incident to enable Ask AI",
+    "cards": {
+      "incidentsAssigned": "Incidents assigned to you",
+      "meanTimeToResponse": "Mean time to response",
+      "ticketsByPriority": "Tickets by priority",
+      "total": "Total",
+      "open": "Open",
+      "pending": "Pending",
+      "onHold": "On hold",
+      "hours": "hrs",
+      "responseTrend": "response trend"
+    },
+    "trend": {
+      "vsLastWeek": "{{value}}% vs last week",
+      "naVsLastWeek": "N/A vs last week"
+    },
+    "allTickets": "All tickets",
+    "filters": "Filters",
+    "statusFilter": {
+      "title": "Status",
+      "selectedCount": "{{count}} filters selected",
+      "clearAll": "Clear all"
+    },
+    "status": {
+      "resolved": "Resolved",
+      "inProgress": "In Progress",
+      "new": "New",
+      "onHold": "On Hold"
+    },
+    "table": {
+      "idAndSummary": "ID and Summary",
+      "status": "Status",
+      "application": "Application",
+      "assignedTo": "Assigned to",
+      "priority": "Priority",
+      "completion": "Completion",
+      "lastUpdated": "Last updated",
+      "ownedBy": "Owned By",
+      "action": "Action",
+      "noTickets": "No tickets available.",
+      "completed": "Completed",
+      "unassigned": "Unassigned",
+      "emptyValue": "-"
+    },
+    "actions": {
+      "remediate": "Remediate",
+      "starting": "Starting…",
+      "execute": "Execute",
+      "open": "Open"
+    },
+    "pagination": {
+      "noResults": "No results",
+      "showing": "Showing {{from}}–{{to}} of {{total}}",
+      "previousPage": "Previous page",
+      "nextPage": "Next page"
+    },
+    "askAi": {
+      "loadingContext": "Loading incident context for Ask AI...",
+      "selectIncident": "Select an incident from Dashboard to load Preview in Ask AI.",
+      "backToDashboard": "Back to dashboard",
+      "owner": "Owner {{name}}"
+    },
+    "ticketTypes": {
+      "changeRequest": "Change request",
+      "incident": "Incident",
+      "problem": "Problem",
+      "task": "Task",
+      "ticket": "Ticket"
+    },
+    "toast": {
+      "unableExecutePlan": "Unable to execute plan",
+      "missingChatOrJourney": "Missing chat or journey reference for this incident.",
+      "couldNotLoadSteps": "Could not load journey steps.",
+      "failedStartExecution": "Failed to start execution",
+      "remediationStarted": "Remediation started",
+      "journeyKickedOff": "Journey kicked off for {{incidentId}}.",
+      "unableStartRemediation": "Unable to start remediation",
+      "failedStartRemediation": "Failed to start remediation"
+    }
   }
 }

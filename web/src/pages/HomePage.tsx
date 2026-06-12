@@ -3,7 +3,8 @@ import {
   Typography,
   type DropdownOption,
 } from "@reinvention-ai/canvas-core";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   LuArrowRight,
   LuArrowUp,
@@ -28,79 +29,45 @@ const BREAKPOINT_MD = 768;
 type Feature = { text: string; highlight: string; suffix: string };
 type Slide = { key: string; headline: string; features: Feature[] };
 
-const slides: Slide[] = [
-  {
-    key: "whats-next",
-    headline: "WHAT'S NEXT.",
-    features: [
-      {
-        text: "Design an ",
-        highlight: "enterprise resilience programme",
-        suffix: " to restore forecast credibility",
-      },
-      {
-        text: "Surface ",
-        highlight: "white-space and growth opportunities",
-        suffix: "",
-      },
-      {
-        text: "Identify ",
-        highlight: "AI-driven cost takeout opportunities",
-        suffix: " across enterprise functions",
-      },
-    ],
-  },
-  {
-    key: "future-of-work",
-    headline: "THE FUTURE OF WORK.",
-    features: [
-      {
-        text: "Design ",
-        highlight: "end-to-end solution architectures",
-        suffix: " in minutes",
-      },
-      {
-        text: "Build ",
-        highlight: "real applications, AI agents,",
-        suffix: " and workflows",
-      },
-      {
-        text: "Estimate ",
-        highlight: "cost, effort, and timelines",
-        suffix: " with confidence",
-      },
-    ],
-  },
-  {
-    key: "continuously-everywhere",
-    headline: "CONTINUOUSLY. EVERYWHERE.",
-    features: [
-      {
-        text: "Find other clients ",
-        highlight: "where this solution would deliver",
-        suffix: " value",
-      },
-      {
-        text: "Standardize this ",
-        highlight: "approach into a",
-        suffix: " reference architecture",
-      },
-      {
-        text: "Generate ",
-        highlight: "client specific narration",
-        suffix: " or insights",
-      },
-    ],
-  },
-];
-
-const AGENT_OPTIONS: DropdownOption[] = [
-  { id: "Agent", label: "Agent", value: "Agent" },
-  { id: "Plan", label: "Plan", value: "Plan", disabled: true },
-  { id: "Ask", label: "Ask", value: "Ask" },
-];
+const SLIDE_KEYS = ["whatsNext", "futureOfWork", "continuouslyEverywhere"] as const;
 
 const HomePage: React.FC = () => {
+  const { t: tPages } = useTranslation("pages");
+  const { t: tCommon } = useTranslation("common");
+
+  const slides = useMemo<Slide[]>(
+    () =>
+      SLIDE_KEYS.map((key) => ({
+        key,
+        headline: tPages(`home.slides.${key}.headline`),
+        features: tPages(`home.slides.${key}.features`, {
+          returnObjects: true,
+        }) as Feature[],
+      })),
+    [tPages],
+  );
+
+  const agentOptions = useMemo<DropdownOption[]>(
+    () => [
+      {
+        id: "Agent",
+        label: tPages("home.agentOptions.agent"),
+        value: "Agent",
+      },
+      {
+        id: "Plan",
+        label: tPages("home.agentOptions.plan"),
+        value: "Plan",
+        disabled: true,
+      },
+      {
+        id: "Ask",
+        label: tPages("home.agentOptions.ask"),
+        value: "Ask",
+      },
+    ],
+    [tPages],
+  );
   const trackRef = React.useRef<HTMLDivElement | null>(null);
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
@@ -256,7 +223,7 @@ const HomePage: React.FC = () => {
                 className="font-light leading-none"
               >
                 <span className="home-hero-gradient tracking-hero">
-                  Reinvent
+                  {tPages("home.heroTitle")}
                 </span>
               </Typography>
               <Typography
@@ -272,7 +239,7 @@ const HomePage: React.FC = () => {
               className="home-prompt-link text-text-primary hover:text-text-primary inline-flex items-center gap-spacing-xs prompt-lib-text"
               onClick={() => navigate(ROUTE_PATHS.PROMPT_LIBRARY)}
             >
-              Prompt Library
+              {tPages("home.promptLibraryLink")}
               <LuArrowRight
                 className="h-4 w-4"
                 style={{ color: "var(--prompt-library-arrow-color)" }}
@@ -285,13 +252,16 @@ const HomePage: React.FC = () => {
         {/* Carousel: one sheet per slide, with dots at bottom showing number of sheets */}
         <div
           className="flex flex-col mb-spacing-lg sm:mb-spacing-xl"
-          aria-label="Features carousel"
+          aria-label={tPages("home.carouselAria")}
         >
           {/* Desktop: single sheet (current slide) as grid */}
           <section
             className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-spacing-md lg:gap-spacing-lg"
             aria-roledescription="carousel"
-            aria-label={`Slide ${active + 1} of ${slides.length}`}
+            aria-label={tPages("home.slideAria", {
+              current: active + 1,
+              total: slides.length,
+            })}
           >
             {current.features.map((f, i) => (
               <FeatureCard
@@ -336,7 +306,10 @@ const HomePage: React.FC = () => {
                 key={`dot-${i}`}
                 active={i === active}
                 onClick={() => goToSlide(i)}
-                label={`Go to slide ${i + 1}, ${slides[i].headline}`}
+                label={tPages("home.goToSlideAria", {
+                  n: i + 1,
+                  headline: slides[i].headline,
+                })}
               />
             ))}
           </div>
@@ -360,7 +333,7 @@ const HomePage: React.FC = () => {
               onChange={(newValue) => setInputValue(newValue)}
               onSubmit={handleSubmit}
               textareaRef={textareaRef}
-              placeholder="Ask anything"
+              placeholder={tPages("home.inputPlaceholder")}
               canSubmitWithFilesOnly
               selectedFiles={homeSelectedFiles}
               onRemoveFile={handleRemoveFile}
@@ -375,13 +348,13 @@ const HomePage: React.FC = () => {
               leftButtons={[]}
               leftDropdowns={[
                 {
-                  label: "Agent",
+                  label: tPages("home.agentLabel"),
                   value: selectedAgent,
-                  options: AGENT_OPTIONS,
+                  options: agentOptions,
                   onChange: (value) => setSelectedAgent(value),
                 },
                 {
-                  label: "Model",
+                  label: tPages("home.modelLabel"),
                   value: selectedModel,
                   render: ({ disabled }) => (
                     <BrainModelMenu
@@ -405,7 +378,9 @@ const HomePage: React.FC = () => {
                   ? [
                       {
                         icon: LuFolderOpen,
-                        ariaLabel: `Project: ${selectedProject.name}`,
+                        ariaLabel: tPages("home.projectChipAria", {
+                          name: selectedProject.name,
+                        }),
                         render: () => (
                           <span className="home-project-chip">
                             <span className="home-project-chip__name">
@@ -414,7 +389,9 @@ const HomePage: React.FC = () => {
                             <button
                               type="button"
                               className="home-project-chip__remove"
-                              aria-label={`Remove project ${selectedProject.name}`}
+                              aria-label={tPages("home.removeProjectAria", {
+                                name: selectedProject.name,
+                              })}
                               onClick={() => setSelectedProject(null)}
                             >
                               <LuX className="h-3 w-3" />
@@ -426,7 +403,7 @@ const HomePage: React.FC = () => {
                   : []),
                 {
                   icon: LuPlus,
-                  ariaLabel: "Attach file",
+                  ariaLabel: tPages("home.attachFileAria"),
                   render: () => (
                     <HomePlusMenu
                       onAddFiles={handleFileUploadClick}
@@ -451,7 +428,7 @@ const HomePage: React.FC = () => {
                               chatInitiator: "home",
                               openProjectConfiguration: true,
                               projectConfigMode: "save",
-                              initialMessage: "Hello",
+                              initialMessage: tPages("home.initialMessage"),
                             },
                           });
                         } catch (error) {
@@ -472,7 +449,7 @@ const HomePage: React.FC = () => {
               ]}
               submitButton={{
                 icon: LuArrowUp,
-                ariaLabel: "Send",
+                ariaLabel: tPages("home.sendAria"),
                 className: "home-chat-send-btn",
               }}
               expandThreshold={60}
@@ -485,7 +462,7 @@ const HomePage: React.FC = () => {
         <footer className="fixed bottom-0 right-0 z-10 py-0 px-0">
           <div className="flex justify-end">
             <Typography variant="helper" className="text-text-caption">
-              © 2026 Accenture. All rights reserved.
+              {tCommon("footer.copyright")}
             </Typography>
           </div>
         </footer>

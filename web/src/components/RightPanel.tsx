@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import type { ChatMessage } from "../hooks/useSession";
 import { useRightPanel } from "../stores";
@@ -58,6 +59,7 @@ interface RightPanelProps {
  * Chat history and session workers stay mounted in AppShell; choosing `chat` again shows the same data.
  */
 const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
+  const { t } = useTranslation("canvas");
   const { contentType, contentProps } = useRightPanel();
 
   const renderContent = () => {
@@ -66,7 +68,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
         if (!chatProps) {
           return (
             <div className="app-right-panel__empty">
-              Chat panel requires props
+              {t("rightPanel.chatRequiresProps")}
             </div>
           );
         }
@@ -108,10 +110,10 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
         );
 
       case null:
-        return <div className="app-right-panel__empty">No panel selected</div>;
+        return <div className="app-right-panel__empty">{t("rightPanel.noPanelSelected")}</div>;
 
       default:
-        return <div className="app-right-panel__empty">Unknown panel type</div>;
+        return <div className="app-right-panel__empty">{t("rightPanel.unknownPanelType")}</div>;
     }
   };
 

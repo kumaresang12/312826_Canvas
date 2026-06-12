@@ -1,5 +1,6 @@
 import type { NodeProps } from '@xyflow/react';
 import React, { useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import AppTooltip from '../AppTooltip';
 
 import type { PhaseNodeData } from '../../utils/journeyFlowToReactFlow';
@@ -17,6 +18,7 @@ function getPhaseBackgroundColor(hex: string | undefined): string {
  * Uses phase color for the header dot and a light tint for the whole column background.
  */
 const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
+  const { t } = useTranslation('journey');
   const data = dataProp as PhaseNodeData & {
     onPhaseTitleChange?: (phaseId: string, title: string) => void;
   };
@@ -59,7 +61,7 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
     <div className="journey-flow-phase-node" style={{ backgroundColor }}>
       <div className="journey-flow-phase-node__header">
         <div className="journey-flow-phase-node__label-row">
-          <span className="journey-flow-phase-node__label">Phase {phaseNum}</span>
+          <span className="journey-flow-phase-node__label">{t('phase.label', { num: phaseNum })}</span>
         </div>
         {isEditing ? (
           <input
@@ -70,7 +72,7 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
             onBlur={commitEdit}
             onKeyDown={handleKeyDown}
             autoFocus
-            aria-label="Phase title"
+            aria-label={t('phase.titleAria')}
           />
         ) : (
           <AppTooltip content={displayTitle || undefined} multiline>
@@ -80,7 +82,7 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
               onKeyDown={(e) => e.key === 'Enter' && startEditing()}
               role="button"
               tabIndex={0}
-              aria-label={`Phase title: ${displayTitle}. Click to edit.`}
+              aria-label={t('phase.titleEditableAria', { title: displayTitle })}
             >
               {displayTitle}
             </span>

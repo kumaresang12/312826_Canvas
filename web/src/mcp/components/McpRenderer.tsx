@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { API_BASE_URL } from "../../api/session-api";
 import { authFetch } from "../../api/auth-fetch";
@@ -103,6 +104,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   onAddUserMessageOnly,
   initialValues,
 }) => {
+  const { t } = useTranslation('mcp');
   const parsed = useMcpParser(response.content);
   const { validate, fieldErrors } = useMcpValidator(parsed);
   const formDataRef = useRef<Record<string, unknown>>({});
@@ -170,14 +172,14 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       if (chatSessionId) {
         emitAssistantThinkingStop(chatSessionId);
       }
-      const messageText = value.trim() || "No, Thanks";
+      const messageText = value.trim() || t('button.noThanks');
       if (onConfirmSubmit) {
         void Promise.resolve(onConfirmSubmit(messageText));
       } else {
         void postCustomMessage(messageText, { addToChat: true });
       }
     },
-    [onConfirmSubmit, postCustomMessage, chatSessionId],
+    [onConfirmSubmit, postCustomMessage, chatSessionId, t],
   );
 
   /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
@@ -236,7 +238,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   if (parsed == null) {
     return (
       <div className="mcp-renderer mcp-renderer--error" role="alert">
-        Unable to load MCP content.
+        {t('renderer.loadError')}
       </div>
     );
   }
@@ -307,7 +309,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
             className="mcp-form__continue-btn"
             onClick={handleConfirmDetails}
           >
-            Continue
+            {t('renderer.continue')}
           </button>
         )}
       </div>
@@ -334,7 +336,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
 
   return (
     <div className="mcp-renderer mcp-renderer--fallback">
-      Unsupported MCP UI type: {String(uiKind ?? "unknown")}.
+      {t('renderer.unsupportedType', { type: String(uiKind ?? "unknown") })}
     </div>
   );
 };

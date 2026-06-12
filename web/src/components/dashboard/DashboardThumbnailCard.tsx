@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { MdArrowForward } from "react-icons/md";
 
 import type { DashboardGalleryItem } from "./DashboardGallery";
@@ -16,8 +17,10 @@ const DASHBOARD_THUMBNAIL_IMAGE_BY_KIND: Partial<
 
 function ThumbnailMock({
   kind,
+  activeLabel,
 }: {
   kind: DashboardGalleryItem["thumbnailKind"];
+  activeLabel: string;
 }) {
   if (kind === "ams") {
     return (
@@ -28,7 +31,7 @@ function ThumbnailMock({
             <div className="h-1.5 w-20 rounded bg-bg-muted/65" />
           </div>
           <div className="rounded-md bg-red-50 px-2 py-1 text-[10px] font-medium text-red-600">
-            Active
+            {activeLabel}
           </div>
         </div>
 
@@ -212,6 +215,7 @@ export function DashboardThumbnailCard({
   item,
   onOpen,
 }: DashboardThumbnailCardProps) {
+  const { t } = useTranslation('dashboard');
   const thumbnailImagePath =
     DASHBOARD_THUMBNAIL_IMAGE_BY_KIND[item.thumbnailKind];
   const thumbnailImageSrc = thumbnailImagePath
@@ -229,12 +233,12 @@ export function DashboardThumbnailCard({
         {thumbnailImageSrc ? (
           <img
             src={thumbnailImageSrc}
-            alt={`${item.title} thumbnail preview`}
+            alt={t('thumbnail.previewAlt', { title: item.title })}
             className="h-full w-full object-cover"
             loading="lazy"
           />
         ) : (
-          <ThumbnailMock kind={item.thumbnailKind} />
+          <ThumbnailMock kind={item.thumbnailKind} activeLabel={t('thumbnail.active')} />
         )}
         <span className="pointer-events-none absolute right-3 top-3 inline-flex h-8 w-8 scale-95 items-center justify-center rounded-full border border-white/70 bg-[linear-gradient(135deg,var(--color-brand-teal),var(--color-brand-gold))] text-white shadow-md opacity-0 transition-all duration-200 group-hover:scale-100 group-hover:opacity-100">
           <MdArrowForward className="h-4 w-4" />

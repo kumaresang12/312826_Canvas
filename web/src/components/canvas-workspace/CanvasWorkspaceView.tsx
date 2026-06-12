@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 import { fetchCanvasMcpUiForJourney } from "../../api/session-api";
 import { McpPrimitiveDispatch } from "../../mcp/components/McpPrimitiveDispatch";
@@ -23,6 +24,7 @@ import { useCanvasStore } from "../../stores/useCanvasStore";
  * table the BFF can split). No usecase-specific code lives here.
  */
 export const CanvasWorkspaceView: React.FC = () => {
+  const { t } = useTranslation("canvas");
   const views = useCanvasStore((s) => s.views);
   const currentIndex = useCanvasStore((s) => s.currentIndex);
   const goBack = useCanvasStore((s) => s.goBack);
@@ -95,7 +97,7 @@ export const CanvasWorkspaceView: React.FC = () => {
       {views.length > 0 && (
         <div className="flex items-center justify-between border-b border-[var(--color-border-default)] px-4 py-2 text-sm text-[var(--color-text-secondary)]">
           <span>
-            {currentView?.meta?.step_name ?? currentView?.meta?.kind ?? "Canvas"}
+            {currentView?.meta?.step_name ?? currentView?.meta?.kind ?? t("canvasWorkspace.defaultTitle")}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -103,7 +105,7 @@ export const CanvasWorkspaceView: React.FC = () => {
               onClick={handleBack}
               disabled={!canGoBack}
               className="rounded px-2 py-1 disabled:opacity-40"
-              aria-label="Previous canvas view"
+              aria-label={t("canvasWorkspace.previousView")}
             >
               {"‹"}
             </button>
@@ -115,7 +117,7 @@ export const CanvasWorkspaceView: React.FC = () => {
               onClick={handleForward}
               disabled={!canGoForward}
               className="rounded px-2 py-1 disabled:opacity-40"
-              aria-label="Next canvas view"
+              aria-label={t("canvasWorkspace.nextView")}
             >
               {"›"}
             </button>
@@ -131,6 +133,7 @@ export const CanvasWorkspaceView: React.FC = () => {
 const CanvasBody: React.FC<{ currentView: ReturnType<typeof useCanvasStore.getState>["views"][number] | null }> = ({
   currentView,
 }) => {
+  const { t } = useTranslation("canvas");
   const parsed = useMemo(
     () => (currentView ? parseMcpMessageContent(currentView.content) : null),
     [currentView],
@@ -150,7 +153,7 @@ const CanvasBody: React.FC<{ currentView: ReturnType<typeof useCanvasStore.getSt
         </div>
       ) : (
         <div className="self-center text-sm text-[var(--color-text-secondary)]">
-          Awaiting agent output…
+          {t("canvasWorkspace.awaitingOutput")}
         </div>
       )}
     </div>

@@ -4,5 +4,53 @@
     "select": "Select language",
     "en": "English",
     "fr": "Français"
-  }
+  },
+  "footer": {
+    "copyright": "© 2026 Accenture. All rights reserved."
+  },
+  "error": {
+    "title": "Error",
+    "failedToLoadSession": "Failed to Load Session",
+    "unexpectedError": "An unexpected error occurred while loading your session."
+  },
+  "actions": {
+    "retry": "Retry",
+    "apply": "Apply",
+    "clearAll": "Clear All",
+    "submit": "Submit",
+    "close": "Close",
+    "cancel": "Cancel",
+    "download": "Download",
+    "saving": "Saving…",
+    "browse": "Browse"
+  },
+  "na": "NA",
+  "filePreview": {
+    "pdfLoading": "Loading PDF preview...",
+    "pdfUnavailable": "Preview unavailable for this PDF.",
+    "pdfOpenFromDownload": "Open {{title}} from the download button instead.",
+    "pdfSourceMissing": "PDF preview source is missing.",
+    "pdfLoadError": "Unable to load PDF preview.",
+    "pptLoading": "Loading presentation preview...",
+    "pptUnavailable": "Preview unavailable for this presentation.",
+    "pptLoadError": "Unable to load presentation preview.",
+    "videoLoading": "Loading video...",
+    "videoLoadingHint": "Fetching the stream source for this video.",
+    "videoUnavailable": "Video unavailable",
+    "videoStreamError": "Unable to load video stream.",
+    "videoNoPreviewSource": "This sample item has no preview source yet. Use it to test your future API fallback state.",
+    "miniPlayer": "Mini Player",
+    "closeVideoPreview": "Close video preview",
+    "resizeVideoPreview": "Resize video preview"
+  },
+  "pagination": {
+    "previous": "Previous",
+    "next": "Next",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "page": "Page {{n}}",
+    "resultsPerPage": "Results per page"
+  },
+  "emptyValue": "—",
+  "optional": "(optional)"
 }

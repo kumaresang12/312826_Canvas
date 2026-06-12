@@ -1,5 +1,6 @@
 import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   LuArrowDown,
   LuArrowRight,
@@ -93,6 +94,8 @@ const markAsCompletedButtonClassName =
   'inline-flex rounded-md border border-border-default bg-bg-white px-3 py-1 text-xs font-medium text-text-secondary transition hover:bg-bg-muted';
 
 export default function WorklistView() {
+  const { t: tPages } = useTranslation('pages');
+  const { t: tCommon } = useTranslation('common');
   const { mode } = useTheme();
   const navigate = useNavigate();
   const listWorklistTasks = useListWorklistTasks(); // TODO: restore for real API
@@ -197,17 +200,31 @@ export default function WorklistView() {
 
       if (respStatus === 'completed') {
         setStatusById((prev) => ({ ...prev, [taskId]: 'Completed' }));
-        setToastMessage({ title: `${projectTitle} marked as completed`, visible: true });
+        setToastMessage({
+          title: tPages('worklist.toast.markedCompleted', { projectTitle }),
+          visible: true,
+        });
       } else if (respStatus === 'pending') {
         setStatusById((prev) => ({ ...prev, [taskId]: 'Mark as Completed' }));
-        setToastMessage({ title: `${projectTitle} marked as pending`, visible: true });
+        setToastMessage({
+          title: tPages('worklist.toast.markedPending', { projectTitle }),
+          visible: true,
+        });
       } else {
         // API returned unexpected status — show it but don't change local status
-        setToastMessage({ title: `Task status: ${resp?.status ?? 'unknown'}`, visible: true });
+        setToastMessage({
+          title: tPages('worklist.toast.taskStatus', {
+            status: resp?.status ?? tPages('worklist.toast.unknownStatus'),
+          }),
+          visible: true,
+        });
       }
     } catch (err) {
       console.error('Failed to update task status:', err);
-      setToastMessage({ title: 'Unable to update worklist task. Please try again', visible: true });
+      setToastMessage({
+        title: tPages('worklist.errors.updateFailed'),
+        visible: true,
+      });
     }
   };
 
@@ -302,7 +319,9 @@ export default function WorklistView() {
         if (isCancelled) return;
 
         console.error('Failed to fetch worklist tasks:', error);
-        setLoadError(error instanceof Error ? error.message : 'Failed to load worklist tasks');
+        setLoadError(
+          error instanceof Error ? error.message : tPages('worklist.errors.loadFailed')
+        );
       } finally {
         if (!isCancelled) setIsLoading(false);
       }
@@ -425,7 +444,7 @@ export default function WorklistView() {
     });
     } catch (err) {
       console.error('Failed to create/link chat session:', err);
-      setToastMessage({ title: 'Unable to open session. Please try again', visible: true });
+      setToastMessage({ title: tPages('worklist.errors.openSessionFailed'), visible: true });
     }
   };
 
@@ -433,9 +452,9 @@ export default function WorklistView() {
     <section className="h-full w-full overflow-auto bg-bg-default px-5 py-5 sm:px-6 lg:px-8">
       <div className="flex w-full min-w-0 flex-col gap-4">
         <header>
-          <h1 className="text-[28px] font-normal text-text-primary">My Worklist</h1>
+          <h1 className="text-[28px] font-normal text-text-primary">{tPages('worklist.title')}</h1>
           <p className="text-sm leading-5 text-text-secondary">
-            Tasks assigned to you across all projects
+            {tPages('worklist.subtitle')}
           </p>
         </header>
 
@@ -444,13 +463,13 @@ export default function WorklistView() {
             <div className="text-center">
               <img
                 src={noActivityLogIcon}
-                alt="No tasks"
+                alt={tPages('worklist.empty.noTasksAlt')}
                 width={80}
                 height={80}
                 className="mb-6 mx-auto"
               />
-              <h2 className="text-[20px] font-semibold text-text-primary">No tasks assigned yet!</h2>
-              <p className="mt-2 text-sm text-text-secondary">You don&apos;t have any task assigned right now.</p>
+              <h2 className="text-[20px] font-semibold text-text-primary">{tPages('worklist.empty.noTasksTitle')}</h2>
+              <p className="mt-2 text-sm text-text-secondary">{tPages('worklist.empty.noTasksDescription')}</p>
             </div>
           </div>
         ) : (
@@ -473,14 +492,14 @@ export default function WorklistView() {
                   setDebouncedQuery(searchQuery.trim());
                 }
               }}
-              placeholder="Search projects or clients..."
+              placeholder={tPages('projects.searchPlaceholder')}
               className="h-10 w-full rounded-lg border border-border-default bg-bg-white pl-9 pr-3 text-sm text-text-primary outline-none transition focus:border-primary"
             />
           </label>
 
           <button
             type="button"
-            aria-label="Filter"
+            aria-label={tPages('worklist.filterAria')}
             onClick={() => setIsFilterOpen((prev) => !prev)}
             className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border bg-bg-white text-text-secondary transition hover:bg-bg-muted ${
               isFilterOpen ? 'border-text-primary text-text-primary' : 'border-border-default'
@@ -492,7 +511,7 @@ export default function WorklistView() {
           <div className="inline-flex overflow-hidden rounded-lg border border-border-default bg-bg-white">
             <button
               type="button"
-              aria-label="List view"
+              aria-label={tPages('worklist.listViewAria')}
               aria-pressed={true}
               className="inline-flex h-10 w-10 items-center justify-center bg-bg-muted text-text-primary transition hover:bg-bg-hover"
             >
@@ -510,11 +529,11 @@ export default function WorklistView() {
 
           {isFilterOpen && (
             <div className="absolute right-0 top-14 z-20 w-full max-w-[700px] rounded-2xl border border-border-default bg-bg-white p-6 shadow-dropdown">
-              <h3 className="text-h3 font-normal text-text-primary">Filters</h3>
+              <h3 className="text-h3 font-normal text-text-primary">{tPages('worklist.filters.title')}</h3>
               <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div className="md:pr-5 md:border-r md:border-border-default">
                   <p className="text-[12px] font-normal uppercase tracking-wide text-text-secondary">
-                    CLIENT
+                    {tPages('worklist.filters.client')}
                   </p>
                   <div className="mt-3 max-h-52 space-y-2 overflow-auto pr-2">
                     {filterClients.map((client) => (
@@ -555,7 +574,7 @@ export default function WorklistView() {
 
                 <div className="md:px-5 md:border-r md:border-border-default">
                   <p className="text-[12px] font-normal uppercase tracking-wide text-text-secondary">
-                    PROJECT
+                    {tPages('worklist.filters.project')}
                   </p>
                   <div className="mt-3 max-h-52 space-y-2 overflow-auto pr-2">
                     {filterProjects.map((project) => (
@@ -596,7 +615,7 @@ export default function WorklistView() {
 
                 <div className="md:pl-5">
                   <p className="text-[12px] font-normal uppercase tracking-wide text-text-secondary">
-                    TASK
+                    {tPages('worklist.filters.task')}
                   </p>
                   <div className="mt-3 max-h-52 space-y-2 overflow-auto pr-2">
                     {filterTasks.map((task) => (
@@ -629,7 +648,7 @@ export default function WorklistView() {
                             </svg>
                           )}
                         </span>
-                        <span className="leading-6">{task}</span>
+                        <span className="leading-6">{tPages(`worklist.taskTypes.${task}`)}</span>
                       </label>
                     ))}
                   </div>
@@ -642,14 +661,14 @@ export default function WorklistView() {
                   onClick={clearFilters}
                   className="text-body-md font-medium text-text-primary transition hover:text-text-secondary"
                 >
-                  Clear All
+                  {tCommon('actions.clearAll')}
                 </button>
                 <button
                   type="button"
                   onClick={handleApplyFilters}
                   className="rounded-md bg-reinvent-gradient px-6 py-2 text-body-md font-medium text-text-inverse"
                 >
-                  Apply
+                  {tCommon('actions.apply')}
                 </button>
               </div>
             </div>
@@ -676,7 +695,7 @@ export default function WorklistView() {
                         onClick={() => handleSort('client')}
                         className="inline-flex items-center gap-1 transition hover:text-text-primary"
                       >
-                        Client
+                        {tPages('worklist.columns.client')}
                         {sortField === 'client' ? (
                           sortDirection === 'asc' ? (
                             <LuArrowUp size={13} />
@@ -694,7 +713,7 @@ export default function WorklistView() {
                         onClick={() => handleSort('projectTitle')}
                         className="inline-flex items-center gap-1 transition hover:text-text-primary"
                       >
-                        Project
+                        {tPages('worklist.columns.project')}
                         {sortField === 'projectTitle' ? (
                           sortDirection === 'asc' ? (
                             <LuArrowUp size={13} />
@@ -712,7 +731,7 @@ export default function WorklistView() {
                         onClick={() => handleSort('stepTask')}
                         className="inline-flex items-center gap-1 transition hover:text-text-primary"
                       >
-                        Step
+                        {tPages('worklist.columns.step')}
                         {sortField === 'stepTask' ? (
                           sortDirection === 'asc' ? (
                             <LuArrowUp size={13} />
@@ -730,7 +749,7 @@ export default function WorklistView() {
                         onClick={() => handleSort('taskType')}
                         className="inline-flex items-center gap-1 transition hover:text-text-primary"
                       >
-                        Task
+                        {tPages('worklist.columns.task')}
                         {sortField === 'taskType' ? (
                           sortDirection === 'asc' ? (
                             <LuArrowUp size={13} />
@@ -743,7 +762,7 @@ export default function WorklistView() {
                       </button>
                     </th>
                     <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                      Status
+                      {tPages('worklist.columns.status')}
                     </th>
                     <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
                       &nbsp;
@@ -781,14 +800,14 @@ export default function WorklistView() {
                   <line x1="24" y1="18" x2="24" y2="28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                   <circle cx="24" cy="33" r="1.5" fill="currentColor" />
                 </svg>
-                <p className="text-[15px] font-semibold text-text-primary">Error</p>
-                <p className="mt-1 text-sm text-text-secondary">Unable to load tasks. Please try again.</p>
+                <p className="text-[15px] font-semibold text-text-primary">{tCommon('error.title')}</p>
+                <p className="mt-1 text-sm text-text-secondary">{tPages('worklist.errors.loadTasksMessage')}</p>
                 <button
                   type="button"
                   onClick={() => setRetryCount((c) => c + 1)}
                   className="mt-4 rounded-md border border-border-default bg-bg-white px-5 py-2 text-sm font-medium text-text-primary transition hover:bg-bg-muted"
                 >
-                  Retry
+                  {tCommon('actions.retry')}
                 </button>
               </div>
             )}
@@ -800,18 +819,20 @@ export default function WorklistView() {
                   <>
                    <img
                             src={noActivityLogIcon}
-                            alt="No tasks"
+                            alt={tPages('worklist.empty.noTasksAlt')}
                             width={80}
                             height={80}
                             className="mb-6 mx-auto"
                           />
-                    <p className="text-[15px] font-semibold text-text-primary">No results found!</p>
+                    <p className="text-[15px] font-semibold text-text-primary">{tPages('worklist.empty.noResultsTitle')}</p>
                     <p className="mt-1 text-sm text-text-secondary">
-                      We couldn&apos;t find any results for &apos;{debouncedQuery || searchQuery.trim()}&apos;
+                      {tPages('worklist.empty.noResultsQuery', {
+                        query: debouncedQuery || searchQuery.trim(),
+                      })}
                     </p>
                   </>
                 ) : (
-                  <p className="text-sm text-text-secondary">No tasks pending</p>
+                  <p className="text-sm text-text-secondary">{tPages('worklist.empty.noTasksPending')}</p>
                 )}
               </div>
             )}
@@ -855,7 +876,7 @@ export default function WorklistView() {
                                 <span
                                   className={`h-1.5 w-1.5 rounded-full ${taskTypeDotColor[item.taskType]}`}
                                 />
-                                {item.taskType}
+                                {tPages(`worklist.taskTypes.${item.taskType}`)}
                               </span>
                             </td>
                             <td className="py-3">
@@ -865,7 +886,7 @@ export default function WorklistView() {
                                   onClick={() => toggleRowStatus(item.task_id, item.projectTitle, 'completed')}
                                   className={markAsCompletedButtonClassName}
                                 >
-                                  Mark as Completed
+                                  {tPages('worklist.status.Mark as Completed')}
                                 </button>
                               ) : (
                                 <button
@@ -873,7 +894,7 @@ export default function WorklistView() {
                                   onClick={() => toggleRowStatus(item.task_id, item.projectTitle, 'pending')}
                                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition hover:opacity-85 ${statusClassName[effectiveStatus]}`}
                                 >
-                                  {effectiveStatus}
+                                  {tPages(`worklist.status.${effectiveStatus}`)}
                                   <LuUndo2 size={12} />
                                 </button>
                               )}
@@ -882,7 +903,9 @@ export default function WorklistView() {
                               <div className="flex items-center justify-end gap-2 text-text-secondary">
                                 <button
                                   type="button"
-                                  aria-label={`Open ${item.projectTitle}`}
+                                  aria-label={tPages('worklist.openProjectAria', {
+                                    projectTitle: item.projectTitle,
+                                  })}
                                   onClick={() => openTaskInPlayground(item)}
                                   className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-reinvent-gradient text-text-inverse opacity-0 transition hover:bg-bg-muted group-hover:opacity-100 focus-visible:opacity-100"
                                 >
@@ -902,8 +925,8 @@ export default function WorklistView() {
                       className="px-4 py-12 text-center text-body-md text-text-secondary"
                     >
                       {debouncedQuery.length > 0 || searchQuery.trim().length > 0
-                        ? 'No matching tasks found'
-                        : 'No tasks pending'}
+                        ? tPages('worklist.empty.noMatchingTasks')
+                        : tPages('worklist.empty.noTasksPending')}
                     </td>
                   </tr>
                 )}
@@ -917,12 +940,16 @@ export default function WorklistView() {
         <div className="flex flex-wrap items-center justify-between gap-4 py-2">
           <div className="flex flex-wrap items-center gap-4 text-body-md text-text-secondary">
             <p>
-              Showing {displayStart}-{displayEnd} of {apiTotal} results
+              {tPages('worklist.showingResults', {
+                start: displayStart,
+                end: displayEnd,
+                total: apiTotal,
+              })}
             </p>
             <label className="inline-flex items-center gap-2">
-              <span>Results per page</span>
+              <span>{tCommon('pagination.resultsPerPage')}</span>
               <select
-                aria-label="Results per page"
+                aria-label={tCommon('pagination.resultsPerPage')}
                 value={resultsPerPage}
                 onChange={(event) => setResultsPerPage(Number(event.target.value))}
                 className="h-9 rounded-lg border border-border-default bg-bg-white px-3 text-body-md text-text-primary outline-none"
@@ -937,7 +964,7 @@ export default function WorklistView() {
           <div className="inline-flex items-center gap-2">
             <button
               type="button"
-              aria-label="Previous page"
+              aria-label={tCommon('pagination.previousPage')}
               disabled={currentPage === 1}
               onClick={() => onPageChange(Math.max(1, currentPage - 1))}
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
@@ -949,7 +976,7 @@ export default function WorklistView() {
               <button
                 key={page}
                 type="button"
-                aria-label={`Page ${page}`}
+                aria-label={tCommon('pagination.page', { n: page })}
                 aria-current={currentPage === page ? 'page' : undefined}
                 onClick={() => onPageChange(page)}
                 className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border transition ${
@@ -966,7 +993,7 @@ export default function WorklistView() {
 
             <button
               type="button"
-              aria-label="Next page"
+              aria-label={tCommon('pagination.nextPage')}
               disabled={currentPage === totalPages || apiTotal === 0}
               onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"

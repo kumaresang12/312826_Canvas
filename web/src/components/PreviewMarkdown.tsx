@@ -1,5 +1,6 @@
 import 'github-markdown-css/github-markdown.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import rehypeSlug from 'rehype-slug';
@@ -75,6 +76,8 @@ function getMarkdownFromPreviewResponse(
 
 
 const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
+  const { t } = useTranslation('emptyState');
+  const { t: tStatus } = useTranslation('status');
   const { mode } = useTheme();
   const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -188,7 +191,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
           setNoMarkdownPreviewForStep(chatSessionId, effectiveStepId, true);
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unable to load markdown';
+        const message = err instanceof Error ? err.message : tStatus('preview.unableToLoadMarkdown');
         // When backend has no markdown visualization for this step, show a friendly empty state
         if (message.toLowerCase().includes('no markdown visualization')) {
           setNoPreview(true);
@@ -310,7 +313,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
         );
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to resume journey';
+      const msg = err instanceof Error ? err.message : tStatus('preview.failedToResumeJourney');
       setResumeError(msg);
     } finally {
       setIsResuming(false);
@@ -320,16 +323,16 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
   if (isFetchingPreview) {
     return (
       <div className="md-preview-loading">
-        <span>Loading markdown...</span>
+        <span>{tStatus('preview.loadingMarkdown')}</span>
       </div>
     );
   }
   if (error) {
     return (
       <div className="md-preview-error">
-        <h4>Markdown failed</h4>
+        <h4>{tStatus('preview.markdownFailed')}</h4>
         <p>{error}</p>
-        <small>Select another step or try again later.</small>
+        <small>{tStatus('preview.selectAnotherStep')}</small>
       </div>
     );
   }
@@ -342,8 +345,8 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
         </svg>
       </span>
       <div className="flex-1">
-        <p className="font-medium">Journey was interrupted</p>
-        <p className="mt-0.5 text-yellow-800">The connection dropped before the run finished. Click Resume to recover completed step outputs and continue from where it left off.</p>
+        <p className="font-medium">{tStatus('preview.journeyInterruptedTitle')}</p>
+        <p className="mt-0.5 text-yellow-800">{tStatus('preview.journeyInterruptedMessage')}</p>
         {resumeError && <p className="mt-1 text-red-600 text-xs">{resumeError}</p>}
       </div>
       <button
@@ -351,7 +354,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
         disabled={isResuming || !journeyId}
         className="shrink-0 rounded-md bg-yellow-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-yellow-800 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        {isResuming ? 'Resuming…' : 'Resume Journey'}
+        {isResuming ? tStatus('preview.resuming') : tStatus('preview.resumeJourney')}
       </button>
     </div>
   ) : null;
@@ -391,7 +394,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
                 </defs>
               </svg>
             </span>
-            <span className="text-base">No preview found for this step</span>
+            <span className="text-base">{t('preview.noStepPreview')}</span>
           </div>
         </div>
       );
@@ -432,8 +435,8 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
             </span>
             <span className="text-base">
               {effectiveStepId
-                ? 'No preview found for this step'
-                : 'No content has been generated yet'}
+                ? t('preview.noStepPreview')
+                : tStatus('preview.noContentYet')}
             </span>
           </div>
         </div>
@@ -447,7 +450,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
       <div className="grid grid-cols-12 gap-4 flex-1 min-h-0">
         {/* Sidebar */}
         <aside className="col-span-3 border-r border-border-light pr-4 h-full min-h-0 flex flex-col">
-          <div className="md-toc-title">Table of Contents</div>
+          <div className="md-toc-title">{tStatus('preview.tableOfContents')}</div>
 
           <nav className="flex-1 min-h-0 overflow-y-auto">
             <ul className="md-preview-toc-list">

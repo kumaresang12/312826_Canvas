@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { fetchIhModels } from '../api/session-api';
 import { usePlaygroundDashboardStore } from '@/stores';
 
@@ -46,6 +47,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
   className = '',
   dropdownDirection = 'auto',
 }) => {
+  const { t } = useTranslation('chat');
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState<{
     top?: number;
@@ -58,7 +60,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
 
   const selectedLabel = value
     ? (MODEL_OPTIONS.find((o) => o.value === value)?.label ?? value)
-    : 'Auto';
+    : t('brainModel.auto');
   const agentList = usePlaygroundDashboardStore((s) => s.agentList);
   const [availableModelIds, setAvailableModelIds] = useState<string[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(true);
@@ -178,12 +180,12 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
         maxWidth: '400px',
       }}
       role="dialog"
-      aria-label="Model and brain options"
+      aria-label={t('brainModel.dialogAria')}
     >
       {/* Reinvention Integration hub - first (before options) */}
       <div className="brain-model-menu__toggles">
         <div className="brain-model-menu__toggle-row">
-          <span className="brain-model-menu__toggle-label">Reinvention Integration Hub</span>
+          <span className="brain-model-menu__toggle-label">{t('brainModel.reinventionHub')}</span>
           <button
             type="button"
             role="switch"
@@ -275,7 +277,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       <div className="brain-model-menu__toggles">
         <div className="brain-model-menu__toggle-row">
           <span className="brain-model-menu__toggle-label brain-model-menu__toggle-label--muted">
-            Custom Orchestration Engine
+            {t('brainModel.customOrchestration')}
           </span>
           <button
             type="button"

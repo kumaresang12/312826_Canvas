@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   useInviteStepCollaborators,
 } from '../api/session-api';
@@ -39,6 +40,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
   stepId,
   onInviteSent,
 }) => {
+  const { t } = useTranslation('collaboration');
   const { user: currentUser } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMembers, setSelectedMembers] = useState<Set<string>>(new Set());
@@ -124,7 +126,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
       );
 
       setInviteResponseToast({
-        title: 'Invitation sent successfully',
+        title: t('invite.invitationSent'),
         message: '',
         variant: 'success',
       });
@@ -135,10 +137,10 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
       onClose();
     } catch (error) {
       const errorMessage =
-        error instanceof Error ? error.message : 'Failed to send invitations';
+        error instanceof Error ? error.message : t('invite.sendFailed');
       console.error('Error sending invitations:', error);
       setInviteResponseToast({
-        title: errorMessage || 'Failed to send invitations',
+        title: errorMessage || t('invite.sendFailed'),
         message: '',
         variant: 'error',
       });
@@ -220,7 +222,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
           ref={searchInputRef}
           type="text"
           className="invite-team-dropdown__search-input"
-          placeholder="Search by name or email..."
+          placeholder={t('invite.searchPlaceholder')}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           disabled={isLoading || isSending}
@@ -230,15 +232,15 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
       <div className="invite-team-dropdown__content">
         {isLoading ? (
           <div className="invite-team-dropdown__empty">
-            <p>Loading team members...</p>
+            <p>{t('invite.loadingMembers')}</p>
           </div>
         ) : filteredTeamMembers.length === 0 ? (
           <div className="invite-team-dropdown__empty">
-            <p>No team members found</p>
+            <p>{t('invite.noMembersFound')}</p>
           </div>
         ) : filteredMembers.length === 0 ? (
           <div className="invite-team-dropdown__empty">
-            <p>No matching team members</p>
+            <p>{t('invite.noMatchingMembers')}</p>
           </div>
         ) : (
           <>
@@ -254,7 +256,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
                 className="invite-team-dropdown__checkbox"
               />
               <span className="invite-team-dropdown__member-label">
-                Select all ({selectableMemberIds.length})
+                {t('invite.selectAll', { count: selectableMemberIds.length })}
               </span>
             </label>
 
@@ -290,7 +292,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
                       {displayName}
                       {isAccepted(collabStatus) && (
                         <span className="invite-team-dropdown__status-badge invite-team-dropdown__status-badge--accepted">
-                          ✓ Accepted
+                          {t('invite.accepted')}
                         </span>
                       )}
                       {collabStatus && !isAccepted(collabStatus) && (
@@ -320,7 +322,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
             onClick={onClose}
             disabled={isLoading || isSending}
           >
-            Cancel
+            {t('invite.cancel')}
           </button>
           <button
             type="button"
@@ -329,8 +331,8 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
             disabled={isLoading || isSending || selectedMembers.size === 0}
           >
             {isSending
-              ? 'Sending...'
-              : `Send Invite${selectedMembers.size > 1 ? 's' : ''} (${selectedMembers.size})`}
+              ? t('invite.sending')
+              : t('invite.sendInvite', { count: selectedMembers.size })}
           </button>
         </div>
       )}

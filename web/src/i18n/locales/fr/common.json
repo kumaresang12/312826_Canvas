@@ -4,5 +4,53 @@
     "select": "Choisir la langue",
     "en": "English",
     "fr": "Français"
-  }
+  },
+  "footer": {
+    "copyright": "© 2026 Accenture. Tous droits réservés."
+  },
+  "error": {
+    "title": "Erreur",
+    "failedToLoadSession": "Échec du chargement de la session",
+    "unexpectedError": "Une erreur inattendue s'est produite lors du chargement de votre session."
+  },
+  "actions": {
+    "retry": "Réessayer",
+    "apply": "Appliquer",
+    "clearAll": "Tout effacer",
+    "submit": "Soumettre",
+    "close": "Fermer",
+    "cancel": "Annuler",
+    "download": "Télécharger",
+    "saving": "Enregistrement…",
+    "browse": "Parcourir"
+  },
+  "na": "N/D",
+  "filePreview": {
+    "pdfLoading": "Chargement de l'aperçu PDF...",
+    "pdfUnavailable": "Aperçu indisponible pour ce PDF.",
+    "pdfOpenFromDownload": "Ouvrez {{title}} depuis le bouton de téléchargement.",
+    "pdfSourceMissing": "La source d'aperçu PDF est manquante.",
+    "pdfLoadError": "Impossible de charger l'aperçu PDF.",
+    "pptLoading": "Chargement de l'aperçu de la présentation...",
+    "pptUnavailable": "Aperçu indisponible pour cette présentation.",
+    "pptLoadError": "Impossible de charger l'aperçu de la présentation.",
+    "videoLoading": "Chargement de la vidéo...",
+    "videoLoadingHint": "Récupération de la source du flux pour cette vidéo.",
+    "videoUnavailable": "Vidéo indisponible",
+    "videoStreamError": "Impossible de charger le flux vidéo.",
+    "videoNoPreviewSource": "Cet élément d'exemple n'a pas encore de source d'aperçu. Utilisez-le pour tester votre futur état de repli API.",
+    "miniPlayer": "Mini lecteur",
+    "closeVideoPreview": "Fermer l'aperçu vidéo",
+    "resizeVideoPreview": "Redimensionner l'aperçu vidéo"
+  },
+  "pagination": {
+    "previous": "Précédent",
+    "next": "Suivant",
+    "previousPage": "Page précédente",
+    "nextPage": "Page suivante",
+    "page": "Page {{n}}",
+    "resultsPerPage": "Résultats par page"
+  },
+  "emptyValue": "—",
+  "optional": "(facultatif)"
 }

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EllipseLoader } from '@reinvention-ai/canvas-core';
 import { IoAlertCircleOutline, IoBookmarkOutline } from 'react-icons/io5';
 import { Link, useLocation } from 'react-router-dom';
@@ -27,10 +28,7 @@ import {
   buildMarketplaceDashboardStatsFromAgents,
   countForSummaryStat,
   DASHBOARD_KEY_TASKS_FETCH_LIMIT,
-  DASHBOARD_PAGE_SUBTITLE,
-  DASHBOARD_PAGE_TITLE,
   DASHBOARD_SUMMARY_STATS,
-  DASHBOARD_WELCOME_SNAPSHOT_LINE,
   worklistTasksToKeyTaskPreviewRows,
   type DashboardListRow,
   type DashboardOverviewData,
@@ -38,11 +36,30 @@ import {
   type SummaryStatIconKey,
 } from './dashboardOverview';
 
-const EMPTY_OPPORTUNITIES = 'There are no active opportunities currently.';
-const EMPTY_PRE_OPPORTUNITIES = 'There are no pre opportunities currently.';
-const EMPTY_PROJECTS = 'There are no active projects to show.';
-const EMPTY_TASKS = 'There are no key tasks at the moment.';
-const EMPTY_FAVORITES = 'No favorites yet.';
+function translateMarketplaceStatLabel(label: string, t: (key: string) => string): string {
+  switch (label) {
+    case 'AI Agents':
+      return t('overview.marketplaceStats.aiAgents');
+    case 'Industries':
+      return t('overview.marketplaceStats.industries');
+    case 'New Agents':
+      return t('overview.marketplaceStats.newAgents');
+    case 'In Last 30 Days':
+      return t('overview.marketplaceStats.inLast30Days');
+    default:
+      return label;
+  }
+}
+
+function translateSummaryStatLabel(iconKey: SummaryStatIconKey, t: (key: string) => string): string {
+  const keyMap: Record<SummaryStatIconKey, string> = {
+    opportunities: 'activeOpportunities',
+    projects: 'activeProjects',
+    tasks: 'keyTasks',
+    favorites: 'favorites',
+  };
+  return t(`overview.stats.${keyMap[iconKey]}`);
+}
 
 function normalizeTaskStatus(task: { task_status?: string; status?: string }): string {
   return String(task.task_status ?? task.status ?? '')
@@ -69,6 +86,7 @@ type FavoriteListRow = {
 function favoriteResponseToListRow(
   fav: FavoriteResponse,
   projectById: Map<string, ListProjectItem>,
+  t: (key: string, options?: Record<string, unknown>) => string,
 ): FavoriteListRow {
   const pid = fav.project_id ?? '';
   const proj = pid ? projectById.get(pid) : undefined;
@@ -90,32 +108,32 @@ function favoriteResponseToListRow(
       apiProjectName ||
       apiTitle ||
       proj?.project_name?.trim() ||
-      (pid ? `Project (${pid.slice(0, 8)}…)` : '—');
+      (pid ? t('overview.favoriteLabels.projectFallback', { id: pid.slice(0, 8) }) : '—');
     const secondary =
       apiClient || nonEmpty(proj?.client) || undefined;
-    return { id, label: 'Project:', primary, secondary };
+    return { id, label: t('overview.favoriteLabels.project'), primary, secondary };
   }
 
   if (fav.entity_type === 'chat_session') {
     const primary = apiTitle || apiProjectName || (fav.chat_session_id ? String(fav.chat_session_id) : '—');
     const secondary = apiClient || undefined;
-    return { id, label: 'Chat:', primary, secondary };
+    return { id, label: t('overview.favoriteLabels.chat'), primary, secondary };
   }
 
   if (fav.entity_type === 'agent') {
     const primary = apiAgent || apiTitle || apiProjectName || '—';
     const secondary = apiClient || ratingPrice || undefined;
-    return { id, label: 'Agent:', primary, secondary };
+    return { id, label: t('overview.favoriteLabels.agent'), primary, secondary };
   }
 
   if (fav.entity_type === 'tool') {
     const primary = apiTool || apiTitle || apiProjectName || '—';
     const secondary = apiClient || ratingPrice || undefined;
-    return { id, label: 'Tool:', primary, secondary };
+    return { id, label: t('overview.favoriteLabels.tool'), primary, secondary };
   }
 
   const primary = apiTitle || apiProjectName || String(fav.entity_type);
-  return { id, label: 'Favorite:', primary, secondary: apiClient };
+  return { id, label: t('overview.favoriteLabels.favorite'), primary, secondary: apiClient };
 }
 
 /** Same as `/home` + child paths — string literals avoid importing `routes.tsx` (circular: routes → Dashboard → this file). */
@@ -181,17 +199,17 @@ function isDashboardPathname(pathname: string): boolean {
   return pathname === '/home/dashboard' || pathname === '/dashboard';
 }
 
-function listProjectToDashboardRow(item: ListProjectItem): DashboardListRow {
+function listProjectToDashboardRow(item: ListProjectItem, t: (key: string) => string): DashboardListRow {
   const description =
     item.description?.trim() ||
     item.purpose?.trim() ||
     item.services_in_scope?.trim() ||
     '';
-  const projectName = item.project_name?.trim() || 'Untitled project';
+  const projectName = item.project_name?.trim() || t('overview.untitledProject');
   const client = item.client?.trim() || '';
 
   const title = projectName;
-  const subtitle = client || '—';
+  const subtitle = client || t('overview.emptyDash');
 
   return {
     id: item.project_id,
@@ -436,12 +454,13 @@ function DashboardHoverScrollableList({
 }
 
 function ListRowCard({ row }: { row: DashboardListRow }) {
+  const { t } = useTranslation('dashboard');
   return (
     <Link
       to={projectDetailHref(row.id)}
       className="flex shrink-0 gap-3 rounded-md border border-border-light bg-bg-white px-4 py-4 shadow-sm no-underline transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus min-w-0 text-left"
       style={{ height: `${DASHBOARD_PROJECT_ROW_HEIGHT_PX}px`, minHeight: `${DASHBOARD_PROJECT_ROW_HEIGHT_PX}px` }}
-      aria-label={`Open project: ${row.title}`}
+      aria-label={t('overview.openProject', { title: row.title })}
     >
       <DashboardListRowIconTile />
       <div className="min-w-0 flex-1">
@@ -484,6 +503,7 @@ function FavoriteListRowCard({
   source: FavoriteResponse;
   onOpen: (item: FavoriteResponse) => void;
 }) {
+  const { t } = useTranslation('dashboard');
   const secondaryTrimmed = row.secondary?.trim() ?? '';
   const hasSecondary = secondaryTrimmed.length > 0;
   const label = `${row.label.replace(/:\s*$/, '')}: ${row.primary}${hasSecondary ? ` | ${secondaryTrimmed}` : ''}`;
@@ -494,7 +514,7 @@ function FavoriteListRowCard({
       tabIndex={0}
       className="min-w-0 shrink-0 cursor-pointer rounded-md border border-border-light bg-bg-white px-4 py-4 text-left shadow-sm transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
       style={{ height: `${DASHBOARD_COMPACT_ROW_HEIGHT_PX}px`, minHeight: `${DASHBOARD_COMPACT_ROW_HEIGHT_PX}px` }}
-      aria-label={`Open favorite: ${label}`}
+      aria-label={t('overview.openFavorite', { label })}
       onClick={() => onOpen(source)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -533,11 +553,12 @@ function FavoriteListRowCard({
 }
 
 function ViewAllLink({ href }: { href: string }) {
+  const { t } = useTranslation('dashboard');
   const className =
     'inline-flex items-center gap-1 text-body-md-large font-medium shrink-0 hover:opacity-90 transition-opacity';
   const children = (
     <>
-      <span className="text-text-primary">View all</span>
+      <span className="text-text-primary">{t('overview.viewAll')}</span>
       <span className="text-text-accent" aria-hidden>
         {'->'}
       </span>
@@ -594,6 +615,7 @@ function MarketplaceCard({
   loading?: boolean;
   className?: string;
 }) {
+  const { t } = useTranslation('dashboard');
   return (
     <div
       className={`flex min-h-0 min-w-0 flex-col rounded-lg border border-border-light bg-bg-white p-5 shadow-sm md:p-6 dark:bg-bg-panel ${className}`}
@@ -608,7 +630,7 @@ function MarketplaceCard({
       {error ? (
         <div className="flex items-start gap-2 text-body-sm text-text-secondary leading-relaxed pr-1">
           <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-          <p>Unable to load marketplace data. Please try again later.</p>
+          <p>{t('overview.errors.marketplace')}</p>
         </div>
       ) : loading && stats.length === 0 ? (
         <div className="flex items-center justify-center py-8">
@@ -616,7 +638,7 @@ function MarketplaceCard({
         </div>
       ) : stats.length === 0 ? (
         <p className="text-body-sm text-text-secondary leading-relaxed pr-1">
-          Explore agents, tools, and more in the marketplace.
+          {t('overview.marketplaceExplore')}
         </p>
       ) : (
         <div className="grid grid-cols-2 gap-3 flex-1 min-h-0">
@@ -644,6 +666,7 @@ function MarketplaceCard({
 }
 
 export const MarketplaceDashboard: React.FC = () => {
+  const { t } = useTranslation('dashboard');
   const { pathname } = useLocation();
   const { openFavorite } = useOpenFavoriteNavigation();
   const { status: authStatus, userInfo } = useAuth();
@@ -770,9 +793,15 @@ export const MarketplaceDashboard: React.FC = () => {
       if (marketplaceAgentsLoading && marketplaceAgentRecords.length === 0) return [];
       return buildMarketplaceDashboardStatsFromAgents(marketplaceAgentRecords, {
         loading: false,
-      });
+      }).map((stat) => ({
+        ...stat,
+        label: translateMarketplaceStatLabel(stat.label, t),
+        subLabel: stat.subLabel
+          ? translateMarketplaceStatLabel(stat.subLabel, t)
+          : undefined,
+      }));
     },
-    [marketplaceAgentRecords, marketplaceAgentsLoading, marketplaceAgentsError],
+    [marketplaceAgentRecords, marketplaceAgentsLoading, marketplaceAgentsError, t],
   );
 
   /**
@@ -808,16 +837,16 @@ export const MarketplaceDashboard: React.FC = () => {
   }, [authStatus]);
 
   const opportunityItems = useMemo(
-    () => allProjects.filter(isOpportunityProject).map(listProjectToDashboardRow),
-    [allProjects],
+    () => allProjects.filter(isOpportunityProject).map((item) => listProjectToDashboardRow(item, t)),
+    [allProjects, t],
   );
   const preOpportunityItems = useMemo(
-    () => allProjects.filter(isPreOpportunityProject).map(listProjectToDashboardRow),
-    [allProjects],
+    () => allProjects.filter(isPreOpportunityProject).map((item) => listProjectToDashboardRow(item, t)),
+    [allProjects, t],
   );
   const projectItems = useMemo(
-    () => allProjects.filter((p) => !!p.updated_at?.trim()).map(listProjectToDashboardRow),
-    [allProjects],
+    () => allProjects.filter((p) => !!p.updated_at?.trim()).map((item) => listProjectToDashboardRow(item, t)),
+    [allProjects, t],
   );
 
   const summaryCounts = useMemo(
@@ -838,41 +867,41 @@ export const MarketplaceDashboard: React.FC = () => {
 
   const data: DashboardOverviewData = useMemo(
     () => ({
-      pageTitle: DASHBOARD_PAGE_TITLE,
-      pageSubtitle: DASHBOARD_PAGE_SUBTITLE,
-      welcome: { snapshotLine: DASHBOARD_WELCOME_SNAPSHOT_LINE },
+      pageTitle: t('overview.sections.marketplace'),
+      pageSubtitle: t('overview.snapshotLine'),
+      welcome: { snapshotLine: t('overview.snapshotLine') },
       summaryStats: DASHBOARD_SUMMARY_STATS,
       marketplace: {
-        title: 'Marketplace',
+        title: t('overview.sections.marketplace'),
         viewAllHref: MARKETPLACE_VIEW_ALL_HREF,
         stats: marketplaceStats,
       },
       activeOpportunities: {
-        title: 'Active Opportunities',
+        title: t('overview.sections.activeOpportunities'),
         viewAllHref: PROJECTS_VIEW_ALL_HREF,
         items: opportunityItems,
       },
       preOpportunities: {
-        title: 'Pre Opportunities',
+        title: t('overview.sections.preOpportunities'),
         viewAllHref: PROJECTS_VIEW_ALL_HREF,
         items: preOpportunityItems,
       },
       activeProjects: {
-        title: 'Active Projects',
+        title: t('overview.sections.activeProjects'),
         viewAllHref: PROJECTS_VIEW_ALL_HREF,
         items: projectItems,
       },
       keyTasks: {
-        title: 'Key Tasks',
+        title: t('overview.sections.keyTasks'),
         viewAllHref: WORKLIST_VIEW_ALL_HREF,
         items: keyTaskRows,
       },
       favorites: {
-        title: 'Favorites',
+        title: t('overview.sections.favorites'),
         viewAllHref: FAVORITES_VIEW_ALL_HREF,
       },
     }),
-    [opportunityItems, preOpportunityItems, projectItems, marketplaceStats, keyTaskRows],
+    [opportunityItems, preOpportunityItems, projectItems, marketplaceStats, keyTaskRows, t],
   );
   // Resolve the greeting name from the auth-context user (BFF-aware)
   // rather than `getStoredUserData()`, which decodes the ID token from
@@ -909,7 +938,7 @@ export const MarketplaceDashboard: React.FC = () => {
             <div className="flex min-w-0 flex-col gap-6 rounded-lg border border-border-light bg-gradient-horizontal p-5 shadow-sm md:p-6 lg:col-span-2">
               <div>
                 <p className="text-dashboard-display font-medium text-text-primary tracking-tight">
-                  {firstName ? <>Welcome back, {firstName} 👋</> : <>Welcome 👋</>}
+                  {firstName ? t('overview.welcomeBack', { name: firstName }) : t('overview.welcome')}
                 </p>
                 <p className="text-caption text-text-secondary mt-2">{data.welcome.snapshotLine}</p>
                 {/* {data.welcome.supportingText ? (
@@ -931,11 +960,11 @@ export const MarketplaceDashboard: React.FC = () => {
                       </span>
                       <p
                         className={`text-dashboard-display font-medium tabular-nums leading-none ${n <= 0 ? 'text-text-tertiary' : 'text-text-primary'}`}
-                        aria-label={n <= 0 ? `${stat.label}: none` : `${stat.label}: ${n}`}
+                        aria-label={n <= 0 ? t('overview.summaryNone', { label: translateSummaryStatLabel(stat.iconKey, t) }) : t('overview.summaryCount', { label: translateSummaryStatLabel(stat.iconKey, t), count: n })}
                       >
-                        {n <= 0 ? '—' : n}
+                        {n <= 0 ? t('overview.emptyDash') : n}
                       </p>
-                      <p className="text-body-sm font-medium text-text-secondary leading-snug px-1">{stat.label}</p>
+                      <p className="text-body-sm font-medium text-text-secondary leading-snug px-1">{translateSummaryStatLabel(stat.iconKey, t)}</p>
                     </div>
                   );
                 })}
@@ -976,12 +1005,12 @@ export const MarketplaceDashboard: React.FC = () => {
                   {projectsLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                      <p>Unable to load opportunities. Please try again later.</p>
+                      <p>{t('overview.errors.opportunities')}</p>
                     </div>
                   ) : data.activeOpportunities.items.length === 0 ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                      <p>{EMPTY_OPPORTUNITIES}</p>
+                      <p>{t('overview.empty.opportunities')}</p>
                     </div>
                   ) : (
                     data.activeOpportunities.items.map((row) => <ListRowCard key={row.id} row={row} />)
@@ -1009,12 +1038,12 @@ export const MarketplaceDashboard: React.FC = () => {
                   {projectsLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                      <p>Unable to load pre opportunities. Please try again later.</p>
+                      <p>{t('overview.errors.preOpportunities')}</p>
                     </div>
                   ) : data.preOpportunities.items.length === 0 ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                      <p>{EMPTY_PRE_OPPORTUNITIES}</p>
+                      <p>{t('overview.empty.preOpportunities')}</p>
                     </div>
                   ) : (
                     data.preOpportunities.items.map((row) => <ListRowCard key={row.id} row={row} />)
@@ -1039,12 +1068,12 @@ export const MarketplaceDashboard: React.FC = () => {
                 {projectsLoadError ? (
                   <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                     <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                    <p>Unable to load projects. Please try again later.</p>
+                    <p>{t('overview.errors.projects')}</p>
                   </div>
                 ) : data.activeProjects.items.length === 0 ? (
                   <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                     <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                    <p>{EMPTY_PROJECTS}</p>
+                    <p>{t('overview.empty.projects')}</p>
                   </div>
                 ) : (
                   data.activeProjects.items.map((row) => <ListRowCard key={row.id} row={row} />)
@@ -1073,14 +1102,14 @@ export const MarketplaceDashboard: React.FC = () => {
                   {keyTasksLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                      <p>Unable to load tasks. Please try again later.</p>
+                      <p>{t('overview.errors.tasks')}</p>
                     </div>
                   ) : keyTasksLoading ? (
-                    <p className="text-helper text-text-secondary py-2 leading-relaxed">Loading tasks…</p>
+                    <p className="text-helper text-text-secondary py-2 leading-relaxed">{t('overview.loadingTasks')}</p>
                   ) : data.keyTasks.items.length === 0 ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                      <p>{EMPTY_TASKS}</p>
+                      <p>{t('overview.empty.tasks')}</p>
                     </div>
                   ) : (
                     data.keyTasks.items.map((task) => (
@@ -1127,11 +1156,11 @@ export const MarketplaceDashboard: React.FC = () => {
                   {favoritesLoadError ? (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                      <p>Unable to load favorites. Please try again later.</p>
+                      <p>{t('overview.errors.favorites')}</p>
                     </div>
                   ) : apiFavorites.length > 0 ? (
                     apiFavorites.map((source) => {
-                      const row = favoriteResponseToListRow(source, projectById);
+                      const row = favoriteResponseToListRow(source, projectById, t);
                       return (
                         <FavoriteListRowCard
                           key={row.id}
@@ -1144,7 +1173,7 @@ export const MarketplaceDashboard: React.FC = () => {
                   ) : (
                     <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
                       <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
-                      <p>{EMPTY_FAVORITES}</p>
+                      <p>{t('overview.empty.favorites')}</p>
                     </div>
                   )}
                 </DashboardHoverScrollableList>

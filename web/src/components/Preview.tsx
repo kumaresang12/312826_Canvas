@@ -1,5 +1,6 @@
 import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FaArrowLeft, FaArrowRight } from 'react-icons/fa';
 import { MdCheck } from 'react-icons/md';
 
@@ -78,6 +79,7 @@ const STEP_CONTENT_WIDTH_PX = STEP_WIDTH_PX - 2 * STEP_PADDING_X_PX;
 const MAX_VISIBLE_STEPS_WITHOUT_ARROWS = 4;
 
 const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
+  const { t } = useTranslation('chat');
   const steps = doc?.steps ?? [];
   const getAgentPreview = useGetAgentPreview();
   const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
@@ -243,7 +245,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         const html = getHtmlFromPreviewResponse(response);
 
         if (!html) {
-          throw new Error('Visualization failed');
+          throw new Error(t('stepPreview.visualizationFailed'));
         }
 
         visualizationCache.current[currentStepId] = html;
@@ -255,7 +257,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         attemptedFetchRef.current.delete(currentStepId);
         previewStepIdRef.current = null;
         setPreviewHtml(null);
-        setPreviewError(err instanceof Error ? err.message : 'Unable to load visualization');
+        setPreviewError(err instanceof Error ? err.message : t('stepPreview.unableToLoad'));
         // Increment retry count on failure
         failedFetchCount.current[currentStepId] = retryCount + 1;
       } finally {
@@ -287,7 +289,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         const html = getHtmlFromPreviewResponse(response);
 
         if (!html) {
-          throw new Error('Visualization not available');
+          throw new Error(t('stepPreview.visualizationNotAvailable'));
         }
 
         // Always update state when fetch succeeds
@@ -296,7 +298,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         setPreviewHtml(html);
       } catch (err) {
         setPreviewError(
-          err instanceof Error ? err.message : 'Unable to load visualization for this step'
+          err instanceof Error ? err.message : t('stepPreview.unableToLoadForStep')
         );
         setPreviewHtml(null);
       } finally {
@@ -346,13 +348,13 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
       return (
         <div className="preview__error">
           <Typography variant="h4" as="p" className="preview__error-title">
-            Visualization failed
+            {t('stepPreview.visualizationFailed')}
           </Typography>
           <Typography variant="body-md" as="p" className="preview__error-detail">
             {previewError}
           </Typography>
           <Typography variant="caption" as="p" className="preview__error-hint">
-            Select another step or try again later.
+            {t('stepPreview.selectAnotherStep')}
           </Typography>
         </div>
       );
@@ -398,7 +400,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
               className="preview__stepper-arrow preview__stepper-arrow--left"
               onClick={() => scrollStepper('left')}
               disabled={!canScrollLeft}
-              aria-label="Scroll steps left"
+              aria-label={t('stepPreview.scrollStepsLeft')}
             >
               <FaArrowLeft size={16} aria-hidden />
             </button>
@@ -469,7 +471,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
               className="preview__stepper-arrow preview__stepper-arrow--right"
               onClick={() => scrollStepper('right')}
               disabled={!canScrollRight}
-              aria-label="Scroll steps right"
+              aria-label={t('stepPreview.scrollStepsRight')}
             >
               <FaArrowRight size={16} aria-hidden />
             </button>

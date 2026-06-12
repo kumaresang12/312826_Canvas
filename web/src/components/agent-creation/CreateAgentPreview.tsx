@@ -24,7 +24,10 @@ interface PreviewMessage {
 const PreviewEmptyState: React.FC<{
   agentName: string;
   agentDescription?: string;
-}> = ({ agentName, agentDescription }) => (
+}> = ({ agentName, agentDescription }) => {
+  const { t } = useTranslation('emptyState');
+
+  return (
   <div
     style={{
       flex: 1,
@@ -72,7 +75,7 @@ const PreviewEmptyState: React.FC<{
             whiteSpace: "nowrap",
           }}
         >
-          Preview Agent
+          {t('agentPreview.title')}
         </h2>
       </div>
       <p
@@ -85,7 +88,7 @@ const PreviewEmptyState: React.FC<{
           color: "var(--color-text-secondary)",
         }}
       >
-        Hello! I&apos;m your {agentName}.
+        {t('agentPreview.greeting', { name: agentName })}
         {agentDescription && (
           <>
             <br />
@@ -93,11 +96,12 @@ const PreviewEmptyState: React.FC<{
           </>
         )}
         <br />
-        Try asking me a question!
+        {t('agentPreview.tryQuestion')}
       </p>
     </div>
   </div>
-);
+  );
+};
 
 const BuildingState: React.FC<{
   agentName: string;
@@ -228,6 +232,7 @@ const ChatPanel: React.FC<{
   onNewMessages,
   onStreamingChange,
 }) => {
+  const { t: tAgentCreation } = useTranslation('agentCreation');
   const {
     displayValue: inputText,
     setDisplayValue: setInputText,
@@ -359,11 +364,11 @@ const ChatPanel: React.FC<{
                   {msg.content ? (
                     <MarkdownRenderer content={msg.content} />
                   ) : msg.isStreaming ? (
-                    <div className="app-chat__thinking-loader" aria-live="polite" aria-label="Thinking…">
+                    <div className="app-chat__thinking-loader" aria-live="polite" aria-label={tAgentCreation('preview.thinking')}>
                       <div className="app-chat__thinking-loader__spinner-wrapper">
                         <img src={loaderIcon} alt="" className="app-chat__thinking-loader__spinner-icon" />
                       </div>
-                      <span className="app-chat__thinking-loader__text">Thinking…</span>
+                      <span className="app-chat__thinking-loader__text">{tAgentCreation('preview.thinking')}</span>
                     </div>
                   ) : null}
                 </div>
@@ -403,7 +408,7 @@ const ChatPanel: React.FC<{
             }}
           />
           <span>
-            Agent is starting up — your first message may take up to 30 seconds.
+            {tAgentCreation('preview.agentStartupNote')}
           </span>
         </div>
       )}
@@ -413,7 +418,7 @@ const ChatPanel: React.FC<{
           <textarea
             ref={textareaRef}
             className="chatTextarea"
-            placeholder={`Message ${agentName}…`}
+            placeholder={tAgentCreation('preview.messagePlaceholder', { name: agentName })}
             value={inputText}
             rows={1}
             onChange={handleInputChange}
@@ -432,7 +437,7 @@ const ChatPanel: React.FC<{
                 className={`bubbleIcon sendBtn${canSend ? " active" : ""}`}
                 onClick={sendMessage}
                 disabled={!canSend}
-                aria-label="Send message"
+                aria-label={tAgentCreation('preview.sendMessageAria')}
               >
                 <img
                   src={sendIcon}
@@ -479,6 +484,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
   hasChanges,
   onRebuildWithChanges,
 }) => {
+  const { t: tAgentCreation } = useTranslation('agentCreation');
   const storageKey = agentId ? `canvas:preview-chat:${agentId}` : null;
 
   const [messages, setMessages] = useState<PreviewMessage[]>(() => {
@@ -519,7 +525,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
     }
   }, [messages, storageKey]);
 
-  const agentName = agentState.agentName.trim() || "Your Agent";
+  const agentName = agentState.agentName.trim() || tAgentCreation('preview.yourAgent');
 
   const handleClearChat = () => {
     setMessages([]);
@@ -539,7 +545,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
       {/* Header */}
       <div className="agent-preview__header">
         <h3 className="justify-start text-indigo-950 dark:text-[#F8FAFC] text-lg font-medium font-['Inter']">
-          Preview Your Agent
+          {tAgentCreation('preview.title')}
         </h3>
         <p className="agent-preview__subtitle">
           {/* {buildStatus === "ready"
@@ -549,7 +555,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
             : buildStatus === "failed"
             ? "Agent setup failed. Retry to try again."
             : "Preparing agent…"} */}
-          Chat with your agent live using the instructions you defined. Refine before publishing.
+          {tAgentCreation('preview.subtitle')}
         </p>
       </div>
 
@@ -557,7 +563,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
       <div className="agent-preview__card">
         <div className="agent-preview__card-header">
           <span className="justify-start text-gray-800 dark:text-[#E5E7EB] text-base font-medium font-['Inter'] leading-7">
-            {agentName} - Live Test
+            {tAgentCreation('preview.liveTestLabel', { name: agentName })}
           </span>
           {buildStatus === "ready" && (
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -567,12 +573,12 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
                   className="agent-preview__clear-btn"
                   onClick={onRebuildWithChanges}
                   disabled={isStreaming}
-                  aria-label="Rebuild agent with latest changes"
+                  aria-label={tAgentCreation('preview.rebuildAria')}
                   style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)", color: "#fff", border: "none" }}
-                  title="You have unsaved changes — rebuild to apply them"
+                  title={tAgentCreation('preview.rebuildTitle')}
                 >
                   <LuRefreshCw size={14} aria-hidden />
-                  Rebuild
+                  {tAgentCreation('preview.rebuild')}
                 </button>
               )}
               <button
@@ -580,10 +586,10 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
                 className="agent-preview__clear-btn"
                 onClick={handleClearChat}
                 disabled={isStreaming || messages.length === 0}
-                aria-label="Clear chat"
+                aria-label={tAgentCreation('preview.clearChatAria')}
               >
                 <LuRefreshCw size={14} aria-hidden />
-                Clear Chat
+                {tAgentCreation('preview.clearChat')}
               </button>
             </div>
           )}
@@ -605,7 +611,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
           )}
           {buildStatus === "failed" && (
             <FailedState
-              error={buildError ?? "An unexpected error occurred."}
+              error={buildError ?? tAgentCreation('preview.unexpectedError')}
               onRebuild={onRebuild ?? (() => {})}
             />
           )}
@@ -624,7 +630,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
           )}
           {buildStatus === "idle" && (
             <div className="flex items-center justify-center h-full text-sm text-text-secondary">
-              Initialising…
+              {tAgentCreation('preview.initializing')}
             </div>
           )}
         </div>

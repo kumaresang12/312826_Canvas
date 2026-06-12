@@ -209,6 +209,7 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
 
 const StepActivityLogContent: FC = () => {
   const { t } = useTranslation('status');
+  const { t: tEmpty } = useTranslation('emptyState');
   const {
     activities,
     users,
@@ -249,11 +250,11 @@ const StepActivityLogContent: FC = () => {
     }
 
     if (activities.length === 0) {
-      return <ActivityLogEmptyState message="No activity is available" />;
+      return <ActivityLogEmptyState message={tEmpty('activityLog.noActivity')} />;
     }
 
     if (visibleActivities.length === 0) {
-      return <ActivityLogEmptyState message="No matching results were found" />;
+      return <ActivityLogEmptyState message={tEmpty('activityLog.noMatchingResults')} />;
     }
 
     return (

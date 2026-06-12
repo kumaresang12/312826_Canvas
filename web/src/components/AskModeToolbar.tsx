@@ -4,6 +4,8 @@ import copyIcon from "../icons/copy.svg";
 import menuIcon from "../icons/three-dots-menu.svg";
 import timeIcon from "../icons/time.svg";
 import { img } from "../utils/assets";
+import { useTranslation } from "react-i18next";
+
 import AppTooltip from "./AppTooltip";
 
 const projectSettingsIcon = img("file-explorer-journey.svg");
@@ -34,6 +36,8 @@ export function AskModeToolbar({
   onSaveAsProject,
   onMenu,
 }: AskModeToolbarProps) {
+  const { t } = useTranslation("tooltips");
+
   const allToolbarActions: {
     key: ActionKey;
     src: string;
@@ -41,23 +45,23 @@ export function AskModeToolbar({
     disabled?: boolean;
     askModeOnly?: boolean;
   }[] = [
-    { key: "copy", src: copyIcon, ariaLabel: "Copy" },
-    { key: "history", src: timeIcon, ariaLabel: "History", disabled: true },
+    { key: "copy", src: copyIcon, ariaLabel: t("chat.copyMessage") },
+    { key: "history", src: timeIcon, ariaLabel: t("chat.history"), disabled: true },
     {
       key: "open-project",
       src: projectSettingsIcon,
-      ariaLabel: "Project Settings",
+      ariaLabel: t("journey.projectSettings"),
       disabled: !isProjectLinked || !onOpenProject,
       askModeOnly: true,
     },
     {
       key: "save-as-project",
       src: journeySaveIcon,
-      ariaLabel: "Save",
+      ariaLabel: t("journey.save"),
       disabled: !isSaveAsProjectEnabled,
       askModeOnly: true,
     },
-    { key: "menu", src: menuIcon, ariaLabel: "Menu", disabled: true },
+    { key: "menu", src: menuIcon, ariaLabel: t("journey.menu"), disabled: true },
   ];
   const toolbarActions = allToolbarActions.filter(
     (action) => !action.askModeOnly || isAskMode,
@@ -77,13 +81,13 @@ export function AskModeToolbar({
         {toolbarActions.map(({ key, src, ariaLabel, disabled }) => (
           <AppTooltip
             key={key}
-            content={key === "copy" && isCopied ? "Copied" : ariaLabel}
+            content={key === "copy" && isCopied ? t("chat.copied") : ariaLabel}
             wrapperClassName="app-canvas__ask-mode-icon-slot"
           >
             <button
               type="button"
               className="app-canvas__ask-mode-icon-btn"
-              aria-label={key === "copy" && isCopied ? "Copied" : ariaLabel}
+              aria-label={key === "copy" && isCopied ? t("chat.copied") : ariaLabel}
               disabled={disabled}
               onClick={() => handleClick(key)}
             >

@@ -1,5 +1,6 @@
 import { Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import Stars from "/images/stars.svg";
 import Journey from "/images/journey.svg";
@@ -29,6 +30,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
   chips,
   onClick,
 }) => {
+  const { t } = useTranslation("pages");
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [isOverflowing, setIsOverflowing] = React.useState(false);
   const [visibleChipCount, setVisibleChipCount] = React.useState(chips.length);
@@ -45,7 +47,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
   const normalizedTitle = toText(title);
   const headerTitle =
     normalizedTitle.trim() ||
-    (variant === "journey" ? "Journey Name" : "Prompt Name");
+    (variant === "journey" ? t("promptCard.journeyName") : t("promptCard.promptName"));
   const iconSrc = variant === "journey" ? Journey : Stars;
 
   React.useEffect(() => {
@@ -257,7 +259,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
               className="prompt-card-see-more"
               onClick={handleToggleExpanded}
             >
-              {isExpanded ? "See less" : "See more"}
+              {isExpanded ? t("promptCard.seeLess") : t("promptCard.seeMore")}
             </button>
           )}
         </div>
@@ -265,7 +267,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
         <div
           ref={chipRowRef}
           className="prompt-card-chip-row"
-          aria-label="Card tags"
+          aria-label={t("promptCard.cardTagsAria")}
         >
           {visibleChips.map((chip) => (
             <span key={chip} className="prompt-card-chip">

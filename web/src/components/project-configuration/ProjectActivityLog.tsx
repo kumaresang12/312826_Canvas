@@ -21,6 +21,7 @@ import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import noActivityLogIcon from '../../icons/No_activity_log.svg';
 import ProjectActivityLogHeader, {
   FILTER_OPTIONS,
+  getSectionLabel,
   type ActivityLogExportFormat,
   type ActivityLogFilterCategory,
   type ActivityLogSortDirection,
@@ -535,26 +536,28 @@ const ActivityLogTreeConnector: FC<ActivityLogTreeConnectorProps> = ({ isLast })
 
 interface ActivityLogTreeItemProps {
   entry: ActivityLogEntry;
-  category: ActivityLogFilterCategory;
+  categoryLabel: string;
   isExpanded: boolean;
   onToggle: () => void;
   isUserActive?: boolean;
   searchQuery?: string;
+  inactiveLabel: string;
 }
 
 const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
   entry,
-  category,
+  categoryLabel,
   isExpanded,
   onToggle,
   isUserActive = true,
   searchQuery,
+  inactiveLabel,
 }) => (
   <button
     type="button"
     onClick={onToggle}
     aria-expanded={isExpanded}
-    aria-label={`${category} activity log group`}
+    aria-label={`${categoryLabel} activity log group`}
     className="flex w-full items-start gap-3 px-4 py-4 text-left"
   >
     <span className="pt-1">
@@ -568,9 +571,9 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
               <HighlightedText text={getDisplayMessage(entry)} query={searchQuery} />
             </span>
             <span
-              className={`inline-flex items-center rounded-[6px] px-2 py-0.5 text-[11px] font-medium tracking-[0.02em] ${getCategoryBadgeClassName(category)}`}
+              className={`inline-flex items-center rounded-[6px] px-2 py-0.5 text-[11px] font-medium tracking-[0.02em] ${getCategoryBadgeClassName(entry.category)}`}
             >
-              {category}
+              {categoryLabel}
             </span>
           </p>
         </div>
@@ -578,7 +581,7 @@ const ActivityLogTreeItem: FC<ActivityLogTreeItemProps> = ({
           <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} />
           {!isUserActive && entry.username ? (
             <span className="ml-2 rounded-[6px] bg-[var(--color-bg-muted-alt)] px-2 py-0.5 text-[12px] text-[color:var(--color-text-tertiary)]">
-              Inactive
+              {inactiveLabel}
             </span>
           ) : null}
         </div>
@@ -592,9 +595,16 @@ interface ActivityLogTreeChildProps {
   isLast: boolean;
   isUserActive?: boolean;
   searchQuery?: string;
+  inactiveLabel: string;
 }
 
-const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({ entry, isLast, isUserActive = true, searchQuery }) => (
+const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({
+  entry,
+  isLast,
+  isUserActive = true,
+  searchQuery,
+  inactiveLabel,
+}) => (
   <div className="relative pl-10">
     <ActivityLogTreeConnector isLast={isLast} />
     <div className="rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-3">
@@ -606,7 +616,7 @@ const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({ entry, isLast, is
           <ActivityLogMetadata timestamp={entry.timestamp} username={entry.username} tone="muted" />
           {!isUserActive && entry.username ? (
             <span className="ml-2 rounded-[6px] bg-[var(--color-bg-muted-alt)] px-2 py-0.5 text-[12px] text-[color:var(--color-text-tertiary)]">
-              Inactive
+              {inactiveLabel}
             </span>
           ) : null}
         </div>
@@ -624,6 +634,9 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   refreshTrigger = 0,
 }) => {
   const { t } = useTranslation('status');
+  const { t: tEmpty } = useTranslation('emptyState');
+  const { t: tProject } = useTranslation('project');
+  const inactiveLabel = tProject('detail.activityLog.filter.inactive');
   const getAuditLog = useGetAuditLog();
   const [users, setUsers] = useState<{ username: string; active: boolean }[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
@@ -940,13 +953,13 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
     }
 
     if (isEmpty || sortedActivities.length === 0) {
-      return <ActivityLogEmptyState message="No Activity log found!" />;
+      return <ActivityLogEmptyState message={tEmpty('activityLog.notFound')} />;
     }
 
     if (visibleActivities.length === 0) {
       return (
         <ActivityLogEmptyState
-          message={hasActiveFilters ? 'No Activity log found!' : 'No activity yet.'}
+          message={hasActiveFilters ? tEmpty('activityLog.notFound') : tEmpty('activityLog.emptyYet')}
         />
       );
     }
@@ -968,11 +981,12 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
             >
               <ActivityLogTreeItem
                 entry={latestEntry}
-                category={group.category}
+                categoryLabel={getSectionLabel(group.category, tProject)}
                 isExpanded={isExpanded}
                 onToggle={() => toggleCategory(group.category)}
                 searchQuery={searchQuery}
                 isUserActive={latestUserActive}
+                inactiveLabel={inactiveLabel}
               />
               {isExpanded && childEntries.length > 0 ? (
                 <div className="px-4 pb-4">
@@ -990,6 +1004,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
                           isLast={index === childEntries.length - 1}
                           isUserActive={childUserActive}
                           searchQuery={searchQuery}
+                          inactiveLabel={inactiveLabel}
                         />
                       );
                     })}

@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import type { SecretDetectedEvent } from '../../chat/hooks/useSecureChatInput';
 
@@ -21,6 +22,8 @@ const SecretMaskedNotification: React.FC<SecretMaskedNotificationProps> = ({
   className,
   durationMs = 4000,
 }) => {
+  const { t } = useTranslation('chat');
+
   useEffect(() => {
     if (!event) return;
     const timer = window.setTimeout(onDismiss, durationMs);
@@ -45,9 +48,7 @@ const SecretMaskedNotification: React.FC<SecretMaskedNotificationProps> = ({
         .join(' ')}
     >
       <span aria-hidden>🔒</span>
-      <span>
-        {event.label} detected and securely masked.
-      </span>
+      <span>{t('secretMasked.detectedAndMasked', { label: event.label })}</span>
     </div>
   );
 };

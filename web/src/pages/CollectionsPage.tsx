@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import collectionItemsData from '../data/collections-items.json';
 import FileIcon from '../icons/file.svg';
@@ -38,34 +39,48 @@ interface CollectionItemRecord {
   timeInfo: string;
 }
 
-const ICON_BY_KEY: Record<string, { src: string; alt: string }> = {
-  globe: { src: GlobeIcon, alt: 'globe' },
-  zap: { src: ZapIcon, alt: 'zap' },
-  folder: { src: FolderOpenIcon, alt: 'folder' },
-  users: { src: UsersIcon, alt: 'users' },
-  wrench: { src: WrenchIcon, alt: 'wrench' },
-  file: { src: FileIcon, alt: 'file' },
-  shield: { src: ShieldIcon, alt: 'shield' },
+const ICON_SRC_BY_KEY: Record<string, string> = {
+  globe: GlobeIcon,
+  zap: ZapIcon,
+  folder: FolderOpenIcon,
+  users: UsersIcon,
+  wrench: WrenchIcon,
+  file: FileIcon,
+  shield: ShieldIcon,
 };
 
-const collectionItems: CollectionItem[] = (collectionItemsData as CollectionItemRecord[]).map(
-  (item) => {
-    const iconAsset = ICON_BY_KEY[item.iconKey] ?? ICON_BY_KEY.folder;
-
-    return {
-      id: item.id,
-      type: item.type,
-      icon: <img src={iconAsset.src} className="w-5 h-5" alt={iconAsset.alt} />,
-      title: item.title,
-      description: item.description,
-      tags: item.tags,
-      metadata: item.metadata,
-      timeInfo: item.timeInfo,
-    };
-  }
-);
+const ICON_ALT_KEY_BY_KEY: Record<string, string> = {
+  globe: 'collections.aria.globeIcon',
+  zap: 'collections.aria.zapIcon',
+  folder: 'collections.aria.folderIcon',
+  users: 'collections.aria.usersIcon',
+  wrench: 'collections.aria.wrenchIcon',
+  file: 'collections.aria.fileIcon',
+  shield: 'collections.aria.shieldIcon',
+};
 
 export default function Collections() {
+  const { t: tPages } = useTranslation('pages');
+  const collectionItems: CollectionItem[] = useMemo(
+    () =>
+      (collectionItemsData as CollectionItemRecord[]).map((item) => {
+        const iconKey = item.iconKey in ICON_SRC_BY_KEY ? item.iconKey : 'folder';
+        const iconSrc = ICON_SRC_BY_KEY[iconKey];
+        const altKey = ICON_ALT_KEY_BY_KEY[iconKey] ?? 'collections.aria.folderIcon';
+
+        return {
+          id: item.id,
+          type: item.type,
+          icon: <img src={iconSrc} className="w-5 h-5" alt={tPages(altKey)} />,
+          title: item.title,
+          description: item.description,
+          tags: item.tags,
+          metadata: item.metadata,
+          timeInfo: item.timeInfo,
+        };
+      }),
+    [tPages],
+  );
   const [activeFilter, setActiveFilter] = useState<'all' | 'agents' | 'projects' | 'tools'>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
@@ -117,15 +132,15 @@ export default function Collections() {
         <div className="flex items-center justify-between px-8 pt-5 pb-0">
           <header>
             <h1 className="text-[28px] font-normal text-text-primary">
-              Collections
+              {tPages('collections.title')}
             </h1>
             <p className="text-sm leading-5 text-text-secondary">
-              Your saved items
+              {tPages('collections.subtitle')}
             </p>
           </header>
           <button className="flex items-center gap-2.5 rounded-lg border border-border-default bg-bg-default px-5 py-2.5 text-[15px] font-medium text-text-primary transition-colors hover:bg-bg-muted">
-            <img src={PlusIcon} className="w-4 h-4" alt="plus" />
-            Add to Collection
+            <img src={PlusIcon} className="w-4 h-4" alt={tPages('collections.aria.plusIcon')} />
+            {tPages('collections.addToCollection')}
           </button>
         </div>
 
@@ -139,7 +154,7 @@ export default function Collections() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            All <span className="ml-1.5 text-text-secondary">{totalCount}</span>
+            {tPages('collections.filters.all')} <span className="ml-1.5 text-text-secondary">{totalCount}</span>
             {activeFilter === 'all' && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
@@ -152,7 +167,7 @@ export default function Collections() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            Agents <span className="ml-1.5 text-text-secondary">{agentCount}</span>
+            {tPages('collections.filters.agents')} <span className="ml-1.5 text-text-secondary">{agentCount}</span>
             {activeFilter === 'agents' && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
@@ -165,7 +180,7 @@ export default function Collections() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            Projects <span className="ml-1.5 text-text-secondary">{projectCount}</span>
+            {tPages('collections.filters.projects')} <span className="ml-1.5 text-text-secondary">{projectCount}</span>
             {activeFilter === 'projects' && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
@@ -178,7 +193,7 @@ export default function Collections() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            Tools <span className="ml-1.5 text-text-secondary">{toolCount}</span>
+            {tPages('collections.filters.tools')} <span className="ml-1.5 text-text-secondary">{toolCount}</span>
             {activeFilter === 'tools' && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
@@ -192,11 +207,11 @@ export default function Collections() {
               <img
                 src={SearchSvg}
                 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4"
-                alt="search"
+                alt={tPages('collections.aria.searchIcon')}
               />
               <input
                 type="text"
-                placeholder="Search collections..."
+                placeholder={tPages('collections.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -212,7 +227,7 @@ export default function Collections() {
                   : 'border-border-default bg-bg-default text-text-secondary hover:bg-bg-muted'
               }`}
             >
-              <img src={GridIcon} className="w-4 h-4" alt="grid" />
+              <img src={GridIcon} className="w-4 h-4" alt={tPages('collections.aria.gridView')} />
             </button>
             <button
               onClick={() => setViewMode('list')}
@@ -222,7 +237,7 @@ export default function Collections() {
                   : 'border-border-default bg-bg-default text-text-secondary hover:bg-bg-muted'
               }`}
             >
-              <img src={ListIcon} className="w-4 h-4" alt="list" />
+              <img src={ListIcon} className="w-4 h-4" alt={tPages('collections.aria.listView')} />
             </button>
           </div>
         </div>
@@ -237,7 +252,7 @@ export default function Collections() {
               >
                 <img
                   src={threeDotsIcon}
-                  alt="options"
+                  alt={tPages('collections.aria.options')}
                   className="absolute right-4 top-6 w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity"
                 />
                 {/* Header */}
@@ -253,7 +268,7 @@ export default function Collections() {
                       <span
                         className={`text-[14px] font-medium tracking-[-0.14px] ${getTypeColor(item.type)}`}
                       >
-                        {item.type.charAt(0).toUpperCase() + item.type.slice(1)}
+                        {tPages(`collections.typeLabels.${item.type}`)}
                       </span>
                     </div>
                   </div>
@@ -291,7 +306,7 @@ export default function Collections() {
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-border-default px-8 pb-[10px] pt-[20px]">
           <p className="text-[15px] tracking-[-0.15px] text-text-secondary">
-            Showing {filteredItems.length} of {totalCount} items
+            {tPages('collections.showingCount', { shown: filteredItems.length, total: totalCount })}
           </p>
         </div>
       </div>

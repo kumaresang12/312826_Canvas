@@ -340,6 +340,7 @@ export function AmsAskAiStepOnlyPreview({
   journeyId,
 }: AmsAskAiStepOnlyPreviewProps) {
   const { t } = useTranslation("status");
+  const { t: tEmpty } = useTranslation("emptyState");
   const chatSessionId =
     typeof incident?.chat_id === "string" && incident.chat_id.trim()
       ? incident.chat_id.trim()
@@ -1034,10 +1035,10 @@ export function AmsAskAiStepOnlyPreview({
               />
             </svg>
             <h3 className="mb-2 text-lg font-semibold text-text-secondary">
-              No visualization available
+              {tEmpty('visualization.title')}
             </h3>
             <p className="text-center text-sm text-text-secondary">
-              This step does not have a visualization yet.
+              {tEmpty('visualization.subtitle')}
             </p>
           </div>
         ) : selectedVisualization &&

@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import { McpCellValue, type McpCell } from "./McpCellValue";
 
@@ -21,6 +22,7 @@ export interface McpTablePayload {
 
 /** Column-headed data table with chip-cell support. Display-only in v1. */
 export const McpTable: React.FC<{ payload: McpTablePayload }> = ({ payload }) => {
+  const { t } = useTranslation('emptyState');
   const data = (payload?.data ?? {}) as TableData;
   const columns = Array.isArray(data.columns) ? data.columns : [];
   const rows = Array.isArray(data.rows) ? data.rows : [];
@@ -51,7 +53,7 @@ export const McpTable: React.FC<{ payload: McpTablePayload }> = ({ payload }) =>
                 colSpan={columns.length}
                 className="px-3 py-4 text-center text-[var(--color-text-secondary)]"
               >
-                {data.emptyText ?? "No data"}
+                {data.emptyText ?? t('generic.noData')}
               </td>
             </tr>
           ) : (

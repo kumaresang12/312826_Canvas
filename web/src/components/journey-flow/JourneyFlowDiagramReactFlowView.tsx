@@ -41,6 +41,7 @@ import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
 
 import AddNewPhasePopover from "./AddNewPhasePopover";
 import AddNewStepPopover from "./AddNewStepPopover";
+import { useTranslation } from "react-i18next";
 import AppTooltip from "../AppTooltip";
 import DiagramPhaseNode from "./DiagramPhaseNode";
 import DiagramStepNode from "./DiagramStepNode";
@@ -58,14 +59,14 @@ const TOPBAR_ACTIONS = [
   {
     key: "project-view",
     src: img("project-save.svg"),
-    ariaLabel: "View Project",
+    labelKey: "journey.viewProject",
   },
   {
     key: "journey-save",
     src: img("journey-save.svg"),
-    ariaLabel: "Save Journey",
+    labelKey: "journey.saveJourney",
   },
-  { key: "menu", src: img("3-dots.svg"), ariaLabel: "Menu" },
+  { key: "menu", src: img("3-dots.svg"), labelKey: "journey.menu" },
   // { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
   // { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
   // { key: 'download', src: img('journey-download.svg'), ariaLabel: 'Download' },
@@ -120,6 +121,8 @@ function DiagramFlowInner({
   isSaving?: boolean;
   isReadOnly?: boolean;
 }) {
+  const { t: tTooltip } = useTranslation("tooltips");
+  const { t: tJourney } = useTranslation("journey");
   const handleSelectionChange = useCallback(
     ({ nodes: selectedNodes }: { nodes: Array<{ type?: string; data?: unknown }> }) => {
       const allSelectedSteps = selectedNodes
@@ -147,10 +150,10 @@ function DiagramFlowInner({
           <AppTooltip
             content={
               !journeyRunStarted
-                ? "Preview available after journey run starts"
+                ? tTooltip("journey.previewAfterRun")
                 : isPreviewSelected
-                  ? "Preview (click for Journey)"
-                  : "Journey (click for Preview)"
+                  ? tTooltip("journey.previewClickJourney")
+                  : tTooltip("journey.journeyClickPreview")
             }
           >
           <button
@@ -158,7 +161,7 @@ function DiagramFlowInner({
             className="app-canvas__view-toggle"
             role="switch"
             aria-checked={!isPreviewSelected}
-            aria-label="Toggle between Preview and Journey"
+            aria-label={tTooltip("journey.togglePreviewJourneyAria")}
             disabled={!journeyRunStarted}
             onClick={() => {
               if (!journeyRunStarted) return;
@@ -203,12 +206,14 @@ function DiagramFlowInner({
           |
         </span>
         <div className="app-canvas__content-actions-right">
-          {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
-            <AppTooltip key={key} content={ariaLabel} disabled={key === "menu" || (isReadOnly && key !== "project-view")}>
+          {TOPBAR_ACTIONS.map(({ key, src, labelKey }) => {
+            const actionLabel = tTooltip(labelKey);
+            return (
+            <AppTooltip key={key} content={actionLabel} disabled={key === "menu" || (isReadOnly && key !== "project-view")}>
               <button
                 type="button"
                 className="app-canvas__action-icon"
-                aria-label={ariaLabel}
+                aria-label={actionLabel}
                 disabled={key === "menu" || (isReadOnly && key !== "project-view")}
                 onClick={(e) => {
                   if (isReadOnly && key !== "project-view") return;
@@ -229,7 +234,8 @@ function DiagramFlowInner({
                 />
               </button>
             </AppTooltip>
-          ))}
+            );
+          })}
           {menuDropdown && (
             <div className="app-canvas__menu-dropdown">
               <button
@@ -243,7 +249,7 @@ function DiagramFlowInner({
                 <span className="app-canvas__menu-item-icon" aria-hidden>
                   <LuUsers size={16} />
                 </span>
-                Team Members
+                {tJourney("menu.teamMembers")}
               </button>
               <button
                 type="button"
@@ -256,7 +262,7 @@ function DiagramFlowInner({
                 <span className="app-canvas__menu-item-icon" aria-hidden>
                   <LuShare2 size={16} />
                 </span>
-                Share
+                {tJourney("menu.share")}
               </button>
               <button
                 type="button"
@@ -269,7 +275,7 @@ function DiagramFlowInner({
                 <span className="app-canvas__menu-item-icon" aria-hidden>
                   <LuDownload size={16} />
                 </span>
-                Download
+                {tJourney("menu.download")}
               </button>
             </div>
           )}
@@ -327,7 +333,7 @@ function DiagramFlowInner({
         <div
           className="app-canvas__content-loading-overlay !bg-transparent"
           aria-busy="true"
-          aria-label="Saving journey"
+          aria-label={tJourney("aria.savingJourney")}
         >
           <div className="flex flex-col items-center gap-4">
             <EllipseLoader size={102} speed={2} />
@@ -366,6 +372,7 @@ function JourneyFlowDiagramReactFlowView({
   isReadOnly = false,
   enableAddPhase = DEFAULT_ENABLE_ADD_PHASE,
 }: JourneyFlowDiagramReactFlowViewProps) {
+  const { t: tJourney } = useTranslation("journey");
   const {
     document: doc,
     updateDocument,
@@ -406,8 +413,8 @@ function JourneyFlowDiagramReactFlowView({
         draftId ? { draft_id: draftId } : undefined,
       );
       setSaveToast({
-        title: "Journey saved",
-        message: "A new version of this journey has been saved.",
+        title: tJourney("toasts.savedTitle"),
+        message: tJourney("toasts.savedMessage"),
         variant: "success",
       });
       window.dispatchEvent(new CustomEvent("journey-version-saved"));
@@ -417,14 +424,14 @@ function JourneyFlowDiagramReactFlowView({
         err,
       );
       setSaveToast({
-        title: "Save failed",
-        message: "Could not save the journey. Please try again.",
+        title: tJourney("toasts.saveFailedTitle"),
+        message: tJourney("toasts.saveFailedMessage"),
         variant: "error",
       });
     } finally {
       setIsSaving(false);
     }
-  }, [journeyId, draftId, doc, createJourneyVersion]);
+  }, [journeyId, draftId, doc, createJourneyVersion, tJourney]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -766,11 +773,11 @@ function JourneyFlowDiagramReactFlowView({
         onSubmit={handleAddStepSubmit}
         placeholder={
           addStepPopover?.asSubStep
-            ? "Enter the sub-step name"
-            : "Enter the step name"
+            ? tJourney("placeholders.subStepName")
+            : tJourney("placeholders.stepName")
         }
         defaultStepName={
-          addStepPopover?.asSubStep ? "New Sub-Step" : "New Step"
+          addStepPopover?.asSubStep ? tJourney("labels.newSubStep") : tJourney("labels.newStep")
         }
       />
       <AddNewPhasePopover
@@ -778,8 +785,8 @@ function JourneyFlowDiagramReactFlowView({
         isOpen={addPhasePopover !== null}
         onClose={() => setAddPhasePopover(null)}
         onSubmit={handleAddPhaseSubmit}
-        placeholder="Enter the phase name"
-        defaultPhaseName="New Phase"
+        placeholder={tJourney("placeholders.phaseName")}
+        defaultPhaseName={tJourney("labels.newPhase")}
       />
       {saveToast && (
         <Toast

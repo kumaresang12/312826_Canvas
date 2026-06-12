@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { summarizeSecrets } from '../../chat/utils/secretMasking';
 
@@ -13,6 +14,7 @@ interface SecretWarningBadgeProps {
  * not blocked. Renders nothing when no secrets are detected.
  */
 const SecretWarningBadge: React.FC<SecretWarningBadgeProps> = ({ text, className }) => {
+  const { t } = useTranslation('chat');
   const counts = useMemo(() => summarizeSecrets(text), [text]);
 
   if (counts.size === 0) return null;
@@ -20,7 +22,11 @@ const SecretWarningBadge: React.FC<SecretWarningBadgeProps> = ({ text, className
   const total = Array.from(counts.values()).reduce((sum, n) => sum + n, 0);
   const labelParts: string[] = [];
   for (const [label, count] of counts.entries()) {
-    labelParts.push(count > 1 ? `${count} ${label}s` : label);
+    labelParts.push(
+      count > 1
+        ? t('secretWarning.countLabel_other', { count, label })
+        : t('secretWarning.countLabel_one', { count, label }),
+    );
   }
   const summary = labelParts.join(', ');
 
@@ -38,8 +44,8 @@ const SecretWarningBadge: React.FC<SecretWarningBadgeProps> = ({ text, className
       <span aria-hidden>🔒</span>
       <span>
         {total === 1
-          ? `${summary} detected — it will be masked when displayed`
-          : `${summary} detected — they will be masked when displayed`}
+          ? t('secretWarning.detectedSingular', { summary })
+          : t('secretWarning.detectedPlural', { summary })}
       </span>
     </div>
   );

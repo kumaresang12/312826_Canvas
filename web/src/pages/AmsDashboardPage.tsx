@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import ChatPanel from "../components/ChatPanel";
 import { StepProgressEffects } from "../components/StepProgressEffects";
@@ -12,6 +13,7 @@ import { useSession } from "../hooks/useSession";
 import type { SSEMessage } from "../hooks/useSSE";
 
 const AmsDashboardPage: React.FC = () => {
+  const { t: tPages } = useTranslation('pages');
   const [activeAmsChatId, setActiveAmsChatId] = useState<string | undefined>(
     undefined,
   );
@@ -190,7 +192,7 @@ const AmsDashboardPage: React.FC = () => {
                 />
               ) : (
                 <div className="flex h-full items-center justify-center px-6 text-sm text-text-secondary">
-                  Select an incident to open its chat panel.
+                  {tPages('amsDashboard.selectIncident')}
                 </div>
               )}
             </aside>

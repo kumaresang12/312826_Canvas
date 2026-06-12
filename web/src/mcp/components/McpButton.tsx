@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export interface McpButtonConfig {
   label?: string;
@@ -16,6 +17,7 @@ export interface McpButtonProps {
 }
 
 export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formData, onInvokeTool, onRefresh }) => {
+  const { t } = useTranslation('mcp');
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const handleClick = (index: number, btn: McpButtonConfig) => {
@@ -26,7 +28,7 @@ export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formDa
     }
     if (btn.action === 'refresh') {
       // No Thanks: keep the 'refresh' action comparison, but send to stream + custom API
-      const value = (btn['Value'] ?? btn['value'] ?? btn.label ?? 'No, Thanks') as string;
+      const value = (btn['Value'] ?? btn['value'] ?? btn.label ?? t('button.noThanks')) as string;
       onRefresh?.(value);
       return;
     }
@@ -42,7 +44,7 @@ export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formDa
           className={`mcp-button-group__option${selectedIndex === i ? ' mcp-button-group__option--active' : ''}`}
           onClick={() => handleClick(i, btn)}
         >
-          {btn.label ?? 'Submit'}
+          {btn.label ?? t('button.submit')}
         </button>
       ))}
     </div>

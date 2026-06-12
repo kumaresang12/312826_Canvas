@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { Toast } from '@reinvention-ai/canvas-core';
 import { useLocation } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 
 import {
   useCreateChatSession,
@@ -290,6 +291,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   onChatTabClosed,
 }) => {
   const location = useLocation();
+  const { t } = useTranslation("canvas");
   const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -1334,7 +1336,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   className="app-right-panel-resize-handle"
                   role="separator"
                   aria-orientation="vertical"
-                  aria-label="Resize chat panel"
+                  aria-label={t("resizeChatPanel")}
                   onMouseDown={handleResizeStart}
                 />
                 <div className="app-right-panel-resize-panel">

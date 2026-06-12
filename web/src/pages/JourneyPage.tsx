@@ -19,6 +19,7 @@ import { useCanvasSessionStore, getChatIdsFromPersistedTabs } from "../stores/ca
  */
 const JourneyPage: React.FC = () => {
   const { t } = useTranslation("status");
+  const { t: tPages } = useTranslation("pages");
   const { chatSessionId: chatSessionIdParam } = useParams<{
     chatSessionId: string;
   }>();
@@ -340,7 +341,7 @@ const JourneyPage: React.FC = () => {
         setError(
           err instanceof Error
             ? err
-            : new Error("Unable to initialize chat session. Please try again."),
+            : new Error(tPages("journey.sessionInitError")),
         );
         setIsPageLoading(false);
       } finally {
@@ -408,7 +409,7 @@ const JourneyPage: React.FC = () => {
           <div className="flex items-start justify-between">
             <div className="flex-1">
               <h3 className="text-sm font-semibold text-red-800 mb-spacing-4">
-                Error
+                {tPages("journey.errorTitle")}
               </h3>
               <p className="text-sm text-red-600 mb-spacing-12">
                 {error.message}
@@ -421,13 +422,13 @@ const JourneyPage: React.FC = () => {
                 }}
                 className="text-sm px-spacing-12 py-spacing-6 bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
               >
-                Retry
+                {tPages("journey.retry")}
               </button>
             </div>
             <button
               onClick={() => setError(null)}
               className="ml-spacing-16 text-red-600 hover:text-red-800"
-              aria-label="Dismiss error"
+              aria-label={tPages("journey.dismissErrorAria")}
             >
               ×
             </button>

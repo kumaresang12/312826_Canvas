@@ -7,25 +7,40 @@ import {
 } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 import clockStopwatchIcon from '../icons/clock-stopwatch.svg';
 
 import AppTooltip from './AppTooltip';
 
-const STEP_TYPE_OPTIONS: DropdownOption[] = [
-  { id: 'task', label: 'Task', value: 'task' },
-  { id: 'checkpoint', label: 'Checkpoint', value: 'checkpoint' },
-  { id: 'action', label: 'Action', value: 'action' },
-  { id: 'independent', label: 'Independent', value: 'independent' },
-  { id: 'dependent', label: 'Dependent', value: 'dependent' },
-  { id: 'parallel', label: 'Parallel', value: 'parallel' },
-  { id: 'container', label: 'Container', value: 'container' },
-  { id: 'sub-journey', label: 'Sub-Journey', value: 'sub-journey' },
-  { id: 'prerequisite', label: 'Prerequisite', value: 'prerequisite' },
-  { id: 'decision', label: 'Decision', value: 'decision' },
-  { id: 'review', label: 'Review', value: 'review' },
-];
+const STEP_TYPE_VALUES = [
+  'task',
+  'checkpoint',
+  'action',
+  'independent',
+  'dependent',
+  'parallel',
+  'container',
+  'sub-journey',
+  'prerequisite',
+  'decision',
+  'review',
+] as const;
+
+const STEP_TYPE_I18N_KEYS: Record<(typeof STEP_TYPE_VALUES)[number], string> = {
+  task: 'task',
+  checkpoint: 'checkpoint',
+  action: 'action',
+  independent: 'independent',
+  dependent: 'dependent',
+  parallel: 'parallel',
+  container: 'container',
+  'sub-journey': 'subJourney',
+  prerequisite: 'prerequisite',
+  decision: 'decision',
+  review: 'review',
+};
 
 const fieldLabelClass = 'mt-2 mb-[0.1rem] text-helper font-medium text-text-secondary text-left';
 const inputLikeClass =
@@ -79,14 +94,14 @@ export const isStepOverviewFormValid = (formData: StepOverviewFormData): boolean
   return formData.stepName.trim().length > 0;
 };
 
-function formatExecutionDateTime(value?: string | null): string {
+function formatExecutionDateTime(value: string | null | undefined, naLabel: string): string {
   if (!value || typeof value !== 'string') {
-    return 'NA';
+    return naLabel;
   }
 
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
-    return 'NA';
+    return naLabel;
   }
 
   return parsed.toLocaleString(undefined, {
@@ -114,15 +129,27 @@ const StepOverview: FC<StepOverviewProps> = ({
   step: _step,
   stepExecutionStartedAt,
 }) => {
+  const { t } = useTranslation('journey');
+  const { t: tCommon } = useTranslation('common');
   const { stepName, description, stepType, selectedFile } = formData;
   const execution_mode = formData.execution_mode ?? 'agent';
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const hasNoExistingSteps = steps.length === 0;
+  const stepTypeOptions: DropdownOption[] = useMemo(
+    () =>
+      STEP_TYPE_VALUES.map((value) => ({
+        id: value,
+        value,
+        label: t(`stepOverview.stepTypes.${STEP_TYPE_I18N_KEYS[value]}`),
+      })),
+    [t],
+  );
+
   const executionStartDisplay = useMemo(
-    () => formatExecutionDateTime(stepExecutionStartedAt),
-    [stepExecutionStartedAt],
+    () => formatExecutionDateTime(stepExecutionStartedAt, tCommon('na')),
+    [stepExecutionStartedAt, tCommon],
   );
 
   const handleStepNameChange = useCallback(
@@ -271,7 +298,7 @@ const StepOverview: FC<StepOverviewProps> = ({
         <div className="flex items-start gap-4">
           <div className="flex-1">
             <label htmlFor="step-overview-name" className={fieldLabelClass}>
-              <span id="step-overview-name-label">Step Name</span>
+              <span id="step-overview-name-label">{t('stepOverview.stepName')}</span>
             </label>
             <Input
               id="step-overview-name"
@@ -285,7 +312,7 @@ const StepOverview: FC<StepOverviewProps> = ({
 
           <div className="flex-1 pl-4">
             <label className={fieldLabelClass}>
-              <span id="step-overview-execution-mode-label">Execution Mode</span>
+              <span id="step-overview-execution-mode-label">{t('stepOverview.executionMode')}</span>
             </label>
             <div className="flex items-center gap-4 mt-1">
               <label className="flex items-center gap-2 text-sm text-text-primary">
@@ -296,7 +323,7 @@ const StepOverview: FC<StepOverviewProps> = ({
                   checked={execution_mode === 'agent'}
                   onChange={() => onFormChange({ ...formData, execution_mode: 'agent' })}
                 />
-                <span className="select-none">Agent</span>
+                <span className="select-none">{t('stepOverview.agent')}</span>
               </label>
               <label className="flex items-center gap-2 text-sm text-text-primary font-medium">
                 <input
@@ -306,7 +333,7 @@ const StepOverview: FC<StepOverviewProps> = ({
                   checked={execution_mode === 'human'}
                   onChange={() => onFormChange({ ...formData, execution_mode: 'human' })}
                 />
-                <span className="select-none">Human</span>
+                <span className="select-none">{t('stepOverview.human')}</span>
               </label>
             </div>
           </div>
@@ -315,7 +342,7 @@ const StepOverview: FC<StepOverviewProps> = ({
 
       <div className="flex flex-col">
         <label htmlFor="step-overview-description" className={fieldLabelClass}>
-          <span id="step-overview-description-label">Description</span>
+          <span id="step-overview-description-label">{t('stepOverview.description')}</span>
         </label>
         <textarea
           id="step-overview-description"
@@ -329,20 +356,20 @@ const StepOverview: FC<StepOverviewProps> = ({
       <div className="flex flex-row gap-4">
         <div className="flex flex-col flex-1">
           <label htmlFor="step-overview-type" className={fieldLabelClass}>
-            <span id="step-overview-type-label">Step Type</span>
+            <span id="step-overview-type-label">{t('stepOverview.stepType')}</span>
           </label>
           {hasNoExistingSteps ? (
             <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-white border border-border-default rounded-lg text-body-sm text-text-primary flex items-center">
               <span className="flex-1 truncate text-left">
                 {stepType
-                  ? STEP_TYPE_OPTIONS.find((opt) => opt.value === stepType)?.label || stepType
+                  ? stepTypeOptions.find((opt) => opt.value === stepType)?.label || stepType
                   : ''}
               </span>
             </div>
           ) : (
             <Dropdown
               id="step-overview-type"
-              options={STEP_TYPE_OPTIONS}
+              options={stepTypeOptions}
               value={stepType}
               placeholder=""
               onChange={handleStepTypeChange}
@@ -352,7 +379,7 @@ const StepOverview: FC<StepOverviewProps> = ({
         </div>
         <div className="flex flex-col flex-1">
           <label htmlFor="step-overview-execution-date-time" className={fieldLabelClass}>
-            <span id="step-overview-execution-date-time-label">Execution Date & Time</span>
+            <span id="step-overview-execution-date-time-label">{t('stepOverview.executionDateTime')}</span>
           </label>
           <div
             id="step-overview-execution-date-time"
@@ -372,7 +399,7 @@ const StepOverview: FC<StepOverviewProps> = ({
         onDragLeave={handleDragLeave}
       >
         <label className={fieldLabelClass}>
-          <span id="step-overview-document-label">Document</span>
+          <span id="step-overview-document-label">{t('stepOverview.document')}</span>
         </label>
         <input
           ref={fileInputRef}
@@ -381,7 +408,7 @@ const StepOverview: FC<StepOverviewProps> = ({
           className="hidden"
           accept={ACCEPT_PLACEHOLDER}
           onChange={handleFileSelect}
-          aria-label="Upload documents"
+          aria-label={t('stepOverview.uploadDocuments')}
         />
         <div
           role="button"
@@ -399,18 +426,18 @@ const StepOverview: FC<StepOverviewProps> = ({
             ${isDragOver ? 'border-border-focus bg-bg-hover-light' : ''}
             hover:bg-bg-hover-light
           `}
-          aria-label="Drag and drop files or click to browse"
+          aria-label={t('stepOverview.dragDropBrowse')}
         >
           <span className="text-center text-text-secondary">
             <Typography variant="body-sm" as="span" className="text-body-sm text-text-secondary">
-              Drag and Drop /{' '}
+              {t('stepOverview.dragAndDrop')}{' '}
             </Typography>
             <Typography
               variant="body-sm"
               as="span"
               className="text-body-sm font-semibold text-text-accent"
             >
-              Browse
+              {tCommon('actions.browse')}
             </Typography>
           </span>
         </div>
@@ -426,7 +453,7 @@ const StepOverview: FC<StepOverviewProps> = ({
               </AppTooltip>
               <IconButton
                 icon={MdClose}
-                aria-label={`Remove ${selectedFile.name}`}
+                aria-label={t('stepOverview.removeFile', { fileName: selectedFile.name })}
                 size="xs"
                 variant="minimal"
                 shape="rounded"

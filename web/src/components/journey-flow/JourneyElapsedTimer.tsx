@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MdCheck } from "react-icons/md";
+import { useTranslation } from "react-i18next";
 
 import { type JourneyExecutionTimingResponse } from "../../api/session-api";
 import clockStopwatchIcon from "../../icons/clock-stopwatch.svg";
@@ -50,6 +51,7 @@ const JourneyElapsedTimer: React.FC<JourneyElapsedTimerProps> = ({
   journeyTiming,
   isExecutionCompleted,
 }) => {
+  const { t } = useTranslation("journey");
   const [now, setNow] = useState<number>(() => Date.now());
   // Tracks the timer start moment (Date.now() when component mounts with a journeyId)
   const mountTimeRef = useRef<number>(Date.now());
@@ -177,7 +179,7 @@ const JourneyElapsedTimer: React.FC<JourneyElapsedTimerProps> = ({
         gap: 10,
         padding: "0 12px",
       }}
-      aria-label={isCompleted ? "Journey duration completed" : "Journey duration running"}
+      aria-label={isCompleted ? t("timer.durationCompleted") : t("timer.durationRunning")}
     >
       <img
         src={clockStopwatchIcon}
@@ -199,7 +201,7 @@ const JourneyElapsedTimer: React.FC<JourneyElapsedTimerProps> = ({
       </span>
       {isCompleted && (
         <span
-          aria-label="Completed"
+          aria-label={t("timer.completed")}
           style={{
             marginLeft: 6,
             width: 20,

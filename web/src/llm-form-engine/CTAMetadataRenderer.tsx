@@ -5,15 +5,10 @@
  * Future: Backend can send <metadata type="CTA"><cta label="..." value="..." /></metadata>
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import type { CTAButton } from './types';
-/** Demo-phase default buttons (always shown when no CTA part from backend) */
-const DEMO_CTA_BUTTONS: CTAButton[] = [
-  { label: 'Download as PDF', value: 'Download as PDF' },
-  { label: 'Share Presentation with team', value: 'Share Presentation with team' },
-  { label: 'Preview', value: 'Preview' },
-];
 
 export interface CTAMetadataRendererProps {
   /** Buttons to render; when omitted, demo buttons are used */
@@ -23,9 +18,22 @@ export interface CTAMetadataRendererProps {
 }
 
 export const CTAMetadataRenderer: React.FC<CTAMetadataRendererProps> = ({
-  buttons = DEMO_CTA_BUTTONS,
+  buttons,
   onSendMessage,
 }) => {
+  const { t } = useTranslation('chat');
+
+  const demoButtons = useMemo<CTAButton[]>(
+    () => [
+      { label: t('cta.downloadPdf'), value: 'Download as PDF' },
+      { label: t('cta.sharePresentation'), value: 'Share Presentation with team' },
+      { label: t('cta.preview'), value: 'Preview' },
+    ],
+    [t],
+  );
+
+  const resolvedButtons = buttons ?? demoButtons;
+
   const handleClick = useCallback(
     async (value: string) => {
       if (!onSendMessage) return;
@@ -35,14 +43,14 @@ export const CTAMetadataRenderer: React.FC<CTAMetadataRendererProps> = ({
         console.error('Failed to send CTA message:', error);
       }
     },
-    [onSendMessage]
+    [onSendMessage],
   );
 
-  if (buttons.length === 0) return null;
+  if (resolvedButtons.length === 0) return null;
 
   return (
-    <div className="app-chat__cta-wrapper" role="group" aria-label="Quick actions">
-      {buttons.map((btn, index) => (
+    <div className="app-chat__cta-wrapper" role="group" aria-label={t('cta.quickActionsAria')}>
+      {resolvedButtons.map((btn, index) => (
         <button
           key={`${btn.value}-${index}`}
           type="button"

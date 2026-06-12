@@ -1,5 +1,6 @@
 import { Button, Toast, Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../auth/hooks/useAuth";
 import { STORAGE_KEYS } from "../auth/authUtils";
@@ -11,6 +12,8 @@ import { img } from "../utils/assets";
 const AUTH_TRANSITION_LOADING_KEY = "auth_transition_loading";
 
 const LoginPage: React.FC = () => {
+  const { t: tPages } = useTranslation('pages');
+  const { t: tCommon } = useTranslation('common');
   const { login, status, isAuthenticated, userInfo } = useAuth();
   const { mode } = useTheme();
   const [isSigningIn, setIsSigningIn] = React.useState(false);
@@ -63,8 +66,8 @@ const LoginPage: React.FC = () => {
     <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
       {showSessionExpiredNotice && (
         <Toast
-          title="Session expired"
-          message="Please sign in again."
+          title={tPages('login.sessionExpiredTitle')}
+          message={tPages('login.sessionExpiredMessage')}
           variant="error"
           onClose={dismissSessionExpiredNotice}
         />
@@ -77,7 +80,7 @@ const LoginPage: React.FC = () => {
                 ? img("re-ai-full-logo-dark.svg")
                 : img("re-ai-full-logo.svg")
             }
-            alt="REINVENTION.AI"
+            alt={tPages('login.brandAlt')}
             className="login-brand-logo h-6 w-auto"
           />
         </Link>
@@ -93,7 +96,7 @@ const LoginPage: React.FC = () => {
                   variant="primary"
                   className="login-ai-driven-btn uppercase"
                 >
-                  AI-DRIVEN
+                  {tPages('login.aiDriven')}
                 </Button>
 
                 <div className="login-hero-stars right-6 top-4 absolute text-primary">
@@ -108,9 +111,9 @@ const LoginPage: React.FC = () => {
                 </div>
               </div>
 
-              <h1 className="login-hero-title">Reinvention</h1>
+              <h1 className="login-hero-title">{tPages('login.heroTitle')}</h1>
               <p className="login-hero-subtitle whitespace-nowrap font-light">
-                Reinvent Smarter with AI
+                {tPages('login.heroSubtitle')}
               </p>
             </div>
           </div>
@@ -121,23 +124,23 @@ const LoginPage: React.FC = () => {
 
               <div className="login-sso-card__border">
                 <div className="login-sso-card__inner">
-                  <h2 className="login-card-title">Get Started with AI</h2>
+                  <h2 className="login-card-title">{tPages('login.cardTitle')}</h2>
 
                   <button
                     type="button"
                     onClick={handleLoginClick}
                     className="login-sso-btn w-full transition-all btn-login-gradient"
                   >
-                    Login with SSO
+                    {tPages('login.loginWithSso')}
                   </button>
 
                   <p className="mt-6 text-[13px] text-text-secondary">
-                    Having trouble signing in?{" "}
+                    {tPages('login.havingTrouble')}{" "}
                     <a
                       href="mailto:riai.demo.support@accenture.com?subject=Reinvention.ai%20support"
                       className="font-medium text-primary hover:underline"
                     >
-                      Contact IT Support
+                      {tPages('login.contactSupport')}
                     </a>
                   </p>
                 </div>
@@ -150,7 +153,7 @@ const LoginPage: React.FC = () => {
         variant="caption"
         className="login-footer fixed z-20 text-text-caption pointer-events-none"
       >
-        © 2026 Accenture. All rights reserved.
+        {tCommon('footer.copyright')}
       </Typography>
     </div>
   );

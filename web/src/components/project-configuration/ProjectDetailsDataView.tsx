@@ -16,6 +16,7 @@ import {
 } from "react-icons/fi";
 import { RiAttachment2 } from "react-icons/ri";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 
 import type {
   GetProjectResponse,
@@ -48,15 +49,6 @@ interface TabDef {
   disabled?: boolean;
 }
 
-const TABS: TabDef[] = [
-  { id: "chat-sessions", label: "Chat Sessions" },
-  { id: "general", label: "General" },
-  { id: "context", label: "Context" },
-  { id: "team-members", label: "Team members" },
-  { id: "properties", label: "Policies", disabled: true },
-  { id: "activity-log", label: "Activity log" },
-];
-
 const DEFAULT_HEIGHT_PX = 400;
 const MIN_HEIGHT_PX = 70;
 const MAX_HEIGHT_RATIO = 0.75;
@@ -69,8 +61,6 @@ const getMaxHeightPx = (): number =>
   );
 const KEYBOARD_STEP_PX = 10;
 
-const CHAT_TITLE_FALLBACK = "Untitled";
-
 interface ProjectDetailsViewProps {
   className?: string;
   projectId?: string;
@@ -79,32 +69,44 @@ interface ProjectDetailsViewProps {
   isReadOnly?: boolean;
 }
 
-function formatDateOnly(value?: string | null): string {
-  if (!value) return "Not specified";
+function formatDateOnly(
+  value: string | null | undefined,
+  locale: string,
+  notSpecified: string,
+): string {
+  if (!value) return notSpecified;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Not specified";
-  return new Intl.DateTimeFormat("en-US", {
+  if (Number.isNaN(date.getTime())) return notSpecified;
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
   }).format(date);
 }
 
-function formatChatSessionDate(value?: string | null): string {
-  if (!value) return "—";
+function formatChatSessionDate(
+  value: string | null | undefined,
+  locale: string,
+  emptyValue: string,
+): string {
+  if (!value) return emptyValue;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-US", {
+  if (Number.isNaN(date.getTime())) return emptyValue;
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "2-digit",
   }).format(date);
 }
 
-function formatLastAccessed(value?: string | null): string {
-  if (!value) return "—";
+function formatLastAccessed(
+  value: string | null | undefined,
+  locale: string,
+  emptyValue: string,
+): string {
+  if (!value) return emptyValue;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-US", {
+  if (Number.isNaN(date.getTime())) return emptyValue;
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -113,17 +115,23 @@ function formatLastAccessed(value?: string | null): string {
   }).format(date);
 }
 
-function getChatSessionDisplayTitle(title?: string | null): string {
+function getChatSessionDisplayTitle(
+  title: string | null | undefined,
+  fallback: string,
+): string {
   const trimmed = title?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : CHAT_TITLE_FALLBACK;
+  return trimmed && trimmed.length > 0 ? trimmed : fallback;
 }
 
-function toDisplayValue(value?: string | null): string {
+function toDisplayValue(
+  value: string | null | undefined,
+  notSpecified: string,
+): string {
   const trimmed = value?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : "Not specified";
+  return trimmed && trimmed.length > 0 ? trimmed : notSpecified;
 }
 
-function formatCollectionField(value: unknown): string {
+function formatCollectionField(value: unknown, notSpecified: string): string {
   if (Array.isArray(value)) {
     const parts = value
       .map((item) => {
@@ -140,14 +148,14 @@ function formatCollectionField(value: unknown): string {
       })
       .filter((item) => item.length > 0);
 
-    return parts.length > 0 ? parts.join(", ") : "Not specified";
+    return parts.length > 0 ? parts.join(", ") : notSpecified;
   }
 
   if (typeof value === "string") {
-    return toDisplayValue(value);
+    return toDisplayValue(value, notSpecified);
   }
 
-  return "Not specified";
+  return notSpecified;
 }
 
 function resolveProjectType(project: GetProjectResponse): string {
@@ -164,8 +172,9 @@ function isItsmType(project: GetProjectResponse): boolean {
 function resolveItsmField(
   project: GetProjectResponse,
   key: "github_url" | "github_branch" | "github_token",
+  notSpecified: string,
 ): string {
-  return toDisplayValue(project.external_config?.itsm?.[key] ?? null);
+  return toDisplayValue(project.external_config?.itsm?.[key] ?? null, notSpecified);
 }
 
 function normalizeTeamMembers(input: unknown): GetProjectTeamMember[] {
@@ -198,9 +207,12 @@ function normalizeTeamMembers(input: unknown): GetProjectTeamMember[] {
   );
 }
 
-function teamMemberName(member: GetProjectTeamMember): string {
+function teamMemberName(
+  member: GetProjectTeamMember,
+  unknownMember: string,
+): string {
   const name = `${member.first_name ?? ""} ${member.last_name ?? ""}`.trim();
-  return name.length > 0 ? name : "Unknown";
+  return name.length > 0 ? name : unknownMember;
 }
 
 interface ContextViewItem {
@@ -223,11 +235,15 @@ function formatAttachmentSize(bytes: number): string {
   return `${bytes}B`;
 }
 
-function formatContextDate(value: unknown): string {
-  if (typeof value !== "string") return "—";
+function formatContextDate(
+  value: unknown,
+  locale: string,
+  emptyValue: string,
+): string {
+  if (typeof value !== "string") return emptyValue;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-US", {
+  if (Number.isNaN(date.getTime())) return emptyValue;
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "2-digit",
   }).format(date);
@@ -263,6 +279,9 @@ function normalizeContextDescriptionText(value: string): string {
 
 function normalizeProjectContextItems(
   project: GetProjectResponse | null,
+  locale: string,
+  emptyValue: string,
+  contextFallbackName: (index: number) => string,
 ): ContextViewItem[] {
   if (!project?.context) return [];
 
@@ -304,10 +323,10 @@ function normalizeProjectContextItems(
         title:
           typeof titleRaw === "string" && titleRaw.trim().length > 0
             ? titleRaw.trim()
-            : `Context ${index + 1}`,
+            : contextFallbackName(index + 1),
         description:
           typeof descRaw === "string" ? normalizeContextDescriptionText(descRaw.trim()) : "",
-        dateLabel: formatContextDate(dateRaw),
+        dateLabel: formatContextDate(dateRaw, locale, emptyValue),
         attachmentLabels,
         status:
           typeof contextObj.status === 'string' && contextObj.status.trim().length > 0
@@ -348,6 +367,30 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   onEdit,
   isReadOnly = false,
 }) => {
+  const { t: tProject, i18n } = useTranslation("project");
+  const { t: tCommon } = useTranslation("common");
+  const dateLocale = i18n.language === "fr" ? "fr-FR" : "en-US";
+  const notSpecified = tProject("detail.values.notSpecified");
+  const emptyValue = tCommon("emptyValue");
+  const unknownMember = tProject("detail.values.unknownMember");
+  const chatTitleFallback = tProject("detail.messages.chatTitleUntitled");
+
+  const tabs = useMemo<TabDef[]>(
+    () => [
+      { id: "chat-sessions", label: tProject("detail.labels.chatSessions") },
+      { id: "general", label: tProject("detail.labels.general") },
+      { id: "context", label: tProject("detail.labels.context") },
+      { id: "team-members", label: tProject("detail.labels.teamMembers") },
+      {
+        id: "properties",
+        label: tProject("detail.labels.policies"),
+        disabled: true,
+      },
+      { id: "activity-log", label: tProject("detail.labels.activityLog") },
+    ],
+    [tProject],
+  );
+
   const [activeTab, setActiveTab] = useState<TabId>("chat-sessions");
   const [heightPx, setHeightPx] = useState(() =>
     Math.min(DEFAULT_HEIGHT_PX, getMaxHeightPx()),
@@ -371,7 +414,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       if (!projectId) {
         setProject(null);
         setIsLoading(false);
-        setError("No project is linked to this session yet.");
+        setError(tProject("detail.messages.noProjectLinked"));
         return;
       }
 
@@ -386,14 +429,16 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       } catch (err) {
         if (isCancelledRef.current) return;
         setError(
-          err instanceof Error ? err.message : "Failed to load project details",
+          err instanceof Error
+            ? err.message
+            : tProject("detail.messages.loadProjectDetailsFailed"),
         );
         setProject(null);
       } finally {
         if (!isCancelledRef.current) setIsLoading(false);
       }
     },
-    [getArchivedProjectDetail, getProject, isReadOnly, projectId],
+    [getArchivedProjectDetail, getProject, isReadOnly, projectId, tProject],
   );
 
   useEffect(() => {
@@ -444,8 +489,15 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     [project],
   );
   const contextItems = useMemo(
-    () => normalizeProjectContextItems(project),
-    [project],
+    () =>
+      normalizeProjectContextItems(
+        project,
+        dateLocale,
+        emptyValue,
+        (index) =>
+          tProject("detail.messages.contextFallbackName", { index }),
+      ),
+    [project, dateLocale, emptyValue, tProject],
   );
   const chatSessions = useMemo<ProjectChatSessionInfo[]>(
     () => project?.chat_sessions ?? [],
@@ -520,7 +572,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
   const renderLoading = () => (
     <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
-      Loading project details...
+      {tProject("detail.messages.loadingProjectDetails")}
     </div>
   );
 
@@ -532,7 +584,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
   const renderEmpty = () => (
     <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
-      No project metadata available.
+      {tProject("detail.messages.noProjectMetadata")}
     </div>
   );
 
@@ -540,46 +592,67 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     if (!project) return renderEmpty();
 
     const showItsm = isItsmType(project);
-    const githubRepoLink = resolveItsmField(project, "github_url");
-    const branchName = resolveItsmField(project, "github_branch");
+    const githubRepoLink = resolveItsmField(
+      project,
+      "github_url",
+      notSpecified,
+    );
+    const branchName = resolveItsmField(project, "github_branch", notSpecified);
     const patToken = project.external_config?.itsm?.has_github_token
-      ? "********"
-      : "Not specified";
+      ? tProject("detail.values.maskedToken")
+      : notSpecified;
 
     return (
       <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
         <DetailField
-          label="Project name"
-          value={toDisplayValue(project.project_name)}
+          label={tProject("detail.labels.projectName")}
+          value={toDisplayValue(project.project_name, notSpecified)}
           className="md:col-span-2"
         />
-        <DetailField label="Client" value={toDisplayValue(project.client)} />
         <DetailField
-          label="Industry"
-          value={formatCollectionField(project.industry)}
+          label={tProject("detail.labels.client")}
+          value={toDisplayValue(project.client, notSpecified)}
+        />
+        <DetailField
+          label={tProject("detail.labels.industry")}
+          value={formatCollectionField(project.industry, notSpecified)}
         />
         {showItsm && (
           <>
             <DetailField
-              label="GitHub Repository Link"
+              label={tProject("detail.labels.githubRepositoryLink")}
               value={githubRepoLink}
             />
-            <DetailField label="Branch Name" value={branchName} />
-            <DetailField label="PAT Token" value={patToken} />
+            <DetailField
+              label={tProject("detail.labels.branchName")}
+              value={branchName}
+            />
+            <DetailField
+              label={tProject("detail.labels.patToken")}
+              value={patToken}
+            />
           </>
         )}
         <DetailField
-          label="Description"
-          value={toDisplayValue(project.description)}
+          label={tProject("detail.labels.description")}
+          value={toDisplayValue(project.description, notSpecified)}
           className="md:col-span-2"
         />
         <DetailField
-          label="Start date"
-          value={formatDateOnly(project.project_start_date)}
+          label={tProject("detail.labels.startDate")}
+          value={formatDateOnly(
+            project.project_start_date,
+            dateLocale,
+            notSpecified,
+          )}
         />
         <DetailField
-          label="End date"
-          value={formatDateOnly(project.project_end_date)}
+          label={tProject("detail.labels.endDate")}
+          value={formatDateOnly(
+            project.project_end_date,
+            dateLocale,
+            notSpecified,
+          )}
         />
       </div>
     );
@@ -593,7 +666,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     if (chatSessions.length === 0) {
       return (
         <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
-          No chat sessions linked to this project.
+          {tProject("detail.messages.noChatSessionsLinked")}
         </div>
       );
     }
@@ -612,14 +685,23 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="truncate text-[16px] font-medium text-[color:var(--color-text-primary)]">
-                    {getChatSessionDisplayTitle(session.title)}
+                    {getChatSessionDisplayTitle(session.title, chatTitleFallback)}
                   </p>
                   <span className="rounded-full bg-[var(--color-bg-muted)] px-2 py-0.5 text-[10px] text-[color:var(--color-text-secondary)]">
-                    {formatChatSessionDate(session.last_accessed)}
+                    {formatChatSessionDate(
+                      session.last_accessed,
+                      dateLocale,
+                      emptyValue,
+                    )}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-[color:var(--color-text-secondary)]">
-                  Last accessed: {formatLastAccessed(session.last_accessed)}
+                  {tProject("detail.labels.lastAccessedSuffix")}{" "}
+                  {formatLastAccessed(
+                    session.last_accessed,
+                    dateLocale,
+                    emptyValue,
+                  )}
                 </p>
               </div>
             </div>
@@ -628,14 +710,14 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 <>
                   <button
                     type="button"
-                    aria-label="Bookmark session"
+                    aria-label={tProject("detail.aria.bookmarkSession")}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
                   >
                     <FiBookmark className="h-4 w-4" aria-hidden />
                   </button>
                   <button
                     type="button"
-                    aria-label="Session menu"
+                    aria-label={tProject("detail.aria.sessionMenu")}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
                   >
                     <FiMoreVertical className="h-4 w-4" aria-hidden />
@@ -645,7 +727,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
               <button
                 type="button"
-                aria-label="Open session"
+                aria-label={tProject("detail.aria.openSession")}
                 onClick={() => handleOpenChat(session.chat_id)}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-r from-[#42b7bd] to-[#d5a93a] text-[var(--color-white)]"
               >
@@ -722,7 +804,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       return (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <div className="text-sm font-medium text-[color:var(--color-text-primary)]">Contexts (0)</div>
+            <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
+              {tProject("context.headers.contextsWithCount", { count: 0 })}
+            </div>
             {onEdit && (
               <button
                 type="button"
@@ -730,12 +814,12 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
               >
                 <span aria-hidden>+</span>
-                <span>Add Context</span>
+                <span>{tProject("context.buttons.addContext")}</span>
               </button>
             )}
           </div>
           <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
-            No contexts available for this project yet.
+            {tProject("detail.messages.noContextsAvailable")}
           </div>
         </div>
       );
@@ -745,7 +829,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
-            Contexts ({contextItems.length})
+            {tProject("context.headers.contextsWithCount", {
+              count: contextItems.length,
+            })}
           </div>
           {onEdit && (
             <button
@@ -754,7 +840,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
               className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
             >
               <span aria-hidden>+</span>
-              <span>Add Context</span>
+              <span>{tProject("context.buttons.addContext")}</span>
             </button>
           )}
         </div>
@@ -799,7 +885,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                   type="button"
                   role="switch"
                   aria-checked={context.status !== 'inactive'}
-                  aria-label={`Toggle ${context.title}`}
+                  aria-label={tProject("context.aria.toggleContext", {
+                    title: context.title,
+                  })}
                   disabled
                   className="relative inline-flex h-[10px] w-[26px] items-center rounded-full bg-[var(--color-border-default)] transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] disabled:opacity-40 disabled:cursor-not-allowed"
                 >
@@ -815,7 +903,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                   onClick={() => handleOpenContextEditTab(context)}
                   disabled={!onEdit}
                   className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                  aria-label={`Edit ${context.title}`}
+                  aria-label={tProject("context.aria.editContext", {
+                    title: context.title,
+                  })}
                 >
                   <FiEdit2 className="h-3.5 w-3.5" />
                 </button>
@@ -823,7 +913,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                   type="button"
                   disabled
                   className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] opacity-40 cursor-not-allowed"
-                  aria-label={`Copy ${context.title}`}
+                  aria-label={tProject("context.aria.copyContext", {
+                    title: context.title,
+                  })}
                 >
                   <FiCopy className="h-3.5 w-3.5" />
                 </button>
@@ -841,7 +933,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     if (teamMembers.length === 0) {
       return (
         <p className="text-sm text-[color:var(--color-text-secondary)]">
-          No team members specified.
+          {tProject("detail.messages.noTeamMembers")}
         </p>
       );
     }
@@ -849,8 +941,8 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     return (
       <div className="space-y-2">
         {teamMembers.map((member) => {
-          const name = teamMemberName(member);
-          const role = toDisplayValue(member.role);
+          const name = teamMemberName(member, unknownMember);
+          const role = toDisplayValue(member.role, notSpecified);
           return (
             <div
               key={`${member.id}-${name}`}
@@ -875,12 +967,12 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     return (
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <DetailField
-          label="Models"
-          value={formatCollectionField(project.models)}
+          label={tProject("detail.labels.models")}
+          value={formatCollectionField(project.models, notSpecified)}
         />
         <DetailField
-          label="Agent selection policy"
-          value={toDisplayValue(project.agent_selection_policy)}
+          label={tProject("detail.labels.agentSelectionPolicy")}
+          value={toDisplayValue(project.agent_selection_policy, notSpecified)}
         />
       </div>
     );
@@ -939,7 +1031,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
         onPointerDown={handleDragStart}
         onKeyDown={handleKeyDown}
         role="separator"
-        aria-label="Resize project details panel"
+        aria-label={tProject("detail.aria.resizePanel")}
         tabIndex={0}
       />
 
@@ -973,11 +1065,11 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 strokeLinejoin="round"
               />
             </svg>
-            Project Details
+            {tProject("configurationTabs.header.projectDetails")}
           </span>
           <span className="text-xs font-normal text-[color:var(--color-text-secondary)]">
             <strong className="font-medium text-[color:var(--color-text-primary)]">
-              Created on
+              {tProject("detail.labels.createdOn")}
             </strong>{" "}
             {formatDateLabel(project?.created_at ?? "")}
           </span>
@@ -988,7 +1080,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
               <button
                 type="button"
                 onClick={() => onEdit?.(activeTab)}
-                aria-label="Edit project"
+                aria-label={tProject("detail.aria.editProject")}
                 className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
               >
                 <FiEdit2 className="h-3.5 w-3.5 text-[color:var(--color-text-primary)]" />
@@ -998,7 +1090,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={tCommon("actions.close")}
             className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
           >
             <img
@@ -1013,7 +1105,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="relative flex h-full w-48 flex-shrink-0 flex-col overflow-hidden border-r border-[var(--color-border-default)]">
-          {TABS.map((tab) => {
+          {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
@@ -1029,7 +1121,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                       : "text-[color:var(--color-text-secondary)] font-normal hover:bg-[var(--color-bg-muted)] focus-visible:bg-[var(--color-bg-muted)] active:bg-[var(--color-bg-muted)]"
                 }`}
                 aria-pressed={isActive}
-                aria-label={`${tab.label} tab`}
+                aria-label={tProject("configurationTabs.aria.tab", {
+                  tab: tab.label,
+                })}
               >
                 <span className="truncate">{tab.label}</span>
                 {isActive && (

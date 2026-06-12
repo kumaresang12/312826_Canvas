@@ -1,5 +1,6 @@
 import { DiffEditor } from "@monaco-editor/react";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   MdFolder,
   MdFolderOpen,
@@ -101,6 +102,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
   journeyId,
   autoLoad = true,
 }) => {
+  const { t } = useTranslation('pages');
   const { mode } = useTheme();
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const [resolvedHeightPx, setResolvedHeightPx] = useState<number | null>(null);
@@ -380,7 +382,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         );
       } catch (err) {
         setDiffError(
-          err instanceof Error ? err.message : "Failed to load file diff.",
+          err instanceof Error ? err.message : t('commitDiff.loadFileDiffFailed'),
         );
       } finally {
         setIsLoadingDiffFile(false);
@@ -404,7 +406,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
 
       try {
         if (!commitShas.previous_commit_sha) {
-          setDiffError("Base commit SHA is not available for comparison.");
+          setDiffError(t('commitDiff.baseShaUnavailable'));
           return;
         }
 
@@ -416,7 +418,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
           );
 
           if (mergedFiles.length === 0) {
-            setDiffError("No changed files found in pull request metadata.");
+            setDiffError(t('commitDiff.noPrFiles'));
             return;
           }
 
@@ -518,7 +520,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         }
 
         if (mergedFiles.length === 0) {
-          setDiffError("No changed files found between the selected commits.");
+          setDiffError(t('commitDiff.noChangedFiles'));
           return;
         }
 
@@ -526,7 +528,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         await handleSelectDiffFile(mergedFiles[0].filename, mergedFiles);
       } catch (err) {
         setDiffError(
-          err instanceof Error ? err.message : "Failed to load commit diff.",
+          err instanceof Error ? err.message : t('commitDiff.loadCommitDiffFailed'),
         );
       } finally {
         setIsComparingCommits(false);
@@ -622,7 +624,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
       await handleCompareCommitsRef.current(compareRefs);
     } catch (err) {
       setDiffError(
-        err instanceof Error ? err.message : "Failed to load diff details.",
+        err instanceof Error ? err.message : t('commitDiff.loadDiffDetailsFailed'),
       );
     }
   }, [baseBranchName, branchName, fetchBranchCommitShas]);
@@ -787,7 +789,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
               <ul className="py-1 px-1">{renderTree(diffFileTree)}</ul>
             ) : (
               <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
-                Changed files will appear here after comparing commits.
+                {t('commitDiff.changedFilesPlaceholder')}
               </div>
             )}
           </div>
@@ -815,7 +817,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
               />
             ) : isLoadingDiffFile || isComparingCommits ? (
               <div className="h-full flex items-center justify-center text-sm text-[var(--color-text-muted)]">
-                Loading diff…
+                {t('commitDiff.loadingDiff')}
               </div>
             ) : (
               <div className="h-full flex flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
@@ -832,7 +834,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
                   <path d="M12 20h9" />
                   <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                 </svg>
-                <span className="text-sm">No diff loaded.</span>
+                <span className="text-sm">{t('commitDiff.noDiffLoaded')}</span>
               </div>
             )}
           </div>

@@ -83,11 +83,5 @@
   },
   "profile": {
     "fallbackDisplayName": "Utilisateur"
-  },
-  "dialog": {
-    "archiveProjectTitle": "Archiver le projet ?",
-    "archiveProjectDescription": "Il est en état partagé et les étapes et tâches associées seront également affectées. Cette action peut être annulée ultérieurement.",
-    "deleteChatTitle": "Supprimer la discussion ?",
-    "deleteChatDescription": "Cette action est irréversible. La discussion sélectionnée sera définitivement supprimée."
   }
 }

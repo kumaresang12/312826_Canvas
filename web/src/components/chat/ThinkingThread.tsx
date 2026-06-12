@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   BsChevronDown,
   BsLightningCharge,
@@ -23,6 +24,7 @@ interface ThinkingThreadProps {
 }
 
 export default function ThinkingThread({ entries }: ThinkingThreadProps) {
+  const { t } = useTranslation('chat');
   const [expandedIndices, setExpandedIndices] = useState<Set<number>>(new Set());
   const [innerExpanded, setInnerExpanded] = useState<Set<string>>(new Set());
 
@@ -53,7 +55,7 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
   if (!entries || entries.length === 0) return null;
 
   return (
-    <div className="thinking-thread" aria-label="Reasoning steps">
+    <div className="thinking-thread" aria-label={t('thinkingThread.ariaLabel')}>
       {entries.map((entry, index) => {
         const isExpanded = expandedIndices.has(index);
         const isLast = index === entries.length - 1;
@@ -73,7 +75,7 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                 aria-expanded={hasExpanded ? isExpanded : undefined}
                 disabled={!hasExpanded}
               >
-                <span className="thinking-thread__sources-title">Sources</span>
+                <span className="thinking-thread__sources-title">{t('thinkingThread.sources')}</span>
                 {hasExpanded && (
                   <BsChevronDown
                     className={`thinking-thread__chevron ${isExpanded ? 'thinking-thread__chevron--open' : ''}`}
@@ -92,7 +94,7 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                           <div className="thinking-thread__meta-row">
                             {entry.mode && (
                               <div className="thinking-thread__meta-item">
-                                <strong>Mode:</strong> {entry.mode}
+                                <strong>{t('thinkingThread.mode')}</strong> {entry.mode}
                               </div>
                             )}
                             {entry.model && (
@@ -100,7 +102,7 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                                 className="thinking-thread__meta-item thinking-thread__meta-item--model"
                                 title={entry.model}
                               >
-                                <strong>Model:</strong>{' '}
+                                <strong>{t('thinkingThread.model')}</strong>{' '}
                                 <span className="thinking-thread__meta-value thinking-thread__meta-value--truncate">
                                   {entry.model}
                                 </span>
@@ -111,16 +113,16 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                         )}
                         {entry.eventSource && (
                           <div className="thinking-thread__meta-item" style={{ lineHeight: '10px' }}>
-                            <strong>Origin:</strong>{' '}
+                            <strong>{t('thinkingThread.origin')}</strong>{' '}
                             {entry.eventSource.trim().toLowerCase() === 'method1'
-                              ? 'Method One'
+                              ? t('thinkingThread.methodOne')
                               : entry.eventSource}
                           </div>
                         )}
                         {entry.reason && (
                           <div className="thinking-thread__meta-row">
                             <div className="thinking-thread__meta-item">
-                              <strong>Reason:</strong> {entry.reason}
+                              <strong>{t('thinkingThread.reason')}</strong> {entry.reason}
                             </div>
                           </div>
                         )}
@@ -151,8 +153,9 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
                               >
                                 <span className="thinking-thread__sources-item-text">
                                   {entry.eventSource === "LLM"
-                                    ? "Searched the Web: "
-                                    : "Searched the internal repositories:"} {links.length} Sources
+                                    ? t('thinkingThread.searchedWeb')
+                                    : t('thinkingThread.searchedInternal')}{' '}
+                                  {t('thinkingThread.sourcesCount', { count: links.length })}
                                 </span>
                                 <BsChevronDown
                                   className={`thinking-thread__chevron ${linksOpen ? 'thinking-thread__chevron--open' : ''}`}

@@ -1,0 +1,38 @@
+{
+  "canvas": {
+    "newTab": "New tab"
+  },
+  "journey": {
+    "saveActivity": "Save Activity",
+    "cancel": "Cancel",
+    "add": "Add",
+    "notAvailableInCollabChat": "Not available in collab chat",
+    "projectSettings": "Project Settings",
+    "save": "Save",
+    "moreOptions": "More Options",
+    "zoomOut": "Zoom Out",
+    "zoomIn": "Zoom In",
+    "fitToView": "Fit to View",
+    "pan": "Pan",
+    "viewOptions": "View Options",
+    "refresh": "Refresh",
+    "previewAfterRun": "Preview available after journey run starts",
+    "previewClickJourney": "Preview (click for Journey)",
+    "journeyClickPreview": "Journey (click for Preview)",
+    "togglePreviewJourneyAria": "Toggle between Preview and Journey",
+    "viewProject": "View Project",
+    "saveJourney": "Save Journey",
+    "menu": "Menu"
+  },
+  "chat": {
+    "copyMessage": "Copy message",
+    "history": "History",
+    "copied": "Copied",
+    "downloadMarkdown": "Download as Markdown",
+    "collabLockReason": "This chat is collaboration-only. Sending messages is disabled for collab-chat sessions."
+  },
+  "project": {
+    "downloadFile": "Download file",
+    "requiredToSave": "Required to save project"
+  }
+}

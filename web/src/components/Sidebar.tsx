@@ -179,6 +179,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   disableScroll = false,
 }) => {
   const { t } = useTranslation("sidebar");
+  const { t: tDialog } = useTranslation("dialogs");
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState("NewChat");
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
@@ -2859,8 +2860,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
-        promptTitle={t("dialog.archiveProjectTitle")}
-        promptDescription={t("dialog.archiveProjectDescription")}
+        promptTitle={tDialog("archiveProject.title")}
+        promptDescription={tDialog("archiveProject.description")}
         onConfirm={() => {
           void confirmProjectDelete();
         }}
@@ -2871,8 +2872,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         projectName={chatDeleteTarget?.chatTitle}
         isDeleting={isDeletingChat}
         onCancel={closeChatDeleteConfirmation}
-        promptTitle={t("dialog.deleteChatTitle")}
-        promptDescription={t("dialog.deleteChatDescription")}
+        promptTitle={tDialog("deleteChat.title")}
+        promptDescription={tDialog("deleteChat.description")}
         onConfirm={() => {
           void confirmChatDelete();
         }}
