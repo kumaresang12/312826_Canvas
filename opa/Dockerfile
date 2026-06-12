@@ -4,8 +4,8 @@ FROM openpolicyagent/opa:1.13.1-static
 WORKDIR /app
 
 # Copy policy and data into the image so runtime does not depend on S3 bundles.
-COPY opa/opa/policies /app/policies
-COPY opa/opa/data /app/data
+COPY opa/policies /app/policies
+COPY opa/data /app/data
 
 EXPOSE 8181
 EXPOSE 8282

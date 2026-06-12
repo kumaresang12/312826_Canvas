@@ -668,6 +668,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
+  onAddAssistantMessageOnly,
   isAgentCreationTab = false,
   previewEmptyState,
   initialAgent,
@@ -2359,6 +2360,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               })
             }
             onAddUserMessageOnly={onAddUserMessageOnly}
+            onAddAssistantMessageOnly={onAddAssistantMessageOnly}
             onHitlSubmit={async (providedInputs, hitlMeta) => {
               if (isChatMessageSendBlocked) return;
               if (!hitlMeta?.request_id) return;

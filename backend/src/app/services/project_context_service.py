@@ -228,6 +228,124 @@ def _try_download_text_content(
 		return None
 
 
+def _get_canvas_minio_client() -> MinioClient:
+	"""Build a MinIO client from Canvas settings."""
+	return MinioClient(
+		endpoint=settings.minio_endpoint,
+		access_key=settings.minio_access_key,
+		secret_key=settings.minio_secret_key,
+		secure=settings.minio_secure,
+	)
+
+
+def _build_context_attachment_path(tenant_id: str, project_id: UUID, filename: str) -> str:
+	"""Build a stable and safe object path for context attachments in Canvas MinIO."""
+	normalized_filename = filename.replace("\\", "/").split("/")[-1].strip()
+	base_name = Path(normalized_filename).name or "unnamed"
+	stem = Path(base_name).stem or "file"
+	suffix = Path(base_name).suffix
+
+	safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-") or "file"
+	safe_suffix = re.sub(r"[^A-Za-z0-9.]", "", suffix)
+	safe_filename = f"{safe_stem}{safe_suffix}" if safe_suffix else safe_stem
+
+	unique_filename = f"{uuid4()}_{safe_filename}"
+	return f"{tenant_id}/{project_id}/contexts/{unique_filename}"
+
+
+def _upload_files_to_canvas_minio(
+	tenant_id: str,
+	project_id: UUID,
+	all_files: list[tuple[str, bytes, str]],
+) -> dict[int, str]:
+	"""Upload context files to Canvas MinIO and return object path by flattened doc index."""
+	if not settings.minio_bucket_name:
+		raise ValidationError("minio_bucket_name is not configured")
+
+	minio_client = _get_canvas_minio_client()
+	uploaded_paths: dict[int, str] = {}
+
+	for doc_idx, (filename, file_content, content_type) in enumerate(all_files):
+		object_path = _build_context_attachment_path(tenant_id, project_id, filename)
+		minio_client.upload_stream(
+			bucket_name=settings.minio_bucket_name,
+			object_name=object_path,
+			data=file_content,
+			content_type=content_type,
+		)
+		uploaded_paths[doc_idx] = object_path
+
+	logger.info(
+		"Canvas MinIO upload complete | bucket=%s | uploaded_count=%d",
+		settings.minio_bucket_name,
+		len(uploaded_paths),
+	)
+	return uploaded_paths
+
+
+def _build_attachments_from_em_documents(documents: list[dict], source_id: str) -> list[dict]:
+	"""Normalize EM documents payload into project_context.attachments records."""
+	attachments: list[dict] = []
+	for idx, document in enumerate(documents):
+		if not isinstance(document, dict):
+			raise ValidationError(f"EM response documents[{idx}] must be an object")
+
+		document_id = str(document.get("document_id") or "").strip()
+		filename = str(document.get("filename") or "").strip()
+		minio_path = str(document.get("minio_path") or "").strip()
+		status = str(document.get("status") or "").strip()
+		if not document_id or not filename or not minio_path or not status:
+			raise ValidationError(
+				"EM response document is missing one or more required fields: "
+				"document_id, filename, minio_path, status"
+			)
+
+		file_size_raw = document.get("file_size")
+		file_size = file_size_raw if isinstance(file_size_raw, int) else None
+
+		attachments.append(
+			{
+				"em_document_id": document_id,
+				"em_minio_path": minio_path,
+				"canvas_filename": filename,
+				"status": status,
+				"file_size": file_size,
+				"source_id": str(document.get("source_id") or source_id),
+				"is_latest": bool(document.get("is_latest", True)),
+				"version": document.get("version"),
+			}
+		)
+
+	return attachments
+
+
+def _extract_presigned_urls_from_em_documents(documents: list[dict]) -> list[str]:
+	"""Extract presigned URLs from EM document records in response order."""
+	presigned_urls: list[str] = []
+	for idx, document in enumerate(documents):
+		if not isinstance(document, dict):
+			raise ValidationError(f"EM response documents[{idx}] must be an object")
+
+		info = document.get("presigned_url_info")
+		if not isinstance(info, dict):
+			continue
+
+		url = str(info.get("presigned_url") or "").strip()
+		if url:
+			presigned_urls.append(url)
+
+	return presigned_urls
+
+
+def _get_project_for_tenant(session: Session, tenant_id: str, project_id: UUID) -> Project:
+	statement = select(Project).where(
+		Project.project_id == project_id,
+		Project.tenant_id == tenant_id,
+	)
+	project = session.exec(statement).first()
+	if project is None:
+		raise NotFoundError("Project not found", resource="project")
+	return project
 def _get_chat_session_for_tenant(session: Session, tenant_id: str, chat_id: UUID) -> ChatSession:
 	statement = select(ChatSession).where(
 		ChatSession.chat_id == chat_id,
@@ -639,11 +757,18 @@ def create_batch_contexts_with_files(
 		documents = em_response.get("documents", [])
 		if not isinstance(ingestion_id, str) or not ingestion_id.strip():
 			raise ValidationError("Enterprise Memory ingestion API returned an invalid ingestion_id")
+		if not isinstance(documents, list):
+			raise ValidationError("Enterprise Memory response documents must be an array")
+		presigned_urls = _extract_presigned_urls_from_em_documents(documents)
 		
 		logger.info(
 			"EM ingestion accepted | ingestion_id=%s | document_count=%d",
 			ingestion_id,
 			len(documents),
+		)
+		logger.info(
+			"EM ingestion presigned URL count=%d",
+			len(presigned_urls),
 		)
 
 		canvas_minio_paths = _upload_files_to_canvas_minio(
@@ -664,10 +789,19 @@ def create_batch_contexts_with_files(
 			# Get documents for this context
 			doc_indices = context_file_mapping.get(ctx_idx, [])
 			context_attachments = []
+			context_presigned_urls: list[str] = []
 			
 			for doc_idx in doc_indices:
 				if doc_idx < len(documents):
 					doc = documents[doc_idx]
+					if not isinstance(doc, dict):
+						raise ValidationError(f"EM response documents[{doc_idx}] must be an object")
+					presigned_url_info = doc.get("presigned_url_info")
+					presigned_url = ""
+					if isinstance(presigned_url_info, dict):
+						presigned_url = str(presigned_url_info.get("presigned_url") or "").strip()
+					if presigned_url:
+						context_presigned_urls.append(presigned_url)
 					context_attachments.append({
 						"em_document_id": doc.get("document_id"),
 						"em_minio_path": doc.get("minio_path"),
@@ -685,6 +819,7 @@ def create_batch_contexts_with_files(
 				status="active",
 				ingestion_id=ingestion_id,
 				attachments=context_attachments,
+				presigned_urls=context_presigned_urls,
 				created_at=now,
 				updated_at=now,
 			)
@@ -699,6 +834,7 @@ def create_batch_contexts_with_files(
 						"context_title": context_title,
 						"ingestion_id": ingestion_id,
 						"attachments_count": len(context_attachments),
+						"presigned_urls_count": len(context_presigned_urls),
 					}
 				),
 			)
@@ -1208,6 +1344,7 @@ def update_project_context(
         context.context_title = resolved_context_title
         context.context_description = resolved_context_description
         context.attachments = updated_attachments
+        context.presigned_urls = _extract_presigned_urls_from_em_documents(documents)
         context.updated_at = now
 
         project.updated_at = now
