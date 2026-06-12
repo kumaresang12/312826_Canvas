@@ -1527,6 +1527,50 @@ export function useRemoveChatHistoryProjectContext() {
 
 
 /**
+ * Delete a project context by context_id.
+ * DELETE /v1/projects/{project_id}/context/{context_id}
+ */
+export function useDeleteProjectContext() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (projectId: string, contextId: string): Promise<void> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/${encodeURIComponent(contextId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+    },
+    [user],
+  );
+}
+
+
+/**
  * Create a new project.
  * POST /v1/projects (multipart/form-data)
  * Payload: project_name, chat_session_id, client, industry, team_members (JSON),

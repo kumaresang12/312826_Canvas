@@ -3181,7 +3181,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     >
                       <div className="app-canvas__journey-flow-wrapper">
                         {(askModeItems.length > 0 || activeSelectedAgent === "Ask" || Boolean(effectiveProjectId ?? sessionProjectId)) && (
-                          <div className="app-canvas__ask-mode-panel">
+                          <div className={askModeItems.length > 0 ? "app-canvas__ask-mode-panel" : undefined}>
                             <AskModeToolbar
                               isCopied={askModeCopied}
                               isProjectLinked={Boolean(
@@ -3243,37 +3243,39 @@ const Canvas: React.FC<CanvasProps> = ({
                                 }
                               }}
                             />
-                            <div
-                              ref={askModePanelBodyRef}
-                              className="app-canvas__ask-mode-panel-body"
-                            >
-                              <div className="app-canvas__ask-mode-panel-content">
-                                {askModeItems.map((item, i) => {
-                                  if (item.kind === "markdown")
-                                    return (
-                                      <MarkdownRenderer
-                                        key={i}
-                                        content={item.content}
-                                      />
-                                    );
-                                  if (item.kind === "videos")
-                                    return (
-                                      <McpVideoRenderer
-                                        key={i}
-                                        videos={item.items}
-                                      />
-                                    );
-                                  if (item.kind === "images")
-                                    return (
-                                      <McpImageRenderer
-                                        key={i}
-                                        images={item.items}
-                                      />
-                                    );
-                                  return null;
-                                })}
+                            {askModeItems.length > 0 && (
+                              <div
+                                ref={askModePanelBodyRef}
+                                className="app-canvas__ask-mode-panel-body"
+                              >
+                                <div className="app-canvas__ask-mode-panel-content">
+                                  {askModeItems.map((item, i) => {
+                                    if (item.kind === "markdown")
+                                      return (
+                                        <MarkdownRenderer
+                                          key={i}
+                                          content={item.content}
+                                        />
+                                      );
+                                    if (item.kind === "videos")
+                                      return (
+                                        <McpVideoRenderer
+                                          key={i}
+                                          videos={item.items}
+                                        />
+                                      );
+                                    if (item.kind === "images")
+                                      return (
+                                        <McpImageRenderer
+                                          key={i}
+                                          images={item.items}
+                                        />
+                                      );
+                                    return null;
+                                  })}
+                                </div>
                               </div>
-                            </div>
+                            )}
                           </div>
                         )}
                         {isPendingBindingActiveTab ? (

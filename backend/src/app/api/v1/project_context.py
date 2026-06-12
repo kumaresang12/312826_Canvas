@@ -29,6 +29,7 @@ from app.services.project_context_service import (
 	list_project_contexts,
 	create_batch_contexts_with_files,
 	update_project_context,
+	delete_project_context,
 	clear_existing_chat_history_boundary,
 	patch_context_chat_boundary_metadata,
 	remove_chat_history_from_project_context,
@@ -650,6 +651,50 @@ async def remove_chat_history_context_boundary(
 		raise HTTPException(
 			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
 			detail="Failed to remove chat history from project context",
+		) from e
+
+
+@router.delete(
+	"/{project_id}/context/{context_id}",
+	status_code=status.HTTP_200_OK,
+)
+async def delete_project_context_by_id(
+	project_id: UUID,
+	context_id: UUID,
+	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+	"""Delete a project context by context_id."""
+	try:
+		tenant_id, user_id = extract_tenant_and_user(credentials)
+		result = await run_in_threadpool(
+			delete_project_context,
+			tenant_id=tenant_id,
+			project_id=project_id,
+			context_id=context_id,
+		)
+
+		_emit_context_audit(
+			tenant_id=tenant_id,
+			user_id=str(user_id),
+			project_id=project_id,
+			context_id=context_id,
+			event_type="project.context.deleted",
+			message="Project context deleted.",
+		)
+
+		return result
+	except NotFoundError as e:
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else "Not found"),
+		) from e
+	except HTTPException:
+		raise
+	except Exception as e:
+		logger.error("Unexpected error while deleting project context: %s", e, exc_info=True)
+		raise HTTPException(
+			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+			detail="Failed to delete project context",
 		) from e
 
 
