@@ -37,6 +37,7 @@ from app.services.chat_service import (
     should_inject_project_context,
     _log_project_context_message,
     _format_message_with_project_context,
+    _is_first_message,
 )
 from app.helpers.conversation_helpers import get_conversation_history_with_raw_content
 from app.services.project_context_service import get_chat_history_boundary
@@ -101,18 +102,22 @@ def _prepare_message_for_ih_with_optional_project_context(
     if not project_context:
         return user_message, "empty_project_context"
 
-    _log_project_context_message(
-        chat_id=chat_id,
-        project_id=project_id,
-        tenant_id=tenant_id,
-        user_id=user_id,
-        project_context=project_context,
-    )
-    logger.debug(
-        "Logged project context for chat %s: %s",
-        chat_id,
-        json.dumps(project_context, default=str),
-    )
+    # Only log the project context message to conversation_history on the first
+    # message — subsequent messages still get the marker in the IH payload but
+    # we don't want duplicate system rows accumulating in history.
+    if trigger_reason != "project_linked" or _is_first_message(chat_id, tenant_id):
+        _log_project_context_message(
+            chat_id=chat_id,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_context=project_context,
+        )
+        logger.debug(
+            "Logged project context for chat %s: %s",
+            chat_id,
+            json.dumps(project_context, default=str),
+        )
 
     message_to_send = _format_message_with_project_context(
         user_message,

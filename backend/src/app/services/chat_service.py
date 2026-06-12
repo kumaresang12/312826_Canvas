@@ -166,10 +166,7 @@ def should_inject_project_context(
     if not project_id:
         return False, "project_not_linked"
 
-    if not _is_first_message(chat_id, tenant_id):
-        return False, "not_first_message"
-
-    return True, "first_message_in_project_chat"
+    return True, "project_linked"
 
 
 def _log_project_context_message(
