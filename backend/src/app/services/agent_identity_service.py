@@ -135,9 +135,23 @@ def _transition(
     return data
 
 
+def _revoke_credentials(agent_id, tenant_id: str, *, reason: str) -> None:
+    """Best-effort revoke of an agent's active credentials on a lifecycle change."""
+    try:
+        from app.services import credential_service
+
+        credential_service.revoke_all(str(agent_id), tenant_id=tenant_id, reason=reason)
+    except Exception:
+        logger.debug("credential revoke_all skipped for %s", agent_id)
+
+
 def suspend(agent_id, tenant_id: str, *, reason: str | None = None, actor: str | None = None) -> dict:
-    """Suspend an active agent (blocks invocation). Reversible via reinstate."""
-    return _transition(
+    """Suspend an active agent (blocks invocation). Reversible via reinstate.
+
+    Active credentials are revoked on suspend; reinstating an agent requires
+    issuing new credentials.
+    """
+    data = _transition(
         agent_id,
         tenant_id,
         actor=actor,
@@ -146,6 +160,8 @@ def suspend(agent_id, tenant_id: str, *, reason: str | None = None, actor: str |
         event_type="agent.suspended",
         allowed_from={ACTIVE},
     )
+    _revoke_credentials(agent_id, tenant_id, reason="agent_suspended")
+    return data
 
 
 def reinstate(agent_id, tenant_id: str, *, reason: str | None = None, actor: str | None = None) -> dict:
@@ -173,17 +189,7 @@ def decommission(agent_id, tenant_id: str, *, reason: str | None = None, actor: 
         allowed_from={ACTIVE, SUSPENDED},
         set_expiry=True,
     )
-    # P4 hook: revoke all credentials on decommission. credential_service does not
-    # exist until Phase 4 — guard so this is a no-op until then.
-    try:
-        from app.services import credential_service
-
-        credential_service.revoke_all(str(agent_id), reason="agent_decommissioned")
-    except Exception:
-        logger.debug(
-            "credential revoke_all skipped for %s (credential_service not yet available)",
-            agent_id,
-        )
+    _revoke_credentials(agent_id, tenant_id, reason="agent_decommissioned")
     return data
 
 

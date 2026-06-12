@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from pydantic import model_validator
 from sqlalchemy.orm import declared_attr
 
-from app.core.ids import generate_agent_public_id
+from app.core.ids import generate_agent_public_id, generate_credential_id
 
 
 # UUID Helper
@@ -1208,3 +1208,59 @@ class Agent(SQLModel, table=True):
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default="false"),
     )
+
+
+class AgentCredential(SQLModel, table=True):
+    """Hashed, revocable agent credentials (RIAI-6196, Phase 4).
+
+    Only the sha256 hash of a credential is ever stored — the raw key is shown
+    once at issuance and is unrecoverable thereafter.
+    """
+
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "agent_credential"
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active', 'revoked')",
+            name="agent_credential_status_check",
+        ),
+        Index("ix_agent_credential_agent_status", "agent_id", "status"),
+        Index("ix_agent_credential_key_hash", "key_hash"),
+    )
+
+    cred_id: str = Field(
+        default_factory=generate_credential_id,
+        sa_column=Column(String(40), primary_key=True),
+    )
+    agent_id: uuid.UUID = Field(
+        sa_column=Column(
+            ForeignKey("agent.agent_id", ondelete="CASCADE"), nullable=False, index=True
+        )
+    )
+    tenant_id: str = Field(sa_column=Column(String(255), nullable=False, index=True))
+
+    # sha256 hex digest of the raw key — never the plaintext.
+    key_hash: str = Field(sa_column=Column(String(64), nullable=False))
+    # Short, non-secret prefix of the raw key for display/identification.
+    key_prefix: Optional[str] = Field(default=None, sa_column=Column(String(16), nullable=True))
+
+    status: str = Field(
+        default="active",
+        sa_column=Column(String(20), nullable=False, server_default="active"),
+    )
+    created_by: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+    expires_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    revoked_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    revoke_reason: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))

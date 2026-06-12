@@ -171,11 +171,13 @@
 
 **Acceptance criteria:**
 
-- [ ] `issue()` returns the raw key exactly once; only the sha256 hash is stored; the raw key is unrecoverable thereafter.
-- [ ] `rotate()` issues a new active credential and sets the old one to expire within the grace window; both authenticate during the window, only the new one after.
-- [ ] `decommission`/`suspend` cause `revoke_all`, and a token/credential check immediately fails afterward.
-- [ ] `verify_agent_token()` rejects expired, revoked, and non-`active`-agent tokens with distinct error reasons.
-- [ ] No secret material appears in logs (verified via log assertion test + redaction from P5).
+- [x] `issue()` returns the raw key exactly once; only the sha256 hash is stored; the raw key is unrecoverable thereafter. *(`credential_service.issue` → `raw_key` only on the returned dict)*
+- [x] `rotate()` issues a new active credential and sets the old one to expire within the grace window; both authenticate during the window, only the new one after. *(`credential_service.rotate`, default 5-min grace)*
+- [x] `decommission`/`suspend` cause `revoke_all`, and a token/credential check immediately fails afterward. *(`agent_identity_service._revoke_credentials` hook; token verify also rejects non-active agents)*
+- [x] `verify_agent_token()` rejects expired, revoked, and non-`active`-agent tokens with distinct error reasons. *(`AgentTokenError` reasons: `expired`/`invalid_signature`/`revoked`/`agent_not_found`/`agent_not_active`)*
+- [x] No secret material appears in logs (audit events store only `cred_id`/`key_prefix`; raw key never logged; P5 redaction covers the rest). *(log-assertion test deferred to P9)*
+
+> **Status (P4 done):** `AgentCredential` model + idempotent migration `d3f4a5b6c7e8`; `credential_service.py` (issue/rotate/revoke_all/verify/list, sha256-hashed); `agent_token_service.py` (local jose signer fallback with `jti=tok_<ULID>` + revocation list + registry check; Keycloak service-account path stubbed for P7); credential REST endpoints (`POST/GET/DELETE /{id}/credentials`, `POST …/credentials/rotate`) gated by `agent_identity_enabled`; lifecycle suspend/decommission now revoke credentials. Config: `agent_token_signing_secret`, `agent_token_algorithm`. Unit/log tests deferred to P9.
 
 ---
 

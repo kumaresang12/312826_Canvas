@@ -327,6 +327,14 @@ class Settings(BaseSettings):
         default=False,
         description="When OPA is unreachable: false = fail-closed (deny, recommended for prod), true = fail-open (allow + log)",
     )
+    agent_token_signing_secret: str = Field(
+        default="",
+        description="Signing key for locally-issued agent identity tokens (HS256 secret or RS256 private key PEM). Empty disables local token issuance; production should use Keycloak service accounts.",
+    )
+    agent_token_algorithm: str = Field(
+        default="HS256",
+        description="JWS algorithm for locally-issued agent identity tokens (HS256 or RS256)",
+    )
 
     class Config:
         env_file = ".env"

@@ -193,6 +193,14 @@ class AgentLifecycleActionRequest(BaseModel):
     reason: str | None = None
 
 
+class AgentCredentialActionRequest(BaseModel):
+    """Body for credential issue/rotate/revoke actions (RIAI-6196, Phase 4)."""
+
+    ttl_hours: int | None = None
+    grace_minutes: int | None = None
+    reason: str | None = None
+
+
 class AgentChatMessage(BaseModel):
     role: str   # "user" | "assistant"
     content: str

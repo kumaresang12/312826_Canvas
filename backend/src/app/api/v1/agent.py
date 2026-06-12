@@ -24,6 +24,7 @@ from app.core.security import extract_tenant_and_user
 from app.models.agent import (
     AgentBuildRequest,
     AgentChatRequest,
+    AgentCredentialActionRequest,
     AgentExecuteRequest,
     AgentExecuteResponse,
     AgentLifecycleActionRequest,
@@ -48,6 +49,7 @@ from app.services import (
     http_agent_service,
     agent_identity_service,
     authorization_service,
+    credential_service,
 )
 from app.core import permissions
 from app.services.agent_service import (
@@ -844,6 +846,108 @@ def decommission_agent(
         )
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message)
+
+
+def _require_identity_enabled() -> None:
+    if not settings.agent_identity_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Agent Identity System is disabled",
+        )
+
+
+def _load_agent_or_404(agent_id: str, tenant_id: str) -> dict:
+    agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+    return agent
+
+
+@router.post(
+    "/{agent_id}/credentials",
+    status_code=status.HTTP_201_CREATED,
+    summary="Issue a new agent credential (raw key returned once)",
+)
+def issue_agent_credential(
+    agent_id: str,
+    body: AgentCredentialActionRequest | None = None,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    _require_identity_enabled()
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+    _load_agent_or_404(agent_id, tenant_id)
+    return credential_service.issue(
+        agent_id,
+        tenant_id,
+        actor=user_id,
+        ttl_hours=(body.ttl_hours if body else None),
+    )
+
+
+@router.post(
+    "/{agent_id}/credentials/rotate",
+    status_code=status.HTTP_201_CREATED,
+    summary="Rotate agent credentials (new key issued, old ones expire after a grace window)",
+)
+def rotate_agent_credential(
+    agent_id: str,
+    body: AgentCredentialActionRequest | None = None,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    _require_identity_enabled()
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+    _load_agent_or_404(agent_id, tenant_id)
+    kwargs: dict = {"actor": user_id, "ttl_hours": (body.ttl_hours if body else None)}
+    if body and body.grace_minutes is not None:
+        kwargs["grace_minutes"] = body.grace_minutes
+    return credential_service.rotate(agent_id, tenant_id, **kwargs)
+
+
+@router.get(
+    "/{agent_id}/credentials",
+    summary="List agent credential metadata (no secrets)",
+)
+def list_agent_credentials(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    _require_identity_enabled()
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+    _load_agent_or_404(agent_id, tenant_id)
+    return credential_service.list_credentials(agent_id, tenant_id)
+
+
+@router.delete(
+    "/{agent_id}/credentials",
+    summary="Revoke all active credentials for an agent",
+)
+def revoke_agent_credentials(
+    agent_id: str,
+    body: AgentCredentialActionRequest | None = None,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    _require_identity_enabled()
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+    _load_agent_or_404(agent_id, tenant_id)
+    revoked = credential_service.revoke_all(
+        agent_id,
+        tenant_id=tenant_id,
+        reason=(body.reason if body else None),
+        actor=user_id,
+    )
+    return {"agent_id": agent_id, "revoked_count": revoked}
 
 
 @router.get(
