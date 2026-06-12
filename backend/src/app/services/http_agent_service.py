@@ -426,11 +426,21 @@ warnings.filterwarnings("ignore", message="Core Pydantic V1", category=UserWarni
 warnings.filterwarnings("ignore", message="The default value of `allowed_objects`")
 
 import asyncio
+import logging
 import os
+import sys
 import time
 from pathlib import Path
 import httpx
 from dotenv import load_dotenv
+
+# Lambda does not configure child loggers — bootstrap before importing agent code.
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(name)s %(levelname)s %(message)s",
+    stream=sys.stdout,
+    force=True,
+)
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -755,9 +765,19 @@ warnings.filterwarnings("ignore", message="Core Pydantic V1", category=UserWarni
 warnings.filterwarnings("ignore", message="The default value of `allowed_objects`")
 
 import asyncio
+import logging
 import os
+import sys
 import time
 from pathlib import Path
+
+# Lambda does not configure child loggers — bootstrap before importing agent code.
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(name)s %(levelname)s %(message)s",
+    stream=sys.stdout,
+    force=True,
+)
 
 import httpx
 from dotenv import load_dotenv
