@@ -924,16 +924,26 @@ function hasPrimaryAgentMapping(value: unknown): boolean {
     if (typeof source === "string") {
       try {
         const parsed = JSON.parse(source);
-        return parsed && typeof parsed === "object"
-          ? (parsed as Record<string, unknown>)
-          : null;
+        if (!parsed || typeof parsed !== "object") return null;
+        if (Array.isArray(parsed)) {
+          const first = parsed.find(
+            (item) => item && typeof item === "object",
+          ) as Record<string, unknown> | undefined;
+          return first ?? null;
+        }
+        return parsed as Record<string, unknown>;
       } catch {
         return null;
       }
     }
-    return typeof source === "object"
-      ? (source as Record<string, unknown>)
-      : null;
+    if (typeof source !== "object") return null;
+    if (Array.isArray(source)) {
+      const first = source.find(
+        (item) => item && typeof item === "object",
+      ) as Record<string, unknown> | undefined;
+      return first ?? null;
+    }
+    return source as Record<string, unknown>;
   };
 
   const agentMatches = parseAgentMatches(
@@ -952,6 +962,7 @@ function hasPrimaryAgentMapping(value: unknown): boolean {
         "primary_agent_id",
         "primaryAgentName",
         "primary_agent_name",
+        "stepAgentId",
         "agentId",
         "agent_id",
         "agentName",
@@ -964,6 +975,14 @@ function hasPrimaryAgentMapping(value: unknown): boolean {
 
   if (record.agent) {
     return hasAgentLikeValue(record.agent);
+  }
+
+  if (record.agentMetadata) {
+    return hasAgentLikeValue(record.agentMetadata);
+  }
+
+  if (record.mappedAgent || record.mapped_agent) {
+    return hasAgentLikeValue(record.mappedAgent ?? record.mapped_agent);
   }
 
   return false;
@@ -1481,7 +1500,7 @@ const StepStatusBadge: React.FC<{
   status?: string;
   definitionStatus?: string;
   hasAgent?: boolean;
-}> = ({ status, definitionStatus }) => {
+}> = ({ status, definitionStatus, hasAgent = false }) => {
   const ns = typeof status === "string" ? status.trim().toLowerCase() : "";
   const nds =
     typeof definitionStatus === "string"
@@ -1496,6 +1515,7 @@ const StepStatusBadge: React.FC<{
     ns === "started";
   const isReady = ns === "ready" || ns === "pending";
   const isReview = ns === "review";
+  const isReviewMissingAgent = isReview && !hasAgent;
   const isUnderReview = ns === "under_review" || ns === "under review";
   const isFailed = ns === "failed" || (ns.length > 0 && ns.endsWith("_failed"));
   const isDraft = nds === "draft";
@@ -1552,7 +1572,7 @@ const StepStatusBadge: React.FC<{
         />
       ),
     };
-  } else if (isReview) {
+  } else if (isReviewMissingAgent) {
     badge = {
       bg: "var(--color-error, #dc2626)",
       color: "var(--color-white)",
@@ -1680,7 +1700,7 @@ const StepItem: React.FC<StepItemProps> = ({
       | string
       | undefined) ??
     ((step as Record<string, unknown>).definitionStatus as string | undefined);
-  const hasAgent = Boolean(step.agent?.name);
+  const hasAgent = hasPrimaryAgentMapping(step);
 
   const statusText =
     effectiveStatus === "active" || effectiveStatus === "running"

@@ -109,11 +109,10 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
 
     const resolvedMapStepId = overviewFormData.mappedStepId ?? step.mapStepId ?? null;
     const hasDescription = overviewFormData.description.trim().length > 0;
-    const hasMappedStep =
-      resolvedMapStepId != null && String(resolvedMapStepId).trim().length > 0;
+    const hasTitle = overviewFormData.stepName.trim().length > 0;
     const isManuallyAddedStep =
       step.mapStepId === null || step.mapStepId === undefined;
-    const hasDefinitionDetails = hasDescription && (isManuallyAddedStep || hasMappedStep);
+    const hasDefinitionDetails = hasTitle && hasDescription;
     const nextDefinitionStatus =
       typeof step.definitionStatus === 'string' || isManuallyAddedStep
         ? hasDefinitionDetails
@@ -122,25 +121,40 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         : undefined;
     const nextStatus = step.agent ? 'ready' : 'review';
 
+    const nextStepPatch: Partial<StrategyFlowStep> & Record<string, unknown> = {
+      title: overviewFormData.stepName,
+      description: overviewFormData.description,
+      stepDescription: overviewFormData.description,
+      step_description: overviewFormData.description,
+      Description: overviewFormData.description,
+      stepType: overviewFormData.stepType,
+      execution_mode: overviewFormData.execution_mode,
+      mapStepId: isManuallyAddedStep ? null : resolvedMapStepId,
+      users: stepUsers ?? [],
+      status: nextStatus,
+      ...(nextDefinitionStatus !== undefined
+        ? { definitionStatus: nextDefinitionStatus, definition_status: nextDefinitionStatus }
+        : {}),
+    };
+
+    const syncStep = (candidate: StrategyFlowStep): StrategyFlowStep =>
+      candidate.id === stepId
+        ? ({
+            ...candidate,
+            ...nextStepPatch,
+          } as StrategyFlowStep)
+        : candidate;
+
     const nextDoc = {
       ...storeDocument,
-      steps: storeDocument.steps.map((s) =>
-        s.id === stepId
-          ? {
-              ...s,
-              title: overviewFormData.stepName,
-              description: overviewFormData.description,
-              stepType: overviewFormData.stepType,
-              execution_mode: overviewFormData.execution_mode,
-              mapStepId: isManuallyAddedStep ? null : resolvedMapStepId,
-              users: stepUsers ?? [],
-              status: nextStatus,
-              ...(nextDefinitionStatus !== undefined
-                ? { definitionStatus: nextDefinitionStatus }
-                : {}),
-            }
-          : s,
-      ),
+      steps: storeDocument.steps.map((s) => syncStep(s)),
+      phases: (storeDocument.phases ?? []).map((phase) => ({
+        ...phase,
+        subPhases: (phase.subPhases ?? []).map((subPhase) => ({
+          ...subPhase,
+          steps: (subPhase.steps ?? []).map((phaseStep) => syncStep(phaseStep)),
+        })),
+      })),
     };
 
     setIsSaving(true);

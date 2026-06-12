@@ -4,6 +4,7 @@ import json
 import time
 import difflib
 import httpx
+import copy
 from collections.abc import AsyncGenerator
 from typing import AsyncIterator
 from uuid import UUID
@@ -50,7 +51,7 @@ from app.services.journey_service import (
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
-from app.helpers.journey_helpers import format_flow_changes_plain_english
+from app.helpers.journey_helpers import append_or_create_draft, format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
@@ -194,6 +195,245 @@ def _build_identity_key(item: dict, kind: str) -> str:
     phase_id = str(item.get("phaseId") or "")
     parent_id = str(item.get("parentStepId") or "")
     return f"tmp:{kind}:{title}:{phase_id}:{parent_id}"
+
+
+def _normalized_text(value: object) -> str:
+    return str(value or "").strip()
+
+
+def _step_title(step: dict) -> str:
+    return _normalized_text(
+        step.get("title")
+        or step.get("stepName")
+        or step.get("Step Name")
+        or step.get("step_full_name")
+    )
+
+
+def _step_description(step: dict) -> str:
+    # Respect explicitly provided alias values, including empty-string clears.
+    for key in ("description", "stepDescription", "step_description", "Description"):
+        if key in step:
+            return _normalized_text(step.get(key))
+
+    return _normalized_text(
+        step.get("description")
+        or step.get("stepDescription")
+        or step.get("step_description")
+        or step.get("Description")
+    )
+
+
+def _sync_description_aliases(step: dict) -> None:
+    """Mirror an explicit description alias value into all description aliases.
+
+    This preserves user intent when clearing description to an empty string and
+    prevents stale alias values from being resurrected.
+    """
+    if not isinstance(step, dict):
+        return
+
+    explicit_key = next(
+        (
+            key
+            for key in ("description", "stepDescription", "step_description", "Description")
+            if key in step
+        ),
+        None,
+    )
+    if explicit_key is None:
+        return
+
+    value = step.get(explicit_key)
+    for key in ("description", "stepDescription", "step_description", "Description"):
+        step[key] = value
+
+
+def _step_is_ready_for_ih(step: dict) -> bool:
+    # Activity name is mandatory; IH readiness requires a non-empty description too.
+    return bool(_step_title(step) and _step_description(step))
+
+
+def _iter_unique_steps(flow: dict | None) -> list[dict]:
+    if not isinstance(flow, dict):
+        return []
+
+    steps: list[dict] = []
+    seen_ids: set[str] = set()
+    seen_obj_ids: set[int] = set()
+
+    def _add(step_obj: object) -> None:
+        if not isinstance(step_obj, dict):
+            return
+        obj_id = id(step_obj)
+        if obj_id in seen_obj_ids:
+            return
+        seen_obj_ids.add(obj_id)
+
+        step_id = _normalized_text(step_obj.get("id"))
+        if step_id:
+            if step_id in seen_ids:
+                return
+            seen_ids.add(step_id)
+
+        steps.append(step_obj)
+
+    for step in list(flow.get("steps") or []):
+        _add(step)
+
+    for phase in list(flow.get("phases") or []):
+        if not isinstance(phase, dict):
+            continue
+        for subphase in list(phase.get("subPhases") or []):
+            if not isinstance(subphase, dict):
+                continue
+            for step in list(subphase.get("steps") or []):
+                _add(step)
+
+    return steps
+
+
+def _normalize_activity_definition_status(flow: dict | None) -> dict:
+    """Normalize activity status and auto-assign agents to new complete steps.
+    
+    Rules:
+    1. If activity has both title AND description → status = "defined", auto-assign agent
+    2. If activity missing description → status = "draft", no IH trigger
+    3. If activity was "defined" but description removed → revert to "draft"
+    """
+    normalized = copy.deepcopy(flow) if isinstance(flow, dict) else {}
+
+    for step in _iter_unique_steps(normalized):
+        if not _step_title(step):
+            # Ignore malformed/placeholder objects.
+            continue
+
+        _sync_description_aliases(step)
+        
+        # Determine status: draft if missing description, defined if complete
+        definition_status = "defined" if _step_is_ready_for_ih(step) else "draft"
+        step["definitionStatus"] = definition_status
+        step["definition_status"] = definition_status
+
+    return normalized
+
+
+def _auto_map_agent_to_new_steps(
+    current_flow: dict | None,
+    incoming_flow: dict | None,
+) -> dict:
+    """Auto-assign agents to newly created complete activities.
+    
+    When a new step is created with both title and description:
+    - Mark it for agent assignment if no agent is already assigned
+    - IH will handle agent matching in the stream response
+    """
+    if not isinstance(incoming_flow, dict):
+        return incoming_flow or {}
+
+    current_steps_by_id: dict[str, dict] = {}
+    for step in _iter_unique_steps(current_flow if isinstance(current_flow, dict) else {}):
+        step_id = _normalized_text(step.get("id"))
+        if step_id:
+            current_steps_by_id[step_id] = step
+
+    incoming_normalized = copy.deepcopy(incoming_flow) if isinstance(incoming_flow, dict) else {}
+
+    for incoming_step in _iter_unique_steps(incoming_normalized):
+        incoming_id = _normalized_text(incoming_step.get("id"))
+        incoming_title = _step_title(incoming_step)
+        
+        # Only process steps with valid IDs and titles
+        if not incoming_id or not incoming_title:
+            continue
+
+        # Check if this is a new step (not in current flow)
+        is_new_step = incoming_id not in current_steps_by_id
+
+        # Check if step is complete (has both title and description)
+        is_complete = _step_is_ready_for_ih(incoming_step)
+
+        # If new and complete, mark for agent assignment
+        if is_new_step and is_complete:
+            # Add marker for IH stream handler to assign agent
+            incoming_step["_auto_assign_agent"] = True
+            logger.info(
+                f"Marked new complete activity '{incoming_title}' (id={incoming_id}) for auto-agent assignment"
+            )
+
+    return incoming_normalized
+
+
+def _has_incomplete_activity_changes(current_flow: dict | None, incoming_flow: dict | None) -> bool:
+    """Detect new or changed activities that are incomplete (missing description)."""
+    if not isinstance(incoming_flow, dict):
+        return False
+
+    current_steps_by_id: dict[str, dict] = {}
+    for step in _iter_unique_steps(current_flow if isinstance(current_flow, dict) else {}):
+        step_id = _normalized_text(step.get("id"))
+        if step_id:
+            current_steps_by_id[step_id] = step
+
+    for incoming_step in _iter_unique_steps(incoming_flow):
+        incoming_title = _step_title(incoming_step)
+        if not incoming_title:
+            continue
+
+        if _step_is_ready_for_ih(incoming_step):
+            continue
+
+        incoming_id = _normalized_text(incoming_step.get("id"))
+        if not incoming_id:
+            return True
+
+        current_step = current_steps_by_id.get(incoming_id)
+        if current_step is None:
+            return True
+
+        title_changed = _step_title(current_step) != incoming_title
+        description_changed = _step_description(current_step) != _step_description(incoming_step)
+        if title_changed or description_changed:
+            return True
+
+    return False
+
+
+def _has_downgraded_activity(current_flow: dict | None, incoming_flow: dict | None) -> bool:
+    """Detect activities that were previously complete/ready but are now incomplete (e.g., description removed).
+    
+    Handles Scenario 2: Activity was synced to IH, but user removed the description.
+    In this case, activity must revert to Draft and skip IH trigger.
+    """
+    if not isinstance(current_flow, dict) or not isinstance(incoming_flow, dict):
+        return False
+
+    current_steps_by_id: dict[str, dict] = {}
+    for step in _iter_unique_steps(current_flow):
+        step_id = _normalized_text(step.get("id"))
+        if step_id:
+            current_steps_by_id[step_id] = step
+
+    for incoming_step in _iter_unique_steps(incoming_flow):
+        incoming_id = _normalized_text(incoming_step.get("id"))
+        if not incoming_id:
+            continue
+
+        incoming_title = _step_title(incoming_step)
+        if not incoming_title:
+            continue
+
+        current_step = current_steps_by_id.get(incoming_id)
+        if current_step is None:
+            continue
+
+        current_was_ready = _step_is_ready_for_ih(current_step)
+        incoming_is_ready = _step_is_ready_for_ih(incoming_step)
+
+        if current_was_ready and not incoming_is_ready:
+            return True
+
+    return False
 
 
 def _changed_fields(old_obj: dict, new_obj: dict, ignored: set[str]) -> dict[str, dict]:
@@ -594,11 +834,23 @@ async def api_get_journey_template(
     template_type: TemplateType | None = Query(default=None, description="Optional template type filter"),
     role: list[str] | None = Query(default=None, description="Filter templates containing all provided roles"),
     industry: list[str] | None = Query(default=None, description="Filter templates containing all provided industries"),
-    buyer_persona: list[str] = Query(
-        default_factory=list,
+    buyer_persona_group: list[str] | None = Query(
+        default=None,
         description=(
-            "Filter templates matching any provided buyer persona object as JSON. "
-            "Example: ?buyer_persona={\"group\":\"Cybersecurity\",\"cxo_level\":[\"CIO\"],\"vp_level\":[]}"
+            "Buyer persona group filter. Provide repeated params for OR semantics "
+            "(example: ?buyer_persona_group=Song&buyer_persona_group=Talent)."
+        ),
+    ),
+    cxo_level: list[str] | None = Query(
+        default=None,
+        description=(
+            "Buyer persona CxO level filter. Provide repeated params for OR semantics."
+        ),
+    ),
+    vp_level: list[str] | None = Query(
+        default=None,
+        description=(
+            "Buyer persona VP level filter. Provide repeated params for OR semantics."
         ),
     ),
     description: str | None = Query(
@@ -621,7 +873,9 @@ async def api_get_journey_template(
             template_type=template_type.value if template_type is not None else None,
             role=role,
             industry=industry,
-            buyer_persona=buyer_persona,
+            buyer_persona_group=buyer_persona_group,
+            cxo_level=cxo_level,
+            vp_level=vp_level,
             description=description,
         )
 
@@ -780,8 +1034,13 @@ async def api_update_journey_draft(
             user_id=user_id,
         )
 
+        normalized_flow = _normalize_activity_definition_status(request.flow_json)
+        
+        # Auto-assign agents to new complete activities
+        normalized_flow = _auto_map_agent_to_new_steps(current_flow, normalized_flow)
+
         current_json = json.dumps(current_flow, indent=2, sort_keys=True)
-        incoming_json = json.dumps(request.flow_json, indent=2, sort_keys=True)
+        incoming_json = json.dumps(normalized_flow, indent=2, sort_keys=True)
         # diff_lines = difflib.unified_diff(
         #     current_json.splitlines(),
         #     incoming_json.splitlines(),
@@ -791,7 +1050,7 @@ async def api_update_journey_draft(
         # )
         # diff_text = "\n".join(diff_lines) or "(no changes detected)"
 
-        change_lines = format_flow_changes_plain_english(current_flow, request.flow_json)
+        change_lines = format_flow_changes_plain_english(current_flow, normalized_flow)
         changes_text = "\n".join(change_lines) or "(no changes detected)"
         
 
@@ -812,7 +1071,7 @@ async def api_update_journey_draft(
         # New behavior: send only the plain-English change lines as the IH message.
         message = changes_text
 
-        if isinstance(request.flow_json, dict):
+        if isinstance(normalized_flow, dict):
             _emit_step_phase_audits(
                 tenant_id=tenant_id,
                 user_id=str(user_id),
@@ -820,19 +1079,19 @@ async def api_update_journey_draft(
                 project_id=project_id,
                 journey_id=journey_id,
                 current_flow=current_flow,
-                incoming_flow=request.flow_json,
+                incoming_flow=normalized_flow,
                 access_token=credentials.credentials if credentials else None,
             )
 
-            removed_step_ids = _extract_removed_step_ids(current_flow, request.flow_json)
+            removed_step_ids = _extract_removed_step_ids(current_flow, normalized_flow)
             if removed_step_ids:
                 soft_delete_worklist_tasks_by_step_ids(
                     tenant_id=tenant_id,
                     step_ids=removed_step_ids,
                 )
 
-        step_count = len(request.flow_json.get("steps", [])) if isinstance(request.flow_json, dict) else 0
-        phase_count = len(request.flow_json.get("phases", [])) if isinstance(request.flow_json, dict) else 0
+        step_count = len(normalized_flow.get("steps", [])) if isinstance(normalized_flow, dict) else 0
+        phase_count = len(normalized_flow.get("phases", [])) if isinstance(normalized_flow, dict) else 0
         emit_audit_event(
             event_type="journey_draft.saved",
             resource_type="journey_draft",
@@ -850,6 +1109,27 @@ async def api_update_journey_draft(
             },
         )
 
+        if _has_incomplete_activity_changes(current_flow, normalized_flow) or _has_downgraded_activity(current_flow, normalized_flow):
+            append_or_create_draft(
+                journey_id=journey_id,
+                project_id=project_id,
+                flow_json=normalized_flow,
+            )
+
+            async def _local_only_draft_stream() -> AsyncGenerator[str, None]:
+                metadata = {
+                    "type": "system_generated",
+                    "metadata": {
+                        "event": "journey_draft_saved",
+                        "journey_id": str(journey_id),
+                        "message": "Draft saved. IH trigger skipped until activity description is provided.",
+                    },
+                }
+                yield f"data: {json.dumps(metadata)}\n\n"
+                yield "data: [DONE]\n\n"
+
+            return StreamingResponse(_local_only_draft_stream(), media_type="text/event-stream")
+
         stream = stream_and_log_chat_completion(
             message=message,
             access_token=credentials.credentials,
@@ -859,7 +1139,7 @@ async def api_update_journey_draft(
             user_id=user_id,
             draft_update_context={
                 "journey_id": str(journey_id),
-                "requested_flow": request.flow_json,
+                "requested_flow": normalized_flow,
             },
             model=request.model if request.model is not None else None,
         )
