@@ -247,9 +247,20 @@ from langchain_core.tools import tool
 logger = logging.getLogger(__name__)
 
 _PROVIDER = os.environ.get("WEB_SEARCH_PROVIDER", "parallel").strip().lower() or "parallel"
-_NUM_RESULTS = max(1, min(int(os.environ.get("WEB_SEARCH_NUM_RESULTS", "5")), 10))
 _TAVILY_API_KEY = os.environ.get("TAVILY_API_KEY", "")
 _PARALLEL_API_KEY = os.environ.get("PARALLEL_API_KEY", "")
+
+
+def _parse_num_results(raw: str | None) -> int:
+    try:
+        value = int(raw or "5")
+    except (TypeError, ValueError):
+        logger.warning("Invalid WEB_SEARCH_NUM_RESULTS=%r; defaulting to 5", raw)
+        value = 5
+    return max(1, min(value, 10))
+
+
+_NUM_RESULTS = _parse_num_results(os.environ.get("WEB_SEARCH_NUM_RESULTS", "5"))
 
 
 def _effective_provider() -> str:
@@ -570,12 +581,7 @@ async def execute(
 
 
 @app.get("/health")
-async def health(credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer)):
-    try:
-        token = credentials.credentials if credentials else None
-        await _validate_token_or_raise(token or "")
-    except (ValueError, JWTError) as exc:
-        raise HTTPException(status_code=401, detail=f"Unauthorized: {exc}") from exc
+async def health():
     return {"status": "healthy", "agent": "__AGENT_SLUG__"}
 
 
@@ -900,8 +906,12 @@ routes = []
 routes.extend(create_agent_card_routes(agent_card))
 routes.extend(create_jsonrpc_routes(request_handler, "/", enable_v0_3_compat=True))
 
+_PUBLIC_PATHS = {"/ping", "/.well-known/agent-card.json"}
+
 
 async def validate_token_middleware(request: Request, call_next):
+    if request.url.path in _PUBLIC_PATHS:
+        return await call_next(request)
     auth = request.headers.get("authorization", "")
     if not auth.lower().startswith("bearer "):
         return JSONResponse({"detail": "Missing bearer token"}, status_code=401)
