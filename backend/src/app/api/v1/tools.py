@@ -7,6 +7,7 @@ from uuid import UUID
 import httpx
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     HTTPException,
     Request,
@@ -78,21 +79,23 @@ async def generate_ppt(
         ) from exc
 
 
-@router.post("/invoke", status_code=status.HTTP_200_OK, response_model=InvokeToolResponse, summary="Invoke a tool by name")
+@router.post("/invoke", status_code=status.HTTP_200_OK, summary="Invoke a tool by name")
 async def invoke_tool(
+    background_tasks: BackgroundTasks,
     tool_name: str,
     chat_id: UUID,
     project_id: UUID | None = None,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Generalized tool invocation endpoint.
+    """Generalized tool invocation endpoint — fire and forget.
 
-    Routes to the appropriate tool handler based on ``tool_name``.
+    Validates the request synchronously then dispatches tool execution as a
+    background task, returning 200 immediately so the client is not blocked.
     """
     try:
         tenant_id, _user_id = extract_tenant_and_user(credentials)
         logger.info(
-            "Invoke tool request: tool=%s, tenant=%s, project=%s, chat=%s",
+            "Invoke tool request (fire-and-forget): tool=%s, tenant=%s, project=%s, chat=%s",
             tool_name,
             tenant_id,
             project_id,
@@ -103,15 +106,22 @@ async def invoke_tool(
         artifact_service.validate_chat_session_exists(str(chat_id))
 
         tools_service = ToolsService()
-        result = await tools_service.invoke_tool(
-            tool_name,
-            str(project_id) if project_id else None,
-            str(chat_id),
-            tenant_id,
-            _user_id,
-            credentials.credentials,
-        )
-        return result
+
+        async def _run_tool() -> None:
+            try:
+                await tools_service.invoke_tool(
+                    tool_name,
+                    str(project_id) if project_id else None,
+                    str(chat_id),
+                    tenant_id,
+                    _user_id,
+                    credentials.credentials,
+                )
+            except Exception as exc:
+                logger.error("Background tool invocation failed: tool=%s, chat=%s, error=%s", tool_name, chat_id, exc)
+
+        background_tasks.add_task(_run_tool)
+        return {"status": "accepted"}
 
     except ValueError as e:
         logger.warning("Validation failed: %s", e)

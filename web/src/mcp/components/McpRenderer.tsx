@@ -1,13 +1,9 @@
 import React, { useCallback, useRef, useState } from "react";
 
-import { API_BASE_URL } from "../../api/session-api";
+import { API_BASE_URL, usePostCustomAssistantMessage } from "../../api/session-api";
 import { authFetch } from "../../api/auth-fetch";
 import { MarkdownRenderer } from "../../components/chat/MarkdownRenderer";
 import { usePostCustomMessage } from "../../contexts/CustomMessageContext";
-import {
-  emitAssistantThinkingStart,
-  emitAssistantThinkingStop,
-} from "../../events/chatEvents";
 import { useMcpParser } from "../hooks/useMcpParser";
 import { useMcpValidator } from "../hooks/useMcpValidator";
 import { McpForm } from "./McpForm";
@@ -25,6 +21,8 @@ export interface McpRendererProps {
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onGeneratePPTFailed?: () => void;
   onAddUserMessageOnly?: (content: string) => void;
+  onAddAssistantMessageOnly?: (content: string) => void;
+  initialValues?: Record<string, unknown>;
 }
 
 /**
@@ -72,15 +70,18 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   onConfirmSubmit,
   chatSessionId,
   projectId,
-  onAppendPPTArtifact,
-  onGeneratePPTFailed,
+  onAppendPPTArtifact: _onAppendPPTArtifact,
+  onGeneratePPTFailed: _onGeneratePPTFailed,
   onAddUserMessageOnly,
+  onAddAssistantMessageOnly,
+  initialValues,
 }) => {
   const parsed = useMcpParser(response.content);
   const { validate, fieldErrors } = useMcpValidator(parsed);
   const formDataRef = useRef<Record<string, unknown>>({});
   const [showContinueButton, setShowContinueButton] = useState(false);
   const postCustomMessage = usePostCustomMessage();
+  const postCustomAssistantMessage = usePostCustomAssistantMessage();
 
   // Key by content hash so it's stable across refreshes:
   // live MCP messages use `mcp-${Date.now()}` as id; history-hydrated ones use
@@ -116,9 +117,6 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   /** Handles "No, Thanks" (action=refresh): sends to stream so the AI responds */
   const handleNoThanks = useCallback(
     (value: string) => {
-      if (chatSessionId) {
-        emitAssistantThinkingStop(chatSessionId);
-      }
       const messageText = value.trim() || "No, Thanks";
       if (onConfirmSubmit) {
         void Promise.resolve(onConfirmSubmit(messageText));
@@ -126,60 +124,38 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
         void postCustomMessage(messageText, { addToChat: true });
       }
     },
-    [onConfirmSubmit, postCustomMessage, chatSessionId],
+    [onConfirmSubmit, postCustomMessage],
   );
 
-  /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
-  const handleInvokeTool = useCallback(async (toolName?: string, label?: string) => {
-    if (!chatSessionId) {
-      onGeneratePPTFailed?.();
-      return;
-    }
+  const INVOKE_TOOL_ACK_MESSAGE =
+    "We've received your request for the document. Once it's ready, you can find it in the notification tray - just stay with us in conversation-history";
+
+  /** Calls generalized /v1/tools/invoke — fire and forget, no loader shown */
+  const handleInvokeTool = useCallback((toolName?: string, label?: string) => {
+    if (!chatSessionId) return;
 
     if (label) {
       onAddUserMessageOnly?.(label);
       void postCustomMessage(label, { addToChat: false });
     }
 
-    emitAssistantThinkingStart(chatSessionId, { toolName });
-    try {
-      const params = new URLSearchParams();
-      params.set("tool_name", toolName ?? "generate-ppt");
-      params.set("chat_id", chatSessionId);
-      if (projectId) params.set("project_id", projectId);
-      const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
-      const res = await authFetch(url, {
-        method: "POST",
-      });
-      if (!res.ok) {
-        onGeneratePPTFailed?.();
-        return;
-      }
-      const data = (await res.json()) as {
-        presigned_url?: string;
-        presignedUrl?: string;
-        key?: string;
-        tools_response?: { key?: string };
-      };
-      const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
-      const key = data?.key ?? data?.tools_response?.key;
-      if (presignedUrl && onAppendPPTArtifact) {
-        onAppendPPTArtifact(presignedUrl, key);
-      } else if (!presignedUrl) {
-        onGeneratePPTFailed?.();
-      }
-    } catch {
-      onGeneratePPTFailed?.();
-    } finally {
-      emitAssistantThinkingStop(chatSessionId, { toolName });
-    }
+    const params = new URLSearchParams();
+    params.set("tool_name", toolName ?? "generate-ppt");
+    params.set("chat_id", chatSessionId);
+    if (projectId) params.set("project_id", projectId);
+    const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
+    void authFetch(url, { method: "POST" });
+
+    onAddAssistantMessageOnly?.(INVOKE_TOOL_ACK_MESSAGE);
+    void postCustomAssistantMessage(chatSessionId, INVOKE_TOOL_ACK_MESSAGE).catch(() => {
+      // best-effort persistence — UI already shows the message
+    });
   }, [
     chatSessionId,
     projectId,
-    onAppendPPTArtifact,
-    onGeneratePPTFailed,
     onAddUserMessageOnly,
-    postCustomMessage,
+    onAddAssistantMessageOnly,
+    postCustomAssistantMessage,
   ]);
 
   if (parsed == null) {

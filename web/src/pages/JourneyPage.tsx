@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useCreateChatSession } from "../api/session-api";
 import AppShell from "../components/AppShell";
 import { ROUTE_PATHS } from "../router/paths";
+import { useCanvasSessionStore, getChatIdsFromPersistedTabs } from "../stores/canvasSessionStore";
 
 /**
  * Strategy Page (Playground)
@@ -24,9 +25,11 @@ const JourneyPage: React.FC = () => {
   const createChatSession = useCreateChatSession();
 
   const [currentChatID, setCurrentChatID] = useState<string | null>(null);
-  const [playgroundChatSessions, setPlaygroundChatSessions] = useState<
-    string[]
-  >([]);
+  const persistedTabs = useCanvasSessionStore((s) => s.persistedTabs);
+  const playgroundChatSessions = getChatIdsFromPersistedTabs(persistedTabs);
+  const addPersistedTab = useCanvasSessionStore((s) => s.addPersistedTab);
+  const removePersistedTab = useCanvasSessionStore((s) => s.removePersistedTab);
+  const clearPersistedTabs = useCanvasSessionStore((s) => s.clearPersistedTabs);
   const [isPageLoading, setIsPageLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
@@ -49,12 +52,38 @@ const JourneyPage: React.FC = () => {
     navigateRef.current = navigate;
   }, [navigate]);
 
+  // On mount: clear stale tab IDs unless this is a genuine page refresh.
+  // Refresh = URL has a chatSessionId param that already exists in the persisted list.
+  // Fresh navigation (home, logo, sidebar) = no match → clear so old tabs don't bleed in.
+  const prevChatSessionParamRef = useRef(chatSessionIdParam);
+  useEffect(() => {
+    const stored = getChatIdsFromPersistedTabs(
+      useCanvasSessionStore.getState().persistedTabs,
+    );
+    const isRefresh = chatSessionIdParam != null && stored.includes(chatSessionIdParam);
+    if (!isRefresh) clearPersistedTabs();
+  }, []); // intentionally mount-only
+
+  // When the URL param changes while JourneyPage stays mounted (e.g. sidebar opens a
+  // different recent chat), clear if this is a brand-new session not yet tracked.
+  useEffect(() => {
+    const prev = prevChatSessionParamRef.current;
+    prevChatSessionParamRef.current = chatSessionIdParam;
+    if (!chatSessionIdParam || chatSessionIdParam === prev) return;
+    const stored = getChatIdsFromPersistedTabs(
+      useCanvasSessionStore.getState().persistedTabs,
+    );
+    if (!stored.includes(chatSessionIdParam)) clearPersistedTabs();
+  }, [chatSessionIdParam, clearPersistedTabs]);
+
   const trackPlaygroundChatSession = useCallback((sessionId: string) => {
     if (!sessionId) return;
-    setPlaygroundChatSessions((prev) =>
-      prev.includes(sessionId) ? prev : [...prev, sessionId],
-    );
-  }, []);
+    addPersistedTab(`chat:${sessionId}`);
+  }, [addPersistedTab]);
+
+  const handleChatTabClosed = useCallback((chatId: string) => {
+    removePersistedTab(`chat:${chatId}`);
+  }, [removePersistedTab]);
 
   // Initialize active chat session for playground route.
   // - /playground: create chat session
@@ -344,6 +373,7 @@ const JourneyPage: React.FC = () => {
         currentChatID={currentChatID}
         activeChatIDs={playgroundChatSessions}
         onCurrentChatCreated={handleCurrentChatCreated}
+        onChatTabClosed={handleChatTabClosed}
       />
     </div>
   );
