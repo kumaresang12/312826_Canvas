@@ -239,19 +239,6 @@ class Settings(BaseSettings):
     # AWS Agent Build & Deployment settings
     s3_build_bucket: str = Field(default="riai-dev01-builder-agent-artifacts", description="S3 bucket name for CodeBuild agent source zips")
     codebuild_project_name: str = Field(default="dev01-canvas-agent-builder", description="AWS CodeBuild project name for building agent Docker images")
-    
-    # Tools settings
-    tools_region: str = Field(default="", description="Tools region")
-    tools_service_url: str = Field(default="", description="Tools service URL")
-    tools_audience: str = Field(default="", description="Audience for tools access tokens")
-    tools_name: str = Field(default="tools.rfp.generatePresentationClaudeSkills", description="Tools name to invoke in MCP")
-    tools_tenant_id: str = Field(default="", description="Tenant ID to pass in MCP execution context for tools")
-    tools_classification_context: str = Field(default="sop", description="Classification context to pass in MCP execution context for tools")
-    tool_temperature: str = Field(default="1", description="Temperature setting for tools")
-    tool_max_tokens: str = Field(default="20000", description="Max tokens setting for tools")
-    tool_synthesis_model: str = Field(default="gpt-5.1-chat", description="Model to use for synthesis in tools")
-    tool_extract_model: str = Field(default="gpt-5.1-chat", description="Model to use for information extraction in tools")
-    tool_fallback_model: str = Field(default="gpt-5.1-chat", description="Fallback model to use in tools if primary models fail")
 
     # ServiceNow settings
     servicenow_instance_url: str = Field(
@@ -266,7 +253,25 @@ class Settings(BaseSettings):
         default="",
         description="ServiceNow password",
     )
+        
+    # Tools settings
+    tools_region: str = Field(default="", description="Tools region")
+    tools_service_url: str = Field(default="", description="Tools service URL")
+    tools_audience: str = Field(default="", description="Audience for tools access tokens")
+    tools_name: str = Field(default="tools.rfp.generatePresentationClaudeSkills", description="Tools name to invoke in MCP")
+    tools_tenant_id: str = Field(default="", description="Tenant ID to pass in MCP execution context for tools")
+    tools_classification_context: str = Field(default="sop", description="Classification context to pass in MCP execution context for tools")
+    tool_temperature: str = Field(default="1", description="Temperature setting for tools")
+    tool_max_tokens: str = Field(default="20000", description="Max tokens setting for tools")
+    tool_synthesis_model: str = Field(default="gpt-5.1-chat", description="Model to use for synthesis in tools")
+    tool_extract_model: str = Field(default="gpt-5.1-chat", description="Model to use for information extraction in tools")
+    tool_fallback_model: str = Field(default="gpt-5.1-chat", description="Fallback model to use in tools if primary models fail")
 
+    web_search_provider: str = Field(default="parallel", description="Web search provider for generated agents: 'tavily' or 'parallel'")
+    tavily_api_key: str = Field(default="", description="Tavily API key for agent web search (from SSM via the k8s ConfigMap)")
+    parallel_api_key: str = Field(default="", description="Parallel.ai API key for agent web search (from SSM via the k8s ConfigMap)")
+    agent_invoke_timeout: int = Field(default=300, description="Read timeout (s) when the backend invokes a deployed HTTP/A2A agent; also the floor applied to existing agents")
+    
     # Canvas LLM layer — LiteLLM proxy (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
