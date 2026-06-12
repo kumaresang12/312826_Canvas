@@ -1,0 +1,29 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: canvas-opa
+  namespace: canvas
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: canvas-opa
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8181
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: canvas-backend
+      ports:
+        - protocol: TCP
+          port: 8181
+  egress:
+    - {}

@@ -1,0 +1,57 @@
+name: Build Canvas Web
+
+on:
+  push:
+    branches: [main, dev]
+    tags: ['v*']
+    paths:
+      - 'web/**'
+      - 'web/library/**'
+      - '!**.md'
+      - '!docs/**'
+
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - 'web/**'
+      - 'web/library/**'
+      - '!**.md'
+      - '!docs/**'
+
+  workflow_dispatch:
+    inputs:
+      version-override:
+        description: 'Override version (leave empty for auto)'
+        required: false
+        type: string
+
+  repository_dispatch:
+    types: [build]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build:
+    name: Build & Publish
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/pnpm-build-publish.yml@dev
+    with:
+      app-name: canvas-web
+      ecr-repository: reinvention-ai/canvas-web
+      working-directory: 'web'
+      node-version: '22'
+      pnpm-version: '9'
+      skip-tests: false
+      dockerfile: 'Dockerfile'
+      docker-context: '..'
+      docker-build-args: |
+        VITE_BASE_PATH=/riai/canvas-web
+      deployment-type: kustomize
+      manifests-path: 'k8s/'
+      deploy-values-path: 'deploy/'
+      version-override: ${{ inputs.version-override || github.event.client_payload.version || '' }}
+      caller-ref: ${{ github.event.client_payload.ref || github.ref }}
+      caller-ref-name: ${{ github.event.client_payload.ref_name || github.ref_name }}
+      caller-sha: ${{ github.event.client_payload.sha || github.sha }}
+    secrets: inherit

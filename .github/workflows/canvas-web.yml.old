@@ -61,6 +61,7 @@ on:
           - demo01
           - uat01
           - demo02
+          - adobe
         default: "devops11"
 
       deploy:
