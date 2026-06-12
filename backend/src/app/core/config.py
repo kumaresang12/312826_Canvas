@@ -298,6 +298,36 @@ class Settings(BaseSettings):
         description="Notification service base URL used by the notification publisher",
     )
 
+    # Agent Identity System (RIAI-6196 enhancement) — feature-flagged; off by default.
+    agent_identity_enabled: bool = Field(
+        default=False,
+        description="Master switch for the Agent Identity System (schema, lifecycle, authz, credentials)",
+    )
+    agent_default_ttl_days: int = Field(
+        default=90,
+        description="Default time-to-live (days) applied to a new agent identity; expiry auto-decommissions. 0 disables default expiry.",
+    )
+    agent_token_ttl_minutes: int = Field(
+        default=60,
+        description="TTL (minutes) for short-lived agent identity tokens",
+    )
+    agent_credential_ttl_hours: int = Field(
+        default=24,
+        description="TTL (hours) for issued agent credentials before rotation/expiry",
+    )
+    opa_decision_url: str = Field(
+        default="",
+        description="OPA decision endpoint, e.g. http://opa:8181/v1/data/authz/v1/decision/decision",
+    )
+    opa_enforce: bool = Field(
+        default=False,
+        description="When true, OPA authorization decisions are enforced; when false they are logged only (safe rollout)",
+    )
+    opa_fail_open: bool = Field(
+        default=False,
+        description="When OPA is unreachable: false = fail-closed (deny, recommended for prod), true = fail-open (allow + log)",
+    )
+
     class Config:
         env_file = ".env"
         case_sensitive = False

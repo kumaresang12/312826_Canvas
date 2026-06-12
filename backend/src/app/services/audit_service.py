@@ -56,6 +56,46 @@ def _json_default_serializer(value: Any) -> str:
     return str(value)
 
 
+# Substring markers for keys whose values must never be persisted to the audit log.
+# Matched case-insensitively against each key name (RIAI-6196, Phase 5).
+_SENSITIVE_KEY_MARKERS = (
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "access_key",
+    "secret_key",
+    "private_key",
+    "key_hash",
+    "credential",
+    "authorization",
+    "ssn",
+    "credit_card",
+    "creditcard",
+)
+
+_REDACTED = "[REDACTED]"
+
+
+def _is_sensitive_key(key: Any) -> bool:
+    name = str(key).strip().lower()
+    return any(marker in name for marker in _SENSITIVE_KEY_MARKERS)
+
+
+def _redact(value: Any) -> Any:
+    """Recursively redact values under sensitive keys before they are stored."""
+    if isinstance(value, dict):
+        return {
+            key: (_REDACTED if _is_sensitive_key(key) else _redact(val))
+            for key, val in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    return value
+
+
 def _event_data_contains_key(payload: Any, candidate_keys: set[str]) -> bool:
     if isinstance(payload, dict):
         for key, value in payload.items():
@@ -230,7 +270,7 @@ def emit_audit_event(
                     _to_uuid_text(project_id),
                     _to_uuid_text(journey_id),
                     _to_uuid_text(step_id),
-                    json.dumps(normalized_event_data, default=_json_default_serializer),
+                    json.dumps(_redact(normalized_event_data), default=_json_default_serializer),
                     occurred_at or datetime.now(timezone.utc),
                     classification,
                     trace_id,

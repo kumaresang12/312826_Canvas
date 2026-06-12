@@ -26,6 +26,7 @@ from app.models.agent import (
     AgentChatRequest,
     AgentExecuteRequest,
     AgentExecuteResponse,
+    AgentLifecycleActionRequest,
     AgentPreviewRequest,
     AgentRegisterHttpRequest,
     AgentResponse,
@@ -42,7 +43,7 @@ from app.services.agent_build_service import (
     run_build_deploy_test_pipeline,
     update_agent_fields,
 )
-from app.services import sdk_agent_service, http_agent_service
+from app.services import sdk_agent_service, http_agent_service, agent_identity_service
 from app.services.agent_service import (
     create_agent_from_multipart,
     list_agents_for_tenant,
@@ -185,6 +186,17 @@ def _require_tenant_and_user(
     if tenant_id is None or user_id is None:
         raise ValueError("Token is missing required tenant_id or user_id")
     return tenant_id, user_id
+
+
+def _assert_agent_invocable(agent_id: str, tenant_id: str) -> None:
+    """Gate invocation on the agent's identity lifecycle (RIAI-6196).
+
+    No-op unless agent_identity_enabled is set. Converts identity errors to HTTP.
+    """
+    try:
+        agent_identity_service.assert_invocable(agent_id, tenant_id)
+    except AppException as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
 @router.get(
@@ -456,6 +468,8 @@ async def agent_warmup_check(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
 
+    _assert_agent_invocable(agent_id, tenant_id)
+
     agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
     if not agent:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
@@ -518,6 +532,8 @@ async def execute_agent(
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    _assert_agent_invocable(agent_id, tenant_id)
 
     rc = get_agent_runtime_config(agent_id=agent_id, tenant_id=tenant_id)
     if rc is None:
@@ -594,6 +610,8 @@ async def chat_with_agent(
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    _assert_agent_invocable(agent_id, tenant_id)
 
     rc = get_agent_runtime_config(agent_id=agent_id, tenant_id=tenant_id)
     if rc is None:
@@ -749,6 +767,72 @@ def patch_agent(
     if agent is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
     return agent
+
+
+@router.post(
+    "/{agent_id}/suspend",
+    response_model=AgentResponse,
+    summary="Suspend an agent identity (blocks invocation; reversible)",
+)
+def suspend_agent(
+    agent_id: str,
+    body: AgentLifecycleActionRequest | None = None,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+    try:
+        return agent_identity_service.suspend(
+            agent_id, tenant_id, reason=(body.reason if body else None), actor=user_id
+        )
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+
+
+@router.post(
+    "/{agent_id}/reinstate",
+    response_model=AgentResponse,
+    summary="Reinstate a suspended agent identity back to active",
+)
+def reinstate_agent(
+    agent_id: str,
+    body: AgentLifecycleActionRequest | None = None,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+    try:
+        return agent_identity_service.reinstate(
+            agent_id, tenant_id, reason=(body.reason if body else None), actor=user_id
+        )
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+
+
+@router.post(
+    "/{agent_id}/decommission",
+    response_model=AgentResponse,
+    summary="Permanently decommission an agent identity (terminal)",
+)
+def decommission_agent(
+    agent_id: str,
+    body: AgentLifecycleActionRequest | None = None,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+    try:
+        return agent_identity_service.decommission(
+            agent_id, tenant_id, reason=(body.reason if body else None), actor=user_id
+        )
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
 
 
 @router.get(

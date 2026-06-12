@@ -7,6 +7,8 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from pydantic import model_validator
 from sqlalchemy.orm import declared_attr
 
+from app.core.ids import generate_agent_public_id
+
 
 # UUID Helper
 def generate_uuid():
@@ -1098,6 +1100,11 @@ class Agent(SQLModel, table=True):
             "status IN ('CREATING', 'PREPARING', 'PREPARED', 'NOT_PREPARED', 'FAILED', 'UPDATING', 'DELETING', 'PUBLISHED')",
             name="agent_status_check"
         ),
+        CheckConstraint(
+            "lifecycle_status IN ('active', 'suspended', 'decommissioned')",
+            name="agent_lifecycle_status_check",
+        ),
+        UniqueConstraint("public_id", name="uq_agent_public_id"),
         ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
     )
 
@@ -1114,6 +1121,35 @@ class Agent(SQLModel, table=True):
     name: str = Field(sa_column=Column(String(255), nullable=False))
     icon: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
     description: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+
+    # Agent Identity System (RIAI-6196). `public_id` is the human-facing, sortable,
+    # prefixed identifier (agt_<ULID>); the UUID `agent_id` remains the PK/FK target.
+    public_id: Optional[str] = Field(
+        default_factory=generate_agent_public_id,
+        sa_column=Column(String(40), nullable=True),
+    )
+    owner_id: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    team: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+    agent_type: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
+    permissions: Optional[list] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    )
+    expires_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    lifecycle_status: str = Field(
+        default="active",
+        sa_column=Column(String(50), nullable=False, server_default="active"),
+    )
+    agent_metadata: Optional[dict] = Field(
+        default_factory=dict,
+        sa_column=Column("agent_metadata", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    )
 
     # Instructions
     instructions: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))

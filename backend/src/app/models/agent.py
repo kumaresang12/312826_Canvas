@@ -1,7 +1,43 @@
 from datetime import datetime
+from enum import Enum
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+class AgentLifecycleStatus(str, Enum):
+    """Identity lifecycle state (distinct from the build `status` enum)."""
+
+    active = "active"
+    suspended = "suspended"
+    decommissioned = "decommissioned"
+
+
+def _reject_wildcard_permissions(permissions: list[str]) -> list[str]:
+    for perm in permissions:
+        if "*" in perm:
+            raise ValueError(f"wildcard permissions are not allowed: {perm!r}")
+    return permissions
+
+
+class AgentIdentity(BaseModel):
+    """Validated agent identity record (RIAI-6196). Mirrors the persisted columns."""
+
+    public_id: str | None = Field(default=None, pattern=r"^agt_[0-9A-HJKMNP-TV-Z]{26}$")
+    name: str
+    agent_type: str | None = None
+    owner_id: str | None = None
+    team: str | None = None
+    model: str | None = None
+    lifecycle_status: AgentLifecycleStatus = AgentLifecycleStatus.active
+    permissions: list[str] = Field(default_factory=list)
+    expires_at: datetime | None = None
+    agent_metadata: dict = Field(default_factory=dict)
+
+    @field_validator("permissions")
+    @classmethod
+    def _no_wildcards(cls, value: list[str]) -> list[str]:
+        return _reject_wildcard_permissions(value)
 
 
 class EnterpriseMemoryConfig(BaseModel):
@@ -29,6 +65,22 @@ class AgentKnowledgeFileMetadata(BaseModel):
     ingestion_id: str | None = None
 
 
+class AgentIdentityInput(BaseModel):
+    """Optional agent-identity attributes accepted on create/build (RIAI-6196)."""
+
+    agent_type: str | None = None
+    owner_id: str | None = None
+    team: str | None = None
+    permissions: list[str] = Field(default_factory=list)
+    expires_at: datetime | None = None
+    agent_metadata: dict = Field(default_factory=dict)
+
+    @field_validator("permissions")
+    @classmethod
+    def _no_wildcards(cls, value: list[str]) -> list[str]:
+        return _reject_wildcard_permissions(value)
+
+
 class AgentCreateRequest(BaseModel):
     name: str
     description: str
@@ -39,6 +91,13 @@ class AgentCreateRequest(BaseModel):
     model: str
     knowledge_files: list[AgentKnowledgeFileMetadata] = Field(default_factory=list)
     tools: list[AgentToolInput] = Field(default_factory=list)
+    # Agent identity (RIAI-6196)
+    agent_type: str | None = None
+    owner_id: str | None = None
+    team: str | None = None
+    permissions: list[str] = Field(default_factory=list)
+    expires_at: datetime | None = None
+    agent_metadata: dict = Field(default_factory=dict)
 
 
 class AgentPreviewMessage(BaseModel):
@@ -69,6 +128,18 @@ class AgentBuildRequest(BaseModel):
     em_config: EnterpriseMemoryConfig | None = None
     knowledge_files_metadata: list[AgentKnowledgeFileMetadata] = Field(default_factory=list)
     catalog_config: dict | None = None
+    # Agent identity (RIAI-6196)
+    agent_type: str | None = None
+    owner_id: str | None = None
+    team: str | None = None
+    permissions: list[str] = Field(default_factory=list)
+    expires_at: datetime | None = None
+    agent_metadata: dict = Field(default_factory=dict)
+
+    @field_validator("permissions")
+    @classmethod
+    def _no_wildcards(cls, value: list[str]) -> list[str]:
+        return _reject_wildcard_permissions(value)
 
 
 class AgentHttpAuth(BaseModel):
@@ -116,6 +187,12 @@ class AgentRegisterHttpRequest(BaseModel):
     http_config: AgentHttpConfig
 
 
+class AgentLifecycleActionRequest(BaseModel):
+    """Body for suspend/reinstate/decommission lifecycle actions (RIAI-6196)."""
+
+    reason: str | None = None
+
+
 class AgentChatMessage(BaseModel):
     role: str   # "user" | "assistant"
     content: str
@@ -152,6 +229,17 @@ class AgentUpdateRequest(BaseModel):
     protocol: str | None = None
     catalog_config: dict | None = None
     knowledge_files: list[AgentKnowledgeFileMetadata] | None = None
+    # Agent identity (RIAI-6196). Lifecycle transitions use dedicated endpoints, not this.
+    agent_type: str | None = None
+    team: str | None = None
+    permissions: list[str] | None = None
+    expires_at: datetime | None = None
+    agent_metadata: dict | None = None
+
+    @field_validator("permissions")
+    @classmethod
+    def _no_wildcards(cls, value: list[str] | None) -> list[str] | None:
+        return _reject_wildcard_permissions(value) if value is not None else None
 
 
 class AgentResponse(BaseModel):
@@ -165,6 +253,15 @@ class AgentResponse(BaseModel):
     instruction_template: str | None = None
     protocol: str | None = None
     model: str | None = None
+    # Agent identity (RIAI-6196)
+    public_id: str | None = None
+    owner_id: str | None = None
+    team: str | None = None
+    agent_type: str | None = None
+    permissions: list[str] | None = None
+    expires_at: datetime | None = None
+    lifecycle_status: str | None = None
+    agent_metadata: dict | None = None
     knowledge_files: list[AgentKnowledgeFileMetadata] | None = None
     tools: list[AgentToolInput] | None = None
     build_id: str | None = None
