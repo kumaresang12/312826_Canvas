@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   LuBell,
-  LuCopy,
   LuMenu,
   LuPaperclip,
-  LuRotateCw,
   LuSend,
   LuSparkles,
   LuTag,
@@ -12,23 +10,32 @@ import {
 } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
-// Marketing Insights intake → research-plan flow — RIAI-6535. This is the
-// first MI surface, built to the finalizing Figma. Later MI pages (the full
-// Insight working surface / refine — RIAI-6104) build on top of this.
+import {
+  clarifyInsight,
+  type InsightClarifyMessage,
+} from '../api/ump-api';
+
+// Marketing Insights intake → research-plan flow — RIAI-6535 / RIAI-5801. This
+// is the first MI surface, built to the finalizing Figma. Later MI pages (the
+// full Insight working surface / refine — RIAI-6104) build on top of this.
 //
 // Two phases live on this page:
 //   1. 'intake'       — "Start your insight" hero + prompt entry. Typing
 //                        surfaces a template-suggestion pill; clicking it
 //                        applies the template as a removable chip.
-//   2. 'conversation' — after send: the prompt echoed as a message, an
-//                        assistant ack, and a "Generating Research Plan…"
-//                        skeleton, with a "Create a Campaign" / Refine bar.
+//   2. 'conversation' — after send: the prompt echoed as a message, then a
+//                        LIVE clarify loop (RIAI-5801) — the entry-tier
+//                        interviewer asks one clarifying question at a time
+//                        and, once the intent is sharp, returns a
+//                        research-ready restatement and enables
+//                        "Generate Research Plan".
 //
-// PI2 entry model (RIAI-6102): pick the Marketing Insights module → enter a
-// prompt → start a session. Project-first entry (RIAI-6103) is on hold.
-// Backend session + research-plan generation are tracked under RIAI-6102 /
-// RIAI-6104 — the conversation phase here is a static scaffold (no streaming
-// yet), so the suggested template and skeleton are presentational.
+// RIAI-5801 scope / FR-05 Cost Guardrail: the clarify loop is the *cheap*
+// entry tier — POST /v1/insights:clarify, one LLM turn, NO web search / Canon.
+// It is stateless: the full conversation is replayed on each call (the
+// RIAI-6102 session store is not yet built). The expensive Tavily/Canon
+// enrichment + research-plan generation are gated behind the confirmed Plan
+// (RIAI-6104) — "Generate Research Plan" is a TODO handoff to that surface.
 
 // Breadcrumb is static for the scaffold to match the Figma frame. Once project
 // context is wired (RIAI-6103/6238) the trailing crumb becomes the live
@@ -96,10 +103,21 @@ export default function UmpInsightNewPage() {
   const [prompt, setPrompt] = useState('');
   const [templateApplied, setTemplateApplied] = useState(false);
   // Captured at send time so the conversation phase echoes what was submitted.
-  const [submittedPrompt, setSubmittedPrompt] = useState('');
   const [submittedTemplate, setSubmittedTemplate] = useState<string | null>(null);
-  // Conversation-phase "Create a Campaign" input.
+  // Conversation-phase follow-up answer input.
   const [refinePrompt, setRefinePrompt] = useState('');
+
+  // Live clarify-loop state (RIAI-5801). `messages` is the full stateless
+  // exchange replayed to the backend on every turn; `refinedIntent`/`done`
+  // come back from the interviewer; `isClarifying` gates the input + spinner.
+  const [messages, setMessages] = useState<InsightClarifyMessage[]>([]);
+  const [isClarifying, setIsClarifying] = useState(false);
+  const [refinedIntent, setRefinedIntent] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [clarifyError, setClarifyError] = useState<string | null>(null);
+
+  // Auto-scroll the conversation to the newest turn.
+  const endRef = useRef<HTMLDivElement>(null);
 
   // Suggestion pill shows once there's a prompt and the template hasn't been
   // applied yet; applying swaps it for the removable chip.
@@ -116,15 +134,42 @@ export default function UmpInsightNewPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [navigate, phase]);
 
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isClarifying]);
+
+  // Run one clarify turn: append the new user message, POST the whole
+  // conversation, then append the interviewer's reply. Stateless — we own the
+  // history client-side (RIAI-6102 session store not built yet).
+  async function runClarify(nextMessages: InsightClarifyMessage[]) {
+    setMessages(nextMessages);
+    setIsClarifying(true);
+    setClarifyError(null);
+    try {
+      const result = await clarifyInsight(nextMessages);
+      setMessages([...nextMessages, { role: 'assistant', content: result.message }]);
+      setRefinedIntent(result.refinedIntent);
+      setDone(result.done);
+    } catch {
+      setClarifyError('Couldn’t reach the interviewer. Try sending that again.');
+    } finally {
+      setIsClarifying(false);
+    }
+  }
+
   function handleSubmit() {
     const text = prompt.trim();
     if (!text) return;
-    // TODO(RIAI-6102/6104): create the MI session and stream the research plan.
-    // No backend yet — switch to the conversation scaffold so the flow is
-    // testable without 404ing against an unbuilt endpoint.
-    setSubmittedPrompt(text);
     setSubmittedTemplate(templateApplied ? SUGGESTED_TEMPLATE : null);
     setPhase('conversation');
+    void runClarify([{ role: 'user', content: text }]);
+  }
+
+  function handleSendAnswer() {
+    const text = refinePrompt.trim();
+    if (!text || isClarifying || done) return;
+    setRefinePrompt('');
+    void runClarify([...messages, { role: 'user', content: text }]);
   }
 
   // ── Conversation phase ──────────────────────────────────────────────────
@@ -138,73 +183,95 @@ export default function UmpInsightNewPage() {
 
         <main className="flex-1 flex flex-col overflow-y-auto">
           <div className="w-full max-w-3xl mx-auto flex-1 px-6 py-8 flex flex-col gap-6">
-            {/* User message + avatar */}
-            <div className="flex flex-col items-end gap-2">
-              <div className="flex items-start gap-3">
-                <div className="max-w-md bg-white border border-ink-100 rounded-2xl px-4 py-3 text-[14px] text-ink-900 shadow-sm">
-                  {submittedPrompt}
+            {messages.map((m, i) =>
+              m.role === 'user' ? (
+                // User message + avatar (template chip echoed under the first one)
+                <div key={i} className="flex flex-col items-end gap-2">
+                  <div className="flex items-start gap-3">
+                    <div className="max-w-md bg-white border border-ink-100 rounded-2xl px-4 py-3 text-[14px] text-ink-900 shadow-sm whitespace-pre-wrap">
+                      {m.content}
+                    </div>
+                    <span className="shrink-0 w-7 h-7 rounded-full bg-ink-100 flex items-center justify-center text-[11px] font-medium text-ink-700">
+                      S
+                    </span>
+                  </div>
+                  {i === 0 && submittedTemplate && (
+                    <div className="mr-10">
+                      <TemplateChip label={submittedTemplate} />
+                    </div>
+                  )}
                 </div>
-                <span className="shrink-0 w-7 h-7 rounded-full bg-ink-100 flex items-center justify-center text-[11px] font-medium text-ink-700">
-                  S
-                </span>
-              </div>
-              {submittedTemplate && (
-                <div className="mr-10">
-                  <TemplateChip label={submittedTemplate} />
+              ) : (
+                // Assistant clarifying question / closing line
+                <div key={i} className="flex items-start gap-3">
+                  <span className="shrink-0 mt-0.5 text-ink-900">
+                    <LuSparkles size={16} strokeWidth={1.75} />
+                  </span>
+                  <p className="text-[14px] text-ink-700 whitespace-pre-wrap">{m.content}</p>
                 </div>
-              )}
-            </div>
+              ),
+            )}
 
-            {/* Assistant ack */}
-            <div className="flex flex-col gap-2">
-              <div className="flex items-start gap-3">
-                <span className="shrink-0 mt-0.5 text-ink-900">
+            {/* Thinking indicator while the interviewer turn is in flight */}
+            {isClarifying && (
+              <div className="flex items-center gap-3">
+                <span className="shrink-0 text-ink-900">
                   <LuSparkles size={16} strokeWidth={1.75} />
                 </span>
-                <p className="text-[14px] text-ink-700">
-                  Got it. I&apos;ve extracted what I can from your prompt.
-                </p>
+                <span className="flex gap-1" aria-label="Thinking">
+                  <span className="w-1.5 h-1.5 rounded-full bg-ink-300 animate-pulse" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-ink-300 animate-pulse [animation-delay:150ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-ink-300 animate-pulse [animation-delay:300ms]" />
+                </span>
               </div>
-              <div className="flex items-center gap-3 pl-7 text-ink-400">
-                <button type="button" aria-label="Copy" className="hover:text-ink-700 transition">
-                  <LuCopy size={14} strokeWidth={1.5} />
-                </button>
+            )}
+
+            {clarifyError && (
+              <p role="alert" className="text-[13px] text-rose-600 pl-7">
+                {clarifyError}
+              </p>
+            )}
+
+            {/* Research-ready intent + handoff once the interviewer is done */}
+            {done && refinedIntent && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5">
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-indigo-500">
+                  Research-ready intent
+                </p>
+                <p className="text-[14px] text-ink-900">{refinedIntent}</p>
                 <button
                   type="button"
-                  aria-label="Regenerate"
-                  className="hover:text-ink-700 transition"
+                  onClick={() => {
+                    // TODO(RIAI-6104): hand the refined intent to the Working
+                    // Surface, where Plan generation + Tavily/Canon enrichment
+                    // run behind the confirmed-Plan gate (FR-05).
+                  }}
+                  className="self-start px-5 py-2.5 bg-ink-900 text-white rounded-full text-[13px] font-medium hover:bg-ink-800 transition"
                 >
-                  <LuRotateCw size={14} strokeWidth={1.5} />
+                  Generate Research Plan
                 </button>
               </div>
-            </div>
+            )}
 
-            {/* Generating status + research-plan skeleton */}
-            <p className="text-center text-[12px] text-ink-400">Generating Research Plan…</p>
-            <div
-              aria-hidden
-              className="flex flex-col gap-3"
-              role="presentation"
-            >
-              <div className="h-4 w-1/2 bg-ink-100 rounded animate-pulse" />
-              <div className="h-4 w-3/4 bg-ink-100 rounded animate-pulse" />
-              <div className="flex justify-end">
-                <div className="h-4 w-24 bg-ink-100 rounded animate-pulse" />
-              </div>
-              <div className="h-4 w-2/3 bg-ink-100 rounded animate-pulse" />
-              <div className="h-40 w-full bg-ink-100 rounded-2xl animate-pulse" />
-            </div>
+            <div ref={endRef} />
           </div>
 
-          {/* Bottom bar — Create a Campaign + Refine */}
+          {/* Bottom bar — answer the interviewer's question */}
           <div className="sticky bottom-0 w-full bg-ink-50 px-6 pb-8 pt-2">
             <div className="w-full max-w-3xl mx-auto flex items-center gap-3">
               <div className="flex-1 bg-white rounded-2xl border border-ink-200 shadow-sm flex items-center gap-2 px-5 py-2.5">
                 <input
                   value={refinePrompt}
                   onChange={(e) => setRefinePrompt(e.target.value)}
-                  placeholder="Create a Campaign"
-                  className="flex-1 text-sm text-ink-900 placeholder:text-ink-400 bg-transparent outline-none py-2"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendAnswer();
+                    }
+                  }}
+                  disabled={isClarifying || done}
+                  placeholder={done ? 'Intent captured' : 'Type your answer…'}
+                  className="flex-1 text-sm text-ink-900 placeholder:text-ink-400 bg-transparent outline-none py-2 disabled:cursor-not-allowed"
                 />
                 <button
                   type="button"
@@ -215,19 +282,14 @@ export default function UmpInsightNewPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={!refinePrompt.trim()}
+                  onClick={handleSendAnswer}
+                  disabled={!refinePrompt.trim() || isClarifying || done}
                   className="text-ink-900 hover:text-ink-700 disabled:text-ink-300 disabled:cursor-not-allowed transition p-1"
                   aria-label="Send"
                 >
                   <LuSend size={16} strokeWidth={1.5} />
                 </button>
               </div>
-              <button
-                type="button"
-                className="shrink-0 px-5 py-2.5 bg-ink-900 text-white rounded-full text-[13px] font-medium hover:bg-ink-800 transition"
-              >
-                Refine
-              </button>
             </div>
           </div>
         </main>

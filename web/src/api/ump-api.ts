@@ -259,6 +259,40 @@ export async function clarifyBrief(
   return res.json() as Promise<Brief>;
 }
 
+// ─── Marketing Insights — entry-time clarify loop (RIAI-5801) ────────────────
+
+/** One turn in the stateless Insights clarify exchange. */
+export interface InsightClarifyMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+/** Result of one interviewer turn (mirrors UMP ClarifyInsightResponse). */
+export interface InsightClarifyResult {
+  message: string;
+  refinedIntent: string | null;
+  done: boolean;
+}
+
+/**
+ * Sharpen a vague working hypothesis into a research-ready intent via one
+ * interviewer turn. Stateless — the caller replays the whole conversation on
+ * every call (the RIAI-6102 session store is not yet built).
+ *
+ * Backend: POST /v1/insights:clarify (AIP-136 colon-verb). Cheap entry-tier
+ * LLM only — NO web search / Canon (FR-05 Cost Guardrail). Provided by UMP
+ * RIAI-5801 backend.
+ */
+export async function clarifyInsight(
+  messages: InsightClarifyMessage[],
+): Promise<InsightClarifyResult> {
+  const res = await umpFetch('/v1/insights:clarify', {
+    method: 'POST',
+    body: JSON.stringify({ messages }),
+  });
+  return res.json() as Promise<InsightClarifyResult>;
+}
+
 // ─── WRT-3 Work Orchestration Chatbot — RIAI-4684 / RIAI-4686 ────────────────
 
 /**
