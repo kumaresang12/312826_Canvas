@@ -3464,14 +3464,14 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {askModeItems.length > 0 && (
+                        {(askModeItems.length > 0 || activeSelectedAgent === "Ask" || Boolean(effectiveProjectId ?? sessionProjectId)) && (
                           <div className="app-canvas__ask-mode-panel">
                             <AskModeToolbar
                               isCopied={askModeCopied}
                               isProjectLinked={Boolean(
                                 effectiveProjectId ?? sessionProjectId,
                               )}
-                              isAskMode={isAskModeSession}
+                              isAskMode={isAskModeSession || activeSelectedAgent === "Ask" || Boolean(effectiveProjectId ?? sessionProjectId)}
                               onOpenProject={() =>
                                 openProjectConfigurationForActiveChat("view")
                               }
@@ -3569,7 +3569,9 @@ const Canvas: React.FC<CanvasProps> = ({
                         ) : pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
                         ) : isAskModeSession ? (
-                          <div className="flex min-h-0 flex-1" />
+                          <div className="flex min-h-0 flex-1">
+                            <JourneyFlowEmptyState />
+                          </div>
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}
