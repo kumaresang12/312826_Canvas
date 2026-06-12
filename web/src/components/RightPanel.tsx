@@ -102,6 +102,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
           <StepConfigPanel
             stepId={contentProps?.stepId}
             phaseId={contentProps?.phaseId}
+            journeyId={contentProps?.journeyId}
             step={contentProps?.step}
             onClose={contentProps?.onClose}
           />

@@ -1,9 +1,11 @@
 import React, {
+  createContext,
   useState,
   useMemo,
   useCallback,
   useRef,
   useEffect,
+  useContext,
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
@@ -1132,6 +1134,35 @@ async function consumeExecuteStepsSse(
 }
 
 // =============================================================================
+// Step menu context — only one Run/Edit/Configure dropdown open at a time
+// =============================================================================
+
+interface StepMenuContextValue {
+  openMenuKey: string | null;
+  setOpenMenuKey: (key: string | null) => void;
+}
+
+const StepMenuContext = createContext<StepMenuContextValue>({
+  openMenuKey: null,
+  setOpenMenuKey: () => {},
+});
+
+function useStepMenu(menuKey: string) {
+  const { openMenuKey, setOpenMenuKey } = useContext(StepMenuContext);
+  const isOpen = openMenuKey === menuKey;
+
+  const toggle = useCallback(() => {
+    setOpenMenuKey(isOpen ? null : menuKey);
+  }, [isOpen, menuKey, setOpenMenuKey]);
+
+  const close = useCallback(() => {
+    setOpenMenuKey(null);
+  }, [setOpenMenuKey]);
+
+  return { isOpen, toggle, close };
+}
+
+// =============================================================================
 // Step Context Menu Component
 // =============================================================================
 
@@ -1157,9 +1188,10 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        onClose();
-      }
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      if (triggerRef.current?.contains(target)) return;
+      onClose();
     };
 
     const updatePosition = () => {
@@ -1520,6 +1552,84 @@ const StepStatusBadge: React.FC<{
   );
 };
 
+interface SubStepRowProps {
+  subStep: StrategyFlowSubStep;
+  step: StrategyFlowStep;
+  isSelected: boolean;
+  phaseStyles: ReturnType<typeof getPhaseStyles>;
+  onSelect: () => void;
+  onMenuAction: (action: string, subStep: StrategyFlowSubStep) => void;
+  menuTriggerRef: (el: HTMLButtonElement | null) => void;
+  getMenuRef: (subStepId: string) => React.RefObject<HTMLButtonElement>;
+}
+
+const SubStepRow: React.FC<SubStepRowProps> = ({
+  subStep,
+  isSelected,
+  phaseStyles,
+  onSelect,
+  onMenuAction,
+  menuTriggerRef,
+  getMenuRef,
+}) => {
+  const { isOpen: isSubStepMenuOpen, toggle: toggleSubStepMenu, close: closeSubStepMenu } =
+    useStepMenu(`substep:${subStep.id}`);
+
+  return (
+    <div className="relative flex items-center pl-4">
+      <div
+        className="absolute left-0 top-1/2 w-4 h-0.5"
+        style={{ backgroundColor: phaseStyles.strokeColor }}
+      />
+
+      <div
+        className="relative flex-1 flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors min-w-0"
+        style={{
+          backgroundColor: isSelected
+            ? "var(--color-bg-default)"
+            : phaseStyles.activityBackgroundColor,
+          border: `1px solid ${phaseStyles.strokeColor}`,
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect();
+        }}
+      >
+        <MdExpandMore
+          style={{ color: phaseStyles.primaryColor }}
+          className="shrink-0"
+          size={16}
+        />
+        <AppTooltip content={subStep.title} wrapperClassName="flex-1 min-w-0">
+          <span
+            className="text-sm font-medium truncate block min-w-0"
+            style={{ color: phaseStyles.primaryColor }}
+          >
+            {subStep.title}
+          </span>
+        </AppTooltip>
+
+        <button
+          ref={menuTriggerRef}
+          className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleSubStepMenu();
+          }}
+        >
+          <img src={img("journey-vertical.svg")} alt="" className="w-4 h-4" />
+        </button>
+        <StepContextMenu
+          isOpen={isSubStepMenuOpen}
+          onClose={closeSubStepMenu}
+          onAction={(action) => onMenuAction(action, subStep)}
+          triggerRef={getMenuRef(subStep.id)}
+        />
+      </div>
+    </div>
+  );
+};
+
 // =============================================================================
 // Step Item Component (Expandable with SubSteps)
 // =============================================================================
@@ -1542,11 +1652,10 @@ const StepItem: React.FC<StepItemProps> = ({
   const [isStepSelected, setIsStepSelected] = useState(false);
   const [isStepHovered, setIsStepHovered] = useState(false);
   const [isStepFocused, setIsStepFocused] = useState(false);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const stepMenuKey = `step:${step.id}`;
+  const { isOpen: isMenuOpen, toggle: toggleStepMenu, close: closeStepMenu } =
+    useStepMenu(stepMenuKey);
   const [selectedSubStepId, setSelectedSubStepId] = useState<string | null>(
-    null,
-  );
-  const [menuOpenForSubStep, setMenuOpenForSubStep] = useState<string | null>(
     null,
   );
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -1798,7 +1907,7 @@ const StepItem: React.FC<StepItemProps> = ({
               className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
-                setIsMenuOpen((prev) => !prev);
+                toggleStepMenu();
               }}
               aria-label="Step actions"
               aria-expanded={isMenuOpen}
@@ -1812,7 +1921,7 @@ const StepItem: React.FC<StepItemProps> = ({
             </button>
             <StepContextMenu
               isOpen={isMenuOpen}
-              onClose={() => setIsMenuOpen(false)}
+              onClose={closeStepMenu}
               onAction={handleMenuAction}
               triggerRef={menuTriggerRef}
             />
@@ -1954,7 +2063,7 @@ const StepItem: React.FC<StepItemProps> = ({
               className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
-                setIsMenuOpen((prev) => !prev);
+                toggleStepMenu();
               }}
               aria-label="Step actions"
               aria-expanded={isMenuOpen}
@@ -1968,7 +2077,7 @@ const StepItem: React.FC<StepItemProps> = ({
             </button>
             <StepContextMenu
               isOpen={isMenuOpen}
-              onClose={() => setIsMenuOpen(false)}
+              onClose={closeStepMenu}
               onAction={handleMenuAction}
               triggerRef={menuTriggerRef}
             />
@@ -2041,83 +2150,24 @@ const StepItem: React.FC<StepItemProps> = ({
           />
 
           <div className="space-y-6 pt-2">
-            {step.subSteps?.map((subStep, _index) => {
-              const isSelected = selectedSubStepId === subStep.id;
-              const isSubStepMenuOpen = menuOpenForSubStep === subStep.id;
-              return (
-                <div
-                  key={subStep.id}
-                  className="relative flex items-center pl-4"
-                >
-                  {/* Horizontal connector line - L-shaped corner */}
-                  <div
-                    className="absolute left-0 top-1/2 w-4 h-0.5"
-                    style={{ backgroundColor: phaseStyles.strokeColor }}
-                  />
-
-                  {/* SubStep Card */}
-                  <div
-                    className="relative flex-1 flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors min-w-0"
-                    style={{
-                      backgroundColor: isSelected
-                        ? "var(--color-bg-default)"
-                        : phaseStyles.activityBackgroundColor,
-                      border: `1px solid ${phaseStyles.strokeColor}`,
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedSubStepId(subStep.id);
-                      onSubStepClick?.(subStep, step);
-                    }}
-                  >
-                    <MdExpandMore
-                      style={{ color: phaseStyles.primaryColor }}
-                      className="shrink-0"
-                      size={16}
-                    />
-                    <AppTooltip
-                      content={subStep.title}
-                      wrapperClassName="flex-1 min-w-0"
-                    >
-                      <span
-                        className="text-sm font-medium truncate block min-w-0"
-                        style={{ color: phaseStyles.primaryColor }}
-                      >
-                        {subStep.title}
-                      </span>
-                    </AppTooltip>
-
-                    {/* Menu button for SubStep */}
-                    <button
-                      ref={(el) => {
-                        if (el) subStepMenuRefs.current.set(subStep.id, el);
-                      }}
-                      className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMenuOpenForSubStep(
-                          isSubStepMenuOpen ? null : subStep.id,
-                        );
-                      }}
-                    >
-                      <img
-                        src={img("journey-vertical.svg")}
-                        alt=""
-                        className="w-4 h-4"
-                      />
-                    </button>
-                    <StepContextMenu
-                      isOpen={isSubStepMenuOpen}
-                      onClose={() => setMenuOpenForSubStep(null)}
-                      onAction={(action) =>
-                        handleSubStepMenuAction(action, subStep)
-                      }
-                      triggerRef={getSubStepMenuRef(subStep.id)}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+            {step.subSteps?.map((subStep) => (
+              <SubStepRow
+                key={subStep.id}
+                subStep={subStep}
+                step={step}
+                isSelected={selectedSubStepId === subStep.id}
+                phaseStyles={phaseStyles}
+                onSelect={() => {
+                  setSelectedSubStepId(subStep.id);
+                  onSubStepClick?.(subStep, step);
+                }}
+                onMenuAction={handleSubStepMenuAction}
+                menuTriggerRef={(el) => {
+                  if (el) subStepMenuRefs.current.set(subStep.id, el);
+                }}
+                getMenuRef={getSubStepMenuRef}
+              />
+            ))}
             {/* Locally added activities */}
             {localSubSteps.map((item) => (
               <div key={item.id} className="relative flex items-center pl-4">
@@ -3773,6 +3823,7 @@ const HierarchicalJourneyFlowView: React.FC<
   // Track if Plan Approved event is received in this session
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
+  const [openStepMenuKey, setOpenStepMenuKey] = useState<string | null>(null);
   const location = useLocation();
 
 
@@ -4614,6 +4665,9 @@ const HierarchicalJourneyFlowView: React.FC<
   }
 
   return (
+    <StepMenuContext.Provider
+      value={{ openMenuKey: openStepMenuKey, setOpenMenuKey: setOpenStepMenuKey }}
+    >
     <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
       {/* Header Content - Transparent */}
       <div
@@ -5085,6 +5139,7 @@ const HierarchicalJourneyFlowView: React.FC<
         </div>
       )}
     </div>
+    </StepMenuContext.Provider>
   );
 };
 

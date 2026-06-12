@@ -103,7 +103,7 @@ interface StepOverviewProps {
   formData: StepOverviewFormData;
   onFormChange: (data: StepOverviewFormData) => void;
   steps?: Step[];
-  step?: { mapStepId?: string | null; order?: number } | null;
+  step?: { id?: string; mapStepId?: string | null; order?: number } | null;
   stepExecutionStartedAt?: string | null;
 }
 
@@ -111,15 +111,28 @@ const StepOverview: FC<StepOverviewProps> = ({
   formData,
   onFormChange,
   steps = [],
-  step: _step,
+  step,
   stepExecutionStartedAt,
 }) => {
   const { stepName, description, stepType, selectedFile } = formData;
   const execution_mode = formData.execution_mode ?? 'agent';
+  const mappedStepId = formData.mappedStepId ?? '';
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const hasNoExistingSteps = steps.length === 0;
+  const mapStepOptions: DropdownOption[] = useMemo(() => {
+    const currentStepId = step?.id;
+    return [
+      { id: 'map-step-none', label: 'None', value: '' },
+      ...steps
+        .filter((candidate) => candidate.id !== currentStepId)
+        .map((candidate) => ({
+          id: `map-step-${candidate.id}`,
+          label: candidate.name,
+          value: candidate.id,
+        })),
+    ];
+  }, [step?.id, steps]);
   const executionStartDisplay = useMemo(
     () => formatExecutionDateTime(stepExecutionStartedAt),
     [stepExecutionStartedAt],
@@ -142,6 +155,16 @@ const StepOverview: FC<StepOverviewProps> = ({
   const handleStepTypeChange = useCallback(
     (value: string, _option: DropdownOption) => {
       onFormChange({ ...formData, stepType: value });
+    },
+    [formData, onFormChange]
+  );
+
+  const handleMappedStepChange = useCallback(
+    (value: string, _option: DropdownOption) => {
+      onFormChange({
+        ...formData,
+        mappedStepId: value.trim().length > 0 ? value : undefined,
+      });
     },
     [formData, onFormChange]
   );
@@ -226,6 +249,7 @@ const StepOverview: FC<StepOverviewProps> = ({
         #step-overview-name-label,
         #step-overview-description-label,
         #step-overview-type-label,
+        #step-overview-map-step-label,
         #step-overview-execution-date-time-label,
         #step-overview-document-label {
           font-size: var(--font-size-helper);
@@ -331,25 +355,31 @@ const StepOverview: FC<StepOverviewProps> = ({
           <label htmlFor="step-overview-type" className={fieldLabelClass}>
             <span id="step-overview-type-label">Step Type</span>
           </label>
-          {hasNoExistingSteps ? (
-            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-white border border-border-default rounded-lg text-body-sm text-text-primary flex items-center">
-              <span className="flex-1 truncate text-left">
-                {stepType
-                  ? STEP_TYPE_OPTIONS.find((opt) => opt.value === stepType)?.label || stepType
-                  : ''}
-              </span>
-            </div>
-          ) : (
-            <Dropdown
-              id="step-overview-type"
-              options={STEP_TYPE_OPTIONS}
-              value={stepType}
-              placeholder=""
-              onChange={handleStepTypeChange}
-              className="[&>div>div]:bg-bg-white [&>div>div]:text-body-sm [&>div>div]:text-text-primary [&>div>div]:font-normal [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
-            />
-          )}
+          <Dropdown
+            id="step-overview-type"
+            options={STEP_TYPE_OPTIONS}
+            value={stepType}
+            placeholder=""
+            onChange={handleStepTypeChange}
+            className="[&>div>div]:bg-bg-white [&>div>div]:text-body-sm [&>div>div]:text-text-primary [&>div>div]:font-normal [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
+          />
         </div>
+        <div className="flex flex-col flex-1">
+          <label htmlFor="step-overview-map-step" className={fieldLabelClass}>
+            <span id="step-overview-map-step-label">Map Step</span>
+          </label>
+          <Dropdown
+            id="step-overview-map-step"
+            options={mapStepOptions}
+            value={mappedStepId}
+            placeholder="None"
+            onChange={handleMappedStepChange}
+            className="[&>div>div]:bg-bg-white [&>div>div]:text-body-sm [&>div>div]:text-text-primary [&>div>div]:font-normal [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-row gap-4">
         <div className="flex flex-col flex-1">
           <label htmlFor="step-overview-execution-date-time" className={fieldLabelClass}>
             <span id="step-overview-execution-date-time-label">Execution Date & Time</span>
