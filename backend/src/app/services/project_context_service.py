@@ -891,6 +891,36 @@ def remove_chat_history_from_project_context(
 		}
 
 
+def delete_project_context(
+	*,
+	tenant_id: str,
+	project_id: UUID,
+	context_id: UUID,
+) -> dict:
+	"""Delete a project context by context_id."""
+	with Session(engine) as session:
+		project = _get_project_for_tenant(session, tenant_id, project_id)
+		context = session.exec(
+			select(ProjectContext).where(
+				ProjectContext.context_id == context_id,
+				ProjectContext.project_id == project_id,
+			)
+		).first()
+		if context is None:
+			raise NotFoundError("Context not found", resource="project_context")
+
+		_remove_project_context_and_unlink(session, project, context, hard_delete=True)
+		session.commit()
+
+		return {
+			"success": True,
+			"context_id": str(context_id),
+			"project_id": str(project_id),
+			"chat_session_id": str(context.chat_session_id) if context.chat_session_id else None,
+			"removed_at": datetime.now(timezone.utc).isoformat(),
+		}
+
+
 def update_project_context(
     tenant_id: str,
     context_id: UUID,

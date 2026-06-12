@@ -1245,6 +1245,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatSessionId, projectId]);
 
+  useEffect(() => {
+    const handleBoundaryRemoved = (e: Event) => {
+      const detail = (e as CustomEvent<{ chatSessionId: string; projectId: string }>).detail;
+      if (!detail?.chatSessionId) return;
+      if (detail.chatSessionId === chatSessionId) {
+        setChatContextBoundaryMessageId(null);
+        setChatContextBoundaryUiMessageId(null);
+        delete boundaryUiIdCacheRef.current[detail.chatSessionId];
+      }
+    };
+    window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+    return () => window.removeEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+  }, [chatSessionId]);
+
   const resolvePersistedBoundaryMessageId = useCallback(
     async (assistantMsg: ChatMessage): Promise<string | null> => {
       if (!chatSessionId) return null;
