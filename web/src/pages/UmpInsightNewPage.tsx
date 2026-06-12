@@ -13,6 +13,8 @@ import { useNavigate } from 'react-router-dom';
 import {
   clarifyInsight,
   type InsightClarifyMessage,
+  UmpApiError,
+  UmpSessionExpiredError,
 } from '../api/ump-api';
 
 // Marketing Insights intake → research-plan flow — RIAI-6535 / RIAI-5801. This
@@ -138,10 +140,22 @@ export default function UmpInsightNewPage() {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isClarifying]);
 
-  // Run one clarify turn: append the new user message, POST the whole
-  // conversation, then append the interviewer's reply. Stateless — we own the
-  // history client-side (RIAI-6102 session store not built yet).
-  async function runClarify(nextMessages: InsightClarifyMessage[]) {
+  // Run one clarify turn: optimistically append the user's message, POST the
+  // whole conversation, then append the interviewer's reply. Stateless — we own
+  // the history client-side (RIAI-6102 session store not built yet).
+  //
+  // `priorMessages` is the conversation before this turn; `restoreDraft` runs
+  // on failure to give the user back what they typed (the optimistic turn is
+  // rolled back too, so a retry re-sends cleanly).
+  async function runClarify(
+    priorMessages: InsightClarifyMessage[],
+    userText: string,
+    restoreDraft: () => void,
+  ) {
+    const nextMessages: InsightClarifyMessage[] = [
+      ...priorMessages,
+      { role: 'user', content: userText },
+    ];
     setMessages(nextMessages);
     setIsClarifying(true);
     setClarifyError(null);
@@ -150,8 +164,15 @@ export default function UmpInsightNewPage() {
       setMessages([...nextMessages, { role: 'assistant', content: result.message }]);
       setRefinedIntent(result.refinedIntent);
       setDone(result.done);
-    } catch {
-      setClarifyError('Couldn’t reach the interviewer. Try sending that again.');
+    } catch (err) {
+      // Session expired → umpFetch already kicked off the SSO redirect; the page
+      // is navigating away, so surfacing an error banner would be misleading.
+      if (err instanceof UmpSessionExpiredError) return;
+      // Roll back the optimistic turn and hand the draft back so nothing is lost.
+      setMessages(priorMessages);
+      restoreDraft();
+      const detail = err instanceof UmpApiError ? err.detail : undefined;
+      setClarifyError(detail ?? 'Couldn’t reach the interviewer. Try sending that again.');
     } finally {
       setIsClarifying(false);
     }
@@ -162,14 +183,15 @@ export default function UmpInsightNewPage() {
     if (!text) return;
     setSubmittedTemplate(templateApplied ? SUGGESTED_TEMPLATE : null);
     setPhase('conversation');
-    void runClarify([{ role: 'user', content: text }]);
+    // On failure, drop back to intake with the prompt text still in the box.
+    void runClarify([], text, () => setPhase('intake'));
   }
 
   function handleSendAnswer() {
     const text = refinePrompt.trim();
     if (!text || isClarifying || done) return;
     setRefinePrompt('');
-    void runClarify([...messages, { role: 'user', content: text }]);
+    void runClarify(messages, text, () => setRefinePrompt(text));
   }
 
   // ── Conversation phase ──────────────────────────────────────────────────
@@ -264,7 +286,9 @@ export default function UmpInsightNewPage() {
                   value={refinePrompt}
                   onChange={(e) => setRefinePrompt(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
+                    // Single-line <input>: Enter always sends (Shift+Enter can't
+                    // produce a newline here, so no special-casing it).
+                    if (e.key === 'Enter') {
                       e.preventDefault();
                       handleSendAnswer();
                     }
