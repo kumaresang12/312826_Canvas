@@ -321,3 +321,75 @@ EOF
   revocation store would be needed for multi-instance hard revocation.
 - **Cross-instance/test execution** of the suites happens in CI (deps not present
   in the authoring environment).
+
+---
+
+## 11. Code trace — from the UI down to the data store
+
+Every identity flow follows the same five layers:
+
+> **React component → typed API client (`web/src/api/agent-api.ts`) → FastAPI route
+> (`backend/src/app/api/v1/agent.py`) → service (`backend/src/app/services/*`) →
+> DB / external (Postgres, OPA, AWS Secrets Manager).**
+
+Two backend guards are cross-cutting: `_require_tenant_and_user` (authN + tenant
+scoping) and, for sensitive routes, `_assert_agent_invocable` /
+`_require_identity_enabled` (authZ + feature flag), with an audit event emitted on
+the way out.
+
+### Flow A — Creating an agent (capture & persist identity)
+
+1. **Wizard fields** — `web/src/components/agent-creation/CreateAgentIdentity.tsx`
+   renders the type/owner/team/expiry inputs and a permission selector that only
+   lists permissions allowed for the chosen `agent_type` (client-side least privilege).
+2. **Assemble payload** — `web/src/components/agent-creation/CreateAgentPage.tsx`
+   (~L434–447) adds `agent_type`, `owner_id`, `team`, `permissions`, `expires_at`
+   to the `buildAgent` body.
+3. **API client** — `agent-api.ts:buildAgent` → `POST /v1/agents/build`.
+4. **Endpoint** — `build_agent` (`agent.py` ~L342) calls
+   `permissions.validate_permissions(body.agent_type, body.permissions)` **before**
+   persisting (HTTP 422 on out-of-scope/wildcard).
+5. **Service → DB** — `create_agent_building` (`services/agent_build_service.py`)
+   persists the row with a generated `public_id` (`core/ids.py`) and the identity
+   columns (`db/models.py`).
+
+`CreateAgentIdentity.tsx` → `CreateAgentPage.tsx` → `agent-api.ts:buildAgent` → `POST /v1/agents/build` → `build_agent` → `validate_permissions` + `create_agent_building` → `agent` table.
+
+### Flow B — Invoking an agent (authorization gate)
+
+1. **UI** — the chat/execute panel calls `agent-api.ts:executeAgent` (or
+   `streamAgentChat`) → `POST /v1/agents/{id}/execute`.
+2. **Endpoint** — `execute_agent` (`agent.py` ~L567) runs `_assert_agent_invocable(agent_id, tenant_id, user_id)` (L578).
+3. **Gate** — `_assert_agent_invocable` (L200) calls:
+   - `agent_identity_service.assert_invocable` → lifecycle must be `active` (+ exists).
+   - `authorization_service.require_invoke` → local fast-path (`check`) + optional
+     OPA (`opa_decision`); audits `agent.permission_denied`; raises 403 only when
+     `opa_enforce=true`.
+4. **Post-execution** — `_emit_tool_call_audits` (L624) records one
+   `agent.tool_call` audit per tool the agent ran.
+
+`agent-api.ts:executeAgent` → `POST /{id}/execute` → `_assert_agent_invocable` → `assert_invocable` + `require_invoke` → (execute) → `_emit_tool_call_audits`.
+
+### Flow C — Lifecycle actions (suspend / reinstate / decommission)
+
+1. **UI** — role-gated dropdown in `web/src/pages/AgentsPage.tsx` (`canManageAgents`)
+   → `handleLifecycleAction` (~L124), which optimistically updates local state.
+2. **API client** — `suspendAgent` / `reinstateAgent` / `decommissionAgent` →
+   shared `postLifecycle` → `POST /v1/agents/{id}/{action}`.
+3. **Endpoint → service** — e.g. `suspend_agent` (`agent.py` ~L821) →
+   `agent_identity_service.suspend` → `_transition` flips state, revokes
+   credentials, writes a paired (old→new) audit event.
+
+`AgentsPage.tsx` → `handleLifecycleAction` → `agent-api.ts:postLifecycle` → `POST /{id}/suspend` → `suspend_agent` → `agent_identity_service.suspend` → `agent` table + audit.
+
+### Flow D — Rotating a credential
+
+1. **UI** — "Rotate credential" menu item → `handleRotateCredential`
+   (`AgentsPage.tsx` ~L157); the one-time raw key is surfaced in a notice banner.
+2. **API client** — `rotateAgentCredential` → `POST /v1/agents/{id}/credentials/rotate`.
+3. **Endpoint → service** — `rotate_agent_credential` (`agent.py` ~L926, gated by
+   `_require_identity_enabled`) → `credential_service.rotate`: issues a new key
+   (raw returned once), expires the old after a grace window, optionally writes to
+   Secrets Manager, and audits.
+
+`AgentsPage.tsx` → `handleRotateCredential` → `agent-api.ts:rotateAgentCredential` → `POST /{id}/credentials/rotate` → `rotate_agent_credential` → `credential_service.rotate` → `agent_credential` table (+ Secrets Manager).
