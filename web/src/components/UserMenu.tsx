@@ -1,14 +1,14 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { AiOutlineLogout, AiOutlineSetting } from 'react-icons/ai';
+import { AiOutlineLogout, AiOutlineSetting, AiOutlineUser } from 'react-icons/ai';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import { img } from '../utils/assets';
 import { getRoleByEmail } from '../utils/userRoles';
+import { getUserInitials } from '../utils/userDisplay';
 import ClampedText from './ClampedText';
 
-const AVATAR_IMAGE = img('user_avatar.svg');
 const ELLIPSE_BORDER_IMAGE = img('user-ellipse.svg');
 
 interface UserMenuProps {
@@ -35,6 +35,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
   onSettings,
 }) => {
   const { user } = useAuth();
+  const userInitials = getUserInitials(user);
   const menuRef = React.useRef<HTMLDivElement>(null);
   const [resolvedPosition, setResolvedPosition] = React.useState(position);
 
@@ -131,12 +132,24 @@ const UserMenu: React.FC<UserMenuProps> = ({
                 backgroundClip: 'padding-box, border-box',
               }}
             >
-              <div className="w-[var(--size-avatar-ring)] h-[var(--size-avatar-ring)] rounded-full bg-[var(--color-bg-muted)] relative flex items-center justify-center overflow-hidden">
-                <img
-                  src={AVATAR_IMAGE}
-                  alt="User"
-                  className="absolute inset-0 w-full h-full object-cover rounded-full block"
-                />
+              <div
+                className="w-[var(--size-avatar-ring)] h-[var(--size-avatar-ring)] rounded-full bg-[var(--color-bg-muted)] relative flex items-center justify-center overflow-hidden"
+                role="img"
+                aria-label={user?.name || 'User'}
+              >
+                {userInitials ? (
+                  <span
+                    aria-hidden
+                    className="text-[13px] font-semibold text-[var(--color-text-primary)] leading-none select-none"
+                  >
+                    {userInitials}
+                  </span>
+                ) : (
+                  <AiOutlineUser
+                    aria-hidden
+                    className="text-[18px] text-[var(--color-text-tertiary)]"
+                  />
+                )}
                 <img
                   src={ELLIPSE_BORDER_IMAGE}
                   alt=""
@@ -156,7 +169,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
               className="font-semibold text-[var(--color-text-primary)] whitespace-nowrap truncate"
               as="p"
             >
-              {user?.name || 'Matthew Hogger'}
+              {user?.name || 'User'}
             </Typography>
             <ClampedText
               text={getRoleByEmail(user?.email)}

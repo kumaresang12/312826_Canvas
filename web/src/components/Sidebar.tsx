@@ -9,7 +9,7 @@ import React, {
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { MdKeyboardDoubleArrowLeft, MdKeyboardDoubleArrowRight } from "react-icons/md";
-import { IoAlertCircleOutline } from "react-icons/io5";
+import { IoAlertCircleOutline, IoPersonOutline } from "react-icons/io5";
 
 import {
   addtoFavoriteChat,
@@ -47,10 +47,10 @@ import { useNotificationStore } from "../stores/notificationStore";
 import { img } from "../utils/assets";
 import { syncDeletionSuccess } from "../utils/deletionWorkflow";
 import { getRoleByEmail } from "../utils/userRoles";
+import { getUserInitials } from "../utils/userDisplay";
 import ClampedText from "./ClampedText";
 import AppTooltip from "./AppTooltip"
 
-const AVATAR_IMAGE = img("user_avatar.svg");
 const ELLIPSE_BORDER_IMAGE = img("user-ellipse.svg");
 
 interface SidebarProps {
@@ -245,6 +245,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const { projects, refreshProjects, removeProject, updateProjectName, createdByMeProjectIds } =
     useProjects();
   const { user } = useAuth();
+  const userInitials = getUserInitials(user);
   const createChatSession = useCreateChatSession();
   const getArchiveProjects = useGetArchiveProjects();
   const listChatSessions = useListChatSessions();
@@ -2666,17 +2667,27 @@ const Sidebar: React.FC<SidebarProps> = ({
                   }}
                 >
                   <div
-                    className="rounded-full flex items-center justify-center overflow-hidden"
+                    className="rounded-full flex items-center justify-center overflow-hidden bg-[var(--color-bg-muted)]"
                     style={{
                       width: "calc(100% - 0.375rem)",
                       height: "calc(100% - 0.375rem)",
                     }}
+                    role="img"
+                    aria-label={user?.name || "User"}
                   >
-                    <img
-                      src={AVATAR_IMAGE}
-                      alt="User"
-                      className="w-full h-full object-cover rounded-full"
-                    />
+                    {userInitials ? (
+                      <span
+                        aria-hidden
+                        className="!text-[11px] !font-semibold !text-[var(--color-text-primary)] leading-none select-none"
+                      >
+                        {userInitials}
+                      </span>
+                    ) : (
+                      <IoPersonOutline
+                        aria-hidden
+                        className="text-[var(--color-text-tertiary)]"
+                      />
+                    )}
                   </div>
                   <img
                     src={ELLIPSE_BORDER_IMAGE}
@@ -2700,7 +2711,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   className="!text-[12px] !font-medium !text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
                   as="div"
                 >
-                  {user?.name || "Matthew Hogger"}
+                  {user?.name || "User"}
                 </Typography>
                 <ClampedText
                   text={getRoleByEmail(user?.email)}

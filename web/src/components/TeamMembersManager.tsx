@@ -8,6 +8,7 @@ import { useAuth } from '../auth/hooks/useAuth';
 import { authFetch } from '../api/auth-fetch';
 import { getConfig } from '../config/runtime';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
+import { getInitials } from '../utils/userDisplay';
 
 export type TeamMemberRole =
   | 'Sub Journey Owner'
@@ -61,14 +62,6 @@ const PROJECT_ROLE_OPTIONS: DropdownOption[] = [
 const OWNER_ROLE_OPTION: DropdownOption = PROJECT_ROLE_OPTIONS[0];
 
 const NON_OWNER_ROLE_OPTIONS: DropdownOption[] = PROJECT_ROLE_OPTIONS;
-
-const getInitials = (name: string) => {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '';
-  const first = parts[0]?.[0] ?? '';
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : (parts[0]?.[1] ?? '');
-  return `${first}${last}`.toUpperCase();
-};
 
 const getFirstInitial = (name: string) => {
   const trimmed = name.trim();
