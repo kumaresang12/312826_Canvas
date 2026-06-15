@@ -340,7 +340,9 @@ export default function UmpBriefEditPage() {
     }
     setCanonCache((prev) => ({ ...prev, [key]: { status: 'loading', sectionCode, items: [] } }));
     getSectionCanonContext(brief.id, sectionCode)
-      .then((res) =>
+      .then((res) => {
+        // Degraded (Canon unreachable) is transient — drop the key so re-selecting retries.
+        if (!res.canonAvailable) canonFetchedRef.current.delete(key);
         setCanonCache((prev) => ({
           ...prev,
           [key]: {
@@ -349,11 +351,12 @@ export default function UmpBriefEditPage() {
             sourceIndicator: res.sourceIndicator,
             items: res.sourceItems,
           },
-        })),
-      )
-      .catch(() =>
-        setCanonCache((prev) => ({ ...prev, [key]: { status: 'degraded', sectionCode, items: [] } })),
-      );
+        }));
+      })
+      .catch(() => {
+        canonFetchedRef.current.delete(key); // failed fetch — allow retry on re-select
+        setCanonCache((prev) => ({ ...prev, [key]: { status: 'degraded', sectionCode, items: [] } }));
+      });
   }, [focusedBlock, brief?.id]);
   const [phase, setPhase] = useState<Phase>('generating');
   // RIAI-3656 (Stream G) — Multi-select audience. Backend currently exposes

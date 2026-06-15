@@ -421,12 +421,15 @@ export interface CanonSourceItem {
   fieldSource: string;
 }
 
+/** Section provenance — the fixed value set the panel branches on. */
+export type CanonSourceIndicator = 'Canon' | 'NLP' | 'Manual' | null;
+
 /** Wire shape from GET /v1/briefs/{id}/sections/{code}/canon-context. */
 export interface SectionCanonContext {
   briefId: string;
   sectionCode: string;
-  /** Section provenance — 'Canon' | 'NLP' | 'Manual' | null. */
-  sourceIndicator: string | null;
+  /** Section provenance. */
+  sourceIndicator: CanonSourceIndicator;
   /** The prompt the AI worked from (brief-level in R1). Returned for traceability; the panel does not render the raw prompt. */
   generationPrompt: string | null;
   /** false => Canon unreachable; the panel shows a neutral degraded state. */

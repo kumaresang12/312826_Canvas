@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import type { CanonSourceItem } from '../../api/ump-api';
+import type { CanonSourceItem, CanonSourceIndicator } from '../../api/ump-api';
 import type { Brief } from '../../types/brief';
 import ContextProductPill from './ContextProductPill';
 
@@ -37,7 +37,7 @@ export interface CanonRailState {
   /** Mapped `section_code`, or null when the focused block has no Canon section. */
   sectionCode: string | null;
   /** Section provenance — 'Canon' | 'NLP' | 'Manual' | null. */
-  sourceIndicator?: string | null;
+  sourceIndicator?: CanonSourceIndicator;
   items: CanonSourceItem[];
 }
 
@@ -65,24 +65,35 @@ function Hint({ children }: { children: ReactNode }) {
 function SourceItemRow({ item }: { item: CanonSourceItem }) {
   const [open, setOpen] = useState(false);
   const hasDetail = Boolean(item.detail);
+  // Only expandable rows get a real <button>; rows with no detail render as a
+  // plain block so they don't look interactive to keyboard / screen-reader users.
+  const rowBody = (
+    <>
+      <span className="min-w-0">
+        <span className="block text-[12px] font-medium text-ink-900">{item.label}</span>
+        {item.summary && (
+          <span className="block text-[11px] text-ink-500 leading-snug">{item.summary}</span>
+        )}
+      </span>
+      <span className="text-[9px] uppercase tracking-[0.08em] text-ink-400 shrink-0 mt-0.5">
+        {item.sourceType}
+      </span>
+    </>
+  );
   return (
     <li className="border-b border-ink-100 last:border-0 py-2">
-      <button
-        type="button"
-        onClick={() => hasDetail && setOpen((v) => !v)}
-        className="w-full text-left flex items-start justify-between gap-2"
-        aria-expanded={hasDetail ? open : undefined}
-      >
-        <span className="min-w-0">
-          <span className="block text-[12px] font-medium text-ink-900">{item.label}</span>
-          {item.summary && (
-            <span className="block text-[11px] text-ink-500 leading-snug">{item.summary}</span>
-          )}
-        </span>
-        <span className="text-[9px] uppercase tracking-[0.08em] text-ink-400 shrink-0 mt-0.5">
-          {item.sourceType}
-        </span>
-      </button>
+      {hasDetail ? (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="w-full text-left flex items-start justify-between gap-2"
+          aria-expanded={open}
+        >
+          {rowBody}
+        </button>
+      ) : (
+        <div className="w-full flex items-start justify-between gap-2">{rowBody}</div>
+      )}
       {open && item.detail && (
         <p className="mt-1.5 text-[11px] text-ink-700 leading-relaxed whitespace-pre-line">
           {item.detail}
