@@ -186,6 +186,7 @@ export function useHierarchicalJourneyFlow(
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const getJourneyDraft = useGetJourneyDraft();
+  const latestDocumentRef = useRef<StrategyFlowDocumentV3 | null>(null);
   const lastContextKeyRef = useRef<string | undefined>(contextKey);
   const contextDocumentCacheRef = useRef<Record<string, StrategyFlowDocumentV3>>({});
   const emptyPhaseRetryCountRef = useRef(0);
@@ -197,6 +198,10 @@ export function useHierarchicalJourneyFlow(
       emptyPhaseRetryTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => {
+    latestDocumentRef.current = document;
+  }, [document]);
 
   const cacheDocumentForContext = useCallback(
     (doc: StrategyFlowDocumentV3) => {
@@ -265,7 +270,7 @@ export function useHierarchicalJourneyFlow(
         if (!hasPhases || !flowDocument.phases || flowDocument.phases.length === 0) {
           const MAX_EMPTY_PHASE_RETRIES = 3;
           const EMPTY_PHASE_RETRY_DELAY_MS = 450;
-          if (!document && emptyPhaseRetryCountRef.current < MAX_EMPTY_PHASE_RETRIES) {
+          if (!latestDocumentRef.current && emptyPhaseRetryCountRef.current < MAX_EMPTY_PHASE_RETRIES) {
             emptyPhaseRetryCountRef.current += 1;
             const retryAttempt = emptyPhaseRetryCountRef.current;
             console.warn(
@@ -333,7 +338,6 @@ export function useHierarchicalJourneyFlow(
     getJourneyDraft,
     cacheDocumentForContext,
     clearEmptyPhaseRetryTimer,
-    document,
   ]);
 
   useEffect(() => {
