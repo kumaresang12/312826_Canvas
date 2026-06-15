@@ -5,6 +5,7 @@
   "description": "Collaborative editing websocket server for Canvas (y-websocket + Redis + JWT auth)",
   "main": "src/server.js",
   "scripts": {
+    "build": "node -e \"console.log('No build step required for collab')\"",
     "start": "node src/server.js"
   },
   "dependencies": {
