@@ -201,146 +201,123 @@ async def send_step_output(
 
 async def get_ih_journey_status(
     workflow_id: str,
-    ih_access_token: str,
+    ih_access_token: str | None,
     tenant_id: str,
-) -> dict[str, Any]:
-    """Fetch Integration Hub journey/workflow status payload."""
-    if not settings.ih_url:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Integration Hub URL is not configured",
-        )
+) -> dict:
+    """Fetch current execution status for a journey workflow from IH.
 
-    url = f"{settings.ih_url.rstrip('/')}/v1/journeys/{workflow_id}"
-    headers = {
+    GET /v1/journeys/{workflow_id}
+    """
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/journeys/{workflow_id}"
+
+    headers: dict[str, str] = {
         "accept": "application/json",
         "tenant-id": tenant_id,
-        "Authorization": f"Bearer {ih_access_token}",
+        "Content-Type": "application/json",
     }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
 
+    logger.info("Fetching IH journey status for workflow_id=%s", workflow_id)
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.get(url, headers=headers)
             response.raise_for_status()
             data = response.json()
-            return data if isinstance(data, dict) else {}
+            logger.info(
+                "IH journey status for workflow_id=%s: status=%s",
+                workflow_id,
+                data.get("status"),
+            )
+            return data
     except httpx.HTTPStatusError as exc:
-        status_code = exc.response.status_code if exc.response is not None else None
-        body = exc.response.text if exc.response is not None else str(exc)
+        resp_status = exc.response.status_code if exc.response is not None else None
+        resp_body = exc.response.text if exc.response is not None else str(exc)
         logger.error(
-            "IH journey status fetch failed with status=%s for workflow=%s: %s",
-            status_code,
-            workflow_id,
-            body,
+            "IH GET journey status returned %s for workflow_id=%s: %s",
+            resp_status, workflow_id, resp_body,
         )
         raise HTTPException(
-            status_code=status_code or status.HTTP_502_BAD_GATEWAY,
-            detail=body or "Failed to fetch journey status from Integration Hub",
+            status_code=resp_status or status.HTTP_502_BAD_GATEWAY,
+            detail=resp_body or f"Failed to fetch journey status for '{workflow_id}' from IH",
         ) from exc
     except httpx.TimeoutException as exc:
-        logger.error(
-            "IH journey status fetch timed out for workflow=%s: %s",
-            workflow_id,
-            exc,
-        )
+        logger.error("IH journey status request timed out for workflow_id=%s", workflow_id)
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail="Integration Hub journey status request timed out",
+            detail=f"IH journey status request timed out for '{workflow_id}'",
         ) from exc
     except httpx.HTTPError as exc:
         logger.error(
-            "IH journey status fetch request error for workflow=%s: %s",
-            workflow_id,
-            exc,
-            exc_info=True,
+            "IH journey status HTTP error for workflow_id=%s: %s",
+            workflow_id, exc, exc_info=True,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Failed to fetch journey status from Integration Hub",
-        ) from exc
-    except ValueError as exc:
-        logger.error(
-            "IH journey status fetch returned invalid JSON for workflow=%s: %s",
-            workflow_id,
-            exc,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Integration Hub returned invalid JSON",
+            detail=f"Failed to fetch journey status for '{workflow_id}' from IH",
         ) from exc
 
 
 async def get_ih_step_output(
     workflow_id: str,
     step_id: str,
-    ih_access_token: str,
+    ih_access_token: str | None,
     tenant_id: str,
-) -> dict[str, Any]:
-    """Fetch Integration Hub step output for a workflow step."""
-    if not settings.ih_url:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Integration Hub URL is not configured",
-        )
+) -> dict:
+    """Fetch output for a specific step from IH.
 
-    url = f"{settings.ih_url.rstrip('/')}/v1/journeys/{workflow_id}/steps/{step_id}/output"
-    headers = {
+    GET /v1/journeys/{workflow_id}/steps/{step_id}
+    Returns parsed JSON dict; raises HTTPException 404 when step not found.
+    """
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/journeys/{workflow_id}/steps/{step_id}"
+
+    headers: dict[str, str] = {
         "accept": "application/json",
         "tenant-id": tenant_id,
-        "Authorization": f"Bearer {ih_access_token}",
+        "Content-Type": "application/json",
     }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
 
+    logger.info("Fetching IH step output for workflow_id=%s step_id=%s", workflow_id, step_id)
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.get(url, headers=headers)
             response.raise_for_status()
             data = response.json()
-            return data if isinstance(data, dict) else {}
+            logger.info(
+                "IH step output retrieved for workflow_id=%s step_id=%s status=%s",
+                workflow_id, step_id, data.get("status"),
+            )
+            return data
     except httpx.HTTPStatusError as exc:
-        status_code = exc.response.status_code if exc.response is not None else None
-        body = exc.response.text if exc.response is not None else str(exc)
+        resp_status = exc.response.status_code if exc.response is not None else None
+        resp_body = exc.response.text if exc.response is not None else str(exc)
         logger.error(
-            "IH step output fetch failed with status=%s for workflow=%s step=%s: %s",
-            status_code,
-            workflow_id,
-            step_id,
-            body,
+            "IH GET step output returned %s for workflow_id=%s step_id=%s: %s",
+            resp_status, workflow_id, step_id, resp_body,
         )
         raise HTTPException(
-            status_code=status_code or status.HTTP_502_BAD_GATEWAY,
-            detail=body or "Failed to fetch step output from Integration Hub",
+            status_code=resp_status or status.HTTP_502_BAD_GATEWAY,
+            detail=resp_body or f"Failed to fetch step '{step_id}' output from IH",
         ) from exc
     except httpx.TimeoutException as exc:
         logger.error(
-            "IH step output fetch timed out for workflow=%s step=%s: %s",
-            workflow_id,
-            step_id,
-            exc,
+            "IH step output request timed out for workflow_id=%s step_id=%s",
+            workflow_id, step_id,
         )
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail="Integration Hub step output request timed out",
+            detail=f"IH step output request timed out for '{step_id}'",
         ) from exc
     except httpx.HTTPError as exc:
         logger.error(
-            "IH step output fetch request error for workflow=%s step=%s: %s",
-            workflow_id,
-            step_id,
-            exc,
-            exc_info=True,
+            "IH step output HTTP error for workflow_id=%s step_id=%s: %s",
+            workflow_id, step_id, exc, exc_info=True,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Failed to fetch step output from Integration Hub",
-        ) from exc
-    except ValueError as exc:
-        logger.error(
-            "IH step output fetch returned invalid JSON for workflow=%s step=%s: %s",
-            workflow_id,
-            step_id,
-            exc,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Integration Hub returned invalid JSON",
+            detail=f"Failed to fetch step '{step_id}' output from IH",
         ) from exc
