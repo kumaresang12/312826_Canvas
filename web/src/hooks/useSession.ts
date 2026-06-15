@@ -335,7 +335,7 @@ export const useSession = (
     initialMessage?: string;
     initialFiles?: File[];
     combinedUserMessage?: boolean;
-    chatInitiator?: "home" | "new-tab" | "journey-page";
+    chatInitiator?: "home" | "new-tab" | "journey-page" | "context-switch-new-chat";
     projectId?: string;
     journey_ids?: string[];
     model?: string;
