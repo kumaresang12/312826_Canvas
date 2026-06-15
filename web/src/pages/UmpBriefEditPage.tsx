@@ -1518,34 +1518,7 @@ export default function UmpBriefEditPage() {
       {/* RIAI-4963 #10 / RIAI-5778: state-aware read-only banner.
           Approved briefs show "Approved on [date]" (green); all other
           submitted states show "Pending Approval — review only" (amber). */}
-      {viewingSubmitted && (
-        <div
-          className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-full text-xs shadow border ${
-            brief?.state === 'Approved'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-amber-50 text-amber-800 border-amber-200'
-          }`}
-        >
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              brief?.state === 'Approved' ? 'bg-emerald-500' : 'bg-amber-500'
-            }`}
-          />
-          <span>
-            {brief?.state === 'Approved'
-              ? `Approved on ${
-                  brief.approvedAt
-                    ? new Date(brief.approvedAt).toLocaleDateString('en-GB', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })
-                    : '—'
-                }`
-              : 'Pending Approval — review only'}
-          </span>
-        </div>
-      )}
+      {viewingSubmitted && <ApprovalBanner state={brief?.state} approvedAt={brief?.approvedAt} />}
 
       <div className="flex-1 flex min-h-0 relative">
         <ChatPanel
@@ -3377,6 +3350,34 @@ function SubmittedSuccess({
           Back to briefs
         </button>
       </main>
+    </div>
+  );
+}
+
+function ApprovalBanner({ state, approvedAt }: { state?: string; approvedAt?: string | null }) {
+  const isApproved = state === 'Approved';
+  return (
+    <div
+      className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-full text-xs shadow border ${
+        isApproved
+          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+          : 'bg-amber-50 text-amber-800 border-amber-200'
+      }`}
+    >
+      <span className={`w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+      <span>
+        {isApproved
+          ? `Approved on ${
+              approvedAt
+                ? new Date(approvedAt).toLocaleDateString('en-GB', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })
+                : '—'
+            }`
+          : 'Pending Approval — review only'}
+      </span>
     </div>
   );
 }
