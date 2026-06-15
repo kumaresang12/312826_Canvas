@@ -27,7 +27,7 @@ from app.helpers.authorization_helpers import (
 )
 from app.helpers.journey_helpers import append_or_create_draft
 from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
-from app.services.ih_service import get_ih_step_output
+from app.services.ih_service import get_ih_journey_status, get_ih_step_output
 from app.services.visualization_service import VisualizationService
 from app.utils.keycloak import exchange_token_for_access
 
@@ -663,6 +663,10 @@ async def backfill_pending_step_outputs_for_draft_response(
             "Skipping pending-step backfill for journey=%s because flow_json is missing or invalid",
             journey_id,
         )
+        logger.info(
+            "Skipping pending-step backfill for journey=%s because flow_json is missing or invalid",
+            journey_id,
+        )
         return draft
 
     steps = flow_json.get("steps")
@@ -995,13 +999,18 @@ async def backfill_pending_step_outputs_for_draft_response(
 
     steps = flow_json.get("steps")
     if not isinstance(steps, list):
+        logger.info(
+            "Skipping pending-step backfill for journey=%s because flow_json.steps is missing or invalid",
+            journey_id,
+        )
         return draft
 
+    eligible_statuses = {"pending", "started"}
     pending_steps: list[dict[str, Any]] = []
     for step in steps:
         if not isinstance(step, dict):
             continue
-        if str(step.get("status") or "").strip().lower() != "pending":
+        if str(step.get("status") or "").strip().lower() not in eligible_statuses:
             continue
         if not str(step.get("step_id") or "").strip():
             continue
@@ -1010,6 +1019,10 @@ async def backfill_pending_step_outputs_for_draft_response(
         pending_steps.append(step)
 
     if not pending_steps:
+        logger.info(
+            "Skipping pending-step backfill for journey=%s because there are no pending/started steps with valid identifiers",
+            journey_id,
+        )
         return draft
 
     try:
@@ -1019,7 +1032,7 @@ async def backfill_pending_step_outputs_for_draft_response(
             user_id=user_id,
         )
     except NotFoundError:
-        logger.debug("No IH workflow found for journey=%s while checking pending outputs", journey_id)
+        logger.info("Skipping pending-step backfill for journey=%s because no IH workflow_id was found", journey_id)
         return draft
 
     try:
@@ -1036,11 +1049,55 @@ async def backfill_pending_step_outputs_for_draft_response(
         return draft
 
     if not ih_access_token:
+        logger.info(
+            "Skipping pending-step backfill for journey=%s because IH access token is unavailable after token exchange",
+            journey_id,
+        )
         return draft
+
+    try:
+        ih_status_data = await get_ih_journey_status(
+            workflow_id=workflow_id,
+            ih_access_token=ih_access_token,
+            tenant_id=settings.ih_tenant_id,
+        )
+    except Exception:
+        logger.info(
+            "Could not fetch IH journey status for journey=%s while checking pending outputs",
+            journey_id,
+            exc_info=True,
+        )
+        return draft
+
+    ih_journey_status = str((ih_status_data or {}).get("status") or "").strip().lower()
+    fetch_allowed_statuses = {
+        "execution_started",
+        "started",
+        "running",
+        "execution_completed",
+        "completed",
+        "complete",
+        "success",
+        "execution_failed",
+        "failed",
+    }
+    if ih_journey_status not in fetch_allowed_statuses:
+        logger.info(
+            "Skipping pending-step backfill for journey=%s because IH journey status is not in allowed execution states (status=%s)",
+            journey_id,
+            ih_journey_status or "unknown",
+        )
+        return draft
+
+    # For allowed execution states above, mark a step completed iff visualization exists
+    # (already in DB or fetched from IH in this pass).
+    can_mark_steps_completed = True
 
     draft_was_updated = False
     backfilled_count = 0
+    completed_step_count = 0
     journey_uuid = UUID(journey_id)
+    steps_to_mark_completed: list[dict[str, Any]] = []
 
     with Session(engine) as db_session:
         viz_service = VisualizationService(db_session)
@@ -1052,6 +1109,11 @@ async def backfill_pending_step_outputs_for_draft_response(
                 step_uuid = UUID(step_uuid_raw)
             except ValueError:
                 logger.debug("Skipping pending step with invalid UUID id=%s", step_uuid_raw)
+                continue
+
+            existing_visualization = viz_service.get_latest_visualization_by_step_id(step_uuid)
+            if existing_visualization and can_mark_steps_completed:
+                steps_to_mark_completed.append(step)
                 continue
 
             try:
@@ -1074,32 +1136,60 @@ async def backfill_pending_step_outputs_for_draft_response(
             if not output_text:
                 continue
 
-            existing_visualization = viz_service.get_latest_visualization_by_step_id(step_uuid)
-            if not existing_visualization:
-                raw_output = {
-                    "step_id": step_id,
-                    "status": step_data.get("status") if isinstance(step_data, dict) else None,
-                    "output": output_text,
-                    "error": step_data.get("error") if isinstance(step_data, dict) else None,
-                    "duration_ms": step_data.get("duration_ms") if isinstance(step_data, dict) else None,
-                    "agent_used": step_data.get("agent_used") if isinstance(step_data, dict) else None,
-                    "started_at": step_data.get("started_at") if isinstance(step_data, dict) else None,
-                    "completed_at": step_data.get("completed_at") if isinstance(step_data, dict) else None,
-                }
-                viz_service.store_visual_output(
-                    step_id=step_uuid,
-                    visualization_output=output_text,
-                    journey_id=journey_uuid,
-                    raw_output=raw_output,
-                    visualization_type="markdown",
-                )
-                backfilled_count += 1
+            raw_output = {
+                "step_id": step_id,
+                "status": step_data.get("status") if isinstance(step_data, dict) else None,
+                "output": output_text,
+                "error": step_data.get("error") if isinstance(step_data, dict) else None,
+                "duration_ms": step_data.get("duration_ms") if isinstance(step_data, dict) else None,
+                "agent_used": step_data.get("agent_used") if isinstance(step_data, dict) else None,
+                "started_at": step_data.get("started_at") if isinstance(step_data, dict) else None,
+                "completed_at": step_data.get("completed_at") if isinstance(step_data, dict) else None,
+            }
+            viz_service.store_visual_output(
+                step_id=step_uuid,
+                visualization_output=output_text,
+                journey_id=journey_uuid,
+                raw_output=raw_output,
+                visualization_type="markdown",
+            )
+            backfilled_count += 1
+            if can_mark_steps_completed:
+                steps_to_mark_completed.append(step)
 
-            step["status"] = "completed"
-            step["updated_at"] = datetime.now(timezone.utc).isoformat()
+        if steps_to_mark_completed:
+            now_dt = datetime.now(timezone.utc)
+            now_iso = now_dt.isoformat()
+            for step_row in steps_to_mark_completed:
+                step_row["status"] = "completed"
+                step_row["updated_at"] = now_iso
+                # Persist the completion status into journey_step_execution table.
+                try:
+                    step_exec_uuid = UUID(str(step_row.get("id") or "").strip())
+                    record_step_execution(
+                        journey_id=journey_uuid,
+                        step_uuid=step_exec_uuid,
+                        status="completed",
+                        ended_at=now_dt,
+                    )
+                except Exception:
+                    logger.warning(
+                        "Failed to record step execution for step=%s journey=%s",
+                        step_row.get("id"),
+                        journey_id,
+                        exc_info=True,
+                    )
+            completed_step_count = len(steps_to_mark_completed)
             draft_was_updated = True
 
     if not draft_was_updated:
+        logger.info(
+            "Pending step IH backfill made no updates for journey=%s: pending_checked=%d, visualizations_backfilled=%d, steps_marked_completed=%d",
+            journey_id,
+            len(pending_steps),
+            backfilled_count,
+            completed_step_count,
+        )
         return draft
 
     flow_json["steps"] = steps
@@ -1120,10 +1210,11 @@ async def backfill_pending_step_outputs_for_draft_response(
         logger.exception("Failed to persist draft step status updates for journey=%s", journey_id)
 
     logger.info(
-        "Pending step IH backfill completed for journey=%s: pending_checked=%d, visualizations_backfilled=%d",
+        "Pending step IH backfill completed for journey=%s: pending_checked=%d, visualizations_backfilled=%d, steps_marked_completed=%d",
         journey_id,
         len(pending_steps),
         backfilled_count,
+        completed_step_count,
     )
     return draft
 
@@ -2165,3 +2256,4 @@ def update_journey_status(
         raise DatabaseError(
             message="Failed to update journey status", details=str(e)
         ) from e
+
