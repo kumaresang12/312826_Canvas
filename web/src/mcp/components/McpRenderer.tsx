@@ -73,8 +73,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   onAppendPPTArtifact: _onAppendPPTArtifact,
   onGeneratePPTFailed: _onGeneratePPTFailed,
   onAddUserMessageOnly,
-  onAddAssistantMessageOnly,
-  initialValues,
+  onAddAssistantMessageOnly
 }) => {
   const parsed = useMcpParser(response.content);
   const { validate, fieldErrors } = useMcpValidator(parsed);
