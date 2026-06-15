@@ -7,8 +7,6 @@ import {
   type MetadataDetectionState,
 } from "../llm-form-engine/streamMetadataDetector";
 import { useTabContentStore } from "../stores/useTabContentStore";
-import { dispatchJourneyCanvasRefreshIfSessionHasJourney } from "../utils/journeyCanvasRefresh";
-import { parseLinkContent } from "../utils/parseLinkContent";
 import { processStreamedJSON } from "../utils/streamDecoder";
 
 import {
@@ -399,8 +397,6 @@ export function createHandleSSEComplete(
         resetMetadataDetector(metadataDetectorRef.current);
         metadataDetectorRef.current = null;
       }
-
-      dispatchJourneyCanvasRefreshIfSessionHasJourney(session.journeyId);
     };
 
     const waitForTyping = () => {

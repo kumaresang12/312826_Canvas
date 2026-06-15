@@ -40,7 +40,6 @@ import type {
   StrategyFlowSubStep,
 } from "../../utils/journeyFlowTypesV3";
 import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
-import { cloneStrategyFlowDocument } from "../../utils/journeyFlowTypes";
 import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
 import { removeStep } from "../../utils/journeyFlowCrud";
 import { img } from "../../utils/assets";
@@ -3788,26 +3787,6 @@ const JourneySectionReactFlowView: React.FC<
   );
 };
 
-function cloneHierarchicalDocument(
-  source: StrategyFlowDocumentV3,
-): StrategyFlowDocumentV3 {
-  return cloneStrategyFlowDocument(
-    source as unknown as StrategyFlowDocument,
-  ) as unknown as StrategyFlowDocumentV3;
-}
-
-function countHierarchicalSteps(document: StrategyFlowDocumentV3 | null): number {
-  return (document?.phases ?? []).reduce(
-    (total, phase) =>
-      total +
-      (phase.subPhases ?? []).reduce(
-        (subTotal, subPhase) => subTotal + (subPhase.steps?.length ?? 0),
-        0,
-      ),
-    0,
-  );
-}
-
 const HierarchicalJourneyFlowView: React.FC<
   HierarchicalJourneyFlowViewProps
 > = ({
@@ -3838,11 +3817,7 @@ const HierarchicalJourneyFlowView: React.FC<
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
-  const [currentDocument, setCurrentDocument] = useState(() =>
-    (document?.phases?.length ?? 0) > 0
-      ? cloneHierarchicalDocument(document)
-      : document,
-  );
+  const [currentDocument, setCurrentDocument] = useState(document);
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
   );
@@ -3892,9 +3867,38 @@ const HierarchicalJourneyFlowView: React.FC<
   useEffect(() => {
     if ((document?.phases?.length ?? 0) > 0) {
       setCurrentDocument((previous) => {
-        const next = cloneHierarchicalDocument(document);
-        const prevStepCount = countHierarchicalSteps(previous);
-        const nextStepCount = countHierarchicalSteps(next);
+        const next = migrateToV3({
+          phases: document.phases?.map((phase) => ({ ...phase })),
+          steps: (document as unknown as StrategyFlowDocument).steps?.map(
+            (step) => ({
+              ...step,
+            }),
+          ),
+          edges: document.edges,
+          workflow: document.workflow,
+          execution: document.execution,
+          journey_description: document.journey_description,
+        });
+        const prevStepCount = (previous?.phases ?? []).reduce(
+          (total, phase) =>
+            total +
+            (phase.subPhases ?? []).reduce(
+              (subTotal, subPhase) =>
+                subTotal + (subPhase.steps?.length ?? 0),
+              0,
+            ),
+          0,
+        );
+        const nextStepCount = (next?.phases ?? []).reduce(
+          (total, phase) =>
+            total +
+            (phase.subPhases ?? []).reduce(
+              (subTotal, subPhase) =>
+                subTotal + (subPhase.steps?.length ?? 0),
+              0,
+            ),
+          0,
+        );
         if (prevStepCount > 0 && nextStepCount === 0) {
           return previous;
         }
