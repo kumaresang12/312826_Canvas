@@ -30,11 +30,12 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
   documentFreeze: false,
   collapsedStepIds: new Set<string>(),
 
-  setDocument: (doc) =>
+  setDocument: (doc) => {
     set((state) => ({
       document: doc == null ? null : cloneStrategyFlowDocument(doc),
       flowRevision: state.flowRevision + 1,
-    })),
+    }));
+  },
 
   toggleStepCollapsed: (stepId) =>
     set((state) => {
@@ -60,10 +61,18 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
 
   loadStrategyFlowFromChat: (doc) => {
     const { documentFreeze, setDocument } = get();
-    if (documentFreeze) return;
+    if (documentFreeze) {
+      return;
+    }
     const normalized = normalizeStrategyFlowDocument(doc);
     const validated = parseAndValidateStrategyFlow(normalized);
-    if (validated) {
+    const hasCanvasContent =
+      (validated?.phases?.length ?? 0) > 0 ||
+      (validated?.steps?.length ?? 0) > 0;
+    if (!validated || !hasCanvasContent) {
+      return;
+    }
+    if (validated && hasCanvasContent) {
       setDocument(validated);
       // NOTE: Do NOT clear contentProps here. Doing so wipes the user's active step
       // panel config on every stream update, history hydration, and left-rail session

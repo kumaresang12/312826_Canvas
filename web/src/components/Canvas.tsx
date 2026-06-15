@@ -586,24 +586,6 @@ const Canvas: React.FC<CanvasProps> = ({
       useSampleData: false, // Never use sample data - wait for API response only
     });
 
-  // Debug logging
-  useEffect(() => {
-    console.log("[Canvas] Journey state:", {
-      sessionJourneyId,
-      persistedJourneyId,
-      resolvedJourneyId,
-      hierarchicalDocument: hierarchicalDocument ? "present" : "null",
-      isHierarchicalLoading,
-      phasesCount: hierarchicalDocument?.phases?.length ?? 0,
-    });
-  }, [
-    sessionJourneyId,
-    persistedJourneyId,
-    resolvedJourneyId,
-    hierarchicalDocument,
-    isHierarchicalLoading,
-  ]);
-
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
   // preventing state from tab 1 leaking into tab 2.
@@ -2022,12 +2004,22 @@ const Canvas: React.FC<CanvasProps> = ({
       const shouldRenderInActiveCanvas =
         targetChatSessionId == null ||
         targetChatSessionId === activeChatSessionId;
+      const alreadyShowingJourney =
+        meta.event === "journey_created" &&
+        typeof journeyId === "string" &&
+        journeyId.length > 0 &&
+        (resolvedJourneyId === journeyId || persistedJourneyId === journeyId) &&
+        (hierarchicalDocument?.phases?.length ?? 0) > 0;
 
       if (shouldRenderInActiveCanvas) {
         setDocumentFreeze(false);
       }
 
-      if (meta.event === "journey_created" && shouldRenderInActiveCanvas) {
+      if (
+        meta.event === "journey_created" &&
+        shouldRenderInActiveCanvas &&
+        !alreadyShowingJourney
+      ) {
         // Always reset journeyRunStarted for a newly created journey.
         // The journey_run_started event (which follows later) will set it back to true.
         // Keeping it true here caused cross-tab state collision: tab 1's completed
@@ -2059,32 +2051,30 @@ const Canvas: React.FC<CanvasProps> = ({
         }
         // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
         useCanvasSessionStore.getState().setJourneyId(journeyId);
-        if (shouldRenderInActiveCanvas && !isReplayedHistoryEvent) {
-          reloadHierarchicalJourney();
+        if (!alreadyShowingJourney || meta.event === "journey_updated") {
+          getJourneyDetails(journeyId, effectiveProjectId)
+            .then((doc) => {
+              const parsed = parseAndValidateStrategyFlow(doc);
+              if (
+                parsed &&
+                ((parsed.phases?.length ?? 0) > 0 ||
+                  (parsed.steps?.length ?? 0) > 0)
+              ) {
+                if (targetChatSessionId) {
+                  setCanvasDocument(targetChatSessionId, parsed);
+                }
+                if (shouldRenderInActiveCanvas) {
+                  loadStrategyFlowFromChat(parsed);
+                }
+              }
+            })
+            .catch((err) => {
+              console.warn(
+                "[Canvas] llm-system-event: failed to fetch journey:",
+                err,
+              );
+            });
         }
-        getJourneyDetails(journeyId, effectiveProjectId)
-          .then((doc) => {
-            const parsed = parseAndValidateStrategyFlow(doc);
-            if (parsed) {
-              if (targetChatSessionId) {
-                setCanvasDocument(targetChatSessionId, parsed);
-              }
-              if (shouldRenderInActiveCanvas) {
-                loadStrategyFlowFromChat(parsed);
-              }
-              if ((parsed.phases?.length ?? 0) > 0) {
-                window.dispatchEvent(
-                  new CustomEvent("journey-execute-stream-end"),
-                );
-              }
-            }
-          })
-          .catch((err) => {
-            console.warn(
-              "[Canvas] llm-system-event: failed to fetch journey:",
-              err,
-            );
-          });
       }
     }
 
@@ -2123,15 +2113,19 @@ const Canvas: React.FC<CanvasProps> = ({
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
   // restore from zustand cache first and only fetch draft if cache is missing.
   const draftLoadedForChatKeyRef = useRef<string | null>(null);
+  const activeTabJourneyIdForDraft = hasActiveDocTabSessionSnapshot
+    ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? null)
+    : (sessionJourneyId ?? null);
+  const activeTabProjectIdForDraft =
+    activeDocTabSessionSnapshot?.projectId ?? sessionProjectId;
+
   useEffect(() => {
     if (!activeChatSessionId) {
       draftLoadedForChatKeyRef.current = null;
       return;
     }
 
-    const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? null)
-      : (sessionJourneyId ?? null);
+    const journeyIdForActiveTab = activeTabJourneyIdForDraft;
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
@@ -2165,13 +2159,13 @@ const Canvas: React.FC<CanvasProps> = ({
       setTabSessionSnapshot(activeChatSessionId, { draftHydrated: true });
     }
 
-    getJourneyDetails(
-      journeyIdForActiveTab,
-      activeDocTabSessionSnapshot?.projectId ?? sessionProjectId,
-    )
+    getJourneyDetails(journeyIdForActiveTab, activeTabProjectIdForDraft)
       .then((doc) => {
         const parsed = parseAndValidateStrategyFlow(doc);
-        if (parsed) {
+        if (
+          parsed &&
+          ((parsed.phases?.length ?? 0) > 0 || (parsed.steps?.length ?? 0) > 0)
+        ) {
           loadStrategyFlowFromChat(parsed);
           if (activeChatSessionId) {
             setCanvasDocument(activeChatSessionId, parsed);
@@ -2187,9 +2181,9 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [
     activeChatSessionId,
     sessionJourneyId,
-    activeDocTabSessionSnapshot,
+    activeTabJourneyIdForDraft,
+    activeTabProjectIdForDraft,
     hasActiveDocTabSessionSnapshot,
-    sessionProjectId,
     getCachedCanvasDocument,
     getCachedSessionSnapshot,
     setTabSessionSnapshot,
