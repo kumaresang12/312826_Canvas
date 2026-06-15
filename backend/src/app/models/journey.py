@@ -109,15 +109,31 @@ class TemplateMode(str, Enum):
     AGENT = "agent"
 
 
+class TemplateVisibility(str, Enum):
+    PRIVATE = "private"
+    PUBLIC = "public"
+
+
+class TemplateStatus(str, Enum):
+    PUBLISHED = "published"
+    PENDING_APPROVAL = "pending_approval"
+    PENDING_REMOVAL = "pending_removal"
+    DISABLED = "disabled"
+    REJECTED = "rejected"
+
+
 class JourneyTemplateRequest(BaseModel):
     draft_id: Optional[UUID] = None
-    template_title: str
-    template_prompt: str
+    template_name: str
+    template_description: str
     mode: TemplateMode = TemplateMode.ASK
-    role: list[str]
-    buyer_persona: list[JourneyTemplateBuyerPersonaItem]
-    industry: list[str]
+    role: list[str] = Field(default_factory=list)  # seller persona
+    buyer_persona: list[JourneyTemplateBuyerPersonaItem] = Field(default_factory=list)
+    industry: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
     template_type: TemplateType
+    visibility: TemplateVisibility
+    status: TemplateStatus = TemplateStatus.PUBLISHED
 
     @model_validator(mode="after")
     def check_draft_id_required(self):
@@ -126,6 +142,16 @@ class JourneyTemplateRequest(BaseModel):
         if self.template_type == TemplateType.PROMPT and self.draft_id:
             raise ValueError("draft_id is not allowed when template_type is prompt")
         return self
+    
+    # Status is always set server-side based on visibility — never trust client value
+    @model_validator(mode="after")
+    def set_status_based_on_visibility(self):
+        if self.visibility == TemplateVisibility.PUBLIC:
+            self.status = TemplateStatus.PENDING_APPROVAL
+        else:
+            self.status = TemplateStatus.PUBLISHED
+        return self
+
 class JourneyTemplateDraftRequest(BaseModel):
     template_id: UUID
     chat_id: UUID

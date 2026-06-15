@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from sqlmodel import Session, select
 from sqlalchemy import desc, func, or_
 
-from app.api.exceptions import DatabaseError, NotFoundError
+from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import (
@@ -1780,25 +1780,27 @@ def get_journey_version_for_user(
 
 def create_journey_template_for_user(
     draft_id: str,
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
-    buyer_persona: list[dict[str, Any]],    
+    buyer_persona: list[dict[str, Any]],
     industry: list[str],
+    tags: list[str],
     template_type: str = "journey",
+    visibility: str = "private",
+    status: str = "published",
+    creator_id: str | None = None,
+    creator_name: str | None = None,
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
         with Session(engine) as session:
             draft_uuid = UUID(draft_id)
 
-            draft_statement = (
-                select(JourneyDraft)
-                .where(JourneyDraft.draft_id == draft_uuid)
-            )
-            draft_result = session.exec(draft_statement)
-            draft = draft_result.first()
+            draft = session.exec(
+                select(JourneyDraft).where(JourneyDraft.draft_id == draft_uuid)
+            ).first()
 
             if not draft:
                 raise NotFoundError(
@@ -1806,27 +1808,82 @@ def create_journey_template_for_user(
                     resource="journey_draft",
                 )
 
-            # Fetch flow_json and execution_payload and insert details in JourneyTemplate model
+            source_journey_id = draft.journey_id
+
+            # The same journey may only be submitted as a template once.
+            # Copy the journey first if a second template is needed.
+            existing = session.exec(
+                select(JourneyTemplate)
+                .where(JourneyTemplate.source_journey_id == source_journey_id)
+            ).first()
+            if existing:
+                raise ValidationError(
+                    message=(
+                        "A template for this journey already exists. "
+                        "Copy the journey to submit it as a separate new template."
+                    ),
+                    details={
+                        "existing_template_id": str(existing.template_id),
+                        "existing_template_name": existing.template_name,
+                        "source_journey_id": str(source_journey_id),
+                    },
+                )
+
+            # Public templates require every activity to be Approved for Execution or Completed.
+            # Collect ALL non-compliant steps so the user can fix everything in one pass.
+            if visibility == "public":
+                steps = draft.flow_json.get("steps", []) if isinstance(draft.flow_json, dict) else []
+                allowed_statuses = {"approved_for_execution", "completed"}
+                non_compliant: list[dict] = []
+                for step in steps:
+                    if not isinstance(step, dict):
+                        continue
+                    step_status = str(step.get("status") or "").strip().lower()
+                    if step_status not in allowed_statuses:
+                        non_compliant.append({
+                            "activity": (
+                                step.get("title")
+                                or step.get("stepName")
+                                or str(step.get("id") or "unknown")
+                            ),
+                            "current_status": step_status or "not set",
+                            "required_statuses": ["approved_for_execution", "completed"],
+                        })
+                if non_compliant:
+                    count = len(non_compliant)
+                    raise ValidationError(
+                        message=(
+                            f"{count} activit{'y' if count == 1 else 'ies'} must be in "
+                            "Approved for Execution or Completed status before submitting "
+                            "as a public template."
+                        ),
+                        details=non_compliant,
+                    )
+
             template = JourneyTemplate(
-                title=template_title,
-                template_prompt=template_prompt,
+                template_name=template_name,
+                template_description=template_description,
                 mode=mode,
                 flow_json=draft.flow_json,
                 execution_payload=draft.execution_payload,
                 role=role,
                 buyer_persona=buyer_persona,
                 industry=industry,
+                tags=tags,
                 template_type=template_type,
+                visibility=visibility,
+                status=status,
+                source_journey_id=source_journey_id,
+                creator_id=creator_id,
+                creator_name=creator_name,
             )
             session.add(template)
             session.commit()
             session.refresh(template)
 
-            return {
-                "template_id": template.template_id
-            }
+            return {"template_id": template.template_id}
 
-    except NotFoundError:
+    except (NotFoundError, ValidationError):
         raise
 
     except Exception as e:
@@ -1838,14 +1895,14 @@ def create_journey_template_for_user(
         )
         raise DatabaseError(
             message="Failed to create journey template", details=str(e)
-        ) from e        
+        ) from e
 
 def create_prompt_template_for_user(
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
-    buyer_persona: list[dict[str, Any]],    
+    buyer_persona: list[dict[str, Any]],
     industry: list[str],
     template_type: str = "prompt",
 ) -> dict:
@@ -1854,8 +1911,8 @@ def create_prompt_template_for_user(
         with Session(engine) as session:
             template, _, _ = _save_prompt_template(
                 session=session,
-                template_title=template_title,
-                template_prompt=template_prompt,
+                template_name=template_name,
+                template_description=template_description,
                 mode=mode,
                 role=role,
                 buyer_persona=buyer_persona,
@@ -1887,8 +1944,8 @@ def create_prompt_template_for_user(
 def _prompt_template_has_changes(
     existing: JourneyTemplate,
     *,
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
     buyer_persona: list[dict[str, Any]],
@@ -1897,8 +1954,8 @@ def _prompt_template_has_changes(
 ) -> bool:
     return any(
         (
-            existing.title != template_title,
-            existing.template_prompt != template_prompt,
+            existing.template_name != template_name,
+            existing.template_description != template_description,
             existing.mode != mode,
             existing.role != role,
             existing.buyer_persona != buyer_persona,
@@ -1911,8 +1968,8 @@ def _prompt_template_has_changes(
 def _save_prompt_template(
     *,
     session: Session,
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
     buyer_persona: list[dict[str, Any]],
@@ -1922,7 +1979,7 @@ def _save_prompt_template(
 ) -> tuple[JourneyTemplate, bool, bool]:
     existing_statement = (
         select(JourneyTemplate)
-        .where(JourneyTemplate.template_prompt == template_prompt)
+        .where(JourneyTemplate.template_description == template_description)
         .where(JourneyTemplate.template_type == template_type)
     )
     existing_result = session.exec(existing_statement)
@@ -1931,16 +1988,16 @@ def _save_prompt_template(
     if existing:
         if allow_update_if_exists and _prompt_template_has_changes(
             existing,
-            template_title=template_title,
-            template_prompt=template_prompt,
+            template_name=template_name,
+            template_description=template_description,
             mode=mode,
             role=role,
             buyer_persona=buyer_persona,
             industry=industry,
             template_type=template_type,
         ):
-            existing.title = template_title
-            existing.template_prompt = template_prompt
+            existing.template_name = template_name
+            existing.template_description = template_description
             existing.mode = mode
             existing.role = role
             existing.buyer_persona = buyer_persona
@@ -1952,8 +2009,8 @@ def _save_prompt_template(
         return existing, False, False
 
     template = JourneyTemplate(
-        title=template_title,
-        template_prompt=template_prompt,
+        template_name=template_name,
+        template_description=template_description,
         mode=mode,
         role=role,
         buyer_persona=buyer_persona,
@@ -2033,8 +2090,8 @@ def seed_prompt_templates_from_json_content(
             for index, item, validated in valid_records:
                 try:
                     template = JourneyTemplate(
-                        title=validated.template_title,
-                        template_prompt=validated.template_prompt,
+                        template_name=validated.template_name,
+                        template_description=validated.template_description,
                         mode=validated.mode.value,
                         role=validated.role,
                         buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
@@ -2118,7 +2175,7 @@ def get_journey_template_for_user(
         buyer_persona_group: Buyer persona group filter (OR within the category)
         cxo_level: Buyer persona cxo_level filter (OR within the category)
         vp_level: Buyer persona vp_level filter (OR within the category)
-        description: Case-insensitive substring search on template_prompt
+        description: Case-insensitive substring search on template_description
     
     Returns:
         Paginated response dict with items, pagination metadata, and applied filters.
@@ -2204,7 +2261,7 @@ def get_journey_template_for_user(
                         query = query.where(or_(*persona_conditions))
                 if description and description.strip():
                     query = query.where(
-                        JourneyTemplate.template_prompt.ilike(f"%{description.strip()}%")
+                        JourneyTemplate.template_description.ilike(f"%{description.strip()}%")
                     )
                 return query
             
@@ -2231,8 +2288,8 @@ def get_journey_template_for_user(
             items = [
                 {
                     "template_id": template.template_id,
-                    "title": template.title,
-                    "template_prompt": template.template_prompt,
+                    "template_name": template.template_name,
+                    "template_description": template.template_description,
                     "mode": template.mode,
                     "template_type": template.template_type,
                     "role": template.role,
@@ -2291,8 +2348,8 @@ def get_journey_template_details(
 
             return {
                 "template_id": template.template_id,
-                "title": template.title,
-                "template_prompt": template.template_prompt,
+                "template_name": template.template_name,
+                "template_description": template.template_description,
                 "mode": template.mode,
                 "template_type": template.template_type,
                 "flow_json": template.flow_json or {"steps": []},
@@ -2398,3 +2455,428 @@ def update_journey_status(
             message="Failed to update journey status", details=str(e)
         ) from e
 
+
+# ServiceNow / external_ref helpers --------------------------------------------
+
+ITSM_TEMPLATE_TITLE = "ITSM Remediation"
+
+
+def find_latest_journeys_for_incidents(
+    tenant_id: str,
+    incident_ids: list[str],
+) -> dict[str, dict]:
+    """Return {incident_id: {journey_id, status, chat_id, created_by,
+    created_by_first_name, created_by_last_name}} for the latest
+    non-ARCHIVED ServiceNow-sourced journey per incident.
+    """
+    if not incident_ids:
+        return {}
+
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(
+                    Journey.external_ref["incident_id"].astext.label("incident_id"),
+                    Journey.journey_id,
+                    Journey.status,
+                    JourneyChatSession.chat_id,
+                    Journey.created_at,
+                    JourneyChatSession.user_id.label("created_by"),
+                    User.given_name.label("created_by_first_name"),
+                    User.family_name.label("created_by_last_name"),
+                )
+                .outerjoin(
+                    JourneyChatSession,
+                    JourneyChatSession.journey_id == Journey.journey_id,
+                )
+                .outerjoin(
+                    User,
+                    (User.user_id == JourneyChatSession.user_id)
+                    & (User.tenant_id == tenant_id),
+                )
+                .where(Journey.tenant_id == tenant_id)
+                .where(Journey.status != "ARCHIVED")
+                .where(Journey.external_ref["source"].astext == EXTERNAL_REF_SOURCE_SERVICENOW)
+                .where(Journey.external_ref["incident_id"].astext.in_(incident_ids))
+                .order_by(desc(Journey.created_at))
+            )
+            rows = session.exec(stmt).all()
+
+            out: dict[str, dict] = {}
+            for (
+                incident_id,
+                journey_id,
+                status,
+                chat_id,
+                _created_at,
+                created_by,
+                created_by_first_name,
+                created_by_last_name,
+            ) in rows:
+                if incident_id in out:
+                    continue
+                out[incident_id] = {
+                    "journey_id": str(journey_id),
+                    "status": status,
+                    "chat_id": str(chat_id) if chat_id else None,
+                    "created_by": created_by,
+                    "created_by_first_name": created_by_first_name,
+                    "created_by_last_name": created_by_last_name,
+                }
+            return out
+    except Exception as e:
+        logger.error(
+            "find_latest_journeys_for_incidents failed for tenant=%s: %s",
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        return {}
+
+
+_ITSM_TEMPLATE_PROMPT = (
+    "Remediate ServiceNow incident {{incident_id}} by following "
+    "the standard ITSM 7-step remediation plan."
+)
+
+
+def get_or_seed_itsm_template() -> dict:
+    """Return the latest ITSM JourneyTemplate, creating or updating it so that
+    ``execution_payload`` always reflects ``_ITSM_DEFAULT_EXECUTION_PAYLOAD``.
+    """
+    with Session(engine) as session:
+        stmt = (
+            select(JourneyTemplate)
+            .where(JourneyTemplate.template_type == "itsm")
+            .order_by(desc(JourneyTemplate.created_at))
+        )
+        template = session.exec(stmt).first()
+
+        if template is None:
+            template = JourneyTemplate(
+                template_name=ITSM_TEMPLATE_TITLE,
+                template_description=_ITSM_TEMPLATE_PROMPT,
+                mode="itsm",
+                flow_json={"steps": []},
+                execution_payload=_ITSM_DEFAULT_EXECUTION_PAYLOAD,
+                role=[],
+                buyer_persona=[],
+                industry=[],
+                template_type="itsm",
+                created_at=datetime.now(timezone.utc),
+            )
+            session.add(template)
+            session.commit()
+            session.refresh(template)
+            logger.info("Seeded default ITSM journey template %s", template.template_id)
+        else:
+            # Always sync execution_payload so restarts pick up template changes.
+            template.execution_payload = _ITSM_DEFAULT_EXECUTION_PAYLOAD
+            template.template_description = _ITSM_TEMPLATE_PROMPT
+            template.mode = "itsm"
+            session.add(template)
+            session.commit()
+            session.refresh(template)
+
+        return {
+            "template_id": str(template.template_id),
+            "template_name": template.template_name,
+            "template_description": template.template_description,
+            "mode": template.mode,
+            "template_type": template.template_type,
+            "flow_json": template.flow_json or {"steps": []},
+            "execution_payload": template.execution_payload or {},
+        }
+
+
+def render_itsm_execution_payload(
+    template_payload: dict,
+    incident_id: str,
+    github_url: str = "",
+    github_branch: str = "",
+) -> dict:
+    """Replace {{incident_id}}, {{github_url}}, {{github_branch}} placeholders."""
+    rendered = json.dumps(template_payload, ensure_ascii=False)
+    rendered = rendered.replace("{{incident_id}}", incident_id)
+    rendered = rendered.replace("{{github_url}}", github_url)
+    rendered = rendered.replace("{{github_branch}}", github_branch)
+    try:
+        return json.loads(rendered)
+    except json.JSONDecodeError:
+        logger.warning("render_itsm_execution_payload: substitution broke JSON; returning raw template")
+        return template_payload
+
+
+# Per-step execution audit -----------------------------------------------------
+
+_VALID_STEP_EXECUTION_STATUSES = {
+    "pending",
+    "started",
+    "completed",
+    "failed",
+    "skipped",
+    "hitl_awaiting",
+    "hitl_submitted",
+}
+
+
+def _deep_merge(base: dict, patch: dict) -> dict:
+    """Recursive merge: scalars/lists in patch overwrite, dicts merge in-place."""
+    out = dict(base or {})
+    for key, value in (patch or {}).items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def record_step_execution(
+    journey_id: UUID,
+    step_uuid: UUID,
+    status: str,
+    started_at: datetime | None = None,
+    ended_at: datetime | None = None,
+    metadata_patch: dict | None = None,
+) -> UUID | None:
+    """Upsert one journey_step_execution row per (journey_id, step_uuid).
+
+    `metadata_patch` is deep-merged into the existing `step_metadata` so prior
+    event context (e.g. `_hitl` block) survives subsequent status transitions.
+    Returns the row id, or None when the input is invalid.
+    """
+    if status not in _VALID_STEP_EXECUTION_STATUSES:
+        logger.warning("record_step_execution: invalid status %s; ignoring", status)
+        return None
+
+    now = datetime.now(timezone.utc)
+    try:
+        with Session(engine) as session:
+            existing = session.exec(
+                select(JourneyStepExecution)
+                .where(JourneyStepExecution.journey_id == journey_id)
+                .where(JourneyStepExecution.step_id == step_uuid)
+            ).first()
+
+            if existing is None:
+                row = JourneyStepExecution(
+                    journey_id=journey_id,
+                    step_id=step_uuid,
+                    status=status,
+                    execution_started_at=started_at,
+                    execution_ended_at=ended_at,
+                    step_metadata=metadata_patch or None,
+                    updated_at=now,
+                )
+                session.add(row)
+                session.commit()
+                session.refresh(row)
+                return row.id
+
+            existing.status = status
+            if started_at is not None and existing.execution_started_at is None:
+                existing.execution_started_at = started_at
+            if ended_at is not None:
+                existing.execution_ended_at = ended_at
+            if metadata_patch:
+                existing.step_metadata = _deep_merge(existing.step_metadata or {}, metadata_patch)
+            existing.updated_at = now
+            session.add(existing)
+            session.commit()
+            return existing.id
+    except Exception as e:
+        logger.error(
+            "record_step_execution failed for journey=%s step=%s: %s",
+            journey_id, step_uuid, e, exc_info=True,
+        )
+        return None
+
+
+def record_hitl_response_by_request_id(
+    request_id: str,
+    response_payload: dict,
+) -> UUID | None:
+    """Find the journey_step_execution row whose step_metadata._hitl.request_id
+    matches `request_id` and merge the submitted response into its `_hitl` block.
+    Returns the row id, or None when no matching row exists.
+    """
+    if not request_id:
+        return None
+    try:
+        with Session(engine) as session:
+            stmt = select(JourneyStepExecution).where(
+                JourneyStepExecution.step_metadata["_hitl"]["request_id"].astext == request_id
+            )
+            row = session.exec(stmt).first()
+            if row is None:
+                logger.info("record_hitl_response_by_request_id: no row for request_id=%s", request_id)
+                return None
+            now = datetime.now(timezone.utc)
+            patch = {
+                "_hitl": {
+                    "state": "submitted",
+                    "response": response_payload,
+                    "responded": True,
+                    "responded_at": now.isoformat(),
+                }
+            }
+            row.status = "hitl_submitted"
+            row.step_metadata = _deep_merge(row.step_metadata or {}, patch)
+            row.updated_at = now
+            session.add(row)
+            session.commit()
+            return row.id
+    except Exception as e:
+        logger.error(
+            "record_hitl_response_by_request_id failed for request_id=%s: %s",
+            request_id, e, exc_info=True,
+        )
+        return None
+
+
+_ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
+    "strategy": "single-shot-llm-matching",
+    "model": "bedrock-claude-sonnet-4-5",
+    "matches": [
+        {
+            "phase": "Phase 1: Ticket Discovery",
+            "phase_description": "Retrieve the ITSM incident details and full prior history from ServiceNow in a single consolidated fetch.",
+            "sub_phase": "ITSM Lookup & History",
+            "sub_phase_description": "Query ServiceNow for incident metadata, priority, affected systems, work notes, and prior comments together.",
+            "stepNumber": "Step: 1",
+            "step_name": "Collect Ticket Details & History",
+            "step_description": "Fetch the ITSM incident details and the full work notes, comments, and resolution history from ServiceNow in a single consolidated call. Produce a structured incident summary with impact, affected components, and a timeline of prior actions and partial fixes. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.95,
+            "secondaryAgents": [
+                {"agentId": "analyst-003", "score": 0.68},
+                {"agentId": "master-005", "score": 0.52},
+                {"agentId": "engineer-004", "score": 0.45},
+            ],
+        },
+        {
+            "phase": "Phase 2: Fix Identification",
+            "phase_description": "Identify the fix approach by analysing similar prior tickets and the affected repository.",
+            "sub_phase": "Fix Analysis",
+            "sub_phase_description": "Synthesize fix patterns from similar resolved tickets and map them to affected code areas.",
+            "stepNumber": "Step: 2",
+            "step_name": "Identify Fix Patterns",
+            "step_description": "Analyze resolutions from similar prior tickets to identify recurring fix patterns and approaches. Produce a fix strategy document mapping resolution patterns to the affected code areas. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.93,
+            "secondaryAgents": [
+                {"agentId": "engineer-004", "score": 0.72},
+                {"agentId": "analyst-003", "score": 0.58},
+                {"agentId": "engineer-006", "score": 0.54},
+            ],
+        },
+        {
+            "phase": "Phase 2: Fix Identification",
+            "phase_description": "Identify the fix approach by analysing similar prior tickets and the affected repository.",
+            "sub_phase": "Plan Generation",
+            "sub_phase_description": "Inspect the GitHub repository at the supplied URL and branch and produce a detailed fix plan with file-level changes.",
+            "stepNumber": "Step: 3",
+            "step_name": "Analyze Repository & Generate Fix Plan",
+            "step_description": "Fetch the GitHub repository at the supplied URL and branch and analyze the relevant source files. Produce a detailed fix plan specifying exact file changes, risk assessment, and rollback strategy. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.96,
+            "secondaryAgents": [
+                {"agentId": "reverseeng-013", "score": 0.85},
+                {"agentId": "engineer-004", "score": 0.78},
+                {"agentId": "codebuilder-009", "score": 0.65},
+            ],
+        },
+        {
+            "phase": "Phase 3: Fix Approval",
+            "phase_description": "Present the proposed fix plan and obtain explicit user confirmation before any code change.",
+            "sub_phase": "User Approval",
+            "sub_phase_description": "Present the fix plan to the user and obtain explicit confirmation before executing code changes.",
+            "stepNumber": "Step: 4",
+            "step_name": "Confirm Fix Execution",
+            "step_description": "Present the fix plan summary to the user and request explicit approval to proceed. Produce a confirmation gate ensuring no code changes occur without user consent. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.88,
+            "secondaryAgents": [
+                {"agentId": "master-005", "score": 0.75},
+                {"agentId": "analyst-003", "score": 0.70},
+                {"agentId": "engineer-006", "score": 0.62},
+            ],
+        },
+        {
+            "phase": "Phase 4: Fix Deployment",
+            "phase_description": "Apply the approved fix on a feature branch via pull request and resolve the ITSM ticket.",
+            "sub_phase": "Code Change",
+            "sub_phase_description": "Create a feature branch, apply code modifications, commit changes, and open a pull request.",
+            "stepNumber": "Step: 5",
+            "step_name": "Implement Fix",
+            "step_description": "Create a branch, apply the approved code changes, commit with ticket reference, and open a pull request. Produce a pull request URL with all changes ready for review and merge. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.97,
+            "secondaryAgents": [
+                {"agentId": "engineer-004", "score": 0.76},
+                {"agentId": "codebuilder-009", "score": 0.68},
+                {"agentId": "architect-002", "score": 0.48},
+            ],
+        },
+        {
+            "phase": "Phase 4: Fix Deployment",
+            "phase_description": "Apply the approved fix on a feature branch via pull request and resolve the ITSM ticket.",
+            "sub_phase": "ITSM Resolution",
+            "sub_phase_description": "Confirm with the user, then update the ServiceNow incident with resolution details and transition it to resolved.",
+            "stepNumber": "Step: 6",
+            "step_name": "Resolve Ticket",
+            "step_description": "Confirm with the user and update the ServiceNow incident with resolution notes and the PR link, then transition it to resolved state. Produce a closed-loop confirmation that the incident is now resolved. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.94,
+            "secondaryAgents": [
+                {"agentId": "master-005", "score": 0.72},
+                {"agentId": "analyst-003", "score": 0.68},
+                {"agentId": "engineer-006", "score": 0.55},
+            ],
+        },
+        {
+            "phase": "Phase 5: Closure & Reporting",
+            "phase_description": "Compile a consolidated resolution summary across all prior steps for audit and stakeholder communication.",
+            "sub_phase": "Final Summary",
+            "sub_phase_description": "Synthesize incident, fix plan, PR, and ticket-resolution outputs into a single closure report.",
+            "stepNumber": "Step: 7",
+            "step_name": "Summarize Resolution",
+            "step_description": "Synthesize the incident details, fix plan, pull request reference, and ServiceNow resolution into a single end-to-end resolution summary. Produce a stakeholder-ready closure report consolidating all prior step outputs for audit. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.90,
+            "secondaryAgents": [
+                {"agentId": "analyst-003", "score": 0.82},
+                {"agentId": "master-005", "score": 0.76},
+                {"agentId": "architect-002", "score": 0.58},
+            ],
+        },
+    ],
+}
