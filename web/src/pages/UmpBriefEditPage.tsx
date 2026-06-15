@@ -1518,7 +1518,7 @@ export default function UmpBriefEditPage() {
       {/* RIAI-4963 #10 / RIAI-5778: state-aware read-only banner.
           Approved briefs show "Approved on [date]" (green); all other
           submitted states show "Pending Approval — review only" (amber). */}
-      {viewingSubmitted && <ApprovalBanner state={brief?.state} approvedAt={brief?.approvedAt} />}
+      {viewingSubmitted && brief && <ApprovalBanner state={brief.state} approvedAt={brief.approvedAt} />}
 
       <div className="flex-1 flex min-h-0 relative">
         <ChatPanel
@@ -3354,7 +3354,7 @@ function SubmittedSuccess({
   );
 }
 
-function ApprovalBanner({ state, approvedAt }: { state?: string; approvedAt?: string | null }) {
+function ApprovalBanner({ state, approvedAt }: { state: string; approvedAt?: string | null }) {
   const isApproved = state === 'Approved';
   return (
     <div
