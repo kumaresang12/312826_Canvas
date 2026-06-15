@@ -450,6 +450,8 @@ const Canvas: React.FC<CanvasProps> = ({
   const activeTabMetadata = useTabMetadataStore((state: TabMetadataStore) =>
     activeChatSessionId ? state.tabs[activeChatSessionId] : undefined,
   );
+  // Subscribe to persisted title map so tab bar re-renders when sessionStorage rehydrates after refresh.
+  useConversationTitleByChatStore((s) => s.titleByChatId);
   // Value of metadata field name="ConversationTitle" – resolved per chat tab
   const getConversationTitle = useConversationTitleStore(
     (s) => s.getConversationTitle,
@@ -796,6 +798,36 @@ const Canvas: React.FC<CanvasProps> = ({
     docTabsRef.current = docTabs;
   }, [docTabs]);
 
+  // Persist the full tab order whenever docTabs changes so refresh restores exact order.
+  useEffect(() => {
+    if (!tabsRestoredRef.current) return; // don't persist until restore is done
+    const entries: string[] = [];
+    for (const tab of docTabs) {
+      if (tab.chatSessionId && !tab.isAmsDashboard && !tab.isDashboard && !tab.isUserDashboard && !tab.microFrontendId) {
+        entries.push(`chat:${tab.chatSessionId}`);
+      } else if (tab.isMarketplace) entries.push("ui:marketplace");
+      else if (tab.isCollections) entries.push("ui:collections");
+      else if (tab.isProjects) entries.push("ui:projects");
+      else if (tab.isWorklist) entries.push("ui:worklist");
+      else if (tab.isFavorites) entries.push("ui:favorites");
+    }
+    if (entries.length > 0) {
+      useCanvasSessionStore.getState().setPersistedTabs(entries);
+    }
+  }, [docTabs]);
+
+  // Persist the active tab's chatSessionId so refresh can restore focus to the right tab.
+  useEffect(() => {
+    if (!tabsRestoredRef.current) return;
+    const activeTab = docTabs.find((t) => t.id === activeDocTabId);
+    const activeChatId = activeTab?.chatSessionId ?? null;
+    if (activeChatId) {
+      sessionStorage.setItem("canvas-active-chat-tab", activeChatId);
+    } else {
+      sessionStorage.removeItem("canvas-active-chat-tab");
+    }
+  }, [activeDocTabId, docTabs]);
+
   // On mount: once activeChatSessionId is resolved, restore any additional tabs
   // (chat sessions + UI tabs) that were persisted before the last refresh. Runs once.
   const tabsRestoredRef = useRef(false);
@@ -803,6 +835,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (tabsRestoredRef.current) return;
     if (!activeChatSessionId) return;
     tabsRestoredRef.current = true;
+
 
     const UI_TAB_MAP: Record<string, Omit<DocTab, "id">> = {
       marketplace: { title: "Marketplace", isMarketplace: true },
@@ -812,7 +845,21 @@ const Canvas: React.FC<CanvasProps> = ({
       favorites:    { title: "Favorites",     isFavorites: true },
     };
 
-    const stored = useCanvasSessionStore.getState().persistedTabs;
+    // Read directly from sessionStorage for the same reason as titleByChatId below —
+    // Zustand persist rehydration is async and getState() may still return [] here.
+    let stored: string[] = useCanvasSessionStore.getState().persistedTabs;
+    try {
+      const raw = sessionStorage.getItem("canvas-session");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { state?: { persistedTabs?: string[] } };
+        const fromStorage = parsed?.state?.persistedTabs;
+        if (Array.isArray(fromStorage) && fromStorage.length > 0) {
+          stored = fromStorage;
+        }
+      }
+    } catch {
+      // ignore parse errors — fall back to getState()
+    }
 
     setDocTabs((prev) => {
       const existingChatIds = new Set(prev.map((t) => t.chatSessionId).filter(Boolean));
@@ -824,27 +871,70 @@ const Canvas: React.FC<CanvasProps> = ({
         prev.some((t) => t.isFavorites)    ? "favorites"    : "",
       ].filter(Boolean));
 
-      const restoredTabs: DocTab[] = [];
+      // Read title map directly from sessionStorage — Zustand persist rehydration is async
+      // and may not have completed yet when this effect runs, so getState() would return {}.
+      let titleByChatId: Record<string, string> = {};
+      try {
+        const raw = sessionStorage.getItem("canvas-conversation-titles");
+        if (raw) {
+          const parsed = JSON.parse(raw) as { state?: { titleByChatId?: Record<string, string> } };
+          titleByChatId = parsed?.state?.titleByChatId ?? {};
+        }
+      } catch {
+        // ignore parse errors — fall back to empty map
+      }
+
+      // Rebuild tabs in persistedTabs order so the active tab stays at its original position.
+      // The active tab is already in `prev` as the default tab — slot it in at its correct index.
+      const activeTab = prev.find((t) => t.chatSessionId === activeChatSessionId) ?? prev[0];
+      const orderedTabs: DocTab[] = [];
+      const seenChatIds = new Set<string>();
+      const seenKinds = new Set<string>();
+
       for (const entry of stored) {
         if (entry.startsWith("chat:")) {
           const id = entry.slice(5);
-          if (id && id !== activeChatSessionId && !existingChatIds.has(id)) {
-            restoredTabs.push({ id, title: "New chat", chatSessionId: id });
-            existingChatIds.add(id);
+          if (!id || seenChatIds.has(id)) continue;
+          seenChatIds.add(id);
+          if (id === activeChatSessionId) {
+            orderedTabs.push(activeTab);
+          } else {
+            const persistedTitle = titleByChatId[id] ?? null;
+            orderedTabs.push({ id, title: persistedTitle || "New chat", chatSessionId: id });
           }
         } else if (entry.startsWith("ui:")) {
           const kind = entry.slice(3);
-          if (kind && !existingKinds.has(kind) && UI_TAB_MAP[kind]) {
-            restoredTabs.push({ id: `restored-${kind}`, ...UI_TAB_MAP[kind] });
-            existingKinds.add(kind);
-          }
+          if (!kind || seenKinds.has(kind) || !UI_TAB_MAP[kind]) continue;
+          seenKinds.add(kind);
+          orderedTabs.push({ id: `restored-${kind}`, ...UI_TAB_MAP[kind] });
         }
       }
 
-      if (restoredTabs.length === 0) return prev;
-      return [...prev, ...restoredTabs];
+      // If active tab wasn't in persistedTabs (e.g. brand new session), prepend it.
+      if (!seenChatIds.has(activeChatSessionId ?? "")) {
+        orderedTabs.unshift(activeTab);
+      }
+
+      // Add any prev tabs not covered by stored (shouldn't happen, but safety net).
+      for (const tab of prev) {
+        const cid = tab.chatSessionId;
+        if (cid && !seenChatIds.has(cid)) orderedTabs.push(tab);
+      }
+
+      if (orderedTabs.length <= 1 && prev.length === 1) return prev;
+      return orderedTabs;
     });
-  }, [activeChatSessionId]);
+
+    // After rebuilding tabs, switch active tab to the one that was active before refresh.
+    const savedActiveChatId = sessionStorage.getItem("canvas-active-chat-tab");
+    if (savedActiveChatId && savedActiveChatId !== activeChatSessionId) {
+      // The tab for savedActiveChatId is a restored tab — its id equals the chatSessionId.
+      setActiveDocTabId(savedActiveChatId);
+      onSelectChatTab?.(savedActiveChatId);
+    }
+    // Clear so it doesn't apply on subsequent navigations.
+    sessionStorage.removeItem("canvas-active-chat-tab");
+  }, [activeChatSessionId, onSelectChatTab]);
 
   // Fire the deferred AMS intent-consume navigate AFTER docTabs commits.
   // See pendingAmsConsumeNavigateRef for the full explanation.
@@ -2582,12 +2672,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (closingTab?.isAgentCreation) {
       sessionStorage.removeItem("agentCreationActive");
     }
-    // Remove UI tab kind from persistence when it's closed
-    if (closingTab?.isMarketplace) useCanvasSessionStore.getState().removePersistedTab("ui:marketplace");
-    else if (closingTab?.isCollections) useCanvasSessionStore.getState().removePersistedTab("ui:collections");
-    else if (closingTab?.isProjects) useCanvasSessionStore.getState().removePersistedTab("ui:projects");
-    else if (closingTab?.isWorklist) useCanvasSessionStore.getState().removePersistedTab("ui:worklist");
-    else if (closingTab?.isFavorites) useCanvasSessionStore.getState().removePersistedTab("ui:favorites");
+    // Tab order/persistence is maintained by the docTabs sync effect — no manual removePersistedTab needed here.
 
     const hasSiblingTabForChat =
       closingTab?.chatSessionId != null
@@ -2714,87 +2799,42 @@ const Canvas: React.FC<CanvasProps> = ({
         { id: tabId, title: "Marketplace", isMarketplace: true },
       ]);
       setActiveDocTabId(tabId);
-      useCanvasSessionStore.getState().addPersistedTab("ui:marketplace");
     };
     const handleOpenCollections = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      // Check if collections tab already exists
-      const existingCollectionsTab = docTabsRef.current.find(
-        (tab) => tab.isCollections,
-      );
-      if (existingCollectionsTab) {
-        setActiveDocTabId(existingCollectionsTab.id);
-        return;
-      }
-      // Create new collections tab
-      setDocTabs((prev) => [
-        ...prev,
-        { id: tabId, title: "Collections", isCollections: true },
-      ]);
+      const existingCollectionsTab = docTabsRef.current.find((tab) => tab.isCollections);
+      if (existingCollectionsTab) { setActiveDocTabId(existingCollectionsTab.id); return; }
+      setDocTabs((prev) => [...prev, { id: tabId, title: "Collections", isCollections: true }]);
       setActiveDocTabId(tabId);
-      useCanvasSessionStore.getState().addPersistedTab("ui:collections");
     };
     const handleOpenProjects = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      // Check if projects tab already exists
-      const existingProjectsTab = docTabsRef.current.find(
-        (tab) => tab.isProjects,
-      );
-      if (existingProjectsTab) {
-        setActiveDocTabId(existingProjectsTab.id);
-        return;
-      }
-      // Create new projects tab
-      setDocTabs((prev) => [
-        ...prev,
-        { id: tabId, title: "Projects", isProjects: true },
-      ]);
+      const existingProjectsTab = docTabsRef.current.find((tab) => tab.isProjects);
+      if (existingProjectsTab) { setActiveDocTabId(existingProjectsTab.id); return; }
+      setDocTabs((prev) => [...prev, { id: tabId, title: "Projects", isProjects: true }]);
       setActiveDocTabId(tabId);
-      useCanvasSessionStore.getState().addPersistedTab("ui:projects");
     };
     const handleWorklist = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      // Check if worklist tab already exists
-      const existingWorklistTab = docTabsRef.current.find(
-        (tab) => tab.isWorklist,
-      );
-      if (existingWorklistTab) {
-        setActiveDocTabId(existingWorklistTab.id);
-        return;
-      }
-      // Create new worklist tab
-      setDocTabs((prev) => [
-        ...prev,
-        { id: tabId, title: "Worklist", isWorklist: true },
-      ]);
+      const existingWorklistTab = docTabsRef.current.find((tab) => tab.isWorklist);
+      if (existingWorklistTab) { setActiveDocTabId(existingWorklistTab.id); return; }
+      setDocTabs((prev) => [...prev, { id: tabId, title: "Worklist", isWorklist: true }]);
       setActiveDocTabId(tabId);
-      useCanvasSessionStore.getState().addPersistedTab("ui:worklist");
     };
 
     const handleOpenFavorites = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      // Check if favorites tab already exists
-      const existingFavoritesTab = docTabsRef.current.find(
-        (tab) => tab.isFavorites,
-      );
-      if (existingFavoritesTab) {
-        setActiveDocTabId(existingFavoritesTab.id);
-        return;
-      }
-      // Create new favorites tab
-      useCanvasSessionStore.getState().addPersistedTab("ui:favorites");
-      setDocTabs((prev) => [
-        ...prev,
-        { id: tabId, title: "Favorites", isFavorites: true },
-      ]);
+      const existingFavoritesTab = docTabsRef.current.find((tab) => tab.isFavorites);
+      if (existingFavoritesTab) { setActiveDocTabId(existingFavoritesTab.id); return; }
+      setDocTabs((prev) => [...prev, { id: tabId, title: "Favorites", isFavorites: true }]);
       setActiveDocTabId(tabId);
     };
 
@@ -2907,8 +2947,8 @@ const Canvas: React.FC<CanvasProps> = ({
             : "New tab";
       const tabId = customEvent.detail?.tabId ?? `chat-${chatSessionId}`;
 
-      if (titleFromEvent && titleFromEvent.length > 0) {
-        useConversationTitleByChatStore.getState().setTitleForChat(chatSessionId, titleFromEvent);
+      if (nextTitle && nextTitle !== "New tab") {
+        useConversationTitleByChatStore.getState().setTitleForChat(chatSessionId, nextTitle);
       }
 
       setDocTabs((prev) => {
