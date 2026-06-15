@@ -3489,10 +3489,14 @@ export function useUpdateJourneyDraft() {
       }
     }
 
-    // Refetch draft from server and update store (e.g. for newly assigned step IDs)
+    // Refetch draft from server and update store (e.g. for newly assigned step IDs).
+    // Skip empty responses so a transient server doc does not wipe the canvas.
     try {
       const doc = await getJourneyDraft(journeyId);
-      setDocument(doc);
+      if ((doc?.phases?.length ?? 0) > 0) {
+        setDocument(doc);
+      }
+      window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
     } catch (err) {
       console.warn(
         "[useUpdateJourneyDraft] Failed to refetch draft after PUT:",
