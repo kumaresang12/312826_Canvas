@@ -870,14 +870,37 @@ def get_project_context_for_ih(
                 return {}
 
             # Build documents list from project contexts
-            documents = []
+            documents: list[dict] = []
             context_rows = session.exec(
                 select(ProjectContext).where(ProjectContext.project_id == project_id)
             ).all()
             
+            chat_history_contexts: list[dict] = []
             for ctx in context_rows:
+                # A chat-history context has status="active" and attachments[0] contains chat_id.
+                attachments = ctx.attachments or []
+                first_attachment = attachments[0] if isinstance(attachments, list) and attachments else {}
+                is_chat_history = (
+                    isinstance(first_attachment, dict)
+                    and bool(first_attachment.get("chat_id"))
+                )
                 if ctx.ingestion_id:
-                    documents.append({"ingestion_id": ctx.ingestion_id})
+                    documents.append(
+                        {
+                            "ingestion_id": ctx.ingestion_id,
+                            "presigned_urls": list(ctx.presigned_urls or []),
+                        }
+                    )
+                if is_chat_history:
+                    chat_history_contexts.append(
+                        {
+                            "context_id": str(ctx.context_id),
+                            "title": ctx.context_title or "Chat History Context",
+                            "content": ctx.context_description or "",
+                            "ingestion_id": ctx.ingestion_id or "",
+                            "chat_id": str(first_attachment.get("chat_id") or ""),
+                        }
+                    )
 
             # Build response with project context
             return {
@@ -887,11 +910,36 @@ def get_project_context_for_ih(
                 "client": project.client or "",
                 "industry": project.industry or [],
                 "documents": documents,
+                "chat_history_contexts": chat_history_contexts,
             }
 
     except Exception as e:
         logger.error("Error fetching project context for IH %s: %s", project_id, e, exc_info=True)
         return {}
+
+
+def is_chat_session_in_ask_mode(chat_session_id: UUID, tenant_id: str) -> bool:
+    """Return True when the chat session has ask-mode conversation entries."""
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ConversationHistory.message_id)
+                .where(
+                    ConversationHistory.chat_id == chat_session_id,
+                    ConversationHistory.tenant_id == tenant_id,
+                    ConversationHistory.is_deleted.is_(False),
+                    func.lower(func.coalesce(ConversationHistory.mode, "")) == "ask",
+                )
+                .limit(1)
+            )
+            return session.exec(statement).first() is not None
+    except Exception:
+        logger.exception(
+            "Failed to evaluate ask mode for chat_session_id=%s tenant_id=%s",
+            chat_session_id,
+            tenant_id,
+        )
+        return False
 
 
 ITSM_PROJECT_NAME = "ITSM Remediation"

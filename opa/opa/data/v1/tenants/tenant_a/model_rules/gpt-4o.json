@@ -1,0 +1,10 @@
+{
+  "gpt-4o": {
+    "enabled": true,
+    "description": "GPT-4o general purpose model — approved for most usage types",
+    "allowed_regions": ["us-east-1", "us-west-2"],
+    "allowed_classifications": ["public", "internal", "confidential"],
+    "allowed_roles": ["admin", "manager", "user"],
+    "allowed_usage_types": ["chat", "summarization", "embeddings"]
+  }
+}

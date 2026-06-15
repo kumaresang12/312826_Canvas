@@ -151,7 +151,7 @@ export interface ChatMessage {
     mode?: string;
     model?: string;
     links?: LinkItem[];
-    eventSource?: string | null;
+    eventSource?: string;
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
@@ -167,6 +167,8 @@ export interface SendMessageOptions {
   askMode?: boolean | null;
   overrideUrl?: string;
   overrideBody?: Record<string, unknown>;
+  /** Override the text shown in the chat bubble (API still receives the `content` argument). */
+  displayContent?: string;
 }
 
 interface UseSessionOptions {
@@ -1005,6 +1007,30 @@ export const useSession = (
         } else {
           useStepProgressStore.getState().resetProgress(sessionIdParam);
         }
+
+        // Restore ask-mode canvas markdown from cached history.
+        // runResumeSession does this via the API response, but the cached path
+        // skips it, leaving askModeItemsByChatSession empty on revisits.
+        const cachedMsgs = cachedTab.chatHistory ?? [];
+        for (let i = cachedMsgs.length - 1; i >= 0; i--) {
+          const msg = cachedMsgs[i];
+          // A journey message is the most-recent canvas — skip markdown restore
+          if (msg.canvasData?.kind === "journey") break;
+          if (msg.canvasData?.kind === "ask" && msg.canvasData.markdown) {
+            window.dispatchEvent(
+              new CustomEvent("llm-system-event", {
+                detail: {
+                  event: "ask_mode_context",
+                  markdown: msg.canvasData.markdown,
+                  title: msg.canvasData.title ?? "Details",
+                  chatSessionId: sessionIdParam,
+                },
+              }),
+            );
+            break;
+          }
+        }
+
         return;
       }
 
@@ -2014,7 +2040,7 @@ export const useSession = (
                   kind: "journey_source" as const,
                   mode,
                   model,
-                  eventSource,
+                  eventSource: eventSource ?? undefined,
                   links: [],
                 },
               ];
@@ -2733,7 +2759,7 @@ export const useSession = (
       const userMessage: ChatMessage = {
         id: `user-${Date.now()}`,
         role: "user",
-        content: content.trim(),
+        content: (options?.displayContent ?? content).trim(),
         timestamp: new Date(),
       };
 

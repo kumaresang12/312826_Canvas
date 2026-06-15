@@ -178,6 +178,77 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
         logger.error("Failed to update conversation message with system_event: %s", e, exc_info=True)
 
 
+def update_conversation_message_content(message_id: str, content: str, raw_content: str) -> None:
+    """Update the content and raw_content of an existing ConversationHistory row."""
+    try:
+        with Session(engine) as session:
+            statement = select(ConversationHistory).where(
+                ConversationHistory.message_id == UUID(message_id)
+            )
+            result = session.exec(statement)
+            conversation_record = result.first()
+
+            if conversation_record:
+                conversation_record.content = content
+                conversation_record.raw_content = raw_content
+                session.add(conversation_record)
+                session.commit()
+            else:
+                logger.warning("Conversation message %s not found for content update", message_id)
+    except Exception as e:
+        logger.error(
+            "Failed to update conversation message content for message_id=%s: %s",
+            message_id,
+            e,
+            exc_info=True,
+        )
+
+
+def _strip_chat_context_comment(text: str) -> str:
+    """Remove ``<!-- CHAT_CONTEXT -->…<!-- CHAT_CONTEXT_END -->`` blocks for display.
+
+    The CHAT_CONTEXT block carries document ``ingestion_id`` references that IH
+    needs, but it must never be shown to the user in the chat transcript. Uses a
+    linear scan (not regex) to avoid ReDoS risk on untrusted content. This is for
+    the display path only — the IH-bound ``raw_content`` is left intact.
+    """
+    if not text:
+        return text
+    end_marker = "<!-- chat_context_end -->"
+    while True:
+        lower = text.lower()
+        start_idx = lower.find("<!-- chat_context -->")
+        if start_idx == -1:
+            break
+        end_idx = lower.find(end_marker, start_idx)
+        if end_idx == -1:
+            break
+        text = text[:start_idx] + text[end_idx + len(end_marker):]
+    return text.strip()
+
+
+def _strip_project_context_comment(text: str) -> str:
+    """Remove ``<!-- PROJECT_CONTEXT -->…<!-- PROJECT_CONTEXT_END -->`` blocks for display.
+
+    The PROJECT_CONTEXT block carries project metadata for IH and should not be
+    shown in the user-visible transcript. Uses a linear scan (not regex) to
+    avoid ReDoS risk on untrusted content.
+    """
+    if not text:
+        return text
+    end_marker = "<!-- project_context_end -->"
+    while True:
+        lower = text.lower()
+        start_idx = lower.find("<!-- project_context -->")
+        if start_idx == -1:
+            break
+        end_idx = lower.find(end_marker, start_idx)
+        if end_idx == -1:
+            break
+        text = text[:start_idx] + text[end_idx + len(end_marker):]
+    return text.strip()
+
+
 def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
     try:
         with Session(engine) as session:
@@ -199,6 +270,9 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
             return [
                 {
                     **msg.model_dump(mode="json"),
+                    "content": _strip_project_context_comment(
+                        _strip_chat_context_comment(msg.content or "")
+                    ),
                     "raw_content": None
                 }
                 for msg in messages
@@ -280,52 +354,25 @@ def reorder_user_document_then_chat_message(messages: list[dict]) -> list[dict]:
 def should_include_in_ih_replay(message_record: dict) -> bool:
     """Return whether a stored conversation row should be replayed to IH.
 
-    User and assistant rows are always replayed. System rows are replayed only
-    when they carry persisted project context, which preserves the context for
-    follow-up prompts without forwarding unrelated system events.
-
-    Rows of type ``workflow_id``, ``execution_payload``, and
-    ``conversation_summary`` are excluded here — they are injected into the IH
-    payload via dedicated helpers so they appear exactly once.
+    Only user and assistant rows are replayed. System rows are excluded because
+    workflow/execution/summary state is injected through dedicated helpers and
+    PROJECT_CONTEXT is now carried inline on user messages.
     """
     msg_type = (message_record.get("type") or "").lower()
     if msg_type in _NON_REPLAY_TYPES:
         return False
     role = (message_record.get("role") or "").lower()
-    if role in ("user", "assistant"):
-        return True
-    return role == "system" and msg_type == "project_context"
-
-
-def is_project_context_injected_prompt(message: str) -> bool:
-    """Return True when the outbound user message contains context markers.
-
-    Injection turns send the current user message with a PROJECT_CONTEXT block
-    followed by USER_PROMPT markers. This signal is used to avoid replaying the
-    same context again as a separate system message in the same IH payload.
-    """
-    if not isinstance(message, str):
-        return False
-    return "<!-- PROJECT_CONTEXT -->" in message and "<!-- USER_PROMPT_START -->" in message
+    return role in ("user", "assistant")
 
 
 def prune_latest_project_context_replay(messages: list[dict], current_message: str) -> list[dict]:
-    """Remove the latest replayed project_context system message on injection turns.
+    """No-op retained for call-site compatibility.
 
-    This prevents same-turn duplication where project context is present both as:
-    1) a replayed system project_context row, and
-    2) the current marker-formatted user message.
+    PROJECT_CONTEXT is now carried inline on user messages. System rows are
+    excluded from replay by ``should_include_in_ih_replay`` before this function
+    is ever reached, so there is nothing to prune.
     """
-    if not is_project_context_injected_prompt(current_message):
-        return messages
-
-    pruned = list(messages)
-    for i in range(len(pruned) - 1, -1, -1):
-        entry = pruned[i]
-        if (entry.get("role") or "").lower() == "system":
-            pruned.pop(i)
-            break
-    return pruned
+    return messages
 
 
 def format_conversation_context(
@@ -336,11 +383,11 @@ def format_conversation_context(
 ) -> list[dict]:
     """Build Integration Hub message context from stored conversation history.
 
-    Retrieves chat history for the provided chat session, tenant, and authenticated user, keeps only
-    supported roles (``user`` and ``assistant``) and system messages of type ``project_context``,
-    and maps each record to the payload shape expected by Integration Hub: ``{"role": ..., "content": ...}``.
-    For each historical record, ``raw_content`` is preferred when available,
-    otherwise ``content`` is used.
+    Retrieves chat history for the provided chat session, tenant, and authenticated
+    user, keeps only supported roles (``user`` and ``assistant``), and maps each
+    record to the payload shape expected by Integration Hub:
+    ``{"role": ..., "content": ...}``. For each historical record,
+    ``raw_content`` is preferred when available, otherwise ``content`` is used.
 
     The current user message is appended only when it is not already the final
     user entry in history, preventing duplicate consecutive user prompts.
@@ -612,14 +659,19 @@ async def build_ih_payload_context_with_summary(
     tenant_id: str,
     user_id: str,
 ) -> dict:
-    """Build the IH ``messages`` array using rolling 5-message summarization.
+    """Build the IH ``messages`` array with a rolling summary plus full history.
 
     Payload shape sent to IH::
 
         [summary_block]          ← system msg if a summary exists
         [wf_id + exec_payload]   ← single assistant msg with latest IH comments
-        [recent messages]        ← unsummarized replay window, stripped of IH comments
+        [full history]           ← every replay-eligible turn, stripped of IH comments
         [current user message]
+
+    The summary block is still produced (and stored cumulatively) as a condensed
+    view of older turns, but the ``messages`` array now replays the FULL
+    conversation history rather than only the post-summary window. The
+    ``conversation_summary`` return field still tracks the post-summary window.
 
     Summarization is triggered automatically when the number of completed
     user/assistant chat messages is a non-zero multiple of 5.
@@ -696,31 +748,38 @@ async def build_ih_payload_context_with_summary(
     # 2. Fetch latest summary + unsummarized recent messages
     # ------------------------------------------------------------------
     summary_row = get_latest_summary_message(chat_id_str, tenant_id, user_id)
+
+    def _records_to_replay_messages(records: list[dict]) -> list[dict]:
+        mapped = strip_ih_comments_from_messages([
+            {
+                "role": (m.get("role") or "").lower(),
+                "content": (
+                    m.get("content") or ""
+                    if (m.get("type") or "").lower() == "journey_json"
+                    else m.get("raw_content") or m.get("content") or ""
+                ),
+            }
+            for m in records
+        ])
+        mapped = [m for m in mapped if (m.get("content") or "").strip()]
+        return prune_latest_project_context_replay(mapped, message)
+
+    try:
+        full_records = [
+            m
+            for m in get_conversation_history_with_raw_content(chat_id_str, tenant_id, user_id=user_id)
+            if should_include_in_ih_replay(m)
+        ]
+    except Exception as exc:
+        logger.error(
+            "Failed to fetch full history for IH replay (chat %s): %s",
+            chat_id_str, exc, exc_info=True,
+        )
+        full_records = []
+    replay_messages = _records_to_replay_messages(full_records)
+
     recent_records = get_messages_since_latest_summary(chat_id_str, tenant_id, user_id)
-
-    # Strip IH state comments from recent messages — will be re-injected once below.
-    # journey_json rows store the full raw IH response as raw_content (same source as the
-    # accompanying chat_message row).  Using raw_content for them would produce a duplicate
-    # of the assistant text after comment stripping, so we prefer content for that type
-    # (which is just the EXECUTION_PAYLOAD comment and strips to empty).
-    recent_messages = strip_ih_comments_from_messages([
-        {
-            "role": (m.get("role") or "").lower(),
-            "content": (
-                m.get("content") or ""
-                if (m.get("type") or "").lower() == "journey_json"
-                else m.get("raw_content") or m.get("content") or ""
-            ),
-        }
-        for m in recent_records
-    ])
-
-    # Drop messages whose content is empty after comment stripping — they carry no
-    # useful context for IH (e.g. journey_json rows that were only an EXECUTION_PAYLOAD).
-    recent_messages = [m for m in recent_messages if (m.get("content") or "").strip()]
-
-    # Apply project-context deduplication on injection turns
-    recent_messages = prune_latest_project_context_replay(recent_messages, message)
+    recent_messages = _records_to_replay_messages(recent_records)
 
     # ------------------------------------------------------------------
     # 3. Fetch latest workflow_id + execution_payload (raw IH comment strings)
@@ -732,18 +791,6 @@ async def build_ih_payload_context_with_summary(
     # ------------------------------------------------------------------
     messages: list[dict] = []
 
-    # Summary block — wrapped with <!-- chat_summary --> markers so IH can
-    # clearly identify it as a synthesised history block, not a live message.
-    if summary_row:
-        summary_content = (
-            f"<!-- chat_summary -->\n{summary_row['content']}\n<!-- /chat_summary -->"
-        )
-        messages.append({"role": "system", "content": summary_content})
-        logger.debug(
-            "build_ih_messages_with_summary: injected chat_summary (%d chars) for chat %s",
-            len(summary_row["content"]), chat_id_str,
-        )
-
     ih_comment_parts = []
     if ih_state.get("workflow_id_raw"):
         ih_comment_parts.append(ih_state["workflow_id_raw"])
@@ -752,15 +799,10 @@ async def build_ih_payload_context_with_summary(
     if ih_comment_parts:
         messages.append({"role": "assistant", "content": "\n\n".join(ih_comment_parts)})
 
-    # "Previous response" — the last assistant message tells IH exactly where
-    # the conversation stands right now.  When recent_messages already contains
-    # assistant turns this context is already present; we only need to add it
-    # explicitly when the recent window is empty (right after a summarization
-    # turn, before any new exchange has been completed).
-    recent_has_assistant = any(
-        (m.get("role") or "").lower() == "assistant" for m in recent_messages
+    replay_has_assistant = any(
+        (m.get("role") or "").lower() == "assistant" for m in replay_messages
     )
-    if summary_row and not recent_has_assistant:
+    if summary_row and not replay_has_assistant:
         last_asst = _get_last_assistant_content(chat_id_str, tenant_id, user_id)
         if last_asst:
             messages.append({"role": "assistant", "content": last_asst})
@@ -770,8 +812,7 @@ async def build_ih_payload_context_with_summary(
                 len(last_asst), chat_id_str,
             )
 
-    # Recent unsummarized exchanges (IH comments already stripped)
-    messages.extend(recent_messages)
+    messages.extend(replay_messages)
 
     # Current user message (ensure it's the last entry and not duplicated)
     if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
@@ -779,10 +820,11 @@ async def build_ih_payload_context_with_summary(
 
     logger.info(
         "build_ih_messages_with_summary: built payload for chat %s — "
-        "%d total messages (summary=%s, recent=%d, current_user=1)",
+        "%d total messages (summary=%s, full_replay=%d, post_summary_window=%d, current_user=1)",
         chat_id_str,
         len(messages),
         "yes" if summary_row else "no",
+        len(replay_messages),
         len(recent_messages),
     )
 

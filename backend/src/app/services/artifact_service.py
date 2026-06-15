@@ -21,6 +21,7 @@ from sqlmodel import Session, select
 from app.db.engine import engine
 from app.db.models import ChatIngestion, ChatSession, ConversationHistory
 from app.services.chat_service import stream_and_log_chat_completion
+from app.helpers.conversation_helpers import update_conversation_message_content
 from app.utils.minio_client import MinioClient, build_object_path
 from app.utils.keycloak import exchange_token_for_access
 from app.utils.em_poller import wait_for_ingestion_ready_async
@@ -125,6 +126,7 @@ class ArtifactService:
         access_token: str | None = None,
         ask_mode: bool = False,
         model: str | None = None,
+        prompt_message_id: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Upload one or more documents to MinIO + Enterprise Memory and stream IH.
 
@@ -229,6 +231,8 @@ class ArtifactService:
 
         # --- Extract & persist ingestion_id ---
         ingestion_id = self._extract_ingestion_id(em_response) if em_response else None
+        # --- Extract & persist presigned_urls ---
+        presigned_urls = self._extract_presigned_urls(em_response) if em_response else None
 
         if ingestion_id is None:
             logger.warning("Skipping Integration Hub stream: no ingestion_id available")
@@ -245,6 +249,7 @@ class ArtifactService:
                 ingestion_id=ingestion_id,
                 filenames=[meta["filename"] for meta in file_metadata],
                 minio_document_path=[meta["object_path"] for meta in file_metadata],
+                presigned_urls=[item["url"] for item in (presigned_urls or []) if item.get("url")],
                 minio_bucket_name=self.bucket_name,
             )
         except Exception:
@@ -259,19 +264,39 @@ class ArtifactService:
         # references previously uploaded documents in the IH context.
         documents = self.get_documents_for_chat(chat_id)
         if not any(d.get("ingestion_id") == ingestion_id for d in documents):
-            documents.append({"ingestion_id": ingestion_id})
+            documents.append(
+                {
+                    "ingestion_id": ingestion_id,
+                    "presigned_urls": [
+                        item["url"] for item in (presigned_urls or []) if item.get("url")
+                    ],
+                }
+            )
+
+        escaped_payload = json.dumps({"documents": documents})
+        chat_context_block = (
+            f"<!-- CHAT_CONTEXT -->\n{escaped_payload}\n<!-- CHAT_CONTEXT_END -->"
+        )
 
         if message:
-            escaped_documents = ", ".join(
-                '{"ingestion_id": "%s"}' % doc["ingestion_id"]
-                for doc in documents
-            )
-            escaped_payload = '{"documents": [%s]}' % escaped_documents
-            message = (
-                f"{message}\n<!-- CHAT_CONTEXT -->\n"
-                f"{escaped_payload}\n"
-                "<!-- CHAT_CONTEXT_END -->"
-            )
+            message = f"{message}\n{chat_context_block}"
+
+            if prompt_message_id:
+                try:
+                    update_conversation_message_content(
+                        prompt_message_id, message, message
+                    )
+                except Exception:
+                    logger.exception(
+                        "Failed to anchor CHAT_CONTEXT onto prompt row %s for chat_id=%s",
+                        prompt_message_id,
+                        chat_id,
+                    )
+        else:
+            # No prompt accompanied the upload. Send a minimal default prompt so
+            # IH still receives a non-empty user turn that references the
+            # documents, rather than an empty message.
+            message = f"Here is the document for reference.\n{chat_context_block}"
 
         # Decide whether to use a fixed delay or poll EM for readiness based
         # on the localized in-file config above. Keep behavior localized
@@ -383,6 +408,7 @@ class ArtifactService:
         ingestion_id: str,
         filenames: list[str],
         minio_document_path: list[str],
+        presigned_urls: list[str],
         minio_bucket_name: str | None,
     ) -> None:
         """Insert a chat_ingestion row associating an ingestion_id with a chat."""
@@ -393,6 +419,7 @@ class ArtifactService:
                 ingestion_id=ingestion_id,
                 filenames=list(filenames),
                 minio_document_path=list(minio_document_path),
+                presigned_urls=list(presigned_urls),
                 minio_bucket_name=minio_bucket_name,
             )
             session.add(row)
@@ -405,12 +432,12 @@ class ArtifactService:
         )
 
     @staticmethod
-    def get_documents_for_chat(chat_id: str | UUID) -> list[dict[str, str]]:
+    def get_documents_for_chat(chat_id: str | UUID) -> list[dict[str, Any]]:
         """Return all ingestion_ids associated with a chat_id as IH documents.
 
-        Returns a list of ``{"ingestion_id": "..."}`` dicts ordered by upload
-        time (oldest first).  Returns an empty list when no ingestions exist
-        or on error.
+        Returns a list of ``{"ingestion_id": "...", "presigned_urls": [...]}``
+        dicts ordered by upload time (oldest first). Returns an empty list when
+        no ingestions exist or on error.
         """
         try:
             chat_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
@@ -426,7 +453,13 @@ class ArtifactService:
                     .order_by(ChatIngestion.created_at)
                 )
                 rows = session.exec(stmt).all()
-            return [{"ingestion_id": row.ingestion_id} for row in rows]
+            return [
+                {
+                    "ingestion_id": row.ingestion_id,
+                    "presigned_urls": list(row.presigned_urls or []),
+                }
+                for row in rows
+            ]
         except Exception:
             logger.exception("Failed to load chat_ingestion rows for chat_id=%s", chat_id)
             return []
@@ -451,6 +484,30 @@ class ArtifactService:
         if len(ingestions) > 0 and isinstance(ingestions[0], dict):
             val = ingestions[0].get("ingestion_id")
             return val if isinstance(val, str) else None
+        return None
+    
+    @staticmethod
+    def _extract_presigned_urls(em_response: dict) -> list[dict[str, str]] | None:
+        """Extract presigned URLs from an Enterprise Memory response, if present.
+        Handles common EM response shapes:
+        - {"documents": [{"filename": "...", "presigned_url_info": {"presigned_url": "..."}}]}
+        """
+        documents = em_response.get("documents")
+        if isinstance(documents, list):
+            extracted: list[dict[str, str]] = []
+            for doc in documents:
+                if not isinstance(doc, dict):
+                    continue
+                filename = doc.get("filename")
+                if not isinstance(filename, str):
+                    filename = ""
+                info = doc.get("presigned_url_info")
+                if not isinstance(info, dict):
+                    continue
+                url = info.get("presigned_url")
+                if isinstance(url, str) and url:
+                    extracted.append({"url": url, "filename": filename})
+            return extracted if extracted else None
         return None
 
     async def _send_to_enterprise_memory(

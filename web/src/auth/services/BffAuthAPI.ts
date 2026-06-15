@@ -23,10 +23,6 @@ function getAppBaseUrl(): string {
   return new URL(normalizedBase, window.location.origin).toString().replace(/\/$/, '');
 }
 
-function getAppHomeUrl(): string {
-  return `${getAppBaseUrl()}/home`;
-}
-
 function buildUrl(path: string): string {
   return `${API_BASE_URL}${path}`;
 }
@@ -93,10 +89,6 @@ export async function getCurrentSessionUser(): Promise<User | null> {
     sessionStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT, data.refresh_token_expires_at);
   }
 
-  if (window.location.href !== getAppHomeUrl()) {
-    window.location.assign(getAppHomeUrl());
-  }
-
   return {
     id: resolvedId,
     email: wireUser.email ?? '',
@@ -104,6 +96,31 @@ export async function getCurrentSessionUser(): Promise<User | null> {
     roles: Array.isArray(wireUser.roles) ? wireUser.roles : [],
     tenant: wireUser.tenant,
   };
+}
+
+/**
+ * Create or update the authenticated user in backend user store.
+ * Uses the active cookie-backed session (and bearer token when available).
+ */
+export async function createOrUpdateCurrentUser(): Promise<void> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'X-Skip-Sso-Redirect': '1',
+  };
+
+  const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+  if (token && token.trim().length > 0) {
+    headers.Authorization = `Bearer ${token.trim()}`;
+  }
+
+  const response = await authFetch(buildUrl('/v1/users'), {
+    method: 'POST',
+    headers,
+  });
+
+  if (!response.ok) {
+    throw new Error(`POST /v1/users failed with status ${response.status}`);
+  }
 }
 
 export function buildLoginUrl(returnTo: string, frontendOrigin?: string): string {

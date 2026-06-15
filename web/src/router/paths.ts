@@ -22,6 +22,7 @@ export const ROUTE_PATHS = {
   PROJECTS: '/projects',
   AGENTS: '/agents',
   WORKLIST: '/worklist',
+  ENTERPRISE_MEMORY_ADMIN: '/enterprise-memory-admin',
   FAVORITES: '/favorites',
   SUPPORT: '/support',
   REVIEW_AND_PUBLISH: '/review-and-publish',
