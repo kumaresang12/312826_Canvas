@@ -281,6 +281,7 @@ export function useHierarchicalJourneyFlow(
         setDocument(documentV3);
         cacheDocumentForContext(documentV3);
         setIsLoading(false);
+        window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
       }
     } catch (err) {
       console.error('[useHierarchicalJourneyFlow] Error loading data:', err);

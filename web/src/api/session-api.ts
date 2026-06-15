@@ -18,7 +18,10 @@ import {
   journeyDetailsApiResponseToStrategyFlowDocument,
 } from "../utils/journeyFlowFromApi";
 import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
-import { normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
+import {
+  cloneStrategyFlowDocument,
+  normalizeStrategyFlowDocument,
+} from "../utils/journeyFlowTypes";
 import {
   buildPublishedCodeTree,
   normalizePublishedCodePath,
@@ -4083,7 +4086,9 @@ export function useGetJourneyDraft() {
     async (journeyId: string): Promise<StrategyFlowDocument> => {
       const existingRequest = journeyDraftRequestInFlight.get(journeyId);
       if (existingRequest) {
-        return existingRequest;
+        // Each caller gets its own copy — the in-flight promise is shared but
+        // documents must not alias across store, hook, and view state.
+        return existingRequest.then((doc) => cloneStrategyFlowDocument(doc));
       }
 
       const token = getAccessToken();
@@ -4145,7 +4150,7 @@ export function useGetJourneyDraft() {
         const normalized = normalizeStrategyFlowDocument(doc);
         const withDefaultStatuses =
           applyDefaultStepStatusesForDraft(normalized);
-        return withDefaultStatuses;
+        return cloneStrategyFlowDocument(withDefaultStatuses);
       })();
 
       journeyDraftRequestInFlight.set(journeyId, request);
@@ -4412,10 +4417,14 @@ export function useUpdateJourneyDraft() {
       }
     }
 
-    // Refetch draft from server and update store (e.g. for newly assigned step IDs)
+    // Refetch draft from server and update store (e.g. for newly assigned step IDs).
+    // Skip empty responses so a transient server doc does not wipe the canvas.
     try {
       const doc = await getJourneyDraft(journeyId);
-      setDocument(doc);
+      if ((doc?.phases?.length ?? 0) > 0) {
+        setDocument(doc);
+      }
+      window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
     } catch (err) {
       console.warn(
         "[useUpdateJourneyDraft] Failed to refetch draft after PUT:",

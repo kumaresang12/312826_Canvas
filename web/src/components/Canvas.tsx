@@ -2032,6 +2032,24 @@ const Canvas: React.FC<CanvasProps> = ({
   const { loadStrategyFlowFromChat, setDocumentFreeze } =
     useStrategyFlowChannel();
 
+  // Lift document freeze when agent step execution SSE ends so draft reloads
+  // can update the canvas (freeze is set on journey_run_started).
+  useEffect(() => {
+    const handleExecuteStreamEnd = () => {
+      setDocumentFreeze(false);
+    };
+    window.addEventListener(
+      "journey-execute-stream-end",
+      handleExecuteStreamEnd,
+    );
+    return () => {
+      window.removeEventListener(
+        "journey-execute-stream-end",
+        handleExecuteStreamEnd,
+      );
+    };
+  }, [setDocumentFreeze]);
+
   const activeJourneyTiming = useMemo(() => {
     if (!resolvedJourneyId) {
       return null;
@@ -2267,6 +2285,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
     if (meta.event === "journey_run_completed") {
       setJourneyRunStarted(true);
+      setDocumentFreeze(false);
     }
 
     // Load journey document when journey_created or journey_updated
@@ -2332,6 +2351,11 @@ const Canvas: React.FC<CanvasProps> = ({
               }
               if (shouldRenderInActiveCanvas) {
                 loadStrategyFlowFromChat(parsed);
+              }
+              if ((parsed.phases?.length ?? 0) > 0) {
+                window.dispatchEvent(
+                  new CustomEvent("journey-execute-stream-end"),
+                );
               }
             }
           })
