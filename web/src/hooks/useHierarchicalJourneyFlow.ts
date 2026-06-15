@@ -188,6 +188,15 @@ export function useHierarchicalJourneyFlow(
   const getJourneyDraft = useGetJourneyDraft();
   const lastContextKeyRef = useRef<string | undefined>(contextKey);
   const contextDocumentCacheRef = useRef<Record<string, StrategyFlowDocumentV3>>({});
+  const emptyPhaseRetryCountRef = useRef(0);
+  const emptyPhaseRetryTimerRef = useRef<number | null>(null);
+
+  const clearEmptyPhaseRetryTimer = useCallback(() => {
+    if (emptyPhaseRetryTimerRef.current != null) {
+      window.clearTimeout(emptyPhaseRetryTimerRef.current);
+      emptyPhaseRetryTimerRef.current = null;
+    }
+  }, []);
 
   const cacheDocumentForContext = useCallback(
     (doc: StrategyFlowDocumentV3) => {
@@ -204,6 +213,8 @@ export function useHierarchicalJourneyFlow(
     // Don't load anything if no journeyId and not using sample data
     if (!journeyId && !useSampleData) {
       console.log('[useHierarchicalJourneyFlow] No journeyId and not using sample data - returning null for context');
+      clearEmptyPhaseRetryTimer();
+      emptyPhaseRetryCountRef.current = 0;
       const cachedForContext = contextKey
         ? contextDocumentCacheRef.current[contextKey]
         : undefined;
@@ -230,6 +241,8 @@ export function useHierarchicalJourneyFlow(
       if (useSampleData) {
         // Use sample data for demo/development (only when explicitly requested)
         console.log('[useHierarchicalJourneyFlow] Loading sample data');
+        clearEmptyPhaseRetryTimer();
+        emptyPhaseRetryCountRef.current = 0;
         setDocument(SAMPLE_V3_JOURNEY.flow_json);
         cacheDocumentForContext(SAMPLE_V3_JOURNEY.flow_json);
         setIsLoading(false);
@@ -250,12 +263,32 @@ export function useHierarchicalJourneyFlow(
           Array.isArray(flowDocument.phases);
         
         if (!hasPhases || !flowDocument.phases || flowDocument.phases.length === 0) {
+          const MAX_EMPTY_PHASE_RETRIES = 3;
+          const EMPTY_PHASE_RETRY_DELAY_MS = 450;
+          if (!document && emptyPhaseRetryCountRef.current < MAX_EMPTY_PHASE_RETRIES) {
+            emptyPhaseRetryCountRef.current += 1;
+            const retryAttempt = emptyPhaseRetryCountRef.current;
+            console.warn(
+              `[useHierarchicalJourneyFlow] Empty phases response; retrying (${retryAttempt}/${MAX_EMPTY_PHASE_RETRIES})`,
+            );
+            clearEmptyPhaseRetryTimer();
+            emptyPhaseRetryTimerRef.current = window.setTimeout(() => {
+              void loadData();
+            }, EMPTY_PHASE_RETRY_DELAY_MS);
+            return;
+          }
+
           console.warn(
             '[useHierarchicalJourneyFlow] No phases in response, preserving previous document',
           );
+          clearEmptyPhaseRetryTimer();
+          emptyPhaseRetryCountRef.current = 0;
           setIsLoading(false);
           return;
         }
+
+        clearEmptyPhaseRetryTimer();
+        emptyPhaseRetryCountRef.current = 0;
         
         const hasHierarchicalStructure = 'subPhases' in (flowDocument.phases[0] || {});
         
@@ -288,14 +321,30 @@ export function useHierarchicalJourneyFlow(
       }
     } catch (err) {
       console.error('[useHierarchicalJourneyFlow] Error loading data:', err);
+      clearEmptyPhaseRetryTimer();
+      emptyPhaseRetryCountRef.current = 0;
       setError(err instanceof Error ? err : new Error('Failed to load journey'));
       setIsLoading(false);
     }
-  }, [journeyId, contextKey, useSampleData, getJourneyDraft, cacheDocumentForContext]);
+  }, [
+    journeyId,
+    contextKey,
+    useSampleData,
+    getJourneyDraft,
+    cacheDocumentForContext,
+    clearEmptyPhaseRetryTimer,
+    document,
+  ]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    return () => {
+      clearEmptyPhaseRetryTimer();
+    };
+  }, [clearEmptyPhaseRetryTimer]);
 
   return {
     document,
