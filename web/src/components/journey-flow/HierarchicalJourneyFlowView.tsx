@@ -3197,18 +3197,20 @@ const SectionNodeInternalsSync: React.FC<{
   layoutKey: string;
 }> = ({ nodeIds, layoutKey }) => {
   const updateNodeInternals = useUpdateNodeInternals();
+  const nodeIdsKey = nodeIds.join("|");
 
   useEffect(() => {
-    if (nodeIds.length === 0) {
+    if (!nodeIdsKey) {
       return;
     }
+    const ids = nodeIdsKey.split("|");
     const frameId = window.requestAnimationFrame(() => {
-      nodeIds.forEach((nodeId) => {
+      ids.forEach((nodeId) => {
         updateNodeInternals(nodeId);
       });
     });
     return () => window.cancelAnimationFrame(frameId);
-  }, [layoutKey, nodeIds, updateNodeInternals]);
+  }, [layoutKey, nodeIdsKey, updateNodeInternals]);
 
   return null;
 };
@@ -3976,8 +3978,11 @@ const HierarchicalJourneyFlowView: React.FC<
         if (prevStepCount > 0 && nextStepCount === 0) {
           return previous;
         }
-        // Avoid replacing currentDocument when draft refetch returns the same
-        // shape — unnecessary updates stale React Flow without a remount.
+        // Skip prop-driven updates when only the step count is unchanged.
+        // Follow-up chat streams refetch the same-shaped draft and replacing
+        // currentDocument re-triggers React Flow layout without new content,
+        // which caused section nodes to stick at visibility:hidden. Content
+        // edits that keep the same step count are applied via in-view CRUD.
         if (prevStepCount > 0 && prevStepCount === nextStepCount) {
           return previous;
         }

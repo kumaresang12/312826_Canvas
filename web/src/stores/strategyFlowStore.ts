@@ -72,13 +72,11 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
     if (!validated || !hasCanvasContent) {
       return;
     }
-    if (validated && hasCanvasContent) {
-      setDocument(validated);
-      // NOTE: Do NOT clear contentProps here. Doing so wipes the user's active step
-      // panel config on every stream update, history hydration, and left-rail session
-      // load, causing blank fields. The step-validation effect in Canvas.tsx already
-      // handles closing the panel when the selected step no longer exists in the journey.
-    }
+    setDocument(validated);
+    // NOTE: Do NOT clear contentProps here. Doing so wipes the user's active step
+    // panel config on every stream update, history hydration, and left-rail session
+    // load, causing blank fields. The step-validation effect in Canvas.tsx already
+    // handles closing the panel when the selected step no longer exists in the journey.
   },
 }));
 

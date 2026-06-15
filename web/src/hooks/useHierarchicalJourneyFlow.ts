@@ -306,7 +306,7 @@ export function useHierarchicalJourneyFlow(
         });
         const prevStepCount = hierarchicalStepCount(documentRef.current);
         const nextStepCount = hierarchicalStepCount(migrated);
-        if (prevStepCount > 0 && nextStepCount < prevStepCount) {
+        if (prevStepCount > 0 && nextStepCount === 0) {
           clearEmptyPhaseRetryTimer();
           emptyPhaseRetryCountRef.current = 0;
           setIsLoading(false);
