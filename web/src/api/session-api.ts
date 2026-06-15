@@ -17,7 +17,10 @@ import {
   journeyDetailsApiResponseToStrategyFlowDocument,
 } from "../utils/journeyFlowFromApi";
 import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
-import { normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
+import {
+  cloneStrategyFlowDocument,
+  normalizeStrategyFlowDocument,
+} from "../utils/journeyFlowTypes";
 import {
   buildPublishedCodeTree,
   normalizePublishedCodePath,
@@ -3201,7 +3204,9 @@ export function useGetJourneyDraft() {
     async (journeyId: string): Promise<StrategyFlowDocument> => {
       const existingRequest = journeyDraftRequestInFlight.get(journeyId);
       if (existingRequest) {
-        return existingRequest;
+        // Each caller gets its own copy — the in-flight promise is shared but
+        // documents must not alias across store, hook, and view state.
+        return existingRequest.then((doc) => cloneStrategyFlowDocument(doc));
       }
 
     const token = getAccessToken();
@@ -3254,7 +3259,7 @@ export function useGetJourneyDraft() {
         const normalized = normalizeStrategyFlowDocument(doc);
         const withDefaultStatuses =
           applyDefaultStepStatusesForDraft(normalized);
-        return withDefaultStatuses;
+        return cloneStrategyFlowDocument(withDefaultStatuses);
       })();
 
       journeyDraftRequestInFlight.set(journeyId, request);
