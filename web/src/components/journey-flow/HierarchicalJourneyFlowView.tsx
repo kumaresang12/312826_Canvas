@@ -3861,11 +3861,57 @@ const HierarchicalJourneyFlowView: React.FC<
   }, [chatSessionId]);
 
   // Sync local state with prop (initial load).
-  // Skip transient empty props so a GET /drafts response with no phases does not blank
-  // a canvas that already has streamed/refined content.
+  // Clone the prop so currentDocument never aliases hook/cache state (shared refs
+  // caused the canvas to go blank on dev after GET /drafts). Skip empty props so
+  // a transient empty response does not wipe streamed content.
   useEffect(() => {
-    if (!document || (document.phases?.length ?? 0) === 0) return;
-    setCurrentDocument(document);
+    if ((document?.phases?.length ?? 0) > 0) {
+      setCurrentDocument((previous) => {
+        const next = migrateToV3({
+          phases: document.phases?.map((phase) => ({ ...phase })),
+          steps: (document as unknown as StrategyFlowDocument).steps?.map(
+            (step) => ({
+              ...step,
+            }),
+          ),
+          edges: document.edges,
+          workflow: document.workflow,
+          execution: document.execution,
+          journey_description: document.journey_description,
+        });
+        const prevStepCount = (previous?.phases ?? []).reduce(
+          (total, phase) =>
+            total +
+            (phase.subPhases ?? []).reduce(
+              (subTotal, subPhase) =>
+                subTotal + (subPhase.steps?.length ?? 0),
+              0,
+            ),
+          0,
+        );
+        const nextStepCount = (next?.phases ?? []).reduce(
+          (total, phase) =>
+            total +
+            (phase.subPhases ?? []).reduce(
+              (subTotal, subPhase) =>
+                subTotal + (subPhase.steps?.length ?? 0),
+              0,
+            ),
+          0,
+        );
+        if (prevStepCount > 0 && nextStepCount === 0) {
+          return previous;
+        }
+        return next;
+      });
+      return;
+    }
+    setCurrentDocument((previous) => {
+      if ((previous?.phases?.length ?? 0) > 0) {
+        return previous;
+      }
+      return document;
+    });
   }, [document]);
 
   // After PUT stream completes, useUpdateJourneyDraft refetches GET /draft into the store.
