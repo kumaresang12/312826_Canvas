@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from sqlmodel import Session, select
 from sqlalchemy import desc, func, or_
 
-from app.api.exceptions import DatabaseError, NotFoundError
+from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import (
@@ -1466,25 +1466,27 @@ def get_journey_version_for_user(
 
 def create_journey_template_for_user(
     draft_id: str,
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
-    buyer_persona: list[dict[str, Any]],    
+    buyer_persona: list[dict[str, Any]],
     industry: list[str],
+    tags: list[str],
     template_type: str = "journey",
+    visibility: str = "private",
+    status: str = "published",
+    creator_id: str | None = None,
+    creator_name: str | None = None,
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
         with Session(engine) as session:
             draft_uuid = UUID(draft_id)
 
-            draft_statement = (
-                select(JourneyDraft)
-                .where(JourneyDraft.draft_id == draft_uuid)
-            )
-            draft_result = session.exec(draft_statement)
-            draft = draft_result.first()
+            draft = session.exec(
+                select(JourneyDraft).where(JourneyDraft.draft_id == draft_uuid)
+            ).first()
 
             if not draft:
                 raise NotFoundError(
@@ -1492,27 +1494,82 @@ def create_journey_template_for_user(
                     resource="journey_draft",
                 )
 
-            # Fetch flow_json and execution_payload and insert details in JourneyTemplate model
+            source_journey_id = draft.journey_id
+
+            # The same journey may only be submitted as a template once.
+            # Copy the journey first if a second template is needed.
+            existing = session.exec(
+                select(JourneyTemplate)
+                .where(JourneyTemplate.source_journey_id == source_journey_id)
+            ).first()
+            if existing:
+                raise ValidationError(
+                    message=(
+                        "A template for this journey already exists. "
+                        "Copy the journey to submit it as a separate new template."
+                    ),
+                    details={
+                        "existing_template_id": str(existing.template_id),
+                        "existing_template_name": existing.template_name,
+                        "source_journey_id": str(source_journey_id),
+                    },
+                )
+
+            # Public templates require every activity to be Approved for Execution or Completed.
+            # Collect ALL non-compliant steps so the user can fix everything in one pass.
+            if visibility == "public":
+                steps = draft.flow_json.get("steps", []) if isinstance(draft.flow_json, dict) else []
+                allowed_statuses = {"approved_for_execution", "completed"}
+                non_compliant: list[dict] = []
+                for step in steps:
+                    if not isinstance(step, dict):
+                        continue
+                    step_status = str(step.get("status") or "").strip().lower()
+                    if step_status not in allowed_statuses:
+                        non_compliant.append({
+                            "activity": (
+                                step.get("title")
+                                or step.get("stepName")
+                                or str(step.get("id") or "unknown")
+                            ),
+                            "current_status": step_status or "not set",
+                            "required_statuses": ["approved_for_execution", "completed"],
+                        })
+                if non_compliant:
+                    count = len(non_compliant)
+                    raise ValidationError(
+                        message=(
+                            f"{count} activit{'y' if count == 1 else 'ies'} must be in "
+                            "Approved for Execution or Completed status before submitting "
+                            "as a public template."
+                        ),
+                        details=non_compliant,
+                    )
+
             template = JourneyTemplate(
-                title=template_title,
-                template_prompt=template_prompt,
+                template_name=template_name,
+                template_description=template_description,
                 mode=mode,
                 flow_json=draft.flow_json,
                 execution_payload=draft.execution_payload,
                 role=role,
                 buyer_persona=buyer_persona,
                 industry=industry,
+                tags=tags,
                 template_type=template_type,
+                visibility=visibility,
+                status=status,
+                source_journey_id=source_journey_id,
+                creator_id=creator_id,
+                creator_name=creator_name,
             )
             session.add(template)
             session.commit()
             session.refresh(template)
 
-            return {
-                "template_id": template.template_id
-            }
+            return {"template_id": template.template_id}
 
-    except NotFoundError:
+    except (NotFoundError, ValidationError):
         raise
 
     except Exception as e:
@@ -1524,14 +1581,14 @@ def create_journey_template_for_user(
         )
         raise DatabaseError(
             message="Failed to create journey template", details=str(e)
-        ) from e        
+        ) from e
 
 def create_prompt_template_for_user(
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
-    buyer_persona: list[dict[str, Any]],    
+    buyer_persona: list[dict[str, Any]],
     industry: list[str],
     template_type: str = "prompt",
 ) -> dict:
@@ -1540,8 +1597,8 @@ def create_prompt_template_for_user(
         with Session(engine) as session:
             template, _, _ = _save_prompt_template(
                 session=session,
-                template_title=template_title,
-                template_prompt=template_prompt,
+                template_name=template_name,
+                template_description=template_description,
                 mode=mode,
                 role=role,
                 buyer_persona=buyer_persona,
@@ -1573,8 +1630,8 @@ def create_prompt_template_for_user(
 def _prompt_template_has_changes(
     existing: JourneyTemplate,
     *,
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
     buyer_persona: list[dict[str, Any]],
@@ -1583,8 +1640,8 @@ def _prompt_template_has_changes(
 ) -> bool:
     return any(
         (
-            existing.title != template_title,
-            existing.template_prompt != template_prompt,
+            existing.template_name != template_name,
+            existing.template_description != template_description,
             existing.mode != mode,
             existing.role != role,
             existing.buyer_persona != buyer_persona,
@@ -1597,8 +1654,8 @@ def _prompt_template_has_changes(
 def _save_prompt_template(
     *,
     session: Session,
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
     buyer_persona: list[dict[str, Any]],
@@ -1608,7 +1665,7 @@ def _save_prompt_template(
 ) -> tuple[JourneyTemplate, bool, bool]:
     existing_statement = (
         select(JourneyTemplate)
-        .where(JourneyTemplate.template_prompt == template_prompt)
+        .where(JourneyTemplate.template_description == template_description)
         .where(JourneyTemplate.template_type == template_type)
     )
     existing_result = session.exec(existing_statement)
@@ -1617,16 +1674,16 @@ def _save_prompt_template(
     if existing:
         if allow_update_if_exists and _prompt_template_has_changes(
             existing,
-            template_title=template_title,
-            template_prompt=template_prompt,
+            template_name=template_name,
+            template_description=template_description,
             mode=mode,
             role=role,
             buyer_persona=buyer_persona,
             industry=industry,
             template_type=template_type,
         ):
-            existing.title = template_title
-            existing.template_prompt = template_prompt
+            existing.template_name = template_name
+            existing.template_description = template_description
             existing.mode = mode
             existing.role = role
             existing.buyer_persona = buyer_persona
@@ -1638,8 +1695,8 @@ def _save_prompt_template(
         return existing, False, False
 
     template = JourneyTemplate(
-        title=template_title,
-        template_prompt=template_prompt,
+        template_name=template_name,
+        template_description=template_description,
         mode=mode,
         role=role,
         buyer_persona=buyer_persona,
@@ -1719,8 +1776,8 @@ def seed_prompt_templates_from_json_content(
             for index, item, validated in valid_records:
                 try:
                     template = JourneyTemplate(
-                        title=validated.template_title,
-                        template_prompt=validated.template_prompt,
+                        template_name=validated.template_name,
+                        template_description=validated.template_description,
                         mode=validated.mode.value,
                         role=validated.role,
                         buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
@@ -1804,7 +1861,7 @@ def get_journey_template_for_user(
         buyer_persona_group: Buyer persona group filter (OR within the category)
         cxo_level: Buyer persona cxo_level filter (OR within the category)
         vp_level: Buyer persona vp_level filter (OR within the category)
-        description: Case-insensitive substring search on template_prompt
+        description: Case-insensitive substring search on template_description
     
     Returns:
         Paginated response dict with items, pagination metadata, and applied filters.
@@ -1890,7 +1947,7 @@ def get_journey_template_for_user(
                         query = query.where(or_(*persona_conditions))
                 if description and description.strip():
                     query = query.where(
-                        JourneyTemplate.template_prompt.ilike(f"%{description.strip()}%")
+                        JourneyTemplate.template_description.ilike(f"%{description.strip()}%")
                     )
                 return query
             
@@ -1917,8 +1974,8 @@ def get_journey_template_for_user(
             items = [
                 {
                     "template_id": template.template_id,
-                    "title": template.title,
-                    "template_prompt": template.template_prompt,
+                    "template_name": template.template_name,
+                    "template_description": template.template_description,
                     "mode": template.mode,
                     "template_type": template.template_type,
                     "role": template.role,
@@ -1977,8 +2034,8 @@ def get_journey_template_details(
 
             return {
                 "template_id": template.template_id,
-                "title": template.title,
-                "template_prompt": template.template_prompt,
+                "template_name": template.template_name,
+                "template_description": template.template_description,
                 "mode": template.mode,
                 "template_type": template.template_type,
                 "flow_json": template.flow_json or {"steps": []},
@@ -2183,8 +2240,8 @@ def get_or_seed_itsm_template() -> dict:
 
         if template is None:
             template = JourneyTemplate(
-                title=ITSM_TEMPLATE_TITLE,
-                template_prompt=_ITSM_TEMPLATE_PROMPT,
+                template_name=ITSM_TEMPLATE_TITLE,
+                template_description=_ITSM_TEMPLATE_PROMPT,
                 mode="itsm",
                 flow_json={"steps": []},
                 execution_payload=_ITSM_DEFAULT_EXECUTION_PAYLOAD,
@@ -2201,7 +2258,7 @@ def get_or_seed_itsm_template() -> dict:
         else:
             # Always sync execution_payload so restarts pick up template changes.
             template.execution_payload = _ITSM_DEFAULT_EXECUTION_PAYLOAD
-            template.template_prompt = _ITSM_TEMPLATE_PROMPT
+            template.template_description = _ITSM_TEMPLATE_PROMPT
             template.mode = "itsm"
             session.add(template)
             session.commit()
@@ -2209,8 +2266,8 @@ def get_or_seed_itsm_template() -> dict:
 
         return {
             "template_id": str(template.template_id),
-            "title": template.title,
-            "template_prompt": template.template_prompt,
+            "template_name": template.template_name,
+            "template_description": template.template_description,
             "mode": template.mode,
             "template_type": template.template_type,
             "flow_json": template.flow_json or {"steps": []},

@@ -26,7 +26,7 @@ from app.models.journey import (
 )
 from app.core.config import settings
 
-from app.api.exceptions import NotFoundError, DatabaseError
+from app.api.exceptions import NotFoundError, DatabaseError, ValidationError
 from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
 from app.services.audit_service import emit_audit_event
 from app.services.chat_service import get_chat_session_by_id
@@ -1077,23 +1077,30 @@ async def api_save_promptlibrary_template(
         if request.template_type == TemplateType.JOURNEY:
             template = create_journey_template_for_user(
                 draft_id=str(request.draft_id),
-                template_title=request.template_title,
-                template_prompt=request.template_prompt,
+                template_name=request.template_name,
+                template_description=request.template_description,
                 mode=request.mode.value,
                 role=request.role,
                 buyer_persona=[item.model_dump() for item in request.buyer_persona],
                 industry=request.industry,
+                tags=request.tags,
                 template_type=request.template_type.value,
+                visibility=request.visibility.value,
+                status=request.status.value,
+                creator_id=str(user_id),
+                creator_name=actor_name,
             )
         elif request.template_type == TemplateType.PROMPT:
             template = create_prompt_template_for_user(
-                template_title=request.template_title,
-                template_prompt=request.template_prompt,
+                template_name=request.template_name,
+                template_description=request.template_description,
                 mode=request.mode.value,
                 role=request.role,
                 buyer_persona=[item.model_dump() for item in request.buyer_persona],
                 industry=request.industry,
                 template_type=request.template_type.value,
+                creator_id=str(user_id),
+                creator_name=actor_name,
             )
         else:
             raise HTTPException(
@@ -1111,15 +1118,18 @@ async def api_save_promptlibrary_template(
                 user_id=str(user_id),
                 event_data={
                     "fields_audited": {
-                        "template_title": request.template_title,
+                        "template_name": request.template_name,
                         "template_type": request.template_type.value,
                     },
                     "message": f"{actor_name} created a template",
                 },
             )
 
+        template_dict = template if isinstance(template, dict) else {}
         return {
-            "template_id": template.get("template_id") if isinstance(template, dict) else None,
+            "template_id": template_dict.get("template_id"),
+            "visibility": request.visibility.value,
+            "status": request.status.value,
         }
 
     except ValueError as e:
@@ -1127,6 +1137,17 @@ async def api_save_promptlibrary_template(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e),
+        ) from e
+
+    except ValidationError as e:
+        detail: dict = {"message": e.message}
+        if isinstance(e.details, list):
+            detail["invalid_activities"] = e.details
+        elif isinstance(e.details, dict):
+            detail.update(e.details)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=detail,
         ) from e
 
     except NotFoundError as e:
@@ -1147,8 +1168,7 @@ async def api_save_promptlibrary_template(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to save journey template",
-        ) from e       
-
+        ) from e
 
 @router.post("/template/seed/prompts", response_model=PromptTemplateSeedResponse)
 async def api_seed_prompt_templates(
