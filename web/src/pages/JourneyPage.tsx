@@ -77,14 +77,25 @@ const JourneyPage: React.FC = () => {
   }, [navigate]);
 
   // On mount: clear stale tab IDs unless this is a genuine page refresh.
-  // Refresh = URL has a chatSessionId param that already exists in the persisted list.
+  // Refresh = URL has a chatSessionId param that already exists in the persisted list,
+  // OR canvas-active-chat-tab is set (meaning Canvas persisted the active tab before refresh).
   // Fresh navigation (home, logo, sidebar) = no match → clear so old tabs don't bleed in.
   const prevChatSessionParamRef = useRef(chatSessionIdParam);
   useEffect(() => {
-    const stored = getChatIdsFromPersistedTabs(
-      useCanvasSessionStore.getState().persistedTabs,
-    );
-    const isRefresh = chatSessionIdParam != null && stored.includes(chatSessionIdParam);
+    // Read directly from sessionStorage — Zustand getState() may not have rehydrated yet.
+    let storedTabs: string[] = [];
+    try {
+      const raw = sessionStorage.getItem("canvas-session");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { state?: { persistedTabs?: string[] } };
+        storedTabs = parsed?.state?.persistedTabs ?? [];
+      }
+    } catch { /* ignore */ }
+    const stored = getChatIdsFromPersistedTabs(storedTabs);
+    const hasActiveChatTabKey = sessionStorage.getItem("canvas-active-chat-tab") != null;
+    const isRefresh =
+      hasActiveChatTabKey ||
+      (chatSessionIdParam != null && stored.includes(chatSessionIdParam));
     if (!isRefresh) clearPersistedTabs();
   }, []); // intentionally mount-only
 
@@ -141,8 +152,11 @@ const JourneyPage: React.FC = () => {
       isAmsRemediateIntent && !currentChatID
         ? state!.amsChatSessionId!.trim()
         : null;
+    // On refresh, prefer the tab the user was last on over the URL param.
+    // canvas-active-chat-tab is set by Canvas whenever the active tab changes.
+    const savedActiveChatTab = sessionStorage.getItem("canvas-active-chat-tab");
     const requestedSessionId =
-      chatSessionIdParam || stateSessionId || amsSessionIdForBootstrap || null;
+      savedActiveChatTab || chatSessionIdParam || stateSessionId || amsSessionIdForBootstrap || null;
     const initKey = requestedSessionId || "__create__";
 
     if (dashboardModeRef.current && !requestedSessionId && !currentChatID) {

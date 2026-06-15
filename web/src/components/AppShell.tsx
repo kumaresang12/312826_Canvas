@@ -853,7 +853,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       prev.includes(chatId) ? prev : [...prev, chatId],
     );
     setCurrentChatIDState(chatId);
-    useCanvasSessionStore.getState().addPersistedTab(`chat:${chatId}`);
   };
 
   const handleCloseChatTab = (chatId: string) => {
