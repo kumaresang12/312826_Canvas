@@ -7,6 +7,7 @@ import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@canvas/she
 import { ThemeProvider } from '@canvas/ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
+import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 
 registerPlugins(pluginRegistry);
 
@@ -20,6 +21,7 @@ export function App() {
           guarded routes go to loginPath ('/', the landing) with ?returnTo=. The shell still
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
       <CanvasProvider branding={{ appName: 'Reinvention AI' }} auth={{ autoLogin: false, loginPath: '/' }}>
+        <CanvasAuthBridge />
         <BrowserRouter>
           {/* The legacy plugin's catch-all `*` route currently owns the whole space
               (bypassLayout — it brings its own chrome). As pages become real plugins,

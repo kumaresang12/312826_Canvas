@@ -102,6 +102,27 @@
   --gradient-chat-send: linear-gradient(135deg, hsl(175, 45%, 55%), hsl(40, 60%, 60%));
 
   /* ======================================================
+     ENTERPRISE MEMORY
+     ====================================================== */
+
+  --color-em-quality-technology: #8b7fd4;
+  --color-em-quality-healthcare: #5b8fd4;
+  --color-em-quality-legal: #d46b6b;
+  --color-em-freshness-aging: #c9a227;
+
+  --em-create-collection-gradient-hover: linear-gradient(135deg, hsl(175, 45%, 50%), hsl(40, 60%, 55%));
+  --em-create-collection-disabled-opacity: 0.42;
+
+  --em-wizard-nav-active-border: #c5dce8;
+  --em-wizard-nav-active-bg: #f8fbfd;
+
+  --em-strategy-card-bg: #edf7f4;
+  --em-strategy-card-border: #c5e4dc;
+
+  --em-nav-dot-glow: color-mix(in srgb, var(--color-brand-teal) 40%, transparent);
+  --em-nav-dot-inactive-ring: color-mix(in srgb, var(--color-text-secondary) 35%, transparent);
+
+  /* ======================================================
      BORDER COLORS
      ====================================================== */
 

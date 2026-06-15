@@ -14,13 +14,11 @@ interface ProtectedRouteProps {
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   const { isAuthenticated, state } = useShellAuth();
-  console.log('ProtectedRoute auth state: ', { isAuthenticated, state });
   // CanvasProvider's InitGate normally blocks render until auth has loaded.
   if (state === 'loading') return null;
   // Not authenticated → send to the legacy login landing ('/', the "Login with SSO"
   // page). With autoLogin={false} the shell doesn't auto-bounce, so this is how a
   // deep-linked unauthenticated user reaches the landing (like web's old behaviour).
-  console.log('Status after loading: ', isAuthenticated, state);
   if (!isAuthenticated) return <Navigate to="/" replace />;
 
   return <>{children}</>;

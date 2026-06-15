@@ -195,7 +195,14 @@ export const routes: RouteObject[] = [
     handle: { bypassLayout: true },
   },
   { path: ROUTE_PATHS.AMS_INCIDENTS, element: <AmsDashboardPage /> },
-  { path: ROUTE_PATHS.ENTERPRISE_MEMORY_ADMIN, element: <EnterpriseMemoryAdminPage /> },
+  {
+    path: ROUTE_PATHS.ENTERPRISE_MEMORY_ADMIN,
+    element: (
+      <ProtectedRoute>
+        <EnterpriseMemoryAdminPage />
+      </ProtectedRoute>
+    ),
+  },
   {
     path: ROUTE_PATHS.REVIEW_AND_PUBLISH,
     element: (
