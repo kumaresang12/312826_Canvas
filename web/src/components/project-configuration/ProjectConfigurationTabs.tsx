@@ -8,10 +8,12 @@ import React, {
 } from "react";
 import { MdCheck } from "react-icons/md";
 
+
 import {
   fetchGetArchiveProjects,
   useCreateBatchContexts,
   useCreateProjectCreate,
+  useDeleteProjectContext,
   useEditProjectContext,
   useGetAgentSelectionPolicies,
   useGetProject,
@@ -19,6 +21,7 @@ import {
   useGetProjectIndustries,
   useGetProjectModels,
   useGetProjectTypes,
+  useRemoveChatHistoryProjectContext,
   useUpdateProject,
   type CreateProjectCreateRequest,
   type GetProjectResponse,
@@ -217,10 +220,10 @@ function attachmentEntryToMeta(
       "",
   ).trim();
   const minioPath = String(
-    record.em_minio_path ??
-      record.canvas_minio_path ??
-      record.minio_path ??
+    record.canvas_minio_path ??
       record.object_path ??
+      record.em_minio_path ??
+      record.minio_path ??
       "",
   ).trim();
   const filename =
@@ -379,6 +382,7 @@ function apiContextToPayloadItems(
             dateLabel: formatContextDate(
               c.updated_at ?? c.updatedAt ?? c.created_at ?? c.createdAt,
             ),
+            chatSessionId: (c.chat_session_id as string | null | undefined) ?? null,
           });
         }
       }
@@ -593,6 +597,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const createProjectCreate = useCreateProjectCreate();
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
+  const deleteProjectContext = useDeleteProjectContext();
+  const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
   const getProjectClients = useGetProjectClients();
@@ -616,6 +622,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const projectFetchedRef = useRef<string | null>(null);
   const prefillingProjectIdRef = useRef<string | null>(null);
   const editBaselineRef = useRef<string | null>(null);
+  const loadedContextsRef = useRef<ProjectContextPayloadItem[]>([]);
 
   // --- Form state (declare before any effect that calls these setters — avoids broken updates / silent save) ---
   const [projectName, setProjectName] = useState("");
@@ -917,6 +924,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         setBranchName((itsmCfg?.github_branch ?? "").toString());
         setPatToken((itsmCfg?.github_token ?? "").toString());
         const initialContexts = apiContextToPayloadItems(project);
+        loadedContextsRef.current = initialContexts;
         setContextData({
           client: firstStringValue(project.client),
           industry: firstStringValue(project.industry),
@@ -1205,6 +1213,35 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     [createBatchContexts, findAttachmentFiles],
   );
 
+  const deleteRemovedContexts = useCallback(
+    async (projectId: string, currentContexts: ProjectContextPayloadItem[]) => {
+      const currentIds = new Set(
+        currentContexts
+          .filter((c) => typeof c.contextId === "string" && c.contextId.trim().length > 0)
+          .map((c) => c.contextId as string),
+      );
+
+      const removed = loadedContextsRef.current.filter(
+        (c) => typeof c.contextId === "string" && c.contextId.trim().length > 0 && !currentIds.has(c.contextId as string),
+      );
+
+      for (const ctx of removed) {
+        const contextId = ctx.contextId as string;
+        if (ctx.chatSessionId) {
+          await removeChatHistoryProjectContext(projectId, ctx.chatSessionId);
+          window.dispatchEvent(
+            new CustomEvent("project-context-boundary-removed", {
+              detail: { chatSessionId: ctx.chatSessionId, projectId },
+            }),
+          );
+        } else {
+          await deleteProjectContext(projectId, contextId);
+        }
+      }
+    },
+    [deleteProjectContext, removeChatHistoryProjectContext],
+  );
+
   const handleSaveClick = async () => {
     if (isSaving) return;
     setSaveError(null);
@@ -1389,6 +1426,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         }
 
         await updateProject(editProjectId, updatePayload);
+        await deleteRemovedContexts(editProjectId, formData.context);
         await syncEditedContexts(
           editProjectId,
           formData.context,
@@ -1406,6 +1444,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           user,
         );
         const refreshedContexts = apiContextToPayloadItems(refreshedProject);
+        loadedContextsRef.current = refreshedContexts;
         const refreshedProjectName =
           refreshedProject.project_name ?? finalProjectName;
         const refreshedProjectType =
