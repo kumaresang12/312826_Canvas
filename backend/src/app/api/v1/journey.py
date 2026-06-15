@@ -39,11 +39,11 @@ from app.services.journey_service import (
     get_journey_template_for_user,
     get_journey_template_details,
     seed_prompt_templates_from_json_content,
-    update_journey_draft_for_user,
     get_journey_draft_context_for_user,
     create_journey_version_for_user,
     list_journey_versions_for_user,
     get_journey_version_for_user,
+    backfill_pending_step_outputs_for_draft_response,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
@@ -712,6 +712,15 @@ async def api_get_journey_draft(
             tenant_id=tenant_id,
             user_id=user_id,
         )
+
+        draft = await backfill_pending_step_outputs_for_draft_response(
+            journey_id=str(journey_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            access_token=credentials.credentials,
+            draft=draft,
+        )
+
         # Debug: log draft keys and step count to help frontend rendering issues
         try:
             steps = draft.get("flow_json", {}).get("steps") if isinstance(draft, dict) else None
