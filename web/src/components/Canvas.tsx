@@ -47,6 +47,7 @@ import {
 } from "../utils/journeyFlowTypes";
 import type { StrategyFlowStep as StrategyFlowPanelStep } from "../utils/journeyFlowTypes";
 import type {
+  StrategyFlowDocumentV3,
   StrategyFlowPhase,
   StrategyFlowStep as StrategyFlowStepV3,
   StrategyFlowSubStep as StrategyFlowSubStepV3,
@@ -296,6 +297,9 @@ const Canvas: React.FC<CanvasProps> = ({
   });
   const [viewTab, setViewTab] = useState<ViewTab>("journey-canvas");
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
+  const [lastJourneyDocumentById, setLastJourneyDocumentById] = useState<
+    Record<string, StrategyFlowDocumentV3>
+  >({});
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
   const [
@@ -585,6 +589,25 @@ const Canvas: React.FC<CanvasProps> = ({
       contextKey: effectiveJourneyContextChatSessionId,
       useSampleData: false, // Never use sample data - wait for API response only
     });
+
+  useEffect(() => {
+    if (!resolvedJourneyId || !hierarchicalDocument) return;
+    setLastJourneyDocumentById((prev) => {
+      if (prev[resolvedJourneyId] === hierarchicalDocument) {
+        return prev;
+      }
+      return {
+        ...prev,
+        [resolvedJourneyId]: hierarchicalDocument,
+      };
+    });
+  }, [resolvedJourneyId, hierarchicalDocument]);
+
+  const stableHierarchicalDocument = useMemo(() => {
+    if (hierarchicalDocument) return hierarchicalDocument;
+    if (!resolvedJourneyId) return null;
+    return lastJourneyDocumentById[resolvedJourneyId] ?? null;
+  }, [hierarchicalDocument, resolvedJourneyId, lastJourneyDocumentById]);
 
   // Debug logging
   useEffect(() => {
@@ -3256,10 +3279,10 @@ const Canvas: React.FC<CanvasProps> = ({
                               Loading journey flow...
                             </Typography>
                           </div>
-                        ) : hierarchicalDocument ? (
+                        ) : stableHierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}
-                            document={hierarchicalDocument}
+                            document={stableHierarchicalDocument}
                             journeyId={resolvedJourneyId}
                             journeyTiming={activeJourneyTiming}
                             journeyTitle={activeJourneyHeaderTitle}
