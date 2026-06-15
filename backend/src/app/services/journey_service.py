@@ -139,64 +139,6 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
     return journey_payload
 
 
-def _apply_step_status_updates_to_hierarchical_steps(
-    flow_json: dict[str, Any],
-    updates_by_step_id: dict[str, dict[str, Any]],
-) -> None:
-    """Mirror flat flow_json.steps status updates into phases[].subPhases[].steps[]."""
-    if not updates_by_step_id:
-        return
-
-    normalized_updates: dict[str, dict[str, Any]] = {}
-    for raw_step_id, step_updates in updates_by_step_id.items():
-        if not isinstance(step_updates, dict):
-            continue
-        normalized_step_id = str(raw_step_id or "").strip()
-        if not normalized_step_id:
-            continue
-        normalized_updates[normalized_step_id] = step_updates
-
-    if not normalized_updates:
-        return
-
-    def _apply_updates(step_obj: dict[str, Any]) -> None:
-        step_identifier_candidates = [
-            str(step_obj.get("id") or "").strip(),
-            str(step_obj.get("step_id") or "").strip(),
-        ]
-        for candidate in step_identifier_candidates:
-            if not candidate:
-                continue
-            step_updates = normalized_updates.get(candidate)
-            if isinstance(step_updates, dict):
-                step_obj.update(step_updates)
-                break
-
-    # Traverse the hierarchical graph recursively so status updates are mirrored
-    # even when phases/subphases use shape variants.
-    nodes_to_visit: list[Any] = [flow_json.get("phases")]
-    while nodes_to_visit:
-        current = nodes_to_visit.pop()
-        if isinstance(current, list):
-            nodes_to_visit.extend(current)
-            continue
-        if not isinstance(current, dict):
-            continue
-
-        steps = current.get("steps")
-        if isinstance(steps, list):
-            for step in steps:
-                if isinstance(step, dict):
-                    _apply_updates(step)
-
-        sub_phases = current.get("subPhases")
-        if isinstance(sub_phases, list):
-            nodes_to_visit.extend(sub_phases)
-        alt_sub_phases = current.get("sub_phases")
-        if isinstance(alt_sub_phases, list):
-            nodes_to_visit.extend(alt_sub_phases)
-
-
 def _resolve_journey_draft_access_context(
     session: Session,
     journey_uuid: UUID,
@@ -772,6 +714,9 @@ async def backfill_pending_step_outputs_for_draft_response(
     steps_to_mark_completed: list[dict[str, Any]] = []
     steps_missing_visualization: list[tuple[dict[str, Any], UUID, str]] = []
 
+    # ── Phase 1: read-only DB pass — check existing visualizations.
+    # Session is closed before any IH network calls to avoid holding a
+    # connection across async I/O.
     with Session(engine) as db_session:
         viz_service = VisualizationService(db_session)
 
@@ -790,8 +735,16 @@ async def backfill_pending_step_outputs_for_draft_response(
                 continue
 
             steps_missing_visualization.append((step, step_uuid, step_id))
+    # DB session is now closed — safe to await network calls below.
 
-        if steps_missing_visualization:
+    # ── Phase 2: IH network calls (no DB session open).
+    if steps_missing_visualization:
+        # Prefer the workflow_id already present in the draft payload so that
+        # project-team/shared users (who may not own a JourneyChatSession row)
+        # can still trigger backfill. Fall back to get_workflowid_for_journey()
+        # for drafts that don't carry ih_workflow_id inline.
+        workflow_id = str(draft.get("ih_workflow_id") or "").strip()
+        if not workflow_id:
             try:
                 workflow_id, _ = get_workflowid_for_journey(
                     journey_id=journey_id,
@@ -805,102 +758,116 @@ async def backfill_pending_step_outputs_for_draft_response(
                 )
                 workflow_id = ""
 
-            ih_access_token = ""
-            if workflow_id:
-                try:
-                    ih_access_token = await exchange_token_for_access(
-                        access_token,
-                        audience=settings.ih_audience,
-                    )
-                except Exception:
-                    logger.warning(
-                        "Token exchange failed while checking pending outputs for journey=%s",
-                        journey_id,
-                        exc_info=True,
-                    )
+        ih_access_token = ""
+        if workflow_id:
+            try:
+                ih_access_token = await exchange_token_for_access(
+                    access_token,
+                    audience=settings.ih_audience,
+                )
+            except Exception:
+                logger.warning(
+                    "Token exchange failed while checking pending outputs for journey=%s",
+                    journey_id,
+                    exc_info=True,
+                )
 
-            ih_fetch_allowed = False
-            if ih_access_token:
+        ih_fetch_allowed = False
+        if ih_access_token:
+            try:
+                ih_status_data = await get_ih_journey_status(
+                    workflow_id=workflow_id,
+                    ih_access_token=ih_access_token,
+                    tenant_id=settings.ih_tenant_id,
+                )
+                ih_journey_status = str((ih_status_data or {}).get("status") or "").strip().lower()
+                fetch_allowed_statuses = {
+                    "execution_started",
+                    "started",
+                    "running",
+                    "execution_completed",
+                    "completed",
+                    "complete",
+                    "success",
+                    "execution_failed",
+                    "failed",
+                }
+                ih_fetch_allowed = ih_journey_status in fetch_allowed_statuses
+                if not ih_fetch_allowed:
+                    logger.info(
+                        "Skipping IH step-output fetch for journey=%s because IH journey status is not in allowed execution states (status=%s)",
+                        journey_id,
+                        ih_journey_status or "unknown",
+                    )
+            except Exception:
+                logger.info(
+                    "Could not fetch IH journey status for journey=%s while checking pending outputs",
+                    journey_id,
+                    exc_info=True,
+                )
+
+        # Collect IH outputs before opening any DB session.
+        ih_outputs: list[tuple[dict[str, Any], UUID, str, dict[str, Any]]] = []
+        if ih_fetch_allowed and ih_access_token:
+            for step, step_uuid, step_id in steps_missing_visualization:
                 try:
-                    ih_status_data = await get_ih_journey_status(
+                    step_data = await get_ih_step_output(
                         workflow_id=workflow_id,
+                        step_id=step_id,
                         ih_access_token=ih_access_token,
                         tenant_id=settings.ih_tenant_id,
                     )
-                    ih_journey_status = str((ih_status_data or {}).get("status") or "").strip().lower()
-                    fetch_allowed_statuses = {
-                        "execution_started",
-                        "started",
-                        "running",
-                        "execution_completed",
-                        "completed",
-                        "complete",
-                        "success",
-                        "execution_failed",
-                        "failed",
-                    }
-                    ih_fetch_allowed = ih_journey_status in fetch_allowed_statuses
-                    if not ih_fetch_allowed:
-                        logger.info(
-                            "Skipping IH step-output fetch for journey=%s because IH journey status is not in allowed execution states (status=%s)",
-                            journey_id,
-                            ih_journey_status or "unknown",
-                        )
-                except Exception:
-                    logger.info(
-                        "Could not fetch IH journey status for journey=%s while checking pending outputs",
+                except Exception as exc:
+                    logger.debug(
+                        "IH output check failed for pending step_id=%s journey=%s status=%s",
+                        step_id,
                         journey_id,
-                        exc_info=True,
+                        getattr(exc, "status_code", None),
                     )
-
-            if ih_fetch_allowed and ih_access_token:
-                for step, step_uuid, step_id in steps_missing_visualization:
-                    try:
-                        step_data = await get_ih_step_output(
-                            workflow_id=workflow_id,
-                            step_id=step_id,
-                            ih_access_token=ih_access_token,
-                            tenant_id=settings.ih_tenant_id,
-                        )
-                    except Exception as exc:
-                        logger.debug(
-                            "IH output check failed for pending step_id=%s journey=%s status=%s",
-                            step_id,
-                            journey_id,
-                            getattr(exc, "status_code", None),
-                        )
-                        continue
+                    continue
 
                 output_text = step_data.get("output") if isinstance(step_data, dict) else None
                 if not output_text:
                     continue
-                    output_text = step_data.get("output") if isinstance(step_data, dict) else None
-                    if not output_text:
-                        continue
 
-                    raw_output = {
-                        "step_id": step_id,
-                        "status": step_data.get("status") if isinstance(step_data, dict) else None,
-                        "output": output_text,
-                        "error": step_data.get("error") if isinstance(step_data, dict) else None,
-                        "duration_ms": step_data.get("duration_ms") if isinstance(step_data, dict) else None,
-                        "agent_used": step_data.get("agent_used") if isinstance(step_data, dict) else None,
-                        "started_at": step_data.get("started_at") if isinstance(step_data, dict) else None,
-                        "completed_at": step_data.get("completed_at") if isinstance(step_data, dict) else None,
-                    }
-                    viz_service.store_visual_output(
-                        step_id=step_uuid,
-                        visualization_output=output_text,
-                        journey_id=journey_uuid,
-                        raw_output=raw_output,
-                        visualization_type="markdown",
-                    )
-                    backfilled_count += 1
-                    steps_to_mark_completed.append(step)
+                raw_output = {
+                    "step_id": step_id,
+                    "status": step_data.get("status") if isinstance(step_data, dict) else None,
+                    "output": output_text,
+                    "error": step_data.get("error") if isinstance(step_data, dict) else None,
+                    "duration_ms": step_data.get("duration_ms") if isinstance(step_data, dict) else None,
+                    "agent_used": step_data.get("agent_used") if isinstance(step_data, dict) else None,
+                    "started_at": step_data.get("started_at") if isinstance(step_data, dict) else None,
+                    "completed_at": step_data.get("completed_at") if isinstance(step_data, dict) else None,
+                }
+                ih_outputs.append((step, step_uuid, step_id, raw_output))
+    else:
+        ih_outputs = []
+
+    # ── Phase 3: single write session — persist visualizations and batch-upsert
+    # JourneyStepExecution rows. No IH calls happen inside this block.
+    if steps_to_mark_completed or ih_outputs:
+        now_dt = datetime.now(timezone.utc)
+        now_iso = now_dt.isoformat()
+
+        with Session(engine) as db_session:
+            viz_service = VisualizationService(db_session)
+
+            # Persist any new visualizations fetched from IH.
+            for step, step_uuid, _step_id, raw_output in ih_outputs:
+                output_text = raw_output.get("output") or ""
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=output_text,
+                    journey_id=journey_uuid,
+                    raw_output=raw_output,
+                    visualization_type="markdown",
+                )
+                backfilled_count += 1
+                steps_to_mark_completed.append(step)
 
             status_updates_by_step_id: dict[str, dict[str, Any]] = {}
             step_exec_uuids: list[UUID] = []
-            status_updates_by_step_id: dict[str, dict[str, Any]] = {}
             for step_row in steps_to_mark_completed:
                 step_row["status"] = "completed"
                 step_row["updated_at"] = now_iso
@@ -910,28 +877,71 @@ async def backfill_pending_step_outputs_for_draft_response(
                         "status": "completed",
                         "updated_at": now_iso,
                     }
-                # Persist the completion status into journey_step_execution table.
+                    try:
+                        step_exec_uuids.append(UUID(step_row_id))
+                    except ValueError:
+                        pass
+
+            # Batch-upsert JourneyStepExecution rows in the same session to
+            # avoid N separate DB transactions (one per record_step_execution call).
+            if step_exec_uuids:
+                existing_rows: dict[UUID, JourneyStepExecution] = {}
                 try:
-                    step_exec_uuid = UUID(str(step_row.get("id") or "").strip())
-                    record_step_execution(
-                        journey_id=journey_uuid,
-                        step_uuid=step_exec_uuid,
-                        status="completed",
-                        ended_at=now_dt,
-                    )
+                    rows = db_session.exec(
+                        select(JourneyStepExecution)
+                        .where(JourneyStepExecution.journey_id == journey_uuid)
+                        .where(JourneyStepExecution.step_id.in_(step_exec_uuids))
+                    ).all()
+                    existing_rows = {row.step_id: row for row in rows}
                 except Exception:
                     logger.warning(
-                        "Failed to record step execution for step=%s journey=%s",
-                        step_row.get("id"),
+                        "Could not load existing step execution rows for journey=%s; will insert fresh",
                         journey_id,
                         exc_info=True,
                     )
-            _apply_step_status_updates_to_hierarchical_steps(
-                flow_json,
-                status_updates_by_step_id,
-            )
-            completed_step_count = len(steps_to_mark_completed)
-            draft_was_updated = True
+
+                for step_uuid_to_upsert in step_exec_uuids:
+                    try:
+                        existing = existing_rows.get(step_uuid_to_upsert)
+                        if existing is not None:
+                            existing.status = "completed"
+                            if existing.execution_ended_at is None:
+                                existing.execution_ended_at = now_dt
+                            existing.updated_at = now_dt
+                            db_session.add(existing)
+                        else:
+                            db_session.add(
+                                JourneyStepExecution(
+                                    journey_id=journey_uuid,
+                                    step_id=step_uuid_to_upsert,
+                                    status="completed",
+                                    execution_ended_at=now_dt,
+                                    updated_at=now_dt,
+                                )
+                            )
+                    except Exception:
+                        logger.warning(
+                            "Failed to upsert step execution for step=%s journey=%s",
+                            step_uuid_to_upsert,
+                            journey_id,
+                            exc_info=True,
+                        )
+
+                try:
+                    db_session.commit()
+                except Exception:
+                    logger.warning(
+                        "Failed to commit step execution upserts for journey=%s",
+                        journey_id,
+                        exc_info=True,
+                    )
+
+        _apply_step_status_updates_to_hierarchical_steps(
+            flow_json,
+            status_updates_by_step_id,
+        )
+        completed_step_count = len(steps_to_mark_completed)
+        draft_was_updated = True
 
     if not draft_was_updated:
         logger.info(
@@ -1236,14 +1246,15 @@ def update_journey_draft_for_user(
 
             existing_flow_metadata = draft.flow_metadata or {}
 
-            # Some legacy/shared journeys can have missing project_id on the
-            # access-link path even though a valid draft exists. Fall back to
-            # the existing draft's project_id instead of failing with NotFound.
-            effective_project_id = resolved_project_id or draft.project_id
+            if resolved_project_id is None:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
 
             append_or_create_draft(
                 journey_id=journey_uuid,
-                project_id=effective_project_id,
+                project_id=resolved_project_id,
                 flow_json=flow_json,
                 flow_metadata=flow_metadata if flow_metadata is not None else existing_flow_metadata,
             )
