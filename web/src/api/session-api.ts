@@ -3136,6 +3136,52 @@ export function usePostCustomChatMessage() {
   );
 }
 
+/**
+ * Add a custom assistant message to conversation history.
+ * POST /v1/chat-sessions/{chat_id}/custom-assistant with body { "message": "..." }.
+ * Saved with role "Assistant" so it persists and rehydrates as an assistant bubble.
+ */
+export function usePostCustomAssistantMessage() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      chatId: string,
+      message: string,
+    ): Promise<CustomChatMessageResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/custom-assistant`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ message }),
+        },
+      );
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+      const data: CustomChatMessageResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
 export interface GetProjectTeamMember {
   /** Keycloak / user id (preferred on round-trip). */
   id?: string;
@@ -5117,19 +5163,15 @@ export interface JourneyTemplatesResponse {
   applied_filters?: Record<string, unknown>;
 }
 
-export interface BuyerPersonaTemplateFilter {
-  group: string;
-  cxoLevels?: string[];
-  vpLevels?: string[];
-}
-
 export interface FetchJourneyTemplatesParams {
   templateType?: "journey" | "prompt";
   page?: number;
   pageSize?: number;
   roles?: string[];
   industries?: string[];
-  buyerPersonas?: BuyerPersonaTemplateFilter[];
+  buyerPersonaGroup?: string;
+  cxoLevel?: string;
+  vpLevel?: string;
   description?: string;
 }
 
@@ -5160,17 +5202,14 @@ export async function fetchJourneyTemplates(
       searchParams.append("industry", industry),
     );
   }
-  if (params?.buyerPersonas && params.buyerPersonas.length > 0) {
-    params.buyerPersonas.forEach((persona) =>
-      searchParams.append(
-        "buyer_persona",
-        JSON.stringify({
-          group: persona.group,
-          cxo_level: persona.cxoLevels || [],
-          vp_level: persona.vpLevels || [],
-        }),
-      ),
-    );
+  if (params?.buyerPersonaGroup) {
+    searchParams.set("buyer_persona_group", params.buyerPersonaGroup);
+  }
+  if (params?.cxoLevel) {
+    searchParams.set("cxo_level", params.cxoLevel);
+  }
+  if (params?.vpLevel) {
+    searchParams.set("vp_level", params.vpLevel);
   }
   if (params?.description) {
     searchParams.set("description", params.description);
