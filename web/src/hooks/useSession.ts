@@ -29,6 +29,7 @@ import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { debounce } from "../utils/debounce";
+import { dispatchJourneyCanvasRefreshIfSessionHasJourney } from "../utils/journeyCanvasRefresh";
 import { parseLinkContent } from "../utils/parseLinkContent";
 import { storeActiveSession, storeSessionData } from "../utils/sessionStorage";
 import { processStreamedJSON } from "../utils/streamDecoder";
@@ -1616,6 +1617,8 @@ export const useSession = (
         resetMetadataDetector(metadataDetectorRef.current);
         metadataDetectorRef.current = null;
       }
+
+      dispatchJourneyCanvasRefreshIfSessionHasJourney(activeSession.journeyId);
     };
 
     // ⏳ Wait until typing queue finishes

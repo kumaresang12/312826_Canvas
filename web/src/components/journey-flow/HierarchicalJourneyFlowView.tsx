@@ -38,6 +38,7 @@ import type {
   StrategyFlowSubStep,
 } from "../../utils/journeyFlowTypesV3";
 import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
+import { cloneStrategyFlowDocument } from "../../utils/journeyFlowTypes";
 import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
 import { removeStep } from "../../utils/journeyFlowCrud";
 import { img } from "../../utils/assets";
@@ -3854,6 +3855,26 @@ const JourneySectionReactFlowView: React.FC<
   );
 };
 
+function cloneHierarchicalDocument(
+  source: StrategyFlowDocumentV3,
+): StrategyFlowDocumentV3 {
+  return cloneStrategyFlowDocument(
+    source as unknown as StrategyFlowDocument,
+  ) as unknown as StrategyFlowDocumentV3;
+}
+
+function countHierarchicalSteps(document: StrategyFlowDocumentV3 | null): number {
+  return (document?.phases ?? []).reduce(
+    (total, phase) =>
+      total +
+      (phase.subPhases ?? []).reduce(
+        (subTotal, subPhase) => subTotal + (subPhase.steps?.length ?? 0),
+        0,
+      ),
+    0,
+  );
+}
+
 const HierarchicalJourneyFlowView: React.FC<
   HierarchicalJourneyFlowViewProps
 > = ({
@@ -3885,7 +3906,11 @@ const HierarchicalJourneyFlowView: React.FC<
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
-  const [currentDocument, setCurrentDocument] = useState(document);
+  const [currentDocument, setCurrentDocument] = useState(() =>
+    (document?.phases?.length ?? 0) > 0
+      ? cloneHierarchicalDocument(document)
+      : document,
+  );
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
   );
@@ -4464,7 +4489,15 @@ const HierarchicalJourneyFlowView: React.FC<
   // (prevents transient EMPTY_V3_DOCUMENT from blanking an already-populated canvas).
   useEffect(() => {
     if ((document?.phases?.length ?? 0) > 0) {
-      setCurrentDocument(document);
+      setCurrentDocument((previous) => {
+        const next = cloneHierarchicalDocument(document);
+        const prevStepCount = countHierarchicalSteps(previous);
+        const nextStepCount = countHierarchicalSteps(next);
+        if (prevStepCount > 0 && nextStepCount === 0) {
+          return previous;
+        }
+        return next;
+      });
       return;
     }
     setCurrentDocument((previous) => {
