@@ -1551,6 +1551,10 @@ export function useDeleteProjectContext() {
         },
       );
 
+      if (response.status === 404) {
+        return;
+      }
+
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
         try {

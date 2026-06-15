@@ -1165,8 +1165,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         boundaryUiIdCacheRef.current[chatSessionId] = uiMsg.id;
       }
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatSessionId, projectId]);
+  }, [chatSessionId, projectId, getChatSessionHistory]);
 
   useEffect(() => {
     const handleBoundaryRemoved = (e: Event) => {

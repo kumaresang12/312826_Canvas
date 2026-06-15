@@ -228,6 +228,34 @@ def _try_download_text_content(
 		return None
 
 
+def _extract_presigned_urls_from_em_documents(documents: list[dict]) -> list[str]:
+	"""Extract presigned URLs from EM document records in response order."""
+	presigned_urls: list[str] = []
+	for idx, document in enumerate(documents):
+		if not isinstance(document, dict):
+			raise ValidationError(f"EM response documents[{idx}] must be an object")
+
+		info = document.get("presigned_url_info")
+		if not isinstance(info, dict):
+			continue
+
+		url = str(info.get("presigned_url") or "").strip()
+		if url:
+			presigned_urls.append(url)
+
+	return presigned_urls
+
+
+def _get_project_for_tenant(session: Session, tenant_id: str, project_id: UUID) -> Project:
+	statement = select(Project).where(
+		Project.project_id == project_id,
+		Project.tenant_id == tenant_id,
+	)
+	project = session.exec(statement).first()
+	if project is None:
+		raise NotFoundError("Project not found", resource="project")
+	return project
+
 def _get_chat_session_for_tenant(session: Session, tenant_id: str, chat_id: UUID) -> ChatSession:
 	statement = select(ChatSession).where(
 		ChatSession.chat_id == chat_id,
@@ -346,17 +374,6 @@ def generate_chat_history_transcript(
 		return filename, file_bytes, "text/plain", resolved_title, resolved_description
 
 
-def _get_project_for_tenant(session: Session, tenant_id: str, project_id: UUID) -> Project:
-	statement = select(Project).where(
-		Project.project_id == project_id,
-		Project.tenant_id == tenant_id,
-	)
-	project = session.exec(statement).first()
-	if project is None:
-		raise NotFoundError("Project not found", resource="project")
-	return project
-
-
 def _extract_chat_history_boundary_metadata(context: ProjectContext) -> dict:
 	attachments = context.attachments or []
 	if not isinstance(attachments, list) or not attachments:
@@ -387,6 +404,33 @@ def _remove_project_context_and_unlink(
 	"""Delete a ProjectContext record and remove it from project.context list."""
 	context_id_str = str(context.context_id)
 	if hard_delete:
+		# Best-effort cleanup of Canvas MinIO copies to avoid orphaned objects.
+		if settings.minio_bucket_name and context.attachments:
+			try:
+				minio_client = _get_canvas_minio_client()
+				for attachment in context.attachments:
+					if not isinstance(attachment, dict):
+						continue
+					object_path = str(
+						attachment.get("canvas_minio_path")
+						or attachment.get("object_path")
+						or ""
+					).strip()
+					if not object_path:
+						continue
+					try:
+						minio_client.delete_object(settings.minio_bucket_name, object_path)
+					except Exception:
+						logger.warning(
+							"Failed to delete context file from MinIO | path=%s",
+							object_path,
+							exc_info=True,
+						)
+			except Exception:
+				logger.warning(
+					"Could not initialise MinIO client for context file cleanup",
+					exc_info=True,
+				)
 		session.delete(context)
 	else:
 		context.status = "deleted"
@@ -1121,6 +1165,53 @@ def update_project_context(
                     "filename": filename
                 })
 
+        # If no files need to be sent to EM, skip the round-trip and apply status changes directly.
+        if not final_files:
+            requested_status_by_filename: dict[str, str] = {}
+            for doc in document_list:
+                fname = str(doc.get("filename") or "").strip()
+                if not fname:
+                    continue
+                status_text = str(doc.get("status") or "active").strip().lower() or "active"
+                requested_status_by_filename[fname] = (
+                    "inactive" if status_text in {"disable", "disabled", "inactive"} else "active"
+                )
+
+            retained_attachments = []
+            for att in (context.attachments or []):
+                att_copy = dict(att)
+                fname = str(att_copy.get("canvas_filename") or "").strip()
+                if fname and fname in requested_status_by_filename:
+                    att_copy["status"] = requested_status_by_filename[fname]
+                retained_attachments.append(att_copy)
+
+            all_inactive = bool(retained_attachments) and all(
+                str(a.get("status") or "").strip().lower() == "inactive"
+                for a in retained_attachments
+            )
+
+            now = datetime.now(timezone.utc)
+            context.context_title = resolved_context_title
+            context.context_description = resolved_context_description
+            context.status = "inactive" if all_inactive else "active"
+            context.attachments = retained_attachments
+            context.updated_at = now
+            project.updated_at = now
+            session.add(context)
+            session.add(project)
+            session.commit()
+
+            document_ids = [
+                str(a.get("em_document_id"))
+                for a in retained_attachments
+                if a.get("em_document_id")
+            ]
+            return {
+                "ingestion_id": None,
+                "document_ids": document_ids,
+                "em_response": {},
+            }
+
         # Token Exchange
         em_token = exchange_token_for_audience(
             access_token, "EM", x_api_key=x_api_key
@@ -1180,7 +1271,17 @@ def update_project_context(
             documents, em_response.get("source_id")
         )
 
-        # Merge MinIO paths
+        requested_status_by_filename: dict[str, str] = {}
+        for doc in document_list:
+            fname = str(doc.get("filename") or "").strip()
+            if not fname:
+                continue
+            status_text = str(doc.get("status") or "active").strip().lower() or "active"
+            requested_status_by_filename[fname] = (
+                "inactive" if status_text in {"disable", "disabled", "inactive"} else "active"
+            )
+
+        # Merge MinIO paths and apply requested status
         for attachment in updated_attachments:
             filename = attachment.get("canvas_filename")
 
@@ -1202,11 +1303,23 @@ def update_project_context(
                 if old:
                     attachment["canvas_minio_path"] = old.get("canvas_minio_path")
 
+            if isinstance(filename, str) and filename.strip():
+                attachment["status"] = requested_status_by_filename.get(
+                    filename.strip(),
+                    str(attachment.get("status") or "active").strip().lower() or "active",
+                )
+
+        all_inactive = bool(updated_attachments) and all(
+            str(att.get("status") or "").strip().lower() == "inactive"
+            for att in updated_attachments
+        )
+
         # DB UPDATE
         now = datetime.now(timezone.utc)
 
         context.context_title = resolved_context_title
         context.context_description = resolved_context_description
+        context.status = "inactive" if all_inactive else "active"
         context.attachments = updated_attachments
         context.updated_at = now
 
