@@ -3180,7 +3180,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {(askModeItems.length > 0 || activeSelectedAgent === "Ask" || Boolean(effectiveProjectId ?? sessionProjectId)) && (
+                        {(askModeItems.length > 0 || activeSelectedAgent === "Ask") && (
                           <div className={askModeItems.length > 0 ? "app-canvas__ask-mode-panel" : undefined}>
                             <AskModeToolbar
                               isCopied={askModeCopied}
