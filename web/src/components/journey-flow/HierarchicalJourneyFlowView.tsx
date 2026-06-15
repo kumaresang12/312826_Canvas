@@ -1130,6 +1130,8 @@ async function consumeExecuteStepsSse(
       streamHandlers?.clearUploadStreaming();
     }
     reader.releaseLock();
+    // Finalize chat-panel streaming bubble and notify canvas to remount/unfreeze.
+    window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
   }
 }
 
@@ -3858,29 +3860,24 @@ const HierarchicalJourneyFlowView: React.FC<
     };
   }, [chatSessionId]);
 
-  // Sync local state with prop (initial load)
+  // Sync local state with prop (initial load).
+  // Skip transient empty props so a GET /drafts response with no phases does not blank
+  // a canvas that already has streamed/refined content.
   useEffect(() => {
-    if ((document?.phases?.length ?? 0) > 0) {
-      setCurrentDocument(document);
-      return;
-    }
-    setCurrentDocument((previous) => {
-      if ((previous?.phases?.length ?? 0) > 0) {
-        return previous;
-      }
-      return document;
-    });
+    if (!document || (document.phases?.length ?? 0) === 0) return;
+    setCurrentDocument(document);
   }, [document]);
 
-  // After PUT API stream completes, useUpdateJourneyDraft calls GET /draft and updates useStrategyFlowStore.
-  // Subscribe to store changes and refresh the view with the latest draft from server.
+  // After PUT stream completes, useUpdateJourneyDraft refetches GET /draft into the store.
+  // Only seed the canvas when it is still empty — never replace populated phases.
   useEffect(() => {
     if (!storeDocument) return;
+    if ((storeDocument.phases?.length ?? 0) === 0) return;
 
-    // Only sync if document has content (avoid overwriting with empty docs)
-    if (storeDocument.phases && storeDocument.phases.length > 0) {
-      // Migrate flat store document to hierarchical V3 format for rendering
-      const migratedDoc = migrateToV3({
+    setCurrentDocument((prev) => {
+      if ((prev?.phases?.length ?? 0) > 0) return prev;
+
+      return migrateToV3({
         phases: storeDocument.phases?.map((phase) => ({ ...phase })),
         steps: storeDocument.steps?.map((step) => ({ ...step })),
         edges: storeDocument.edges,
@@ -3889,10 +3886,7 @@ const HierarchicalJourneyFlowView: React.FC<
           storeDocument.execution as StrategyFlowDocumentV3["execution"],
         journey_description: storeDocument.journey_description,
       });
-      if ((migratedDoc?.phases?.length ?? 0) > 0) {
-        setCurrentDocument(migratedDoc);
-      }
-    }
+    });
   }, [storeDocument]);
   const locationState = (location.state as JourneyLocationState | null) ?? null;
   const isViewTask = locationState?.isViewTask === true;
@@ -4339,6 +4333,24 @@ const HierarchicalJourneyFlowView: React.FC<
     return agentNames.size;
   }, [currentDocument.phases]);
 
+  // Bumped on every `journey-execute-stream-end` so the Section view remounts.
+  // Without this, JourneySectionReactFlowView keeps stale layout state after a
+  // run completes and the canvas can appear empty until the user toggles views.
+  const [sectionStreamRemountTick, setSectionStreamRemountTick] = useState(0);
+
+  useEffect(() => {
+    const handleStreamEnd = () => {
+      setSectionStreamRemountTick((tick) => tick + 1);
+    };
+    window.addEventListener("journey-execute-stream-end", handleStreamEnd);
+    return () => {
+      window.removeEventListener(
+        "journey-execute-stream-end",
+        handleStreamEnd,
+      );
+    };
+  }, []);
+
   const sectionViewRefreshKey = useMemo(() => {
     const phaseSignature = (currentDocument.phases ?? [])
       .map((phase) => {
@@ -4352,8 +4364,8 @@ const HierarchicalJourneyFlowView: React.FC<
       })
       .join("|");
 
-    return `${currentDocument.phases?.length ?? 0}:${phaseSignature}`;
-  }, [currentDocument.phases]);
+    return `${currentDocument.phases?.length ?? 0}:${phaseSignature}#${sectionStreamRemountTick}`;
+  }, [currentDocument.phases, sectionStreamRemountTick]);
 
   useEffect(() => {
     if (activeTab !== "Journey" || isJourneyModeView) {

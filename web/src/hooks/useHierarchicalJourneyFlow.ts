@@ -250,9 +250,9 @@ export function useHierarchicalJourneyFlow(
           Array.isArray(flowDocument.phases);
         
         if (!hasPhases || !flowDocument.phases || flowDocument.phases.length === 0) {
-          console.warn('[useHierarchicalJourneyFlow] No phases in response, using sample data');
-          setDocument(SAMPLE_V3_JOURNEY.flow_json);
-          cacheDocumentForContext(SAMPLE_V3_JOURNEY.flow_json);
+          console.warn(
+            '[useHierarchicalJourneyFlow] No phases in response, preserving previous document',
+          );
           setIsLoading(false);
           return;
         }
@@ -284,6 +284,7 @@ export function useHierarchicalJourneyFlow(
         setDocument(documentV3);
         cacheDocumentForContext(documentV3);
         setIsLoading(false);
+        window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
       }
     } catch (err) {
       console.error('[useHierarchicalJourneyFlow] Error loading data:', err);
