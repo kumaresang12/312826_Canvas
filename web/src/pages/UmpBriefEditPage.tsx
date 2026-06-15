@@ -2198,6 +2198,7 @@ export default function UmpBriefEditPage() {
                             setCompetitiveContext(next);
                             void autoSave({ competitiveContext: next });
                             setCompetitorEditing(false);
+                            if (phase === 'competitive') setPhase('messaging');
                           }}
                           disabled={competitorDraft.replace(/<[^>]+>/g, '').trim().length === 0}
                           className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
@@ -2305,6 +2306,7 @@ export default function UmpBriefEditPage() {
                             setMessaging(next);
                             void autoSave({ messaging: next });
                             setMessagingEditing(false);
+                            if (phase === 'messaging') setPhase('channels');
                           }}
                           disabled={messagingDraft.replace(/<[^>]+>/g, '').trim().length === 0}
                           className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
