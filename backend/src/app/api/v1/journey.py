@@ -41,11 +41,11 @@ from app.services.journey_service import (
     get_journey_template_for_user,
     get_journey_template_details,
     seed_prompt_templates_from_json_content,
-    update_journey_draft_for_user,
     get_journey_draft_context_for_user,
     create_journey_version_for_user,
     list_journey_versions_for_user,
     get_journey_version_for_user,
+    backfill_pending_step_outputs_for_draft_response,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
@@ -593,28 +593,23 @@ async def api_get_journey_template(
     template_type: TemplateType | None = Query(default=None, description="Optional template type filter"),
     role: list[str] | None = Query(default=None, description="Filter templates containing all provided roles"),
     industry: list[str] | None = Query(default=None, description="Filter templates containing all provided industries"),
-    buyer_persona_group: str | None = Query(
+    buyer_persona_group: list[str] | None = Query(
         default=None,
-        max_length=200,
         description=(
-            "Strict buyer persona object match: group value in the same object as cxo_level/vp_level filters. "
-            "Example: ?buyer_persona_group=Cybersecurity&cxo_level=Chief%20Information%20Security%20Office"
+            "Buyer persona group filter. Provide repeated params for OR semantics "
+            "(example: ?buyer_persona_group=Song&buyer_persona_group=Talent)."
         ),
     ),
-    cxo_level: str | None = Query(
+    cxo_level: list[str] | None = Query(
         default=None,
-        max_length=200,
         description=(
-            "Strict buyer persona object match for cxo_level entry. "
-            "Works with buyer_persona_group/vp_level on the same buyer_persona object."
+            "Buyer persona CxO level filter. Provide repeated params for OR semantics."
         ),
     ),
-    vp_level: str | None = Query(
+    vp_level: list[str] | None = Query(
         default=None,
-        max_length=200,
         description=(
-            "Strict buyer persona object match for vp_level entry. "
-            "Works with buyer_persona_group/cxo_level on the same buyer_persona object."
+            "Buyer persona VP level filter. Provide repeated params for OR semantics."
         ),
     ),
     description: str | None = Query(
@@ -737,6 +732,15 @@ async def api_get_journey_draft(
             tenant_id=tenant_id,
             user_id=user_id,
         )
+
+        draft = await backfill_pending_step_outputs_for_draft_response(
+            journey_id=str(journey_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            access_token=credentials.credentials,
+            draft=draft,
+        )
+
         # Debug: log draft keys and step count to help frontend rendering issues
         try:
             steps = draft.get("flow_json", {}).get("steps") if isinstance(draft, dict) else None

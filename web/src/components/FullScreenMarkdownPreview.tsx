@@ -156,72 +156,77 @@ function buildPublishedCodeLaunchRequest(
   // ── GitHub (reverse engineering) ──────────────────────────────────────────
   if (githubEnabled) {
     const repoId =
-      data?.github_project_id != null && String(data.github_project_id).trim().length > 0
+      data?.github_project_id != null &&
+      String(data.github_project_id).trim().length > 0
         ? String(data.github_project_id).trim()
         : undefined;
     const ref =
-      typeof data?.github_branch === 'string' && data.github_branch.trim().length > 0
+      typeof data?.github_branch === "string" &&
+      data.github_branch.trim().length > 0
         ? data.github_branch.trim()
         : undefined;
     const stepId =
-      typeof response.step_id === 'string' && response.step_id.trim().length > 0
+      typeof response.step_id === "string" && response.step_id.trim().length > 0
         ? response.step_id.trim()
         : undefined;
 
     if (!repoId || !ref || !stepId) return null;
 
     return {
-      source: 'github',
+      source: "github",
       repoId,
       ref,
       stepId,
-      phaseTitle: phaseTitle.trim() || 'Phase',
-      stepTitle: stepTitle.trim() || 'Step',
+      phaseTitle: phaseTitle.trim() || "Phase",
+      stepTitle: stepTitle.trim() || "Step",
     };
   }
 
   // ── GitLab ─────────────────────────────────────────────────────────────────
   if (gitlabEnabled) {
     const repoId =
-      data?.gitlab_project_id != null && String(data.gitlab_project_id).trim().length > 0
+      data?.gitlab_project_id != null &&
+      String(data.gitlab_project_id).trim().length > 0
         ? String(data.gitlab_project_id).trim()
         : undefined;
     const ref =
-      typeof data?.gitlab_branch === 'string' && data.gitlab_branch.trim().length > 0
+      typeof data?.gitlab_branch === "string" &&
+      data.gitlab_branch.trim().length > 0
         ? data.gitlab_branch.trim()
         : undefined;
     // step_id lets the backend resolve the stored PAT for private repos
     const stepId =
-      typeof response.step_id === 'string' && response.step_id.trim().length > 0
+      typeof response.step_id === "string" && response.step_id.trim().length > 0
         ? response.step_id.trim()
         : undefined;
 
     if (!repoId || !ref) return null;
 
     return {
-      source: 'gitlab',
+      source: "gitlab",
       repoId,
       ref,
       stepId,
-      phaseTitle: phaseTitle.trim() || 'Phase',
-      stepTitle: stepTitle.trim() || 'Step',
+      phaseTitle: phaseTitle.trim() || "Phase",
+      stepTitle: stepTitle.trim() || "Step",
     };
   }
 
   // ── Minio (forward engineering, no external repo) ─────────────────────────
   const journeyId =
-    typeof response.journey_id === 'string' && response.journey_id.trim().length > 0
+    typeof response.journey_id === "string" &&
+    response.journey_id.trim().length > 0
       ? response.journey_id.trim()
-      : '';
+      : "";
   const folderPath = journeyId ? `source-code/${journeyId}` : undefined;
 
   if (!folderPath) return null;
 
   return {
-    source: 'minio',
+    source: "minio",
     folderPath,
-    phaseTitle: phaseTitle.trim() || 'Phase',
-    stepTitle: stepTitle.trim() || 'Step',
+    phaseTitle: phaseTitle.trim() || "Phase",
+    stepTitle: stepTitle.trim() || "Step",
   };
 }
 
@@ -678,7 +683,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   // ── Invite dropdown state ────────────────────────────────────────────────
   const [isInviteDropdownOpen, setIsInviteDropdownOpen] = useState(false);
-  const [stepCollaborators, setStepCollaborators] = useState<StepCollaborator[]>([]);
+  const [stepCollaborators, setStepCollaborators] = useState<
+    StepCollaborator[]
+  >([]);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
 
   const orderedJourneySteps = useMemo(
@@ -736,8 +743,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   );
   const firstSelectableStepId = useMemo(
     () =>
-      orderedJourneySteps.find((step) => isStepSelectable(step.id))?.id ??
-      null,
+      orderedJourneySteps.find((step) => isStepSelectable(step.id))?.id ?? null,
     [orderedJourneySteps, isStepSelectable],
   );
 
@@ -808,9 +814,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const [canManageSelectedStep, setCanManageSelectedStep] = useState<
     boolean | null
   >(null);
-  const [selectedStepEditMode, setSelectedStepEditMode] = useState<
-    VisualizationEditMode
-  >(null);
+  const [selectedStepEditMode, setSelectedStepEditMode] =
+    useState<VisualizationEditMode>(null);
 
   // Reset edit mode when step changes
   useEffect(() => {
@@ -823,18 +828,20 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   }, [selectedStepId]);
 
   // ── Markdown fetch state ───────────────────────────────────────────────────
-  const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
+  const [apiMarkdown, _setApiMarkdown] =
+    useState<VisualizationApiResponse | null>(null);
   /**
    * Non-null when the step has a source-code visualization row alongside a
    * markdown row (reverse-engineering mode). In that case apiMarkdown holds the
    * markdown report and sourceCodeVisualization holds the repo metadata used to
    * build the "Go to editor" launch request.
    */
-  const [sourceCodeVisualization, setSourceCodeVisualization] = useState<VisualizationApiResponse | null>(null);
+  const [sourceCodeVisualization, setSourceCodeVisualization] =
+    useState<VisualizationApiResponse | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(false);
   const [noPreview, setNoPreview] = useState(false);
-  const lastFetchedUuidRef = useRef<string | null>(null);
+  const lastFetchAttemptKeyRef = useRef<string | null>(null);
   const inFlightMarkdownFetchKeyRef = useRef<string | null>(null);
 
   // ── Heading / scroll-spy state ─────────────────────────────────────────────
@@ -865,7 +872,35 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     if (!step) return null;
     return resolveStepUuid(step, stepUuidByStepKey);
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
-  const canEditCacheKey = selectedStepUuid ? `${selectedStepUuid}:${projectSyncVersion}` : null;
+
+  const selectedStepProgressTrigger = useMemo(() => {
+    if (!journeyDocument || !selectedStepId) return "";
+
+    const step = findStepByIdentifier(journeyDocument.steps, selectedStepId);
+    if (!step) return "";
+
+    const status = getStepStatus(
+      step,
+      completedSteps,
+      startedSteps,
+      currentStepId,
+      stepUuidByStepKey,
+      stepKeyByStepId,
+    );
+
+    return `${status}:${currentStepId ?? ""}`;
+  }, [
+    journeyDocument,
+    selectedStepId,
+    completedSteps,
+    startedSteps,
+    currentStepId,
+    stepUuidByStepKey,
+    stepKeyByStepId,
+  ]);
+  const canEditCacheKey = selectedStepUuid
+    ? `${selectedStepUuid}:${projectSyncVersion}`
+    : null;
 
   useEffect(() => {
     if (!canEditCacheKey) return;
@@ -1039,7 +1074,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setActiveHeadingId("");
     setNoPreview(false);
     setFetchError(null);
-    lastFetchedUuidRef.current = null;
+    lastFetchAttemptKeyRef.current = null;
     inFlightMarkdownFetchKeyRef.current = null;
   }, [selectedStepId]);
 
@@ -1056,11 +1091,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       _setApiMarkdown(cachedMarkdown);
       setNoPreview(false);
       setFetchError(null);
-      lastFetchedUuidRef.current = selectedStepUuid;
       // For markdown-type cached results, a paired source-code visualization may
       // also exist (reverse-engineering steps). Don't short-circuit — let the
       // full fetch below run so sourceCodeVisualization is hydrated correctly.
-      if (cachedMarkdown.visualization_type !== 'markdown') {
+      if (cachedMarkdown.visualization_type !== "markdown") {
         return;
       }
     }
@@ -1073,16 +1107,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       setNoPreview(true);
     }
 
-    // Dedup: skip if already fetched this UUID and have a result
+    const fetchAttemptKey = `${chatSessionId}:${selectedStepUuid}:${selectedStepProgressTrigger}`;
+
+    // Dedup: avoid duplicate calls for the same step at the same progress state.
     if (
-      lastFetchedUuidRef.current === selectedStepUuid &&
+      lastFetchAttemptKeyRef.current === fetchAttemptKey &&
       (apiMarkdown || noPreview || fetchError)
     ) {
       return;
     }
-    lastFetchedUuidRef.current = selectedStepUuid;
+    lastFetchAttemptKeyRef.current = fetchAttemptKey;
 
-    const fetchKey = `${chatSessionId}:${selectedStepUuid}`;
+    const fetchKey = fetchAttemptKey;
     if (
       inFlightMarkdownFetchKeyRef.current === fetchKey ||
       inFlightVisualizationFetchKeys.has(fetchKey)
@@ -1101,12 +1137,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         const allViz = await getAllVisualizationsByStepId(selectedStepUuid);
         const vizList = allViz.visualizations ?? [];
 
-        const mdViz = vizList.find((v) => v?.visualization_type === 'markdown') ?? null;
-        const scViz = vizList.find((v) => v?.visualization_type === 'source-code') ?? null;
-        const otherViz = vizList.find((v) => {
-          const t = v?.visualization_type?.trim().toLowerCase().replace(/_/g, '-');
-          return t === 'app-url' || t === 'html';
-        }) ?? null;
+        const mdViz =
+          vizList.find((v) => v?.visualization_type === "markdown") ?? null;
+        const scViz =
+          vizList.find((v) => v?.visualization_type === "source-code") ?? null;
+        const otherViz =
+          vizList.find((v) => {
+            const t = v?.visualization_type
+              ?.trim()
+              .toLowerCase()
+              .replace(/_/g, "-");
+            return t === "app-url" || t === "html";
+          }) ?? null;
 
         // Reverse engineering: both markdown report AND source-code repo metadata exist.
         // Show the markdown report as main content; store source-code for "Go to editor".
@@ -1128,11 +1170,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         if (primaryViz) {
           _setApiMarkdown(primaryViz);
           setSourceCodeVisualization(null);
-          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, primaryViz);
+          setMarkdownPreviewForStep(
+            chatSessionId,
+            selectedStepUuid,
+            primaryViz,
+          );
           setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
           const content = getMarkdownFromPreviewResponse(primaryViz);
           if (
-            primaryViz.visualization_type === 'markdown' &&
+            primaryViz.visualization_type === "markdown" &&
             (!content || content.trim().length === 0)
           ) {
             setNoPreview(true);
@@ -1145,11 +1191,12 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         setNoPreview(true);
         setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unable to load preview';
+        const message =
+          err instanceof Error ? err.message : "Unable to load preview";
         if (
-          message.toLowerCase().includes('no markdown visualization') ||
-          message.toLowerCase().includes('visualizations not found') ||
-          message.toLowerCase().includes('not found for the given step_id')
+          message.toLowerCase().includes("no markdown visualization") ||
+          message.toLowerCase().includes("visualizations not found") ||
+          message.toLowerCase().includes("not found for the given step_id")
         ) {
           setNoPreview(true);
           setFetchError(null);
@@ -1168,8 +1215,16 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     void fetchData();
   }, [
     selectedStepUuid,
+    selectedStepProgressTrigger,
     chatSessionId,
+    apiMarkdown,
+    noPreview,
+    fetchError,
     getAllVisualizationsByStepId,
+    getMarkdownPreviewForStep,
+    setMarkdownPreviewForStep,
+    getNoMarkdownPreviewForStep,
+    setNoMarkdownPreviewForStep,
   ]);
 
   useEffect(() => {
@@ -1197,14 +1252,20 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           canEdit: Boolean(response.can_edit),
           canManage: Boolean(response.can_manage),
           editMode:
-            response.edit_mode === "collab" || response.edit_mode === "non-collab"
+            response.edit_mode === "collab" ||
+            response.edit_mode === "non-collab"
               ? response.edit_mode
               : null,
           collaborators: Array.isArray(response.collaborators)
             ? (response.collaborators as StepCollaborator[])
             : [],
         }),
-        () => ({ canEdit: false, canManage: false, editMode: null, collaborators: [] }),
+        () => ({
+          canEdit: false,
+          canManage: false,
+          editMode: null,
+          collaborators: [],
+        }),
       );
 
     canEditPermissionRequests.set(cacheKey, requestPromise);
@@ -1354,6 +1415,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   // ── Phase accordion: phases expand/collapse independently ─
   const togglePhase = useCallback(
     (phaseId: string) => {
+      if (isFetching) {
+        return;
+      }
+
       if (isEditMode && hasUnsavedEdits) {
         window.alert(
           "You have unsaved changes. Please Save or Discard the changes before proceeding.",
@@ -1386,6 +1451,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     [
       journeyDocument,
       expandedPhaseIds,
+      isFetching,
       isEditMode,
       hasUnsavedEdits,
       isStepSelectable,
@@ -1394,6 +1460,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const handleStepSelect = useCallback(
     (stepId: string, phaseId: string) => {
+      if (isFetching && stepId !== selectedStepId) {
+        return;
+      }
+
       if (isEditMode && hasUnsavedEdits && stepId !== selectedStepId) {
         window.alert(
           "You have unsaved changes. Please Save or Discard the changes before proceeding.",
@@ -1414,7 +1484,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         return next;
       });
     },
-    [isEditMode, hasUnsavedEdits, selectedStepId, isStepSelectable],
+    [isFetching, isEditMode, hasUnsavedEdits, selectedStepId, isStepSelectable],
   );
 
   // ── Derived data ───────────────────────────────────────────────────────────
@@ -1476,6 +1546,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     );
   }, [journeyDocument, selectedStep]);
 
+  const selectedStepLabel = useMemo(() => {
+    const title = selectedStep?.title?.trim();
+    return title && title.length > 0 ? title : "this step";
+  }, [selectedStep]);
+
   const expandedVisiblePhaseCount = useMemo(
     () =>
       phases.reduce(
@@ -1532,11 +1607,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     () =>
       buildPublishedCodeLaunchRequest(
         sourceCodeVisualization ??
-          (apiMarkdown?.visualization_type === 'source-code' ? apiMarkdown : null),
-        selectedPhase?.title ?? '',
-        selectedStep?.title ?? ''
+          (apiMarkdown?.visualization_type === "source-code"
+            ? apiMarkdown
+            : null),
+        selectedPhase?.title ?? "",
+        selectedStep?.title ?? "",
       ),
-    [sourceCodeVisualization, apiMarkdown, selectedPhase?.title, selectedStep?.title]
+    [
+      sourceCodeVisualization,
+      apiMarkdown,
+      selectedPhase?.title,
+      selectedStep?.title,
+    ],
   );
 
   const appUrlLaunchRequest = useMemo(
@@ -1549,8 +1631,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   // so we render markdown normally and add a "Go to editor" button separately.
   const isReverseEngineering = sourceCodeVisualization !== null;
   const isSourceCodeVisualization =
-    apiMarkdown?.visualization_type === 'source-code' && !isReverseEngineering;
-  const isAppUrlVisualization = selectedVisualizationType === 'app-url';
+    apiMarkdown?.visualization_type === "source-code" && !isReverseEngineering;
+  const isAppUrlVisualization = selectedVisualizationType === "app-url";
   const isEditableVisualization =
     selectedVisualizationType === "html" ||
     selectedVisualizationType === "markdown";
@@ -1558,7 +1640,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   // ── Header badge — dynamic based on selected step status ────────────────────
   const selectedStepStatus = useMemo<StepStatus>(() => {
     if (!journeyDocument || !selectedStepId) return "default";
-    const step = journeyDocument.steps.find((s) => s.id === selectedStepId);
+    const step = findStepByIdentifier(journeyDocument.steps, selectedStepId);
     if (!step) return "default";
     return getStepStatus(
       step,
@@ -1589,18 +1671,22 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           ? "Error"
           : "Not Started";
 
-    const isCanEditLoading = Boolean(selectedStepUuid) && canEditSelectedStep === null;
+  const isCanEditLoading =
+    Boolean(selectedStepUuid) && canEditSelectedStep === null;
 
   const shouldShowLoadingState =
     isFetching ||
-      isCanEditLoading ||
+    isCanEditLoading ||
     (selectedStepStatus === "in_progress" && !apiMarkdown && !noPreview);
   const shouldShowErrorState = !!fetchError && !shouldShowLoadingState;
   // For reverse engineering, the "Go to editor" button lives in the action bar
   // above the markdown content — the full-page banner is not needed.
   const shouldShowSourceCodeBanner =
-    Boolean(sourceCodeLaunchRequest) && !shouldShowErrorState && !isReverseEngineering;
-  const shouldShowAppUrlBanner = Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
+    Boolean(sourceCodeLaunchRequest) &&
+    !shouldShowErrorState &&
+    !isReverseEngineering;
+  const shouldShowAppUrlBanner =
+    Boolean(appUrlLaunchRequest) && !shouldShowErrorState;
 
   const shouldShowEditButton =
     isEditableVisualization && canEditSelectedStep === true;
@@ -1693,6 +1779,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   type="button"
                   className="fmp-phase-header"
                   onClick={() => togglePhase(phase.id)}
+                  disabled={isFetching}
                   aria-expanded={isExpanded}
                 >
                   <AppTooltip
@@ -1722,7 +1809,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   <ul className="fmp-steps-list" role="list">
                     {phaseSteps.map((step) => {
                       const isActive = selectedStepId === step.id;
-                      const isStepDisabled = !isStepSelectable(step.id);
+                      const isStepDisabled =
+                        !isStepSelectable(step.id) || (isFetching && !isActive);
                       const status = isActive
                         ? selectedStepStatus
                         : getStepStatus(
@@ -1765,7 +1853,12 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                                   xmlns="http://www.w3.org/2000/svg"
                                   aria-label="completed"
                                 >
-                                  <circle cx="8" cy="8" r="7" fill="var(--color-success)" />
+                                  <circle
+                                    cx="8"
+                                    cy="8"
+                                    r="7"
+                                    fill="var(--color-success)"
+                                  />
                                 </svg>
                               ) : (
                                 <svg
@@ -1795,7 +1888,12 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                                     rx="0.75"
                                     fill="var(--color-text-inverse)"
                                   />
-                                  <circle cx="8" cy="11.5" r="1" fill="var(--color-text-inverse)" />
+                                  <circle
+                                    cx="8"
+                                    cy="11.5"
+                                    r="1"
+                                    fill="var(--color-text-inverse)"
+                                  />
                                 </svg>
                               )}
                             </div>
@@ -1837,10 +1935,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         </aside>
 
         <section className="fmp-main-pane" aria-label="Step preview panel">
-          {(shouldShowEditButton || (isReverseEngineering && sourceCodeLaunchRequest && onOpenPublishedCode)) ? (
+          {shouldShowEditButton ||
+          (isReverseEngineering &&
+            sourceCodeLaunchRequest &&
+            onOpenPublishedCode) ? (
             <div className="fmp-main-actions">
               {/* ── "Go to editor" button for reverse-engineering steps ── */}
-              {isReverseEngineering && sourceCodeLaunchRequest && onOpenPublishedCode ? (
+              {isReverseEngineering &&
+              sourceCodeLaunchRequest &&
+              onOpenPublishedCode ? (
                 <button
                   type="button"
                   className="fmp-edit-toggle"
@@ -1861,15 +1964,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                     title={
                       canEditSelectedStep
                         ? isEditMode
-                          ? 'Switch to read-only preview'
+                          ? "Switch to read-only preview"
                           : shouldUseCollaborativeRealtime
-                            ? 'Edit collaboratively'
-                            : 'Edit'
-                        : 'Edit is enabled only after the step is completed'
+                            ? "Edit collaboratively"
+                            : "Edit"
+                        : "Edit is enabled only after the step is completed"
                     }
                     disabled={!canEditSelectedStep}
                   >
-                    {isEditMode ? 'View' : 'Edit'}
+                    {isEditMode ? "View" : "Edit"}
                   </button>
                   {shouldShowManageButton ? (
                     <button
@@ -1982,13 +2085,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 <div className="fmp-state-error" aria-live="polite">
                   <h4>Execution in progress</h4>
                   <p>
-                    Please wait while this step is being executed. The output
-                    will be displayed here shortly.
+                    Please wait while {selectedStepLabel} is being executed. The
+                    output will be displayed here shortly.
                   </p>
                 </div>
               ) : (
                 <div className="fmp-loading" aria-live="polite">
-                  Loading content, please wait...
+                  Loading content for {selectedStepLabel}, please wait...
                 </div>
               )
             ) : shouldShowErrorState ? (

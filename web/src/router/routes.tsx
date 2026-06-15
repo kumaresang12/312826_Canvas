@@ -82,6 +82,11 @@ const AgentsPage = lazy(() => import('../pages/AgentsPage'));
 const AgentNewPage = lazy(() => import('../pages/AgentNewPage'));
 const AgentDetailPage = lazy(() => import('../pages/AgentDetailPage'));
 const WorklistPage = lazy(() => import('../pages/WorklistPage'));
+const EnterpriseMemoryAdminPage = lazy(() =>
+  import('../micro-frontends/MicroFrontendHost').then((module) => ({
+    default: module.EnterpriseMemoryAdminPage,
+  })),
+);
 const FavoritesPage = lazy(() => import('../pages/FavoritesPage'));
 const HelpSupportPage = lazy(() => import('../pages/HelpSupportPage'));
 const JourneyPage = lazy(() => import('../pages/JourneyPage'));
@@ -135,6 +140,7 @@ export const routes: RouteObject[] = [
       { path: 'agents/new', element: <AgentNewPage /> },
       { path: 'agents/:agentId', element: <AgentDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
+      { path: 'enterprise-memory-admin', element: <EnterpriseMemoryAdminPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'support', element: <HelpSupportPage /> },
     ],
@@ -204,6 +210,7 @@ export const routes: RouteObject[] = [
     handle: { bypassLayout: true },
   },
   { path: ROUTE_PATHS.AMS_INCIDENTS, element: <AmsDashboardPage /> },
+  { path: ROUTE_PATHS.ENTERPRISE_MEMORY_ADMIN, element: <EnterpriseMemoryAdminPage /> },
   {
     path: ROUTE_PATHS.REVIEW_AND_PUBLISH,
     element: (

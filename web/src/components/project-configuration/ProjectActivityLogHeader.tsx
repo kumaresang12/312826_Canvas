@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import AppTooltip from "../AppTooltip";
 
 export type ActivityLogSortDirection = "asc" | "desc";
@@ -195,6 +196,17 @@ const areStringArraysEqual = (left: string[], right: string[]): boolean =>
   left.length === right.length &&
   left.every((value, index) => value === right[index]);
 
+const throttle = (callback: () => void, delay: number) => {
+  let lastCall = 0;
+  return () => {
+    const now = Date.now();
+    if (now - lastCall >= delay) {
+      lastCall = now;
+      callback();
+    }
+  };
+};
+
 const ActionButton: FC<ActionButtonProps> = ({
   label,
   onClick,
@@ -263,6 +275,14 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
+  const filterButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [filterMenuPosition, setFilterMenuPosition] = useState<{
+    top: number;
+    left: number;
+    maxHeight: number;
+    placement: "above" | "below";
+  } | null>(null);
+  const filterPortalRef = useRef<HTMLDivElement | null>(null);
 
   const hasActivityTypeFilter = activityTypeOptions.length > 0;
   const availableSectionOptions = sectionOptions;
@@ -300,7 +320,70 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     setIsSortMenuOpen(false);
     setIsFilterMenuOpen(false);
   }, [isReadOnly]);
+  // Calculate filter button position for portal rendering
+  useEffect(() => {
+    if (!isFilterMenuOpen || !filterButtonRef.current) {
+      setFilterMenuPosition(null);
+      return;
+    }
 
+    const calculatePosition = () => {
+      if (!filterButtonRef.current) return;
+      const rect = filterButtonRef.current.getBoundingClientRect();
+
+      const MENU_WIDTH = 330;
+      const MENU_MAX_HEIGHT = 360;
+      const VIEWPORT_GUTTER = 12;
+      const TRIGGER_GAP = 4;
+      const MIN_VISIBLE_HEIGHT = 120;
+
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+
+      const availableBelow = viewportHeight - rect.bottom - VIEWPORT_GUTTER;
+      const availableAbove = rect.top - VIEWPORT_GUTTER;
+      const renderBelow =
+        availableBelow >= MIN_VISIBLE_HEIGHT || availableBelow >= availableAbove;
+
+      const maxHeight = Math.max(
+        MIN_VISIBLE_HEIGHT,
+        Math.min(
+          MENU_MAX_HEIGHT,
+          (renderBelow ? availableBelow : availableAbove) - TRIGGER_GAP,
+        ),
+      );
+
+      // Anchor popup to the trigger's left edge so it stays visually close to the icon.
+      const left = Math.min(
+        Math.max(VIEWPORT_GUTTER, rect.left),
+        viewportWidth - MENU_WIDTH - VIEWPORT_GUTTER,
+      );
+
+      const placement: "above" | "below" = renderBelow ? "below" : "above";
+      const top = renderBelow
+        ? rect.bottom + TRIGGER_GAP
+        : Math.max(VIEWPORT_GUTTER, rect.top - TRIGGER_GAP);
+
+      setFilterMenuPosition({
+        top,
+        left,
+        maxHeight,
+        placement,
+      });
+    };
+
+    calculatePosition();
+    
+    // Use throttled scroll handler to recalculate position while keeping popup aligned
+    const throttledScroll = throttle(calculatePosition, 50);
+    window.addEventListener("scroll", throttledScroll, true); // Use capture phase for better responsiveness
+    window.addEventListener("resize", calculatePosition);
+
+    return () => {
+      window.removeEventListener("scroll", throttledScroll, true);
+      window.removeEventListener("resize", calculatePosition);
+    };
+  }, [isFilterMenuOpen]);
   useEffect(() => {
     if (!isExportMenuOpen && !isSortMenuOpen && !isFilterMenuOpen) {
       return;
@@ -322,8 +405,10 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
       }
 
       if (
-        filterMenuRef.current &&
-        !filterMenuRef.current.contains(event.target as Node)
+        (filterMenuRef.current &&
+          !filterMenuRef.current.contains(event.target as Node)) &&
+        (filterPortalRef.current &&
+          !filterPortalRef.current.contains(event.target as Node))
       ) {
         // apply drafts when the user clicks outside to close the filter menu
         onFilterApply(
@@ -487,23 +572,41 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
 
         <div className="flex items-center gap-2 self-end lg:self-auto">
           <div ref={filterMenuRef} className="relative">
-            <ActionButton
-              label="Filter"
+            <button
+              ref={filterButtonRef}
+              type="button"
+              aria-label="Filter"
               onClick={handleFilterButtonClick}
-              isActive={isFilterMenuOpen}
-              showIndicator={hasFilterApplied}
-              disabled={isReadOnly}
+              className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
+                isFilterMenuOpen
+                  ? "border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]"
+                  : "border-[var(--color-border-default)]"
+              }`}
             >
               <FilterIcon />
-            </ActionButton>
+              {hasFilterApplied ? (
+                <span className="pointer-events-none absolute right-0 top-0 h-2.5 w-2.5 -translate-y-1 translate-x-1 rounded-full bg-[#46AFB8] ring-2 ring-white" />
+              ) : null}
+            </button>
 
-            {isFilterMenuOpen && !isReadOnly ? (
-              <div
-                className="absolute left-0 top-full z-50 mt-3 box-border flex flex-col rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[12px] py-[12px] shadow-[0px_8px_24px_rgba(16,24,40,0.12),0px_2px_6px_rgba(16,24,40,0.06)] overflow-y-auto pr-2"
-                style={{ width: "330px", maxHeight: "360px", left: "-9em" }}
-                role="dialog"
-                aria-label="Filter"
-              >
+            {isFilterMenuOpen && !isReadOnly && filterMenuPosition
+              ? createPortal(
+                  <div
+                    ref={filterPortalRef}
+                    className="fixed z-50 box-border flex flex-col rounded-[12px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[12px] py-[12px] shadow-[0px_8px_24px_rgba(16,24,40,0.12),0px_2px_6px_rgba(16,24,40,0.06)] overflow-y-auto"
+                    style={{
+                      width: "330px",
+                      maxHeight: `${filterMenuPosition.maxHeight}px`,
+                      top: `${filterMenuPosition.top}px`,
+                      left: `${filterMenuPosition.left}px`,
+                      transform:
+                        filterMenuPosition.placement === "above"
+                          ? "translateY(-100%)"
+                          : "none",
+                    }}
+                    role="dialog"
+                    aria-label="Filter"
+                  >
                 <p className="mb-[10px] px-[8px] font-['Graphik'] text-[10px] font-medium uppercase leading-[14px] tracking-[0.04em] text-[color:var(--color-text-tertiary)]">
                   Select Filters
                 </p>
@@ -795,8 +898,10 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                     Apply
                   </button>
                 </div>
-              </div>
-            ) : null}
+              </div>,
+                  document.body
+                )
+              : null}
           </div>
           <ActionButton
             label="Date"

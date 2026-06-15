@@ -36,6 +36,18 @@ function isRemediateContextHistoryMessage(
   return normalizeHistoryMessageType(apiMessage.type) === "remediate-context";
 }
 
+/**
+ * `workflow_id`, `execution_payload`, and `conversation_summary` rows are persisted
+ * only so Integration Hub can replay/summarize them; they carry no user-facing
+ * content. Hide from the chat transcript.
+ */
+function isInternalIhReplayHistoryMessage(
+  apiMessage: ChatSessionHistoryMessage,
+): boolean {
+  const type = normalizeHistoryMessageType(apiMessage.type);
+  return type === "workflow-id" || type === "execution-payload" || type === "conversation-summary";
+}
+
 function getMcpUiExtraFromHistory(
   msg: ChatSessionHistoryMessage,
 ): string | undefined {
@@ -140,6 +152,9 @@ export const PHASE_HEADING_START_PATTERN = /^\*\*Phase\b/i;
 export const CONVERSATION_TITLE_FIELD_PATTERN =
   /<field\b[^>]*name="ConversationTitle"[^>]*value="([^"]+)"[^>]*\/?>(?:<\/field>)?/gi;
 
+// IH internal tool-use markup that should never be shown to the user.
+const IH_READ_FILE_PATTERN = /<read_file\b[^>]*>[\s\S]*?<\/read_file>/gi;
+
 /**
  * Ensures streamed chunks are formatted for markdown (newlines before bullets, phase headings).
  */
@@ -195,7 +210,9 @@ export function extractConversationTitleValues(chunk: string): string[] {
 
 export function stripConversationTitleFields(chunk: string): string {
   if (!chunk) return chunk;
-  return chunk.replace(CONVERSATION_TITLE_FIELD_PATTERN, "");
+  return chunk
+    .replace(CONVERSATION_TITLE_FIELD_PATTERN, "")
+    .replace(IH_READ_FILE_PATTERN, "");
 }
 
 /**
@@ -262,7 +279,7 @@ function fileNameFromDocumentPath(documentPath: string | undefined): string {
 function buildChatMessageFromHistoryContent(
   apiMessage: ChatSessionHistoryMessage,
 ): ChatMessage {
-  const content = apiMessage.content ?? "";
+  const content = (apiMessage.content ?? "").replace(IH_READ_FILE_PATTERN, "");
   const { cleanText, metadata } = extractMetadataFromText(content);
   const parts: MessagePart[] = [];
   if (cleanText.trim()) {
@@ -354,7 +371,19 @@ export function historyApiMessageToChatMessages(
     return [];
   }
 
+  if (isInternalIhReplayHistoryMessage(apiMessage)) {
+    return [];
+  }
+
   if (normalizeHistoryMessageType(apiMessage.type) === "journey-source") {
+    return [];
+  }
+
+  // system_generated rows carry reasoning/chain-of-thought data; they are
+  // processed separately by mergeHistoryChainOfThought and must not appear
+  // as visible chat bubbles (mirrors the streaming path where these events
+  // are routed to reasoningThread, never to message content).
+  if (normalizeHistoryMessageType(apiMessage.type) === "system-generated") {
     return [];
   }
 

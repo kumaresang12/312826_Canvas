@@ -114,6 +114,7 @@ class ConversationHistoryResponse(BaseModel):
     """Response model for conversation history endpoint."""
 
     messages: list[ConversationMessage]
+    boundary_message_id: str | None = None
 
 
 class IntegrationHubRequest(BaseModel):

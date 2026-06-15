@@ -3126,6 +3126,10 @@ function buildSectionPhaseNodes({
       id: `section-phase-${phase.id}`,
       type: "sectionPhase",
       position: { x: SECTION_PHASE_NODE_X, y: nextY },
+      // Provide initial dimensions so @xyflow/react v12 skips its visibility:hidden
+      // measurement phase and renders nodes immediately.
+      width: SECTION_PHASE_NODE_WIDTH,
+      height: phaseNodeHeight,
       draggable: !isPanModeActive,
       dragHandle: ".journey-section-reactflow-phase__drag-handle",
       selectable: false,
@@ -5753,9 +5757,18 @@ const HierarchicalJourneyFlowView: React.FC<
                       setShowDeliverablesTooltip(false);
                       setShowJourneyDisabledTooltip(false);
                       setActiveTab(tab);
-                      if (tab !== "Journey") {
-                        setIsJourneyModeView(false);
-                      }
+                      // Intentionally do NOT reset `isJourneyModeView`
+                      // when leaving the Journey tab — preserving it
+                      // lets the user return to whichever sub-mode
+                      // (Section or Flow) they were last in. The
+                      // Section/Flow render branches are both gated on
+                      // `activeTab === "Journey"`, so the flag has no
+                      // visual effect while another tab is active. The
+                      // collab-chat invariant that forces Section mode
+                      // is enforced by its own effect (see the
+                      // `useEffect` on `isCollabChat` earlier in this
+                      // component), so the mode flag is safe to leave
+                      // untouched here.
                     }}
                     className={`relative py-4 text-base transition-colors ${
                       isDisabled

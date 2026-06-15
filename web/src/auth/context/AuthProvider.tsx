@@ -2,7 +2,13 @@ import React, { createContext, useCallback, useEffect, useRef, useState } from '
 
 import { ROUTE_PATHS } from '../../router/paths';
 import { STORAGE_KEYS } from '../authUtils';
-import { buildLogoutUrl, getCurrentSessionUser, redirectToSsoLogin } from '../services/BffAuthAPI';
+import { useIdleSessionManager } from '../hooks/useIdleSessionManager';
+import {
+  buildLogoutUrl,
+  createOrUpdateCurrentUser,
+  getCurrentSessionUser,
+  redirectToSsoLogin,
+} from '../services/BffAuthAPI';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { AuthState, User } from '../types';
 import AuthSkeletonScreen from '../components/AuthSkeletonScreen';
@@ -35,6 +41,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     error: null,
   });
   const didInitializeRef = useRef(false);
+  const didSyncCurrentUserRef = useRef(false);
 
   // Sync user to notification store for X-User-ID header
   const setNotificationStoreUser = useNotificationStore((s) => s.setCurrentUser);
@@ -84,6 +91,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         error: null,
       });
       setNotificationStoreUser(user);
+      if (!didSyncCurrentUserRef.current) {
+        // Keep user record in backend synchronized exactly once after successful auth/me.
+        didSyncCurrentUserRef.current = true;
+        void createOrUpdateCurrentUser().catch((error) => {
+          console.warn('[Auth] Failed to create/update current user:', error);
+        });
+      }
       sessionStorage.removeItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS);
     } catch (error) {
       console.error('[Auth] Initialization failed:', error);
@@ -166,6 +180,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [setNotificationStoreUser]);
 
   const isAuthenticated = authState.status === 'authenticated';
+  useIdleSessionManager(isAuthenticated);
 
   return (
     <AuthContext.Provider

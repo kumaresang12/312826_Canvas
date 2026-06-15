@@ -1,0 +1,15 @@
+{
+  "canvas-region-restricted-agent": {
+    "enabled": true,
+    "description": "Agent restricted to us-east-1 only — used for region-deny testing",
+    "associated_clients": [
+      { "name": "canvas-web-core", "allowed_audience": ["null", "canvas-backend-core"] },
+      { "name": "canvas-backend-core", "allowed_audience": ["null", "canvas-backend-core"] }
+    ],
+    "allowed_regions": ["us-east-1"],
+    "allowed_roles": ["admin", "manager", "user"],
+    "allowed_calling_agents": [],
+    "allowed_tools": [],
+    "allowed_connectors": []
+  }
+}
