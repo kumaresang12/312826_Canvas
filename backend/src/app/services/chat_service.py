@@ -166,7 +166,7 @@ def should_inject_project_context(
     if not project_id:
         return False, "project_not_linked"
 
-    return True, "project_linked"
+    return True, "project_context_available"
 
 
 def _log_project_context_message(
