@@ -48,7 +48,8 @@ values:
   SERVICENOW_USERNAME:    "secret://RIAI_SERVICENOW_USERNAME"
   SERVICENOW_PASSWORD:    "secret://RIAI_SERVICENOW_PASSWORD"
   S3_BUILD_BUCKET:        "secret://RIAI_S3_BUILD_BUCKET"
-
+  CODEBUILD_PROJECT_NAME: "secret://RIAI_CODEBUILD_PROJECT_NAME"
+  PARALLEL_API_KEY:       "secret://RIAI_DEV_PARALLEL_SEARCH_API_KEY"
   # ── From workflow environment ──────────────────────────────────────
   ENVIRONMENT:            "env://ENVIRONMENT"
   LOG_LEVEL:              "env://LOG_LEVEL"
@@ -58,7 +59,6 @@ values:
   VALID_API_KEYS:         "var://VALID_API_KEYS?default="
   IH_API_KEY:             "var://IH_API_KEY?default="
   EM_API_KEY:             "var://EM_API_KEY?default="
-  CODEBUILD_PROJECT_NAME: "var://CODEBUILD_PROJECT_NAME?default="
   AZURE_OPENAI_API_KEY:   "var://AZURE_OPENAI_API_KEY?default="
 
 localDefaults:
