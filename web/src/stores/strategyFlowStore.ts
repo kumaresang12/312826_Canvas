@@ -29,7 +29,18 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
   documentFreeze: false,
   collapsedStepIds: new Set<string>(),
 
-  setDocument: (doc) => set((state) => ({ document: doc, flowRevision: state.flowRevision + 1 })),
+  setDocument: (doc) => {
+    console.log(
+      '[🔴 STRATEGY_FLOW] setDocument called',
+      {
+        hasDoc: doc != null,
+        docPhasesCount: doc?.phases?.length ?? 0,
+        flowRevision: 'incrementing',
+        stack: new Error().stack?.split('\n').slice(0, 5).join('\n'),
+      }
+    );
+    return set((state) => ({ document: doc, flowRevision: state.flowRevision + 1 }));
+  },
 
   toggleStepCollapsed: (stepId) =>
     set((state) => {
@@ -55,15 +66,27 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
 
   loadStrategyFlowFromChat: (doc) => {
     const { documentFreeze, setDocument } = get();
-    if (documentFreeze) return;
+    console.log('[🟠 LOAD_FLOW_FROM_CHAT] Called', { 
+      documentFreeze,
+      hasDoc: doc != null,
+      phasesCount: (doc as any)?.phases?.length ?? 0,
+      stack: new Error().stack?.split('\n').slice(0, 4).join('\n'),
+    });
+    if (documentFreeze) {
+      console.log('[🟠 LOAD_FLOW_FROM_CHAT] ⚠️  Blocked by document freeze');
+      return;
+    }
     const normalized = normalizeStrategyFlowDocument(doc);
     const validated = parseAndValidateStrategyFlow(normalized);
     if (validated) {
+      console.log('[🟠 LOAD_FLOW_FROM_CHAT] ✅ Validated, setting document');
       setDocument(validated);
       // NOTE: Do NOT clear contentProps here. Doing so wipes the user's active step
       // panel config on every stream update, history hydration, and left-rail session
       // load, causing blank fields. The step-validation effect in Canvas.tsx already
       // handles closing the panel when the selected step no longer exists in the journey.
+    } else {
+      console.log('[🟠 LOAD_FLOW_FROM_CHAT] ❌ Validation failed');
     }
   },
 }));

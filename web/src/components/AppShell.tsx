@@ -183,6 +183,16 @@ function useEmitStrategyFlowFromChat(
 
   useEffect(() => {
     const list = messages ?? [];
+    
+    // Only log if we're actually going to check for new data
+    if (list.length > 0) {
+      console.log('[🟡 EMIT_FLOW] Processing messages', { 
+        messagesCount: list.length, 
+        chatSessionId,
+        lastEmittedMessageId: lastEmittedMessageIdRef.current,
+        lastEmittedJourneyEventId: lastEmittedJourneyEventIdRef.current,
+      });
+    }
 
     for (let i = list.length - 1; i >= 0; i--) {
       const msg = list[i];
@@ -191,7 +201,11 @@ function useEmitStrategyFlowFromChat(
       const { strategyFlow, steps, journeyEvent } = msg.structuredData;
 
       if (strategyFlow) {
-        if (lastEmittedMessageIdRef.current === msg.id) break;
+        if (lastEmittedMessageIdRef.current === msg.id) {
+          console.log('[🟡 EMIT_FLOW] ⏭️  strategyFlow already emitted for this message');
+          break;
+        }
+        console.log('[🟡 EMIT_FLOW] ✅ Loading strategyFlow', { msgId: msg.id });
         lastEmittedMessageIdRef.current = msg.id;
         // Normalize first so valid partial docs (e.g. missing phases/edges) are accepted;
         // channel then validates internally.
@@ -205,6 +219,7 @@ function useEmitStrategyFlowFromChat(
 
       if (steps && steps.length > 0) {
         if (lastEmittedMessageIdRef.current === msg.id) break;
+        console.log('[🟡 EMIT_FLOW] ✅ Loading steps array', { msgId: msg.id, stepCount: steps.length });
         lastEmittedMessageIdRef.current = msg.id;
         const doc = stepsArrayToStrategyFlowDocument(steps);
         loadStrategyFlowFromChat(doc);
@@ -216,6 +231,7 @@ function useEmitStrategyFlowFromChat(
 
       if (isJourneyEventPayload(journeyEvent) && journeyEvent.journeyId) {
         if (lastEmittedJourneyEventIdRef.current === msg.id) break;
+        console.log('[🟡 EMIT_FLOW] ✅ Loading journeyEvent', { msgId: msg.id, journeyId: journeyEvent.journeyId });
         lastEmittedJourneyEventIdRef.current = msg.id;
         // Sync journeyId so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
         useCanvasSessionStore.getState().setJourneyId(journeyEvent.journeyId);
@@ -234,6 +250,7 @@ function useEmitStrategyFlowFromChat(
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
             if (parsed) {
+              console.log('[🟡 EMIT_FLOW] ✅ Loaded journey details from API');
               loadStrategyFlowFromChat(parsed);
               if (chatSessionId && setCanvasDocumentForChat) {
                 setCanvasDocumentForChat(chatSessionId, parsed);
@@ -307,6 +324,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const currentChatIdRef = useRef<string | undefined>(undefined);
   const creatingChatSessionRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
+  const lastSyncedDocumentRef = useRef<StrategyFlowDocument | null>(null);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
@@ -336,6 +354,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       const { width } = entries[0]?.contentRect ?? {};
       if (typeof width === "number" && width > 0) {
         mainContentWidthRef.current = width;
+        console.log('[📏 RESIZE_OBSERVER] mainContentWidth changed to', width);
         setMainContentWidth(width);
       }
     });
@@ -617,9 +636,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   useEffect(() => {
     if (!currentChatIDState) return;
+    console.log('[🔵 APPSHELL] Effect: Chat switch - restoring document from cache', { chatId: currentChatIDState });
     ensureTabContent(currentChatIDState);
     isRestoringCanvasRef.current = true;
     const restored = getCanvasDocument(currentChatIDState);
+    console.log('[🔵 APPSHELL] Restored document from cache', { hasDoc: restored != null, phasesCount: restored?.phases?.length ?? 0 });
     // Always unfreeze on chat switch so a previously frozen journey does not block
     // rehydration of the newly active chat's canvas.
     setDocumentFreeze(false);
@@ -650,13 +671,37 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   ]);
 
   useEffect(() => {
-    if (!currentChatIDState) return;
-    if (isCreatingChatSession) return;
+    if (!currentChatIDState) {
+      console.log('[🟢 APPSHELL] Effect: Sync to cache - skipped, no currentChatIDState');
+      return;
+    }
+    if (isCreatingChatSession) {
+      console.log('[🟢 APPSHELL] Effect: Sync to cache - skipped, creating chat session');
+      return;
+    }
     if (isRestoringCanvasRef.current) {
+      console.log('[🟢 APPSHELL] Effect: Sync to cache - skipped, restoring canvas');
       isRestoringCanvasRef.current = false;
       return;
     }
+    
     const nextDocument = strategyFlowDocument ?? null;
+    
+    // 🔴 FIX: Prevent cache from being set to null if we just restored a document in the same cycle.
+    // During resize, re-renders can momentarily cause strategyFlowDocument to be undefined,
+    // which would wipe out the cached journey. We only sync if the document actually changed,
+    // not on every re-render where it might be temporarily undefined.
+    if (nextDocument === null && lastSyncedDocumentRef.current !== null) {
+      console.log('[🟢 APPSHELL] Effect: Sync to cache - ⚠️  BLOCKED! Would set cache to null but last synced was non-null (resize artifact?)');
+      return;
+    }
+    
+    console.log('[🟢 APPSHELL] Effect: Sync document to cache', { 
+      chatId: currentChatIDState, 
+      hasDoc: nextDocument != null,
+      phasesCount: nextDocument?.phases?.length ?? 0,
+    });
+    lastSyncedDocumentRef.current = nextDocument;
     setCanvasDocument(currentChatIDState, nextDocument);
     setActiveRuntimeCanvasDocument(nextDocument);
   }, [
@@ -839,9 +884,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     !!effectiveActiveChatId &&
     !!session?.sessionId &&
     session.sessionId === effectiveActiveChatId;
-  const activeTabMessagesForEmit = canEmitFromCurrentTab
-    ? session?.messages || []
-    : [];
+  
+  // 🔴 FIX: Memoize messages array to prevent creating new reference on every render.
+  // Creating new array each render causes effect dependencies to change constantly,
+  // triggering useEmitStrategyFlowFromChat re-run on every single render.
+  const activeTabMessagesForEmit = useMemo(() => 
+    canEmitFromCurrentTab ? session?.messages || [] : [],
+    [canEmitFromCurrentTab, session?.messages]
+  );
+  
   useEmitStrategyFlowFromChat(
     activeTabMessagesForEmit,
     canEmitFromCurrentTab ? session?.projectId : undefined,
