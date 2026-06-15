@@ -2295,6 +2295,15 @@ def get_journey_template_for_user(
                     "role": template.role,
                     "buyer_persona": template.buyer_persona,
                     "industry": template.industry,
+                    "tags": template.tags,
+                    "visibility": template.visibility,
+                    "status": template.status,
+                    "version": template.version,
+                    "creator_id": template.creator_id,
+                    "creator_name": template.creator_name,
+                    "created_at": template.created_at,
+                    "admin_comments": template.admin_comments,
+                    "source_journey_id": template.source_journey_id
                 }
                 for template in templates
             ]
