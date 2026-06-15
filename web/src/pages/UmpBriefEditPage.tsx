@@ -11,12 +11,12 @@ import {
 } from 'react-icons/lu';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, getChannels, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
+import { getBrief, getChannels, getSectionCanonContext, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
 import type { WrtSectionContext } from '../api/ump-api';
 import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CalendarPicker from '../components/brief/CalendarPicker';
-import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
+import CanonPanel, { type CanonRailState, type FocusedBlock } from '../components/brief/CanonPanel';
 import ChatPanel from '../components/brief/ChatPanel';
 import { RichTextEditor } from '../components/brief/RichTextEditor';
 import SectionCard, { WaitingForInput } from '../components/brief/SectionCard';
@@ -308,6 +308,53 @@ export default function UmpBriefEditPage() {
   // RIAI-4755 — which section card is currently focused; drives the Canon
   // right-rail content. Set by hover or click on a SectionCard.
   const [focusedBlock, setFocusedBlock] = useState<FocusedBlock>(null);
+  // Per-section Canon source material for the right rail, keyed by
+  // `${briefId}:${block}` and cached so re-selecting a section (or returning
+  // after a Canon/Commenting tab switch) doesn't re-fetch. The fetch fires on
+  // section select regardless of whether the rail is visible. A
+  // `canonAvailable=false` response from the API => degraded state.
+  const [canonCache, setCanonCache] = useState<Record<string, CanonRailState>>({});
+  const canonFetchedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (focusedBlock == null || !brief?.id) return;
+    // FocusedBlock -> canonical section_definition.code. Blocks with no Canon
+    // section (competitor, budget) resolve to null -> neutral empty state.
+    const blockToSection: Record<string, string | null> = {
+      objective: 'campaign_objectives',
+      audience: 'target_audience',
+      messaging: 'messaging_strategy',
+      channels: 'channel_media_strategy',
+      region: 'regional_requirements',
+      timeline: 'timeline_milestones',
+      kpi: 'kpis_success_metrics',
+      competitor: null,
+      budget: null,
+    };
+    const key = `${brief.id}:${focusedBlock}`;
+    if (canonFetchedRef.current.has(key)) return; // cached — don't re-fetch
+    canonFetchedRef.current.add(key);
+    const sectionCode = blockToSection[focusedBlock] ?? null;
+    if (sectionCode == null) {
+      setCanonCache((prev) => ({ ...prev, [key]: { status: 'ready', sectionCode: null, items: [] } }));
+      return;
+    }
+    setCanonCache((prev) => ({ ...prev, [key]: { status: 'loading', sectionCode, items: [] } }));
+    getSectionCanonContext(brief.id, sectionCode)
+      .then((res) =>
+        setCanonCache((prev) => ({
+          ...prev,
+          [key]: {
+            status: res.canonAvailable ? 'ready' : 'degraded',
+            sectionCode,
+            sourceIndicator: res.sourceIndicator,
+            items: res.sourceItems,
+          },
+        })),
+      )
+      .catch(() =>
+        setCanonCache((prev) => ({ ...prev, [key]: { status: 'degraded', sectionCode, items: [] } })),
+      );
+  }, [focusedBlock, brief?.id]);
   const [phase, setPhase] = useState<Phase>('generating');
   // RIAI-3656 (Stream G) — Multi-select audience. Backend currently exposes
   // a singular `selectedAudience` field; we keep an array in UI state and
@@ -3012,7 +3059,13 @@ export default function UmpBriefEditPage() {
             hidden until the user makes the Pre-fill / DIY choice — same gate
             as the cards. (RIAI-5278: once shown it only carries Canon data for
             the focused card, never Audience-on-load.) */}
-        {cardsReady && <CanonPanel block={focusedBlock} brief={brief} />}
+        {cardsReady && (
+          <CanonPanel
+            block={focusedBlock}
+            brief={brief}
+            canon={focusedBlock && brief?.id ? canonCache[`${brief.id}:${focusedBlock}`] : undefined}
+          />
+        )}
 
         {/* Bottom indicator — sticky progress pill while incomplete, full-width
             Complete bar with Submit CTA when all required sections done.
