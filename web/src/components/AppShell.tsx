@@ -47,6 +47,7 @@ import {
 
 import { BackgroundGradient } from "./BackgroundGradient";
 import Canvas from "./Canvas";
+import { strategyFlowDocumentHasCanvasContent } from "../utils/journeyCanvasRefresh";
 import ChatFloatingBubble from "./ChatFloatingBubble";
 import Header from "./Header";
 import { NotificationCenter } from "./NotificationCenter";
@@ -657,11 +658,20 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return;
     }
     const nextDocument = strategyFlowDocument ?? null;
+    const existingDocument = getCanvasDocument(currentChatIDState);
+    const nextHasContent = strategyFlowDocumentHasCanvasContent(nextDocument);
+    const existingHasContent =
+      strategyFlowDocumentHasCanvasContent(existingDocument);
+    // Do not regress per-tab cache to null/initializing docs during follow-up chat streams.
+    if (!nextHasContent && existingHasContent) {
+      return;
+    }
     setCanvasDocument(currentChatIDState, nextDocument);
     setActiveRuntimeCanvasDocument(nextDocument);
   }, [
     currentChatIDState,
     strategyFlowDocument,
+    getCanvasDocument,
     setCanvasDocument,
     isCreatingChatSession,
     setActiveRuntimeCanvasDocument,

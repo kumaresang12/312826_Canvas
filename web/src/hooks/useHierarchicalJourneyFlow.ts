@@ -14,6 +14,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { StrategyFlowDocument as FlatStrategyFlowDocument } from '../utils/journeyFlowTypes';
+import { cloneStrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { migrateToV3, type StrategyFlowDocumentV3, type JourneyFlowV3 } from '../utils/journeyFlowTypesV3';
 import { useGetJourneyDraft } from '../api/session-api';
 
@@ -263,23 +264,18 @@ export function useHierarchicalJourneyFlow(
         console.log('[useHierarchicalJourneyFlow] Setting document with', flowDocument.phases.length, 'phases');
         
         const migrationSource: FlatStrategyFlowDocument = flowDocument as unknown as FlatStrategyFlowDocument;
-        const documentV3 = hasHierarchicalStructure
-          ? migrateToV3({
-              phases: migrationSource.phases?.map((phase) => ({ ...phase })),
-              steps: migrationSource.steps?.map((step) => ({ ...step })),
-              edges: migrationSource.edges,
-              workflow: migrationSource.workflow,
-              execution: migrationSource.execution as unknown as StrategyFlowDocumentV3['execution'],
-              journey_description: flowDocument.journey_description,
-            })
-          : migrateToV3({
-              phases: migrationSource.phases?.map((phase) => ({ ...phase })),
-              steps: migrationSource.steps?.map((step) => ({ ...step })),
-              edges: migrationSource.edges,
-              workflow: migrationSource.workflow,
-              execution: migrationSource.execution as unknown as StrategyFlowDocumentV3['execution'],
-              journey_description: flowDocument.journey_description,
-            });
+        const migrated = migrateToV3({
+          phases: migrationSource.phases?.map((phase) => ({ ...phase })),
+          steps: migrationSource.steps?.map((step) => ({ ...step })),
+          edges: migrationSource.edges,
+          workflow: migrationSource.workflow,
+          execution: migrationSource.execution as unknown as StrategyFlowDocumentV3['execution'],
+          journey_description: flowDocument.journey_description,
+        });
+        // Deep-clone so canvas CRUD/layout mutations never corrupt hook/cache state.
+        const documentV3 = cloneStrategyFlowDocument(
+          migrated as unknown as FlatStrategyFlowDocument,
+        ) as unknown as StrategyFlowDocumentV3;
 
         setDocument(documentV3);
         cacheDocumentForContext(documentV3);
