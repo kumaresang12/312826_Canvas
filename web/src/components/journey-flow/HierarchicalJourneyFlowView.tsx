@@ -18,6 +18,7 @@ import {
   ReactFlowProvider,
   SelectionMode,
   useReactFlow,
+  useUpdateNodeInternals,
   type Node as ReactFlowNode,
   type NodeChange as ReactFlowNodeChange,
   type NodeProps as ReactFlowNodeProps,
@@ -3089,7 +3090,10 @@ function buildSectionPhaseNodes({
       },
       style: {
         width: SECTION_PHASE_NODE_WIDTH,
+        height: phaseNodeHeight,
       },
+      width: SECTION_PHASE_NODE_WIDTH,
+      height: phaseNodeHeight,
     };
 
     nextY += phaseNodeHeight + SECTION_PHASE_NODE_GAP;
@@ -3174,8 +3178,39 @@ const SectionViewportController: React.FC<{
     }
 
     lastFitViewRequestRef.current = fitViewRequest;
-    void setViewport(SECTION_DEFAULT_VIEWPORT, { duration: 200 });
-  }, [fitViewRequest, setViewport]);
+    void setViewport(
+      {
+        x: SECTION_DEFAULT_VIEWPORT.x,
+        y: SECTION_DEFAULT_VIEWPORT.y,
+        zoom: zoomLevel / 100,
+      },
+      { duration: 200 },
+    );
+  }, [fitViewRequest, zoomLevel, setViewport]);
+
+  return null;
+};
+
+/** Re-measure section nodes after layout changes so React Flow clears visibility:hidden. */
+const SectionNodeInternalsSync: React.FC<{
+  nodeIds: string[];
+  layoutKey: string;
+}> = ({ nodeIds, layoutKey }) => {
+  const updateNodeInternals = useUpdateNodeInternals();
+  const nodeIdsKey = nodeIds.join("|");
+
+  useEffect(() => {
+    if (!nodeIdsKey) {
+      return;
+    }
+    const ids = nodeIdsKey.split("|");
+    const frameId = window.requestAnimationFrame(() => {
+      ids.forEach((nodeId) => {
+        updateNodeInternals(nodeId);
+      });
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [layoutKey, nodeIdsKey, updateNodeInternals]);
 
   return null;
 };
@@ -3245,9 +3280,6 @@ const JourneySectionReactFlowView: React.FC<
   onSelectedStepIdsChange,
 }) => {
   const sectionContainerRef = useRef<HTMLDivElement>(null);
-  const [measuredPhaseHeights, setMeasuredPhaseHeights] = useState<
-    Record<string, number>
-  >({});
   const [selectedSubPhaseIds, setSelectedSubPhaseIds] = useState<Set<string>>(
     new Set(),
   );
@@ -3261,6 +3293,9 @@ const JourneySectionReactFlowView: React.FC<
     height: number;
   } | null>(null);
   const isMarqueeSelectingRef = useRef(false);
+  const [measuredPhaseHeights, setMeasuredPhaseHeights] = useState<
+    Record<string, number>
+  >({});
 
   useEffect(() => {
     onSelectedStepCountChange?.(selectedStepIds.size);
@@ -3358,6 +3393,9 @@ const JourneySectionReactFlowView: React.FC<
 
         const previousKeys = Object.keys(previousHeights);
         const nextKeys = Object.keys(nextHeights);
+        if (nextKeys.length === 0 && previousKeys.length > 0) {
+          return previousHeights;
+        }
         if (previousKeys.length !== nextKeys.length) {
           return nextHeights;
         }
@@ -3390,9 +3428,23 @@ const JourneySectionReactFlowView: React.FC<
     });
 
     const rafId = window.requestAnimationFrame(syncMeasuredHeights);
+    let retryCount = 0;
+    let retryRafId = 0;
+    const retryUntilRefsReady = () => {
+      const hasMeasuredRef = (document.phases ?? []).some(
+        (phase) => phaseCardRefs.current[phase.id] != null,
+      );
+      if (!hasMeasuredRef && retryCount < 45) {
+        retryCount += 1;
+        syncMeasuredHeights();
+        retryRafId = window.requestAnimationFrame(retryUntilRefsReady);
+      }
+    };
+    retryRafId = window.requestAnimationFrame(retryUntilRefsReady);
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(retryRafId);
       observers.forEach((observer) => observer.disconnect());
     };
   }, [document.phases, expandedPhases, phaseCardRefs]);
@@ -3475,13 +3527,26 @@ const JourneySectionReactFlowView: React.FC<
     });
   }, [baseSectionNodes]);
 
-  const sectionNodes = useMemo(
+  const layoutNodes = useMemo(
     () =>
       baseSectionNodes.map((node) => ({
         ...node,
         position: sectionNodePositions[node.id] ?? node.position,
       })),
     [baseSectionNodes, sectionNodePositions],
+  );
+
+  const sectionNodes = layoutNodes;
+
+  const sectionNodesLayoutKey = useMemo(
+    () =>
+      sectionNodes
+        .map(
+          (node) =>
+            `${node.id}:${node.height ?? node.style?.height ?? 0}:${node.position.y}`,
+        )
+        .join("|"),
+    [sectionNodes],
   );
 
   const onSectionNodesChange = useCallback(
@@ -3774,6 +3839,10 @@ const JourneySectionReactFlowView: React.FC<
             zoomLevel={zoomLevel}
             fitViewRequest={fitViewRequest}
           />
+          <SectionNodeInternalsSync
+            nodeIds={sectionNodes.map((node) => node.id)}
+            layoutKey={sectionNodesLayoutKey}
+          />
           <Background
             variant={BackgroundVariant.Dots}
             gap={16}
@@ -3818,6 +3887,13 @@ const HierarchicalJourneyFlowView: React.FC<
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
   const [currentDocument, setCurrentDocument] = useState(document);
+  const phaseCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  // Remount the section React Flow instance when agent streams finish.
+  // Without this, `JourneySectionReactFlowView` keeps stale internal state
+  // after a run completes — measured heights, drag positions, and React
+  // Flow's internal node store can collapse when streamed document updates
+  // re-render inner cards faster than ResizeObserver can re-measure.
+  const [sectionStreamRemountTick, setSectionStreamRemountTick] = useState(0);
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
   );
@@ -3900,6 +3976,14 @@ const HierarchicalJourneyFlowView: React.FC<
           0,
         );
         if (prevStepCount > 0 && nextStepCount === 0) {
+          return previous;
+        }
+        // Skip prop-driven updates when only the step count is unchanged.
+        // Follow-up chat streams refetch the same-shaped draft and replacing
+        // currentDocument re-triggers React Flow layout without new content,
+        // which caused section nodes to stick at visibility:hidden. Content
+        // edits that keep the same step count are applied via in-view CRUD.
+        if (prevStepCount > 0 && prevStepCount === nextStepCount) {
           return previous;
         }
         return next;
@@ -4061,7 +4145,6 @@ const HierarchicalJourneyFlowView: React.FC<
 
   // Zoom state
   const [zoomLevel, setZoomLevel] = useState(100);
-  const phaseCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const MIN_ZOOM = 25;
   const MAX_ZOOM = 200;
   const ZOOM_STEP = 10;
@@ -4379,11 +4462,7 @@ const HierarchicalJourneyFlowView: React.FC<
     return agentNames.size;
   }, [currentDocument.phases]);
 
-  // Bumped on every `journey-execute-stream-end` so the Section view remounts.
-  // Without this, JourneySectionReactFlowView keeps stale layout state after a
-  // run completes and the canvas can appear empty until the user toggles views.
-  const [sectionStreamRemountTick, setSectionStreamRemountTick] = useState(0);
-
+  // Remount the section React Flow instance when journey execution streams finish.
   useEffect(() => {
     const handleStreamEnd = () => {
       setSectionStreamRemountTick((tick) => tick + 1);
@@ -4403,10 +4482,10 @@ const HierarchicalJourneyFlowView: React.FC<
         const subPhaseSignature = (phase.subPhases ?? [])
           .map(
             (subPhase) =>
-              `${subPhase.order ?? 0}:${subPhase.steps?.length ?? 0}`,
+              `${subPhase.id}:${subPhase.steps?.length ?? 0}`,
           )
           .join(",");
-        return `${phase.order ?? 0}[${subPhaseSignature}]`;
+        return `${phase.id}[${subPhaseSignature}]`;
       })
       .join("|");
 
