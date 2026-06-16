@@ -463,6 +463,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     setKnownChatIds((prev) => {
       const next = new Set(prev);
+      (activeChatIDs ?? []).forEach((id) => {
+        if (id) next.add(id);
+      });
       if (currentChatIDState) next.add(currentChatIDState);
       const nextArray = Array.from(next);
       if (
@@ -473,7 +476,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       return nextArray;
     });
-  }, [currentChatIDState]);
+  }, [activeChatIDs, currentChatIDState]);
 
   useEffect(() => {
     if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
