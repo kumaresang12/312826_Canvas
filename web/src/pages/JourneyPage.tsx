@@ -1,6 +1,6 @@
 import { EllipseLoader, Typography } from "@reinvention-ai/canvas-core";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { useCreateChatSession } from "../api/session-api";
 import AppShell from "../components/AppShell";
@@ -12,10 +12,14 @@ import { useCanvasSessionStore, getChatIdsFromPersistedTabs } from "../stores/ca
  *
  * Renders the AppShell layout.
  * On /playground, creates a chat session and sets it as active.
+ * On /playground/:chatSessionId, validates and uses that chat session as active.
  * Maintains an in-memory list of active/created playground chat sessions.
  * Initial message from Home is sent once via location state.
  */
 const JourneyPage: React.FC = () => {
+  const { chatSessionId: chatSessionIdParam } = useParams<{
+    chatSessionId: string;
+  }>();
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
@@ -54,11 +58,11 @@ const JourneyPage: React.FC = () => {
     // Only clear when no session is active yet (currentChatID is null) and no URL param,
     // meaning we truly just arrived fresh from home before any session was created.
     const chatInitiator = (location.state as { chatInitiator?: string } | null)?.chatInitiator;
-    if (chatInitiator === "home" && !currentChatID) {
+    if (chatInitiator === "home" && !chatSessionIdParam && !currentChatID) {
       clearPersistedTabs();
       sessionStorage.removeItem("canvas-active-chat-tab");
     }
-  }, [location.state, clearPersistedTabs, currentChatID]);
+  }, [location.state, clearPersistedTabs, chatSessionIdParam, currentChatID]);
 
   useEffect(() => {
     if (isDashboardIntent) {
@@ -81,8 +85,10 @@ const JourneyPage: React.FC = () => {
   }, [navigate]);
 
   // On mount: clear stale tab IDs unless this is a genuine page refresh.
-  // Refresh = canvas-active-chat-tab is set and valid (meaning Canvas persisted the active tab before refresh).
-  // Fresh navigation (home, logo, sidebar) = no valid key → clear so old tabs don't bleed in.
+  // Refresh = URL has a chatSessionId param that already exists in the persisted list,
+  // OR canvas-active-chat-tab is set (meaning Canvas persisted the active tab before refresh).
+  // Fresh navigation (home, logo, sidebar) = no match → clear so old tabs don't bleed in.
+  const prevChatSessionParamRef = useRef(chatSessionIdParam);
   useEffect(() => {
     // Read directly from sessionStorage — Zustand getState() may not have rehydrated yet.
     let storedTabs: string[] = [];
@@ -106,8 +112,31 @@ const JourneyPage: React.FC = () => {
       // Stale or missing — remove so initializePlayground won't read it.
       sessionStorage.removeItem("canvas-active-chat-tab");
     }
-    if (!hasValidActiveChatTabKey) clearPersistedTabs();
+    // Project-detail navigation — discard all historical tabs, only the requested chat should open.
+    const initialState = locationStateRef.current as { sessionId?: string; chatInitiator?: string } | null;
+    if (initialState?.sessionId && initialState?.chatInitiator === "project-detail") {
+      clearPersistedTabs();
+      sessionStorage.removeItem("canvas-active-chat-tab");
+      return;
+    }
+
+    const isRefresh =
+      hasValidActiveChatTabKey ||
+      (chatSessionIdParam != null && stored.includes(chatSessionIdParam));
+    if (!isRefresh) clearPersistedTabs();
   }, []); // intentionally mount-only
+
+  // When the URL param changes while JourneyPage stays mounted (e.g. sidebar opens a
+  // different recent chat), clear if this is a brand-new session not yet tracked.
+  useEffect(() => {
+    const prev = prevChatSessionParamRef.current;
+    prevChatSessionParamRef.current = chatSessionIdParam;
+    if (!chatSessionIdParam || chatSessionIdParam === prev) return;
+    const stored = getChatIdsFromPersistedTabs(
+      useCanvasSessionStore.getState().persistedTabs,
+    );
+    if (!stored.includes(chatSessionIdParam)) clearPersistedTabs();
+  }, [chatSessionIdParam, clearPersistedTabs]);
 
   const trackPlaygroundChatSession = useCallback((sessionId: string) => {
     if (!sessionId) return;
@@ -119,8 +148,8 @@ const JourneyPage: React.FC = () => {
   }, [removePersistedTab]);
 
   // Initialize active chat session for playground route.
-  // - /playground with no state: create a new chat session
-  // - /playground with state.sessionId: restore that session
+  // - /playground: create chat session
+  // - /playground/:chatSessionId: validate existing session
   // Also normalize location state to always include sessionId once available.
   useEffect(() => {
     const state = locationStateRef.current as {
@@ -160,7 +189,7 @@ const JourneyPage: React.FC = () => {
         ? savedActiveChatTab
         : null;
     const requestedSessionId =
-      savedChatSessionId || stateSessionId || amsSessionIdForBootstrap || null;
+      savedChatSessionId || chatSessionIdParam || stateSessionId || amsSessionIdForBootstrap || null;
     const initKey = requestedSessionId || "__create__";
 
     if (dashboardModeRef.current && !requestedSessionId && !currentChatID) {
@@ -304,7 +333,9 @@ const JourneyPage: React.FC = () => {
           latestState?.openAmsRemediateChat === true &&
           typeof latestState?.amsChatSessionId === "string" &&
           latestState.amsChatSessionId.trim().length > 0;
-        const destinationPath = ROUTE_PATHS.PLAYGROUND;
+        const destinationPath = isAmsRemediateBootstrap
+          ? ROUTE_PATHS.PLAYGROUND
+          : `${ROUTE_PATHS.PLAYGROUND}/${resolvedSessionId}`;
 
         navigateRef.current(destinationPath, {
           replace: true,
@@ -364,6 +395,7 @@ const JourneyPage: React.FC = () => {
 
     initializePlayground();
   }, [
+    chatSessionIdParam,
     currentChatID,
     location.state,
     isDashboardIntent,
@@ -379,7 +411,7 @@ const JourneyPage: React.FC = () => {
       setCurrentChatID(chatId);
       trackPlaygroundChatSession(chatId);
 
-      navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
+      navigateRef.current(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
         replace: true,
         state: {
           sessionId: chatId,
