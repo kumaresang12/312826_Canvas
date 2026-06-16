@@ -820,20 +820,6 @@ const Canvas: React.FC<CanvasProps> = ({
     useCanvasSessionStore.getState().setPersistedTabs(entries);
   }, [docTabs]);
 
-  // Persist open project-config panel so refresh can reopen it on the same chat.
-  useEffect(() => {
-    if (!tabsRestoredRef.current) return;
-    if (showProjectConfiguration && activeChatSessionId) {
-      const mode = activeTabMetadata?.ui.projectConfigMode ?? "save";
-      sessionStorage.setItem(
-        "canvas-project-config",
-        JSON.stringify({ chatId: activeChatSessionId, mode }),
-      );
-    } else if (!showProjectConfiguration) {
-      sessionStorage.removeItem("canvas-project-config");
-    }
-  }, [showProjectConfiguration, activeChatSessionId, activeTabMetadata?.ui.projectConfigMode]);
-
   // Persist the active tab so refresh can restore focus to the right tab.
   // For chat tabs: store "chat:{chatSessionId}". For UI tabs: store "ui:{kind}".
   useEffect(() => {
@@ -1454,6 +1440,20 @@ const Canvas: React.FC<CanvasProps> = ({
   } = useRightPanel();
   const showProjectConfiguration =
     activeTabMetadata?.ui.isProjectConfigOpen ?? false;
+
+  // Persist open project-config panel so refresh can reopen it on the same chat.
+  useEffect(() => {
+    if (!tabsRestoredRef.current) return;
+    if (showProjectConfiguration && activeChatSessionId) {
+      const mode = activeTabMetadata?.ui.projectConfigMode ?? "save";
+      sessionStorage.setItem(
+        "canvas-project-config",
+        JSON.stringify({ chatId: activeChatSessionId, mode }),
+      );
+    } else if (!showProjectConfiguration) {
+      sessionStorage.removeItem("canvas-project-config");
+    }
+  }, [showProjectConfiguration, activeChatSessionId, activeTabMetadata?.ui.projectConfigMode]);
 
   useEffect(() => {
     if (!showProjectConfiguration || !activeChatSessionId) {
