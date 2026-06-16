@@ -162,6 +162,17 @@ export const routes: RouteObject[] = [
     },
   },
   {
+    path: `${ROUTE_PATHS.PLAYGROUND}/:chatSessionId`,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
     path: ROUTE_PATHS.PROMPT_LIBRARY,
     element: (
       <ProtectedRoute>
