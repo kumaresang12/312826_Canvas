@@ -14,7 +14,6 @@ resources:
   - ingress-assets.yaml
   - hpa.yaml
   - pdb.yaml
-  - networkpolicy.yaml
 
 labels:
   - pairs:
