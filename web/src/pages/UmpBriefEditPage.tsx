@@ -11,7 +11,8 @@ import {
 } from 'react-icons/lu';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, getChannels, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
+import { fetchReviewers, getBrief, getChannels, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
+import type { ReviewerSummary } from '../api/ump-api';
 import type { WrtSectionContext } from '../api/ump-api';
 import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
@@ -408,7 +409,9 @@ export default function UmpBriefEditPage() {
   const [kpiEditing, setKpiEditing] = useState(false);
   const [kpiAddOpen, setKpiAddOpen] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
-  const [approverEmails, setApproverEmails] = useState<string[]>(['lewis@being.com']);
+  const [reviewers, setReviewers] = useState<ReviewerSummary[]>([]);
+  const [reviewersLoading, setReviewersLoading] = useState(false);
+  const [approverEmails, setApproverEmails] = useState<string[]>([]);
   const [approverInput, setApproverInput] = useState('');
   const [submitNotes, setSubmitNotes] = useState('');
   const [timelineEditing, setTimelineEditing] = useState(false);
@@ -879,6 +882,18 @@ export default function UmpBriefEditPage() {
     if (completeness === 100 && phase !== 'complete' && phase !== 'submitted') setPhase('complete');
   }, [completeness, phase]);
 
+  // RIAI-5758 — fetch the reviewer list from GET /v1/users when the submit
+  // modal opens. Falls back to an empty list if the fetch fails so the manual
+  // email-input path still works.
+  useEffect(() => {
+    if (!submitModalOpen) return;
+    setReviewersLoading(true);
+    fetchReviewers()
+      .then((data) => { setReviewers(data); })
+      .catch(() => { setReviewers([]); })
+      .finally(() => { setReviewersLoading(false); });
+  }, [submitModalOpen]);
+
   // RIAI-3656 (Stream G) — toggle a card in the in-progress draft selection.
   function toggleAudienceDraft(id: string) {
     setAudienceDraft((cur) =>
@@ -1178,11 +1193,7 @@ export default function UmpBriefEditPage() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      // TODO(RIAI-3656): backend currently accepts a single approver; the
-      // multi-recipient list is captured locally for the post-submit
-      // Success screen but only the first is persisted upstream until the
-      // backend schema (Brief.approvers) lands.
-      await submitBrief(briefId);
+      await submitBrief(briefId, approverEmails);
       // Mark project brief as In Review so homepage + project page can show the badge
       if (projectId) localStorage.setItem(`ump:brief:${projectId}`, 'InReview');
       // SC-6: clear draft recovery markers — brief is no longer a recoverable draft
@@ -3089,9 +3100,9 @@ export default function UmpBriefEditPage() {
         )}
       </div>
 
-      {/* Send-for-review modal — Figma row 12. Approver email picker + optional
-          notes. Sends via existing submitBrief; multi-recipient capture is
-          local-only until backend Brief.approvers schema lands. */}
+      {/* Send-for-review modal — Figma node 1000-86078. Reviewer picker sourced
+          from GET /v1/users (Phase 2 endpoint). Falls back to manual email
+          input when the fetch fails or returns no results. */}
       {submitModalOpen && (
         <div className="fixed inset-0 z-50 bg-ink-900/40 flex items-center justify-center px-6">
           <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6">
@@ -3107,40 +3118,81 @@ export default function UmpBriefEditPage() {
               </button>
             </div>
             <p className="text-[12px] text-ink-500 mb-5">Choose a brief reviewer to evaluate your submission.</p>
-            <label className="block text-[12px] text-ink-900 font-medium mb-2">Approver</label>
-            <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-white border border-ink-200 rounded-lg mb-4">
-              {approverEmails.map((e) => (
-                <span
-                  key={e}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 bg-ink-100 rounded-full text-[12px] text-ink-900"
-                >
-                  <span className="w-4 h-4 rounded-full bg-violet-200 text-violet-900 text-[9px] font-semibold flex items-center justify-center">
-                    {e[0]?.toUpperCase()}
-                  </span>
-                  {e}
-                  <button
-                    type="button"
-                    onClick={() => removeApprover(e)}
-                    className="text-ink-400 hover:text-ink-900 transition"
-                    aria-label={`Remove ${e}`}
+            <label className="block text-[12px] text-ink-900 font-medium mb-2">Reviewer</label>
+            {/* Selected reviewer chips */}
+            {approverEmails.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-3">
+                {approverEmails.map((e) => (
+                  <span
+                    key={e}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 bg-ink-100 rounded-full text-[12px] text-ink-900"
                   >
-                    <LuX size={10} />
-                  </button>
-                </span>
-              ))}
-              <input
-                value={approverInput}
-                onChange={(e) => setApproverInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addApprover();
-                  }
-                }}
-                placeholder={approverEmails.length === 0 ? 'name@being.com' : ''}
-                className="flex-1 min-w-[120px] text-[12px] text-ink-900 placeholder:text-ink-300 bg-transparent outline-none py-1"
-              />
-            </div>
+                    <span className="w-4 h-4 rounded-full bg-violet-200 text-violet-900 text-[9px] font-semibold flex items-center justify-center">
+                      {e[0]?.toUpperCase()}
+                    </span>
+                    {e}
+                    <button
+                      type="button"
+                      onClick={() => removeApprover(e)}
+                      className="text-ink-400 hover:text-ink-900 transition"
+                      aria-label={`Remove ${e}`}
+                    >
+                      <LuX size={10} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            {/* Reviewer list from API, or manual input fallback */}
+            {reviewersLoading ? (
+              <p className="text-[12px] text-ink-400 mb-4">Loading reviewers…</p>
+            ) : reviewers.length > 0 ? (
+              <div className="border border-ink-200 rounded-lg mb-4 max-h-40 overflow-y-auto">
+                {reviewers.map((r) => {
+                  const selected = approverEmails.includes(r.email);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => {
+                        if (selected) {
+                          removeApprover(r.email);
+                        } else {
+                          setApproverEmails((arr) => [...arr, r.email]);
+                        }
+                      }}
+                      className={`w-full flex items-center gap-3 px-3 py-2 text-left text-[12px] hover:bg-ink-50 transition ${selected ? 'bg-violet-50' : ''}`}
+                    >
+                      <span className="w-6 h-6 rounded-full bg-violet-200 text-violet-900 text-[10px] font-semibold flex items-center justify-center shrink-0">
+                        {r.name[0]?.toUpperCase()}
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block font-medium text-ink-900 truncate">{r.name}</span>
+                        <span className="block text-ink-400 truncate">{r.email}</span>
+                      </span>
+                      {selected && <LuX size={12} className="text-violet-600 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              /* Manual email input — shown when API returns no reviewers or fails */
+              <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-white border border-ink-200 rounded-lg mb-4">
+                <input
+                  value={approverInput}
+                  onChange={(e) => setApproverInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addApprover();
+                    }
+                  }}
+                  placeholder="name@being.com"
+                  className="flex-1 min-w-[120px] text-[12px] text-ink-900 placeholder:text-ink-300 bg-transparent outline-none py-1"
+                />
+              </div>
+            )}
+
             <label className="block text-[12px] text-ink-900 font-medium mb-2">
               Notes <span className="text-ink-400 font-normal">(Optional)</span>
             </label>

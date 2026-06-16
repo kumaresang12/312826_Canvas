@@ -225,10 +225,25 @@ export async function patchBrief(id: string, updates: Partial<Brief>): Promise<B
   return res.json() as Promise<Brief>;
 }
 
-export async function submitBrief(id: string): Promise<{ id: string; state: 'InReview' }> {
+export async function submitBrief(id: string, reviewerEmails: string[]): Promise<Brief> {
   // AIP-136 colon-verb action endpoint.
-  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}:submit`, { method: 'POST' });
-  return res.json() as Promise<{ id: string; state: 'InReview' }>;
+  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}:submit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reviewer_emails: reviewerEmails }),
+  });
+  return res.json() as Promise<Brief>;
+}
+
+export interface ReviewerSummary {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export async function fetchReviewers(): Promise<ReviewerSummary[]> {
+  const res = await umpFetch('/v1/users');
+  return res.json() as Promise<ReviewerSummary[]>;
 }
 
 export async function listProjectBriefs(projectId: string): Promise<Brief[]> {
