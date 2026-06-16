@@ -500,8 +500,8 @@ const StepsList: FC<StepsListProps> = ({
       ? null
       : (overviewFormData.mappedStepId ?? step.mapStepId ?? null);
     const hasDescription = overviewFormData.description.trim().length > 0;
-    const hasMappedStep = resolvedMapStepId != null && String(resolvedMapStepId).trim().length > 0;
-    const hasDefinitionDetails = hasDescription && (isManuallyAddedStep || hasMappedStep);
+    const hasTitle = overviewFormData.stepName.trim().length > 0;
+    const hasDefinitionDetails = hasTitle && hasDescription;
     const nextDefinitionStatus =
       typeof step.definitionStatus === 'string' || isManuallyAddedStep
         ? hasDefinitionDetails
@@ -510,25 +510,46 @@ const StepsList: FC<StepsListProps> = ({
         : undefined;
 
     const nextDoc = storeDocument
-      ? {
-          ...storeDocument,
-          steps: storeDocument.steps.map((s) =>
-            s.id === stepId
-              ? {
-                  ...s,
-                  title: overviewFormData.stepName,
-                  description: overviewFormData.description,
-                  stepType: overviewFormData.stepType,
-                  execution_mode: overviewFormData.execution_mode,
-                  mapStepId: resolvedMapStepId,
-                  users: stepUsers ?? [],
-                  agent: resolvedAgent,
-                  status: nextStatus,
-                  ...(nextDefinitionStatus !== undefined ? { definitionStatus: nextDefinitionStatus } : {}),
-                }
-              : s,
-          ),
-        }
+      ? (() => {
+          const nextStepPatch: Partial<StrategyFlowStep> & Record<string, unknown> = {
+            title: overviewFormData.stepName,
+            description: overviewFormData.description,
+            stepDescription: overviewFormData.description,
+            step_description: overviewFormData.description,
+            Description: overviewFormData.description,
+            stepType: overviewFormData.stepType,
+            execution_mode: overviewFormData.execution_mode,
+            mapStepId: resolvedMapStepId,
+            users: stepUsers ?? [],
+            agent: resolvedAgent,
+            status: nextStatus,
+            ...(nextDefinitionStatus !== undefined
+              ? { definitionStatus: nextDefinitionStatus, definition_status: nextDefinitionStatus }
+              : {}),
+          };
+
+          const syncStep = (candidate: StrategyFlowStep): StrategyFlowStep =>
+            candidate.id === stepId
+              ? ({
+                  ...candidate,
+                  ...nextStepPatch,
+                } as StrategyFlowStep)
+              : candidate;
+
+          const syncedPhases = (storeDocument.phases ?? []).map((phase) => ({
+            ...phase,
+            subPhases: (phase.subPhases ?? []).map((subPhase) => ({
+              ...subPhase,
+              steps: (subPhase.steps ?? []).map((phaseStep) => syncStep(phaseStep)),
+            })),
+          }));
+
+          return {
+            ...storeDocument,
+            steps: storeDocument.steps.map((s) => syncStep(s)),
+            phases: syncedPhases,
+          };
+        })()
       : null;
 
     if (nextDoc) {

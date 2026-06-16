@@ -337,12 +337,22 @@ function hasPrimaryAgentMapping(value: unknown): boolean {
 		if (typeof source === 'string') {
 			try {
 				const parsed = JSON.parse(source);
-				return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+				if (!parsed || typeof parsed !== 'object') return null;
+				if (Array.isArray(parsed)) {
+					const first = parsed.find((item) => item && typeof item === 'object') as Record<string, unknown> | undefined;
+					return first ?? null;
+				}
+				return parsed as Record<string, unknown>;
 			} catch {
 				return null;
 			}
 		}
-		return typeof source === 'object' ? (source as Record<string, unknown>) : null;
+		if (typeof source !== 'object') return null;
+		if (Array.isArray(source)) {
+			const first = source.find((item) => item && typeof item === 'object') as Record<string, unknown> | undefined;
+			return first ?? null;
+		}
+		return source as Record<string, unknown>;
 	};
 
 	const agentMatches = parseAgentMatches(record.agent_matches ?? record.agentMatches);
@@ -356,6 +366,7 @@ function hasPrimaryAgentMapping(value: unknown): boolean {
 			'primary_agent_id',
 			'primaryAgentName',
 			'primary_agent_name',
+			'stepAgentId',
 			'agentId',
 			'agent_id',
 			'agentName',
@@ -367,6 +378,14 @@ function hasPrimaryAgentMapping(value: unknown): boolean {
 
 	if (record.agent) {
 		return hasAgentLikeValue(record.agent);
+	}
+
+	if (record.agentMetadata) {
+		return hasAgentLikeValue(record.agentMetadata);
+	}
+
+	if (record.mappedAgent || record.mapped_agent) {
+		return hasAgentLikeValue(record.mappedAgent ?? record.mapped_agent);
 	}
 
 	return false;
@@ -667,13 +686,14 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	const isInProgress = normalizedStatus === 'active' || normalizedStatus === 'running' || normalizedStatus === 'in_progress' || normalizedStatus === 'started';
 	const isReady = normalizedStatus === 'ready' || normalizedStatus === 'pending';
 	const isReview = normalizedStatus === 'review';
+	const isReviewMissingAgent = isReview && !hasAgent;
 	const isUnderReview = normalizedStatus === 'under_review' || normalizedStatus === 'under review';
 	const isFailed = normalizedStatus === 'failed' || (normalizedStatus.length > 0 && normalizedStatus.endsWith('_failed'));
 	const hasStatusBadge =
 		(isCompleted && !isFailed) ||
 		(!isCompleted && isInProgress && !isFailed) ||
 		(!isCompleted && !isInProgress && isReady && !isFailed) ||
-		(!isCompleted && !isInProgress && isReview && !isFailed) ||
+		(!isCompleted && !isInProgress && isReviewMissingAgent && !isFailed) ||
 		isFailed ||
 		isUnderReview;
 	const BADGE_ICON_SIZE = 10;
@@ -842,7 +862,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					/>
 				</div>
 			)}
-			{labelPrefix === 'Activity' && !isCompleted && !isInProgress && isReview && !isFailed && (
+			{labelPrefix === 'Activity' && !isCompleted && !isInProgress && isReviewMissingAgent && !isFailed && (
 				<div
 					className="journey-flow-step-node__badge"
 					style={{ top: 4, right: -4, background: 'var(--color-error, #dc2626)', color: 'var(--color-white)' }}
@@ -1152,7 +1172,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 					definitionStatus:
 						(subStep as Record<string, unknown>).definition_status as string | undefined ??
 						((subStep as Record<string, unknown>).definitionStatus as string | undefined),
-					hasAgent: Boolean(subStep.agent?.name),
+					hasAgent: hasPrimaryAgentMapping(subStep),
 					onClick: () => onSubStepClick?.(subStep, step),
 				}));
 			}
@@ -1173,7 +1193,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 				definitionStatus:
 					(step as Record<string, unknown>).definition_status as string | undefined ??
 					((step as Record<string, unknown>).definitionStatus as string | undefined),
-				hasAgent: Boolean(step.agent?.name),
+				hasAgent: hasPrimaryAgentMapping(step),
 				onClick: () => onStepClick?.(step, subPhase, phase),
 			}];
 		});

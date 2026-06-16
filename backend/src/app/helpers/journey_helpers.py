@@ -1602,13 +1602,19 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
                     compat["stepNumber"] = step_number
                     compat["stepName"] = compat.get("stepName") or compat.get("title") or f"Step {global_index}"
                     compat["Step Name"] = compat.get("Step Name") or compat["stepName"]
-                    compat["stepDescription"] = (
-                        compat.get("stepDescription")
-                        or compat.get("step_description")
-                        or compat.get("description")
-                        or ""
-                    )
-                    compat["description"] = compat.get("description") or compat["stepDescription"]
+                    if "description" in compat:
+                        desc_val = compat.get("description")
+                    elif "stepDescription" in compat:
+                        desc_val = compat.get("stepDescription")
+                    elif "step_description" in compat:
+                        desc_val = compat.get("step_description")
+                    elif "Description" in compat:
+                        desc_val = compat.get("Description")
+                    else:
+                        desc_val = ""
+                    desc_val = str(desc_val or "").strip()
+                    compat["stepDescription"] = desc_val
+                    compat["description"] = desc_val
                     compat["Step No."] = compat.get("Step No.") or f"Step: {step_number}"
                     compat["step_id"] = compat.get("step_id") or compat["Step No."]
                     compat["phaseId"] = compat.get("phaseId") or phase_id
@@ -1933,8 +1939,12 @@ def append_or_create_draft(
                             if key is None:
                                 continue
                             ik = int(key)
-                            # preserve non-empty stepDescription from previous
-                            if (not ns.get("stepDescription") or str(ns.get("stepDescription")).strip() == "") and prev_map.get(ik):
+                            # Preserve previous description only when incoming payload omitted
+                            # all description aliases. Explicit empty-string means user cleared it.
+                            has_any_desc = any(
+                                k in ns for k in ("description", "stepDescription", "step_description", "Description")
+                            )
+                            if (not has_any_desc) and prev_map.get(ik):
                                 prev_desc = prev_map[ik].get("stepDescription")
                                 if prev_desc and str(prev_desc).strip() != "":
                                     ns["stepDescription"] = prev_desc
@@ -2145,7 +2155,10 @@ def append_or_create_draft(
                                 new_steps.append(ns)
                                 continue
                             ik = int(key)
-                            if (not ns.get("stepDescription") or str(ns.get("stepDescription")).strip() == "") and prev_map.get(ik):
+                            has_any_desc = any(
+                                k in ns for k in ("description", "stepDescription", "step_description", "Description")
+                            )
+                            if (not has_any_desc) and prev_map.get(ik):
                                 prev_desc = prev_map[ik].get("stepDescription")
                                 if prev_desc and str(prev_desc).strip() != "":
                                     ns["stepDescription"] = prev_desc
