@@ -276,6 +276,22 @@ function shortBriefName(text: string): string {
   }
   return s.replace(/[\s.,;:-]+$/, '').trim();
 }
+
+// Canonical `section_definition.code` values the RIAI-6162 backend serves (its
+// SECTION_ENTITY_MAP). `blockToSection` must only emit codes from this set — the
+// backend returns 200 + neutral-empty (NOT a 404) for an unknown code, so a typo
+// would fail silently; the guard in the fetch effect warns on drift. A shared
+// constants module / contract test is the durable fix once 6162 lands on `dev`.
+const CANON_SECTION_CODES = new Set<string>([
+  'campaign_objectives',
+  'target_audience',
+  'messaging_strategy',
+  'channel_media_strategy',
+  'regional_requirements',
+  'timeline_milestones',
+  'kpis_success_metrics',
+]);
+
 export default function UmpBriefEditPage() {
   const { projectId, briefId } = useParams<{ projectId: string; briefId: string }>();
   const [searchParams] = useSearchParams();
@@ -324,11 +340,11 @@ export default function UmpBriefEditPage() {
   useEffect(() => {
     if (focusedBlock == null || !brief?.id) return;
     // FocusedBlock -> canonical section_definition.code. These MUST match the
-    // backend's section codes exactly — source of truth is `section_definition.code` /
-    // SECTION_ENTITY_MAP in the ump backend. A mismatch silently shows the empty rail
-    // (see the 404 handling below), so keep these in sync — ideally a shared constants
-    // module / contract test once the backend endpoint lands on dev. Blocks with no
-    // Canon section (competitor, budget) resolve to null -> neutral empty state.
+    // backend's section codes exactly (source of truth: `section_definition.code` /
+    // SECTION_ENTITY_MAP in the ump backend). A drifted code fails silently — the
+    // backend returns 200 + neutral-empty for an unknown code (it does NOT 404) — so the
+    // CANON_SECTION_CODES guard below warns on drift. Blocks with no Canon section
+    // (competitor, budget) resolve to null -> neutral empty state.
     const blockToSection: Record<string, string | null> = {
       objective: 'campaign_objectives',
       audience: 'target_audience',
@@ -344,6 +360,14 @@ export default function UmpBriefEditPage() {
     if (canonFetchedRef.current.has(key)) return; // cached — don't re-fetch
     canonFetchedRef.current.add(key);
     const sectionCode = blockToSection[focusedBlock] ?? null;
+    if (sectionCode != null && !CANON_SECTION_CODES.has(sectionCode)) {
+      // Drift guard: the backend returns 200 + neutral-empty (not a 404) for an unknown
+      // section code, so a typo here would otherwise fail silently. Surface it in dev.
+      console.warn(
+        `Canon: blockToSection produced unknown section code "${sectionCode}" for block ` +
+          `"${focusedBlock}" — check it against the backend section_definition codes.`,
+      );
+    }
     if (sectionCode == null) {
       setCanonCache((prev) => ({ ...prev, [key]: { status: 'ready', sectionCode: null, items: [] } }));
       return;
@@ -368,11 +392,13 @@ export default function UmpBriefEditPage() {
         // into a degraded panel (it would briefly flash "Canon unavailable" mid-redirect).
         if (err instanceof UmpSessionExpiredError) return;
         canonFetchedRef.current.delete(key); // transient — allow retry on re-select
-        // A 404 means a wrong section code / missing brief (a contract bug), not a Canon
-        // outage. umpFetch throws UmpApiError on every non-2xx, so surface the 404 —
-        // otherwise a section-code mismatch silently looks identical to an outage.
+        // A 404 here means the brief is missing or cross-tenant (a real contract/auth
+        // problem), NOT a Canon outage — and NOT a bad section code (the backend returns
+        // 200 + neutral-empty for an unknown code; drift is caught by CANON_SECTION_CODES
+        // above). umpFetch throws UmpApiError on every non-2xx, so surface the 404 rather
+        // than letting it look like a generic outage.
         if (err instanceof UmpApiError && err.status === 404) {
-          console.warn(`Canon context 404 for section "${sectionCode}" — section-code/brief mismatch?`);
+          console.warn(`Canon context 404 for brief "${brief.id}" — brief missing or cross-tenant?`);
         }
         setCanonCache((prev) => ({ ...prev, [key]: { status: 'degraded', sectionCode, items: [] } }));
       });
