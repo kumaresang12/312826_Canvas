@@ -1056,6 +1056,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         sendMessage(trimmedApi, undefined, {
           askMode: isAskMode,
           displayContent: displayMessage?.trim(),
+          shareProjectContext: true,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
         });
