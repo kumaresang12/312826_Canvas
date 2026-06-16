@@ -635,6 +635,14 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     industry: "",
     contexts: [],
   });
+  // Ref always mirrors the latest contextData — updated every render so handleSaveClick
+  // always reads the most recent value regardless of which code path called setContextData.
+  const contextDataRef = useRef<ProjectContextData>(contextData);
+  contextDataRef.current = contextData;
+  // Accumulates File objects as the user adds contexts. Unlike contextData.attachments
+  // (which can be reset to [] by the nonce machinery before Save), this ref only grows
+  // and is cleared only after a successful save.
+  const pendingAttachmentsRef = useRef<File[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [propertiesData, setPropertiesData] = useState<ProjectPropertiesData>({
     models: "",
@@ -1065,6 +1073,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
   const handleContextChange = useCallback(
     (partial: Partial<ProjectContextData>) => {
+      if (partial.attachments !== undefined && partial.attachments.length > 0) {
+        // Merge new File objects into the stable ref — never cleared by nonce resets.
+        const existing = pendingAttachmentsRef.current;
+        const existingKeys = new Set(existing.map((f) => `${f.name}-${f.size}-${f.lastModified}`));
+        const incoming = partial.attachments.filter(
+          (f) => !existingKeys.has(`${f.name}-${f.size}-${f.lastModified}`),
+        );
+        if (incoming.length > 0) {
+          pendingAttachmentsRef.current = [...existing, ...incoming];
+        }
+      }
       setContextData((prev) => ({ ...prev, ...partial }));
     },
     [],
@@ -1256,15 +1275,18 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     }));
     const teamMembersForApi = resolveTeamMembersForApi(mappedTeamMembers, user);
 
+    // Read from ref to get the latest context data even if React hasn't re-rendered yet
+    // (ProjectContext fires onChange via useEffect which may not have committed to state).
+    const latestContextData = contextDataRef.current;
     const formData = {
       projectName: projectName.trim(),
       projectType: projectType.trim(),
       description: description.trim(),
       startDate: startDate || null,
       endDate: endDate || null,
-      client: contextData.client,
-      industry: contextData.industry,
-      context: contextData.contexts ?? [],
+      client: latestContextData.client,
+      industry: latestContextData.industry,
+      context: latestContextData.contexts ?? [],
       teamMembers: teamMembersForApi,
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
@@ -1273,7 +1295,12 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       patToken: patToken.trim(),
     };
     let finalProjectName = formData.projectName;
-    const contextAttachments = [...(contextData.attachments ?? [])];
+    // Use pendingAttachmentsRef as the authoritative source — it accumulates File objects
+    // from handleContextChange and is never cleared by nonce resets (unlike contextData.attachments).
+    const contextAttachments =
+      latestContextData.attachments && latestContextData.attachments.length > 0
+        ? [...latestContextData.attachments]
+        : [...pendingAttachmentsRef.current];
     const buildBatchContextsPayload = (
       contexts: ProjectContextPayloadItem[],
       attachments: File[],
@@ -1517,6 +1544,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             email: member.email || undefined,
           })),
         );
+        pendingAttachmentsRef.current = [];
         refreshProjects();
         onSave?.(editProjectId ?? undefined);
         onClose?.();
@@ -1633,6 +1661,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           }
         }
 
+        pendingAttachmentsRef.current = [];
         refreshProjects();
         onSave?.(res.project_id);
         onClose?.();
