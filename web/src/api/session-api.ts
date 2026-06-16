@@ -4192,9 +4192,9 @@ export interface FetchJourneyTemplatesParams {
   pageSize?: number;
   roles?: string[];
   industries?: string[];
-  buyerPersonaGroup?: string;
-  cxoLevel?: string;
-  vpLevel?: string;
+  buyerPersonaGroup?: string[];
+  cxoLevel?: string[];
+  vpLevel?: string[];
   description?: string;
 }
 
@@ -4225,14 +4225,16 @@ export async function fetchJourneyTemplates(
       searchParams.append("industry", industry),
     );
   }
-  if (params?.buyerPersonaGroup) {
-    searchParams.set("buyer_persona_group", params.buyerPersonaGroup);
+  if (params?.buyerPersonaGroup && params.buyerPersonaGroup.length > 0) {
+    params.buyerPersonaGroup.forEach((group) =>
+      searchParams.append("buyer_persona_group", group),
+    );
   }
-  if (params?.cxoLevel) {
-    searchParams.set("cxo_level", params.cxoLevel);
+  if (params?.cxoLevel && params.cxoLevel.length > 0) {
+    params.cxoLevel.forEach((value) => searchParams.append("cxo_level", value));
   }
-  if (params?.vpLevel) {
-    searchParams.set("vp_level", params.vpLevel);
+  if (params?.vpLevel && params.vpLevel.length > 0) {
+    params.vpLevel.forEach((value) => searchParams.append("vp_level", value));
   }
   if (params?.description) {
     searchParams.set("description", params.description);
