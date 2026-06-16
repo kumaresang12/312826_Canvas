@@ -1909,7 +1909,12 @@ def create_journey_template_for_user(
             session.commit()
             session.refresh(template)
 
-            return {"template_id": template.template_id}
+            return {
+                "template_id": template.template_id,
+                "journey_id": str(source_journey_id),
+                "project_id": str(journey_record.project_id) if journey_record and journey_record.project_id else None,
+                "project_name": template.template_name,
+            }
 
     except (NotFoundError, ValidationError):
         raise

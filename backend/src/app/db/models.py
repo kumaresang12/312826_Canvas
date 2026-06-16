@@ -278,6 +278,21 @@ class WorklistTask(SQLModel, table=True):
         sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
     )
 
+    # 'step' (default) = a regular journey-step task
+    # 'template_approval' = a public-template approval request
+    task_category: str = Field(
+        default="step",
+        max_length=50,
+        sa_column=Column(String(50), nullable=False, server_default=text("'step'")),
+    )
+    template_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("journey_template.template_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+
     is_valid: bool = Field(
         default=True,
         sa_column=Column(Boolean, nullable=False, server_default=text("true")),

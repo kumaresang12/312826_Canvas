@@ -1070,3 +1070,91 @@ def fire_task_unassigned(
             access_token=access_token,
         )
     )
+
+
+# ---------------------------------------------------------------------------
+# Template approval request notification
+# ---------------------------------------------------------------------------
+
+async def _notify_template_approval_requested(
+    *,
+    tenant_id: str,
+    template_id: str,
+    template_name: str,
+    approver_id: str,
+    creator_id: str,
+    creator_name: str,
+    project_id: str,
+    project_name: str,
+    task_id: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        action_url = f"/canvas/templates/{template_id}?task_id={task_id}"
+
+        notif = Notification(
+            title="Template approval requested",
+            description=f'{creator_name} requested approval for the public template "{template_name}".',
+            priority=Priority.HIGH,
+            type="template_approval_requested",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=approver_id,
+            action_url=action_url,
+            action_label="Review template",
+            detail_body=(
+                f'{creator_name} submitted the journey template "{template_name}" '
+                f'under project "{project_name}" for public visibility approval. '
+                f"Please review and approve or reject it."
+            ),
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+                KeyDetail(label="Project", value=project_name),
+                KeyDetail(label="Requested by", value=creator_name),
+                KeyDetail(label="Task ID", value=task_id),
+            ],
+            actor_name=creator_name,
+            actor_id=creator_id,
+            entity_id=template_id,
+            entity_type="journey_template",
+            tags=["template", "approval", "requested"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building template_approval_requested notification")
+
+
+def fire_template_approval_requested(
+    *,
+    tenant_id: str,
+    template_id: str,
+    template_name: str,
+    approver_id: str,
+    creator_id: str,
+    creator_name: str,
+    project_id: str,
+    project_name: str,
+    task_id: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a template_approval_requested notification to the approver."""
+    if not _is_enabled():
+        return
+    resolved_creator_name = (
+        _get_user_name(creator_id, tenant_id) if creator_name == creator_id else creator_name
+    )
+    _fire(
+        _notify_template_approval_requested(
+            tenant_id=tenant_id,
+            template_id=template_id,
+            template_name=template_name,
+            approver_id=approver_id,
+            creator_id=creator_id,
+            creator_name=resolved_creator_name,
+            project_id=project_id,
+            project_name=project_name,
+            task_id=task_id,
+            access_token=access_token,
+        )
+    )

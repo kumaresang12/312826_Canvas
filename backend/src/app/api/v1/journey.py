@@ -45,11 +45,12 @@ from app.services.journey_service import (
     get_journey_version_for_user,
     backfill_pending_step_outputs_for_draft_response,
 )
-from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
+from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids, create_template_approval_worklist_task
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
+from app.helpers.notification_helper import fire_template_approval_requested
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
@@ -1129,11 +1130,64 @@ async def api_save_promptlibrary_template(
                 },
             )
 
+        # For public journey templates with an approver: create a worklist task
+        # for the approver and send them a notification.
+        worklist_task_id: str | None = None
+        if (
+            template_id is not None
+            and request.template_type == TemplateType.JOURNEY
+            and request.visibility.value == "public"
+            and request.approver_id
+        ):
+            _journey_id_for_task = str(template.get("journey_id") or "") if isinstance(template, dict) else ""
+            _project_id_for_task = str(template.get("project_id") or "") if isinstance(template, dict) else ""
+            _project_name_for_task = str(template.get("project_name") or request.template_name)
+
+            if _journey_id_for_task and _project_id_for_task:
+                try:
+                    worklist_task = create_template_approval_worklist_task(
+                        tenant_id=tenant_id,
+                        template_id=str(template_id),
+                        template_name=request.template_name,
+                        approver_id=str(request.approver_id),
+                        journey_id=_journey_id_for_task,
+                        project_id=_project_id_for_task,
+                        project_name=_project_name_for_task,
+                        message=(
+                            f"{actor_name} submitted this template for public visibility approval."
+                        ),
+                    )
+                    worklist_task_id = str(worklist_task.task_id)
+                    fire_template_approval_requested(
+                        tenant_id=tenant_id,
+                        template_id=str(template_id),
+                        template_name=request.template_name,
+                        approver_id=str(request.approver_id),
+                        creator_id=str(user_id),
+                        creator_name=actor_name,
+                        project_id=_project_id_for_task,
+                        project_name=_project_name_for_task,
+                        task_id=worklist_task_id,
+                        access_token=credentials.credentials if credentials else None,
+                    )
+                except NotFoundError:
+                    logger.warning(
+                        "Approver user %s not found; skipping worklist task for template %s",
+                        request.approver_id,
+                        template_id,
+                    )
+                except Exception:
+                    logger.exception(
+                        "Failed to create template approval worklist task for template %s",
+                        template_id,
+                    )
+
         template_dict = template if isinstance(template, dict) else {}
         return {
             "template_id": template_dict.get("template_id"),
             "visibility": request.visibility.value,
             "status": request.status.value,
+            **({"worklist_task_id": worklist_task_id} if worklist_task_id else {}),
         }
 
     except ValueError as e:

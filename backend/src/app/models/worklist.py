@@ -100,6 +100,8 @@ class WorklistTaskResponse(BaseModel):
     step_name: str
     task_type: WorklistTaskType
     task_status: WorklistTaskStatus
+    task_category: str | None = None
+    template_id: UUID | None = None
     due_date: datetime | None = None
     message: str | None = None
     completed: bool | None = None
