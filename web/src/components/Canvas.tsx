@@ -871,20 +871,37 @@ const Canvas: React.FC<CanvasProps> = ({
       else if (tab.isWorklist) entries.push("ui:worklist");
       else if (tab.isFavorites) entries.push("ui:favorites");
     }
-    if (entries.length > 0) {
-      useCanvasSessionStore.getState().setPersistedTabs(entries);
-    }
+    // Always write — even empty — so stale tabs from a previous session are cleared
+    // when the user navigates to a non-persistable tab (Dashboard, Agents, etc.).
+    // Skip if there's a pending unbound tab — it has no chatSessionId yet so entries
+    // would appear empty, wiping persistedTabs and breaking new-tab active tab logic.
+    if (entries.length === 0 && pendingChatBindingTabRef.current) return;
+    useCanvasSessionStore.getState().setPersistedTabs(entries);
   }, [docTabs]);
 
-  // Persist the active tab's chatSessionId so refresh can restore focus to the right tab.
+  // Persist the active tab so refresh can restore focus to the right tab.
+  // For chat tabs: store "chat:{chatSessionId}". For UI tabs: store "ui:{kind}".
   useEffect(() => {
     if (!tabsRestoredRef.current) return;
     const activeTab = docTabs.find((t) => t.id === activeDocTabId);
-    const activeChatId = activeTab?.chatSessionId ?? null;
-    if (activeChatId) {
-      sessionStorage.setItem("canvas-active-chat-tab", activeChatId);
+    if (!activeTab) { sessionStorage.removeItem("canvas-active-chat-tab"); return; }
+    // Persist restorable tabs only. Transient tabs (dashboard, agents, ams-dashboard,
+    // microFrontend) are opened on demand and are not restored after refresh.
+    if (activeTab.chatSessionId && !activeTab.isAmsDashboard && !activeTab.isDashboard && !activeTab.isUserDashboard) {
+      sessionStorage.setItem("canvas-active-chat-tab", activeTab.chatSessionId);
+    } else if (activeTab.isMarketplace) {
+      sessionStorage.setItem("canvas-active-chat-tab", "ui:marketplace");
+    } else if (activeTab.isCollections) {
+      sessionStorage.setItem("canvas-active-chat-tab", "ui:collections");
+    } else if (activeTab.isProjects) {
+      sessionStorage.setItem("canvas-active-chat-tab", "ui:projects");
+    } else if (activeTab.isWorklist) {
+      sessionStorage.setItem("canvas-active-chat-tab", "ui:worklist");
+    } else if (activeTab.isFavorites) {
+      sessionStorage.setItem("canvas-active-chat-tab", "ui:favorites");
     } else {
-      sessionStorage.removeItem("canvas-active-chat-tab");
+      // Transient tab (dashboard, agents, etc.) — don't overwrite the last restorable tab.
+      // Leave canvas-active-chat-tab as-is so refresh lands on the last restorable tab.
     }
   }, [activeDocTabId, docTabs]);
 
@@ -986,11 +1003,24 @@ const Canvas: React.FC<CanvasProps> = ({
     });
 
     // After rebuilding tabs, switch active tab to the one that was active before refresh.
-    const savedActiveChatId = sessionStorage.getItem("canvas-active-chat-tab");
-    if (savedActiveChatId && savedActiveChatId !== activeChatSessionId) {
-      // The tab for savedActiveChatId is a restored tab — its id equals the chatSessionId.
-      setActiveDocTabId(savedActiveChatId);
-      onSelectChatTab?.(savedActiveChatId);
+    const savedActiveTab = sessionStorage.getItem("canvas-active-chat-tab");
+    if (savedActiveTab) {
+      if (savedActiveTab.startsWith("ui:")) {
+        const kind = savedActiveTab.slice(3);
+        const restoredId = `restored-${kind}`;
+        // Only switch to a UI tab if it was actually restored in persistedTabs.
+        // Non-persistable tabs (dashboard, agents, ams-dashboard) are not in orderedTabs
+        // after refresh — fall back to the primary chat tab in that case.
+        const restoredTab = docTabsRef.current.find((t) => t.id === restoredId);
+        if (restoredTab) {
+          setActiveDocTabId(restoredId);
+        }
+        // else: leave active tab as the primary session (activeChatSessionId)
+      } else if (savedActiveTab !== activeChatSessionId) {
+        // Chat tab — its id equals the chatSessionId
+        setActiveDocTabId(savedActiveTab);
+        onSelectChatTab?.(savedActiveTab);
+      }
     }
     // Clear so it doesn't apply on subsequent navigations.
     sessionStorage.removeItem("canvas-active-chat-tab");
