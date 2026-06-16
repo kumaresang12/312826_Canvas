@@ -11,12 +11,12 @@ import {
 } from 'react-icons/lu';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, getChannels, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
+import { getBrief, getChannels, getSectionCanonContext, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError, UmpSessionExpiredError } from '../api/ump-api';
 import type { WrtSectionContext } from '../api/ump-api';
 import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
 import CalendarPicker from '../components/brief/CalendarPicker';
-import CanonPanel, { type FocusedBlock } from '../components/brief/CanonPanel';
+import CanonPanel, { type CanonRailState, type FocusedBlock } from '../components/brief/CanonPanel';
 import ChatPanel from '../components/brief/ChatPanel';
 import { RichTextEditor } from '../components/brief/RichTextEditor';
 import SectionCard, { WaitingForInput } from '../components/brief/SectionCard';
@@ -276,6 +276,22 @@ function shortBriefName(text: string): string {
   }
   return s.replace(/[\s.,;:-]+$/, '').trim();
 }
+
+// Canonical `section_definition.code` values the RIAI-6162 backend serves (its
+// SECTION_ENTITY_MAP). `blockToSection` must only emit codes from this set — the
+// backend returns 200 + neutral-empty (NOT a 404) for an unknown code, so a typo
+// would fail silently; the guard in the fetch effect warns on drift. A shared
+// constants module / contract test is the durable fix once 6162 lands on `dev`.
+const CANON_SECTION_CODES = new Set<string>([
+  'campaign_objectives',
+  'target_audience',
+  'messaging_strategy',
+  'channel_media_strategy',
+  'regional_requirements',
+  'timeline_milestones',
+  'kpis_success_metrics',
+]);
+
 export default function UmpBriefEditPage() {
   const { projectId, briefId } = useParams<{ projectId: string; briefId: string }>();
   const [searchParams] = useSearchParams();
@@ -308,6 +324,85 @@ export default function UmpBriefEditPage() {
   // RIAI-4755 — which section card is currently focused; drives the Canon
   // right-rail content. Set by hover or click on a SectionCard.
   const [focusedBlock, setFocusedBlock] = useState<FocusedBlock>(null);
+  // Per-section Canon source material for the right rail, keyed by
+  // `${briefId}:${block}` and cached so re-selecting a section (or returning
+  // after a Canon/Commenting tab switch) doesn't re-fetch. The fetch fires on
+  // section select regardless of whether the rail is visible. A
+  // `canonAvailable=false` response from the API => degraded state.
+  //
+  // Cache scope (decided for R1): per-session, NOT invalidated when a section is
+  // regenerated/edited. R1 Canon source material is brand-level and stable within a
+  // session, so staleness isn't a concern yet. `contextDigest` on the response is the
+  // intended invalidation key — wire it up once editing a section can shift its Canon
+  // provenance.
+  const [canonCache, setCanonCache] = useState<Record<string, CanonRailState>>({});
+  const canonFetchedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (focusedBlock == null || !brief?.id) return;
+    // FocusedBlock -> canonical section_definition.code. These MUST match the
+    // backend's section codes exactly (source of truth: `section_definition.code` /
+    // SECTION_ENTITY_MAP in the ump backend). A drifted code fails silently — the
+    // backend returns 200 + neutral-empty for an unknown code (it does NOT 404) — so the
+    // CANON_SECTION_CODES guard below warns on drift. Blocks with no Canon section
+    // (competitor, budget) resolve to null -> neutral empty state.
+    const blockToSection: Record<string, string | null> = {
+      objective: 'campaign_objectives',
+      audience: 'target_audience',
+      messaging: 'messaging_strategy',
+      channels: 'channel_media_strategy',
+      region: 'regional_requirements',
+      timeline: 'timeline_milestones',
+      kpi: 'kpis_success_metrics',
+      competitor: null,
+      budget: null,
+    };
+    const key = `${brief.id}:${focusedBlock}`;
+    if (canonFetchedRef.current.has(key)) return; // cached — don't re-fetch
+    canonFetchedRef.current.add(key);
+    const sectionCode = blockToSection[focusedBlock] ?? null;
+    if (sectionCode != null && !CANON_SECTION_CODES.has(sectionCode)) {
+      // Drift guard: the backend returns 200 + neutral-empty (not a 404) for an unknown
+      // section code, so a typo here would otherwise fail silently. Surface it in dev.
+      console.warn(
+        `Canon: blockToSection produced unknown section code "${sectionCode}" for block ` +
+          `"${focusedBlock}" — check it against the backend section_definition codes.`,
+      );
+    }
+    if (sectionCode == null) {
+      setCanonCache((prev) => ({ ...prev, [key]: { status: 'ready', sectionCode: null, items: [] } }));
+      return;
+    }
+    setCanonCache((prev) => ({ ...prev, [key]: { status: 'loading', sectionCode, items: [] } }));
+    getSectionCanonContext(brief.id, sectionCode)
+      .then((res) => {
+        // Degraded (Canon unreachable) is transient — drop the key so re-selecting retries.
+        if (!res.canonAvailable) canonFetchedRef.current.delete(key);
+        setCanonCache((prev) => ({
+          ...prev,
+          [key]: {
+            status: res.canonAvailable ? 'ready' : 'degraded',
+            sectionCode,
+            sourceIndicator: res.sourceIndicator,
+            items: res.sourceItems,
+          },
+        }));
+      })
+      .catch((err: unknown) => {
+        // Session expiry triggers the SSO redirect inside umpFetch — don't swallow it
+        // into a degraded panel (it would briefly flash "Canon unavailable" mid-redirect).
+        if (err instanceof UmpSessionExpiredError) return;
+        canonFetchedRef.current.delete(key); // transient — allow retry on re-select
+        // A 404 here means the brief is missing or cross-tenant (a real contract/auth
+        // problem), NOT a Canon outage — and NOT a bad section code (the backend returns
+        // 200 + neutral-empty for an unknown code; drift is caught by CANON_SECTION_CODES
+        // above). umpFetch throws UmpApiError on every non-2xx, so surface the 404 rather
+        // than letting it look like a generic outage.
+        if (err instanceof UmpApiError && err.status === 404) {
+          console.warn(`Canon context 404 for brief "${brief.id}" — brief missing or cross-tenant?`);
+        }
+        setCanonCache((prev) => ({ ...prev, [key]: { status: 'degraded', sectionCode, items: [] } }));
+      });
+  }, [focusedBlock, brief?.id]);
   const [phase, setPhase] = useState<Phase>('generating');
   // RIAI-3656 (Stream G) — Multi-select audience. Backend currently exposes
   // a singular `selectedAudience` field; we keep an array in UI state and
@@ -3012,7 +3107,13 @@ export default function UmpBriefEditPage() {
             hidden until the user makes the Pre-fill / DIY choice — same gate
             as the cards. (RIAI-5278: once shown it only carries Canon data for
             the focused card, never Audience-on-load.) */}
-        {cardsReady && <CanonPanel block={focusedBlock} brief={brief} />}
+        {cardsReady && (
+          <CanonPanel
+            block={focusedBlock}
+            brief={brief}
+            canon={focusedBlock && brief?.id ? canonCache[`${brief.id}:${focusedBlock}`] : undefined}
+          />
+        )}
 
         {/* Bottom indicator — sticky progress pill while incomplete, full-width
             Complete bar with Submit CTA when all required sections done.
