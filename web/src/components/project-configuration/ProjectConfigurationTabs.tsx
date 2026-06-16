@@ -639,10 +639,14 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   // always reads the most recent value regardless of which code path called setContextData.
   const contextDataRef = useRef<ProjectContextData>(contextData);
   contextDataRef.current = contextData;
-  // Accumulates File objects as the user adds contexts. Unlike contextData.attachments
-  // (which can be reset to [] by the nonce machinery before Save), this ref only grows
-  // and is cleared only after a successful save.
+  // Accumulates File objects associated with the current project. Used as a stable fallback
+  // when contextData.attachments is temporarily reset by the nonce refresh machinery.
   const pendingAttachmentsRef = useRef<File[]>([]);
+  useEffect(() => {
+    // The panel stays mounted (toggled via display:none), so clear the ref whenever
+    // the bound project changes to prevent attachments leaking across projects.
+    pendingAttachmentsRef.current = [];
+  }, [existingProjectId]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [propertiesData, setPropertiesData] = useState<ProjectPropertiesData>({
     models: "",
@@ -1074,7 +1078,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const handleContextChange = useCallback(
     (partial: Partial<ProjectContextData>) => {
       if (partial.attachments !== undefined && partial.attachments.length > 0) {
-        // Merge new File objects into the stable ref — never cleared by nonce resets.
+        // Merge incoming File objects into the stable ref — never cleared by nonce resets.
+        // (attachments: [] signals a nonce reset, not a user deletion — don't clear the ref.)
         const existing = pendingAttachmentsRef.current;
         const existingKeys = new Set(existing.map((f) => `${f.name}-${f.size}-${f.lastModified}`));
         const incoming = partial.attachments.filter(
@@ -1084,6 +1089,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           pendingAttachmentsRef.current = [...existing, ...incoming];
         }
       }
+      // Keep contextDataRef in sync immediately so handleSaveClick reads the latest
+      // values even before the async setContextData re-render completes.
+      contextDataRef.current = { ...contextDataRef.current, ...partial };
       setContextData((prev) => ({ ...prev, ...partial }));
     },
     [],
