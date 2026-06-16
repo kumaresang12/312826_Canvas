@@ -1778,6 +1778,98 @@ def get_journey_version_for_user(
             message="Failed to fetch journey version", details=str(e)
         ) from e
 
+
+# Fields on a step object that carry runtime execution state and must be
+# stripped when a journey is captured as a reusable template (AC6 / AC8).
+# The template records configuration only — not what happened when the
+# journey was executed.
+_STEP_RUNTIME_FIELDS: frozenset[str] = frozenset(
+    {
+        # Execution lifecycle fields
+        "output",
+        "step_output",
+        "execution_result",
+        "result",
+        "error",
+        "error_message",
+        "started_at",
+        "ended_at",
+        "completed_at",
+        "execution_started_at",
+        "execution_ended_at",
+        "time_elapsed",
+        # User / team assignment fields (AC12)
+        "users",
+        "assignees",
+        "assigned_user_id",
+        "assigned_users",
+    }
+)
+
+# Step status is reset to "pending" so the template represents a fresh,
+# unexecuted journey ready to be run again from scratch.
+_STEP_RESET_STATUS = "pending"
+_STEP_RESET_DEFINITION_STATUS = "defined"
+
+
+def _strip_runtime_fields_from_step(step: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of *step* with runtime execution state removed."""
+    cleaned = {k: v for k, v in step.items() if k not in _STEP_RUNTIME_FIELDS}
+    cleaned["status"] = _STEP_RESET_STATUS
+    # Preserve definitionStatus if the step already has configuration;
+    # otherwise default to "defined" so the template doesn't show "draft".
+    if "definitionStatus" in cleaned:
+        cleaned["definitionStatus"] = _STEP_RESET_DEFINITION_STATUS
+    return cleaned
+
+
+def _strip_runtime_fields_from_flow_json(
+    flow_json: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Return a deep-cleaned copy of *flow_json* ready for template storage.
+
+    Per AC6 / AC8:
+    - Execution outputs, history and runtime state are removed from every step.
+    - User assignments are removed from steps.
+    - The top-level journey execution block is cleared.
+    - Step status is reset to 'pending' so using the template starts fresh.
+    """
+    if not isinstance(flow_json, dict):
+        return {}
+
+    import copy
+    cleaned = copy.deepcopy(flow_json)
+
+    # Strip top-level execution history / journey-level runtime fields.
+    for top_key in ("execution", "execution_history", "step_states", "stepStates"):
+        cleaned.pop(top_key, None)
+
+    # Strip flat steps array.
+    if isinstance(cleaned.get("steps"), list):
+        cleaned["steps"] = [
+            _strip_runtime_fields_from_step(s)
+            for s in cleaned["steps"]
+            if isinstance(s, dict)
+        ]
+
+    # Strip nested phases → subPhases → steps.
+    if isinstance(cleaned.get("phases"), list):
+        for phase in cleaned["phases"]:
+            if not isinstance(phase, dict):
+                continue
+            for sub_phase in phase.get("subPhases", []):
+                if not isinstance(sub_phase, dict):
+                    continue
+                if isinstance(sub_phase.get("steps"), list):
+                    sub_phase["steps"] = [
+                        _strip_runtime_fields_from_step(s)
+                        for s in sub_phase["steps"]
+                        if isinstance(s, dict)
+                    ]
+
+    return cleaned
+
+
 def create_journey_template_for_user(
     draft_id: str,
     template_name: str,
@@ -1890,7 +1982,7 @@ def create_journey_template_for_user(
                 template_name=template_name,
                 template_description=template_description,
                 mode=mode,
-                flow_json=draft.flow_json,
+                flow_json=_strip_runtime_fields_from_flow_json(draft.flow_json),
                 execution_payload=draft.execution_payload,
                 role=role,
                 buyer_persona=buyer_persona,
