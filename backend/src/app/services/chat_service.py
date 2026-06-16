@@ -166,10 +166,7 @@ def should_inject_project_context(
     if not project_id:
         return False, "project_not_linked"
 
-    if not _is_first_message(chat_id, tenant_id):
-        return False, "not_first_message"
-
-    return True, "first_message_in_project_chat"
+    return True, "project_context_available"
 
 
 def _log_project_context_message(
@@ -1916,8 +1913,6 @@ async def stream_and_log_chat_completion(
     if model_for_payload.lower() == "auto":
         model_for_payload = "auto"
     
-    # temporary model override
-    model_for_payload = "bedrock-claude-sonnet-4-5"
 
     # Build the request payload
     payload = {

@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PluginModule } from '@canvas/contracts';
+import type { PluginModule } from '@riai/canvas-contracts';
 
 // Lazily import so the landing bundle is only fetched when '/' is visited and
 // the user is unauthenticated (CanvasLandingPage redirects away immediately if

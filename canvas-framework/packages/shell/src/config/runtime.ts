@@ -1,4 +1,4 @@
-import type { RuntimeConfig, GetConfig } from '@canvas/contracts';
+import type { RuntimeConfig, GetConfig } from '@riai/canvas-contracts';
 
 declare global {
   interface Window {

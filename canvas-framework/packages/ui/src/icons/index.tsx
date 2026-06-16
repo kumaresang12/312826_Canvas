@@ -4,7 +4,7 @@ import React from 'react';
  * Icon library — inline SVG components ported from the real RIAI web app
  * (web/src/icons + web/public/images). They tint via `currentColor`, so the
  * sidebar's active gradient badge (white) and default (grey) states work by
- * setting `color`. Part of @canvas/ui so apps/plugins get real icons instead
+ * setting `color`. Part of @riai/canvas-ui so apps/plugins get real icons instead
  * of emoji.
  *
  * Reference an icon from a plugin's RouteManifest by name, e.g.

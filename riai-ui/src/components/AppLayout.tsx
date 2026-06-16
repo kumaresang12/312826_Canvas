@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layout } from '@canvas/shell';
+import { Layout } from '@riai/canvas-shell';
 import { AppSidebar } from './AppSidebar';
 
 /**

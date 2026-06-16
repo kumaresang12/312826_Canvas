@@ -188,7 +188,7 @@ describe('PluginRegistry', () => {
     pluginRegistry.registerStatic(config, module);
 
     // Import the override registry and check the override was applied
-    const { componentOverrideRegistry } = await import('@canvas/ui');
+    const { componentOverrideRegistry } = await import('@riai/canvas-ui');
     const resolved = componentOverrideRegistry.resolve('HelloWorld');
     expect(resolved).toBe(MockComponent);
 

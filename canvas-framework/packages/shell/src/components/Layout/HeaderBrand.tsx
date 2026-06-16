@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { LogoImage, useTheme } from '@canvas/ui';
+import { LogoImage, useTheme } from '@riai/canvas-ui';
 import { ROUTE_PATHS } from '../../router/paths';
 import { useBranding } from '../../branding/BrandingContext';
 

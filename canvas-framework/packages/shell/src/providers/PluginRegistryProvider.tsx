@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { PluginRegistryContext } from '@canvas/contracts';
+import { PluginRegistryContext } from '@riai/canvas-contracts';
 import { pluginRegistry } from '../services/PluginRegistry';
 
 /**

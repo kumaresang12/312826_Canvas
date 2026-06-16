@@ -38,7 +38,7 @@ function getAllTsFiles(dir: string): string[] {
 
 function importsFrom(filePath: string, packageName: string): boolean {
   const content = readFileSync(filePath, 'utf8');
-  // Match: import ... from '@canvas/package' or import('@canvas/package')
+  // Match: import ... from '@riai/canvas-package' or import('@riai/canvas-package')
   const pattern = new RegExp(`from ['"]${packageName.replace('/', '\\/')}['"]|import\\(['"]${packageName.replace('/', '\\/')}['"]\\)`);
   return pattern.test(content);
 }
@@ -48,52 +48,52 @@ function filesIn(packageDir: string): string[] {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// @canvas/contracts — must have ZERO imports from any @riai/* package
+// @riai/canvas-contracts — must have ZERO imports from any @riai/* package
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('@canvas/contracts dependency rules', () => {
+describe('@riai/canvas-contracts dependency rules', () => {
   const contractFiles = filesIn('packages/shell-contracts/src');
 
   it('has source files to check', () => {
     expect(contractFiles.length).toBeGreaterThan(0);
   });
 
-  it('does not import from @canvas/ui', () => {
-    const violators = contractFiles.filter(f => importsFrom(f, '@canvas/ui'));
-    expect(violators, `shell-contracts must not import @canvas/ui:\n${violators.join('\n')}`).toHaveLength(0);
+  it('does not import from @riai/canvas-ui', () => {
+    const violators = contractFiles.filter(f => importsFrom(f, '@riai/canvas-ui'));
+    expect(violators, `shell-contracts must not import @riai/canvas-ui:\n${violators.join('\n')}`).toHaveLength(0);
   });
 
-  it('does not import from @canvas/shell', () => {
-    const violators = contractFiles.filter(f => importsFrom(f, '@canvas/shell'));
-    expect(violators, `shell-contracts must not import @canvas/shell:\n${violators.join('\n')}`).toHaveLength(0);
+  it('does not import from @riai/canvas-shell', () => {
+    const violators = contractFiles.filter(f => importsFrom(f, '@riai/canvas-shell'));
+    expect(violators, `shell-contracts must not import @riai/canvas-shell:\n${violators.join('\n')}`).toHaveLength(0);
   });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// @canvas/ui — must NOT import from @canvas/shell or @canvas/contracts
+// @riai/canvas-ui — must NOT import from @riai/canvas-shell or @riai/canvas-contracts
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('@canvas/ui dependency rules', () => {
+describe('@riai/canvas-ui dependency rules', () => {
   const uiFiles = filesIn('packages/ui/src');
 
   it('has source files to check', () => {
     expect(uiFiles.length).toBeGreaterThan(0);
   });
 
-  it('does not import from @canvas/shell', () => {
-    const violators = uiFiles.filter(f => importsFrom(f, '@canvas/shell'));
-    expect(violators, `@canvas/ui must not import @canvas/shell:\n${violators.join('\n')}`).toHaveLength(0);
+  it('does not import from @riai/canvas-shell', () => {
+    const violators = uiFiles.filter(f => importsFrom(f, '@riai/canvas-shell'));
+    expect(violators, `@riai/canvas-ui must not import @riai/canvas-shell:\n${violators.join('\n')}`).toHaveLength(0);
   });
 
-  it('does not import from @canvas/contracts', () => {
-    const violators = uiFiles.filter(f => importsFrom(f, '@canvas/contracts'));
-    expect(violators, `@canvas/ui must not import @canvas/contracts:\n${violators.join('\n')}`).toHaveLength(0);
+  it('does not import from @riai/canvas-contracts', () => {
+    const violators = uiFiles.filter(f => importsFrom(f, '@riai/canvas-contracts'));
+    expect(violators, `@riai/canvas-ui must not import @riai/canvas-contracts:\n${violators.join('\n')}`).toHaveLength(0);
   });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Plugins — must NOT import from @canvas/shell directly
-// (they consume @canvas/ui and @canvas/contracts only)
+// Plugins — must NOT import from @riai/canvas-shell directly
+// (they consume @riai/canvas-ui and @riai/canvas-contracts only)
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Plugin dependency rules', () => {
@@ -123,17 +123,17 @@ describe('Plugin dependency rules', () => {
         expect(pluginFiles.length).toBeGreaterThan(0);
       });
 
-      it('does not import from @canvas/shell (only ui + contracts allowed)', () => {
-        // Allow @canvas/contracts but not @canvas/shell itself
+      it('does not import from @riai/canvas-shell (only ui + contracts allowed)', () => {
+        // Allow @riai/canvas-contracts but not @riai/canvas-shell itself
         const violators = pluginFiles.filter(f => {
           const content = readFileSync(f, 'utf8');
-          // Must not match '@canvas/shell' unless it's '@canvas/contracts'
+          // Must not match '@riai/canvas-shell' unless it's '@riai/canvas-contracts'
           return /from ['"]@riai\/shell['"]|import\(['"]@riai\/shell['"]\)/.test(content);
         });
         expect(
           violators,
-          `Plugin '${pluginDir}' must not import @canvas/shell directly. ` +
-          `Use @canvas/contracts instead:\n${violators.join('\n')}`,
+          `Plugin '${pluginDir}' must not import @riai/canvas-shell directly. ` +
+          `Use @riai/canvas-contracts instead:\n${violators.join('\n')}`,
         ).toHaveLength(0);
       });
     });
@@ -141,19 +141,19 @@ describe('Plugin dependency rules', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// @canvas/shell — verify it CAN import its allowed deps (sanity check)
+// @riai/canvas-shell — verify it CAN import its allowed deps (sanity check)
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('@canvas/shell dependency sanity', () => {
+describe('@riai/canvas-shell dependency sanity', () => {
   const shellFiles = filesIn('packages/shell/src');
 
-  it('imports from @canvas/ui somewhere', () => {
-    const usesUi = shellFiles.some(f => importsFrom(f, '@canvas/ui'));
-    expect(usesUi, '@canvas/shell should import from @canvas/ui (sanity check — if this fails the test helper may be broken)').toBe(true);
+  it('imports from @riai/canvas-ui somewhere', () => {
+    const usesUi = shellFiles.some(f => importsFrom(f, '@riai/canvas-ui'));
+    expect(usesUi, '@riai/canvas-shell should import from @riai/canvas-ui (sanity check — if this fails the test helper may be broken)').toBe(true);
   });
 
-  it('imports from @canvas/contracts somewhere', () => {
-    const usesContracts = shellFiles.some(f => importsFrom(f, '@canvas/contracts'));
-    expect(usesContracts, '@canvas/shell should import from @canvas/contracts').toBe(true);
+  it('imports from @riai/canvas-contracts somewhere', () => {
+    const usesContracts = shellFiles.some(f => importsFrom(f, '@riai/canvas-contracts'));
+    expect(usesContracts, '@riai/canvas-shell should import from @riai/canvas-contracts').toBe(true);
   });
 });

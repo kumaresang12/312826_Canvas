@@ -15,7 +15,7 @@ const repoRoot = resolve(__dirname, '..');
 // legacy-auth-shim — the first real framework adoption + web shrink.
 //
 // Redirects the legacy `web` app's three auth entry points to riai-ui shims backed by
-// the Canvas shell's auth (@canvas/contracts useAuth → BffCookieAdapter / Offline dev
+// the Canvas shell's auth (@riai/canvas-contracts useAuth → BffCookieAdapter / Offline dev
 // adapter resolved by CanvasProvider). So the legacy app, when hosted in riai-ui, uses
 // the FRAMEWORK's auth instead of web's bespoke Keycloak/BFF auth.
 //
@@ -85,7 +85,7 @@ function stubFederationRemotes() {
 
 function bundleBuckets() {
   function classify(id) {
-    if (id.includes('/canvas-framework/packages/') || id.includes('node_modules/@canvas/')) return 'canvas (framework)';
+    if (id.includes('/canvas-framework/packages/') || id.includes('node_modules/@riai/canvas-')) return 'canvas (framework)';
     if (id.includes('/web/src/') || id.includes('/web/library/')) return 'legacy (web)';
     if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/') || id.includes('react/jsx-runtime') || id.includes('node_modules/scheduler')) return 'react';
     if (id.includes('-plugin/')) return 'plugins';
@@ -118,12 +118,12 @@ export default defineConfig({
   resolve: {
     alias: {
       // Canvas framework (the product's dependency) — from sibling source.
-      '@canvas/contracts': resolve(__dirname, '../canvas-framework/packages/shell-contracts/src/index.ts'),
-      '@canvas/ui':        resolve(__dirname, '../canvas-framework/packages/ui/src/index.ts'),
-      '@canvas/shell':     resolve(__dirname, '../canvas-framework/packages/shell/src/index.ts'),
+      '@riai/canvas-contracts': resolve(__dirname, '../canvas-framework/packages/shell-contracts/src/index.ts'),
+      '@riai/canvas-ui':        resolve(__dirname, '../canvas-framework/packages/ui/src/index.ts'),
+      '@riai/canvas-shell':     resolve(__dirname, '../canvas-framework/packages/shell/src/index.ts'),
       // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
       // stays the single source of truth (teams keep working there; riai-ui reflects it).
-      // INTERIM: pages get migrated into real @canvas plugins; web is deleted only at the
+      // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
       // end. See packages/legacy/README.md.
       // `@reinvention-ai/canvas-core` must come BEFORE `@` so it isn't shadowed.
       '@reinvention-ai/canvas-core/styles': resolve(repoRoot, 'web/library/styles/index.css'),

@@ -16,7 +16,7 @@
     "predev": "node scripts/sync-public-assets.mjs",
     "prebuild": "node scripts/sync-public-assets.mjs"
   },
-  "comment": "@canvas/* are NOT npm/workspace deps here — riai-ui resolves them from the sibling canvas-framework source via Vite aliases (vite.config.ts) + tsconfig paths. This is the in-repo product/framework split (spec/canvas-riai-separation-plan.md §4). @module-federation/runtime is @canvas/shell's only non-@canvas runtime dep, so the aliased shell source needs it installed here.",
+  "comment": "@riai/canvas-* are NOT npm/workspace deps here — riai-ui resolves them from the sibling canvas-framework source via Vite aliases (vite.config.ts) + tsconfig paths. This is the in-repo product/framework split (spec/canvas-riai-separation-plan.md §4). @module-federation/runtime is @riai/canvas-shell's only non-@riai/canvas-* runtime dep, so the aliased shell source needs it installed here.",
   "dependencies": {
     "@module-federation/runtime": "^2.5.1",
     "react": "^18.3.1",

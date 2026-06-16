@@ -5,7 +5,7 @@
 // when user.roles was empty — which the shell models as `groups`, not `roles`).
 import React from 'react';
 import { Navigate } from 'react-router-dom';
-import { useAuth as useShellAuth } from '@canvas/contracts';
+import { useAuth as useShellAuth } from '@riai/canvas-contracts';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;

@@ -2,8 +2,8 @@
 export { HelloWorld } from './components/HelloWorld/HelloWorld';
 export type { HelloWorldProps } from './components/HelloWorld/HelloWorld';
 
-// Error boundaries — live in @canvas/ui so their error UIs are overrideable
-// via componentOverrideRegistry, and so host apps don't need @canvas/shell.
+// Error boundaries — live in @riai/canvas-ui so their error UIs are overrideable
+// via componentOverrideRegistry, and so host apps don't need @riai/canvas-shell.
 export { ErrorBoundary, DefaultErrorPage } from './components/ErrorBoundary';
 export type { ErrorPageProps } from './components/ErrorBoundary';
 export { GuestErrorBoundary } from './components/ErrorBoundary';
@@ -15,12 +15,12 @@ export { NotFoundPage } from './components/NotFound';
 export type { NotFoundPageProps } from './components/NotFound';
 
 // Landing page — dumb presentational splash/login. No auth, no router.
-// Use @canvas/shell CanvasLandingPage for the wired-up version.
+// Use @riai/canvas-shell CanvasLandingPage for the wired-up version.
 export { LandingPage } from './components/LandingPage';
 export type { LandingPageProps } from './components/LandingPage';
 
 // Sidebar — dumb presentational sidebar chrome with collapse logic.
-// Shell consumers: feed nav items via the nav prop using @canvas/shell SidebarNavItem.
+// Shell consumers: feed nav items via the nav prop using @riai/canvas-shell SidebarNavItem.
 // riai-ui: wrap this and add a children slot for projects/chats.
 export { Sidebar } from './components/Sidebar';
 export type { SidebarProps, SidebarUser } from './components/Sidebar';
@@ -85,5 +85,5 @@ export type { ToastApi, ToastType, Toast } from './toast/ToastProvider';
 
 // Component override registry — the single source of truth.
 // Shell's PluginRegistry writes to it; UI components read from it.
-// Both import from @canvas/ui to share the same singleton.
+// Both import from @riai/canvas-ui to share the same singleton.
 export { componentOverrideRegistry } from './overrides/services/ComponentOverrideRegistry';

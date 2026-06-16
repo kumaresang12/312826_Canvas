@@ -31,9 +31,9 @@ pnpm canvas list plugins                           # list installed plugins
 pnpm canvas help
 ```
 
-> **About the `canvas/` folder.** Until `@canvas/*` is published to a registry, a copy
-> of the framework is vendored at `canvas/` and the app resolves `@canvas/*` to it (via
+> **About the `canvas/` folder.** Until `@riai/canvas-*` is published to a registry, a copy
+> of the framework is vendored at `canvas/` and the app resolves `@riai/canvas-*` to it (via
 > Vite aliases). When the packages are published you delete `canvas/`, drop its entries
-> from `pnpm-workspace.yaml`, point `@canvas/*` at real versions, and update the
+> from `pnpm-workspace.yaml`, point `@riai/canvas-*` at real versions, and update the
 > `canvas` script to the published bin — nothing in `src/` changes. These docs use
 > `pnpm canvas …` precisely so they stay correct across that move.

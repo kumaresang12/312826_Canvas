@@ -8,7 +8,7 @@ export interface LandingPageProps {
    * Full-width header bar rendered at the top of the page.
    * When provided, replaces the built-in top-left brand text.
    * Pass `<HeaderBar left={<YourBrand />} />` for a visually consistent header.
-   * The CanvasLandingPage (in @canvas/shell) supplies this automatically.
+   * The CanvasLandingPage (in @riai/canvas-shell) supplies this automatically.
    */
   header?: React.ReactNode;
   /** Top-left brand element used when `header` is not provided; defaults to appName text */
@@ -62,7 +62,7 @@ const StarsIcon: React.FC = () => (
  * Dumb presentational landing / splash page.
  *
  * Zero auth, zero router, zero context. Ported from web/src/pages/LoginPage.tsx.
- * The smart wrapper is @canvas/shell CanvasLandingPage.
+ * The smart wrapper is @riai/canvas-shell CanvasLandingPage.
  */
 export const LandingPage: React.FC<LandingPageProps> = ({
   appName,

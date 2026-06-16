@@ -45,7 +45,7 @@ describe.skipIf(!RUN)('e2e: workspace → plugin → install → build', () => {
     expect(gen.status, gen.stderr).toBe(0);
     expect(existsSync(wsDir)).toBe(true);
 
-    // 2. Install first — this links the copied canvas packages (incl. @canvas/cli's
+    // 2. Install first — this links the copied canvas packages (incl. @riai/canvas-cli's
     //    own deps) so the workspace's own CLI can run. This matches the real flow
     //    in the generator's "Done" message: cd → pnpm install → add plugins.
     const install = run('pnpm', ['install'], wsDir);

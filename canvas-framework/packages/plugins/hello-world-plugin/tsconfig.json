@@ -8,9 +8,10 @@
     "jsxImportSource": "react",
     "strict": true,
     "skipLibCheck": true,
+    "types": ["vite/client"],
     "paths": {
-      "@canvas/ui": ["../../ui/src/index.ts"],
-      "@canvas/contracts": ["../../shell-contracts/src/index.ts"]
+      "@riai/canvas-ui": ["../../ui/src/index.ts"],
+      "@riai/canvas-contracts": ["../../shell-contracts/src/index.ts"]
     }
   },
   "include": ["src"]

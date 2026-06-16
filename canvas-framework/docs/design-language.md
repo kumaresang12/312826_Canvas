@@ -109,7 +109,7 @@ When a plugin registers a component override, that override applies everywhere t
 This is the correct mechanism for a guest with its own design system. Instead of wrapping every piece of shared UI in a custom wrapper, the plugin registers its own `Button`, `Card`, etc. implementations once, and all downstream renders use them.
 
 ```ts
-import type { PluginModule } from '@canvas/contracts';
+import type { PluginModule } from '@riai/canvas-contracts';
 import { MyButton, MyCard, MyTable } from './components';
 
 const pluginModule: PluginModule = {
@@ -124,7 +124,7 @@ const pluginModule: PluginModule = {
 
 ### Naming convention
 
-The key must match the display name used in `ComponentOverrideRegistry`. By convention this is the PascalCase component name as it appears in `@canvas/ui` exports (e.g. `'HelloWorld'`, `'Button'`, `'DataTable'`).
+The key must match the display name used in `ComponentOverrideRegistry`. By convention this is the PascalCase component name as it appears in `@riai/canvas-ui` exports (e.g. `'HelloWorld'`, `'Button'`, `'DataTable'`).
 
 ### Override priority
 
@@ -205,11 +205,11 @@ The only constraint is: **don't override global shell token values from inside a
   prop on `CanvasProvider` (see [creating-an-app.md](./creating-an-app.md)). This is the
   normal way an app (e.g. `ump`) makes the shell its own.
 - **Component overrides for chrome + layouts** — the same `componentOverrideRegistry`
-  replaces built-in `@canvas/ui` chrome/layout components by name. Notably the page
+  replaces built-in `@riai/canvas-ui` chrome/layout components by name. Notably the page
   layouts:
 
   ```ts
-  import { componentOverrideRegistry } from '@canvas/ui';
+  import { componentOverrideRegistry } from '@riai/canvas-ui';
   // Replace ONE page style app-wide (shell + all plugins):
   componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'my-app');
   // Names: StandardPageLayout | CenteredPageLayout | FullBleedPageLayout

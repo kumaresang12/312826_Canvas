@@ -1,7 +1,7 @@
 /**
  * CLI Scaffold Tests
  *
- * Integration tests for the @canvas/cli and @canvas/create-app scaffold tools.
+ * Integration tests for the @riai/canvas-cli and @riai/canvas-create-app scaffold tools.
  * These tests run the actual CLI scripts in a temporary directory and verify
  * the generated file structure and content.
  *
@@ -36,6 +36,9 @@ function runCli(script: string, args: string[], cwd: string) {
     cwd,
     encoding: 'utf8',
     timeout: 30_000,
+    // On Windows, .cmd wrappers (pnpm.cmd, tsx.cmd) require shell:true to be
+    // found via PATH. No-op on macOS/Linux.
+    shell: process.platform === 'win32',
   });
 }
 
@@ -88,16 +91,16 @@ describe('canvas new plugin', () => {
     expect(pkg.devDependencies['@vitejs/plugin-react']).toBeDefined();
   });
 
-  it('package.json has correct name and @canvas/contracts dep', () => {
+  it('package.json has correct name and @riai/canvas-contracts dep', () => {
     const outDir = makeTempDir();
     runCli(CLI, ['new', 'plugin', 'auth-panel', '--outdir', outDir], ROOT);
 
     const pkg = readJson(join(outDir, 'auth-panel-plugin/package.json'));
-    expect(pkg.name).toBe('@canvas/auth-panel');
-    expect(pkg.dependencies['@canvas/contracts']).toBeDefined();
-    expect(pkg.devDependencies?.['@canvas/plugin-vite']).toBeDefined();
-    // Must NOT depend on @canvas/shell (architectural rule)
-    expect(pkg.dependencies?.['@canvas/shell']).toBeUndefined();
+    expect(pkg.name).toBe('@riai/canvas-auth-panel');
+    expect(pkg.dependencies['@riai/canvas-contracts']).toBeDefined();
+    expect(pkg.devDependencies?.['@riai/canvas-federation']).toBeDefined();
+    // Must NOT depend on @riai/canvas-shell (architectural rule)
+    expect(pkg.dependencies?.['@riai/canvas-shell']).toBeUndefined();
     expect(pkg.peerDependencies).toMatchObject({ react: expect.any(String) });
   });
 
@@ -116,7 +119,7 @@ describe('canvas new plugin', () => {
     runCli(CLI, ['new', 'plugin', 'timeline', '--outdir', outDir], ROOT);
 
     const src = readFileSync(join(outDir, 'timeline-plugin/src/index.tsx'), 'utf8');
-    expect(src).toContain("import type { PluginModule } from '@canvas/contracts'");
+    expect(src).toContain("import type { PluginModule } from '@riai/canvas-contracts'");
     expect(src).toContain('export default plugin');
   });
 
@@ -144,12 +147,12 @@ describe('canvas new plugin', () => {
     expect(src).toContain('component: MetricsPage');
   });
 
-  it('vite.config.ts uses createPluginConfig from @canvas/plugin-vite', () => {
+  it('vite.config.ts uses createPluginConfig from @riai/canvas-federation', () => {
     const outDir = makeTempDir();
     runCli(CLI, ['new', 'plugin', 'search', '--outdir', outDir], ROOT);
 
     const vite = readFileSync(join(outDir, 'search-plugin/vite.config.ts'), 'utf8');
-    expect(vite).toContain("from '@canvas/plugin-vite'");
+    expect(vite).toContain("from '@riai/canvas-federation'");
     expect(vite).toContain('createPluginConfig');
   });
 
@@ -199,15 +202,15 @@ describe('canvas new app (create-app)', () => {
     }
   });
 
-  it('package.json depends on @canvas/shell, ui, and contracts', () => {
+  it('package.json depends on @riai/canvas-shell, ui, and contracts', () => {
     const outDir = makeTempDir();
     runCli(CREATE_APP, ['my-portal', '--outdir', outDir], ROOT);
 
     const pkg = readJson(join(outDir, 'my-portal/package.json'));
     expect(pkg.name).toBe('my-portal');
-    expect(pkg.dependencies['@canvas/shell']).toBeDefined();
-    expect(pkg.dependencies['@canvas/ui']).toBeDefined();
-    expect(pkg.dependencies['@canvas/contracts']).toBeDefined();
+    expect(pkg.dependencies['@riai/canvas-shell']).toBeDefined();
+    expect(pkg.dependencies['@riai/canvas-ui']).toBeDefined();
+    expect(pkg.dependencies['@riai/canvas-contracts']).toBeDefined();
     expect(pkg.dependencies['react-router-dom']).toBeDefined();
   });
 
@@ -217,7 +220,7 @@ describe('canvas new app (create-app)', () => {
 
     const app = readFileSync(join(outDir, 'crm-app/src/App.tsx'), 'utf8');
     expect(app).toContain('<AppRoutes />');
-    expect(app).toContain("from '@canvas/shell'");
+    expect(app).toContain("from '@riai/canvas-shell'");
     // built-in RIAI shell by default — no hand-rolled AppLayout
     expect(app).not.toContain('AppLayout');
   });
@@ -323,7 +326,7 @@ describe('canvas new app (create-app)', () => {
     runCli(CREATE_APP, ['workspace-app', '--outdir', outDir], ROOT);
 
     const pkg = readJson(join(outDir, 'workspace-app/package.json'));
-    expect(pkg.dependencies['@canvas/shell']).toBe('workspace:*');
+    expect(pkg.dependencies['@riai/canvas-shell']).toBe('workspace:*');
   });
 });
 
@@ -422,10 +425,10 @@ describe('canvas new workspace', () => {
     expect(existsSync(join(canvasCopy, 'packages/ui')), 'packages/ui present').toBe(true);
   });
 
-  it('all @canvas/* packages are publishable (built dist + types, consistent)', () => {
+  it('all @riai/canvas-* packages are publishable (built dist + types, consistent)', () => {
     // For npm publishing (Option B) every package ships built dist + .d.ts and
     // points exports/main/module/types at it — consistently across all four.
-    for (const pkg of ['shell', 'ui', 'shell-contracts', 'plugin-vite']) {
+    for (const pkg of ['shell', 'ui', 'shell-contracts', 'federation']) {
       const json = readJson(join(ROOT, `packages/${pkg}/package.json`));
       const exp = json.exports?.['.'];
       expect(exp?.types, `${pkg} ships built types`).toBe('./dist/index.d.ts');
@@ -445,14 +448,14 @@ describe('canvas new workspace', () => {
     expect(yaml).toContain("'packages/*'");
   });
 
-  it("root vite.config.ts has @canvas/* aliases pointing to ./canvas/", () => {
+  it("root vite.config.ts has @riai/canvas-* aliases pointing to ./canvas/", () => {
     const outDir = makeTempDir();
     runCli(CLI, ['new', 'workspace', 'ws-aliases', '--canvas-source', ROOT, '--outdir', outDir], ROOT);
 
     const vite = readFileSync(join(outDir, 'ws-aliases/vite.config.ts'), 'utf8');
-    expect(vite).toContain("'@canvas/contracts'");
-    expect(vite).toContain("'@canvas/ui'");
-    expect(vite).toContain("'@canvas/shell'");
+    expect(vite).toContain("'@riai/canvas-contracts'");
+    expect(vite).toContain("'@riai/canvas-ui'");
+    expect(vite).toContain("'@riai/canvas-shell'");
     expect(vite).toContain('./canvas/');
     // must NOT use the old nested-package depth
     expect(vite).not.toContain('../../canvas/');
@@ -470,15 +473,15 @@ describe('canvas new workspace', () => {
     expect(vite).toContain('module-buckets.json');
   });
 
-  it("root package.json uses workspace:* refs for @canvas/* deps", () => {
+  it("root package.json uses workspace:* refs for @riai/canvas-* deps", () => {
     const outDir = makeTempDir();
     runCli(CLI, ['new', 'workspace', 'ws-refs', '--canvas-source', ROOT, '--outdir', outDir], ROOT);
 
     const pkg = readJson(join(outDir, 'ws-refs/package.json'));
     expect(pkg.name).toBe('ws-refs');
-    expect(pkg.dependencies['@canvas/shell']).toBe('workspace:*');
-    expect(pkg.dependencies['@canvas/ui']).toBe('workspace:*');
-    expect(pkg.dependencies['@canvas/contracts']).toBe('workspace:*');
+    expect(pkg.dependencies['@riai/canvas-shell']).toBe('workspace:*');
+    expect(pkg.dependencies['@riai/canvas-ui']).toBe('workspace:*');
+    expect(pkg.dependencies['@riai/canvas-contracts']).toBe('workspace:*');
   });
 
   it('src/plugins/index.ts auto-discovers plugins via import.meta.glob', () => {
@@ -541,7 +544,7 @@ describe('framework wiring', () => {
     expect(src).toMatch(/type:\s*'module'/);
   });
 
-  it('@canvas/shell barrel exports CanvasProvider and DevPanel', () => {
+  it('@riai/canvas-shell barrel exports CanvasProvider and DevPanel', () => {
     const barrel = readFileSync(join(ROOT, 'packages/shell/src/index.ts'), 'utf8');
     expect(barrel).toContain('CanvasProvider');
     expect(barrel).toContain('DevPanel');
@@ -562,13 +565,13 @@ describe('framework wiring', () => {
     expect(existsSync(join(ROOT, 'packages/shell/src/components/ErrorBoundary/ErrorBoundary.tsx'))).toBe(true);
   });
 
-  it('@canvas/ui exports a toast service (ToastProvider + useToast)', () => {
+  it('@riai/canvas-ui exports a toast service (ToastProvider + useToast)', () => {
     const ui = readFileSync(join(ROOT, 'packages/ui/src/index.ts'), 'utf8');
     expect(ui).toContain('ToastProvider');
     expect(ui).toContain('useToast');
   });
 
-  it('@canvas/contracts exports feature-flag hooks', () => {
+  it('@riai/canvas-contracts exports feature-flag hooks', () => {
     const contracts = readFileSync(join(ROOT, 'packages/shell-contracts/src/index.ts'), 'utf8');
     expect(contracts).toContain('useFeatureFlag');
     expect(contracts).toContain('FlagsContext');
@@ -578,7 +581,7 @@ describe('framework wiring', () => {
     const ks = readFileSync(join(ROOT, 'packages/plugins/kitchen-sink-plugin/src/index.tsx'), 'utf8');
     expect(ks).toContain('useToast');
     expect(ks).toContain('useFeatureFlag');
-    expect(ks).toContain("from '@canvas/ui'");
+    expect(ks).toContain("from '@riai/canvas-ui'");
     // also demonstrates GuestErrorBoundary via a crash button
     expect(ks).toContain('Crash this plugin');
   });
@@ -606,8 +609,8 @@ describe('framework wiring', () => {
     expect(src).toContain('useAuth');
   });
 
-  it('@canvas/shell is resolvable (has an exports map with built types)', () => {
-    // Without this, TS/`tsc -b` in consumer apps cannot resolve '@canvas/shell'.
+  it('@riai/canvas-shell is resolvable (has an exports map with built types)', () => {
+    // Without this, TS/`tsc -b` in consumer apps cannot resolve '@riai/canvas-shell'.
     const pkg = readJson(join(ROOT, 'packages/shell/package.json'));
     expect(pkg.exports?.['.']?.types).toBe('./dist/index.d.ts');
   });

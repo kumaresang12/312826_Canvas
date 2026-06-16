@@ -1,6 +1,6 @@
 import { defineConfig } from 'tsup';
 
-// Builds the @canvas/shell LIBRARY surface (src/index.ts barrel) for npm publishing.
+// Builds the @riai/canvas-shell LIBRARY surface (src/index.ts barrel) for npm publishing.
 // The framework's own demo app (main.tsx / App.tsx / index.html) is NOT part of the
 // published package — it's only used by `pnpm dev`.
 export default defineConfig({
@@ -14,8 +14,8 @@ export default defineConfig({
     'react-dom',
     'react/jsx-runtime',
     'react-router-dom',
-    '@canvas/ui',
-    '@canvas/contracts',
+    '@riai/canvas-ui',
+    '@riai/canvas-contracts',
     '@module-federation/runtime',
   ],
 });

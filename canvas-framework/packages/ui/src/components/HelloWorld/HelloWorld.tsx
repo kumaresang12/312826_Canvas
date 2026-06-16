@@ -11,7 +11,7 @@ export interface HelloWorldProps {
  * Skeleton "Hello World" component.
  *
  * Intentionally simple — its main purpose is to demonstrate two things:
- *  1. A shared @canvas/ui component that plugins can consume
+ *  1. A shared @riai/canvas-ui component that plugins can consume
  *  2. A component that can be replaced via ComponentOverrideRegistry
  *     (guests with their own design language swap this out — see docs/design-language.md)
  *
@@ -24,7 +24,7 @@ export const HelloWorld: React.FC<HelloWorldProps> = (props) => {
   const Override = componentOverrideRegistry.resolve('HelloWorld') as React.ComponentType<HelloWorldProps> | null;
   if (Override) return <Override {...props} />;
 
-  const { message = 'Hello from @canvas/ui', accentColor } = props;
+  const { message = 'Hello from @riai/canvas-ui', accentColor } = props;
   return (
   <div
     style={{

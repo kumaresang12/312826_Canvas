@@ -1,5 +1,5 @@
 import React from 'react';
-import { CanvasLandingPage } from '@canvas/shell';
+import { CanvasLandingPage } from '@riai/canvas-shell';
 
 /**
  * RIAI landing / splash page.

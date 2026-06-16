@@ -19,15 +19,15 @@ the shell's source code.
 ```
 canvas/
   packages/
-    shell/            @canvas/shell     — host app: routing, auth, plugin lifecycle
-    shell-contracts/  @canvas/contracts — shared types + useAuth (no runtime deps)
-    ui/               @canvas/ui        — ThemeProvider, components, override registry
-    plugin-vite/      @canvas/plugin-vite — Vite config factory for MF plugins
-    create-app/       @canvas/create-app  — scaffold CLI: pnpm create @canvas/app
-    cli/              @canvas/cli         — dev CLI: canvas new plugin | list plugins
+    shell/            @riai/canvas-shell     — host app: routing, auth, plugin lifecycle
+    shell-contracts/  @riai/canvas-contracts — shared types + useAuth (no runtime deps)
+    ui/               @riai/canvas-ui        — ThemeProvider, components, override registry
+    federation/      @riai/canvas-federation — Vite config factory for MF plugins
+    create-app/       @riai/canvas-create-app  — scaffold CLI: pnpm create @riai/canvas-app
+    cli/              @riai/canvas-cli         — dev CLI: canvas new plugin | list plugins
     plugins/
-      hello-world-plugin/   @canvas/example-plugin  — skeleton guest plugin
-      kitchen-sink-plugin/  @canvas/kitchen-sink    — all contract features demo'd
+      hello-world-plugin/   @riai/canvas-example-plugin  — skeleton guest plugin
+      kitchen-sink-plugin/  @riai/canvas-kitchen-sink    — all contract features demo'd
 
   tests/
     architecture/     — dependency rule enforcement (static analysis)
@@ -45,7 +45,7 @@ canvas/
 pnpm install
 
 # Start the Canvas demo shell (hello-world-plugin + kitchen-sink-plugin loaded)
-pnpm --filter @canvas/shell dev
+pnpm --filter @riai/canvas-shell dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173). You'll see the shell with two
@@ -70,14 +70,14 @@ pnpm workspace root), so `pnpm dev` just works:
   canvas/                   ← copy of the framework (the "installed" version)
   src/                      ← your app: App.tsx, components/AppLayout.tsx, plugins/
   index.html
-  vite.config.ts            ← aliases @canvas/* to ./canvas/ source
+  vite.config.ts            ← aliases @riai/canvas-* to ./canvas/ source
   tsconfig.json
   package.json              ← the app AND the workspace root
   pnpm-workspace.yaml       ← wires canvas/packages/* + packages/* together
   packages/                 ← local plugins you build (created on demand)
 ```
 
-`vite.config.ts` aliases `@canvas/*` to the copied `canvas/` source, so there's
+`vite.config.ts` aliases `@riai/canvas-*` to the copied `canvas/` source, so there's
 no build step and HMR works across the boundary. Then:
 
 ```bash
@@ -86,10 +86,10 @@ pnpm install
 pnpm dev
 ```
 
-**Migrating off the local copy** (once `@canvas/*` is published to npm):
+**Migrating off the local copy** (once `@riai/canvas-*` is published to npm):
 1. Delete `canvas/` from the workspace
 2. Remove `canvas/packages/*` from `pnpm-workspace.yaml`
-3. Set `@canvas/*` deps to real semver versions
+3. Set `@riai/canvas-*` deps to real semver versions
 4. `pnpm install`
 
 ---
@@ -111,7 +111,7 @@ Generated structure:
 
 ```
 my-dashboard/
-  package.json              ← depends on @canvas/shell, ui, contracts
+  package.json              ← depends on @riai/canvas-shell, ui, contracts
   vite.config.ts
   src/
     App.tsx                 ← wires BrowserRouter + ThemeProvider + AppRoutes
@@ -137,9 +137,9 @@ Generated structure:
 
 ```
 my-feature-plugin/
-  package.json          ← depends on @canvas/contracts only (never @canvas/shell)
+  package.json          ← depends on @riai/canvas-contracts only (never @riai/canvas-shell)
   plugin.config.json    ← id, name, version (auto-discovered by shell's vite.config)
-  vite.config.ts        ← uses createPluginConfig() from @canvas/plugin-vite
+  vite.config.ts        ← uses createPluginConfig() from @riai/canvas-federation
   src/
     index.tsx           ← exports a PluginModule as default
     pages/
@@ -149,7 +149,7 @@ my-feature-plugin/
 Then register it in your app's `src/plugins/index.ts`:
 
 ```ts
-import MyFeaturePlugin from '@canvas/my-feature';
+import MyFeaturePlugin from '@riai/canvas-my-feature';
 
 export function registerPlugins(registry: PluginRegistry) {
   registry.registerStatic(
@@ -185,13 +185,13 @@ This is the most important rule. Violating it breaks code-splitting and creates
 circular dependencies:
 
 ```
-@canvas/contracts  →  no dependencies at all
-@canvas/ui         →  no dependency on @canvas/shell or @canvas/contracts
-@canvas/shell      →  may depend on @canvas/ui + @canvas/contracts
-plugins/*          →  @canvas/ui + @canvas/contracts only — NEVER @canvas/shell
+@riai/canvas-contracts  →  no dependencies at all
+@riai/canvas-ui         →  no dependency on @riai/canvas-shell or @riai/canvas-contracts
+@riai/canvas-shell      →  may depend on @riai/canvas-ui + @riai/canvas-contracts
+plugins/*          →  @riai/canvas-ui + @riai/canvas-contracts only — NEVER @riai/canvas-shell
 ```
 
-Plugins import from `@canvas/contracts` (not `@canvas/shell`) because the shell
+Plugins import from `@riai/canvas-contracts` (not `@riai/canvas-shell`) because the shell
 dynamically imports plugins — a circular dep would break the entire Phase 2
 Module Federation loading mechanism.
 
@@ -203,7 +203,7 @@ Enforced automatically by: `tests/architecture/dependency-rules.test.ts`
 
 ```tsx
 // Your app's App.tsx
-import { AppRoutes } from '@canvas/shell';
+import { AppRoutes } from '@riai/canvas-shell';
 import { MyLayout } from './components/MyLayout';
 
 function App() {
@@ -226,7 +226,7 @@ pages appear. Everything else is yours. The `AppLayout.tsx` generated by
 ```bash
 pnpm test                           # all tests
 pnpm test --reporter=verbose        # with test names
-pnpm --filter @canvas/shell typecheck  # TypeScript check
+pnpm --filter @riai/canvas-shell typecheck  # TypeScript check
 ```
 
 Test categories:
@@ -263,7 +263,7 @@ React is shared as a singleton so remotes don't ship their own.
 VITE_CANVAS_PLUGINS=[{"id":"reports","entryPoint":"https://cdn.example.com/reports/remoteEntry.js","name":"Reports","version":"1.0.0","metadata":{"author":"","description":""}}]
 ```
 
-A plugin builds into a remote via `createPluginConfig()` from `@canvas/plugin-vite`
+A plugin builds into a remote via `createPluginConfig()` from `@riai/canvas-federation`
 (`pnpm build` → `dist/remoteEntry.js`).
 
 ➡️ **Proven end-to-end with a local run-through in [docs/module-federation.md](./docs/module-federation.md).**

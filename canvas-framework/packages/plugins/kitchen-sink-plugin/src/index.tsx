@@ -1,7 +1,7 @@
 import React from 'react';
-import { useAuth, useFeatureFlag } from '@canvas/contracts';
-import { useToast } from '@canvas/ui';
-import type { PluginModule } from '@canvas/contracts';
+import { useAuth, useFeatureFlag } from '@riai/canvas-contracts';
+import { useToast } from '@riai/canvas-ui';
+import type { PluginModule } from '@riai/canvas-contracts';
 
 /**
  * Kitchen Sink Plugin — one live example of every PluginModule contract feature
@@ -72,7 +72,7 @@ const ShowcasePage: React.FC = () => {
           value={user?.groups?.length ? user.groups.join(', ') : '(none)'}
         />
         <Note>
-          Imported via <code>{'import { useAuth } from "@canvas/contracts"'}</code>.
+          Imported via <code>{'import { useAuth } from "@riai/canvas-contracts"'}</code>.
           Guests import from shell-contracts only — never from the shell package directly
           (which would create a circular dependency in Phase 2 Module Federation).
         </Note>
@@ -115,7 +115,7 @@ const ShowcasePage: React.FC = () => {
       <Section title="useToast() — shell notification service">
         <p style={{ fontSize: 14, color: 'var(--riai-text-secondary)', marginBottom: 12, lineHeight: 1.6 }}>
           The shell owns one toast stack; guests fire into it via{' '}
-          <code>{'import { useToast } from "@canvas/ui"'}</code>. No per-plugin toast
+          <code>{'import { useToast } from "@riai/canvas-ui"'}</code>. No per-plugin toast
           library — one consistent stack across the whole app.
         </p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -131,7 +131,7 @@ const ShowcasePage: React.FC = () => {
         <p style={{ fontSize: 14, color: 'var(--riai-text-secondary)', marginBottom: 12, lineHeight: 1.6 }}>
           Gate features per user/tenant/env without code changes. This reads the{' '}
           <code>fancy-mode</code> flag via{' '}
-          <code>{'import { useFeatureFlag } from "@canvas/contracts"'}</code>.
+          <code>{'import { useFeatureFlag } from "@riai/canvas-contracts"'}</code>.
         </p>
         <Field label="fancy-mode" value={String(fancyMode)} />
         {fancyMode ? (
@@ -290,7 +290,7 @@ const StandalonePage: React.FC = () => (
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Shared UI helpers (local to this plugin — not from @canvas/ui)
+// Shared UI helpers (local to this plugin — not from @riai/canvas-ui)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (

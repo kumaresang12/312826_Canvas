@@ -1,15 +1,22 @@
 // riai-ui hosts the Canvas shell. The old `web` product is registered as a single
 // catch-all plugin (packages/legacy) that owns the whole path space for now; pages are
-// extracted into standalone @canvas plugins over time (strangler — see
+// extracted into standalone @riai/canvas-* plugins over time (strangler — see
 // spec/canvas-riai-separation-plan.md). registerPlugins auto-discovers packages/*.
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@canvas/shell';
-import { ThemeProvider } from '@canvas/ui';
+import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
+import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
+import { createOrUpdateCurrentUser } from './api/users';
 
 registerPlugins(pluginRegistry);
+
+function handleAuthenticated() {
+  void createOrUpdateCurrentUser().catch((err) =>
+    console.warn('[Auth] Failed to sync user:', err),
+  );
+}
 
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
 
@@ -20,7 +27,14 @@ export function App() {
           landing (like-for-like with the old web app). Public routes render unauthenticated;
           guarded routes go to loginPath ('/', the landing) with ?returnTo=. The shell still
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
-      <CanvasProvider branding={{ appName: 'Reinvention AI' }} auth={{ autoLogin: false, loginPath: '/' }}>
+      <CanvasProvider
+        branding={{ appName: 'Reinvention AI' }}
+        auth={{
+          autoLogin: false,
+          loginPath: '/',
+          onAuthenticated: handleAuthenticated,
+        }}
+      >
         <CanvasAuthBridge />
         <BrowserRouter>
           {/* The legacy plugin's catch-all `*` route currently owns the whole space

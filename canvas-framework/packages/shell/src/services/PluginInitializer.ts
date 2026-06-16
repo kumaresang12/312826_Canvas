@@ -1,6 +1,6 @@
 import { pluginRegistry } from './PluginRegistry';
 import { getConfig } from '../config/runtime';
-import type { PluginConfig, PluginModule } from '@canvas/contracts';
+import type { PluginConfig, PluginModule } from '@riai/canvas-contracts';
 
 /**
  * Initialises all plugins at app startup.
@@ -9,7 +9,7 @@ import type { PluginConfig, PluginModule } from '@canvas/contracts';
  *   Plugins are imported as workspace packages and registered via registerStatic().
  *   To add a new Phase 1 plugin:
  *     1. Create packages/plugins/my-plugin/ workspace package
- *     2. Add "@canvas/my-plugin": "workspace:*" to shell's package.json
+ *     2. Add "@riai/canvas-my-plugin": "workspace:*" to shell's package.json
  *     3. Import and register it below in registerStaticPlugins()
  *
  * PHASE 2 (Module Federation — runtime):
@@ -26,7 +26,7 @@ export const pluginInitializer = {
     // --- Register Phase 1 workspace plugins below ---
     try {
       const { default: helloWorldModule } = (await import(
-        '@canvas/example-plugin'
+        '@riai/canvas-example-plugin'
       )) as { default: PluginModule };
 
       const config: PluginConfig = {
@@ -47,7 +47,7 @@ export const pluginInitializer = {
 
     try {
       const { default: kitchenSinkModule } = (await import(
-        '@canvas/kitchen-sink'
+        '@riai/canvas-kitchen-sink'
       )) as { default: PluginModule };
 
       const config: PluginConfig = {
@@ -67,7 +67,7 @@ export const pluginInitializer = {
     }
 
     // Add more Phase 1 plugins here as the monorepo grows:
-    // e.g. import umpBriefModule from '@canvas/ump-brief';
+    // e.g. import umpBriefModule from '@riai/canvas-ump-brief';
     //      pluginRegistry.registerStatic({ id: 'ump-brief', ... }, umpBriefModule);
   },
 

@@ -1,6 +1,6 @@
 import React, { useContext } from 'react';
 import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
-import { HelloWorld, PageLayout } from '@canvas/ui';
+import { HelloWorld, PageLayout } from '@riai/canvas-ui';
 import { pluginRegistry } from '../services/PluginRegistry';
 import { ROUTE_PATHS } from './paths';
 import { Layout } from '../components/Layout/Layout';
@@ -50,7 +50,7 @@ const ShellHome: React.FC = () => {
         Select a plugin from the sidebar to get started.
       </p>
       {/*
-        <HelloWorld> is a standard @canvas/ui component.
+        <HelloWorld> is a standard @riai/canvas-ui component.
         If hello-world-plugin is loaded, its componentOverride fires here automatically.
       */}
       <HelloWorld message={`Welcome, ${user?.name ?? user?.email ?? 'there'}!`} />
@@ -158,7 +158,7 @@ const RouteGuard: React.FC<{
  *            Defaults to the built-in Canvas Layout (sidebar + header).
  *            Pass your own React component to use a completely different chrome —
  *            it must render <Outlet /> where plugin pages should appear.
- *            This is the primary extension point for using @canvas/shell in a
+ *            This is the primary extension point for using @riai/canvas-shell in a
  *            different project with a different visual shell.
  */
 /** Props for AppRoutes — pass `layout` to swap out the shell chrome. */

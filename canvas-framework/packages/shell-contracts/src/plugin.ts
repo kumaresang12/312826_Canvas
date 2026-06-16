@@ -14,7 +14,7 @@ export interface PluginModule {
   /** Runtime URL to built plugin IIFE (Phase 2 — Module Federation) */
   entryPoint?: string;
   /**
-   * Override default @canvas/ui components globally across the entire shell.
+   * Override default @riai/canvas-ui components globally across the entire shell.
    * Key = component display name (e.g. 'HelloWorld'), value = replacement component.
    * Used by guests with their own design language — see docs/design-language.md.
    */
@@ -28,7 +28,7 @@ export interface PluginModule {
    * renders outside it and keeps the shell's own token values.
    *
    * This is the mechanism for design-language isolation — see docs/design-language.md:
-   * UMP-Brief can define its own colour palette here without touching @canvas/ui
+   * UMP-Brief can define its own colour palette here without touching @riai/canvas-ui
    * or the shell. A plugin using Tailwind, CSS Modules, or plain styles can all benefit
    * equally — the tokens are just CSS custom properties.
    *

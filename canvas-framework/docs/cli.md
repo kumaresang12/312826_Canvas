@@ -1,6 +1,6 @@
 # The Canvas CLI
 
-`@canvas/cli` is the developer CLI for scaffolding workspaces, apps, and plugins.
+`@riai/canvas-cli` is the developer CLI for scaffolding workspaces, apps, and plugins.
 
 It runs via `tsx`:
 
@@ -12,7 +12,7 @@ tsx packages/cli/src/index.ts <command>
 tsx canvas/packages/cli/src/index.ts <command>
 ```
 
-(When `@canvas/*` is published, this becomes a `canvas` bin — the commands are the same.)
+(When `@riai/canvas-*` is published, this becomes a `canvas` bin — the commands are the same.)
 
 ---
 
@@ -57,7 +57,7 @@ pnpm install
 ```
 
 Consumer apps **auto-discover** the plugin (no registration edits). The default
-`@canvas/<name>` package scope is just a default — rename it for your product if you
+`@riai/canvas-<name>` package scope is just a default — rename it for your product if you
 like.
 
 ---
@@ -89,7 +89,7 @@ Lists the plugins found in `packages/plugins/` (id, name, version) by reading ea
 - `src/plugins/index.ts` — auto-discovery via `import.meta.glob('../../packages/*/src/index.tsx')`
 - `public/` — the shell's default assets (Inter/Graphik fonts + logo/hero/gradient images), copied so a fresh app renders correctly (workspace flow)
 - `src/vite-env.d.ts`, `scripts/bundle-stats.mjs`
-- `vite.config.ts` — `@canvas/*` aliases, `manifest: true`, `modulePreload: false`, and a `bundleBuckets` plugin for the DevPanel's `app` drill-down
+- `vite.config.ts` — `@riai/canvas-*` aliases, `manifest: true`, `modulePreload: false`, and a `bundleBuckets` plugin for the DevPanel's `app` drill-down
 
 > New apps use the **built-in shell** by default. To use your own chrome, add a
 > component that renders `<Outlet />` and pass it: `<AppRoutes layout={MyChrome} />`.

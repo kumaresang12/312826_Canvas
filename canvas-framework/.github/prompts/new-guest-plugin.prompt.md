@@ -18,7 +18,7 @@ is described here.
 
 Ask the user for:
 1. **Plugin name** — kebab-case, e.g. `ump-brief` or `mcp-console`. This becomes
-   the package name (`@canvas/<name>`) and folder name (`packages/plugins/<name>/`).
+   the package name (`@riai/canvas-<name>`) and folder name (`packages/plugins/<name>/`).
 2. **Base path** — the URL prefix the plugin owns, e.g. `/ump` or `/mcp`.
    Must start with `/`. Must not conflict with existing plugin base paths.
 3. **First route path** — the initial page path, e.g. `/ump/dashboard`.
@@ -35,7 +35,7 @@ Create `packages/plugins/<name>/` with these files:
 
 ```json
 {
-  "name": "@canvas/<name>",
+  "name": "@riai/canvas-<name>",
   "version": "0.0.1",
   "private": true,
   "description": "<Nav label> guest plugin for RIAI Canvas.",
@@ -48,8 +48,8 @@ Create `packages/plugins/<name>/` with these files:
   },
   "peerDependencies": {
     "react": "^18.0.0",
-    "@canvas/ui": "workspace:*",
-    "@canvas/contracts": "workspace:*"
+    "@riai/canvas-ui": "workspace:*",
+    "@riai/canvas-contracts": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",
@@ -75,8 +75,8 @@ Create `packages/plugins/<name>/` with these files:
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "paths": {
-      "@canvas/ui": ["../../ui/src/index.ts"],
-      "@canvas/contracts": ["../../shell-contracts/src/index.ts"]
+      "@riai/canvas-ui": ["../../ui/src/index.ts"],
+      "@riai/canvas-contracts": ["../../shell-contracts/src/index.ts"]
     }
   },
   "include": ["src"]
@@ -97,7 +97,7 @@ Create `packages/plugins/<name>/` with these files:
 
 ```tsx
 import React from 'react';
-import type { PluginModule } from '@canvas/contracts';
+import type { PluginModule } from '@riai/canvas-contracts';
 
 // ── Page component ───────────────────────────────────────────────────────────
 
@@ -162,7 +162,7 @@ Make these two edits:
 
 ### Edit `packages/shell/package.json`
 
-Add `"@canvas/<name>": "workspace:*"` to the `dependencies` object.
+Add `"@riai/canvas-<name>": "workspace:*"` to the `dependencies` object.
 
 ### Edit `packages/shell/src/services/PluginInitializer.ts`
 
@@ -173,8 +173,8 @@ from `plugin.config.json` for the `PluginConfig`.
 ## Step 4 — Add Vite alias to shell
 
 Edit `packages/shell/vite.config.ts` and `packages/shell/tsconfig.json` to add
-an alias for `@canvas/<name>` pointing to the plugin's source entry, following the
-same pattern as the `@canvas/example-plugin` entries.
+an alias for `@riai/canvas-<name>` pointing to the plugin's source entry, following the
+same pattern as the `@riai/canvas-example-plugin` entries.
 
 ## Step 5 — Install and verify
 
@@ -190,5 +190,5 @@ Then verify:
 - Do NOT add MUI/styled-components to shell/ui code. Canvas styles with inline styles + CSS custom properties (`var(--riai-*)`), not Tailwind. (A plugin may use its own styling internally, but match the existing inline-style + token approach unless asked otherwise.)
 - Do NOT add a BrowserRouter inside the plugin — the shell owns routing.
 - Do NOT build Authorization headers — plugins call relative URLs; the BFF cookie handles auth.
-- Do NOT import from `@canvas/shell` internals — only `@canvas/shell` (public barrel) and `@canvas/contracts`.
+- Do NOT import from `@riai/canvas-shell` internals — only `@riai/canvas-shell` (public barrel) and `@riai/canvas-contracts`.
 - If the user asks for something that requires an open question to be answered first, flag it and point them to the relevant file in `questions/`.

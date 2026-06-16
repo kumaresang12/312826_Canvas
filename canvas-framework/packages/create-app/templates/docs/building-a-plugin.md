@@ -17,7 +17,7 @@ You get `packages/reports-plugin/` with `src/index.tsx` (the `PluginModule`),
 ## 2. The PluginModule
 
 ```ts
-import type { PluginModule } from '@canvas/contracts';
+import type { PluginModule } from '@riai/canvas-contracts';
 import { lazy } from 'react';
 
 const ReportsPage = lazy(() =>
@@ -34,7 +34,7 @@ const plugin: PluginModule = {
         path: '/reports',          // full path (not relative to basePath)
         component: ReportsPage,
         navLabel: 'Reports',       // shown in the sidebar; OMIT to hide from nav
-        navIcon: 'grid',           // a @canvas/ui icon name, or an emoji
+        navIcon: 'grid',           // a @riai/canvas-ui icon name, or an emoji
         layout: 'standard',        // 'standard' (white card) | 'centered' | 'full-bleed'
         // requiredGroups: ['reports-admins'],  // gate access by Keycloak group
       },
@@ -51,7 +51,7 @@ export default plugin;
 - **`navLabel`** controls the sidebar. A route **without** `navLabel` is fully routable
   but **hidden from nav** — use this for detail pages (`/reports/:id`), callbacks, or a
   Support page the header button links to.
-- **`navIcon`** accepts a `@canvas/ui` icon name (`home`, `dashboard`, `clipboard`,
+- **`navIcon`** accepts a `@riai/canvas-ui` icon name (`home`, `dashboard`, `clipboard`,
   `grid`, `folder`, `bot`, `bookmark`, `chat`, `shield`, `layers`, `users`, `sparkles`)
   or any emoji.
 - **`layout`** picks the page style (see [customising-the-shell.md](./customising-the-shell.md)).
@@ -73,7 +73,7 @@ The browser never holds tokens (BFF cookie model). Use `useAuth()` and call **re
 API URLs — the cookie travels automatically; the BFF injects the bearer server-side.
 
 ```ts
-import { useAuth } from '@canvas/contracts';
+import { useAuth } from '@riai/canvas-contracts';
 
 function ReportsPage() {
   const { user, isAuthenticated } = useAuth();
@@ -92,5 +92,5 @@ VITE_CANVAS_DISABLED_PLUGINS="reports"
 ## Keep plugins clean (and AI-friendly)
 
 Keep components small (split into components + hooks — no 1,000-line files), reuse
-`@canvas/ui` and design tokens, and import only from `@canvas/ui` / `@canvas/contracts`.
+`@riai/canvas-ui` and design tokens, and import only from `@riai/canvas-ui` / `@riai/canvas-contracts`.
 See `.github/instructions/ui.instructions.md` (the rules AI assistants follow here too).

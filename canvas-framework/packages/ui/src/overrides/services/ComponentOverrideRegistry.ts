@@ -7,7 +7,7 @@ interface OverrideEntry {
 }
 
 /**
- * Registry that allows plugins to replace default @canvas/ui components globally.
+ * Registry that allows plugins to replace default @riai/canvas-ui components globally.
  *
  * This is the mechanism for guest design-language independence — see docs/design-language.md.
  * A plugin registers its own Button, Card etc. overrides here — they apply everywhere

@@ -32,7 +32,7 @@ importers:
 
   packages/cli:
     dependencies:
-      '@canvas/create-app':
+      '@riai/canvas-create-app':
         specifier: workspace:*
         version: link:../create-app
     devDependencies:
@@ -52,7 +52,7 @@ importers:
         specifier: ^5.5.3
         version: 5.9.3
 
-  packages/plugin-vite:
+  packages/federation:
     devDependencies:
       '@module-federation/vite':
         specifier: ^1.0.7
@@ -69,9 +69,9 @@ importers:
 
   packages/plugins:
     dependencies:
-      '@canvas/plugin-vite':
+      '@riai/canvas-federation':
         specifier: workspace:*
-        version: link:../plugin-vite
+        version: link:../federation
     devDependencies:
       '@module-federation/vite':
         specifier: ^1.16.4
@@ -97,10 +97,10 @@ importers:
 
   packages/plugins/hello-world-plugin:
     dependencies:
-      '@canvas/contracts':
+      '@riai/canvas-contracts':
         specifier: workspace:*
         version: link:../../shell-contracts
-      '@canvas/ui':
+      '@riai/canvas-ui':
         specifier: workspace:*
         version: link:../../ui
     devDependencies:
@@ -113,13 +113,16 @@ importers:
       typescript:
         specifier: ^5.5.0
         version: 5.9.3
+      vite:
+        specifier: ^5.4.0
+        version: 5.4.21(@types/node@22.19.20)
 
   packages/plugins/kitchen-sink-plugin:
     dependencies:
-      '@canvas/contracts':
+      '@riai/canvas-contracts':
         specifier: workspace:*
         version: link:../../shell-contracts
-      '@canvas/ui':
+      '@riai/canvas-ui':
         specifier: workspace:*
         version: link:../../ui
     devDependencies:
@@ -135,25 +138,25 @@ importers:
 
   packages/shell:
     dependencies:
-      '@canvas/contracts':
-        specifier: workspace:*
-        version: link:../shell-contracts
-      '@canvas/ui':
-        specifier: workspace:*
-        version: link:../ui
       '@module-federation/runtime':
         specifier: ^2.5.1
         version: 2.5.1
+      '@riai/canvas-contracts':
+        specifier: workspace:*
+        version: link:../shell-contracts
+      '@riai/canvas-ui':
+        specifier: workspace:*
+        version: link:../ui
     devDependencies:
-      '@canvas/example-plugin':
-        specifier: workspace:*
-        version: link:../plugins/hello-world-plugin
-      '@canvas/kitchen-sink':
-        specifier: workspace:*
-        version: link:../plugins/kitchen-sink-plugin
       '@module-federation/vite':
         specifier: ^1.16.4
         version: 1.16.4(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.20)(tsx@4.22.4))
+      '@riai/canvas-example-plugin':
+        specifier: workspace:*
+        version: link:../plugins/hello-world-plugin
+      '@riai/canvas-kitchen-sink':
+        specifier: workspace:*
+        version: link:../plugins/kitchen-sink-plugin
       '@types/react':
         specifier: ^18.3.0
         version: 18.3.30

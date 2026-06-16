@@ -8,23 +8,23 @@ RIAI Canvas is built on a **Shell + Guest** architecture. The shell is a single 
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                     @canvas/shell                         │
+│                     @riai/canvas-shell                         │
 │   Host app — auth, routing, nav, plugin lifecycle       │
 │                                                         │
 │   ┌─────────────────────────────────────────────────┐   │
-│   │  Guest Plugin (e.g. @canvas/example-plugin)   │   │
+│   │  Guest Plugin (e.g. @riai/canvas-example-plugin)   │   │
 │   │  Contributes: routes, components, theme tokens  │   │
 │   └─────────────────────────────────────────────────┘   │
 │                                                         │
 │   ┌─────────────────────────────────────────────────┐   │
-│   │                  @canvas/ui                       │   │
+│   │                  @riai/canvas-ui                       │   │
 │   │   Shared components — ThemeProvider, HelloWorld │   │
 │   │   ComponentOverrideRegistry                     │   │
 │   └─────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────┘
               ↑ Types only — no runtime code
      ┌────────────────────────────┐
-     │    @canvas/contracts   │
+     │    @riai/canvas-contracts   │
      │  AuthAdapter, RouteManifest│
      │  PluginModule, RuntimeConfig│
      └────────────────────────────┘
@@ -38,31 +38,31 @@ Every package has a defined position in this hierarchy. **The positions don't mo
 
 | Package | Name | Purpose |
 |---|---|---|
-| `packages/shell-contracts/` | `@canvas/contracts` | TypeScript interfaces only — the shared contract between shell and plugins |
-| `packages/ui/` | `@canvas/ui` | Shared React component library and component override registry |
-| `packages/shell/` | `@canvas/shell` | The running host application |
-| `packages/plugins/hello-world-plugin/` | `@canvas/example-plugin` | Skeleton example guest plugin |
-| `packages/plugins/` (root) | `@canvas/plugin-vite` | Universal Vite build config for plugins (Phase 2) |
+| `packages/shell-contracts/` | `@riai/canvas-contracts` | TypeScript interfaces only — the shared contract between shell and plugins |
+| `packages/ui/` | `@riai/canvas-ui` | Shared React component library and component override registry |
+| `packages/shell/` | `@riai/canvas-shell` | The running host application |
+| `packages/plugins/hello-world-plugin/` | `@riai/canvas-example-plugin` | Skeleton example guest plugin |
+| `packages/plugins/` (root) | `@riai/canvas-federation` | Universal Vite build config for plugins (Phase 2) |
 
 ---
 
 ## The Dependency Law
 
 ```
-@canvas/contracts   →   NO dependencies
-@canvas/ui                →   NO dependency on @canvas/shell or @canvas/contracts
-@canvas/shell             →   MAY depend on @canvas/ui + @canvas/contracts
-guest plugins           →   MAY depend on @canvas/ui + @canvas/contracts
-                            MUST NOT depend on @canvas/shell directly
+@riai/canvas-contracts   →   NO dependencies
+@riai/canvas-ui                →   NO dependency on @riai/canvas-shell or @riai/canvas-contracts
+@riai/canvas-shell             →   MAY depend on @riai/canvas-ui + @riai/canvas-contracts
+guest plugins           →   MAY depend on @riai/canvas-ui + @riai/canvas-contracts
+                            MUST NOT depend on @riai/canvas-shell directly
 ```
 
 This is the single most important rule in the repo. It is enforced by automated tests in `tests/architecture/dependency-rules.test.ts` — those tests will fail if anyone violates the boundary.
 
 ### Why this matters
 
-If a plugin could import from `@canvas/shell`, it would create a circular build dependency (shell imports plugin, plugin imports shell). More critically, it would mean the plugin can only run inside the shell — you couldn't develop or test it standalone, and you couldn't eventually move it to its own deployment (Phase 2).
+If a plugin could import from `@riai/canvas-shell`, it would create a circular build dependency (shell imports plugin, plugin imports shell). More critically, it would mean the plugin can only run inside the shell — you couldn't develop or test it standalone, and you couldn't eventually move it to its own deployment (Phase 2).
 
-The `@canvas/contracts` package is the **seam** — it lets both sides share types without either depending on the other's runtime code.
+The `@riai/canvas-contracts` package is the **seam** — it lets both sides share types without either depending on the other's runtime code.
 
 ---
 
@@ -76,7 +76,7 @@ startup
   │         └─ usePluginReady() hook
   │               └─ PluginInitializer.initialize()
   │                     └─ PluginInitializer.registerStaticPlugins()
-  │                           ├─ import('@canvas/example-plugin')
+  │                           ├─ import('@riai/canvas-example-plugin')
   │                           └─ pluginRegistry.registerStatic(config, module)
   │                                 ├─ Stores LoadedPlugin in registry Map
   │                                 ├─ Applies componentOverrides → ComponentOverrideRegistry
@@ -99,8 +99,8 @@ After `pluginRegistry.registerStatic()` completes, the shell fires change events
 Plugins are pnpm workspace packages. They are imported at build time and bundled into the shell. Every plugin lives in this monorepo.
 
 ```
-@canvas/shell
-  └─ import '@canvas/example-plugin'  ← resolved to packages/plugins/hello-world-plugin/src/
+@riai/canvas-shell
+  └─ import '@riai/canvas-example-plugin'  ← resolved to packages/plugins/hello-world-plugin/src/
 ```
 
 Adding a Phase 1 plugin: see [building-a-plugin.md](./building-a-plugin.md).
@@ -141,7 +141,7 @@ Each plugin owns:
 - Its route paths and page components
 - Its sidebar nav labels and icons
 - Optionally: CSS token overrides for its pages (`themeTokens`)
-- Optionally: replacement components for `@canvas/ui` slots (`componentOverrides`)
+- Optionally: replacement components for `@riai/canvas-ui` slots (`componentOverrides`)
 - Optionally: its own component library entirely (can use Tailwind, CSS Modules, plain styles — the shell doesn't care)
 
 See [design-language.md](./design-language.md) for the full design isolation model.
@@ -165,14 +165,14 @@ The shell build is configured to keep plugins in separate Rollup chunks. This me
 
 ```bash
 # Build with interactive treemap visualiser (opens dist/bundle-report.html)
-pnpm --filter @canvas/shell build:analyze
+pnpm --filter @riai/canvas-shell build:analyze
 ```
 
 This uses `rollup-plugin-visualizer` to produce a treemap showing exactly what's in each chunk. Useful for spotting accidental dependencies pulling in large libraries.
 
 ### Bundle size stats in dev
 
-After any production build (`pnpm --filter @canvas/shell build`), a postbuild script writes `packages/shell/public/bundle-stats.json`:
+After any production build (`pnpm --filter @riai/canvas-shell build`), a postbuild script writes `packages/shell/public/bundle-stats.json`:
 
 ```json
 {
@@ -198,7 +198,7 @@ In development mode, a floating ⚡ button appears in the bottom-right corner. I
 - Component overrides currently active in `ComponentOverrideRegistry`
 - Chunk size from the last build (gz and raw)
 
-**Layers tab** — the dependency-law diagram (your host app → @canvas/shell → ui → contracts, plus the registered guest plugins) and a live **Plugin loading** breakdown (static/workspace vs remote/Module-Federation counts, read from the registry).
+**Layers tab** — the dependency-law diagram (your host app → @riai/canvas-shell → ui → contracts, plus the registered guest plugins) and a live **Plugin loading** breakdown (static/workspace vs remote/Module-Federation counts, read from the registry).
 
 **Bundle tab** — live health checks derived from the running registry, plus chunk sizes. The `app` chunk drills down by source (framework vs React vs your code).
 

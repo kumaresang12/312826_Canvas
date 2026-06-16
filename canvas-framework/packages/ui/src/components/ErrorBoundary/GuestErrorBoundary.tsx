@@ -73,7 +73,7 @@ interface State {
  * entire app. With it, only that plugin's content area shows the error; shell
  * chrome continues to function normally.
  *
- * Lives in @canvas/ui so the error UI is overrideable via:
+ * Lives in @riai/canvas-ui so the error UI is overrideable via:
  *   componentOverrideRegistry.register('PluginErrorPage', MyErrorPage, 'my-plugin')
  *
  * Shell re-exports this class unchanged.

@@ -8,10 +8,10 @@
 - Use the **built-in shell**; brand it via `CanvasProvider`'s `branding` prop in
   `src/App.tsx`. **Don't hand-roll a header/sidebar.**
 - **UI rules:** `.github/instructions/ui.instructions.md` — keep components small
-  (≲ 200 lines; split into components + hooks), reuse `@canvas/ui` components + icons,
+  (≲ 200 lines; split into components + hooks), reuse `@riai/canvas-ui` components + icons,
   style with design tokens (`var(--color-*)`), no Tailwind/MUI, no hardcoded colours.
 - **Dependency Law / BFF auth / plugin contract:** `canvas/AGENTS.md` (source of truth).
-  Plugins import only `@canvas/ui` + `@canvas/contracts` — never `@canvas/shell`
+  Plugins import only `@riai/canvas-ui` + `@riai/canvas-contracts` — never `@riai/canvas-shell`
   internals or another plugin; no `localStorage` token handling.
 
 > These were seeded from Canvas at scaffold time. The canonical versions live in

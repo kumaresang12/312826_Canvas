@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * @canvas/cli — Canvas developer CLI
+ * @riai/canvas-cli — Canvas developer CLI
  *
  * Commands:
  *   canvas new workspace <name>          Create a new Canvas consumer workspace (sibling to canvas/)
@@ -12,7 +12,7 @@
 
 import { mkdirSync, writeFileSync, cpSync, readdirSync, existsSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
-// NOTE: @canvas/create-app is imported lazily (only by newApp/newWorkspace) so
+// NOTE: @riai/canvas-create-app is imported lazily (only by newApp/newWorkspace) so
 // `canvas new plugin` / `list plugins` work in a fresh workspace before
 // `pnpm install` has linked it.
 
@@ -53,19 +53,19 @@ void (async () => {
  *     canvas/          ← copy of the canvas framework (the "installed" version)
  *     src/             ← your app: App.tsx, components/AppLayout.tsx, plugins/
  *     index.html
- *     vite.config.ts   ← aliases @canvas/* → ./canvas/ source
+ *     vite.config.ts   ← aliases @riai/canvas-* → ./canvas/ source
  *     tsconfig.json
  *     package.json     ← the app AND the workspace root
  *     pnpm-workspace.yaml
  *     packages/        ← local plugins you build (created on demand)
  *
- * The pnpm workspace includes canvas/packages/* so @canvas/* deps resolve via
+ * The pnpm workspace includes canvas/packages/* so @riai/canvas-* deps resolve via
  * the local copy without needing to publish to npm.
  *
  * When canvas is eventually published, the migration is:
  *   1. Delete canvas/ from the workspace
  *   2. Update pnpm-workspace.yaml to remove canvas entries
- *   3. Set @canvas/* deps to real semver versions in package.json
+ *   3. Set @riai/canvas-* deps to real semver versions in package.json
  *   4. pnpm install
  */
 async function newWorkspace(workspaceName: string | undefined) {
@@ -74,7 +74,7 @@ async function newWorkspace(workspaceName: string | undefined) {
     process.exit(1);
   }
 
-  const { buildAppFiles } = await import('@canvas/create-app');
+  const { buildAppFiles } = await import('@riai/canvas-create-app');
 
   // ── 0. Validate we're in the canvas framework root ──────────────────────────
   const canvasSource = getFlag('--canvas-source') ?? process.cwd();
@@ -138,13 +138,13 @@ async function newWorkspace(workspaceName: string | undefined) {
   console.log(`    + canvas/  (framework copy — ${[...EXCLUDED_DIRS, ...EXCLUDED_FILES].join(', ')} excluded)`);
 
   // ── 3. Scaffold the app at the workspace ROOT ─────────────────────────────────
-  // Vite aliases so @canvas/* resolves from the canvas/ copy at source level
+  // Vite aliases so @riai/canvas-* resolves from the canvas/ copy at source level
   // (no pre-build step needed, HMR works across boundaries). __dirname is the
   // workspace root, so canvas/ is one level down: ./canvas/...
   const viteAliases = [
-    `      '@canvas/contracts': resolve(__dirname, './canvas/packages/shell-contracts/src/index.ts'),`,
-    `      '@canvas/ui':        resolve(__dirname, './canvas/packages/ui/src/index.ts'),`,
-    `      '@canvas/shell':     resolve(__dirname, './canvas/packages/shell/src/index.ts'),`,
+    `      '@riai/canvas-contracts': resolve(__dirname, './canvas/packages/shell-contracts/src/index.ts'),`,
+    `      '@riai/canvas-ui':        resolve(__dirname, './canvas/packages/ui/src/index.ts'),`,
+    `      '@riai/canvas-shell':     resolve(__dirname, './canvas/packages/shell/src/index.ts'),`,
   ].join('\n');
 
   const appFiles = buildAppFiles(workspaceName, 'workspace:*', viteAliases);
@@ -161,14 +161,14 @@ async function newWorkspace(workspaceName: string | undefined) {
   // (buildAppFiles already emits src/vite-env.d.ts for the import.meta.glob types.)
   appFiles['src/plugins/index.ts'] = autoDiscoverPlugins();
 
-  // This (vendored) workspace consumes @canvas/* from the copied source via Vite
+  // This (vendored) workspace consumes @riai/canvas-* from the copied source via Vite
   // aliases. Mirror that for tsc with tsconfig paths, so `tsc -b` resolves the same
   // source (the published packages' dist exports aren't present in the copy).
   const tsconfig = JSON.parse(appFiles['tsconfig.json']);
   tsconfig.compilerOptions.paths = {
-    '@canvas/contracts': ['./canvas/packages/shell-contracts/src/index.ts'],
-    '@canvas/ui': ['./canvas/packages/ui/src/index.ts'],
-    '@canvas/shell': ['./canvas/packages/shell/src/index.ts'],
+    '@riai/canvas-contracts': ['./canvas/packages/shell-contracts/src/index.ts'],
+    '@riai/canvas-ui': ['./canvas/packages/ui/src/index.ts'],
+    '@riai/canvas-shell': ['./canvas/packages/shell/src/index.ts'],
   };
   appFiles['tsconfig.json'] = JSON.stringify(tsconfig, null, 2);
 
@@ -224,10 +224,10 @@ async function newWorkspace(workspaceName: string | undefined) {
     tsx canvas/packages/cli/src/index.ts new plugin my-feature --outdir packages
     pnpm install   # link the new workspace package, then it just appears
 
-  When @canvas/* packages are published to npm:
+  When @riai/canvas-* packages are published to npm:
     1. Delete canvas/ from this workspace
     2. Remove canvas/packages/* from pnpm-workspace.yaml
-    3. Set @canvas/* to real semver versions (e.g. "^1.0.0")
+    3. Set @riai/canvas-* to real semver versions (e.g. "^1.0.0")
     4. pnpm install
 `);
 }
@@ -238,8 +238,8 @@ async function newWorkspace(workspaceName: string | undefined) {
  * into packages/ registers it with zero edits to app source.
  */
 function autoDiscoverPlugins(): string {
-  return `import type { pluginRegistry } from '@canvas/shell';
-import type { PluginConfig, PluginModule } from '@canvas/contracts';
+  return `import type { pluginRegistry } from '@riai/canvas-shell';
+import type { PluginConfig, PluginModule } from '@riai/canvas-contracts';
 
 type PluginRegistry = typeof pluginRegistry;
 
@@ -313,7 +313,7 @@ ${name}/
     plugins/
       index.ts       Auto-discovers plugins from packages/
   packages/          Local plugins you build (created on demand)
-  vite.config.ts     Aliases @canvas/* to ./canvas/ source (no build step, HMR works)
+  vite.config.ts     Aliases @riai/canvas-* to ./canvas/ source (no build step, HMR works)
   pnpm-workspace.yaml
 \`\`\`
 
@@ -378,11 +378,11 @@ plugin-driven sidebar, and page layouts — out of the box.
 
 ## Migrating off the local Canvas copy
 
-When \`@canvas/*\` is published to npm:
+When \`@riai/canvas-*\` is published to npm:
 
 1. Delete \`canvas/\`
 2. Remove the \`canvas/packages/*\` lines from \`pnpm-workspace.yaml\`
-3. Set \`@canvas/*\` deps in \`package.json\` to real semver versions (e.g. \`^1.0.0\`)
+3. Set \`@riai/canvas-*\` deps in \`package.json\` to real semver versions (e.g. \`^1.0.0\`)
 4. \`pnpm install\`
 `;
 }
@@ -399,7 +399,7 @@ function newPlugin(pluginName: string | undefined) {
   const canvasRef   = isWorkspace ? 'workspace:*' : '^0.0.1';
 
   const dirName    = pluginName.endsWith('-plugin') ? pluginName : `${pluginName}-plugin`;
-  const pkgName    = `@canvas/${pluginName}`;
+  const pkgName    = `@riai/canvas-${pluginName}`;
   const targetDir  = resolve(process.cwd(), getFlag('--outdir') ?? '.', dirName);
   const pluginId   = pluginName.replace(/[^a-z0-9-]/gi, '-').toLowerCase();
   const displayName = pluginName
@@ -420,9 +420,9 @@ function newPlugin(pluginName: string | undefined) {
       type: 'module',
       main: 'src/index.tsx',
       scripts: { build: 'vite build', typecheck: 'tsc --noEmit' },
-      dependencies: { '@canvas/contracts': canvasRef },
+      dependencies: { '@riai/canvas-contracts': canvasRef },
       devDependencies: {
-        '@canvas/plugin-vite': canvasRef,
+        '@riai/canvas-federation': canvasRef,
         '@module-federation/vite': '^1.16.4',
         '@types/react': '^18.3.12',
         '@vitejs/plugin-react': '^4.3.1',
@@ -443,7 +443,7 @@ function newPlugin(pluginName: string | undefined) {
       author: '',
     }, null, 2),
 
-    'vite.config.ts': `import { createPluginConfig } from '@canvas/plugin-vite';\n\nexport default createPluginConfig('${pluginId}', './src/index.tsx');\n`,
+    'vite.config.ts': `import { createPluginConfig } from '@riai/canvas-federation';\n\nexport default createPluginConfig('${pluginId}', './src/index.tsx');\n`,
 
     // Required entry for the Module Federation remote build (Phase 2): the plugin is
     // built as a small app that also emits remoteEntry.js. Harmless in Phase 1.
@@ -469,7 +469,7 @@ function newPlugin(pluginName: string | undefined) {
       include: ['src'],
     }, null, 2),
 
-    'src/index.tsx': `import type { PluginModule } from '@canvas/contracts';
+    'src/index.tsx': `import type { PluginModule } from '@riai/canvas-contracts';
 import { lazy } from 'react';
 
 // Page is lazy-loaded → this plugin ships as its own chunk ("plugin-${pluginId}")
@@ -557,7 +557,7 @@ async function newApp(appName: string | undefined) {
     console.error('\n  Usage: canvas new app <name> [--outdir <path>]\n');
     process.exit(1);
   }
-  const { scaffoldApp } = await import('@canvas/create-app');
+  const { scaffoldApp } = await import('@riai/canvas-create-app');
   const outDir    = resolve(process.cwd(), getFlag('--outdir') ?? '.');
   const canvasRef = existsSync(resolve(process.cwd(), 'pnpm-workspace.yaml'))
     ? 'workspace:*' : '^0.0.1';

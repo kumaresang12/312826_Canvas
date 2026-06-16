@@ -1,6 +1,6 @@
 import React from 'react';
-import { HelloWorld } from '@canvas/ui';
-import type { PluginModule } from '@canvas/contracts';
+import { HelloWorld } from '@riai/canvas-ui';
+import type { PluginModule } from '@riai/canvas-contracts';
 
 /**
  * Hello World Plugin — skeleton guest for RIAI Canvas.
@@ -11,9 +11,9 @@ import type { PluginModule } from '@canvas/contracts';
  *    adds this page to the sidebar and router — no shell code changes needed.
  *
  * 2. COMPONENT OVERRIDE: replaces the default HelloWorld component from
- *    @canvas/ui with its own version. This is the mechanism guests with their
+ *    @riai/canvas-ui with its own version. This is the mechanism guests with their
  *    own design language (e.g. UMP) will use to apply custom primitives
- *    without touching @canvas/ui or @canvas/shell.
+ *    without touching @riai/canvas-ui or @riai/canvas-shell.
  */
 
 // ── Guest page component ──────────────────────────────────────────────────────
@@ -46,12 +46,12 @@ const HelloWorldPage: React.FC = () => (
     </p>
 
     {/*
-      This is <HelloWorld> from @canvas/ui, but this plugin has registered
+      This is <HelloWorld> from @riai/canvas-ui, but this plugin has registered
       an override for it. The registry redirects this render to OverriddenHelloWorld —
       and that same override also applies to any shell-native page that uses
       <HelloWorld> (e.g. the User Profile page). Shell pages don't change at all.
     */}
-    <HelloWorld message="Rendered via componentOverrides — this plugin replaced the @canvas/ui version globally" />
+    <HelloWorld message="Rendered via componentOverrides — this plugin replaced the @riai/canvas-ui version globally" />
   </div>
 );
 
@@ -64,7 +64,7 @@ const HelloWorldPage: React.FC = () => (
  * <HelloWorld> via the ComponentOverrideRegistry, this version is used instead.
  *
  * For real guests (e.g. UMP), this is how they apply their own design language
- * globally without forking @canvas/ui.
+ * globally without forking @riai/canvas-ui.
  */
 const OverriddenHelloWorld: React.FC<{ message?: string }> = ({
   message = 'Hello from the plugin override',
@@ -105,14 +105,14 @@ const pluginModule: PluginModule = {
         path: '/hello',
         component: HelloWorldPage,
         navLabel: 'Hello World',
-        // navIcon can be a @canvas/ui icon name (real SVG) or any emoji string
+        // navIcon can be a @riai/canvas-ui icon name (real SVG) or any emoji string
         navIcon: 'chat',
       },
     ],
   },
 
   componentOverrides: {
-    // Replace @canvas/ui's HelloWorld globally with our styled version
+    // Replace @riai/canvas-ui's HelloWorld globally with our styled version
     HelloWorld: OverriddenHelloWorld as React.ComponentType<Record<string, unknown>>,
   },
 
@@ -124,7 +124,7 @@ const pluginModule: PluginModule = {
    * (sidebar, header) is rendered outside that div and stays unchanged.
    *
    * This is how a guest with its own design language (e.g. UMP-Brief with its
-   * cream/ink Figma palette) achieves visual isolation without touching @canvas/ui
+   * cream/ink Figma palette) achieves visual isolation without touching @riai/canvas-ui
    * or the shell — just declare your tokens here.
    */
   themeTokens: {

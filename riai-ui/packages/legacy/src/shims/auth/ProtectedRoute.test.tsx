@@ -8,9 +8,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
-// The shim depends only on @canvas/contracts' useAuth — mock it.
+// The shim depends only on @riai/canvas-contracts' useAuth — mock it.
 const useAuthMock = vi.fn();
-vi.mock('@canvas/contracts', () => ({ useAuth: () => useAuthMock() }));
+vi.mock('@riai/canvas-contracts', () => ({ useAuth: () => useAuthMock() }));
 
 import { ProtectedRoute } from './ProtectedRoute';
 

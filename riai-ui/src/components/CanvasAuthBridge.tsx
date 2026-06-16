@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useAuth } from '@canvas/contracts';
+import { useAuth } from '@riai/canvas-contracts';
 
 /**
  * Listens for `canvas-auth-required` from embedded micro-frontends (e.g. Enterprise

@@ -10,7 +10,7 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 // ── Auto-discover plugins from packages/plugins/*/plugin.config.json ──────────
 // Adding a new plugin only requires:
 //   1. Create packages/plugins/my-plugin/ with a plugin.config.json (use: canvas new plugin <name>)
-//   2. Register it in PluginInitializer.ts via await import('@canvas/my-plugin')
+//   2. Register it in PluginInitializer.ts via await import('@riai/canvas-my-plugin')
 // No manual vite.config.ts edits needed — manualChunks and aliases pick it up.
 const PLUGINS_DIR = resolve(__dirname, '../plugins');
 
@@ -49,19 +49,19 @@ export default defineConfig({
   resolve: {
     alias: {
       // Resolve workspace packages from source during dev + build
-      // This removes the need to pre-build @canvas/ui or @canvas/contracts
-      '@canvas/ui': resolve(__dirname, '../ui/src/index.ts'),
-      '@canvas/contracts': resolve(__dirname, '../shell-contracts/src/index.ts'),
+      // This removes the need to pre-build @riai/canvas-ui or @riai/canvas-contracts
+      '@riai/canvas-ui': resolve(__dirname, '../ui/src/index.ts'),
+      '@riai/canvas-contracts': resolve(__dirname, '../shell-contracts/src/index.ts'),
       // Plugin aliases are auto-generated from plugin.config.json — no manual edit needed
       ...Object.fromEntries(
         discoveredPlugins.map(({ id, dir }) => {
           // Look up the package name from the plugin's package.json
           const pkgJsonPath = resolve(PLUGINS_DIR, dir, 'package.json');
-          let pkgName = `@canvas/${id}`;
+          let pkgName = `@riai/canvas-${id}`;
           try {
             const pkg = JSON.parse(require('fs').readFileSync(pkgJsonPath, 'utf-8'));
             if (pkg.name) pkgName = pkg.name;
-          } catch { /* fall back to @canvas/${id} */ }
+          } catch { /* fall back to @riai/canvas-${id} */ }
           return [pkgName, resolve(PLUGINS_DIR, dir, 'src/index.tsx')];
         })
       ),

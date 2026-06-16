@@ -9,7 +9,7 @@ This means the same build artefact can be deployed to different environments sim
 ## Reading Config in Code
 
 ```ts
-import { getConfig } from '@canvas/shell/src/config/runtime';
+import { getConfig } from '@riai/canvas-shell/src/config/runtime';
 
 const authMode = getConfig('VITE_CANVAS_AUTH');  // → 'bff-cookie' | 'offline' | undefined
 const apiUrl   = getConfig('VITE_CANVAS_API_URL');
@@ -47,7 +47,7 @@ Plugins add their own keys using the prefix `VITE_<PLUGIN_ID>_`:
 const umpApiUrl = getConfig('VITE_UMP_API_URL');
 ```
 
-The `RuntimeConfig` interface in `@canvas/contracts` uses an index signature (`[key: string]: string | undefined`) so any prefixed key is valid. Add named entries to `RuntimeConfig` if you want TypeScript autocomplete for your plugin's keys.
+The `RuntimeConfig` interface in `@riai/canvas-contracts` uses an index signature (`[key: string]: string | undefined`) so any prefixed key is valid. Add named entries to `RuntimeConfig` if you want TypeScript autocomplete for your plugin's keys.
 
 ---
 

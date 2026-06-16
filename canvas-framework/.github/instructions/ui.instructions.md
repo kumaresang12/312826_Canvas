@@ -29,8 +29,8 @@ Canvas app or plugin. These exist because we've seen AI produce 1,000–3,000-li
   effects few, small, and one-concern-each.
 
 ## 3. Reuse the library — don't reinvent
-- Before building a button/input/icon/avatar/layout, check **`@canvas/ui`** and its
-  `components/README.md`. Use `@canvas/ui` icons (`import { HomeIcon, … } from '@canvas/ui'`)
+- Before building a button/input/icon/avatar/layout, check **`@riai/canvas-ui`** and its
+  `components/README.md`. Use `@riai/canvas-ui` icons (`import { HomeIcon, … } from '@riai/canvas-ui'`)
   — **do not** paste raw `<svg>` or emoji where a named icon exists.
 - Don't hand-roll app chrome (header/sidebar). Use the **built-in shell**; brand it via
   `CanvasProvider`'s `branding` prop; pick a page style with a route's `layout`
@@ -41,7 +41,7 @@ Canvas app or plugin. These exist because we've seen AI produce 1,000–3,000-li
 - Use the RIAI CSS custom properties: colours `var(--color-*)`, spacing `var(--spacing-*)`,
   sizing `var(--size-*)`, radius `var(--radius-*)`, fonts `var(--font-*)`. **No hardcoded
   hex colours or magic pixel numbers** in components.
-- Framework + `@canvas/ui` code uses inline styles / `styles.css` only — **no Tailwind,
+- Framework + `@riai/canvas-ui` code uses inline styles / `styles.css` only — **no Tailwind,
   MUI, styled-components, or CSS Modules**. (A guest plugin may style its own pages
   however it likes, but still prefer tokens so it respects theme/tenant/dark mode.)
 - Don't mutate global tokens from a component. Scope per-plugin theming via the plugin's
@@ -53,8 +53,8 @@ Canvas app or plugin. These exist because we've seen AI produce 1,000–3,000-li
   interactive elements are keyboard-reachable.
 
 ## 6. Plugin & dependency boundaries (UI-relevant)
-- A plugin imports UI only from `@canvas/ui` and types/hooks from `@canvas/contracts` —
-  **never** from `@canvas/shell` internals or another plugin.
+- A plugin imports UI only from `@riai/canvas-ui` and types/hooks from `@riai/canvas-contracts` —
+  **never** from `@riai/canvas-shell` internals or another plugin.
 - Plugin page components are `React.lazy`/code-split (the scaffold sets this up). Keep
   globally-applied things (`componentOverrides`) statically imported.
 - Don't create a `BrowserRouter`; the shell owns routing. Use `react-router-dom`

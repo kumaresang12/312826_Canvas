@@ -122,8 +122,8 @@ interface State {
  * every plugin's own GuestErrorBoundary (e.g. errors in the layout, providers,
  * or shell routes) and shows the fallback error page rather than a blank screen.
  *
- * Lives in @canvas/ui so host apps and plugins can reference the same class
- * without importing from @canvas/shell. Shell re-exports it unchanged.
+ * Lives in @riai/canvas-ui so host apps and plugins can reference the same class
+ * without importing from @riai/canvas-shell. Shell re-exports it unchanged.
  */
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };

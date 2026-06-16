@@ -13,9 +13,9 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@canvas/contracts': resolve(__dirname, '../canvas-framework/packages/shell-contracts/src/index.ts'),
-      '@canvas/ui': resolve(__dirname, '../canvas-framework/packages/ui/src/index.ts'),
-      '@canvas/shell': resolve(__dirname, '../canvas-framework/packages/shell/src/index.ts'),
+      '@riai/canvas-contracts': resolve(__dirname, '../canvas-framework/packages/shell-contracts/src/index.ts'),
+      '@riai/canvas-ui': resolve(__dirname, '../canvas-framework/packages/ui/src/index.ts'),
+      '@riai/canvas-shell': resolve(__dirname, '../canvas-framework/packages/shell/src/index.ts'),
       '@reinvention-ai/canvas-core/styles': resolve(repoRoot, 'web/library/styles/index.css'),
       '@reinvention-ai/canvas-core': resolve(repoRoot, 'web/library/index.ts'),
       '@': resolve(repoRoot, 'web/src'),

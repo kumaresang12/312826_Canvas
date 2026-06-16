@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { LandingPage, HeaderBar } from '@canvas/ui';
-import type { LandingPageProps } from '@canvas/ui';
+import { LandingPage, HeaderBar } from '@riai/canvas-ui';
+import type { LandingPageProps } from '@riai/canvas-ui';
 import { useBranding } from '../../branding/BrandingContext';
 import { useAuth } from '../../hooks/useAuth';
 import { HeaderBrand } from '../Layout/HeaderBrand';
@@ -25,10 +25,10 @@ export interface CanvasLandingPageProps {
 }
 
 /**
- * Smart landing page wrapper for @canvas/shell apps.
+ * Smart landing page wrapper for @riai/canvas-shell apps.
  *
  * Wires branding (useBranding), auth (useAuth), and session-expired state
- * to the dumb @canvas/ui LandingPage component. Host apps that need a custom
+ * to the dumb @riai/canvas-ui LandingPage component. Host apps that need a custom
  * design should use LandingPage directly instead.
  *
  * Usage:

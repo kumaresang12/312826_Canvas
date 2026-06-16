@@ -1,8 +1,8 @@
-# `@canvas/contracts`
+# `@riai/canvas-contracts`
 
 **Location:** `packages/shell-contracts/`
 
-This package is the **seam** between the shell and every guest plugin. It contains TypeScript types only — no runtime code, no React, no dependencies. Both `@canvas/shell` (which implements the contracts) and guest plugins (which consume them) depend on this package.
+This package is the **seam** between the shell and every guest plugin. It contains TypeScript types only — no runtime code, no React, no dependencies. Both `@riai/canvas-shell` (which implements the contracts) and guest plugins (which consume them) depend on this package.
 
 The seam is what makes the Shell + Guest architecture possible: both sides can share a common type vocabulary without either depending on the other's runtime code.
 
@@ -10,7 +10,7 @@ The seam is what makes the Shell + Guest architecture possible: both sides can s
 
 ## Rule
 
-> **`@canvas/contracts` has zero dependencies. It must stay that way.**
+> **`@riai/canvas-contracts` has zero dependencies. It must stay that way.**
 
 This is enforced by `tests/architecture/dependency-rules.test.ts`.
 
@@ -18,15 +18,15 @@ This is enforced by `tests/architecture/dependency-rules.test.ts`.
 
 ## Contents
 
-> **Hooks exported from `@canvas/contracts`** (consume these in plugins — never import the shell):
+> **Hooks exported from `@riai/canvas-contracts`** (consume these in plugins — never import the shell):
 > `useAuth()` (auth state), `usePlugins()` (live registry), `useFeatureFlag(name)` / `useFlags()`
 > (feature flags, provided by `CanvasProvider` from `VITE_CANVAS_FLAGS` + its `flags` prop).
-> Toasts (`useToast`) live in `@canvas/ui`.
+> Toasts (`useToast`) live in `@riai/canvas-ui`.
 
 ### `auth.ts` — Authentication contract
 
 ```ts
-import type { AuthAdapter, AuthUser, AuthContextValue } from '@canvas/contracts';
+import type { AuthAdapter, AuthUser, AuthContextValue } from '@riai/canvas-contracts';
 ```
 
 **`AuthAdapter`** — the interface every auth adapter must implement:
@@ -64,7 +64,7 @@ interface AuthContextValue {
 ### `routes.ts` — Routing contract
 
 ```ts
-import type { RouteManifest, RouteDefinition } from '@canvas/contracts';
+import type { RouteManifest, RouteDefinition } from '@riai/canvas-contracts';
 ```
 
 **`RouteManifest`** — declared by a plugin to register its pages:
@@ -95,7 +95,7 @@ interface RouteDefinition {
 ### `plugin.ts` — Plugin module contract
 
 ```ts
-import type { PluginModule, PluginConfig, LoadedPlugin } from '@canvas/contracts';
+import type { PluginModule, PluginConfig, LoadedPlugin } from '@riai/canvas-contracts';
 ```
 
 **`PluginModule`** — the default export shape every plugin must provide:
@@ -105,7 +105,7 @@ interface PluginModule {
   id: string;
   routeManifest?: RouteManifest;
   entryPoint?: string;                                     // Phase 2 only
-  componentOverrides?: Record<string, ComponentType>;      // replace @canvas/ui components
+  componentOverrides?: Record<string, ComponentType>;      // replace @riai/canvas-ui components
   themeTokens?: Record<string, string>;                    // CSS vars for page-level scoping
   onLoad?: () => void;
   onUnload?: () => void;
@@ -136,7 +136,7 @@ interface PluginConfig {
 ### `config.ts` — Runtime configuration contract
 
 ```ts
-import type { RuntimeConfig, GetConfig } from '@canvas/contracts';
+import type { RuntimeConfig, GetConfig } from '@riai/canvas-contracts';
 ```
 
 Describes the shape of runtime configuration values. Values are read from `window.__CANVAS_CONFIG__` (K8s ConfigMap) falling back to `import.meta.env` (`.env` files). See [configuration.md](../configuration.md) for the full config reference.
@@ -146,7 +146,7 @@ Describes the shape of runtime configuration values. Values are read from `windo
 ### `tenant.ts` — Tenant context contract
 
 ```ts
-import type { TenantContextValue } from '@canvas/contracts';
+import type { TenantContextValue } from '@riai/canvas-contracts';
 ```
 
 ```ts
@@ -166,7 +166,7 @@ When you need a new shared type:
 
 1. Add it to the appropriate file in `packages/shell-contracts/src/`
 2. Export it from `packages/shell-contracts/src/index.ts`
-3. Implement it in `@canvas/shell`
-4. Consume it in plugins via `import type { MyType } from '@canvas/contracts'`
+3. Implement it in `@riai/canvas-shell`
+4. Consume it in plugins via `import type { MyType } from '@riai/canvas-contracts'`
 
-**Never add runtime code to this package.** If you find yourself adding a function, a class, or a React component, it belongs in `@canvas/ui` (if shared) or `@canvas/shell` (if host-only).
+**Never add runtime code to this package.** If you find yourself adding a function, a class, or a React component, it belongs in `@riai/canvas-ui` (if shared) or `@riai/canvas-shell` (if host-only).

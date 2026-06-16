@@ -11,18 +11,18 @@
 │   └────────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────┘
             uses (types + UI), never the other way
-   @canvas/contracts   ·   @canvas/ui   ·   @canvas/shell
+   @riai/canvas-contracts   ·   @riai/canvas-ui   ·   @riai/canvas-shell
 ```
 
 ## The pieces
 
-- **`@canvas/shell`** — the running host: routing, auth, the header + sidebar chrome,
+- **`@riai/canvas-shell`** — the running host: routing, auth, the header + sidebar chrome,
   page layouts, error boundaries. You consume it via `<AppRoutes />` + `<CanvasProvider>`
   in `src/App.tsx`; you don't edit its internals.
-- **`@canvas/ui`** — the shared component library: design tokens + `ThemeProvider`,
+- **`@riai/canvas-ui`** — the shared component library: design tokens + `ThemeProvider`,
   icons, chrome primitives, toasts, the page-layout components, and the component
   override registry.
-- **`@canvas/contracts`** — types + hooks only (no runtime): `PluginModule`,
+- **`@riai/canvas-contracts`** — types + hooks only (no runtime): `PluginModule`,
   `RouteManifest`, `useAuth`, `useFeatureFlag`, `usePlugins`.
 - **Your plugins** — each is a package under `packages/` that default-exports a
   `PluginModule`. They're auto-discovered and registered at boot.
@@ -34,12 +34,12 @@
 | A feature (pages + routes) | a plugin in `packages/<name>-plugin/` |
 | App branding / which shell options | `src/App.tsx` (`CanvasProvider` `branding`) |
 | App-wide setup (load prefs, flags) | `CanvasProvider`'s `init` |
-| Shared building blocks | reuse `@canvas/ui`; only add app-local components when needed |
+| Shared building blocks | reuse `@riai/canvas-ui`; only add app-local components when needed |
 
 ## The dependency rule
 
-Plugins may import from **`@canvas/ui`** and **`@canvas/contracts`** — **never** from
-`@canvas/shell` internals, and never from another plugin. This keeps plugins
+Plugins may import from **`@riai/canvas-ui`** and **`@riai/canvas-contracts`** — **never** from
+`@riai/canvas-shell` internals, and never from another plugin. This keeps plugins
 independently buildable (and ready for runtime/remote loading later). Build features as
 plugins; don't reach into the shell.
 

@@ -43,7 +43,7 @@ function findSourceFiles(dir: string): string[] {
 }
 
 function extractDynamicPluginImports(source: string): string[] {
-  const matches = source.matchAll(/await\s+import\s*\(\s*['"](\@canvas\/[^'"]+)['"]\s*\)/g);
+  const matches = source.matchAll(/await\s+import\s*\(\s*['"](\@riai\/canvas-[^'"]+)['"]\s*\)/g);
   return [...matches].map(m => m[1]);
 }
 
@@ -52,7 +52,7 @@ function extractStaticPluginImports(source: string): { line: number; text: strin
     .split('\n')
     .map((text, i) => ({ line: i + 1, text }))
     .filter(({ text }) =>
-      /^import\s+.+\s+from\s+['"]@canvas\/[^'"]*-plugin['"]/.test(text.trim())
+      /^import\s+.+\s+from\s+['"]@riai\/canvas-[^'"]*-plugin['"]/.test(text.trim())
     );
 }
 
@@ -214,7 +214,7 @@ describe('bundle boundary enforcement', () => {
       console.error(
         '\nPlugin imports sibling plugin — this breaks code splitting and design isolation:\n' +
         violations.join('\n') +
-        '\n\nPlugins must only import from @canvas/ui, @canvas/contracts, and external packages.'
+        '\n\nPlugins must only import from @riai/canvas-ui, @riai/canvas-contracts, and external packages.'
       );
     }
 

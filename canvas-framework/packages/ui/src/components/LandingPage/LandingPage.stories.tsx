@@ -10,7 +10,7 @@ const meta: Meta<typeof LandingPage> = {
     docs: {
       description: {
         component:
-          'Full-screen splash / login page. Dumb presentational component — zero auth/router deps. Wire up `onLogin` and pass branding props. For auth-aware usage see `@canvas/shell` `CanvasLandingPage`.',
+          'Full-screen splash / login page. Dumb presentational component — zero auth/router deps. Wire up `onLogin` and pass branding props. For auth-aware usage see `@riai/canvas-shell` `CanvasLandingPage`.',
       },
     },
   },

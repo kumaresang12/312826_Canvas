@@ -1,5 +1,5 @@
 {
-  "name": "@canvas/cli",
+  "name": "@riai/canvas-cli",
   "version": "0.0.1",
   "description": "Developer CLI for Canvas workspaces — scaffold plugins, list registered plugins.",
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@canvas/create-app": "workspace:*"
+    "@riai/canvas-create-app": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

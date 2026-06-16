@@ -4,9 +4,9 @@ The shell owns the cross-cutting concerns so every app and plugin doesn't reinve
 them: bootstrap, auth, toasts, feature flags, routing, error handling, and dev tools.
 This is the reference for those services.
 
-Plugins consume them from `@canvas/contracts` / `@canvas/ui` — **never** from
-`@canvas/shell` (that would break the dependency law). Host apps wire `CanvasProvider`
-+ `AppRoutes` from `@canvas/shell`.
+Plugins consume them from `@riai/canvas-contracts` / `@riai/canvas-ui` — **never** from
+`@riai/canvas-shell` (that would break the dependency law). Host apps wire `CanvasProvider`
++ `AppRoutes` from `@riai/canvas-shell`.
 
 ---
 
@@ -17,7 +17,7 @@ The one-stop host provider. Resolves the auth adapter (via `VITE_CANVAS_AUTH`), 
 optional async `init`, and shows a `splash` until the whole boot completes.
 
 ```tsx
-import { CanvasProvider } from '@canvas/shell';
+import { CanvasProvider } from '@riai/canvas-shell';
 
 <CanvasProvider
   branding={{ appName: 'Ump', logo: { lightSrc: '/logo.svg' } }} // optional — brand the shell
@@ -45,7 +45,7 @@ Boot order: **adapter → auth loaded → `init` → app renders**.
 ## Auth — `useAuth()`
 
 ```tsx
-import { useAuth } from '@canvas/contracts';
+import { useAuth } from '@riai/canvas-contracts';
 const { user, isAuthenticated, state, logout } = useAuth();
 ```
 
@@ -59,7 +59,7 @@ details in [auth.md](./auth.md).
 One shell-wide toast stack. No per-plugin toast libraries.
 
 ```tsx
-import { useToast } from '@canvas/ui';
+import { useToast } from '@riai/canvas-ui';
 
 const toast = useToast();
 toast.success('Saved');
@@ -77,7 +77,7 @@ toast.dismiss(id);
 ## Feature flags — `useFeatureFlag()` / `useFlags()`
 
 ```tsx
-import { useFeatureFlag, useFlags } from '@canvas/contracts';
+import { useFeatureFlag, useFlags } from '@riai/canvas-contracts';
 
 if (useFeatureFlag('new-dashboard')) { /* ... */ }
 const all = useFlags(); // Record<string, boolean>
@@ -100,7 +100,7 @@ Auto-discovery skips those plugin ids — disable per-environment without deleti
 ## Routing & error handling — `AppRoutes`
 
 ```tsx
-import { AppRoutes } from '@canvas/shell';
+import { AppRoutes } from '@riai/canvas-shell';
 
 <AppRoutes
   layout={MyChrome}         // optional — your own chrome component (must render <Outlet/>);
@@ -126,14 +126,14 @@ import { AppRoutes } from '@canvas/shell';
 ## Theme — `useTheme()`
 
 ```tsx
-import { useTheme } from '@canvas/ui';
+import { useTheme } from '@riai/canvas-ui';
 const { mode, setMode, currentTheme, tenantId, setTheme } = useTheme();
 // mode: 'light' | 'dark'; setTheme(tenantId) switches tenant theme.
 // (legacy aliases themeMode/setThemeMode/toggleTheme still work during migration)
 ```
 
 The tenant-aware `ThemeProvider` ships the RIAI design tokens + base reset (in
-`@canvas/ui/src/styles.css`) automatically. Tokens are the full RIAI set
+`@riai/canvas-ui/src/styles.css`) automatically. Tokens are the full RIAI set
 (`--color-*`, `--font-*`, `--spacing-*`, `--size-*`, `--radius-*`); light/dark is driven
 by merging `darkColors`, and tenants (`default`/`reinvention`/`accenture`) by `setTheme`.
 Plugins re-skin their own pages via `themeTokens` / `componentOverrides`, and apps brand

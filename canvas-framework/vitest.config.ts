@@ -19,18 +19,27 @@ export default defineConfig({
     include: ['packages/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'html'],
+      reporter: ['text', 'html', 'lcov', 'json-summary'],
+      reportsDirectory: './coverage',
       include: ['packages/*/src/**'],
-      exclude: ['**/*.test.{ts,tsx}', '**/*.d.ts'],
+      exclude: ['**/*.test.{ts,tsx}', '**/*.d.ts', '**/*.stories.tsx'],
+      // Coverage ratchet: 40% now → 50% at v0.2 → 60% at v0.3 → 70% at v0.5 → 80% at v1.0
+      // Update all vitest.config.ts files together when bumping.
+      thresholds: {
+        lines: 40,
+        functions: 40,
+        branches: 40,
+        statements: 40,
+      },
     },
   },
   resolve: {
     alias: {
       // Mirror the shell's Vite aliases so tests can import packages from source
-      '@canvas/ui': resolve(__dirname, 'packages/ui/src/index.ts'),
-      '@canvas/contracts': resolve(__dirname, 'packages/shell-contracts/src/index.ts'),
-      '@canvas/example-plugin': resolve(__dirname, 'packages/plugins/hello-world-plugin/src/index.tsx'),
-      '@canvas/kitchen-sink': resolve(__dirname, 'packages/plugins/kitchen-sink-plugin/src/index.tsx'),
+      '@riai/canvas-ui': resolve(__dirname, 'packages/ui/src/index.ts'),
+      '@riai/canvas-contracts': resolve(__dirname, 'packages/shell-contracts/src/index.ts'),
+      '@riai/canvas-example-plugin': resolve(__dirname, 'packages/plugins/hello-world-plugin/src/index.tsx'),
+      '@riai/canvas-kitchen-sink': resolve(__dirname, 'packages/plugins/kitchen-sink-plugin/src/index.tsx'),
     },
   },
 });

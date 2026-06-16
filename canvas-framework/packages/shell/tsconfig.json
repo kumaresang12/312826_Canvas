@@ -11,11 +11,11 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "paths": {
-      "@canvas/shell": ["./src/index.ts"],
-      "@canvas/ui": ["../ui/src/index.ts"],
-      "@canvas/contracts": ["../shell-contracts/src/index.ts"],
-      "@canvas/example-plugin": ["../plugins/hello-world-plugin/src/index.tsx"],
-      "@canvas/kitchen-sink": ["../plugins/kitchen-sink-plugin/src/index.tsx"]
+      "@riai/canvas-shell": ["./src/index.ts"],
+      "@riai/canvas-ui": ["../ui/src/index.ts"],
+      "@riai/canvas-contracts": ["../shell-contracts/src/index.ts"],
+      "@riai/canvas-example-plugin": ["../plugins/hello-world-plugin/src/index.tsx"],
+      "@riai/canvas-kitchen-sink": ["../plugins/kitchen-sink-plugin/src/index.tsx"]
     }
   },
   "include": ["src"],

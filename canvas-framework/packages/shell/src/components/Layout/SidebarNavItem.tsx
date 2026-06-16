@@ -1,12 +1,12 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { resolveIcon } from '@canvas/ui';
+import { resolveIcon } from '@riai/canvas-ui';
 
 export interface SidebarNavItemProps {
   to: string;
   label: string;
   /**
-   * Icon: a @canvas/ui icon name (e.g. 'dashboard', 'grid', 'bot') renders the
+   * Icon: a @riai/canvas-ui icon name (e.g. 'dashboard', 'grid', 'bot') renders the
    * real SVG icon; any other string (e.g. an emoji) renders as-is.
    */
   icon?: string;
@@ -15,8 +15,8 @@ export interface SidebarNavItemProps {
 }
 
 /**
- * A single sidebar nav entry — a router NavLink styled with the @canvas/ui
- * sidebar chrome classes. Lives in the shell (not @canvas/ui) because it needs
+ * A single sidebar nav entry — a router NavLink styled with the @riai/canvas-ui
+ * sidebar chrome classes. Lives in the shell (not @riai/canvas-ui) because it needs
  * react-router. Active state turns the icon cell into the RIAI gradient circle.
  */
 export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({ to, label, icon, end }) => {
