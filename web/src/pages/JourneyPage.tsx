@@ -42,7 +42,15 @@ const JourneyPage: React.FC = () => {
 
   useEffect(() => {
     locationStateRef.current = location.state;
-  }, [location.state]);
+    // Fresh navigation from home starts a new session — clear stale tab state.
+    // Only clear when no session is active yet (currentChatID is null) and no URL param,
+    // meaning we truly just arrived fresh from home before any session was created.
+    const chatInitiator = (location.state as { chatInitiator?: string } | null)?.chatInitiator;
+    if (chatInitiator === "home" && !chatSessionIdParam && !currentChatID) {
+      clearPersistedTabs();
+      sessionStorage.removeItem("canvas-active-chat-tab");
+    }
+  }, [location.state, clearPersistedTabs, chatSessionIdParam, currentChatID]);
 
   useEffect(() => {
     createChatSessionRef.current = createChatSession;
@@ -68,9 +76,20 @@ const JourneyPage: React.FC = () => {
       }
     } catch { /* ignore */ }
     const stored = getChatIdsFromPersistedTabs(storedTabs);
-    const hasActiveChatTabKey = sessionStorage.getItem("canvas-active-chat-tab") != null;
+    const activeChatTabKey = sessionStorage.getItem("canvas-active-chat-tab");
+    // Only trust canvas-active-chat-tab if it is valid for this session:
+    // - a chat id that exists in persistedTabs, OR
+    // - a ui: kind (e.g. "ui:projects") which is always valid when persistedTabs is non-empty.
+    const isUiTab = activeChatTabKey?.startsWith("ui:") ?? false;
+    const hasValidActiveChatTabKey =
+      activeChatTabKey != null &&
+      (isUiTab ? stored.length > 0 : stored.includes(activeChatTabKey));
+    if (!hasValidActiveChatTabKey) {
+      // Stale or missing — remove so initializePlayground won't read it.
+      sessionStorage.removeItem("canvas-active-chat-tab");
+    }
     const isRefresh =
-      hasActiveChatTabKey ||
+      hasValidActiveChatTabKey ||
       (chatSessionIdParam != null && stored.includes(chatSessionIdParam));
     if (!isRefresh) clearPersistedTabs();
   }, []); // intentionally mount-only
@@ -125,11 +144,17 @@ const JourneyPage: React.FC = () => {
       isAmsRemediateIntent && !currentChatID
         ? state!.amsChatSessionId!.trim()
         : null;
-    // On refresh, prefer the tab the user was last on over the URL param.
-    // canvas-active-chat-tab is set by Canvas whenever the active tab changes.
+    // On refresh, prefer the chat tab the user was last on over the URL param.
+    // Only read canvas-active-chat-tab when no session is active yet (currentChatID is null)
+    // — i.e. on initial load or page refresh. Once a session is running (e.g. after + new tab),
+    // the key still holds the OLD chat and must be ignored so it doesn't override the new session.
     const savedActiveChatTab = sessionStorage.getItem("canvas-active-chat-tab");
+    const savedChatSessionId =
+      !currentChatID && savedActiveChatTab && !savedActiveChatTab.startsWith("ui:")
+        ? savedActiveChatTab
+        : null;
     const requestedSessionId =
-      savedActiveChatTab || chatSessionIdParam || stateSessionId || amsSessionIdForBootstrap || null;
+      savedChatSessionId || chatSessionIdParam || stateSessionId || amsSessionIdForBootstrap || null;
 
     const initKey = requestedSessionId || "__create__";
 
