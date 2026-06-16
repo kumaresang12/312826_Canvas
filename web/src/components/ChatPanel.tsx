@@ -766,6 +766,7 @@ interface ChatPanelProps {
   }) => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
   clearUploadStreaming?: () => void;
+  onDiscardUploadStream?: () => void;
   onFailUploadStream?: (errorMessage?: string) => void;
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
@@ -807,6 +808,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onStartUploadStream,
   processSSEMessage,
   clearUploadStreaming,
+  onDiscardUploadStream,
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
@@ -925,6 +927,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     notification: secretNotification,
     dismissNotification: dismissSecretNotification,
   } = useSecureChatInput("");
+  // Stable refs so the llm-system-event listener doesn't need inputText in its deps.
+  // Avoids the race where the listener is torn down/re-added right as SSE events arrive.
+  const inputTextRef = useRef(inputText);
+  inputTextRef.current = inputText;
+  const resolveInputForSendRef = useRef(resolveInputForSend);
+  resolveInputForSendRef.current = resolveInputForSend;
+
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
   const initializedAgentForChatRef = useRef<string | null>(null);
@@ -1301,7 +1310,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const originalMessage =
         typeof d.original_message === "string" && d.original_message.trim()
           ? d.original_message.trim()
-          : resolveInputForSend(inputText).trim();
+          : resolveInputForSendRef.current(inputTextRef.current).trim();
       const reason = typeof d.reason === "string" ? d.reason : "";
       const incomingActions = Array.isArray(d.actions)
         ? d.actions.filter((a): a is string => typeof a === "string")
@@ -1328,7 +1337,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, inputText, resolveInputForSend]);
+  }, [chatSessionId]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -1463,7 +1472,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       return () => clearInterval(id);
     }
     return undefined;
-  }, [messages, isStreaming, chatSessionId, showVersionHistory]);
+  }, [messages, isStreaming, chatSessionId, showVersionHistory, contextSwitchWarnings]);
 
   // const handleRefreshChat = () => {
   // Refresh chat logic - can be wired to reset/refresh session if needed
@@ -2170,6 +2179,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       ).contextSwitchConfirmation;
       if (maybeContext) {
+        onDiscardUploadStream?.();
         setContextSwitchWarnings((prev) => [
           ...prev,
           {
@@ -2197,6 +2207,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     markContextSwitchWarningResolved,
     uploadFiles,
     clearUploadStreaming,
+    onDiscardUploadStream,
     onFailUploadStream,
     resetInputText,
     setChatInputDraft,
@@ -2317,6 +2328,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     markContextSwitchWarningResolved,
     onStartUploadStream,
     uploadFiles,
+    onDiscardUploadStream,
     onFailUploadStream,
     clearUploadStreaming,
     selectedModel,
@@ -2551,6 +2563,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
           ).contextSwitchConfirmation;
           if (maybeContext) {
+            onDiscardUploadStream?.();
             setContextSwitchWarnings((prev) => [
               ...prev,
               {
@@ -2615,6 +2628,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               }
             ).contextSwitchConfirmation;
             if (maybeContext) {
+              onDiscardUploadStream?.();
               setContextSwitchWarnings((prev) => [
                 ...prev,
                 {
