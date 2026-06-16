@@ -7,7 +7,7 @@ import httpx
 from collections.abc import AsyncGenerator
 from typing import AsyncIterator
 from uuid import UUID
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
@@ -21,13 +21,18 @@ from app.models.journey import (
     JourneyVersionResponse,
     JourneyTemplateDraftRequest,
     JourneyStepExecutionRequest,
+    JourneyReconnectStreamRequest,
     IHJourneyStatusResponse,
     BackfillCompletedStepsResponse,
 )
 from app.core.config import settings
 
 from app.api.exceptions import NotFoundError, DatabaseError
-from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
+from app.core.security import (
+    extract_tenant_and_user,
+    extract_tenant_and_user_from_cookie_or_bearer,
+    extract_tenant_user_and_info,
+)
 from app.services.audit_service import emit_audit_event
 from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
@@ -53,13 +58,18 @@ from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
-from app.services.ih_service import get_ih_journey_status, get_ih_step_output
+from app.services.ih_service import (
+    get_ih_journey_status,
+    get_ih_step_output,
+    stream_ih_journey_reconnect,
+)
 from app.services.visualization_service import VisualizationService
 from app.db.engine import engine
 from sqlmodel import Session
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
+security_optional = HTTPBearer(auto_error=False)
 router = APIRouter()
 
 
@@ -1761,6 +1771,63 @@ async def api_get_ih_journey_status(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to fetch IH journey status",
+        ) from e
+
+
+@router.post("/{journey_id}/stream/reconnect", status_code=status.HTTP_200_OK)
+async def reconnect_journey_stream_handler(
+    journey_id: str,
+    payload: JourneyReconnectStreamRequest,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security_optional),
+):
+    """Reconnect to an in-flight execution stream via the correct IH endpoint."""
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+        workflow_id, _flow_json = get_workflowid_for_journey(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+        if not credentials or not isinstance(credentials.credentials, str) or not credentials.credentials.strip():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authorization header is required",
+            )
+        access_token = credentials.credentials.strip()
+        reconnect_mode = "chat" if payload.source.value == "chat_panel" else "journey"
+
+        stream = stream_ih_journey_reconnect(
+            workflow_id=workflow_id,
+            access_token=access_token,
+            tenant_id=settings.ih_tenant_id,
+            reconnect_mode=reconnect_mode,
+        )
+        return StreamingResponse(
+            stream,
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(
+            "Unexpected error reconnecting journey stream for journey=%s source=%s: %s",
+            journey_id,
+            payload.source.value,
+            e,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to reconnect journey stream",
         ) from e
 
 
