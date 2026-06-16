@@ -43,8 +43,9 @@ from app.helpers.conversation_helpers import (
     get_conversation_history_with_raw_content,
     update_conversation_system_event,
 )
-from app.guardrails.reason_sanitizer import sanitize_user_visible_reason
-from app.guardrails.runner import check_user_prompt
+from app.utils.reason_sanitizer import sanitize_user_visible_reason
+from app.services.guardrails import guardrails
+from guardrails_sdk import RailDecision
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
@@ -1128,12 +1129,13 @@ async def stream_chat_handler(
             bool(payload.guardrails_confirmed)
             or bool(payload.share_project_context)
         )
-        rail_decision = await check_user_prompt(
+        rail_decision = await guardrails.check_prompt(
             message=payload.message,
             workflow_context=guardrail_workflow_context,
             uploaded_documents=uploaded_document_names,
             conversation_history=conversation_history_text,
             chat_id=str(chat_id),
+            session_id=str(chat_id),
             guardrails_confirmed=_skip_context_switch_check,
             project_context=guardrail_project_context,
         )

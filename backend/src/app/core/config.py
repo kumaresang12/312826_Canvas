@@ -275,56 +275,22 @@ class Settings(BaseSettings):
     aws_secret_access_key: str = Field(default="", description="AWS secret access key (leave blank to use instance role)")
     aws_role_arn: str = Field(default="", description="IAM role ARN to assume for AWS operations (e.g., arn:aws:iam::ACCOUNT:role/RoleName)")
 
-    # ─── Guardrails (NeMo) — wiring + rollout knobs ────────────────────────
-    # Rule logic lives in YAML / Colang (src/app/guardrails/{prompt,doc}/
-    # rails.co); these settings only control wiring and rollout.
-    guardrails_input_enabled: bool = Field(
-        default=True,
-        description="Run input rails on user chat prompts.",
-    )
-    guardrails_doc_enabled: bool = Field(
-        default=True,
-        description="Run input rails on uploaded document text.",
-    )
-    guardrails_enforce: bool = Field(
-        default=False,
+    # ─── Guardrails Service (external microservice) ──────────────────────────
+    guardrails_service_url: str = Field(
+        default="",
         description=(
-            "When True, a rail rejection blocks the request. When False (shadow "
-            "mode), decisions are logged but never block."
+            "Base URL of the standalone Guardrails Service. "
+            "e.g. http://guardrails-service:8001  "
+            "When empty, guardrails checks are skipped (fail-open)."
         ),
     )
-    guardrails_enforced_rules: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Rule names to enforce individually when `guardrails_enforce` is "
-            "False. e.g. ['prompt_injection']."
-        ),
+    guardrails_service_api_key: str = Field(
+        default="",
+        description="API key sent as X-Guardrails-Key to the Guardrails Service.",
     )
-    guardrails_prompt_config_path: str = Field(
-        default="src/app/guardrails/prompt",
-        description="Path to the chat-prompt NeMo Guardrails config bundle.",
-    )
-    guardrails_doc_config_path: str = Field(
-        default="src/app/guardrails/doc",
-        description="Path to the document-upload NeMo Guardrails config bundle.",
-    )
-    guardrails_max_doc_chars: int = Field(
-        default=6000,
-        description="Max characters of extracted document text passed to rails.",
-    )
-    guardrails_max_prompt_chars: int = Field(
-        default=32000,
-        description=(
-            "Tier 1 hard limit on chat-prompt character length. Inputs exceeding "
-            "this are blocked before any LLM call."
-        ),
-    )
-    guardrails_disengagement_threshold: int = Field(
-        default=3,
-        description=(
-            "Number of consecutive policy violations in a single chat session "
-            "before the assistant disengages from that line of conversation."
-        ),
+    guardrails_service_timeout: float = Field(
+        default=30.0,
+        description="HTTP timeout in seconds for calls to the Guardrails Service.",
     )
 
     # Marketplace settings

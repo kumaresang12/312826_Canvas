@@ -33,9 +33,9 @@ from app.utils.file_validation import (
     validate_file_type_allowed,
 )
 from app.utils.minio_client import build_object_path
-from app.guardrails.extractors import extract_text
-from app.guardrails.runner import check_document, check_user_prompt
-from app.guardrails.reason_sanitizer import sanitize_user_visible_reason
+from app.services.guardrails import guardrails
+from app.utils.reason_sanitizer import sanitize_user_visible_reason
+from guardrails_sdk import RailDecision
 from app.services.project_service_new import get_project_context_for_ih
 
 logger = logging.getLogger(__name__)
@@ -183,19 +183,9 @@ async def upload_document(
         filenames: list[str] = []
 
         # When the user is replying to a previous guardrails warning
-        # (confidential confirm OR context-switch confirm), reset the AC17
-        # violation counter for this chat. Otherwise the disengagement
-        # guard in check_user_prompt can hard-block the very confirmation
-        # we asked them for.
-        if guardrails_confirmed or confidential_confirmed:
-            try:
-                from app.guardrails.runner import reset_session_violations
-                reset_session_violations(str(chat_id))
-            except Exception:
-                logger.warning(
-                    "Failed to reset session violations for chat %s",
-                    chat_id, exc_info=True,
-                )
+        # Session violation state is now managed in Redis by the Guardrails
+        # Service. No reset needed here — confirmations are passed via the
+        # guardrails_confirmed flag in the check request itself.
 
         try:
             reset_since = get_latest_context_reset_at(
@@ -315,75 +305,61 @@ async def upload_document(
 
             filename = upload.filename or "unnamed"
 
-            # Run document guardrails. Unparseable formats (legacy .doc/.xls,
-            # scanned PDFs) produce empty text and are allowed through with a
-            # log line — failing closed on a parser limit punishes users.
-            extracted = extract_text(
-                file_bytes,
-                validation_content_type,
-                max_chars=settings.guardrails_max_doc_chars,
+            # Run document guardrails via the external Guardrails Service.
+            # File bytes are sent to the service which handles extraction internally.
+            logger.info(
+                "upload.guardrails.calling chat=%s file=%s project_context_set=%s",
+                chat_id, filename, bool(guardrail_project_context),
             )
-            if extracted.is_empty:
-                logger.info(
-                    "guardrails: skipping doc rails for %s (parser=%s, empty extraction)",
-                    filename,
-                    extracted.parser,
-                )
-            else:
-                logger.info(
-                    "upload.guardrails.calling chat=%s file=%s project_context_set=%s",
-                    chat_id, filename, bool(guardrail_project_context),
-                )
-                doc_decision = await check_document(
-                    text=extracted.text,
-                    declared_type=validation_content_type,
-                    workflow_context=workflow_context,
-                    chat_id=str(chat_id),
-                    guardrails_confirmed=guardrails_confirmed,
-                    confidential_confirmed=confidential_confirmed,
-                    project_context=guardrail_project_context,
-                )
-                logger.info(
-                    "upload.guardrails.decision chat=%s file=%s allowed=%s rule=%s "
-                    "block=%s requires_confirmation=%s suggested_actions=%s",
-                    chat_id, filename,
-                    doc_decision.allowed, doc_decision.rule_violated,
-                    doc_decision.block, doc_decision.requires_confirmation,
-                    doc_decision.suggested_actions,
-                )
-                if doc_decision.requires_confirmation:
-                    safe_doc_reason = sanitize_user_visible_reason(doc_decision.reason)
-                    # Check which type of confirmation is required
-                    if doc_decision.rule_violated == "doc_client_confidential" and not confidential_confirmed:
-                        raise HTTPException(
-                            status_code=status.HTTP_409_CONFLICT,
-                            detail={
-                                "code": "confidential_confirmation_required",
-                                "rule": doc_decision.rule_violated,
-                                "reason": safe_doc_reason,
-                                "message": doc_decision.confirmation_message
-                                or "This document is marked as confidential. Proceed?",
-                                "filename": filename,
-                                "original_message": (message or "").strip(),
-                                "actions": doc_decision.suggested_actions or ["yes", "no"],
-                            },
-                        )
-                    elif not guardrails_confirmed:
-                        # Context switch or other confirmation required
-                        raise HTTPException(
-                            status_code=status.HTTP_409_CONFLICT,
-                            detail={
-                                "code": "context_switch_confirmation_required",
-                                "rule": doc_decision.rule_violated,
-                                "reason": safe_doc_reason,
-                                "message": doc_decision.confirmation_message
-                                or "This looks like a context switch. Proceed?",
-                                "filename": filename,
-                                "original_message": (message or "").strip(),
-                                "actions": doc_decision.suggested_actions or ["yes", "no"],
-                            },
-                        )
-                if doc_decision.block:
+            doc_decision = await guardrails.check_document(
+                file_name=filename,
+                file_bytes=file_bytes,
+                declared_type=validation_content_type,
+                workflow_context=workflow_context,
+                chat_id=str(chat_id),
+                session_id=str(chat_id),
+                confirmations=["doc_client_confidential"] if confidential_confirmed else [],
+                project_context=guardrail_project_context,
+            )
+            logger.info(
+                "upload.guardrails.decision chat=%s file=%s allowed=%s rule=%s "
+                "block=%s requires_confirmation=%s suggested_actions=%s",
+                chat_id, filename,
+                doc_decision.allowed, doc_decision.rule_violated,
+                doc_decision.block, doc_decision.requires_confirmation,
+                doc_decision.suggested_actions,
+            )
+            if doc_decision.requires_confirmation:
+                safe_doc_reason = sanitize_user_visible_reason(doc_decision.reason)
+                if doc_decision.rule_violated == "doc_client_confidential" and not confidential_confirmed:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail={
+                            "code": "confidential_confirmation_required",
+                            "rule": doc_decision.rule_violated,
+                            "reason": safe_doc_reason,
+                            "message": doc_decision.confirmation_message
+                            or "This document is marked as confidential. Proceed?",
+                            "filename": filename,
+                            "original_message": (message or "").strip(),
+                            "actions": doc_decision.suggested_actions or ["yes", "no"],
+                        },
+                    )
+                elif not guardrails_confirmed:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail={
+                            "code": "context_switch_confirmation_required",
+                            "rule": doc_decision.rule_violated,
+                            "reason": safe_doc_reason,
+                            "message": doc_decision.confirmation_message
+                            or "This looks like a context switch. Proceed?",
+                            "filename": filename,
+                            "original_message": (message or "").strip(),
+                            "actions": doc_decision.suggested_actions or ["yes", "no"],
+                        },
+                    )
+            if doc_decision.block:
                     category = _format_rule_category(doc_decision.rule_violated)
                     reason = sanitize_user_visible_reason(doc_decision.reason)
                     rule = (doc_decision.rule_violated or "").strip()
@@ -445,12 +421,13 @@ async def upload_document(
                 if current_name and current_name not in uploaded_document_names:
                     uploaded_document_names.append(current_name)
 
-            prompt_decision = await check_user_prompt(
+            prompt_decision = await guardrails.check_prompt(
                 message=prompt_text,
                 workflow_context=workflow_context,
                 uploaded_documents=uploaded_document_names,
                 conversation_history=conversation_history_text,
                 chat_id=str(chat_id),
+                session_id=str(chat_id),
                 guardrails_confirmed=guardrails_confirmed,
                 project_context=guardrail_project_context,
             )

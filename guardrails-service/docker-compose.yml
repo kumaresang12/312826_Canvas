@@ -1,0 +1,36 @@
+services:
+  guardrails-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: reinvention-ai/guardrails-service:latest
+    container_name: canvas-guardrails
+    ports:
+      - '8001:8001'
+    env_file:
+      - .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - guardrails-network
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: guardrails-redis
+    ports:
+      - '6381:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - guardrails-network
+    restart: unless-stopped
+
+networks:
+  guardrails-network:
+    name: guardrails-network
+    driver: bridge
