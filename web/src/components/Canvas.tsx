@@ -947,11 +947,8 @@ const Canvas: React.FC<CanvasProps> = ({
     });
 
     // After rebuilding tabs, switch active tab to the one that was active before refresh.
-    // Skip restore when this is an explicit navigation (sessionId in location state) — the
-    // sidebar intent effect will handle activating the correct tab.
-    const hasExplicitNavSession = !!(locationState?.sessionId);
     const savedActiveTab = sessionStorage.getItem("canvas-active-chat-tab");
-    if (savedActiveTab && !hasExplicitNavSession) {
+    if (savedActiveTab) {
       if (savedActiveTab.startsWith("ui:")) {
         const kind = savedActiveTab.slice(3);
         const restoredId = `restored-${kind}`;
