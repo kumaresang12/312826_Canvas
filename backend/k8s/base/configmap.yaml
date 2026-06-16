@@ -139,6 +139,13 @@ data:
   LLM_REQUEST_TIMEOUT: "60"
 
   # =========================
+  # Guardrails (NeMo)
+  # =========================
+  GUARDRAILS_INPUT_ENABLED: "true"
+  GUARDRAILS_DOC_ENABLED: "true"
+  GUARDRAILS_ENFORCE: "true"
+
+  # =========================
   # Marketplace settings
   # =========================
   MARKETPLACE_SERVICE_URL: "${ENVIRONMENT_URL}/riai/marketplace-neumcp/mcp"
