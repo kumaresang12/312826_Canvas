@@ -810,6 +810,7 @@ const Canvas: React.FC<CanvasProps> = ({
       else if (tab.isProjects) entries.push("ui:projects");
       else if (tab.isWorklist) entries.push("ui:worklist");
       else if (tab.isFavorites) entries.push("ui:favorites");
+      else if (tab.isAgents) entries.push("ui:agents");
     }
     // Always write — even empty — so stale tabs from a previous session are cleared
     // when the user navigates to a non-persistable tab (Dashboard, Agents, etc.).
@@ -839,8 +840,10 @@ const Canvas: React.FC<CanvasProps> = ({
       sessionStorage.setItem("canvas-active-chat-tab", "ui:worklist");
     } else if (activeTab.isFavorites) {
       sessionStorage.setItem("canvas-active-chat-tab", "ui:favorites");
+    } else if (activeTab.isAgents) {
+      sessionStorage.setItem("canvas-active-chat-tab", "ui:agents");
     } else {
-      // Transient tab (dashboard, agents, etc.) — don't overwrite the last restorable tab.
+      // Transient tab (dashboard, agent-creation, ams-dashboard, etc.) — don't overwrite.
       // Leave canvas-active-chat-tab as-is so refresh lands on the last restorable tab.
     }
   }, [activeDocTabId, docTabs]);
@@ -860,6 +863,7 @@ const Canvas: React.FC<CanvasProps> = ({
       projects:     { title: "Projects",      isProjects: true },
       worklist:     { title: "Worklist",      isWorklist: true },
       favorites:    { title: "Favorites",     isFavorites: true },
+      agents:       { title: "Agents",        isAgents: true },
     };
 
     // Read directly from sessionStorage for the same reason as titleByChatId below —
@@ -948,14 +952,13 @@ const Canvas: React.FC<CanvasProps> = ({
       if (savedActiveTab.startsWith("ui:")) {
         const kind = savedActiveTab.slice(3);
         const restoredId = `restored-${kind}`;
-        // Only switch to a UI tab if it was actually restored in persistedTabs.
-        // Non-persistable tabs (dashboard, agents, ams-dashboard) are not in orderedTabs
-        // after refresh — fall back to the primary chat tab in that case.
-        const restoredTab = docTabsRef.current.find((t) => t.id === restoredId);
-        if (restoredTab) {
+        // Check stored directly — docTabsRef.current is stale until React commits setDocTabs.
+        // If this ui: kind is in persistedTabs it will be restored, so we can safely activate it.
+        const isInStored = stored.some((e) => e === `ui:${kind}`);
+        if (isInStored) {
           setActiveDocTabId(restoredId);
         }
-        // else: leave active tab as the primary session (activeChatSessionId)
+        // else: fall back to primary chat tab
       } else if (savedActiveTab !== activeChatSessionId) {
         // Chat tab — its id equals the chatSessionId
         setActiveDocTabId(savedActiveTab);
