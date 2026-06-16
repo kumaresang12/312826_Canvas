@@ -176,6 +176,7 @@ export interface ProjectContextPayloadItem {
   originalDesc?: string;
   existingAttachments?: ProjectContextAttachmentMeta[];
   dateLabel?: string;
+  chatSessionId?: string | null;
 }
 
 export interface ProjectContextAttachmentMeta {

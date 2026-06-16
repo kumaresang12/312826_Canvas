@@ -18,7 +18,6 @@ import {
   API_BASE_URL,
   postHitlResponse,
   useAddChatHistoryProjectContext,
-  useGetChatHistoryBoundary,
   useGetChatSessionHistory,
   useGetJourneyVersion,
   useGetJourneyVersions,
@@ -762,7 +761,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
   const getChatSessionHistory = useGetChatSessionHistory();
-  const getChatHistoryBoundary = useGetChatHistoryBoundary();
   const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
   const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(
@@ -1202,10 +1200,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
     if (!chatSessionId || !projectId) return;
 
-    // Restore the persisted boundary so the sync icon shows correctly on navigation.
-    void getChatHistoryBoundary(projectId, chatSessionId).then((result) => {
-      if (!result?.boundary_message_id) return;
-      const boundaryId = result.boundary_message_id;
+    // Restore the persisted boundary from the history response (boundary_message_id is
+    // included directly so no separate chat-boundary API call is needed).
+    void getChatSessionHistory(chatSessionId).then((historyResult) => {
+      const boundaryId = historyResult.boundary_message_id;
+      if (!boundaryId) return;
+
       // If the DB UUID directly matches a loaded message (API-loaded session
       // with real UUIDs), use it straight away.
       const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
@@ -1214,6 +1214,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setChatContextBoundaryUiMessageId(boundaryId);
         return;
       }
+
       // Messages still have temporary frontend IDs (cached live-stream path).
       // Use the UI ID recorded when the user first clicked the button in this
       // page session (covers same-tab navigation within seconds).
@@ -1224,30 +1225,39 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return;
       }
 
-      // cachedUiId is empty (fresh page load, boundary was set in a previous
-      // session). Resolve the temp-ID → DB-UUID mapping by position: the N-th
-      // assistant message in DB order corresponds to the N-th in the UI list.
+      // Fresh page load: resolve temp-ID → DB-UUID mapping by position.
       setChatContextBoundaryMessageId(boundaryId);
-      void getChatSessionHistory(chatSessionId).then((historyResult) => {
-        const dbAssistants = (historyResult.messages ?? []).filter(
-          (m) => m.role === "assistant" && isUuid(m.message_id),
-        );
-        const boundaryIndex = dbAssistants.findIndex(
-          (m) => m.message_id === boundaryId,
-        );
-        if (boundaryIndex < 0) return;
-        const uiAssistants = messagesRef.current.filter(
-          (m) => m.role === "assistant",
-        );
-        const uiMsg = uiAssistants[boundaryIndex];
-        if (uiMsg) {
-          setChatContextBoundaryUiMessageId(uiMsg.id);
-          // Warm the cache so subsequent navigations don't need another API call.
-          boundaryUiIdCacheRef.current[chatSessionId] = uiMsg.id;
-        }
-      });
+      const dbAssistants = (historyResult.messages ?? []).filter(
+        (m) => m.role === "assistant" && isUuid(m.message_id),
+      );
+      const boundaryIndex = dbAssistants.findIndex(
+        (m) => m.message_id === boundaryId,
+      );
+      if (boundaryIndex < 0) return;
+      const uiAssistants = messagesRef.current.filter(
+        (m) => m.role === "assistant",
+      );
+      const uiMsg = uiAssistants[boundaryIndex];
+      if (uiMsg) {
+        setChatContextBoundaryUiMessageId(uiMsg.id);
+        boundaryUiIdCacheRef.current[chatSessionId] = uiMsg.id;
+      }
     });
-  }, [chatSessionId, projectId, getChatHistoryBoundary]);
+  }, [chatSessionId, projectId, getChatSessionHistory]);
+
+  useEffect(() => {
+    const handleBoundaryRemoved = (e: Event) => {
+      const detail = (e as CustomEvent<{ chatSessionId: string; projectId: string }>).detail;
+      if (!detail?.chatSessionId) return;
+      if (detail.chatSessionId === chatSessionId) {
+        setChatContextBoundaryMessageId(null);
+        setChatContextBoundaryUiMessageId(null);
+        delete boundaryUiIdCacheRef.current[detail.chatSessionId];
+      }
+    };
+    window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+    return () => window.removeEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+  }, [chatSessionId]);
 
   const resolvePersistedBoundaryMessageId = useCallback(
     async (assistantMsg: ChatMessage): Promise<string | null> => {
