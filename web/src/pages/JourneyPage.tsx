@@ -333,11 +333,7 @@ const JourneyPage: React.FC = () => {
           latestState?.openAmsRemediateChat === true &&
           typeof latestState?.amsChatSessionId === "string" &&
           latestState.amsChatSessionId.trim().length > 0;
-        const destinationPath = isAmsRemediateBootstrap
-          ? ROUTE_PATHS.PLAYGROUND
-          : `${ROUTE_PATHS.PLAYGROUND}/${resolvedSessionId}`;
-
-        navigateRef.current(destinationPath, {
+        navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
           replace: true,
           state: {
             ...(isAmsRemediateBootstrap
@@ -411,7 +407,7 @@ const JourneyPage: React.FC = () => {
       setCurrentChatID(chatId);
       trackPlaygroundChatSession(chatId);
 
-      navigateRef.current(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+      navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
         replace: true,
         state: {
           sessionId: chatId,
