@@ -166,6 +166,9 @@ async function isSessionRequired(res: Response): Promise<boolean> {
 }
 
 async function umpFetch(path: string, init?: RequestInit): Promise<Response> {
+  // For multipart uploads (FormData body) we must NOT set Content-Type — the
+  // browser sets `multipart/form-data` with the correct boundary itself.
+  const isFormData = init?.body instanceof FormData;
   const res = await fetch(`${umpBase()}${path}`, {
     ...init,
     // Cookie-based BFF auth: send `canvas_bff_session` so the proxy can inject
@@ -173,7 +176,7 @@ async function umpFetch(path: string, init?: RequestInit): Promise<Response> {
     // survives any future origin split.)
     credentials: 'include',
     headers: {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       'X-Tenant-ID': activeTenantId,
       ...authHeaders(),
       ...(init?.headers ?? {}),
@@ -257,6 +260,44 @@ export async function clarifyBrief(
     body: JSON.stringify({ answer, selectedType }),
   });
   return res.json() as Promise<Brief>;
+}
+
+/** Created attached-only reference returned by the :attach endpoint. */
+export interface AttachReferenceResult {
+  id: string;
+  briefId: string;
+  sectionCode: string;
+  parseMode: string;
+  title: string;
+  fileName: string | null;
+  contentType: string | null;
+  fileRef: string | null;
+  createdAt: string;
+}
+
+/**
+ * Attach a document to a specific brief section WITHOUT parsing (RIAI-6155).
+ *
+ * Backend: POST /v1/briefs/{id}:attach (multipart, AIP-136 colon-verb). The
+ * file is stored as an "attached-only" supporting asset — never parsed and
+ * never fed to the AI intent loop (F2-S2 FR-08). `parseMode` is always
+ * "attached"; byte storage (`fileRef`) lands with FR-02 (RIAI-6156).
+ */
+export async function attachReference(
+  id: string,
+  file: File,
+  sectionCode: string,
+  title?: string,
+): Promise<AttachReferenceResult> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('section_code', sectionCode);
+  if (title) form.append('title', title);
+  const res = await umpFetch(`/v1/briefs/${normaliseBriefId(id)}:attach`, {
+    method: 'POST',
+    body: form,
+  });
+  return res.json() as Promise<AttachReferenceResult>;
 }
 
 // ─── WRT-3 Work Orchestration Chatbot — RIAI-4684 / RIAI-4686 ────────────────

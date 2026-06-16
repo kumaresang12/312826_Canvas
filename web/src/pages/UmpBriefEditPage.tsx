@@ -11,7 +11,7 @@ import {
 } from 'react-icons/lu';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, getChannels, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
+import { attachReference, getBrief, getChannels, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
 import type { WrtSectionContext } from '../api/ump-api';
 import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
@@ -276,6 +276,20 @@ function shortBriefName(text: string): string {
   }
   return s.replace(/[\s.,;:-]+$/, '').trim();
 }
+
+// Brief sections that expose an attach-without-parse zone (RIAI-6155, FR-08).
+// Today only the two rich-text sections carry the attach affordance.
+type AttachBlock = 'competitiveContext' | 'messaging';
+
+// Single source of truth for the UI-block → backend section_code mapping sent
+// to POST /v1/briefs/{id}:attach. Codes are provisional pending OI-FRD-05 OQ-8
+// (canonical section-code vocabulary + which sections get attachment zones);
+// the backend currently treats section_code as an opaque bounded string.
+const BLOCK_SECTION_CODE: Record<AttachBlock, string> = {
+  competitiveContext: 'competitive_context',
+  messaging: 'messaging',
+};
+
 export default function UmpBriefEditPage() {
   const { projectId, briefId } = useParams<{ projectId: string; briefId: string }>();
   const [searchParams] = useSearchParams();
@@ -431,7 +445,6 @@ export default function UmpBriefEditPage() {
   // to localStorage per (briefId, blockKey). The UploadPicker is anchored
   // to whichever block opened it. TODO(RIAI-3656): swap localStorage for
   // a real attachments API on the brief.
-  type AttachBlock = 'competitiveContext' | 'messaging';
   const [attachments, setAttachments] = useState<Record<AttachBlock, Attachment[]>>({
     competitiveContext: [],
     messaging: [],
@@ -555,17 +568,29 @@ export default function UmpBriefEditPage() {
     setSourceModalFor(null);
   }
 
-  function handleDeviceFiles(block: AttachBlock, files: FileList | null) {
+  async function handleDeviceFiles(block: AttachBlock, files: FileList | null) {
     if (!files || files.length === 0) return;
-    // TODO(RIAI-3656): actually upload the file payload to the
-    // attachments API. For the demo we only persist the filename.
-    const items: Attachment[] = Array.from(files).map((f) => ({
-      id: genId(),
-      name: f.name,
-      source: 'device',
-    }));
-    addAttachments(block, items);
     setDeviceDropFor(null);
+    // RIAI-6155 (FR-08): upload each file to the attach-without-parse endpoint.
+    // The brief must already exist (the endpoint attaches to a brief id).
+    if (!briefId || briefId === 'pending') {
+      window.alert('Save the brief before attaching files.');
+      return;
+    }
+    const sectionCode = BLOCK_SECTION_CODE[block];
+    const added: Attachment[] = [];
+    for (const f of Array.from(files)) {
+      try {
+        const ref = await attachReference(briefId, f, sectionCode, f.name);
+        // Use the backend reference id so the chip maps to a real row.
+        added.push({ id: ref.id, name: ref.fileName ?? f.name, source: 'device' });
+      } catch (err) {
+        window.alert(
+          `Attach failed for ${f.name}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+    if (added.length > 0) addAttachments(block, added);
   }
 
   // Seed kpiRows from the AI primaries the first time the KPI block is
