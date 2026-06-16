@@ -24,10 +24,10 @@ def _rename_column_if_exists(table: str, old_name: str, new_name: str) -> None:
         DO $$ BEGIN
             IF EXISTS (
                 SELECT 1 FROM information_schema.columns
-                WHERE table_name = '{table}' AND column_name = '{old_name}'
+                WHERE table_schema = current_schema() AND table_name = '{table}' AND column_name = '{old_name}'
             ) AND NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
-                WHERE table_name = '{table}' AND column_name = '{new_name}'
+                WHERE table_schema = current_schema() AND table_name = '{table}' AND column_name = '{new_name}'
             ) THEN
                 ALTER TABLE {table} RENAME COLUMN {old_name} TO {new_name};
             END IF;
@@ -42,7 +42,7 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
         DO $$ BEGIN
             IF NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
-                WHERE table_name = '{table}' AND column_name = '{column}'
+                WHERE table_schema = current_schema() AND table_name = '{table}' AND column_name = '{column}'
             ) THEN
                 ALTER TABLE {table} ADD COLUMN {column} {definition};
             END IF;
@@ -90,8 +90,16 @@ def upgrade() -> None:
         "BOOLEAN NOT NULL DEFAULT false",
     )
     _add_column_if_not_exists(
-        "journey_template", "admin_comments",
+        "journey_template", "approver_comments",
         "TEXT",
+    )
+    _add_column_if_not_exists(
+        "journey_template", "approver_id",
+        "VARCHAR(255)",
+    )
+    _add_column_if_not_exists(
+        "journey_template", "approver_name",
+        "VARCHAR(255)",
     )
     _add_column_if_not_exists(
         "journey_template", "source_journey_id",
@@ -102,7 +110,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     # ── Drop new columns ────────────────────────────────────────────────────
     _drop_column_if_exists("journey_template", "source_journey_id")
-    _drop_column_if_exists("journey_template", "admin_comments")
+    _drop_column_if_exists("journey_template", "approver_name")
+    _drop_column_if_exists("journey_template", "approver_id")
+    _drop_column_if_exists("journey_template", "approver_comments")
     _drop_column_if_exists("journey_template", "is_archived")
     _drop_column_if_exists("journey_template", "creator_name")
     _drop_column_if_exists("journey_template", "creator_id")

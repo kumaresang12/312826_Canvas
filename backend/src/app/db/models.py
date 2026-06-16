@@ -1114,7 +1114,15 @@ class JourneyTemplate(SQLModel, table=True):
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("false")),
     )
-    admin_comments: Optional[str] = Field(
+    approver_id: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    approver_name: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    approver_comments: Optional[str] = Field(
         default=None,
         sa_column=Column(Text, nullable=True),
     )

@@ -1075,6 +1075,14 @@ async def api_save_promptlibrary_template(
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         if request.template_type == TemplateType.JOURNEY:
+
+            # Validation: if approver_id is provided, it cannot be the same as the creator (user_id) 
+            if request.approver_id and str(request.approver_id) == str(user_id):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Approver cannot be the same as creator",
+                )
+
             template = create_journey_template_for_user(
                 draft_id=str(request.draft_id),
                 template_name=request.template_name,
@@ -1089,6 +1097,8 @@ async def api_save_promptlibrary_template(
                 status=request.status.value,
                 creator_id=str(user_id),
                 creator_name=actor_name,
+                approver_id=request.approver_id,
+                approver_name=request.approver_name,
             )
         elif request.template_type == TemplateType.PROMPT:
             template = create_prompt_template_for_user(

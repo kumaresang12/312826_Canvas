@@ -133,6 +133,8 @@ class JourneyTemplateRequest(BaseModel):
     tags: list[str] = Field(default_factory=list)
     template_type: TemplateType
     visibility: TemplateVisibility
+    approver_id: Optional[str] = None
+    approver_name: Optional[str] = None
     status: TemplateStatus = TemplateStatus.PUBLISHED
 
     @model_validator(mode="after")
@@ -151,6 +153,16 @@ class JourneyTemplateRequest(BaseModel):
         else:
             self.status = TemplateStatus.PUBLISHED
         return self
+    
+    @model_validator(mode="after")
+    def check_approver_required_for_public(self):
+        if self.visibility == TemplateVisibility.PUBLIC:
+            if not self.approver_id:
+                raise ValueError("approver_id is required when visibility is public")
+            if not self.approver_name:
+                raise ValueError("approver_name is required when visibility is public")
+        return self
+    
 
 class JourneyTemplateDraftRequest(BaseModel):
     template_id: UUID
