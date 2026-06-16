@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
+  cloneStrategyFlowDocument,
   getEmptyStrategyFlowDocument,
   normalizeStrategyFlowDocument,
   parseAndValidateStrategyFlow,
@@ -29,7 +30,12 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
   documentFreeze: false,
   collapsedStepIds: new Set<string>(),
 
-  setDocument: (doc) => set((state) => ({ document: doc, flowRevision: state.flowRevision + 1 })),
+  setDocument: (doc) => {
+    set((state) => ({
+      document: doc == null ? null : cloneStrategyFlowDocument(doc),
+      flowRevision: state.flowRevision + 1,
+    }));
+  },
 
   toggleStepCollapsed: (stepId) =>
     set((state) => {
@@ -55,16 +61,22 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
 
   loadStrategyFlowFromChat: (doc) => {
     const { documentFreeze, setDocument } = get();
-    if (documentFreeze) return;
+    if (documentFreeze) {
+      return;
+    }
     const normalized = normalizeStrategyFlowDocument(doc);
     const validated = parseAndValidateStrategyFlow(normalized);
-    if (validated) {
-      setDocument(validated);
-      // NOTE: Do NOT clear contentProps here. Doing so wipes the user's active step
-      // panel config on every stream update, history hydration, and left-rail session
-      // load, causing blank fields. The step-validation effect in Canvas.tsx already
-      // handles closing the panel when the selected step no longer exists in the journey.
+    const hasCanvasContent =
+      (validated?.phases?.length ?? 0) > 0 ||
+      (validated?.steps?.length ?? 0) > 0;
+    if (!validated || !hasCanvasContent) {
+      return;
     }
+    setDocument(validated);
+    // NOTE: Do NOT clear contentProps here. Doing so wipes the user's active step
+    // panel config on every stream update, history hydration, and left-rail session
+    // load, causing blank fields. The step-validation effect in Canvas.tsx already
+    // handles closing the panel when the selected step no longer exists in the journey.
   },
 }));
 

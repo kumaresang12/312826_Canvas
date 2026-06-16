@@ -1,9 +1,11 @@
 import React, {
+  createContext,
   useState,
   useMemo,
   useCallback,
   useRef,
   useEffect,
+  useContext,
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
@@ -16,6 +18,7 @@ import {
   ReactFlowProvider,
   SelectionMode,
   useReactFlow,
+  useUpdateNodeInternals,
   type Node as ReactFlowNode,
   type NodeChange as ReactFlowNodeChange,
   type NodeProps as ReactFlowNodeProps,
@@ -1241,9 +1244,38 @@ async function consumeExecuteStepsSse(
     reader.releaseLock();
     // Always finalize the chat-panel streaming bubble (success, error, or
     // cancel) so the user never sees a perpetually-streaming message after
-    // the SSE connection terminates.
+    // the SSE connection terminates. Also notify canvas to remount/unfreeze.
     window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
   }
+}
+
+// =============================================================================
+// Step menu context — only one Run/Edit/Configure dropdown open at a time
+// =============================================================================
+
+interface StepMenuContextValue {
+  openMenuKey: string | null;
+  setOpenMenuKey: (key: string | null) => void;
+}
+
+const StepMenuContext = createContext<StepMenuContextValue>({
+  openMenuKey: null,
+  setOpenMenuKey: () => {},
+});
+
+function useStepMenu(menuKey: string) {
+  const { openMenuKey, setOpenMenuKey } = useContext(StepMenuContext);
+  const isOpen = openMenuKey === menuKey;
+
+  const toggle = useCallback(() => {
+    setOpenMenuKey(isOpen ? null : menuKey);
+  }, [isOpen, menuKey, setOpenMenuKey]);
+
+  const close = useCallback(() => {
+    setOpenMenuKey(null);
+  }, [setOpenMenuKey]);
+
+  return { isOpen, toggle, close };
 }
 
 // =============================================================================
@@ -1272,9 +1304,10 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        onClose();
-      }
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      if (triggerRef.current?.contains(target)) return;
+      onClose();
     };
 
     const updatePosition = () => {
@@ -1635,6 +1668,84 @@ const StepStatusBadge: React.FC<{
   );
 };
 
+interface SubStepRowProps {
+  subStep: StrategyFlowSubStep;
+  step: StrategyFlowStep;
+  isSelected: boolean;
+  phaseStyles: ReturnType<typeof getPhaseStyles>;
+  onSelect: () => void;
+  onMenuAction: (action: string, subStep: StrategyFlowSubStep) => void;
+  menuTriggerRef: (el: HTMLButtonElement | null) => void;
+  getMenuRef: (subStepId: string) => React.RefObject<HTMLButtonElement>;
+}
+
+const SubStepRow: React.FC<SubStepRowProps> = ({
+  subStep,
+  isSelected,
+  phaseStyles,
+  onSelect,
+  onMenuAction,
+  menuTriggerRef,
+  getMenuRef,
+}) => {
+  const { isOpen: isSubStepMenuOpen, toggle: toggleSubStepMenu, close: closeSubStepMenu } =
+    useStepMenu(`substep:${subStep.id}`);
+
+  return (
+    <div className="relative flex items-center pl-4">
+      <div
+        className="absolute left-0 top-1/2 w-4 h-0.5"
+        style={{ backgroundColor: phaseStyles.strokeColor }}
+      />
+
+      <div
+        className="relative flex-1 flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors min-w-0"
+        style={{
+          backgroundColor: isSelected
+            ? "var(--color-bg-default)"
+            : phaseStyles.activityBackgroundColor,
+          border: `1px solid ${phaseStyles.strokeColor}`,
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect();
+        }}
+      >
+        <MdExpandMore
+          style={{ color: phaseStyles.primaryColor }}
+          className="shrink-0"
+          size={16}
+        />
+        <AppTooltip content={subStep.title} wrapperClassName="flex-1 min-w-0">
+          <span
+            className="text-sm font-medium truncate block min-w-0"
+            style={{ color: phaseStyles.primaryColor }}
+          >
+            {subStep.title}
+          </span>
+        </AppTooltip>
+
+        <button
+          ref={menuTriggerRef}
+          className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleSubStepMenu();
+          }}
+        >
+          <img src={img("journey-vertical.svg")} alt="" className="w-4 h-4" />
+        </button>
+        <StepContextMenu
+          isOpen={isSubStepMenuOpen}
+          onClose={closeSubStepMenu}
+          onAction={(action) => onMenuAction(action, subStep)}
+          triggerRef={getMenuRef(subStep.id)}
+        />
+      </div>
+    </div>
+  );
+};
+
 // =============================================================================
 // Step Item Component (Expandable with SubSteps)
 // =============================================================================
@@ -1657,11 +1768,10 @@ const StepItem: React.FC<StepItemProps> = ({
   const [isStepSelected, setIsStepSelected] = useState(false);
   const [isStepHovered, setIsStepHovered] = useState(false);
   const [isStepFocused, setIsStepFocused] = useState(false);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const stepMenuKey = `step:${step.id}`;
+  const { isOpen: isMenuOpen, toggle: toggleStepMenu, close: closeStepMenu } =
+    useStepMenu(stepMenuKey);
   const [selectedSubStepId, setSelectedSubStepId] = useState<string | null>(
-    null,
-  );
-  const [menuOpenForSubStep, setMenuOpenForSubStep] = useState<string | null>(
     null,
   );
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -1913,7 +2023,7 @@ const StepItem: React.FC<StepItemProps> = ({
               className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
-                setIsMenuOpen((prev) => !prev);
+                toggleStepMenu();
               }}
               aria-label="Step actions"
               aria-expanded={isMenuOpen}
@@ -1927,7 +2037,7 @@ const StepItem: React.FC<StepItemProps> = ({
             </button>
             <StepContextMenu
               isOpen={isMenuOpen}
-              onClose={() => setIsMenuOpen(false)}
+              onClose={closeStepMenu}
               onAction={handleMenuAction}
               triggerRef={menuTriggerRef}
             />
@@ -2069,7 +2179,7 @@ const StepItem: React.FC<StepItemProps> = ({
               className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
-                setIsMenuOpen((prev) => !prev);
+                toggleStepMenu();
               }}
               aria-label="Step actions"
               aria-expanded={isMenuOpen}
@@ -2083,7 +2193,7 @@ const StepItem: React.FC<StepItemProps> = ({
             </button>
             <StepContextMenu
               isOpen={isMenuOpen}
-              onClose={() => setIsMenuOpen(false)}
+              onClose={closeStepMenu}
               onAction={handleMenuAction}
               triggerRef={menuTriggerRef}
             />
@@ -2156,83 +2266,24 @@ const StepItem: React.FC<StepItemProps> = ({
           />
 
           <div className="space-y-6 pt-2">
-            {step.subSteps?.map((subStep, _index) => {
-              const isSelected = selectedSubStepId === subStep.id;
-              const isSubStepMenuOpen = menuOpenForSubStep === subStep.id;
-              return (
-                <div
-                  key={subStep.id}
-                  className="relative flex items-center pl-4"
-                >
-                  {/* Horizontal connector line - L-shaped corner */}
-                  <div
-                    className="absolute left-0 top-1/2 w-4 h-0.5"
-                    style={{ backgroundColor: phaseStyles.strokeColor }}
-                  />
-
-                  {/* SubStep Card */}
-                  <div
-                    className="relative flex-1 flex items-center gap-2 py-2 px-3 rounded cursor-pointer transition-colors min-w-0"
-                    style={{
-                      backgroundColor: isSelected
-                        ? "var(--color-bg-default)"
-                        : phaseStyles.activityBackgroundColor,
-                      border: `1px solid ${phaseStyles.strokeColor}`,
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedSubStepId(subStep.id);
-                      onSubStepClick?.(subStep, step);
-                    }}
-                  >
-                    <MdExpandMore
-                      style={{ color: phaseStyles.primaryColor }}
-                      className="shrink-0"
-                      size={16}
-                    />
-                    <AppTooltip
-                      content={subStep.title}
-                      wrapperClassName="flex-1 min-w-0"
-                    >
-                      <span
-                        className="text-sm font-medium truncate block min-w-0"
-                        style={{ color: phaseStyles.primaryColor }}
-                      >
-                        {subStep.title}
-                      </span>
-                    </AppTooltip>
-
-                    {/* Menu button for SubStep */}
-                    <button
-                      ref={(el) => {
-                        if (el) subStepMenuRefs.current.set(subStep.id, el);
-                      }}
-                      className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMenuOpenForSubStep(
-                          isSubStepMenuOpen ? null : subStep.id,
-                        );
-                      }}
-                    >
-                      <img
-                        src={img("journey-vertical.svg")}
-                        alt=""
-                        className="w-4 h-4"
-                      />
-                    </button>
-                    <StepContextMenu
-                      isOpen={isSubStepMenuOpen}
-                      onClose={() => setMenuOpenForSubStep(null)}
-                      onAction={(action) =>
-                        handleSubStepMenuAction(action, subStep)
-                      }
-                      triggerRef={getSubStepMenuRef(subStep.id)}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+            {step.subSteps?.map((subStep) => (
+              <SubStepRow
+                key={subStep.id}
+                subStep={subStep}
+                step={step}
+                isSelected={selectedSubStepId === subStep.id}
+                phaseStyles={phaseStyles}
+                onSelect={() => {
+                  setSelectedSubStepId(subStep.id);
+                  onSubStepClick?.(subStep, step);
+                }}
+                onMenuAction={handleSubStepMenuAction}
+                menuTriggerRef={(el) => {
+                  if (el) subStepMenuRefs.current.set(subStep.id, el);
+                }}
+                getMenuRef={getSubStepMenuRef}
+              />
+            ))}
             {/* Locally added activities */}
             {localSubSteps.map((item) => (
               <div key={item.id} className="relative flex items-center pl-4">
@@ -3156,7 +3207,10 @@ function buildSectionPhaseNodes({
       },
       style: {
         width: SECTION_PHASE_NODE_WIDTH,
+        height: phaseNodeHeight,
       },
+      width: SECTION_PHASE_NODE_WIDTH,
+      height: phaseNodeHeight,
     };
 
     nextY += phaseNodeHeight + SECTION_PHASE_NODE_GAP;
@@ -3241,8 +3295,39 @@ const SectionViewportController: React.FC<{
     }
 
     lastFitViewRequestRef.current = fitViewRequest;
-    void setViewport(SECTION_DEFAULT_VIEWPORT, { duration: 200 });
-  }, [fitViewRequest, setViewport]);
+    void setViewport(
+      {
+        x: SECTION_DEFAULT_VIEWPORT.x,
+        y: SECTION_DEFAULT_VIEWPORT.y,
+        zoom: zoomLevel / 100,
+      },
+      { duration: 200 },
+    );
+  }, [fitViewRequest, zoomLevel, setViewport]);
+
+  return null;
+};
+
+/** Re-measure section nodes after layout changes so React Flow clears visibility:hidden. */
+const SectionNodeInternalsSync: React.FC<{
+  nodeIds: string[];
+  layoutKey: string;
+}> = ({ nodeIds, layoutKey }) => {
+  const updateNodeInternals = useUpdateNodeInternals();
+  const nodeIdsKey = nodeIds.join("|");
+
+  useEffect(() => {
+    if (!nodeIdsKey) {
+      return;
+    }
+    const ids = nodeIdsKey.split("|");
+    const frameId = window.requestAnimationFrame(() => {
+      ids.forEach((nodeId) => {
+        updateNodeInternals(nodeId);
+      });
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [layoutKey, nodeIdsKey, updateNodeInternals]);
 
   return null;
 };
@@ -3312,9 +3397,6 @@ const JourneySectionReactFlowView: React.FC<
   onSelectedStepIdsChange,
 }) => {
   const sectionContainerRef = useRef<HTMLDivElement>(null);
-  const [measuredPhaseHeights, setMeasuredPhaseHeights] = useState<
-    Record<string, number>
-  >({});
   const [selectedSubPhaseIds, setSelectedSubPhaseIds] = useState<Set<string>>(
     new Set(),
   );
@@ -3328,6 +3410,9 @@ const JourneySectionReactFlowView: React.FC<
     height: number;
   } | null>(null);
   const isMarqueeSelectingRef = useRef(false);
+  const [measuredPhaseHeights, setMeasuredPhaseHeights] = useState<
+    Record<string, number>
+  >({});
 
   useEffect(() => {
     onSelectedStepCountChange?.(selectedStepIds.size);
@@ -3425,6 +3510,9 @@ const JourneySectionReactFlowView: React.FC<
 
         const previousKeys = Object.keys(previousHeights);
         const nextKeys = Object.keys(nextHeights);
+        if (nextKeys.length === 0 && previousKeys.length > 0) {
+          return previousHeights;
+        }
         if (previousKeys.length !== nextKeys.length) {
           return nextHeights;
         }
@@ -3457,9 +3545,23 @@ const JourneySectionReactFlowView: React.FC<
     });
 
     const rafId = window.requestAnimationFrame(syncMeasuredHeights);
+    let retryCount = 0;
+    let retryRafId = 0;
+    const retryUntilRefsReady = () => {
+      const hasMeasuredRef = (document.phases ?? []).some(
+        (phase) => phaseCardRefs.current[phase.id] != null,
+      );
+      if (!hasMeasuredRef && retryCount < 45) {
+        retryCount += 1;
+        syncMeasuredHeights();
+        retryRafId = window.requestAnimationFrame(retryUntilRefsReady);
+      }
+    };
+    retryRafId = window.requestAnimationFrame(retryUntilRefsReady);
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(retryRafId);
       observers.forEach((observer) => observer.disconnect());
     };
   }, [document.phases, expandedPhases, phaseCardRefs]);
@@ -3542,13 +3644,26 @@ const JourneySectionReactFlowView: React.FC<
     });
   }, [baseSectionNodes]);
 
-  const sectionNodes = useMemo(
+  const layoutNodes = useMemo(
     () =>
       baseSectionNodes.map((node) => ({
         ...node,
         position: sectionNodePositions[node.id] ?? node.position,
       })),
     [baseSectionNodes, sectionNodePositions],
+  );
+
+  const sectionNodes = layoutNodes;
+
+  const sectionNodesLayoutKey = useMemo(
+    () =>
+      sectionNodes
+        .map(
+          (node) =>
+            `${node.id}:${node.height ?? node.style?.height ?? 0}:${node.position.y}`,
+        )
+        .join("|"),
+    [sectionNodes],
   );
 
   const onSectionNodesChange = useCallback(
@@ -3841,6 +3956,10 @@ const JourneySectionReactFlowView: React.FC<
             zoomLevel={zoomLevel}
             fitViewRequest={fitViewRequest}
           />
+          <SectionNodeInternalsSync
+            nodeIds={sectionNodes.map((node) => node.id)}
+            layoutKey={sectionNodesLayoutKey}
+          />
           <Background
             variant={BackgroundVariant.Dots}
             gap={16}
@@ -3886,6 +4005,13 @@ const HierarchicalJourneyFlowView: React.FC<
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
   const [currentDocument, setCurrentDocument] = useState(document);
+  const phaseCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  // Remount the section React Flow instance when agent streams finish.
+  // Without this, `JourneySectionReactFlowView` keeps stale internal state
+  // after a run completes — measured heights, drag positions, and React
+  // Flow's internal node store can collapse when streamed document updates
+  // re-render inner cards faster than ResizeObserver can re-measure.
+  const [sectionStreamRemountTick, setSectionStreamRemountTick] = useState(0);
   const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
     [],
   );
@@ -4014,7 +4140,7 @@ const HierarchicalJourneyFlowView: React.FC<
     new Set(),
   );
 
-
+  const [openStepMenuKey, setOpenStepMenuKey] = useState<string | null>(null);
   const location = useLocation();
 
 
@@ -4456,15 +4582,59 @@ const HierarchicalJourneyFlowView: React.FC<
   }, [fetchBranchCommitShas, handleCompareCommits]);
 
   // Sync local state with prop (initial load).
-  // Guard against transient empty prop overwriting a richer currentDocument.
-  // When journeyId becomes briefly undefined (during stream / location change),
-  // the parent hook resets `document` to EMPTY_V3_DOCUMENT; we don't want that
-  // empty doc to blank a canvas that's already populated.
-  // Sync local state with prop — skip if incoming document has no phases
-  // (prevents transient EMPTY_V3_DOCUMENT from blanking an already-populated canvas).
+  // Clone the prop so currentDocument never aliases hook/cache state (shared refs
+  // caused the canvas to go blank on dev after GET /drafts). Skip incoming props
+  // with no phases so a transient EMPTY_V3_DOCUMENT (e.g. when journeyId is
+  // briefly undefined during stream / location change) does not wipe streamed
+  // content or blank an already-populated canvas.
   useEffect(() => {
     if ((document?.phases?.length ?? 0) > 0) {
-      setCurrentDocument(document);
+      setCurrentDocument((previous) => {
+        const next = migrateToV3({
+          phases: document.phases?.map((phase) => ({ ...phase })),
+          steps: (document as unknown as StrategyFlowDocument).steps?.map(
+            (step) => ({
+              ...step,
+            }),
+          ),
+          edges: document.edges,
+          workflow: document.workflow,
+          execution: document.execution,
+          journey_description: document.journey_description,
+        });
+        const prevStepCount = (previous?.phases ?? []).reduce(
+          (total, phase) =>
+            total +
+            (phase.subPhases ?? []).reduce(
+              (subTotal, subPhase) =>
+                subTotal + (subPhase.steps?.length ?? 0),
+              0,
+            ),
+          0,
+        );
+        const nextStepCount = (next?.phases ?? []).reduce(
+          (total, phase) =>
+            total +
+            (phase.subPhases ?? []).reduce(
+              (subTotal, subPhase) =>
+                subTotal + (subPhase.steps?.length ?? 0),
+              0,
+            ),
+          0,
+        );
+        if (prevStepCount > 0 && nextStepCount === 0) {
+          return previous;
+        }
+        // Skip prop-driven updates when only the step count is unchanged.
+        // Follow-up chat streams refetch the same-shaped draft and replacing
+        // currentDocument re-triggers React Flow layout without new content,
+        // which caused section nodes to stick at visibility:hidden. Content
+        // edits that keep the same step count are applied via in-view CRUD.
+        if (prevStepCount > 0 && prevStepCount === nextStepCount) {
+          return previous;
+        }
+        return next;
+      });
       return;
     }
     setCurrentDocument((previous) => {
@@ -4475,12 +4645,13 @@ const HierarchicalJourneyFlowView: React.FC<
     });
   }, [document]);
 
+  // After PUT stream completes, useUpdateJourneyDraft refetches GET /draft into the store.
+  // Only seed the canvas when it is still empty — never replace populated phases.
   useEffect(() => {
     if (!storeDocument) return;
     if ((storeDocument.phases?.length ?? 0) === 0) return;
 
     setCurrentDocument((prev) => {
-      // Only apply if the canvas is currently empty — never overwrite existing phases.
       if ((prev?.phases?.length ?? 0) > 0) return prev;
 
       return migrateToV3({
@@ -4621,7 +4792,6 @@ const HierarchicalJourneyFlowView: React.FC<
 
   // Zoom state
   const [zoomLevel, setZoomLevel] = useState(100);
-  const phaseCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const MIN_ZOOM = 25;
   const MAX_ZOOM = 200;
   const ZOOM_STEP = 10;
@@ -5148,18 +5318,8 @@ const HierarchicalJourneyFlowView: React.FC<
     return agentNames.size;
   }, [currentDocument.phases]);
 
-  // Bumped on every `journey-execute-stream-end` so the Section view
-  // remounts. Without this, `JourneySectionReactFlowView` keeps stale
-  // internal state after a run completes — `measuredPhaseHeights`,
-  // `sectionNodePositions`, and ReactFlow's internal node store can all
-  // collapse to zero-height layout when the streamed document update
-  // re-renders the inner cards faster than the ResizeObserver can re-
-  // measure. The visible symptom is that the canvas appears empty until
-  // the user toggles to Flow mode and back, which forces a fresh mount.
-  // Bumping this key on stream end gives us that fresh-mount behavior
-  // automatically, scoped to exactly the moment things go stale.
-  const [sectionStreamRemountTick, setSectionStreamRemountTick] = useState(0);
-
+  // Bump sectionStreamRemountTick on every `journey-execute-stream-end` so the
+  // Section view remounts when journey execution streams finish.
   useEffect(() => {
     const handleStreamEnd = () => {
       setSectionStreamRemountTick((tick) => tick + 1);
@@ -5179,10 +5339,10 @@ const HierarchicalJourneyFlowView: React.FC<
         const subPhaseSignature = (phase.subPhases ?? [])
           .map(
             (subPhase) =>
-              `${subPhase.order ?? 0}:${subPhase.steps?.length ?? 0}`,
+              `${subPhase.id}:${subPhase.steps?.length ?? 0}`,
           )
           .join(",");
-        return `${phase.order ?? 0}[${subPhaseSignature}]`;
+        return `${phase.id}[${subPhaseSignature}]`;
       })
       .join("|");
 
@@ -5540,6 +5700,9 @@ const HierarchicalJourneyFlowView: React.FC<
   }
 
   return (
+    <StepMenuContext.Provider
+      value={{ openMenuKey: openStepMenuKey, setOpenMenuKey: setOpenStepMenuKey }}
+    >
     <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
       {/* Header Content - Transparent */}
       <div
@@ -6184,6 +6347,7 @@ const HierarchicalJourneyFlowView: React.FC<
         </div>
       )}
     </div>
+    </StepMenuContext.Provider>
   );
 };
 

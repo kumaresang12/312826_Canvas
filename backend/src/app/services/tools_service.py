@@ -280,8 +280,8 @@ class ToolsService:
                 "transport": "streamable_http",
                 "url": settings.tools_service_url,
                 "headers": auth_headers,
-                "timeout": 900,
-                "sse_read_timeout": 900,
+                "timeout": 1800,
+                "sse_read_timeout": 1800,
             }
         })
         try:

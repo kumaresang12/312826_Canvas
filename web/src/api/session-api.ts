@@ -2142,28 +2142,25 @@ export function useRemoveChatHistoryProjectContext() {
   );
 }
 
+
 /**
- * Get the persisted chat-history boundary message ID for a project/chat pair.
- * GET /v1/projects/{project_id}/context/chat-boundary/{chat_id}
- * Returns null when no boundary has been saved (404).
+ * Delete a project context by context_id.
+ * DELETE /v1/projects/{project_id}/context/{context_id}
  */
-export function useGetChatHistoryBoundary() {
+export function useDeleteProjectContext() {
   const { user } = useAuth();
 
   return useCallback(
-    async (
-      projectId: string,
-      chatId: string,
-    ): Promise<{ boundary_message_id: string; context_id: string } | null> => {
+    async (projectId: string, contextId: string): Promise<void> => {
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
       }
 
       const response = await authFetch(
-        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/chat-boundary/${encodeURIComponent(chatId)}`,
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/${encodeURIComponent(contextId)}`,
         {
-          method: "GET",
+          method: "DELETE",
           headers: {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
@@ -2172,19 +2169,27 @@ export function useGetChatHistoryBoundary() {
       );
 
       if (response.status === 404) {
-        return null;
+        return;
       }
 
       if (!response.ok) {
-        // Non-404 errors are silently ignored so callers can treat them as "no boundary".
-        return null;
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
       }
-
-      return response.json();
     },
     [user],
   );
 }
+
 
 /**
  * Create a new project.
@@ -2839,6 +2844,7 @@ export interface ChatSessionHistoryMessage {
 
 export interface ChatSessionHistoryResponse {
   messages: ChatSessionHistoryMessage[];
+  boundary_message_id?: string | null;
 }
 
 /**

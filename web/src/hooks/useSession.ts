@@ -1616,6 +1616,7 @@ export const useSession = (
         resetMetadataDetector(metadataDetectorRef.current);
         metadataDetectorRef.current = null;
       }
+
     };
 
     // ⏳ Wait until typing queue finishes
@@ -2116,11 +2117,22 @@ export const useSession = (
                   ...updatedMessages[idx],
                   canvasData: { kind: "journey", title: "Journey", journeyId },
                 };
-                const updated = { ...prev, messages: updatedMessages };
+                const updated = { ...prev, messages: updatedMessages, journeyId };
+                storeSessionData(updated.sessionId, updated);
+                return updated;
+              });
+            } else {
+              setSession((prev) => {
+                if (!prev || prev.journeyId === journeyId) return prev;
+                const updated = { ...prev, journeyId };
                 storeSessionData(updated.sessionId, updated);
                 return updated;
               });
             }
+            useTabContentStore.getState().setSessionSnapshot(
+              activeSession.sessionId,
+              { journeyId },
+            );
           }
         }
 
@@ -3267,8 +3279,18 @@ export const useSession = (
       previousLocationRef.current = locationKey;
       resumeInProgressRef.current = null;
       // Only primary session worker controls global canvas reset behavior.
-      if (isPrimarySession) {
-        // Clear React Flow canvas so we don't show the previous journey when navigating (back, home, or recent session)
+      // Skip wiping the store when resuming the same playground chat session
+      // (e.g. history hydration re-runs) — tab snapshot + hook still hold journey.
+      const playgroundSessionMatch = effectSessionId
+        ? location.pathname.match(
+            /^\/playground\/([^/]+)$/,
+          )?.[1] === effectSessionId
+        : false;
+      const storeDoc = useStrategyFlowStore.getState().document;
+      const storeHasJourney =
+        (storeDoc?.phases?.length ?? 0) > 0 ||
+        (storeDoc?.steps?.length ?? 0) > 0;
+      if (isPrimarySession && !(playgroundSessionMatch && storeHasJourney)) {
         useStrategyFlowStore.getState().setDocument(null);
       }
       // Clear step config panel so it doesn't auto-open when the new journey loads

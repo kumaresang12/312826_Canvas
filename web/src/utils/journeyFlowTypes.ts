@@ -326,6 +326,11 @@ export function parseAndValidateStrategyFlow(doc: unknown): StrategyFlowDocument
   return result.valid ? (doc as StrategyFlowDocument) : null;
 }
 
+/** Deep-clone a journey draft so API/store/view layers do not share mutable references. */
+export function cloneStrategyFlowDocument(doc: StrategyFlowDocument): StrategyFlowDocument {
+  return JSON.parse(JSON.stringify(doc)) as StrategyFlowDocument;
+}
+
 /** Returns an empty strategy flow document (no phases, no steps). Use as initial canvas state. */
 export function getEmptyStrategyFlowDocument(): StrategyFlowDocument {
   return {

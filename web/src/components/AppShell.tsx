@@ -46,6 +46,8 @@ import {
   type StrategyFlowDocument,
 } from "../utils/journeyFlowTypes";
 
+import { strategyFlowDocumentHasCanvasContent } from "../utils/journeyCanvasRefresh";
+
 import { BackgroundGradient } from "./BackgroundGradient";
 import Canvas from "./Canvas";
 import ChatFloatingBubble from "./ChatFloatingBubble";
@@ -234,7 +236,11 @@ function useEmitStrategyFlowFromChat(
         getJourneyDetails(journeyEvent.journeyId, projectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
-            if (parsed) {
+            if (
+              parsed &&
+              ((parsed.phases?.length ?? 0) > 0 ||
+                (parsed.steps?.length ?? 0) > 0)
+            ) {
               loadStrategyFlowFromChat(parsed);
               if (chatSessionId && setCanvasDocumentForChat) {
                 setCanvasDocumentForChat(chatSessionId, parsed);
@@ -714,11 +720,20 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return;
     }
     const nextDocument = strategyFlowDocument ?? null;
+    const existingDocument = getCanvasDocument(currentChatIDState);
+    const nextHasContent = strategyFlowDocumentHasCanvasContent(nextDocument);
+    const existingHasContent =
+      strategyFlowDocumentHasCanvasContent(existingDocument);
+    // Do not regress per-tab cache to null/empty docs during follow-up chat streams.
+    if (!nextHasContent && existingHasContent) {
+      return;
+    }
     setCanvasDocument(currentChatIDState, nextDocument);
     setActiveRuntimeCanvasDocument(nextDocument);
   }, [
     currentChatIDState,
     strategyFlowDocument,
+    getCanvasDocument,
     setCanvasDocument,
     isCreatingChatSession,
     setActiveRuntimeCanvasDocument,
@@ -998,9 +1013,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
   ]);
 
-  // When project config is saved, send success message to chat (render in UI + stream API).
-  // shareProjectContext is intentionally omitted — only the plain confirmation text
-  // is sent to IH; no project name, project ID, or client name is injected.
+  // When project config is saved, send success message to chat with project context injected.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
@@ -1024,6 +1037,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         sendMessage(apiMessage.trim(), undefined, {
           askMode: isAskMode,
           displayContent: displayMessage?.trim(),
+          shareProjectContext: true,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
         });

@@ -305,14 +305,6 @@ const Canvas: React.FC<CanvasProps> = ({
       (routeState?.openAmsRemediateChat === true ||
         isQueryAmsRemediateIntent) &&
       bootstrapAmsChatSessionId.length > 0;
-    // const shouldResumeAgentCreation =
-    //   sessionStorage.getItem("agentCreationActive") === "true";
-    // const isAgentCreation =
-    //   routeState?.openAgentCreation === true || shouldResumeAgentCreation;
-
-    // if (shouldResumeAgentCreation) {
-    //   sessionStorage.removeItem("agentCreationActive");
-    // }
     const isAgentCreation = routeState?.openAgentCreation === true;
 
     if (isAgentCreation) {
@@ -451,6 +443,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isRestoringStepPanelRef = useRef(false);
   const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
   const fetchedJourneyTimingIdsRef = useRef<Set<string>>(new Set());
+  const autoReloadedJourneyKeyRef = useRef<string | null>(null);
   const dragStartRef = useRef<
     | { panel: "content"; y: number; heightVh: number }
     | { panel: "step"; y: number; heightVh: number }
@@ -2031,6 +2024,24 @@ const Canvas: React.FC<CanvasProps> = ({
   const { loadStrategyFlowFromChat, setDocumentFreeze } =
     useStrategyFlowChannel();
 
+  // Lift document freeze when agent step execution SSE ends so draft reloads
+  // can update the canvas (freeze is set on journey_run_started).
+  useEffect(() => {
+    const handleExecuteStreamEnd = () => {
+      setDocumentFreeze(false);
+    };
+    window.addEventListener(
+      "journey-execute-stream-end",
+      handleExecuteStreamEnd,
+    );
+    return () => {
+      window.removeEventListener(
+        "journey-execute-stream-end",
+        handleExecuteStreamEnd,
+      );
+    };
+  }, [setDocumentFreeze]);
+
   const activeJourneyTiming = useMemo(() => {
     if (!resolvedJourneyId) {
       return null;
@@ -2101,6 +2112,47 @@ const Canvas: React.FC<CanvasProps> = ({
     getJourneyExecutionTiming,
     resolvedJourneyId,
     resolvedJourneyStatusForActiveTab,
+  ]);
+
+  // Recovery path: if a journey id is resolved but the hierarchical document is still
+  // null after loading, trigger a one-time reload (plus one delayed retry).
+  // This closes the race window where journey_created arrives before tab snapshot
+  // and hook state fully align, leaving the canvas blank until a manual toggle.
+  useEffect(() => {
+    if (!activeChatSessionId || !resolvedJourneyId) {
+      autoReloadedJourneyKeyRef.current = null;
+      return;
+    }
+
+    if (hierarchicalDocument) {
+      autoReloadedJourneyKeyRef.current = null;
+      return;
+    }
+
+    if (isHierarchicalLoading) {
+      return;
+    }
+
+    const reloadKey = `${activeChatSessionId}:${resolvedJourneyId}`;
+    if (autoReloadedJourneyKeyRef.current === reloadKey) {
+      return;
+    }
+
+    autoReloadedJourneyKeyRef.current = reloadKey;
+    reloadHierarchicalJourney();
+    const retryTimer = window.setTimeout(() => {
+      reloadHierarchicalJourney();
+    }, 600);
+
+    return () => {
+      window.clearTimeout(retryTimer);
+    };
+  }, [
+    activeChatSessionId,
+    resolvedJourneyId,
+    hierarchicalDocument,
+    isHierarchicalLoading,
+    reloadHierarchicalJourney,
   ]);
 
   // Keep a ref to the latest handler logic so the event listener never needs to be
@@ -2266,6 +2318,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
     if (meta.event === "journey_run_completed") {
       setJourneyRunStarted(true);
+      setDocumentFreeze(false);
     }
 
     // Load journey document when journey_created or journey_updated
@@ -2278,12 +2331,22 @@ const Canvas: React.FC<CanvasProps> = ({
       const shouldRenderInActiveCanvas =
         targetChatSessionId == null ||
         targetChatSessionId === activeChatSessionId;
+      const alreadyShowingJourney =
+        meta.event === "journey_created" &&
+        typeof journeyId === "string" &&
+        journeyId.length > 0 &&
+        (resolvedJourneyId === journeyId || persistedJourneyId === journeyId) &&
+        (hierarchicalDocument?.phases?.length ?? 0) > 0;
 
       if (shouldRenderInActiveCanvas) {
         setDocumentFreeze(false);
       }
 
-      if (meta.event === "journey_created" && shouldRenderInActiveCanvas) {
+      if (
+        meta.event === "journey_created" &&
+        shouldRenderInActiveCanvas &&
+        !alreadyShowingJourney
+      ) {
         // Always reset journeyRunStarted for a newly created journey.
         // The journey_run_started event (which follows later) will set it back to true.
         // Keeping it true here caused cross-tab state collision: tab 1's completed
@@ -2322,24 +2385,30 @@ const Canvas: React.FC<CanvasProps> = ({
         ) {
           reloadHierarchicalJourney();
         }
-        getJourneyDetails(journeyId, effectiveProjectId)
-          .then((doc) => {
-            const parsed = parseAndValidateStrategyFlow(doc);
-            if (parsed) {
-              if (targetChatSessionId) {
-                setCanvasDocument(targetChatSessionId, parsed);
+        if (!alreadyShowingJourney || meta.event === "journey_updated") {
+          getJourneyDetails(journeyId, effectiveProjectId)
+            .then((doc) => {
+              const parsed = parseAndValidateStrategyFlow(doc);
+              if (
+                parsed &&
+                ((parsed.phases?.length ?? 0) > 0 ||
+                  (parsed.steps?.length ?? 0) > 0)
+              ) {
+                if (targetChatSessionId) {
+                  setCanvasDocument(targetChatSessionId, parsed);
+                }
+                if (shouldRenderInActiveCanvas) {
+                  loadStrategyFlowFromChat(parsed);
+                }
               }
-              if (shouldRenderInActiveCanvas) {
-                loadStrategyFlowFromChat(parsed);
-              }
-            }
-          })
-          .catch((err) => {
-            console.warn(
-              "[Canvas] llm-system-event: failed to fetch journey:",
-              err,
-            );
-          });
+            })
+            .catch((err) => {
+              console.warn(
+                "[Canvas] llm-system-event: failed to fetch journey:",
+                err,
+              );
+            });
+        }
       }
     }
 
@@ -2390,15 +2459,19 @@ const Canvas: React.FC<CanvasProps> = ({
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
   // restore from zustand cache first and only fetch draft if cache is missing.
   const draftLoadedForChatKeyRef = useRef<string | null>(null);
+  const activeTabJourneyIdForDraft = hasActiveDocTabSessionSnapshot
+    ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? null)
+    : (sessionJourneyId ?? null);
+  const activeTabProjectIdForDraft =
+    activeDocTabSessionSnapshot?.projectId ?? sessionProjectId;
+
   useEffect(() => {
     if (!activeChatSessionId) {
       draftLoadedForChatKeyRef.current = null;
       return;
     }
 
-    const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? null)
-      : (sessionJourneyId ?? null);
+    const journeyIdForActiveTab = activeTabJourneyIdForDraft;
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
@@ -2432,13 +2505,13 @@ const Canvas: React.FC<CanvasProps> = ({
       setTabSessionSnapshot(activeChatSessionId, { draftHydrated: true });
     }
 
-    getJourneyDetails(
-      journeyIdForActiveTab,
-      activeDocTabSessionSnapshot?.projectId ?? sessionProjectId,
-    )
+    getJourneyDetails(journeyIdForActiveTab, activeTabProjectIdForDraft)
       .then((doc) => {
         const parsed = parseAndValidateStrategyFlow(doc);
-        if (parsed) {
+        if (
+          parsed &&
+          ((parsed.phases?.length ?? 0) > 0 || (parsed.steps?.length ?? 0) > 0)
+        ) {
           loadStrategyFlowFromChat(parsed);
           if (activeChatSessionId) {
             setCanvasDocument(activeChatSessionId, parsed);
@@ -2454,9 +2527,9 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [
     activeChatSessionId,
     sessionJourneyId,
-    activeDocTabSessionSnapshot,
+    activeTabJourneyIdForDraft,
+    activeTabProjectIdForDraft,
     hasActiveDocTabSessionSnapshot,
-    sessionProjectId,
     getCachedCanvasDocument,
     getCachedSessionSnapshot,
     setTabSessionSnapshot,
@@ -3532,14 +3605,14 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {askModeItems.length > 0 && (
-                          <div className="app-canvas__ask-mode-panel">
+                        {(askModeItems.length > 0 || activeSelectedAgent === "Ask") && (
+                          <div className={askModeItems.length > 0 ? "app-canvas__ask-mode-panel" : undefined}>
                             <AskModeToolbar
                               isCopied={askModeCopied}
                               isProjectLinked={Boolean(
                                 effectiveProjectId ?? sessionProjectId,
                               )}
-                              isAskMode={isAskModeSession}
+                              isAskMode={isAskModeSession || activeSelectedAgent === "Ask"}
                               onOpenProject={() =>
                                 openProjectConfigurationForActiveChat("view")
                               }
@@ -3595,37 +3668,39 @@ const Canvas: React.FC<CanvasProps> = ({
                                 }
                               }}
                             />
-                            <div
-                              ref={askModePanelBodyRef}
-                              className="app-canvas__ask-mode-panel-body"
-                            >
-                              <div className="app-canvas__ask-mode-panel-content">
-                                {askModeItems.map((item, i) => {
-                                  if (item.kind === "markdown")
-                                    return (
-                                      <MarkdownRenderer
-                                        key={i}
-                                        content={item.content}
-                                      />
-                                    );
-                                  if (item.kind === "videos")
-                                    return (
-                                      <McpVideoRenderer
-                                        key={i}
-                                        videos={item.items}
-                                      />
-                                    );
-                                  if (item.kind === "images")
-                                    return (
-                                      <McpImageRenderer
-                                        key={i}
-                                        images={item.items}
-                                      />
-                                    );
-                                  return null;
-                                })}
+                            {askModeItems.length > 0 && (
+                              <div
+                                ref={askModePanelBodyRef}
+                                className="app-canvas__ask-mode-panel-body"
+                              >
+                                <div className="app-canvas__ask-mode-panel-content">
+                                  {askModeItems.map((item, i) => {
+                                    if (item.kind === "markdown")
+                                      return (
+                                        <MarkdownRenderer
+                                          key={i}
+                                          content={item.content}
+                                        />
+                                      );
+                                    if (item.kind === "videos")
+                                      return (
+                                        <McpVideoRenderer
+                                          key={i}
+                                          videos={item.items}
+                                        />
+                                      );
+                                    if (item.kind === "images")
+                                      return (
+                                        <McpImageRenderer
+                                          key={i}
+                                          images={item.items}
+                                        />
+                                      );
+                                    return null;
+                                  })}
+                                </div>
                               </div>
-                            </div>
+                            )}
                           </div>
                         )}
                         {isPendingBindingActiveTab ? (
@@ -3637,7 +3712,9 @@ const Canvas: React.FC<CanvasProps> = ({
                         ) : pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
                         ) : isAskModeSession ? (
-                          <div className="flex min-h-0 flex-1" />
+                          <div className="flex min-h-0 flex-1">
+                            <JourneyFlowEmptyState />
+                          </div>
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}

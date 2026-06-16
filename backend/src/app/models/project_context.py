@@ -36,6 +36,7 @@ class ProjectContextResponse(BaseModel):
 	attachments: list[dict] = Field(default_factory=list)
 	created_at: datetime
 	updated_at: datetime
+	chat_session_id: Optional[UUID] = None
 
 
 class BatchContextInput(BaseModel):

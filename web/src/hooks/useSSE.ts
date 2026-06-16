@@ -235,6 +235,8 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   if (data.type === 'system_generated' && data.metadata) {
                     const meta = data.metadata;
 
+                    const evtType = meta.event;
+
                     // Emit global event for canvas (observer) to handle; chat panel only emits, does not handle
                     window.dispatchEvent(
                       new CustomEvent('llm-system-event', {
@@ -247,7 +249,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
 
                     // Forward reasoning thread events, journey_source, and journey_created to onMessage
                     // so useSession can persist them into the current streaming message
-                    const evtType = meta.event;
                     if (
                       evtType === 'reasoning_content_subject' ||
                       evtType === 'reasoning_content' ||

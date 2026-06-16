@@ -168,7 +168,8 @@ def _fetch_project_contexts(conn, context_raw: object, project_id: UUID | str) -
                     pc.status,
                     pc.attachments,
                     pc.created_at,
-                    pc.updated_at
+                    pc.updated_at,
+                    pc.chat_session_id::text AS chat_session_id
                 FROM project_context pc
                 WHERE pc.project_id::text = %s
                   AND pc.context_id::text = ANY(%s::text[])
