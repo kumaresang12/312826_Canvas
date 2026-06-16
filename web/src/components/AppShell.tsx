@@ -1303,6 +1303,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       initialAgent: historyAgentValue,
                       initialModel: initialModel,
                       isReadOnly,
+                      initialBoundaryMessageId: session?.boundaryMessageId,
                     }}
                   />
                 </div>

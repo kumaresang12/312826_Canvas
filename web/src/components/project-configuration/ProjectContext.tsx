@@ -79,6 +79,7 @@ interface PresetContextItem {
   existingAttachments?: ProjectContextAttachmentMeta[];
   /** Files for upload when context was added via Add Context form (not added to uploadedFiles to avoid duplicate display) */
   files?: File[];
+  chatSessionId?: string | null;
 }
 
 type ContextListItem =
@@ -95,6 +96,7 @@ type ContextListItem =
       originalDescription?: string;
       existingAttachments?: ProjectContextAttachmentMeta[];
       files?: File[];
+      chatSessionId?: string | null;
     }
   | {
       key: string;
@@ -291,6 +293,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
           originalTitle: ctx.originalName ?? ctx.name ?? "",
           originalDescription: ctx.originalDesc ?? ctx.desc ?? "",
           existingAttachments,
+          chatSessionId: ctx.chatSessionId ?? null,
         };
       },
     );
@@ -316,6 +319,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
       originalDescription: context.originalDescription,
       existingAttachments: context.existingAttachments,
       files: context.files,
+      chatSessionId: context.chatSessionId ?? null,
     }));
 
     const presetFiles = presetContexts.flatMap((c) => c.files ?? []);
@@ -423,6 +427,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
                 )
               : undefined,
           dateLabel: context.dateLabel,
+          chatSessionId:
+            context.kind === "preset" ? context.chatSessionId ?? null : null,
         }))
         .filter(
           (context) =>
