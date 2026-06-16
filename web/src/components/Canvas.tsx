@@ -3539,14 +3539,14 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {askModeItems.length > 0 && (
-                          <div className="app-canvas__ask-mode-panel">
+                        {(askModeItems.length > 0 || activeSelectedAgent === "Ask") && (
+                          <div className={askModeItems.length > 0 ? "app-canvas__ask-mode-panel" : undefined}>
                             <AskModeToolbar
                               isCopied={askModeCopied}
                               isProjectLinked={Boolean(
                                 effectiveProjectId ?? sessionProjectId,
                               )}
-                              isAskMode={isAskModeSession}
+                              isAskMode={isAskModeSession || activeSelectedAgent === "Ask"}
                               onOpenProject={() =>
                                 openProjectConfigurationForActiveChat("view")
                               }
@@ -3599,37 +3599,39 @@ const Canvas: React.FC<CanvasProps> = ({
                                 }
                               }}
                             />
-                            <div
-                              ref={askModePanelBodyRef}
-                              className="app-canvas__ask-mode-panel-body"
-                            >
-                              <div className="app-canvas__ask-mode-panel-content">
-                                {askModeItems.map((item, i) => {
-                                  if (item.kind === "markdown")
-                                    return (
-                                      <MarkdownRenderer
-                                        key={i}
-                                        content={item.content}
-                                      />
-                                    );
-                                  if (item.kind === "videos")
-                                    return (
-                                      <McpVideoRenderer
-                                        key={i}
-                                        videos={item.items}
-                                      />
-                                    );
-                                  if (item.kind === "images")
-                                    return (
-                                      <McpImageRenderer
-                                        key={i}
-                                        images={item.items}
-                                      />
-                                    );
-                                  return null;
-                                })}
+                            {askModeItems.length > 0 && (
+                              <div
+                                ref={askModePanelBodyRef}
+                                className="app-canvas__ask-mode-panel-body"
+                              >
+                                <div className="app-canvas__ask-mode-panel-content">
+                                  {askModeItems.map((item, i) => {
+                                    if (item.kind === "markdown")
+                                      return (
+                                        <MarkdownRenderer
+                                          key={i}
+                                          content={item.content}
+                                        />
+                                      );
+                                    if (item.kind === "videos")
+                                      return (
+                                        <McpVideoRenderer
+                                          key={i}
+                                          videos={item.items}
+                                        />
+                                      );
+                                    if (item.kind === "images")
+                                      return (
+                                        <McpImageRenderer
+                                          key={i}
+                                          images={item.items}
+                                        />
+                                      );
+                                    return null;
+                                  })}
+                                </div>
                               </div>
-                            </div>
+                            )}
                           </div>
                         )}
                         {isPendingBindingActiveTab ? (
@@ -3641,7 +3643,9 @@ const Canvas: React.FC<CanvasProps> = ({
                         ) : pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
                         ) : isAskModeSession ? (
-                          <div className="flex min-h-0 flex-1" />
+                          <div className="flex min-h-0 flex-1">
+                            <JourneyFlowEmptyState />
+                          </div>
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}
