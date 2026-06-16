@@ -783,7 +783,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       return;
     }
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
-    setSelectedAgent(persistedAgent || nextAgent);
+    // When initialAgent is resolved from history (explicitly "Ask" or "Agent"), it takes
+    // precedence over the in-memory persisted value which may have been defaulted to "Ask"
+    // before history finished loading.
+    const resolvedAgent =
+      initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
+    setSelectedAgent(resolvedAgent);
   }, [chatSessionId, initialAgent, getTabSelectedAgent]);
 
   useEffect(() => {
