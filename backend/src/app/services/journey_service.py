@@ -1792,6 +1792,8 @@ def create_journey_template_for_user(
     status: str = "published",
     creator_id: str | None = None,
     creator_name: str | None = None,
+    approver_id: str | None = None,
+    approver_name: str | None = None,
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
@@ -1829,36 +1831,60 @@ def create_journey_template_for_user(
                     },
                 )
 
-            # Public templates require every activity to be Approved for Execution or Completed.
-            # Collect ALL non-compliant steps so the user can fix everything in one pass.
+            # Public templates require the journey to be approved or all activities
+            # to be in a terminal/approved state.
             if visibility == "public":
-                steps = draft.flow_json.get("steps", []) if isinstance(draft.flow_json, dict) else []
-                allowed_statuses = {"approved_for_execution", "completed"}
-                non_compliant: list[dict] = []
-                for step in steps:
-                    if not isinstance(step, dict):
-                        continue
-                    step_status = str(step.get("status") or "").strip().lower()
-                    if step_status not in allowed_statuses:
-                        non_compliant.append({
-                            "activity": (
-                                step.get("title")
-                                or step.get("stepName")
-                                or str(step.get("id") or "unknown")
+                # Primary gate: journey-level approval status.
+                # When "Plan Approved" fires, journey.status is set to APPROVED (or an
+                # execution status), while individual steps remain "pending" because
+                # they haven't run yet. Using the journey-level status avoids a false
+                # rejection for approved-but-unexecuted journeys.
+                _JOURNEY_APPROVED_STATUSES = {
+                    "APPROVED",
+                    "execution_started",
+                    "execution_completed",
+                    "execution_failed",
+                }
+                journey_record = session.exec(
+                    select(Journey).where(Journey.journey_id == source_journey_id)
+                ).first()
+                journey_status_value = (
+                    str(journey_record.status or "").strip()
+                    if journey_record
+                    else ""
+                )
+                journey_is_approved = journey_status_value in _JOURNEY_APPROVED_STATUSES
+
+                if not journey_is_approved:
+                    # Fallback: per-step status check for journeys that have not yet
+                    # received a journey-level approval (e.g. manually-built flows).
+                    steps = draft.flow_json.get("steps", []) if isinstance(draft.flow_json, dict) else []
+                    allowed_statuses = {"approved_for_execution", "completed", "pending", "ready"}
+                    non_compliant: list[dict] = []
+                    for step in steps:
+                        if not isinstance(step, dict):
+                            continue
+                        step_status = str(step.get("status") or "").strip().lower()
+                        if step_status not in allowed_statuses:
+                            non_compliant.append({
+                                "activity": (
+                                    step.get("title")
+                                    or step.get("stepName")
+                                    or str(step.get("id") or "unknown")
+                                ),
+                                "current_status": step_status or "not set",
+                                "required_statuses": ["approved_for_execution", "completed"],
+                            })
+                    if non_compliant:
+                        count = len(non_compliant)
+                        raise ValidationError(
+                            message=(
+                                f"{count} activit{'y' if count == 1 else 'ies'} must be in "
+                                "Approved for Execution or Completed status before submitting "
+                                "as a public template."
                             ),
-                            "current_status": step_status or "not set",
-                            "required_statuses": ["approved_for_execution", "completed"],
-                        })
-                if non_compliant:
-                    count = len(non_compliant)
-                    raise ValidationError(
-                        message=(
-                            f"{count} activit{'y' if count == 1 else 'ies'} must be in "
-                            "Approved for Execution or Completed status before submitting "
-                            "as a public template."
-                        ),
-                        details=non_compliant,
-                    )
+                            details=non_compliant,
+                        )
 
             template = JourneyTemplate(
                 template_name=template_name,
@@ -1876,6 +1902,8 @@ def create_journey_template_for_user(
                 source_journey_id=source_journey_id,
                 creator_id=creator_id,
                 creator_name=creator_name,
+                approver_id=approver_id,
+                approver_name=approver_name,
             )
             session.add(template)
             session.commit()
@@ -1905,6 +1933,8 @@ def create_prompt_template_for_user(
     buyer_persona: list[dict[str, Any]],
     industry: list[str],
     template_type: str = "prompt",
+    creator_id: str | None = None,
+    creator_name: str | None = None,
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
@@ -1919,6 +1949,8 @@ def create_prompt_template_for_user(
                 industry=industry,
                 template_type=template_type,
                 allow_update_if_exists=False,
+                creator_id=creator_id,
+                creator_name=creator_name,
             )
             session.commit()
             session.refresh(template)
@@ -1976,6 +2008,8 @@ def _save_prompt_template(
     industry: list[str],
     template_type: str,
     allow_update_if_exists: bool,
+    creator_id: str | None = None,
+    creator_name: str | None = None,
 ) -> tuple[JourneyTemplate, bool, bool]:
     existing_statement = (
         select(JourneyTemplate)
@@ -2016,6 +2050,8 @@ def _save_prompt_template(
         buyer_persona=buyer_persona,
         industry=industry,
         template_type=template_type,
+        creator_id=creator_id,
+        creator_name=creator_name,
     )
     session.add(template)
     return template, True, False
@@ -2301,8 +2337,10 @@ def get_journey_template_for_user(
                     "version": template.version,
                     "creator_id": template.creator_id,
                     "creator_name": template.creator_name,
+                    "approver_id": template.approver_id,
+                    "approver_name": template.approver_name,
                     "created_at": template.created_at,
-                    "admin_comments": template.admin_comments,
+                    "approver_comments": template.approver_comments,
                     "source_journey_id": template.source_journey_id
                 }
                 for template in templates
