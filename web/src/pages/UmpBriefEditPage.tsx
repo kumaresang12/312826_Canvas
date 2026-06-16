@@ -11,7 +11,7 @@ import {
 } from 'react-icons/lu';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getBrief, getChannels, getSectionCanonContext, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
+import { getBrief, getChannels, getSectionCanonContext, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError, UmpSessionExpiredError } from '../api/ump-api';
 import type { WrtSectionContext } from '../api/ump-api';
 import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
@@ -313,12 +313,22 @@ export default function UmpBriefEditPage() {
   // after a Canon/Commenting tab switch) doesn't re-fetch. The fetch fires on
   // section select regardless of whether the rail is visible. A
   // `canonAvailable=false` response from the API => degraded state.
+  //
+  // Cache scope (decided for R1): per-session, NOT invalidated when a section is
+  // regenerated/edited. R1 Canon source material is brand-level and stable within a
+  // session, so staleness isn't a concern yet. `contextDigest` on the response is the
+  // intended invalidation key — wire it up once editing a section can shift its Canon
+  // provenance.
   const [canonCache, setCanonCache] = useState<Record<string, CanonRailState>>({});
   const canonFetchedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (focusedBlock == null || !brief?.id) return;
-    // FocusedBlock -> canonical section_definition.code. Blocks with no Canon
-    // section (competitor, budget) resolve to null -> neutral empty state.
+    // FocusedBlock -> canonical section_definition.code. These MUST match the
+    // backend's section codes exactly — source of truth is `section_definition.code` /
+    // SECTION_ENTITY_MAP in the ump backend. A mismatch silently shows the empty rail
+    // (see the 404 handling below), so keep these in sync — ideally a shared constants
+    // module / contract test once the backend endpoint lands on dev. Blocks with no
+    // Canon section (competitor, budget) resolve to null -> neutral empty state.
     const blockToSection: Record<string, string | null> = {
       objective: 'campaign_objectives',
       audience: 'target_audience',
@@ -353,8 +363,17 @@ export default function UmpBriefEditPage() {
           },
         }));
       })
-      .catch(() => {
-        canonFetchedRef.current.delete(key); // failed fetch — allow retry on re-select
+      .catch((err: unknown) => {
+        // Session expiry triggers the SSO redirect inside umpFetch — don't swallow it
+        // into a degraded panel (it would briefly flash "Canon unavailable" mid-redirect).
+        if (err instanceof UmpSessionExpiredError) return;
+        canonFetchedRef.current.delete(key); // transient — allow retry on re-select
+        // A 404 means a wrong section code / missing brief (a contract bug), not a Canon
+        // outage. umpFetch throws UmpApiError on every non-2xx, so surface the 404 —
+        // otherwise a section-code mismatch silently looks identical to an outage.
+        if (err instanceof UmpApiError && err.status === 404) {
+          console.warn(`Canon context 404 for section "${sectionCode}" — section-code/brief mismatch?`);
+        }
         setCanonCache((prev) => ({ ...prev, [key]: { status: 'degraded', sectionCode, items: [] } }));
       });
   }, [focusedBlock, brief?.id]);

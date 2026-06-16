@@ -93,4 +93,11 @@ describe("CanonPanel", () => {
     fireEvent.click(screen.getByText("Conscious Skincare Buyers"));
     expect(screen.getByText(/historical: 8\.1% ctr/i)).toBeTruthy();
   });
+
+  it("renders a detail-less row as non-interactive (no button)", () => {
+    render(<CanonPanel block="audience" brief={null} canon={ready([item({ detail: null })])} />);
+    expect(screen.getByText("Conscious Skincare Buyers")).toBeTruthy();
+    // no expandable detail => the row must not be a button (a11y: nothing to click)
+    expect(screen.queryByRole("button")).toBeNull();
+  });
 });
