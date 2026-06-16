@@ -820,6 +820,20 @@ const Canvas: React.FC<CanvasProps> = ({
     useCanvasSessionStore.getState().setPersistedTabs(entries);
   }, [docTabs]);
 
+  // Persist open project-config panel so refresh can reopen it on the same chat.
+  useEffect(() => {
+    if (!tabsRestoredRef.current) return;
+    if (showProjectConfiguration && activeChatSessionId) {
+      const mode = activeTabMetadata?.ui.projectConfigMode ?? "save";
+      sessionStorage.setItem(
+        "canvas-project-config",
+        JSON.stringify({ chatId: activeChatSessionId, mode }),
+      );
+    } else if (!showProjectConfiguration) {
+      sessionStorage.removeItem("canvas-project-config");
+    }
+  }, [showProjectConfiguration, activeChatSessionId, activeTabMetadata?.ui.projectConfigMode]);
+
   // Persist the active tab so refresh can restore focus to the right tab.
   // For chat tabs: store "chat:{chatSessionId}". For UI tabs: store "ui:{kind}".
   useEffect(() => {
@@ -967,7 +981,19 @@ const Canvas: React.FC<CanvasProps> = ({
     }
     // Clear so it doesn't apply on subsequent navigations.
     sessionStorage.removeItem("canvas-active-chat-tab");
-  }, [activeChatSessionId, onSelectChatTab]);
+
+    // Restore project-config panel if it was open before refresh.
+    try {
+      const raw = sessionStorage.getItem("canvas-project-config");
+      if (raw) {
+        const { chatId, mode } = JSON.parse(raw) as { chatId: string; mode: string };
+        if (chatId && stored.some((e) => e === `chat:${chatId}`)) {
+          setProjectConfigMode(chatId, (mode as ProjectConfigPanelMode) ?? "save");
+          setProjectConfigOpen(chatId, true);
+        }
+      }
+    } catch { /* ignore */ }
+  }, [activeChatSessionId, onSelectChatTab, setProjectConfigMode, setProjectConfigOpen]);
 
   // Fire the deferred AMS intent-consume navigate AFTER docTabs commits.
   // See pendingAmsConsumeNavigateRef for the full explanation.
