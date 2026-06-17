@@ -118,6 +118,10 @@ class Project(SQLModel, table=True):
     ingestion_id: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     
     classification: Optional[str] = Field(default=None)
+    external_config: Optional[dict] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+    )
     current_version: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
     created_at: datetime = Field(sa_column=Column(TIMESTAMP, server_default=text("now()")))
     updated_at: datetime = Field(
