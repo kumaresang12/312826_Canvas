@@ -9,7 +9,7 @@ This is the **Canvas web** repo — the browser-facing surface of the RIAI platf
 
 ## ⚠️ UMP frontend has carved out of Canvas (RIAI-6534)
 
-The UMP brief/insights frontend is **moving out of this repo** into its own Canvas-shell
+The UMP brief/insights frontend **has carved out of this repo** into its own Canvas-shell
 **guest plugin**, `@riai/ump-web`, which now lives in the **`312826_ump` monorepo** under
 [`web/`](https://github.com/Accenture-NEU/312826_ump/tree/dev/web) (alongside the FastAPI
 backend under `backend/`). Carve-out branch: `feat/RIAI-6534-ump-frontend-carve-out`
