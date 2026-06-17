@@ -1,12 +1,15 @@
-"""journey_template and worklist_task schema updates
+"""journey_template, journey, and worklist_task schema updates
 
-Consolidates three previously separate migrations:
+Consolidates all template admin-flow migrations into one:
   1. rename title->template_name, template_prompt->template_description;
      add tags, visibility, status, version, creator_id, creator_name,
      is_archived, approver_comments, approver_id, approver_name,
-     source_journey_id to journey_template
+     source_journey_id, new_journey_id to journey_template
   2. add task_category and template_id columns + index to worklist_task
-  3. add new_journey_id column to journey_template
+  3. add approved_journey_version_id, pending_journey_version_id,
+     em_template_id to journey_template (admin-flow version tracking)
+  4. add type (varchar(20) default 'journey') and no_execute (boolean
+     default false) to journey
 
 Revision ID: c1d2e3f4a5b6
 Revises: 5aa4b6faf53f
@@ -154,12 +157,45 @@ def upgrade() -> None:
         """)
     )
 
+    # ── 4. journey_template — admin-flow version tracking columns ───────────
+    _add_column_if_not_exists(
+        "journey_template", "approved_journey_version_id",
+        "UUID REFERENCES journey_version(journey_version_id) ON DELETE SET NULL",
+    )
+    _add_column_if_not_exists(
+        "journey_template", "pending_journey_version_id",
+        "UUID REFERENCES journey_version(journey_version_id) ON DELETE SET NULL",
+    )
+    _add_column_if_not_exists(
+        "journey_template", "em_template_id",
+        "TEXT",
+    )
+
+    # ── 5. journey — type and no_execute columns ─────────────────────────────
+    _add_column_if_not_exists(
+        "journey", "type",
+        "VARCHAR(20) NOT NULL DEFAULT 'journey'",
+    )
+    _add_column_if_not_exists(
+        "journey", "no_execute",
+        "BOOLEAN NOT NULL DEFAULT false",
+    )
+
 
 # ---------------------------------------------------------------------------
 # downgrade
 # ---------------------------------------------------------------------------
 
 def downgrade() -> None:
+    # ── 5. journey ──────────────────────────────────────────────────────────
+    _drop_column_if_exists("journey", "no_execute")
+    _drop_column_if_exists("journey", "type")
+
+    # ── 4. journey_template — admin-flow version tracking ───────────────────
+    _drop_column_if_exists("journey_template", "em_template_id")
+    _drop_column_if_exists("journey_template", "pending_journey_version_id")
+    _drop_column_if_exists("journey_template", "approved_journey_version_id")
+
     # ── 3. worklist_task ────────────────────────────────────────────────────
     op.execute(sa.text("DROP INDEX IF EXISTS ix_worklist_task_category;"))
     _drop_column_if_exists("worklist_task", "template_id")

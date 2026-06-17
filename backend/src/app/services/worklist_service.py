@@ -315,6 +315,98 @@ def create_template_approval_worklist_task(
                 conn.close()
 
 
+def close_template_approval_task(
+    *,
+    tenant_id: str,
+    template_id: str,
+    approver_id: str,
+) -> None:
+    """Mark the pending template-approval worklist task as completed.
+
+    Uses the approver_id as the assignee since template-approval tasks are
+    assigned to the approver.  Silently no-ops if no matching task is found
+    (already closed or never created).
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            now = datetime.now(timezone.utc)
+            cur.execute(
+                """
+                UPDATE worklist_task
+                SET status = 'completed',
+                    completed_at = COALESCE(completed_at, %s::timestamptz),
+                    updated_at   = %s::timestamptz
+                WHERE tenant_id         = %s
+                  AND template_id       = %s
+                  AND assignee_user_id  = %s
+                  AND task_category     = 'template_approval'
+                  AND is_deleted        = FALSE
+                  AND status           != 'completed'
+                """,
+                [now, now, tenant_id, template_id, approver_id],
+            )
+            conn.commit()
+    except Exception as e:
+        logger.warning(
+            "close_template_approval_task: non-fatal error closing task for template %s: %s",
+            template_id,
+            e,
+        )
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def soft_delete_template_approval_tasks(
+    *,
+    tenant_id: str,
+    template_id: str,
+) -> None:
+    """Soft-delete ALL pending template-approval tasks for a template.
+
+    Used when the owner cancels a pending review — the approver is not the
+    caller, so we cannot use the user-scoped close functions.  Silently
+    no-ops if no tasks exist.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            now = datetime.now(timezone.utc)
+            cur.execute(
+                """
+                UPDATE worklist_task
+                SET is_deleted   = TRUE,
+                    updated_at   = %s::timestamptz
+                WHERE tenant_id    = %s
+                  AND template_id  = %s
+                  AND task_category = 'template_approval'
+                  AND is_deleted    = FALSE
+                """,
+                [now, tenant_id, template_id],
+            )
+            conn.commit()
+    except Exception as e:
+        logger.warning(
+            "soft_delete_template_approval_tasks: non-fatal error for template %s: %s",
+            template_id,
+            e,
+        )
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
 def _serialize_task_row(row: dict[str, object]) -> dict[str, object]:
     payload = dict(row)
     assignee_user_id = payload.pop("assignee_user_id", None)
