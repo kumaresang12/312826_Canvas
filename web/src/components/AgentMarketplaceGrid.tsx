@@ -1026,7 +1026,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
               Loading marketplace agents...
             </div>
           ) : agentsError ? (
-            <div className="flex h-[200px] flex-col items-center justify-center rounded-xl border border-border-default bg-bg-muted px-spacing-xl text-center">
+            <div role="alert" className="flex h-[200px] flex-col items-center justify-center rounded-xl border border-border-default bg-bg-muted px-spacing-xl text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-full text-text-secondary">
                 <IoAlertCircleOutline className="h-8 w-8" aria-hidden="true" />
               </div>
@@ -1165,7 +1165,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
             Loading marketplace agents...
           </div>
         ) : agentsError ? (
-          <div className="flex h-[200px] flex-col items-center justify-center rounded-xl border border-border-default bg-bg-muted px-spacing-xl text-center">
+          <div role="alert" className="flex h-[200px] flex-col items-center justify-center rounded-xl border border-border-default bg-bg-muted px-spacing-xl text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full text-text-secondary">
               <IoAlertCircleOutline className="h-8 w-8" aria-hidden="true" />
             </div>

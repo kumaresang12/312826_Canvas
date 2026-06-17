@@ -127,7 +127,7 @@ export const useMarketplaceAgentsStore = create<MarketplaceAgentsStore>((set, ge
           error: null,
           fetchedAt: Date.now(),
         });
-      } catch (error) {
+      } catch (_error) {
         // Always show the user-friendly message for any marketplace error
         set({ loading: false, error: 'Marketplace unavailable', fetchedAt: null });
       } finally {
