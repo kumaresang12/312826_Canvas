@@ -624,6 +624,12 @@ async def api_get_journey_template(
             "Example: ?description=prog matches programme"
         ),
     ),
+    my_templates: bool = Query(
+        default=False,
+        description=(
+            "When true, return only non-archived templates created by the authenticated user."
+        ),
+    ),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Get paginated journey templates."""
@@ -640,6 +646,7 @@ async def api_get_journey_template(
             cxo_level=cxo_level,
             vp_level=vp_level,
             description=description,
+            creator_id=user_id if my_templates else None,
         )
 
         return templates
