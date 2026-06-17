@@ -15,6 +15,11 @@ from sqlmodel import Session, select
 import time
 
 from app.api.exceptions import NotFoundError, ValidationError
+from app.helpers.conversation_helpers import (
+	_strip_project_context_comment,
+	_strip_chat_context_comment,
+	_strip_ih_state_comments,
+)
 from app.core.config import settings
 from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
@@ -282,7 +287,11 @@ def _render_chat_history_markdown(
 		timestamp = (
 			message.created_at.isoformat(timespec="seconds") if message.created_at else ""
 		)
-		content = str(message.content or "").strip()
+		raw_content = str(message.content or "")
+		raw_content = _strip_project_context_comment(raw_content)
+		raw_content = _strip_chat_context_comment(raw_content)
+		raw_content = _strip_ih_state_comments(raw_content)
+		content = raw_content.strip()
 		if not content:
 			continue
 		lines.append(f"**[{timestamp}] {role}**")
@@ -368,9 +377,9 @@ def generate_chat_history_transcript(
 		generated_md = _render_chat_history_markdown(
 			messages, resolved_title, chat_id, boundary_message_id, file_contents
 		)
-		filename = f"{resolved_title.replace(' ', '_')}.txt"
+		filename = f"{resolved_title.replace(' ', '_')}.md"
 		file_bytes = generated_md.encode("utf-8")
-		return filename, file_bytes, "text/plain", resolved_title, resolved_description
+		return filename, file_bytes, "text/markdown", resolved_title, resolved_description
 
 
 def _extract_chat_history_boundary_metadata(context: ProjectContext) -> dict:
