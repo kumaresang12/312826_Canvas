@@ -1,4 +1,5 @@
 """Journey endpoints."""
+import asyncio
 import logging
 import json
 import time
@@ -44,6 +45,8 @@ from app.services.journey_service import (
     list_journey_versions_for_user,
     get_journey_version_for_user,
     backfill_pending_step_outputs_for_draft_response,
+    prepare_template_journey,
+    run_template_journey_background,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids, create_template_approval_worklist_task
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
@@ -1183,11 +1186,47 @@ async def api_save_promptlibrary_template(
                     )
 
         template_dict = template if isinstance(template, dict) else {}
+
+        # For journey templates: create a new chat session and start an IH
+        # stream in the background so a new journey instance is instantiated.
+        # This mirrors the /incidents/{id}/remediate flow (requirement R5/R6).
+        template_chat_id: str | None = None
+        if template_id is not None and request.template_type == TemplateType.JOURNEY:
+            try:
+                prepared = prepare_template_journey(
+                    template_id=str(template_id),
+                    template_name=request.template_name,
+                    project_id=template_dict.get("project_id"),
+                    execution_payload=template_dict.get("execution_payload") or {},
+                    flow_json=template_dict.get("flow_json") or {},
+                    tenant_id=tenant_id,
+                    user_id=str(user_id),
+                )
+                template_chat_id = str(prepared["chat_id"])
+                asyncio.create_task(
+                    run_template_journey_background(
+                        message=prepared["message"],
+                        access_token=credentials.credentials,
+                        chat_id=prepared["chat_id"],
+                        project_id=prepared["project_id"],
+                        tenant_id=tenant_id,
+                        user_id=str(user_id),
+                        external_ref=prepared["external_ref"],
+                        chat_title=prepared["chat_title"],
+                    )
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to start template journey background task for template %s",
+                    template_id,
+                )
+
         return {
             "template_id": template_dict.get("template_id"),
             "visibility": request.visibility.value,
             "status": request.status.value,
             **({"worklist_task_id": worklist_task_id} if worklist_task_id else {}),
+            **({"chat_id": template_chat_id} if template_chat_id else {}),
         }
 
     except ValueError as e:
