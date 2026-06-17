@@ -3,6 +3,7 @@ import {
   LuBell,
   LuChevronDown,
   LuMenu,
+  LuPanelLeft,
   LuPanelRight,
   LuPlus,
   LuSparkles,
@@ -441,6 +442,11 @@ export default function UmpBriefEditPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [chatCollapsed, setChatCollapsed] = useState(false);
+  // RIAI-7188: the Canon rail has its own hide/show toggle. Previously the
+  // single right-panel header button toggled the chat panel, so clicking the
+  // (right-pointing) "hide Canon" affordance hid chat and left the Canon rail
+  // visible. Chat now has its own left-panel toggle; this drives the Canon rail.
+  const [canonCollapsed, setCanonCollapsed] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [liveMessages, setLiveMessages] = useState<import('../components/brief/types').ChatMessage[]>([]);
@@ -1539,6 +1545,14 @@ export default function UmpBriefEditPage() {
             className="hover:text-ink-900 transition"
             aria-label="Toggle chat panel"
           >
+            <LuPanelLeft size={18} strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCanonCollapsed((v) => !v)}
+            className="hover:text-ink-900 transition"
+            aria-label="Toggle Canon panel"
+          >
             <LuPanelRight size={18} strokeWidth={1.5} />
           </button>
           <button type="button" className="hover:text-ink-900 transition" aria-label="Notifications">
@@ -1814,7 +1828,7 @@ export default function UmpBriefEditPage() {
                           disabled={objectiveDraft.trim().length === 0}
                           className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                         >
-                          Save
+                          Submit
                         </button>
                       </div>
                     </div>
@@ -1923,7 +1937,7 @@ export default function UmpBriefEditPage() {
                           }
                           className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                         >
-                          Save
+                          Submit
                         </button>
                       </div>
                     </div>
@@ -2297,7 +2311,7 @@ export default function UmpBriefEditPage() {
                           disabled={competitorDraft.replace(/<[^>]+>/g, '').trim().length === 0}
                           className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                         >
-                          Save
+                          Submit
                         </button>
                       </div>
                     </div>
@@ -2404,7 +2418,7 @@ export default function UmpBriefEditPage() {
                           disabled={messagingDraft.replace(/<[^>]+>/g, '').trim().length === 0}
                           className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                         >
-                          Save
+                          Submit
                         </button>
                       </div>
                     </div>
@@ -2717,7 +2731,7 @@ export default function UmpBriefEditPage() {
                             disabled={kpiRows.length < 2}
                             className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                           >
-                            Done
+                            Submit
                           </button>
                         </div>
                       </div>
@@ -2896,7 +2910,7 @@ export default function UmpBriefEditPage() {
                             disabled={!timelineDraft.launch && !timelineDraft.start && !timelineDraft.end}
                             className="px-4 py-1.5 bg-ink-900 text-white text-[12px] font-medium rounded-full hover:bg-ink-700 disabled:bg-ink-300 disabled:cursor-not-allowed transition"
                           >
-                            Save
+                            Submit
                           </button>
                         </div>
                       </div>
@@ -3107,7 +3121,7 @@ export default function UmpBriefEditPage() {
             hidden until the user makes the Pre-fill / DIY choice — same gate
             as the cards. (RIAI-5278: once shown it only carries Canon data for
             the focused card, never Audience-on-load.) */}
-        {cardsReady && (
+        {cardsReady && !canonCollapsed && (
           <CanonPanel
             block={focusedBlock}
             brief={brief}
