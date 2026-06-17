@@ -2199,6 +2199,7 @@ async def stream_and_log_chat_completion(
                                             if ask_mode:
                                                 # Stream chat tokens to UI as they arrive; canvas emitted at end
                                                 _raw_prompt = message.split("<!-- USER_PROMPT_START -->", 1)[-1] if "<!-- USER_PROMPT_START -->" in message else message
+                                                _raw_prompt = _raw_prompt.split("<!-- PROJECT_CONTEXT -->", 1)[0].split("<!-- CHAT_CONTEXT -->", 1)[0]
                                                 _skip_canvas = bool(_PROJECT_CONFIRMATION_RE.match(_raw_prompt.strip()))
                                                 async for kind, value in generate_ask_mode_output(
                                                     message,
@@ -2447,6 +2448,7 @@ async def stream_and_log_chat_completion(
                     if ask_mode:
                         # Stream chat tokens to UI as they arrive; canvas emitted at end
                         _raw_prompt = message.split("<!-- USER_PROMPT_START -->", 1)[-1] if "<!-- USER_PROMPT_START -->" in message else message
+                        _raw_prompt = _raw_prompt.split("<!-- PROJECT_CONTEXT -->", 1)[0].split("<!-- CHAT_CONTEXT -->", 1)[0]
                         _skip_canvas = bool(_PROJECT_CONFIRMATION_RE.match(_raw_prompt.strip()))
                         async for kind, value in generate_ask_mode_output(
                             message,
