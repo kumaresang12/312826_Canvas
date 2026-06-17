@@ -46,7 +46,10 @@ import DuplicateProjectNameDialog from '../components/DuplicateProjectNameDialog
 import AppTooltip from '../components/AppTooltip';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
-import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
+import {
+  MAX_CONTEXT_ITEMS_PER_PROJECT,
+  MAX_PROJECT_DESCRIPTION_LENGTH,
+} from '../constants/projectLimits';
 import { useAuth } from '../auth/hooks/useAuth';
 import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
@@ -576,13 +579,13 @@ function getInitials(firstName: string, lastName: string): string {
   return first + last;
 }
 
-const VALID_PROJECT_ROLES = new Set(['owner', 'editor', 'member']);
+const VALID_PROJECT_ROLES = new Set(["owner", "editor", "member"]);
 
-function normalizeProjectRole(value: unknown): TeamMember['role'] {
-  if (typeof value !== 'string') return undefined;
+function normalizeProjectRole(value: unknown): TeamMember["role"] {
+  if (typeof value !== "string") return undefined;
   const normalized = value.trim().toLowerCase();
   if (!VALID_PROJECT_ROLES.has(normalized)) return undefined;
-  return normalized;
+  return normalized as TeamMember["role"];
 }
 
 function apiTeamMembersToTeamMemberFormat(
@@ -590,12 +593,12 @@ function apiTeamMembersToTeamMemberFormat(
 ): TeamMember[] {
   if (!members || members.length === 0) return [];
   return members.map((m) => {
-    const firstName = m.first_name ?? '';
-    const lastName = m.last_name ?? '';
-    const name = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
+    const firstName = m.first_name ?? "";
+    const lastName = m.last_name ?? "";
+    const name = [firstName, lastName].filter(Boolean).join(" ") || "Unknown";
     const email = m.email?.trim() || undefined;
     const role = normalizeProjectRole(m.role);
-    const memberId = (m.id ?? m.user_id ?? '').trim();
+    const memberId = (m.id ?? m.user_id ?? "").trim();
     return {
       id: memberId,
       first_name: firstName,
@@ -637,14 +640,11 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     industry: resolvedIndustry,
     projectStartDate: api.project_start_date,
     projectEndDate: api.project_end_date,
-    // Forward the OPA-derived capability flags so the details page can
-    // disable affordances that the caller's project role would not be
-    // permitted to use (e.g. Archive is owner-only; Edit is owner/editor).
-    permissions: api.permissions ?? null,
     githubRepoLink: api.external_config?.itsm?.github_url ?? "",
     branchName: api.external_config?.itsm?.github_branch ?? "",
     hasPatToken: Boolean(api.external_config?.itsm?.has_github_token),
     patToken: "",
+    permissions: api.permissions ?? null,
   };
 }
 
@@ -913,8 +913,8 @@ export default function ProjectDetailPage() {
     if (!currentUserId) return false;
     return teamMembers.some(
       (member) =>
-        (member.id ?? '').trim() === currentUserId &&
-        normalizeProjectRole(member.role) === 'owner'
+        (member.id ?? "").trim() === currentUserId &&
+        normalizeProjectRole(member.role) === "owner",
     );
   }, [teamMembers, user?.id]);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
@@ -1027,9 +1027,10 @@ export default function ProjectDetailPage() {
     setEditingContextId(item.id);
     setIsAddContextModalOpen(true);
     setSaveError(null);
+    setContextFormErrors({});
   }, []);
 
-  const _handleCopyContext = useCallback((item: ContextItem) => {
+  const handleCopyContext = useCallback((item: ContextItem) => {
     const newItem: ContextItem = {
       ...item,
       id: `context-copy-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
@@ -1630,6 +1631,12 @@ export default function ProjectDetailPage() {
     }
 
     const nextDescription = normalizeEditText(editForm.description);
+    if (nextDescription.length > MAX_PROJECT_DESCRIPTION_LENGTH) {
+      setSaveError(
+        `Description must be no more than ${MAX_PROJECT_DESCRIPTION_LENGTH} characters.`
+      );
+      return;
+    }
     const previousDescription = normalizeEditText(baseline.description);
     if (nextDescription !== previousDescription) {
       payload.project_description = nextDescription;
@@ -2074,11 +2081,6 @@ export default function ProjectDetailPage() {
                   }}
                 >
                   {(() => {
-                    // Capability flags come from the BFF (OPA-derived role →
-                    // permission matrix). Editor + Owner can edit; only Owner
-                    // can archive. When the flag is missing (legacy responses)
-                    // we *show* the affordance enabled to preserve current
-                    // UX — the server-side check still enforces the rule.
                     const caps = project.permissions?.capabilities ?? {};
                     const canEditProject = caps.can_edit ?? true;
                     const canArchiveProject = caps.can_archive ?? true;
@@ -2112,7 +2114,7 @@ export default function ProjectDetailPage() {
                           title={
                             canArchiveProject
                               ? undefined
-                              : 'Only the Project Owner can archive this project'
+                              : "Only the Project Owner can archive this project"
                           }
                           className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                           onClick={(e) => {
@@ -2840,8 +2842,15 @@ export default function ProjectDetailPage() {
                                           type="button"
                                           role="switch"
                                           aria-checked={contextToggles[item.id]}
-                                          disabled
-                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-not-allowed opacity-50 ${
+                                          disabled={!isGeneralEditing}
+                                          onClick={() =>
+                                            isGeneralEditing &&
+                                            setContextToggles((prev) => ({
+                                              ...prev,
+                                              [item.id]: !prev[item.id],
+                                            }))
+                                          }
+                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
                                             contextToggles[item.id]
                                               ? "bg-primary"
                                               : "bg-[var(--color-border-default-alt)]"
@@ -2877,9 +2886,13 @@ export default function ProjectDetailPage() {
                                         </button>
                                         <button
                                           type="button"
-                                          disabled
-                                          className="flex size-8 items-center justify-center rounded text-[color:var(--color-text-secondary)] opacity-50 cursor-not-allowed"
+                                          disabled={!isGeneralEditing}
+                                          className="flex size-8 items-center justify-center rounded hover:bg-[var(--color-bg-muted-alt)] text-[color:var(--color-text-secondary)] disabled:cursor-not-allowed"
                                           aria-label="Copy"
+                                          onClick={() =>
+                                            isGeneralEditing &&
+                                            handleCopyContext(item)
+                                          }
                                         >
                                           <img
                                             src={CopyIcon}
