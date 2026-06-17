@@ -21,7 +21,14 @@ from app.models.journey import (
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
     JourneyTemplateDraftRequest,
-    JourneyStepExecutionRequest
+    JourneyStepExecutionRequest,
+    IHJourneyStatusResponse,
+    BackfillCompletedStepsResponse,
+    TemplateDenyRequest,
+    TemplateApproveRequest,
+    TemplateDisableRequest,
+    TemplatePublishForReviewRequest,
+    TemplateAdminActionResponse,
 )
 from app.core.config import settings
 
@@ -47,6 +54,12 @@ from app.services.journey_service import (
     backfill_pending_step_outputs_for_draft_response,
     prepare_template_journey,
     run_template_journey_background,
+    publish_template_for_review,
+    cancel_template_review,
+    approve_template,
+    deny_template,
+    disable_template,
+    get_chat_session_type_for_journey,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids, create_template_approval_worklist_task
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
@@ -1436,9 +1449,246 @@ async def api_draft_for_journey_template(
             detail="Failed to create journey draft from template",
         ) from e
 
+
+@router.post("/template/{template_id}/publish-for-review", response_model=dict)
+async def api_publish_template_for_review(
+    template_id: UUID,
+    request: TemplatePublishForReviewRequest | None = None,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Re-publish a template for admin review after a previous approval or rejection (PV-04/PV-05).
+
+    Allowed when: visibility=public, status is 'published' or 'rejected',
+    no review already in flight (pending_journey_version_id is null).
+    """
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        result = publish_template_for_review(
+            template_id=str(template_id),
+            caller_id=str(user_id),
+            tenant_id=tenant_id,
+            approver_id=request.approver_id if request else None,
+            approver_name=request.approver_name if request else None,
+            access_token=credentials.credentials if credentials else None,
+        )
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+    except DatabaseError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+
+
+@router.post("/template/{template_id}/cancel-review", response_model=dict)
+async def api_cancel_template_review(
+    template_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Cancel an in-flight review request (PV-07).
+
+    Only allowed when a prior approved version exists (approved_journey_version_id is not null).
+    Status reverts to 'published'.
+    """
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        result = cancel_template_review(
+            template_id=str(template_id),
+            caller_id=str(user_id),
+            tenant_id=tenant_id,
+        )
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+    except DatabaseError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+
+
+@router.post("/template/{template_id}/approve", response_model=dict)
+async def api_approve_template(
+    template_id: UUID,
+    request: TemplateApproveRequest | None = None,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Approve a pending template submission (AR-08).
+
+    Promotes pending_journey_version_id → approved_journey_version_id,
+    sets status = 'published', closes the worklist task, and notifies the creator.
+    Optional body: ``{ "comment": "..." }`` — stored as approver_comments.
+    Only the assigned approver can call this.
+    """
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        result = approve_template(
+            template_id=str(template_id),
+            approver_id=str(user_id),
+            approver_name=actor_name,
+            tenant_id=tenant_id,
+            comment=request.comment if request else None,
+            access_token=credentials.credentials if credentials else None,
+        )
+        emit_audit_event(
+            event_type="journey_template.approved",
+            resource_type="journey_template",
+            resource_id=str(template_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            event_data={"message": f"{actor_name} approved template"},
+        )
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+    except DatabaseError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+
+
+@router.post("/template/{template_id}/deny", response_model=dict)
+async def api_deny_template(
+    template_id: UUID,
+    request: TemplateDenyRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Deny a pending template submission (AR-09).
+
+    Clears pending_journey_version_id, sets status = 'rejected', stores the
+    admin's comment, and notifies the creator.
+    Only the assigned approver can call this.
+    """
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        result = deny_template(
+            template_id=str(template_id),
+            approver_id=str(user_id),
+            approver_name=actor_name,
+            comment=request.comment,
+            tenant_id=tenant_id,
+            access_token=credentials.credentials if credentials else None,
+        )
+        emit_audit_event(
+            event_type="journey_template.rejected",
+            resource_type="journey_template",
+            resource_id=str(template_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            event_data={
+                "message": f"{actor_name} rejected template",
+                "fields_audited": {"comment": request.comment},
+            },
+        )
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+    except DatabaseError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+
+
+@router.post("/template/{template_id}/disable", response_model=dict)
+async def api_disable_template(
+    template_id: UUID,
+    request: TemplateDisableRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Disable a template that is pending removal (status: pending_removal).
+
+    Sets status = 'disabled', stores the mandatory reason as approver_comments,
+    and notifies the creator. Creator must have previously requested removal
+    before this endpoint is callable.
+    """
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        result = disable_template(
+            template_id=str(template_id),
+            approver_id=str(user_id),
+            approver_name=actor_name,
+            reason=request.reason,
+            tenant_id=tenant_id,
+            access_token=credentials.credentials if credentials else None,
+        )
+        emit_audit_event(
+            event_type="journey_template.disabled",
+            resource_type="journey_template",
+            resource_id=str(template_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            event_data={
+                "message": f"{actor_name} disabled template",
+                "fields_audited": {"reason": request.reason},
+            },
+        )
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+    except DatabaseError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+
+
+@router.get("/template/{template_id}/chat-session-type", response_model=dict)
+async def api_get_template_chat_session_type(
+    template_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Return the chat session type for the calling user on this template's backing journey (AR-12).
+
+    Response: ``{ type: 'journey'|'template'|'template-noedit'|null, template_id, journey_id }``
+    """
+    try:
+        tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
+
+        from app.db.models import JourneyTemplate as JourneyTemplateModel
+        from sqlmodel import select as sql_select
+
+        with Session(engine) as _s:
+            tmpl = _s.exec(
+                sql_select(JourneyTemplateModel).where(
+                    JourneyTemplateModel.template_id == template_id,
+                    JourneyTemplateModel.is_archived == False,
+                )
+            ).first()
+
+        if not tmpl:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Template not found",
+            )
+
+        journey_id = tmpl.new_journey_id
+        if not journey_id:
+            return {"type": None, "template_id": str(template_id)}
+
+        session_type = get_chat_session_type_for_journey(
+            journey_id=str(journey_id),
+            user_id=str(user_id),
+        )
+        return {"type": session_type, "template_id": str(template_id), "journey_id": str(journey_id)}
+
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except DatabaseError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+
+
 @router.delete("/template/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_journey_template(template_id: UUID, credentials: HTTPAuthorizationCredentials = Depends(security)):
-    """Delete a journey template by its ID."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 

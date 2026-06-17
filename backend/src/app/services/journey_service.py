@@ -2921,6 +2921,673 @@ def delete_template(
         ) from e
 
 
+# ---------------------------------------------------------------------------
+# Admin flow — publish-for-review / cancel / approve / deny
+# ---------------------------------------------------------------------------
+
+def _get_template_for_admin_action(
+    session,
+    template_id: str,
+) -> "JourneyTemplate":
+    """Fetch a non-archived journey template or raise NotFoundError."""
+    tmpl = session.exec(
+        select(JourneyTemplate).where(
+            JourneyTemplate.template_id == UUID(template_id),
+            JourneyTemplate.is_archived == False,
+        )
+    ).first()
+    if not tmpl:
+        raise NotFoundError(
+            message=f"Journey template {template_id} not found",
+            resource="journey_template",
+        )
+    return tmpl
+
+
+def publish_template_for_review(
+    *,
+    template_id: str,
+    caller_id: str,
+    tenant_id: str,
+    approver_id: str | None = None,
+    approver_name: str | None = None,
+    access_token: str | None = None,
+) -> dict:
+    """Publish an existing template for admin review (PV-04 / PV-05).
+
+    Creates a JourneyVersion snapshot from the backing journey's latest draft,
+    sets pending_journey_version_id, transitions status to pending_approval,
+    creates a template-noedit chat session for the approver, and raises a
+    worklist task + notification.
+
+    Allowed when:
+    - visibility == public
+    - status in (published, rejected)       ← published = previously approved
+    - pending_journey_version_id is null    ← no review already in flight
+    - new_journey_id is set                 ← backing journey must exist
+    """
+    from app.services.chat_service import create_chat_session
+
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            # --- Guard: must be the creator ---
+            if tmpl.creator_id and tmpl.creator_id != caller_id:
+                raise ValidationError(
+                    message="Only the template creator can publish for review",
+                    details={},
+                )
+
+            # --- Guard: visibility must be public ---
+            if tmpl.visibility != "public":
+                raise ValidationError(
+                    message="Only public templates can be published for review",
+                    details={"visibility": tmpl.visibility},
+                )
+
+            # --- Guard: status must be published or rejected ---
+            _ALLOWED_STATUSES = {"published", "rejected"}
+            if tmpl.status not in _ALLOWED_STATUSES:
+                raise ValidationError(
+                    message=(
+                        f"Cannot publish for review: template status is '{tmpl.status}'. "
+                        "Must be 'published' (approved) or 'rejected'."
+                    ),
+                    details={"current_status": tmpl.status},
+                )
+
+            # --- Guard: no review already in flight ---
+            if tmpl.pending_journey_version_id is not None:
+                raise ValidationError(
+                    message="A review is already in progress. Cancel the existing review before submitting a new one.",
+                    details={"pending_journey_version_id": str(tmpl.pending_journey_version_id)},
+                )
+
+            # --- Guard: backing journey must exist ---
+            if not tmpl.new_journey_id:
+                raise ValidationError(
+                    message="Template backing journey is not yet ready. Please try again shortly.",
+                    details={},
+                )
+
+            backing_journey_id = tmpl.new_journey_id
+
+            # --- Resolve approver (use override if provided, else keep existing) ---
+            resolved_approver_id = approver_id or tmpl.approver_id
+            resolved_approver_name = approver_name or tmpl.approver_name
+
+            if not resolved_approver_id:
+                raise ValidationError(
+                    message="approver_id is required to publish for review",
+                    details={},
+                )
+
+            # --- Create JourneyVersion snapshot from backing journey's latest draft ---
+            draft = session.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == backing_journey_id)
+                .order_by(desc(JourneyDraft.updated_at), desc(JourneyDraft.draft_id))
+            ).first()
+
+            if not draft:
+                raise NotFoundError(
+                    message="No draft found for the template backing journey",
+                    resource="journey_draft",
+                )
+
+            latest_version = session.exec(
+                select(JourneyVersion)
+                .where(JourneyVersion.journey_id == backing_journey_id)
+                .order_by(desc(JourneyVersion.version_number))
+            ).first()
+
+            next_version_number = 1 if not latest_version else latest_version.version_number + 1
+            parent_version_id = (
+                latest_version.journey_version_id if latest_version else None
+            )
+
+            journey_version = JourneyVersion(
+                journey_id=backing_journey_id,
+                draft_id=draft.draft_id,
+                version_number=next_version_number,
+                snapshot_json=draft.flow_json,
+                parent_version_id=parent_version_id,
+                tenant_id=tenant_id,
+                created_by=caller_id,
+            )
+            session.add(journey_version)
+            session.flush()  # get journey_version_id before commit
+
+            # --- Update template ---
+            tmpl.pending_journey_version_id = journey_version.journey_version_id
+            tmpl.status = "pending_approval"
+            if approver_id:
+                tmpl.approver_id = approver_id
+            if approver_name:
+                tmpl.approver_name = approver_name
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+            version_id = journey_version.journey_version_id
+
+        # --- Create template-noedit chat session for the approver (outside main tx) ---
+        _admin_chat_id: str | None = None
+        try:
+            journey_id_str = str(backing_journey_id)
+            admin_chat = create_chat_session(
+                tenant_id=tenant_id,
+                user_id=resolved_approver_id,
+                project_id=None,
+                created_from="template_review",
+            )
+            _admin_chat_id = str(admin_chat["chat_id"])
+
+            # Tag as template-noedit and link to backing journey
+            with Session(engine) as _s:
+                _cs = _s.exec(
+                    select(ChatSession).where(
+                        ChatSession.chat_id == UUID(_admin_chat_id)
+                    )
+                ).first()
+                if _cs is not None:
+                    _cs.type = "template-noedit"
+                    _s.add(_cs)
+
+                _link = JourneyChatSession(
+                    journey_id=backing_journey_id,
+                    tenant_id=tenant_id,
+                    user_id=resolved_approver_id,
+                    chat_id=UUID(_admin_chat_id),
+                    status="Active",
+                )
+                _s.add(_link)
+                _s.commit()
+        except Exception:
+            logger.exception(
+                "Failed to create admin review chat session for template %s", template_id
+            )
+
+        # --- Worklist task + notification ---
+        worklist_task_id: str | None = None
+        try:
+            from app.services.worklist_service import create_template_approval_worklist_task
+            from app.helpers.notification_helper import fire_template_approval_requested
+
+            journey_id_for_task = str(backing_journey_id)
+            worklist_task = create_template_approval_worklist_task(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                template_name=tmpl.template_name,
+                approver_id=resolved_approver_id,
+                journey_id=journey_id_for_task,
+                project_id="",
+                project_name=tmpl.template_name,
+                message=(
+                    f"{tmpl.creator_name or caller_id} submitted this template for public "
+                    "visibility approval."
+                ),
+            )
+            worklist_task_id = str(worklist_task.task_id)
+            fire_template_approval_requested(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                template_name=tmpl.template_name,
+                approver_id=resolved_approver_id,
+                creator_id=caller_id,
+                creator_name=tmpl.creator_name or caller_id,
+                project_id="",
+                project_name=tmpl.template_name,
+                task_id=worklist_task_id,
+                access_token=access_token,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to create worklist task / notification for template %s re-review",
+                template_id,
+            )
+
+        return {
+            "template_id": str(tmpl.template_id),
+            "status": tmpl.status,
+            "pending_journey_version_id": str(version_id),
+            "worklist_task_id": worklist_task_id,
+        }
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error publishing template %s for review: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to publish template for review", details=str(e)
+        ) from e
+
+
+def cancel_template_review(
+    *,
+    template_id: str,
+    caller_id: str,
+    tenant_id: str,
+) -> dict:
+    """Cancel an in-flight review request (PV-07).
+
+    Only allowed when approved_journey_version_id IS NOT NULL (rule C — a
+    prior approved version exists to fall back to).  Status reverts to
+    'published'.  Soft-deletes the pending worklist task.
+    """
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            # --- Guard: must be the creator ---
+            if tmpl.creator_id and tmpl.creator_id != caller_id:
+                raise ValidationError(
+                    message="Only the template creator can cancel a review",
+                    details={},
+                )
+
+            # --- Guard: must be pending_approval ---
+            if tmpl.status != "pending_approval":
+                raise ValidationError(
+                    message=f"No review in progress (current status: '{tmpl.status}')",
+                    details={"current_status": tmpl.status},
+                )
+
+            # --- Guard: a prior approved version must exist (rule C) ---
+            if not tmpl.approved_journey_version_id:
+                raise ValidationError(
+                    message=(
+                        "Cancel is not allowed for the first review submission. "
+                        "Please wait for the admin to approve or reject."
+                    ),
+                    details={},
+                )
+
+            tmpl.pending_journey_version_id = None
+            tmpl.status = "published"
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+
+        # --- Soft-delete worklist tasks (outside main tx, non-fatal) ---
+        try:
+            from app.services.worklist_service import soft_delete_template_approval_tasks
+
+            soft_delete_template_approval_tasks(
+                tenant_id=tenant_id,
+                template_id=template_id,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to soft-delete worklist tasks on cancel for template %s", template_id
+            )
+
+        return {
+            "template_id": str(tmpl.template_id),
+            "status": tmpl.status,
+            "pending_journey_version_id": None,
+        }
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error cancelling review for template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to cancel template review", details=str(e)
+        ) from e
+
+
+def approve_template(
+    *,
+    template_id: str,
+    approver_id: str,
+    approver_name: str,
+    tenant_id: str,
+    comment: str | None = None,
+    access_token: str | None = None,
+) -> dict:
+    """Admin approves a pending template (AR-08).
+
+    Promotes pending_journey_version_id → approved_journey_version_id,
+    clears pending, sets status = 'published', closes the worklist task,
+    stores optional approver comment, stubs EM sync, and notifies the creator.
+    """
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            # --- Guard: must be the assigned approver ---
+            if tmpl.approver_id and tmpl.approver_id != approver_id:
+                raise ValidationError(
+                    message="Only the assigned approver can approve this template",
+                    details={},
+                )
+
+            # --- Guard: must be pending_approval ---
+            if tmpl.status != "pending_approval":
+                raise ValidationError(
+                    message=f"Template is not pending approval (current status: '{tmpl.status}')",
+                    details={"current_status": tmpl.status},
+                )
+
+            # Promote pending → approved (if version snapshot exists)
+            if tmpl.pending_journey_version_id:
+                tmpl.approved_journey_version_id = tmpl.pending_journey_version_id
+            # else: first-approval via /save/template had no JourneyVersion; skip silently
+
+            tmpl.pending_journey_version_id = None
+            tmpl.status = "published"
+            tmpl.approver_comments = comment or None  # store optional comment, clear old rejection
+
+            creator_id = tmpl.creator_id
+            creator_name = tmpl.creator_name or ""
+            template_name = tmpl.template_name
+            em_template_id = tmpl.em_template_id
+            approved_jv_id = tmpl.approved_journey_version_id
+            new_journey_id = tmpl.new_journey_id
+
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+
+        # --- Close worklist task (non-fatal) ---
+        try:
+            from app.services.worklist_service import close_template_approval_task
+
+            close_template_approval_task(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                approver_id=approver_id,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to close worklist task on approval for template %s", template_id
+            )
+
+        # --- EM sync stub (non-fatal, async background) ---
+        # TODO: Replace stub with real EM API call once integrated.
+        # First approval  → POST /em/templates   (em_template_id is null)
+        # Re-approval     → PATCH /em/templates/{em_template_id}
+        if new_journey_id and approved_jv_id:
+            logger.info(
+                "[EM_SYNC_STUB] template=%s approved_jv=%s em_template_id=%s — "
+                "EM sync pending integration (EM-03/EM-05).",
+                template_id,
+                approved_jv_id,
+                em_template_id or "null (first approval)",
+            )
+        else:
+            logger.info(
+                "[EM_SYNC_STUB] template=%s — no backing journey version yet; skipping EM stub.",
+                template_id,
+            )
+
+        # --- Notify creator (non-fatal) ---
+        if creator_id:
+            try:
+                from app.helpers.notification_helper import fire_template_approved
+
+                fire_template_approved(
+                    tenant_id=tenant_id,
+                    template_id=template_id,
+                    template_name=template_name,
+                    creator_id=creator_id,
+                    approver_id=approver_id,
+                    approver_name=approver_name,
+                    access_token=access_token,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to send approval notification for template %s", template_id
+                )
+
+        return {
+            "template_id": template_id,
+            "status": "published",
+            "approved_journey_version_id": str(approved_jv_id) if approved_jv_id else None,
+            "pending_journey_version_id": None,
+            **({"approver_comments": comment} if comment else {}),
+        }
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error approving template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to approve template", details=str(e)
+        ) from e
+
+
+def deny_template(
+    *,
+    template_id: str,
+    approver_id: str,
+    approver_name: str,
+    comment: str,
+    tenant_id: str,
+    access_token: str | None = None,
+) -> dict:
+    """Admin denies a pending template (AR-09).
+
+    Clears pending_journey_version_id, sets status = 'rejected', stores the
+    comment, closes the worklist task, and notifies the creator.
+    approved_journey_version_id is never touched.
+    """
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            # --- Guard: must be the assigned approver ---
+            if tmpl.approver_id and tmpl.approver_id != approver_id:
+                raise ValidationError(
+                    message="Only the assigned approver can deny this template",
+                    details={},
+                )
+
+            # --- Guard: must be pending_approval ---
+            if tmpl.status != "pending_approval":
+                raise ValidationError(
+                    message=f"Template is not pending approval (current status: '{tmpl.status}')",
+                    details={"current_status": tmpl.status},
+                )
+
+            tmpl.pending_journey_version_id = None
+            tmpl.status = "rejected"
+            tmpl.approver_comments = comment
+
+            creator_id = tmpl.creator_id
+            template_name = tmpl.template_name
+
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+
+        # --- Close worklist task (non-fatal) ---
+        try:
+            from app.services.worklist_service import close_template_approval_task
+
+            close_template_approval_task(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                approver_id=approver_id,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to close worklist task on denial for template %s", template_id
+            )
+
+        # --- Notify creator (non-fatal) ---
+        if creator_id:
+            try:
+                from app.helpers.notification_helper import fire_template_rejected
+
+                fire_template_rejected(
+                    tenant_id=tenant_id,
+                    template_id=template_id,
+                    template_name=template_name,
+                    creator_id=creator_id,
+                    approver_id=approver_id,
+                    approver_name=approver_name,
+                    comment=comment,
+                    access_token=access_token,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to send rejection notification for template %s", template_id
+                )
+
+        return {
+            "template_id": template_id,
+            "status": "rejected",
+            "approved_journey_version_id": str(tmpl.approved_journey_version_id)
+            if tmpl.approved_journey_version_id
+            else None,
+            "pending_journey_version_id": None,
+        }
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error denying template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to deny template", details=str(e)
+        ) from e
+
+
+def disable_template(
+    *,
+    template_id: str,
+    approver_id: str,
+    approver_name: str,
+    reason: str,
+    tenant_id: str,
+    access_token: str | None = None,
+) -> dict:
+    """Admin disables a template that is pending removal (status: pending_removal).
+
+    Sets status = 'disabled', stores mandatory reason as approver_comments,
+    soft-deletes any open worklist tasks, and notifies the creator.
+    """
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            # --- Guard: must be in pending_removal state ---
+            if tmpl.status != "pending_removal":
+                raise ValidationError(
+                    message=(
+                        f"Template cannot be disabled: current status is '{tmpl.status}'. "
+                        "Creator must first request removal (status: pending_removal)."
+                    ),
+                    details={"current_status": tmpl.status},
+                )
+
+            tmpl.status = "disabled"
+            tmpl.approver_comments = reason
+
+            creator_id = tmpl.creator_id
+            template_name = tmpl.template_name
+
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+
+        # --- Soft-delete any open worklist tasks (non-fatal) ---
+        try:
+            from app.services.worklist_service import soft_delete_template_approval_tasks
+
+            soft_delete_template_approval_tasks(
+                tenant_id=tenant_id,
+                template_id=template_id,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to soft-delete worklist tasks on disable for template %s", template_id
+            )
+
+        # --- Notify creator (non-fatal) ---
+        if creator_id:
+            try:
+                from app.helpers.notification_helper import fire_template_disabled
+
+                fire_template_disabled(
+                    tenant_id=tenant_id,
+                    template_id=template_id,
+                    template_name=template_name,
+                    creator_id=creator_id,
+                    approver_id=approver_id,
+                    approver_name=approver_name,
+                    reason=reason,
+                    access_token=access_token,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to send disable notification for template %s", template_id
+                )
+
+        return {
+            "template_id": template_id,
+            "status": "disabled",
+            "approver_comments": reason,
+            "approved_journey_version_id": None,
+            "pending_journey_version_id": None,
+        }
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error disabling template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to disable template", details=str(e)
+        ) from e
+
+
+def get_chat_session_type_for_journey(
+    *,
+    journey_id: str,
+    user_id: str,
+) -> str | None:
+    """Return the ChatSession.type for a given journey + user combination.
+
+    Returns None when no session exists for this user + journey.
+    """
+    try:
+        journey_uuid = UUID(journey_id)
+        with Session(engine) as session:
+            row = session.exec(
+                select(ChatSession.type)
+                .join(
+                    JourneyChatSession,
+                    JourneyChatSession.chat_id == ChatSession.chat_id,
+                )
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.user_id == user_id)
+                .limit(1)
+            ).first()
+            return row
+    except Exception as e:
+        logger.error(
+            "Error fetching chat session type for journey %s user %s: %s",
+            journey_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch chat session type", details=str(e)
+        ) from e
+
+
 def update_journey_status(
     journey_id: str,
     tenant_id: str,

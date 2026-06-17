@@ -508,6 +508,14 @@ class Journey(SQLModel, table=True):
         default=None,
         sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=True),
     )
+    type: str = Field(
+        default="journey",
+        sa_column=Column(String(20), nullable=False, server_default=text("'journey'")),
+    )
+    no_execute: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
     source_type: Optional[str] = Field(
         default=None,
         max_length=20,
@@ -1125,6 +1133,26 @@ class JourneyTemplate(SQLModel, table=True):
     new_journey_id: Optional[uuid.UUID] = Field(
         default=None,
         sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
+    approved_journey_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            PG_UUID(as_uuid=True),
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    pending_journey_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            PG_UUID(as_uuid=True),
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    em_template_id: Optional[str] = Field(
+        default=None,
+        sa_column=Column(Text, nullable=True),
     )
 # --------------------
 # Agent

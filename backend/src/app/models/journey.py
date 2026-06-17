@@ -181,4 +181,58 @@ class PromptTemplateSeedResponse(BaseModel):
 class JourneyStepExecutionRequest(BaseModel):
     chat_id: UUID
     journey_id: UUID
-    steps: list[str]    
+    steps: list[str]
+
+
+class IHJourneyStatusResponse(BaseModel):
+    journey_id: str
+    status: str
+    current_step: Optional[str] = None
+    steps_completed: int = 0
+    steps_failed: int = 0
+    steps_skipped: int = 0
+    total_steps: int = 0
+    awaiting_selection: bool = False
+    awaiting_approval_for: Optional[str] = None
+
+
+class BackfillCompletedStepsResponse(BaseModel):
+    backfilled_steps: list[str] = Field(default_factory=list)
+    remaining_steps: list[str] = Field(default_factory=list)
+    ih_status: str
+
+
+# ---------------------------------------------------------------------------
+# Admin flow — request / response models
+# ---------------------------------------------------------------------------
+
+class TemplateApproveRequest(BaseModel):
+    comment: Optional[str] = Field(
+        default=None,
+        description="Optional comments from the approver (stored as approver_comments)",
+    )
+
+
+class TemplateDenyRequest(BaseModel):
+    comment: str = Field(..., min_length=1, description="Reason for rejection (required)")
+
+
+class TemplateDisableRequest(BaseModel):
+    reason: str = Field(..., min_length=1, description="Reason for disabling the template (required)")
+
+
+class TemplatePublishForReviewRequest(BaseModel):
+    """Optional body for re-publishing a template for review.
+    
+    approver_id / approver_name can be changed on re-submission.
+    If omitted, the existing approver on the template is used.
+    """
+    approver_id: Optional[str] = None
+    approver_name: Optional[str] = None
+
+
+class TemplateAdminActionResponse(BaseModel):
+    template_id: UUID
+    status: str
+    approved_journey_version_id: Optional[UUID] = None
+    pending_journey_version_id: Optional[UUID] = None
