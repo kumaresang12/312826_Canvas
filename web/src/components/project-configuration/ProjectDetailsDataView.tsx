@@ -163,7 +163,7 @@ function isItsmType(project: GetProjectResponse): boolean {
 
 function resolveItsmField(
   project: GetProjectResponse,
-  key: "github_url" | "github_branch" | "github_token",
+  key: "github_url" | "github_branch",
 ): string {
   return toDisplayValue(project.external_config?.itsm?.[key] ?? null);
 }
