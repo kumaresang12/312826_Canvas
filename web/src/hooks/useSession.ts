@@ -83,6 +83,8 @@ export interface SessionData {
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;
+  /** DB UUID of the chat-history context boundary message, if one has been set. */
+  boundaryMessageId?: string | null;
 }
 
 export interface StepItem {
@@ -772,6 +774,7 @@ export const useSession = (
           messages,
           canvasState: currentSession?.canvasState || null,
           ...(derivedAgentValue ? { metadata: { historyAgentValue: derivedAgentValue } } : {}),
+          boundaryMessageId: historyResponse.boundary_message_id ?? null,
         };
 
         setSession(resumedSession);
@@ -971,6 +974,7 @@ export const useSession = (
             sessionRef.current?.sessionId === sessionIdParam
               ? (sessionRef.current.canvasState ?? null)
               : null,
+          boundaryMessageId: cachedTab.boundaryMessageId ?? null,
         };
 
         setSession(hydratedSession);
@@ -1098,6 +1102,7 @@ export const useSession = (
         session.metadata?.historyAgentValue === "Agent"
           ? session.metadata.historyAgentValue
           : null,
+      boundaryMessageId: session.boundaryMessageId ?? null,
       historyHydrated: true,
     });
   }, [
