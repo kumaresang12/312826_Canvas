@@ -51,11 +51,6 @@ const JourneyPage: React.FC = () => {
   const initInFlightRef = useRef(false);
   const initKeyRef = useRef<string | null>(null);
   const createdSessionIdRef = useRef<string | null>(null);
-  const currentChatIDRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    currentChatIDRef.current = currentChatID;
-  }, [currentChatID]);
 
   useEffect(() => {
     locationStateRef.current = location.state;
@@ -149,33 +144,7 @@ const JourneyPage: React.FC = () => {
   }, [addPersistedTab]);
 
   const handleChatTabClosed = useCallback((chatId: string) => {
-    // Determine the fallback (previous chat in the persisted tab order) BEFORE
-    // removing the closed chat, so deleting the ACTIVE chat lands on its left
-    // neighbour — matching the canvas tab fallback.
-    const chatIds = getChatIdsFromPersistedTabs(
-      useCanvasSessionStore.getState().persistedTabs,
-    );
-    const idx = chatIds.indexOf(chatId);
-    const fallbackId =
-      idx > 0 ? chatIds[idx - 1] : chatIds.find((id) => id !== chatId);
-
     removePersistedTab(`chat:${chatId}`);
-
-    // Only re-point the active session when the chat being closed is the active one.
-    // Without this, currentChatID + location.state keep pointing at the deleted chat,
-    // which AppShell re-syncs into a SessionWorker that 404s in a render loop.
-    if (currentChatIDRef.current !== chatId) return;
-
-    if (fallbackId) {
-      setCurrentChatID(fallbackId);
-      navigateRef.current(`${ROUTE_PATHS.PLAYGROUND}/${fallbackId}`, {
-        replace: true,
-        state: { sessionId: fallbackId, chatInitiator: "journey-page" },
-      });
-    } else {
-      // No tabs left — Canvas navigates home; just drop the stale active session.
-      setCurrentChatID(null);
-    }
   }, [removePersistedTab]);
 
   // Initialize active chat session for playground route.

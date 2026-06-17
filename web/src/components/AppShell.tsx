@@ -306,7 +306,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const knownChatIdsRef = useRef<string[]>([]);
   const currentChatIdRef = useRef<string | undefined>(undefined);
-  const closedChatIdsRef = useRef<Set<string>>(new Set());
   const creatingChatSessionRef = useRef(false);
   const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
@@ -489,21 +488,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
   }, [lastChatUpdate]);
 
-  // Mark a chat as closed the instant its deletion event fires (synchronously,
-  // before Canvas processes it in a microtask). This ensures the deleted chat's
-  // 404 worker error is suppressed even if it lands in a render that happens
-  // before onCloseChatTab runs — preventing the brief ErrorState flash.
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const id = (e as CustomEvent<{ chatSessionId?: string }>).detail
-        ?.chatSessionId;
-      if (id) closedChatIdsRef.current.add(id);
-    };
-    window.addEventListener("canvas-chat-session-deleted", handler);
-    return () =>
-      window.removeEventListener("canvas-chat-session-deleted", handler);
-  }, []);
-
   const workerChatIds = useMemo(() => {
     const next = new Set<string>();
     knownChatIds.forEach((id) => {
@@ -585,12 +569,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const session = activeWorkerData?.session ?? null;
   const status = activeWorkerData?.status ?? "idle";
-  // Suppress a deleted/closed chat's error so the canvas ErrorState doesn't flash
-  // for one tick while the active chat is switching to the fallback.
-  const error =
-    currentChatIDState && closedChatIdsRef.current.has(currentChatIDState)
-      ? null
-      : activeWorkerData?.error ?? null;
+  const error = activeWorkerData?.error ?? null;
   const isLoading = activeWorkerData?.isLoading ?? true;
   const isStreaming = activeWorkerData?.isStreaming ?? false;
   const activeStreams = activeWorkerData?.activeStreams ?? 0;
@@ -873,8 +852,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
-    // Re-selecting a chat clears any stale "closed" mark (e.g. reopened from sidebar).
-    closedChatIdsRef.current.delete(chatId);
     setKnownChatIds((prev) =>
       prev.includes(chatId) ? prev : [...prev, chatId],
     );
@@ -883,9 +860,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleCloseChatTab = (chatId: string) => {
     if (!chatId) return;
-    // Mark as closed so its (possibly 404) worker error never surfaces as the
-    // ErrorState during the brief transition before the active chat switches.
-    closedChatIdsRef.current.add(chatId);
     requestStopStreamForChat(chatId);
     delete workerActionsByChatRef.current[chatId];
     setWorkerDataByChat((prev) => {
