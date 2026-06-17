@@ -2648,6 +2648,7 @@ def get_journey_template_for_user(
     cxo_level: list[str] | None = None,
     vp_level: list[str] | None = None,
     description: str | None = None,
+    creator_id: str | None = None,
 ) -> dict:
     """Retrieve paginated JourneyTemplates with optional filtering.
 
@@ -2688,6 +2689,7 @@ def get_journey_template_for_user(
 
             # Helper to apply all filters to a query
             def _apply_filters(query):
+                query = query.where(JourneyTemplate.is_archived == False)
                 if template_type is not None:
                     query = query.where(JourneyTemplate.template_type == template_type)
                 if role:
@@ -2758,6 +2760,8 @@ def get_journey_template_for_user(
                             f"%{description.strip()}%"
                         )
                     )
+                if creator_id is not None:
+                    query = query.where(JourneyTemplate.creator_id == creator_id)
                 return query
 
             # Count total matching records
@@ -2801,6 +2805,7 @@ def get_journey_template_for_user(
                     "created_at": template.created_at,
                     "approver_comments": template.approver_comments,
                     "source_journey_id": template.source_journey_id,
+                    "new_journey_id": template.new_journey_id,
                 }
                 for template in templates
             ]
