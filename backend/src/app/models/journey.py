@@ -124,8 +124,8 @@ class TemplateStatus(str, Enum):
 
 class JourneyTemplateRequest(BaseModel):
     draft_id: Optional[UUID] = None
-    template_name: str
-    template_description: str
+    template_name: str = Field(..., min_length=1)
+    template_description: str = Field(..., min_length=1)
     mode: TemplateMode = TemplateMode.ASK
     role: list[str] = Field(default_factory=list)  # seller persona
     buyer_persona: list[JourneyTemplateBuyerPersonaItem] = Field(default_factory=list)

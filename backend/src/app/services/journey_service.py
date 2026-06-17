@@ -1636,8 +1636,9 @@ def create_journey_template_for_user(
                 if not journey_is_approved:
                     # Fallback: per-step status check for journeys that have not yet
                     # received a journey-level approval (e.g. manually-built flows).
+                    # AC5: every activity must be in Approved for Execution or Completed.
                     steps = draft.flow_json.get("steps", []) if isinstance(draft.flow_json, dict) else []
-                    allowed_statuses = {"approved_for_execution", "completed", "pending", "ready"}
+                    allowed_statuses = {"approved_for_execution", "completed"}
                     non_compliant: list[dict] = []
                     for step in steps:
                         if not isinstance(step, dict):
@@ -1692,6 +1693,8 @@ def create_journey_template_for_user(
                 "journey_id": str(source_journey_id),
                 "project_id": str(journey_record.project_id) if journey_record and journey_record.project_id else None,
                 "project_name": template.template_name,
+                "execution_payload": template.execution_payload or {},
+                "flow_json": template.flow_json or {},
             }
 
     except (NotFoundError, ValidationError):
@@ -1753,7 +1756,275 @@ def create_prompt_template_for_user(
         )
         raise DatabaseError(
             message="Failed to create prompt template", details=str(e)
-        ) from e        
+        ) from e
+
+
+# ---------------------------------------------------------------------------
+# Template-based journey creation (mirrors the ServiceNow remediation flow)
+# ---------------------------------------------------------------------------
+
+# Tag stored in chat_session.created_from and Journey.external_ref.source
+# to identify rows that originate from a template save action.
+CHAT_CREATED_FROM_TEMPLATE_SAVE = "journey_template_save"
+EXTERNAL_REF_SOURCE_TEMPLATE = "journey_template"
+
+# message_type used when logging the IH context message for template journeys.
+TEMPLATE_CONTEXT_MESSAGE_TYPE = "template_context"
+
+
+def build_template_journey_message(
+    template_name: str,
+    template_id: str,
+    execution_payload: dict,
+    flow_json: dict,
+    project_context: dict | None,
+) -> str:
+    """Assemble the IH-bound user message for a template-based journey.
+
+    Format mirrors ``build_remediate_message`` in servicenow_service:
+
+        <!-- PROJECT_CONTEXT -->
+        <project-context json>
+        <!-- PROJECT_CONTEXT_END -->
+        <!-- EXECUTION_PAYLOAD ```json
+        <execution-payload json>
+        ``` -->
+        <!-- JOURNEY_TEMPLATE ```json
+        <stripped flow json>
+        ``` -->
+        Please create a journey from template: <template_name>
+
+    The ``JOURNEY_TEMPLATE`` block is the marker IH uses to identify this
+    request as originating from a saved journey template (requirement R8/R9).
+    """
+    project_context_obj: dict = {
+        "type": EXTERNAL_REF_SOURCE_TEMPLATE,
+        "template_id": template_id,
+        **(project_context or {}),
+    }
+    payload_json = json.dumps(execution_payload or {}, ensure_ascii=False)
+    flow_json_str = json.dumps(flow_json or {}, ensure_ascii=False)
+
+    return (
+        "<!-- PROJECT_CONTEXT -->\n"
+        f"{json.dumps(project_context_obj, ensure_ascii=False)}\n"
+        "<!-- PROJECT_CONTEXT_END -->\n"
+        f"<!-- EXECUTION_PAYLOAD ```json\n{payload_json}\n``` -->\n"
+        f"<!-- JOURNEY_TEMPLATE ```json\n{flow_json_str}\n``` -->\n"
+        f"Please create a journey from template: {template_name}"
+    )
+
+
+def prepare_template_journey(
+    template_id: str,
+    template_name: str,
+    project_id: str | UUID | None,
+    execution_payload: dict,
+    flow_json: dict,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Create a chat session and prepare the IH message for a template-based journey.
+
+    Returns a dict with keys: message, chat_id, project_id, external_ref, chat_title.
+    Mirrors ``prepare_remediation`` in servicenow_service.
+    """
+    # Imported here to avoid circular imports (chat_service ↔ journey_service).
+    from app.services.chat_service import create_chat_session, update_chat_session_title
+    from app.services.project_service_new import get_project_context_for_ih
+
+    resolved_project_id: UUID | None = None
+    if project_id:
+        resolved_project_id = (
+            project_id if isinstance(project_id, UUID) else UUID(str(project_id))
+        )
+
+    chat_session = create_chat_session(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        project_id=resolved_project_id,
+        created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+    )
+    chat_id = chat_session["chat_id"]
+
+    chat_title = f"Journey from template: {template_name}"
+    try:
+        update_chat_session_title(str(chat_id), chat_title)
+    except Exception:
+        logger.exception(
+            "Failed to set chat title for template journey chat=%s template=%s",
+            chat_id,
+            template_id,
+        )
+
+    project_context: dict | None = None
+    if resolved_project_id:
+        try:
+            project_context = get_project_context_for_ih(
+                project_id=resolved_project_id,
+                tenant_id=tenant_id,
+            )
+        except Exception:
+            logger.warning(
+                "Could not fetch project context for template=%s project=%s; proceeding without it",
+                template_id,
+                resolved_project_id,
+            )
+
+    message = build_template_journey_message(
+        template_name=template_name,
+        template_id=template_id,
+        execution_payload=execution_payload,
+        flow_json=flow_json,
+        project_context=project_context,
+    )
+
+    external_ref: dict = {
+        "source": EXTERNAL_REF_SOURCE_TEMPLATE,
+        "template_id": template_id,
+    }
+
+    return {
+        "message": message,
+        "chat_id": chat_id,
+        "project_id": resolved_project_id,
+        "external_ref": external_ref,
+        "chat_title": chat_title,
+    }
+
+
+def _get_journey_id_for_chat(chat_id: UUID) -> UUID | None:
+    """Return the journey_id linked to *chat_id* via JourneyChatSession, or None."""
+    try:
+        with Session(engine) as session:
+            return session.exec(
+                select(JourneyChatSession.journey_id)
+                .where(JourneyChatSession.chat_id == chat_id)
+                .limit(1)
+            ).first()
+    except Exception:
+        logger.debug(
+            "Could not resolve journey_id for chat %s", chat_id, exc_info=True
+        )
+        return None
+
+
+def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> None:
+    """Persist *new_journey_id* onto the JourneyTemplate row identified by *template_id*."""
+    try:
+        template_uuid = UUID(template_id)
+    except (ValueError, AttributeError):
+        logger.warning(
+            "Invalid template_id %r; cannot update new_journey_id", template_id
+        )
+        return
+
+    try:
+        with Session(engine) as session:
+            tmpl = session.exec(
+                select(JourneyTemplate).where(JourneyTemplate.template_id == template_uuid)
+            ).first()
+            if tmpl is None:
+                logger.warning(
+                    "JourneyTemplate %s not found; cannot update new_journey_id", template_id
+                )
+                return
+            tmpl.new_journey_id = new_journey_id
+            session.add(tmpl)
+            session.commit()
+            logger.info(
+                "Updated JourneyTemplate %s new_journey_id=%s", template_id, new_journey_id
+            )
+    except Exception:
+        logger.exception(
+            "Error updating new_journey_id on JourneyTemplate %s", template_id
+        )
+
+
+async def run_template_journey_background(
+    *,
+    message: str,
+    access_token: str,
+    chat_id: UUID,
+    project_id: UUID | None,
+    tenant_id: str,
+    user_id: str,
+    external_ref: dict,
+    chat_title: str | None = None,
+) -> None:
+    """Run the template-based journey IH stream as a detached background task.
+
+    Consumes the SSE stream silently — IH creates the journey via
+    ``system_generated`` events handled inside ``stream_and_log_chat_completion``.
+    After the stream finishes, the newly created journey_id is written back to
+    the JourneyTemplate row so the template tracks which journey instance was
+    created from it.
+    Mirrors ``run_remediation_background`` in servicenow_service.
+    """
+    from app.helpers.conversation_helpers import log_conversation_message
+    from app.services.chat_service import stream_and_log_chat_completion
+    import asyncio
+
+    chat_id_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
+    template_id_str = external_ref.get("template_id", "")
+
+    try:
+        log_conversation_message(
+            chat_id=chat_id_uuid,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=message,
+            raw_message=message,
+            role="User",
+            message_type=TEMPLATE_CONTEXT_MESSAGE_TYPE,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to log template context message for chat=%s", chat_id_uuid
+        )
+
+    try:
+        async for _ in stream_and_log_chat_completion(
+            message=message,
+            access_token=access_token,
+            chat_id=chat_id_uuid,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            external_ref=external_ref,
+        ):
+            pass  # Consume stream; IH creates the journey via system_generated events
+    except Exception:
+        logger.exception(
+            "Template journey background stream failed for chat=%s template=%s",
+            chat_id_uuid,
+            template_id_str,
+        )
+
+    # After the stream completes, resolve the newly created journey_id from the
+    # JourneyChatSession link and persist it back onto the JourneyTemplate row.
+    if template_id_str:
+        try:
+            new_journey_id = await asyncio.to_thread(
+                _get_journey_id_for_chat, chat_id_uuid
+            )
+            if new_journey_id is not None:
+                await asyncio.to_thread(
+                    _update_template_new_journey_id,
+                    template_id_str,
+                    new_journey_id,
+                )
+            else:
+                logger.warning(
+                    "No journey found for chat=%s; skipping template new_journey_id update for template=%s",
+                    chat_id_uuid,
+                    template_id_str,
+                )
+        except Exception:
+            logger.exception(
+                "Failed to update new_journey_id on template=%s", template_id_str
+            )
 
 
 def _prompt_template_has_changes(
