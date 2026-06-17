@@ -43,11 +43,12 @@ _VISIBLE_TASK_BASE_WHERE: list[str] = [
     "wt.assignee_user_id = %s",
     "wt.is_deleted = FALSE",
     "wt.is_valid = TRUE",
-    "p.project_id IS NOT NULL",
-    "p.deleted_at IS NULL",
-    "wt.journey_id IS NOT NULL",
-    "j.journey_id IS NOT NULL",
-    "wt.step_id IS NOT NULL",
+    # template_approval tasks have no project/journey/step — exempt them from those checks.
+    "(COALESCE(wt.task_category, 'step') = 'template_approval' OR p.project_id IS NOT NULL)",
+    "(COALESCE(wt.task_category, 'step') = 'template_approval' OR p.deleted_at IS NULL)",
+    "(COALESCE(wt.task_category, 'step') = 'template_approval' OR wt.journey_id IS NOT NULL)",
+    "(COALESCE(wt.task_category, 'step') = 'template_approval' OR j.journey_id IS NOT NULL)",
+    "(COALESCE(wt.task_category, 'step') = 'template_approval' OR wt.step_id IS NOT NULL)",
 ]
 
 
