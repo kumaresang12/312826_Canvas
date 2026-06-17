@@ -868,7 +868,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (!tabsRestoredRef.current) return; // don't persist until restore is done
     const entries: string[] = [];
     for (const tab of docTabs) {
-      if (tab.chatSessionId && !tab.isAmsDashboard && !tab.isDashboard && !tab.isUserDashboard && !tab.microFrontendId) {
+      if (tab.chatSessionId && !tab.isMcpCanvas && !tab.isAgentCreation && !tab.isAmsDashboard && !tab.isDashboard && !tab.isUserDashboard && !tab.microFrontendId) {
         entries.push(`chat:${tab.chatSessionId}`);
       } else if (tab.isMarketplace) entries.push("ui:marketplace");
       else if (tab.isCollections) entries.push("ui:collections");
@@ -886,14 +886,14 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [docTabs]);
 
   // Persist the active tab so refresh can restore focus to the right tab.
-  // For chat tabs: store "chat:{chatSessionId}". For UI tabs: store "ui:{kind}".
+  // For chat tabs: store the raw chatSessionId. For UI tabs: store "ui:{kind}".
   useEffect(() => {
     if (!tabsRestoredRef.current) return;
     const activeTab = docTabs.find((t) => t.id === activeDocTabId);
     if (!activeTab) { sessionStorage.removeItem("canvas-active-chat-tab"); return; }
     // Persist restorable tabs only. Transient tabs (dashboard, agents, ams-dashboard,
     // microFrontend) are opened on demand and are not restored after refresh.
-    if (activeTab.chatSessionId && !activeTab.isAmsDashboard && !activeTab.isDashboard && !activeTab.isUserDashboard) {
+    if (activeTab.chatSessionId && !activeTab.isMcpCanvas && !activeTab.isAgentCreation && !activeTab.isAmsDashboard && !activeTab.isDashboard && !activeTab.isUserDashboard && !activeTab.microFrontendId) {
       sessionStorage.setItem("canvas-active-chat-tab", activeTab.chatSessionId);
     } else if (activeTab.isMarketplace) {
       sessionStorage.setItem("canvas-active-chat-tab", "ui:marketplace");
@@ -948,15 +948,6 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     setDocTabs((prev) => {
-      const existingChatIds = new Set(prev.map((t) => t.chatSessionId).filter(Boolean));
-      const existingKinds = new Set<string>([
-        prev.some((t) => t.isMarketplace) ? "marketplace" : "",
-        prev.some((t) => t.isCollections)  ? "collections"  : "",
-        prev.some((t) => t.isProjects)     ? "projects"     : "",
-        prev.some((t) => t.isWorklist)     ? "worklist"     : "",
-        prev.some((t) => t.isFavorites)    ? "favorites"    : "",
-      ].filter(Boolean));
-
       // Read title map directly from sessionStorage — Zustand persist rehydration is async
       // and may not have completed yet when this effect runs, so getState() would return {}.
       let titleByChatId: Record<string, string> = {};
@@ -2614,7 +2605,7 @@ const Canvas: React.FC<CanvasProps> = ({
           // Deleting the ACTIVE chat (or the last remaining tab) → go home.
           // Deleting a non-active chat only removes its tab; the current view stays.
           if (isActiveTab || filtered.length === 0) {
-            navigate("/");
+            navigate("/home");
           }
         } finally {
           processingDeletionRef.current = false;
@@ -3047,7 +3038,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
       // If closing the last tab, navigate to home
       if (filtered.length === 0) {
-        navigate("/");
+        navigate("/home");
         return prev; // Return unchanged to avoid state update after navigation
       }
 
