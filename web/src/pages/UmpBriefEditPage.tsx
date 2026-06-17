@@ -3,7 +3,6 @@ import {
   LuBell,
   LuChevronDown,
   LuMenu,
-  LuPanelLeft,
   LuPanelRight,
   LuPlus,
   LuSparkles,
@@ -441,11 +440,9 @@ export default function UmpBriefEditPage() {
   const [region, setRegion] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [chatCollapsed, setChatCollapsed] = useState(false);
-  // RIAI-7188: the Canon rail has its own hide/show toggle. Previously the
-  // single right-panel header button toggled the chat panel, so clicking the
-  // (right-pointing) "hide Canon" affordance hid chat and left the Canon rail
-  // visible. Chat now has its own left-panel toggle; this drives the Canon rail.
+  // RIAI-7188: the header's right-panel button hides/shows the Canon rail.
+  // (Previously it was mis-wired to collapse the chat panel — chat-hide isn't
+  // a product requirement, so it was removed; the chat panel is always shown.)
   const [canonCollapsed, setCanonCollapsed] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
   const [activeSection, setActiveSection] = useState<string | null>(null);
@@ -1541,14 +1538,6 @@ export default function UmpBriefEditPage() {
         <div className="flex items-center gap-4 text-ink-500">
           <button
             type="button"
-            onClick={() => setChatCollapsed((v) => !v)}
-            className="hover:text-ink-900 transition"
-            aria-label="Toggle chat panel"
-          >
-            <LuPanelLeft size={18} strokeWidth={1.5} />
-          </button>
-          <button
-            type="button"
             onClick={() => setCanonCollapsed((v) => !v)}
             className="hover:text-ink-900 transition"
             aria-label="Toggle Canon panel"
@@ -1637,8 +1626,7 @@ export default function UmpBriefEditPage() {
         <ChatPanel
           prompt={initialPrompt}
           messages={messages}
-          collapsed={chatCollapsed}
-          onToggleCollapsed={() => setChatCollapsed((v) => !v)}
+          collapsed={false}
           onSubmit={isGenerating ? undefined : handleChatSubmit}
           isLoading={chatLoading}
           contextLabel={(() => {
@@ -1670,7 +1658,7 @@ export default function UmpBriefEditPage() {
             Guarded by `target === currentTarget` so clicks on a card (a
             descendant) never trigger it — only direct hits on the backdrop. */}
         <div
-          className={`flex-1 overflow-y-auto p-8 ${chatCollapsed ? 'pl-14' : ''}`}
+          className="flex-1 overflow-y-auto p-8"
           onClick={(e) => {
             if (e.target === e.currentTarget) setFocusedBlock(null);
           }}
