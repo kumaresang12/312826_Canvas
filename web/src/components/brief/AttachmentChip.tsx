@@ -24,6 +24,21 @@ const sourceLabel: Record<AttachmentSource, string> = {
   link: 'From link',
 };
 
+/**
+ * FR-03: visible "attached-only" tag so users know the file is a stored
+ * supporting reference — never parsed and never used to pre-populate fields.
+ */
+function AttachedOnlyBadge() {
+  return (
+    <span
+      className="shrink-0 inline-flex items-center rounded-full bg-ink-100 px-1.5 py-0.5 text-[10px] font-medium text-ink-600"
+      title="Stored as a reference only — not read by AI and does not pre-populate brief fields"
+    >
+      attached-only
+    </span>
+  );
+}
+
 interface AttachmentChipProps {
   attachment: Attachment;
   variant: 'chip' | 'card';
@@ -38,6 +53,7 @@ export function AttachmentChip({ attachment, variant, onRemove }: AttachmentChip
         <span className="truncate max-w-[12rem]" title={attachment.name}>
           {attachment.name}
         </span>
+        <AttachedOnlyBadge />
         {onRemove && (
           <button
             type="button"
@@ -62,7 +78,10 @@ export function AttachmentChip({ attachment, variant, onRemove }: AttachmentChip
         <p className="text-[12px] font-medium text-ink-900 truncate" title={attachment.name}>
           {attachment.name}
         </p>
-        <p className="text-[10px] text-ink-500 mt-0.5">{sourceLabel[attachment.source]}</p>
+        <div className="flex items-center gap-1.5 mt-1">
+          <AttachedOnlyBadge />
+          <span className="text-[10px] text-ink-500">{sourceLabel[attachment.source]}</span>
+        </div>
       </div>
     </div>
   );
