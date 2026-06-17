@@ -458,6 +458,7 @@ const Canvas: React.FC<CanvasProps> = ({
     | null
   >(null);
   const docTabsRef = useRef(docTabs);
+  const activeDocTabIdRef = useRef(activeDocTabId);
   const askModePanelBodyRef = useRef<HTMLDivElement>(null);
   const { document: journeyDocument } = useStrategyFlowStore();
   const ensureTabMetadata = useTabMetadataStore(
@@ -853,10 +854,14 @@ const Canvas: React.FC<CanvasProps> = ({
     });
   }, [defaultTitle, activeChatSessionId]);
 
-  // Keep docTabsRef in sync with docTabs state for use in event listeners
+  // Keep docTabsRef and activeDocTabIdRef in sync for use in event listeners
   useEffect(() => {
     docTabsRef.current = docTabs;
   }, [docTabs]);
+
+  useEffect(() => {
+    activeDocTabIdRef.current = activeDocTabId;
+  }, [activeDocTabId]);
 
   // Persist the full tab order whenever docTabs changes so refresh restores exact order.
   useEffect(() => {
@@ -2536,6 +2541,125 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("canvas-save-as-project-requested", handleSaveAsProject);
     return () => window.removeEventListener("canvas-save-as-project-requested", handleSaveAsProject);
   }, [openProjectConfigurationForActiveChat]);
+
+  // Listen for chat deletion events dispatched by the Sidebar.
+  // This faithfully mirrors handleCloseDocTab (the X-button close path that already
+  // works for every tab position). Two important details:
+  //   1. We call onCloseChatTab so AppShell removes the chat from knownChatIds and
+  //      tears down its session worker — otherwise the deleted (now 404) session keeps
+  //      refetching and triggers a render loop.
+  //   2. We defer the work to a microtask. The Sidebar fires this via a synchronous
+  //      window.dispatchEvent from an async callback, which re-enters React's update
+  //      cycle mid-flight across components and trips "maximum update depth exceeded".
+  //      Deferring lets the Sidebar's own updates commit first, so our state changes run
+  //      as a single clean batched cycle just like the X-button click does.
+  useEffect(() => {
+    const processingDeletionRef = { current: false };
+
+    const handleChatSessionDeleted = (e: Event) => {
+      const { chatSessionId } = (
+        e as CustomEvent<{ chatSessionId: string }>
+      ).detail;
+      if (!chatSessionId || processingDeletionRef.current) return;
+      processingDeletionRef.current = true;
+
+      queueMicrotask(() => {
+        try {
+          const tabs = docTabsRef.current;
+          const removeIndex = tabs.findIndex(
+            (tab) => tab.chatSessionId === chatSessionId && !tab.isAmsDashboard,
+          );
+          if (removeIndex === -1) return; // chat isn't open in any tab — nothing to do
+
+          const closingTab = tabs[removeIndex];
+          const isActiveTab = activeDocTabIdRef.current === closingTab.id;
+
+          const hasSiblingTabForChat = tabs.some(
+            (tab, i) => i !== removeIndex && tab.chatSessionId === chatSessionId,
+          );
+
+          // Close any MCP canvas sub-tab bound to this chat.
+          const mcpTabId =
+            closingTab.isMcpCanvas === true &&
+            closingTab.id.startsWith("mcp-doc-")
+              ? closingTab.id.replace(/^mcp-doc-/, "")
+              : null;
+          if (closingTab.chatSessionId && mcpTabId) {
+            closeCanvasMcpTab(closingTab.chatSessionId, mcpTabId);
+          }
+
+          // Guard so the activeChatSessionId sync effect doesn't recreate the
+          // just-removed tab during the brief prop-update transition window.
+          if (isActiveTab && closingTab.chatSessionId) {
+            closingActiveChatSessionIdRef.current = closingTab.chatSessionId;
+          }
+
+          const filtered = tabs.filter((_, i) => i !== removeIndex);
+
+          // Last tab closed — tear down the session and go home.
+          if (filtered.length === 0) {
+            if (closingTab.chatSessionId && !hasSiblingTabForChat) {
+              removeTabMetadata(closingTab.chatSessionId);
+              onCloseChatTab?.(closingTab.chatSessionId);
+              const closedChatSessionId = closingTab.chatSessionId;
+              setAskModeItemsByChatSession((prev) => {
+                if (!(closedChatSessionId in prev)) return prev;
+                const next = { ...prev };
+                delete next[closedChatSessionId];
+                return next;
+              });
+            }
+            navigate("/");
+            return;
+          }
+
+          // CRITICAL ORDER: when deleting the active tab, switch to the fallback
+          // (previous/left tab) BEFORE calling onCloseChatTab. AppShell's
+          // handleCloseChatTab only computes its own fallback when the closed chat is
+          // still the current chat. By selecting our fallback first, currentChatIDState
+          // already points at it, so AppShell skips its (different, first-tab) fallback
+          // and there's no tug-of-war that loops the activeChatSessionId sync effect.
+          if (isActiveTab) {
+            // Fallback = the tab immediately to the left (previous tab in array order).
+            // When deleting the first tab, fall back to the new first tab.
+            const fallbackTab = filtered[Math.max(removeIndex - 1, 0)];
+            setActiveDocTabId(fallbackTab.id);
+            if (fallbackTab.chatSessionId) {
+              onSelectChatTab?.(fallbackTab.chatSessionId);
+            }
+          }
+
+          setDocTabs(filtered);
+
+          // Tear down the deleted session (removes from AppShell knownChatIds, stops
+          // its worker). Runs AFTER the fallback selection above for the active case.
+          if (closingTab.chatSessionId && !hasSiblingTabForChat) {
+            removeTabMetadata(closingTab.chatSessionId);
+            onCloseChatTab?.(closingTab.chatSessionId);
+            const closedChatSessionId = closingTab.chatSessionId;
+            setAskModeItemsByChatSession((prev) => {
+              if (!(closedChatSessionId in prev)) return prev;
+              const next = { ...prev };
+              delete next[closedChatSessionId];
+              return next;
+            });
+          }
+        } finally {
+          processingDeletionRef.current = false;
+        }
+      });
+    };
+
+    window.addEventListener("canvas-chat-session-deleted", handleChatSessionDeleted);
+    return () =>
+      window.removeEventListener("canvas-chat-session-deleted", handleChatSessionDeleted);
+  }, [
+    navigate,
+    onSelectChatTab,
+    onCloseChatTab,
+    closeCanvasMcpTab,
+    removeTabMetadata,
+  ]);
 
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
   // restore from zustand cache first and only fetch draft if cache is missing.
