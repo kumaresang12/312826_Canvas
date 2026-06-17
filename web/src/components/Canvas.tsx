@@ -2611,18 +2611,10 @@ const Canvas: React.FC<CanvasProps> = ({
             });
           }
 
+          // Deleting the ACTIVE chat (or the last remaining tab) → go home.
           // Deleting a non-active chat only removes its tab; the current view stays.
           if (isActiveTab || filtered.length === 0) {
-            // Switch to the nearest remaining chat tab, or go home if none left.
-            const fallbackTab = filtered[Math.max(removeIndex - 1, 0)];
-            if (fallbackTab?.chatSessionId) {
-              setActiveDocTabId(fallbackTab.id);
-              onSelectChatTab?.(fallbackTab.chatSessionId);
-            } else if (filtered.length === 0) {
-              navigate("/");
-            }
-            // If the fallback is a UI tab (projects, marketplace, etc.), stay on canvas
-            // — the UI tab is already visible after setDocTabs(filtered).
+            navigate("/");
           }
         } finally {
           processingDeletionRef.current = false;
@@ -2635,7 +2627,6 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("canvas-chat-session-deleted", handleChatSessionDeleted);
   }, [
     navigate,
-    onSelectChatTab,
     onCloseChatTab,
     closeCanvasMcpTab,
     removeTabMetadata,
