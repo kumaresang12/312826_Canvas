@@ -62,12 +62,17 @@ import {
   type JourneyExecutionTimingResponse,
   useGetJourneyDraft,
   useUpdateJourneyDraft,
+  postHitlResponse,
+  saveJourneyTemplate,
+  type SaveJourneyTemplateRequest,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
 
 import JourneyElapsedTimer from "./JourneyElapsedTimer";
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import "@xyflow/react/dist/style.css";
+import { DiffEditor } from "@monaco-editor/react";
+import { CgNotes } from "react-icons/cg";
 
 // Sub-Activity Input UI (matches NewActivityDraftCard design)
 const SubActivityInput: React.FC<{
@@ -2920,6 +2925,531 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
   );
 };
 
+interface HeaderMoreOptionsMenuProps {
+  isOpen: boolean;
+  onClose: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement>;
+  onPublishTemplate: () => void;
+  isPublishingTemplate: boolean;
+}
+
+const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
+  isOpen,
+  onClose,
+  triggerRef,
+  onPublishTemplate,
+  isPublishingTemplate,
+}) => {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const updatePosition = () => {
+      const triggerRect = triggerRef.current?.getBoundingClientRect();
+      if (!triggerRect) return;
+
+      setPosition({
+        top: triggerRect.bottom + 6,
+        left: triggerRect.right - 190,
+      });
+    };
+
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const didClickTrigger =
+        triggerRef.current != null && triggerRef.current.contains(target);
+      const didClickInsideMenu =
+        menuRef.current != null && menuRef.current.contains(target);
+      if (!didClickTrigger && !didClickInsideMenu) {
+        onClose();
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+
+    updatePosition();
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [isOpen, onClose, triggerRef]);
+
+  if (!isOpen) return null;
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      role="menu"
+      aria-label="More options"
+      className="fixed z-50 min-w-[190px] rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-default)] p-1 shadow-lg"
+      style={{
+        top: Math.max(8, position.top),
+        left: Math.max(8, position.left),
+      }}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+        disabled={isPublishingTemplate}
+        onClick={() => {
+          onPublishTemplate();
+          onClose();
+        }}
+      >
+        <CgNotes />
+        <span>Publish Template</span>
+      </button>
+    </div>,
+    document.body,
+  );
+};
+
+type PublishTemplateStep = "description" | "visibility" | "context";
+
+interface PublishTemplateFormState {
+  templateName: string;
+  templateDescription: string;
+  visibility: "private" | "public";
+  buyerPersona: string[];
+  sellerPersona: string[];
+  industry: string[];
+  tags: string[];
+}
+
+interface PublishTemplateDialogProps {
+  isOpen: boolean;
+  step: PublishTemplateStep;
+  form: PublishTemplateFormState;
+  isPublishing: boolean;
+  onClose: () => void;
+  onChange: (next: Partial<PublishTemplateFormState>) => void;
+  onBack: () => void;
+  onNext: () => void;
+  onPublish: () => void;
+}
+
+const PUBLISH_TEMPLATE_BUYER_PERSONA_OPTIONS = [
+  "All",
+  "Cybersecurity",
+  "Digital Core",
+  "Finance",
+  "Industry and Enterprise",
+  "Song",
+  "Supply Chain and Engineering",
+  "Talent",
+];
+
+const PUBLISH_TEMPLATE_SELLER_PERSONA_OPTIONS = [
+  "All",
+  "CAL",
+  "Sales",
+  "Solution Architect",
+  "Consulting",
+  "Technology",
+  "Operations",
+];
+
+const PUBLISH_TEMPLATE_INDUSTRY_OPTIONS = [
+  "All",
+  "Communications & Media",
+  "Software & Platforms",
+  "Banking",
+  "Capital Markets",
+  "Insurance",
+  "Health",
+  "Public Service",
+  "Aerospace & Defense",
+  "Automotive & Mobility",
+  "Industrial Equipment, Infrastructure & Services",
+  "Consumer Goods & Services",
+  "Retail",
+  "Travel",
+  "Life Sciences",
+];
+
+const PUBLISH_TEMPLATE_STEPS: PublishTemplateStep[] = [
+  "description",
+  "visibility",
+  "context",
+];
+
+const PUBLISH_TEMPLATE_STEP_LABELS: Record<PublishTemplateStep, string> = {
+  description: "Write a description",
+  visibility: "Visibility",
+  context: "Business Context",
+};
+
+const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
+  isOpen,
+  step,
+  form,
+  isPublishing,
+  onClose,
+  onChange,
+  onBack,
+  onNext,
+  onPublish,
+}) => {
+  const [openDropdown, setOpenDropdown] = useState<
+    "buyerPersona" | "sellerPersona" | "industry" | null
+  >(null);
+  const [tagDraft, setTagDraft] = useState("");
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const stepIndex = PUBLISH_TEMPLATE_STEPS.indexOf(step);
+  const isFirstStep = stepIndex <= 0;
+  const isLastStep = stepIndex === PUBLISH_TEMPLATE_STEPS.length - 1;
+
+  const renderDropdownMultiSelect = (
+    field: "buyerPersona" | "sellerPersona" | "industry",
+    label: string,
+    options: string[],
+  ) => {
+    const values = form[field];
+    const allValues = options.filter((option) => option !== "All");
+    const isAllSelected =
+      allValues.length > 0 && allValues.every((option) => values.includes(option));
+
+    const setValues = (nextValues: string[]) => {
+      onChange({ [field]: nextValues } as Partial<PublishTemplateFormState>);
+    };
+
+    const toggleOption = (option: string) => {
+      if (option === "All") {
+        setValues(isAllSelected ? [] : allValues);
+        return;
+      }
+      const nextValues = values.includes(option)
+        ? values.filter((item) => item !== option)
+        : [...values, option];
+      setValues(nextValues);
+    };
+
+    return (
+      <div data-dropdown className="relative flex flex-col gap-2">
+        <label className="text-xs font-medium text-[var(--color-text-muted)]">
+          {label}
+        </label>
+        <button
+          type="button"
+          className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-left"
+          onClick={() =>
+            setOpenDropdown((prev) => (prev === field ? null : field))
+          }
+        >
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            {values.length > 0 ? (
+              values.map((value) => (
+                <span
+                  key={value}
+                  className="inline-flex items-center rounded-md bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-default)]"
+                >
+                  {value}
+                  <button
+                    type="button"
+                    className="ml-1 text-[var(--color-text-muted)]"
+                    aria-label={`Remove ${value}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleOption(value);
+                    }}
+                  >
+                    x
+                  </button>
+                </span>
+              ))
+            ) : (
+              <span className="truncate text-sm text-[var(--color-text-muted)]">
+                Select
+              </span>
+            )}
+          </span>
+          <span className="text-xs text-[var(--color-text-muted)]">▾</span>
+        </button>
+
+        {openDropdown === field && (
+          <div className="absolute left-0 right-0 top-[72px] z-20 max-h-56 overflow-auto rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-lg">
+            {options.map((option) => {
+              const selected =
+                option === "All" ? isAllSelected : values.includes(option);
+              return (
+                <label
+                  key={option}
+                  className="flex cursor-pointer items-center gap-3 border-b border-[var(--color-border-default)] px-3 py-2 text-sm last:border-b-0"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    onChange={() => toggleOption(option)}
+                    className="h-4 w-4 accent-[#1D154D]"
+                  />
+                  <span>{option}</span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const addTag = () => {
+    const normalized = tagDraft.trim();
+    if (!normalized) return;
+    if (!form.tags.includes(normalized)) {
+      onChange({ tags: [...form.tags, normalized] });
+    }
+    setTagDraft("");
+  };
+
+  const removeTag = (value: string) => {
+    onChange({ tags: form.tags.filter((item) => item !== value) });
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/25 p-4">
+      <div className="flex h-[560px] w-full max-w-[960px] overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-2xl">
+        <aside className="w-[220px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5">
+          <h2 className="mb-6 text-base font-semibold text-[var(--color-text-default)]">Publish your template</h2>
+          <div className="space-y-4">
+            {PUBLISH_TEMPLATE_STEPS.map((candidateStep, idx) => {
+              const candidateIdx = idx;
+              const completed = candidateIdx < stepIndex;
+              const active = candidateStep === step;
+              return (
+                <div key={candidateStep} className="flex items-center gap-2 text-sm">
+                  <span
+                    className={`inline-flex h-3 w-3 items-center justify-center rounded-full border ${
+                      completed || active
+                        ? "border-[#46AFB8] bg-[#46AFB8]"
+                        : "border-[var(--color-border-default)] bg-transparent"
+                    }`}
+                  />
+                  <span
+                    className={active ? "font-semibold text-[var(--color-text-default)]" : "text-[var(--color-text-muted)]"}
+                  >
+                    {PUBLISH_TEMPLATE_STEP_LABELS[candidateStep]}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </aside>
+
+        <section className="flex min-w-0 flex-1 flex-col">
+          <header className="flex items-center justify-between border-b border-[var(--color-border-default)] px-6 py-4">
+            <h3 className="text-sm font-semibold text-[var(--color-text-default)]">
+              {PUBLISH_TEMPLATE_STEP_LABELS[step]}
+            </h3>
+            <button
+              type="button"
+              className="text-lg text-[var(--color-text-muted)]"
+              onClick={onClose}
+              aria-label="Close publish template dialog"
+            >
+              x
+            </button>
+          </header>
+
+          <div
+            className="flex-1 overflow-auto px-6 py-5"
+            onClick={(e) => {
+              if (openDropdown !== null) {
+                const target = e.target as HTMLElement;
+                if (!target.closest('[data-dropdown]')) {
+                  setOpenDropdown(null);
+                }
+              }
+            }}
+          >
+            {step === "description" && (
+              <div className="space-y-4">
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">Name *</label>
+                  <input
+                    type="text"
+                    className="h-11 rounded-lg border border-[var(--color-border-default)] px-3 text-sm"
+                    value={form.templateName}
+                    onChange={(event) => onChange({ templateName: event.target.value })}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">Description *</label>
+                  <textarea
+                    className="min-h-[110px] rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-sm"
+                    value={form.templateDescription}
+                    onChange={(event) =>
+                      onChange({ templateDescription: event.target.value })
+                    }
+                  />
+                </div>
+              </div>
+            )}
+
+            {step === "visibility" && (
+              <div className="space-y-4">
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">Publish to</label>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      className={`flex w-full items-center justify-between rounded-lg border px-4 py-3 text-left ${
+                        form.visibility === "private"
+                          ? "border-[#46AFB8] bg-[#46AFB814]"
+                          : "border-[var(--color-border-default)]"
+                      }`}
+                      onClick={() => onChange({ visibility: "private" })}
+                    >
+                      <span>
+                        <span className="block text-sm font-medium text-[var(--color-text-default)]">Private</span>
+                        <span className="block text-xs text-[var(--color-text-muted)]">Only you can access</span>
+                      </span>
+                      <span className="text-xs">{form.visibility === "private" ? "●" : "○"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`flex w-full items-center justify-between rounded-lg border px-4 py-3 text-left ${
+                        form.visibility === "public"
+                          ? "border-[#46AFB8] bg-[#46AFB814]"
+                          : "border-[var(--color-border-default)]"
+                      }`}
+                      onClick={() => onChange({ visibility: "public" })}
+                    >
+                      <span>
+                        <span className="block text-sm font-medium text-[var(--color-text-default)]">Public</span>
+                        <span className="block text-xs text-[var(--color-text-muted)]">Entire Organisation</span>
+                      </span>
+                      <span className="text-xs">{form.visibility === "public" ? "●" : "○"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {step === "context" && (
+              <div className="space-y-4">
+                {renderDropdownMultiSelect(
+                  "buyerPersona",
+                  "Buyer Persona",
+                  PUBLISH_TEMPLATE_BUYER_PERSONA_OPTIONS,
+                )}
+                {renderDropdownMultiSelect(
+                  "sellerPersona",
+                  "Roles",
+                  PUBLISH_TEMPLATE_SELLER_PERSONA_OPTIONS,
+                )}
+                {renderDropdownMultiSelect(
+                  "industry",
+                  "Industry",
+                  PUBLISH_TEMPLATE_INDUSTRY_OPTIONS,
+                )}
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">Tags</label>
+                  <div className="rounded-lg border border-[var(--color-border-default)] p-3">
+                    <div className="mb-2 flex flex-wrap gap-2">
+                      {form.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center rounded-md bg-[var(--color-bg-subtle)] px-2 py-1 text-xs"
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            className="ml-1 text-[var(--color-text-muted)]"
+                            onClick={() => removeTag(tag)}
+                          >
+                            x
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        className="h-9 flex-1 rounded-md border border-[var(--color-border-default)] px-2 text-sm"
+                        value={tagDraft}
+                        onChange={(event) => setTagDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            addTag();
+                          }
+                        }}
+                        placeholder="Add tag"
+                      />
+                      <button
+                        type="button"
+                        className="rounded-md border border-[var(--color-border-default)] px-3 text-sm"
+                        onClick={addTag}
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <footer className="flex items-center justify-between border-t border-[var(--color-border-default)] px-6 py-4">
+            <button
+              type="button"
+              className="rounded-md border border-[var(--color-border-default)] px-4 py-2 text-sm text-[var(--color-text-default)] disabled:opacity-40"
+              onClick={onBack}
+              disabled={isFirstStep || isPublishing}
+            >
+              Back
+            </button>
+            {isLastStep ? (
+              <button
+                type="button"
+                className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+                onClick={onPublish}
+                disabled={isPublishing}
+              >
+                {isPublishing ? "Publishing..." : "Publish"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white"
+                onClick={onNext}
+              >
+                Next
+              </button>
+            )}
+          </footer>
+        </section>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
 // =============================================================================
 // Main Component
 // =============================================================================
@@ -3921,6 +4451,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onOpenPublishedCode,
 }) => {
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
+  const draftId = useCanvasSessionStore((s) => s.draftId);
   const rawJourneyId = journeyIdProp ?? storeJourneyId;
   const journeyId: string | undefined =
     typeof rawJourneyId === "string" && rawJourneyId.trim().length > 0
@@ -3946,7 +4477,306 @@ const HierarchicalJourneyFlowView: React.FC<
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
   const [openStepMenuKey, setOpenStepMenuKey] = useState<string | null>(null);
+  const setJourneyInterrupted = useStepProgressStore((s) => s.setJourneyInterrupted);
+  const pendingHitl = useHitlStore((s) => s.pending);
+  const setPendingHitl = useHitlStore((s) => s.setPending);
+
+  // ── Diff tab state ──────────────────────────────────────────────────────────
+  type DiffCommitFile = {
+    sha?: string;
+    filename: string;
+    status: string;
+    patch?: string | null;
+    previous_filename?: string | null;
+    raw_url?: string;
+  };
+
+  type DiffCommitResponse = {
+    sha: string;
+    html_url: string;
+    files: DiffCommitFile[];
+  };
+
+  type DiffSidebarFile = {
+    filename: string;
+    status: string;
+    previous_filename?: string | null;
+    baseRawUrl?: string;
+    headRawUrl?: string;
+  };
+
+  type DiffTreeNode = {
+    name: string;
+    fullPath: string;
+    isFile: boolean;
+    file?: DiffSidebarFile;
+    children: DiffTreeNode[];
+  };
+
+  type BranchCommitShasResponse = {
+    branch: string;
+    current_commit_sha: string;
+    previous_commit_sha: string | null;
+  };
+
+  type DiffContentResponse = {
+    type: string;
+    path: string;
+    content?: string | null;
+    encoding?: string | null;
+  };
+
+  // TODO: move to runtime config/env once keys are finalized.
+  const DIFF_REPO_OWNER = "Accenture-NEU";
+  const DIFF_REPO_NAME = "312826_Canvas";
+  const DIFF_BRANCH_NAME = "feat/RIAI-7654-new-journey-flow";
+
+  // Hardcoded commit responses (JSON-only mode; no API calls)
+  const _BASE_COMMIT_RESPONSE: DiffCommitResponse = {
+    sha: "45c89b74e28b3f907710b53787c28b2a5507c182",
+    html_url:
+      "https://github.com/Accenture-NEU/312826_Reinvention.AI/commit/45c89b74e28b3f907710b53787c28b2a5507c182",
+    files: [
+      {
+        sha: "8ba2cce5eb04605c554dc3149d7a0fbb42e41a80",
+        filename: "packages/canvas/backend/k8s/deployment.yaml",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/45c89b74e28b3f907710b53787c28b2a5507c182/packages%2Fcanvas%2Fbackend%2Fk8s%2Fdeployment.yaml",
+        patch:
+          "@@ -50,7 +50,30 @@ spec:\n                   matchLabels:\n                     app.kubernetes.io/name: canvas-backend\n                 topologyKey: kubernetes.io/hostname\n-\n+      initContainers:\n+        - name: alembic-migration\n+          image: reinvention-ai/canvas-backend:latest\n+          imagePullPolicy: Always\n+          command: [\"alembic\", \"upgrade\", \"head\"]\n+          workingDir: /app\n+          envFrom:\n+            - configMapRef:\n+                name: canvas-backend-config\n+            - secretRef:\n+                name: canvas-backend-secrets\n+          resources:\n+            requests:\n+              cpu: 100m\n+              memory: 256Mi\n+            limits:\n+              cpu: 300m\n+              memory: 512Mi\n+          securityContext:\n+            allowPrivilegeEscalation: false\n+            readOnlyRootFilesystem: true\n+            capabilities:\n+              drop:\n+                - ALL\n       containers:\n         - name: api\n           image: reinvention-ai/canvas-backend:latest",
+      },
+    ],
+  };
+
+  const _HEAD_COMMIT_RESPONSE: DiffCommitResponse = {
+    sha: "e0a8d6342603f8592e470b0b41fc802ff6680c04",
+    html_url:
+      "https://github.com/Accenture-NEU/312826_Reinvention.AI/commit/e0a8d6342603f8592e470b0b41fc802ff6680c04",
+    files: [
+      {
+        sha: "c96f52fe227544124c2b39c6e539ed49a5ae0fa8",
+        filename: "packages/canvas/web/src/components/Header.tsx",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fcomponents%2FHeader.tsx",
+        patch:
+          "@@ -2,11 +2,10 @@ import React from 'react';\n import { Link } from 'react-router-dom';\n \n import { useTheme } from '../contexts/ThemeProvider';\n+import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n import { ROUTE_PATHS } from '../router/routes';\n import { useNotificationStore } from '../stores/notificationStore';\n import { img } from '../utils/assets';\n-\n-import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n interface HeaderProps {\n   isFixed?: boolean;\n   className?: string;",
+      },
+      {
+        sha: "9a4b7863a1f06ca27db3be38ef14fb86acb4c4d0",
+        filename: "packages/canvas/web/src/components/dashboard/MarketplaceDashboard.tsx",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fcomponents%2Fdashboard%2FMarketplaceDashboard.tsx",
+        patch:
+          "@@ -1,8 +1,7 @@\n import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';\n-import { Link, useLocation } from 'react-router-dom';\n import { IoBookmarkOutline } from 'react-icons/io5';\n+import { Link, useLocation } from 'react-router-dom';\n \n-import FolderOpenIcon from '../../icons/folder-green.svg';\n import {\n   fetchFavorites,\n   fetchListProjects,\n@@ -13,13 +12,15 @@ import {\n   type ListProjectItem,\n   type ListProjectItemWithMetadata,\n } from '../../api/session-api';\n-import { useAuth } from '../../auth/hooks/useAuth';\n import { getStoredUserData } from '../../auth/authUtils';\n+import { useAuth } from '../../auth/hooks/useAuth';\n import { useOpenFavoriteNavigation } from '../../hooks/useOpenFavoriteNavigation';\n+import FolderOpenIcon from '../../icons/folder-green.svg';\n import {\n   useMarketplaceAgentsStore,\n   type MarketplaceAgentRecord,\n } from '../../stores/marketplaceAgentsStore';\n+\n import {\n   buildMarketplaceDashboardStatsFromAgents,\n   countForSummaryStat,\n@@ -529,7 +530,7 @@ export const MarketplaceDashboard: React.FC = () => {\n         const filtered = rows.filter((r) => r.is_favorite);\n         if (import.meta.env.DEV && filtered.length > 0) {\n           const sample = filtered[0];\n-          console.debug(\n+          console.info(\n             '[MarketplaceDashboard] /v1/favorites first item keys (expect project_name, description, client_name when API is enriched):',\n             Object.keys(sample as unknown as Record<string, unknown>),\n           );",
+      },
+      {
+        sha: "778dd1b543ba0eefa3d42a08fc0092289e6e2079",
+        filename: "packages/canvas/web/src/pages/LoginPage.tsx",
+        status: "modified",
+        raw_url:
+          "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fpages%2FLoginPage.tsx",
+        patch:
+          "@@ -4,11 +4,10 @@ import { Link, Navigate } from 'react-router-dom';\n \n import { useAuth } from '../auth/hooks/useAuth';\n import Loader from '../components/Loader';\n+import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n import { ROUTE_PATHS } from '../router/routes';\n import { img } from '../utils/assets';\n \n-import ReinventionWordmark from '../icons/REINVENTION.AI.png';\n-\n const LoginPage: React.FC = () => {\n   const { login, status, isAuthenticated } = useAuth();\n ",
+      },
+    ],
+  };
+
+  const [diffOriginalContent, setDiffOriginalContent] = useState<string | null>(null);
+  const [diffModifiedContent, setDiffModifiedContent] = useState<string | null>(null);
+  // List of changed files (merged from both commits)
+  const [diffFiles, setDiffFiles] = useState<DiffSidebarFile[]>([]);
+  const [selectedDiffFilename, setSelectedDiffFilename] = useState<string | null>(null);
+  const [isComparingCommits, setIsComparingCommits] = useState(false);
+  const [isLoadingDiffFile, setIsLoadingDiffFile] = useState(false);
+  const [diffError, setDiffError] = useState<string | null>(null);
+  const [branchCommitShas, setBranchCommitShas] =
+    useState<BranchCommitShasResponse | null>(null);
+  const [expandedFolderPaths, setExpandedFolderPaths] = useState<Set<string>>(
+    new Set(),
+  );
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const [isPublishingTemplate, setIsPublishingTemplate] = useState(false);
+  const isPublishingRef = useRef(false);
+  const [isPublishTemplateDialogOpen, setIsPublishTemplateDialogOpen] = useState(false);
+  const [publishTemplateStep, setPublishTemplateStep] = useState<PublishTemplateStep>("description");
+  const [publishTemplateForm, setPublishTemplateForm] = useState<PublishTemplateFormState>({
+    templateName: "",
+    templateDescription: "",
+    visibility: "private",
+    buyerPersona: [],
+    sellerPersona: [],
+    industry: [],
+    tags: [],
+  });
+  const moreOptionsButtonRef = useRef<HTMLButtonElement>(null);
+
+
   const location = useLocation();
+
+  const openPublishTemplateDialog = useCallback(() => {
+    const draftRecord = currentDocument as unknown as Record<string, unknown>;
+    const draftJourneyTitle =
+      typeof draftRecord.journey_title === "string"
+        ? draftRecord.journey_title.trim()
+        : "";
+    setPublishTemplateForm((prev) => ({
+      ...prev,
+      templateName:
+        journeyTitle?.trim() || draftJourneyTitle || prev.templateName || "",
+      templateDescription:
+        currentDocument.journey_description?.trim() || prev.templateDescription || "",
+    }));
+    setPublishTemplateStep("description");
+    setIsPublishTemplateDialogOpen(true);
+  }, [currentDocument, journeyTitle]);
+
+  const handlePublishTemplate = useCallback(async () => {
+    if (isPublishingRef.current) return;
+
+    if (!draftId) {
+      onShowNotificationToast?.({
+        title: "Publish failed",
+        message: "Draft ID is not available yet. Please save and try again.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const templateName =
+      publishTemplateForm.templateName.trim() ||
+      journeyTitle?.trim();
+    const templateDescription =
+      publishTemplateForm.templateDescription.trim();
+
+    if (!templateName || !templateDescription) {
+      onShowNotificationToast?.({
+        title: "Publish failed",
+        message: "Template name and description are required.",
+        variant: "error",
+      });
+      return;
+    }
+
+    if (publishTemplateForm.buyerPersona.length === 0) {
+      onShowNotificationToast?.({
+        title: "Publish failed",
+        message: "Select at least one Buyer Persona.",
+        variant: "error",
+      });
+      return;
+    }
+
+    if (publishTemplateForm.sellerPersona.length === 0) {
+      onShowNotificationToast?.({
+        title: "Publish failed",
+        message: "Select at least one Role.",
+        variant: "error",
+      });
+      return;
+    }
+
+    if (publishTemplateForm.industry.length === 0) {
+      onShowNotificationToast?.({
+        title: "Publish failed",
+        message: "Select at least one Industry.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const buyerPersonaPayload = publishTemplateForm.buyerPersona.map((group) => ({
+      group,
+      cxo_level: [],
+      vp_level: [],
+    }));
+
+    const payload: SaveJourneyTemplateRequest = {
+      draft_id: draftId,
+      template_name: templateName,
+      template_description: templateDescription,
+      role: publishTemplateForm.sellerPersona,
+      tags: publishTemplateForm.tags,
+      buyer_persona: buyerPersonaPayload,
+      industry: publishTemplateForm.industry,
+      visibility: publishTemplateForm.visibility,
+      template_type: "journey",
+    };
+
+    isPublishingRef.current = true;
+    setIsPublishingTemplate(true);
+    try {
+      const result = await saveJourneyTemplate(payload);
+      const templateId = result.template_id;
+      onShowNotificationToast?.({
+        title: "Template published",
+        message: templateId
+          ? `Template ID: ${templateId}`
+          : "Journey template published successfully.",
+        variant: "success",
+      });
+      setIsPublishTemplateDialogOpen(false);
+
+      window.dispatchEvent(
+        new CustomEvent("canvas-template-published", {
+          detail: {
+            templateId,
+            journeyId,
+            draftId,
+            chatSessionId,
+            projectId,
+          },
+        }),
+      );
+    } catch (error) {
+      onShowNotificationToast?.({
+        title: "Publish failed",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Could not publish template. Please try again.",
+        variant: "error",
+      });
+    } finally {
+      isPublishingRef.current = false;
+      setIsPublishingTemplate(false);
+    }
+  }, [
+    draftId,
+    publishTemplateForm,
+    journeyTitle,
+    onShowNotificationToast,
+    journeyId,
+    chatSessionId,
+    projectId,
+  ]);
+
+  const handlePublishTemplateFormChange = useCallback(
+    (next: Partial<PublishTemplateFormState>) => {
+      setPublishTemplateForm((prev) => ({ ...prev, ...next }));
+    },
+    [],
+  );
+
+  const handlePublishTemplateNextStep = useCallback(() => {
+    const currentIndex = PUBLISH_TEMPLATE_STEPS.indexOf(publishTemplateStep);
+    if (currentIndex >= PUBLISH_TEMPLATE_STEPS.length - 1) return;
+    setPublishTemplateStep(PUBLISH_TEMPLATE_STEPS[currentIndex + 1]);
+  }, [publishTemplateStep]);
+
+  const handlePublishTemplateBackStep = useCallback(() => {
+    const currentIndex = PUBLISH_TEMPLATE_STEPS.indexOf(publishTemplateStep);
+    if (currentIndex <= 0) return;
+    setPublishTemplateStep(PUBLISH_TEMPLATE_STEPS[currentIndex - 1]);
+  }, [publishTemplateStep]);
+
+  useEffect(() => {
+    if (isCollabChat) {
+      setIsHeaderMenuOpen(false);
+    }
+  }, [isCollabChat]);
 
 
   useEffect(() => {
@@ -5059,8 +5889,12 @@ const HierarchicalJourneyFlowView: React.FC<
 
             <AppTooltip content={isCollabChat ? "Not available in collab chat" : "More Options"}>
               <button
+                ref={moreOptionsButtonRef}
                 className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
                 disabled={isCollabChat}
+                aria-haspopup="menu"
+                aria-expanded={isHeaderMenuOpen}
+                onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
               >
                 <img
                   src={img("journey-vertical.svg")}
@@ -5071,40 +5905,65 @@ const HierarchicalJourneyFlowView: React.FC<
             </AppTooltip>
           </div>
 
+          <HeaderMoreOptionsMenu
+            isOpen={isHeaderMenuOpen}
+            onClose={() => setIsHeaderMenuOpen(false)}
+            triggerRef={moreOptionsButtonRef}
+            onPublishTemplate={openPublishTemplateDialog}
+            isPublishingTemplate={isPublishingTemplate}
+          />
+
           {/* Run Button - enabled only for approved journey with selected steps */}
-          <button
-            className="ml-3 flex items-center justify-center"
-            disabled={isCollabChat || !isRunButtonEnabled}
-            aria-disabled={isCollabChat || !isRunButtonEnabled}
-            style={{
-              background:
-                !isCollabChat && isRunButtonEnabled
-                  ? '#46AFB8'
-                  : 'rgb(167, 216, 222)',
-              color: 'rgb(255, 255, 255)',
-              fontWeight: 400,
-              // fontSize: '64px', // commented as per user
-              borderRadius: '12px',
-              width: '64px',
-              height: '42px',
-              lineHeight: 1,
-              borderWidth: 'medium',
-              borderStyle: 'none',
-              borderColor: 'currentcolor',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-              letterSpacing: 0,
-              padding: 0,
-              cursor:
-                !isCollabChat && isRunButtonEnabled
-                  ? 'pointer'
-                  : 'not-allowed',
-              transition: 'background 0.2s',
-              opacity: !isCollabChat && isRunButtonEnabled ? 1 : 0.75,
-            }}
-            onClick={handleRunSelectedSteps}
+          <AppTooltip
+            content={
+              isCollabChat
+                ? "Run isn't available in shared / read-only view."
+                : isExecutingRun
+                  ? "A run is already in progress."
+                  : !chatSessionId || !journeyId
+                    ? "Open a journey to enable Run."
+                    : !isRunButtonEnabled && !isJourneyApproved
+                      ? "Approve the journey plan to enable Run."
+                      : !isRunButtonEnabled && !isStreamCheckPassed
+                        ? "Run will be available once planning finishes."
+                        : !isRunButtonEnabled
+                          ? "Run isn't available for the current journey state."
+                          : ""
+            }
           >
-            Run
-          </button>
+            <button
+              className="ml-3 flex items-center justify-center"
+              disabled={isCollabChat || !isRunButtonEnabled}
+              aria-disabled={isCollabChat || !isRunButtonEnabled}
+              style={{
+                background:
+                  !isCollabChat && isRunButtonEnabled
+                    ? '#46AFB8'
+                    : 'rgb(167, 216, 222)',
+                color: 'rgb(255, 255, 255)',
+                fontWeight: 400,
+                borderRadius: '12px',
+                width: '64px',
+                height: '42px',
+                lineHeight: 1,
+                borderWidth: 'medium',
+                borderStyle: 'none',
+                borderColor: 'currentcolor',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                letterSpacing: 0,
+                padding: 0,
+                cursor:
+                  !isCollabChat && isRunButtonEnabled
+                    ? 'pointer'
+                    : 'not-allowed',
+                transition: 'background 0.2s',
+                opacity: !isCollabChat && isRunButtonEnabled ? 1 : 0.75,
+              }}
+              onClick={handleRunSelectedSteps}
+            >
+              Run
+            </button>
+          </AppTooltip>
         </div>
       </div>
 
@@ -5433,6 +6292,26 @@ const HierarchicalJourneyFlowView: React.FC<
           </div>
         </>
       )}
+
+      {/* Fallback modal: shown only when BFF MCP UI generation failed and no chat UI is available */}
+      {pendingHitl && !pendingHitl.mcpContent && (
+        <HitlActionModal
+          request={pendingHitl}
+          onDecision={handleHitlDecision}
+        />
+      )}
+
+      <PublishTemplateDialog
+        isOpen={isPublishTemplateDialogOpen}
+        step={publishTemplateStep}
+        form={publishTemplateForm}
+        isPublishing={isPublishingTemplate}
+        onClose={() => setIsPublishTemplateDialogOpen(false)}
+        onChange={handlePublishTemplateFormChange}
+        onBack={handlePublishTemplateBackStep}
+        onNext={handlePublishTemplateNextStep}
+        onPublish={handlePublishTemplate}
+      />
 
       {/* Journey Elapsed Timer – always visible bottom-right */}
       {journeyId && (
