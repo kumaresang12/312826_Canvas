@@ -2595,44 +2595,10 @@ const Canvas: React.FC<CanvasProps> = ({
           }
 
           const filtered = tabs.filter((_, i) => i !== removeIndex);
-
-          // Last tab closed — tear down the session and go home.
-          if (filtered.length === 0) {
-            if (closingTab.chatSessionId && !hasSiblingTabForChat) {
-              removeTabMetadata(closingTab.chatSessionId);
-              onCloseChatTab?.(closingTab.chatSessionId);
-              const closedChatSessionId = closingTab.chatSessionId;
-              setAskModeItemsByChatSession((prev) => {
-                if (!(closedChatSessionId in prev)) return prev;
-                const next = { ...prev };
-                delete next[closedChatSessionId];
-                return next;
-              });
-            }
-            navigate("/");
-            return;
-          }
-
-          // CRITICAL ORDER: when deleting the active tab, switch to the fallback
-          // (previous/left tab) BEFORE calling onCloseChatTab. AppShell's
-          // handleCloseChatTab only computes its own fallback when the closed chat is
-          // still the current chat. By selecting our fallback first, currentChatIDState
-          // already points at it, so AppShell skips its (different, first-tab) fallback
-          // and there's no tug-of-war that loops the activeChatSessionId sync effect.
-          if (isActiveTab) {
-            // Fallback = the tab immediately to the left (previous tab in array order).
-            // When deleting the first tab, fall back to the new first tab.
-            const fallbackTab = filtered[Math.max(removeIndex - 1, 0)];
-            setActiveDocTabId(fallbackTab.id);
-            if (fallbackTab.chatSessionId) {
-              onSelectChatTab?.(fallbackTab.chatSessionId);
-            }
-          }
-
           setDocTabs(filtered);
 
           // Tear down the deleted session (removes from AppShell knownChatIds, stops
-          // its worker). Runs AFTER the fallback selection above for the active case.
+          // its worker, clears ask-mode items).
           if (closingTab.chatSessionId && !hasSiblingTabForChat) {
             removeTabMetadata(closingTab.chatSessionId);
             onCloseChatTab?.(closingTab.chatSessionId);
@@ -2643,6 +2609,12 @@ const Canvas: React.FC<CanvasProps> = ({
               delete next[closedChatSessionId];
               return next;
             });
+          }
+
+          // Deleting the ACTIVE chat (or the last remaining tab) → go home.
+          // Deleting a non-active chat only removes its tab; the current view stays.
+          if (isActiveTab || filtered.length === 0) {
+            navigate("/");
           }
         } finally {
           processingDeletionRef.current = false;
@@ -2655,7 +2627,6 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("canvas-chat-session-deleted", handleChatSessionDeleted);
   }, [
     navigate,
-    onSelectChatTab,
     onCloseChatTab,
     closeCanvasMcpTab,
     removeTabMetadata,

@@ -863,10 +863,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     });
 
     if (chatId === currentChatIDState) {
-      const fallbackId =
-        (activeChatIDs ?? []).find((id) => id !== chatId) ??
-        knownChatIdsRef.current.find((id) => id !== chatId);
-      setCurrentChatIDState(fallbackId);
+      // Active chat deleted → JourneyPage navigates home; drop the active session
+      // so no stale (404) worker error surfaces during the transition.
+      setCurrentChatIDState(undefined);
     }
 
     setKnownChatIds((prev) => prev.filter((id) => id !== chatId));
