@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { BsArrowsAngleExpand } from "react-icons/bs";
 import { HiOutlineChartBar } from "react-icons/hi";
 import {
+  IoAlertCircleOutline,
   IoArrowBackOutline,
   IoEyeOutline,
   IoSearchOutline,
@@ -1025,8 +1026,16 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
               Loading marketplace agents...
             </div>
           ) : agentsError ? (
-            <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
-              {agentsError}
+            <div className="flex h-[200px] flex-col items-center justify-center rounded-xl border border-border-default bg-bg-muted px-spacing-xl text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full text-text-secondary">
+                <IoAlertCircleOutline className="h-8 w-8" aria-hidden="true" />
+              </div>
+              <h2 className="mt-spacing-sm text-h3 font-medium text-text-primary">
+                Marketplace Unavailable
+              </h2>
+              <p className="mt-spacing-sm text-body-md text-text-secondary">
+                The marketplace is currently down. Try again later.
+              </p>
             </div>
           ) : filteredAgents.length === 0 ? (
             <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
@@ -1156,8 +1165,16 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
             Loading marketplace agents...
           </div>
         ) : agentsError ? (
-          <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
-            {agentsError}
+          <div className="flex h-[200px] flex-col items-center justify-center rounded-xl border border-border-default bg-bg-muted px-spacing-xl text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full text-text-secondary">
+              <IoAlertCircleOutline className="h-8 w-8" aria-hidden="true" />
+            </div>
+            <h2 className="mt-spacing-sm text-h3 font-medium text-text-primary">
+              Marketplace Unavailable
+            </h2>
+            <p className="mt-spacing-sm text-body-md text-text-secondary">
+              The marketplace is currently down. Try again later.
+            </p>
           </div>
         ) : filteredAgents.length === 0 ? (
           <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">

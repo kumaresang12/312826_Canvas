@@ -128,9 +128,8 @@ export const useMarketplaceAgentsStore = create<MarketplaceAgentsStore>((set, ge
           fetchedAt: Date.now(),
         });
       } catch (error) {
-        const message =
-          error instanceof Error ? error.message : 'Failed to load marketplace agents';
-        set({ loading: false, error: message, fetchedAt: null });
+        // Always show the user-friendly message for any marketplace error
+        set({ loading: false, error: 'Marketplace unavailable', fetchedAt: null });
       } finally {
         // Only clear if this request is still the active one (avoids wiping a newer inFlight).
         set((s) => (s.inFlight === request ? { inFlight: null } : {}));
