@@ -204,7 +204,7 @@ AGENT_SELECTION_POLICY_DROPDOWN_VALUES = [
 PROJECT_ROLE_DROPDOWN_VALUES = [
     {"role_id": 1, "role_name": "owner", "description": "Full control over the project"},
     {"role_id": 2, "role_name": "editor", "description": "Can modify project metadata and content"},
-    {"role_id": 3, "role_name": "viewer", "description": "Read-only access to project details"},
+    {"role_id": 3, "role_name": "member", "description": "Read-only access to project details"},
 ]
 
 _INTERNAL_ALLOWED_PROJECT_ROLES = {"owner", "editor", "member"}
@@ -267,15 +267,13 @@ def _sanitize_team_role(role: object) -> str:
 def _normalize_and_validate_team_member_roles(*, tenant_id: str, team_members: list[object]) -> None:
     """Normalize team-member roles and reject unknown roles.
 
-    Security note:
-    - Accepts external role alias `viewer` and maps it to internal `member`
-      so downstream policy checks remain stable.
+    Roles are sourced from OPA policy definition.
     """
     if not team_members:
         return
 
     del tenant_id
-    allowed_roles = {"owner", "editor", "viewer", "member"}
+    allowed_roles = {"owner", "editor", "member"}
 
     invalid_entries: list[str] = []
     for index, member in enumerate(team_members):
@@ -284,8 +282,7 @@ def _normalize_and_validate_team_member_roles(*, tenant_id: str, team_members: l
         else:
             current_role = getattr(member, "role", None)
 
-        role_text = str(current_role or "").strip().lower()
-        normalized = "member" if role_text == "viewer" else normalize_role(current_role)
+        normalized = normalize_role(current_role)
         if normalized is None or normalized not in _INTERNAL_ALLOWED_PROJECT_ROLES:
             invalid_entries.append(
                 f"[{index}] {str(current_role).strip() or 'missing'}"
