@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useEffect, useRef, useState } from '
 
 import { ROUTE_PATHS } from '../../router/paths';
 import { STORAGE_KEYS } from '../authUtils';
+import { useIdleSessionManager } from '../hooks/useIdleSessionManager';
 import {
   buildLogoutUrl,
   createOrUpdateCurrentUser,
@@ -179,6 +180,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [setNotificationStoreUser]);
 
   const isAuthenticated = authState.status === 'authenticated';
+  useIdleSessionManager(isAuthenticated);
 
   return (
     <AuthContext.Provider

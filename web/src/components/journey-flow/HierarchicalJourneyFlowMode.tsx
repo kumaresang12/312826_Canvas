@@ -1196,13 +1196,37 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	useEffect(() => {
 		const container = ownRef.current?.closest('.journey-dotted-surface') as HTMLElement | null;
 		if (!container) return;
+		// Marquee fires a single unified event per drag tick carrying
+		// `{ selectionsBySubPhase: Record<subPhaseId, activityIds[]> }`.
+		// Each lane reads its own slice — present → set to that list,
+		// absent (or empty) → clear. This is what makes the marquee
+		// select activities across sub-phases in a single sweep; the
+		// previous protocol fired one event per touched lane and made
+		// each listener clear other lanes, so a multi-lane sweep
+		// retained only the last-dispatched lane.
 		const handleMarqueeSelect = (event: Event) => {
-			const customEvent = event as CustomEvent<{ subPhaseId: string; selectedActivityIds: string[] }>;
-			if (customEvent.detail.subPhaseId === subPhase.id) {
-				setSelectedActivityIds(new Set(customEvent.detail.selectedActivityIds));
-			} else {
-				// Clear selection in lanes not part of this marquee sweep
-				setSelectedActivityIds(new Set());
+			const customEvent = event as CustomEvent<{
+				selectionsBySubPhase?: Record<string, string[]>;
+				// Legacy single-lane payload — tolerated so an older
+				// dispatcher in a stale tab/module doesn't break selection.
+				subPhaseId?: string;
+				selectedActivityIds?: string[];
+			}>;
+			const detail = customEvent.detail ?? {};
+
+			if (detail.selectionsBySubPhase) {
+				const nextIds = detail.selectionsBySubPhase[subPhase.id] ?? [];
+				setSelectedActivityIds((previous) => {
+					if (previous.size === nextIds.length && nextIds.every((id) => previous.has(id))) {
+						return previous;
+					}
+					return new Set(nextIds);
+				});
+				return;
+			}
+
+			if (detail.subPhaseId === subPhase.id && Array.isArray(detail.selectedActivityIds)) {
+				setSelectedActivityIds(new Set(detail.selectedActivityIds));
 			}
 		};
 		const handleClearSelection = () => {
@@ -1880,11 +1904,23 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 					}
 				});
 
+				// Emit ONE event per marquee tick carrying the full
+				// `{ subPhaseId → activityIds[] }` map so every lane can
+				// resolve its own slice in a single pass. The previous
+				// implementation dispatched a separate event per touched
+				// sub-phase, which made each lane's listener clear its
+				// neighbours' selection — so a marquee spanning multiple
+				// sub-phases only ever retained the last-dispatched lane.
+				// Always dispatch (even when empty) so lanes that the
+				// rectangle has just left correctly drop their stale
+				// selection.
+				const selectionsBySubPhase: Record<string, string[]> = {};
 				marqueeSelected.forEach((activitySet, subPhaseId) => {
-					container.dispatchEvent(new CustomEvent('flow-marquee-select', {
-						detail: { subPhaseId, selectedActivityIds: Array.from(activitySet) },
-					}));
+					selectionsBySubPhase[subPhaseId] = Array.from(activitySet);
 				});
+				container.dispatchEvent(new CustomEvent('flow-marquee-select', {
+					detail: { selectionsBySubPhase },
+				}));
 			};
 
 			const handleMouseUp = () => {

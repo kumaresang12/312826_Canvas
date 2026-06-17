@@ -21,6 +21,7 @@ import {
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
 import type { ChatMessage } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
+import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { ROUTE_PATHS } from '../router/paths';
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
@@ -312,6 +313,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const knownChatIdsRef = useRef<string[]>([]);
   const currentChatIdRef = useRef<string | undefined>(undefined);
   const creatingChatSessionRef = useRef(false);
+  const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
@@ -321,7 +323,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   /** Chat panel minimized via header close; does not hide sidebar (unlike canvas fullscreen). */
   const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(false);
   /** True when the active canvas tab is a journey tab — chat is hidden for all other tab types. */
-  const [isJourneyTabActive, setIsJourneyTabActive] = useState(true);
+  const [isJourneyTabActive, setIsJourneyTabActive] = useState(false);
   const [isAgentCreationTabActive, setIsAgentCreationTabActive] =
     useState(false);
   const mainContentRef = useRef<HTMLDivElement>(null);
@@ -400,6 +402,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const getCanvasDocument = useTabContentStore(
     (state) => state.getCanvasDocument,
+  );
+  const getTabSessionSnapshot = useTabContentStore(
+    (state) => state.getSessionSnapshot,
   );
   const setCanvasDocument = useTabContentStore(
     (state) => state.setCanvasDocument,
@@ -579,6 +584,25 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         : initialAskMode === false
           ? "Agent"
           : undefined;
+  const effectiveRightPanelProjectId = useMemo(() => {
+    if (session?.projectId) {
+      return session.projectId;
+    }
+    if (sessionProjectId) {
+      return sessionProjectId;
+    }
+    const activeChatId = session?.sessionId ?? currentChatIDState ?? null;
+    if (!activeChatId) {
+      return undefined;
+    }
+    return getTabSessionSnapshot(activeChatId)?.projectId ?? undefined;
+  }, [
+    currentChatIDState,
+    getTabSessionSnapshot,
+    sessionProjectId,
+    session?.projectId,
+    session?.sessionId,
+  ]);
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
   const sendMessage = activeWorkerActions?.sendMessage;
@@ -654,6 +678,39 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setActiveRuntimeChatId,
     setActiveRuntimeCanvasDocument,
   ]);
+
+  const { request, chatSessionId, isNewRequest } = useAmsHydrationRequest();
+
+  useEffect(() => {
+    // AMS hydration requests come from AmsIncidentDashboard when it loads a
+    // remediate chat inside its own DocTab. We store per-tab journey data in the
+    // content store keyed by chatSessionId, but we must NOT change
+    // currentChatIDState here. Doing so would:
+    //   1. Spawn a new SessionWorker → cascade of API calls
+    //   2. Overwrite the normal-chat session in the chat panel
+    //   3. Force tab focus to jump to the AMS tab on every hydration
+    // Tab selection (and therefore currentChatIDState updates) happen through
+    // Canvas → onSelectChatTab → handleSelectChatTab when the user clicks a tab.
+    if (!isNewRequest || !chatSessionId) return;
+
+    setIsChatPanelCollapsed(false);
+
+    const statuses = request?.journeyStepStatuses;
+    if (statuses && statuses.length > 0) {
+      const mappedStatuses = statuses.map((status) => ({
+        step_index: status.step_index,
+        status: status.status,
+        step_uuid: status.step_uuid,
+      }));
+
+      useTabContentStore
+        .getState()
+        .setJourneyStepStatuses(chatSessionId, mappedStatuses);
+      useStepProgressStore
+        .getState()
+        .setProgressFromJourneyStepStatuses(mappedStatuses, chatSessionId);
+    }
+  }, [isNewRequest, chatSessionId, request]);
 
   useEffect(() => {
     if (!currentChatIDState) return;
@@ -918,12 +975,31 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   // Initialize session on mount if no session exists
   // Only if we don't have a sessionId from location state (to prevent creating duplicate sessions)
   useEffect(() => {
+    const routeState = location.state as {
+      sessionId?: string;
+      openDashboard?: boolean;
+    } | null;
+    const isDashboardIntent =
+      routeState?.openDashboard === true ||
+      (
+        window as Window & {
+          __openDashboardIntent?: boolean;
+        }
+      ).__openDashboardIntent === true;
+
+    if (isDashboardIntent) {
+      dashboardIntentBootstrapRef.current = true;
+    }
+
+    if (dashboardIntentBootstrapRef.current && !currentChatIDState) {
+      return;
+    }
+
     if (currentChatIDState) return;
     if (status === "idle" && !isLoading && !session) {
       // Don't initialize if we're coming from HomePage with a sessionId
       // The useSession hook will handle resuming the session
-      const locationState = (location.state as { sessionId?: string } | null)
-        ?.sessionId;
+      const locationState = routeState?.sessionId;
       if (!locationState && initializeSession) {
         initializeSession();
       }
@@ -937,11 +1013,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
   ]);
 
-  // When project config is saved, send success message to chat (render in UI + stream API)
+  // When project config is saved, send success message to chat with project context injected.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
-        e as CustomEvent<{ message: string; chatSessionId?: string }>
+        e as CustomEvent<{ message: string; ihMessage?: string; chatSessionId?: string }>
       ).detail;
       if (
         detail?.chatSessionId != null &&
@@ -950,9 +1026,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       ) {
         return;
       }
-      const message = detail?.message;
-      if (typeof message === "string" && message.trim() && sendMessage) {
-        sendMessage(message.trim(), undefined, {
+      const displayMessage = detail?.message;
+      const apiMessage = detail?.ihMessage ?? displayMessage;
+      if (typeof apiMessage === "string" && apiMessage.trim() && sendMessage) {
+        const targetChatId = detail?.chatSessionId ?? currentChatIDState ?? null;
+        const selectedAgent = targetChatId
+          ? useTabUiStore.getState().getSelectedAgent(targetChatId)
+          : null;
+        const isAskMode = selectedAgent === "Ask";
+        sendMessage(apiMessage.trim(), undefined, {
+          askMode: isAskMode,
+          displayContent: displayMessage?.trim(),
           shareProjectContext: true,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
@@ -1278,7 +1362,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onSendMessage: sendMessage,
                       onCloseChat: handleCloseChat,
                       onMetadataSubmit: handleMetadataSubmit,
-                      projectId: session?.projectId,
+                      projectId: effectiveRightPanelProjectId,
                       chatSessionId: session?.sessionId,
                       onAddFileUploadMessages: addFileUploadMessages,
                       startTextStreamOnly,

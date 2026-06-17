@@ -1,0 +1,10 @@
+{
+  "dall-e-3": {
+    "enabled": true,
+    "description": "DALL-E 3 image generation model — image generation only",
+    "allowed_regions": ["us-east-1", "us-west-2"],
+    "allowed_classifications": ["public", "internal"],
+    "allowed_roles": ["admin", "manager", "user"],
+    "allowed_usage_types": ["image_generation"]
+  }
+}

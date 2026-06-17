@@ -20,12 +20,18 @@ from app.models.journey import (
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
     JourneyTemplateDraftRequest,
-    JourneyStepExecutionRequest
+    JourneyStepExecutionRequest,
+    IHJourneyStatusResponse,
+    BackfillCompletedStepsResponse,
 )
 from app.core.config import settings
 
-from app.api.exceptions import NotFoundError, DatabaseError
+from app.api.exceptions import ForbiddenError, NotFoundError, DatabaseError
 from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
+from app.services.project_authorization_service import (
+    ProjectAuthorizationService,
+    ProjectPermission,
+)
 from app.services.audit_service import emit_audit_event
 from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
@@ -51,6 +57,10 @@ from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
+from app.services.ih_service import get_ih_journey_status, get_ih_step_output
+from app.services.visualization_service import VisualizationService
+from app.db.engine import engine
+from sqlmodel import Session
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -510,7 +520,32 @@ async def api_create_journey(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Chat session not found",
             )
-        
+
+        # AC4: when the chat session is project-linked, the user must hold a
+        # project role that grants journey creation. Non-members get 404 (AC8).
+        chat_project_id = chat_session.get("project_id") if isinstance(chat_session, dict) else None
+        if chat_project_id:
+            try:
+                chat_project_uuid = (
+                    chat_project_id if isinstance(chat_project_id, UUID) else UUID(str(chat_project_id))
+                )
+                ProjectAuthorizationService.require_permission(
+                    tenant_id=tenant_id,
+                    project_id=chat_project_uuid,
+                    user_id=str(user_id),
+                    permission=ProjectPermission.JOURNEY_CREATE,
+                )
+            except NotFoundError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Project not found",
+                ) from exc
+            except ForbiddenError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=exc.message,
+                ) from exc
+
         # Create journey with the provided chat_id and flow_json
         journey = create_journey(
             chat_id=request.chat_id,
@@ -1428,11 +1463,7 @@ async def api_execute_journey_step(
             for step_id in request.steps
             if str(step_id).strip()
         ]
-        if not normalized_steps:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="At least one valid step ID is required",
-            )
+        
         # Preserve order while removing duplicates.
         steps_to_execute = list(dict.fromkeys(normalized_steps))
 
@@ -1718,4 +1749,192 @@ async def stream_execute_steps(
                 yield "data: [DONE]\n\n"
                 _stream_state["stream_ended"] = True
         except Exception:
-            logger.debug("Failed to yield final stream_end/[DONE]")      
+            logger.debug("Failed to yield final stream_end/[DONE]")
+
+
+@router.get("/{journey_id}/ih-status", response_model=IHJourneyStatusResponse)
+async def api_get_ih_journey_status(
+    journey_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> IHJourneyStatusResponse:
+    """Proxy the IH journey execution status for a Canvas journey."""
+    try:
+        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
+
+        workflow_id, _flow_json = get_workflowid_for_journey(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        ih_access_token = await exchange_token_for_access(
+            credentials.credentials, audience=settings.ih_audience
+        )
+
+        data = await get_ih_journey_status(
+            workflow_id=workflow_id,
+            ih_access_token=ih_access_token,
+            tenant_id=settings.ih_tenant_id,
+        )
+
+        return IHJourneyStatusResponse(**data)
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error fetching IH journey status: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch IH journey status",
+        ) from e
+
+
+@router.post("/{journey_id}/backfill-completed-steps", response_model=BackfillCompletedStepsResponse)
+async def api_backfill_completed_steps(
+    journey_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> BackfillCompletedStepsResponse:
+    """Fetch outputs for IH-completed steps that are missing from our visualizations table.
+
+    For each step that IH reports as completed but has no visualization stored,
+    this endpoint calls the IH step-output API and persists the result.
+    Returns which steps were backfilled and which still need to be executed.
+    """
+    try:
+        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
+
+        workflow_id, flow_json = get_workflowid_for_journey(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        ih_access_token = await exchange_token_for_access(
+            credentials.credentials, audience=settings.ih_audience
+        )
+
+        ih_status_data = await get_ih_journey_status(
+            workflow_id=workflow_id,
+            ih_access_token=ih_access_token,
+            tenant_id=settings.ih_tenant_id,
+        )
+
+        steps_completed_count: int = int(ih_status_data.get("steps_completed", 0))
+        ih_journey_status: str = str(ih_status_data.get("status", "unknown"))
+
+        # Build step_id → step UUID map from flow_json
+        steps_in_flow: list[dict] = flow_json.get("steps", []) if isinstance(flow_json, dict) else []
+        step_id_to_uuid: dict[str, str] = {}
+        all_step_ids: list[str] = []
+        for step in steps_in_flow:
+            if not isinstance(step, dict):
+                continue
+            sid = str(step.get("step_id") or "").strip()
+            uuid_val = str(step.get("id") or "").strip()
+            if sid:
+                all_step_ids.append(sid)
+            if sid and uuid_val:
+                step_id_to_uuid[sid] = uuid_val
+
+        # IH step IDs are 1-indexed: step_1 … step_N
+        ih_completed_step_ids = [f"step_{i}" for i in range(1, steps_completed_count + 1)]
+
+        backfilled_steps: list[str] = []
+
+        with Session(engine) as db_session:
+            viz_service = VisualizationService(db_session)
+
+            for step_id in ih_completed_step_ids:
+                step_uuid_str = step_id_to_uuid.get(step_id)
+                if not step_uuid_str:
+                    logger.debug(
+                        "No UUID mapping for step_id=%s in flow_json (journey=%s); skipping backfill",
+                        step_id, journey_id,
+                    )
+                    continue
+
+                try:
+                    step_uuid = UUID(step_uuid_str)
+                except ValueError:
+                    logger.warning("Invalid UUID %s for step_id=%s; skipping", step_uuid_str, step_id)
+                    continue
+
+                existing = viz_service.get_latest_visualization_by_step_id(step_uuid)
+                if existing:
+                    logger.debug("Visualization already exists for step_id=%s; skipping backfill", step_id)
+                    continue
+
+                try:
+                    step_data = await get_ih_step_output(
+                        workflow_id=workflow_id,
+                        step_id=step_id,
+                        ih_access_token=ih_access_token,
+                        tenant_id=settings.ih_tenant_id,
+                    )
+                except HTTPException as exc:
+                    logger.warning(
+                        "Could not fetch IH step output for step_id=%s (status=%s); skipping",
+                        step_id, exc.status_code,
+                    )
+                    continue
+
+                output_text: str | None = step_data.get("output")
+                if not output_text:
+                    logger.debug("IH returned no output for step_id=%s; skipping backfill", step_id)
+                    continue
+
+                raw_output = {
+                    "step_id": step_id,
+                    "status": step_data.get("status"),
+                    "output": output_text,
+                    "error": step_data.get("error"),
+                    "duration_ms": step_data.get("duration_ms"),
+                    "agent_used": step_data.get("agent_used"),
+                    "started_at": step_data.get("started_at"),
+                    "completed_at": step_data.get("completed_at"),
+                }
+
+                try:
+                    journey_uuid = UUID(journey_id)
+                except ValueError:
+                    journey_uuid = None
+
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=output_text,
+                    journey_id=journey_uuid,
+                    raw_output=raw_output,
+                    visualization_type="markdown",
+                )
+                backfilled_steps.append(step_id)
+                logger.info(
+                    "Backfilled visualization for step_id=%s (journey=%s)",
+                    step_id, journey_id,
+                )
+
+        # Remaining steps: those in flow_json that are NOT in the IH-completed set
+        ih_completed_set = set(ih_completed_step_ids)
+        remaining_steps = [sid for sid in all_step_ids if sid not in ih_completed_set]
+
+        return BackfillCompletedStepsResponse(
+            backfilled_steps=backfilled_steps,
+            remaining_steps=remaining_steps,
+            ih_status=ih_journey_status,
+        )
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in backfill completed steps: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to backfill completed steps",
+        ) from e      

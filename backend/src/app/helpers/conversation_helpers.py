@@ -227,6 +227,29 @@ def _strip_chat_context_comment(text: str) -> str:
     return text.strip()
 
 
+
+def _strip_project_context_comment(text: str) -> str:
+    """Remove ``<!-- PROJECT_CONTEXT -->…<!-- PROJECT_CONTEXT_END -->`` blocks for display.
+
+    The PROJECT_CONTEXT block carries project metadata for IH and should not be
+    shown in the user-visible transcript. Uses a linear scan (not regex) to
+    avoid ReDoS risk on untrusted content.
+    """
+    if not text:
+        return text
+    end_marker = "<!-- project_context_end -->"
+    while True:
+        lower = text.lower()
+        start_idx = lower.find("<!-- project_context -->")
+        if start_idx == -1:
+            break
+        end_idx = lower.find(end_marker, start_idx)
+        if end_idx == -1:
+            break
+        text = text[:start_idx] + text[end_idx + len(end_marker):]
+    return text.strip()
+
+
 def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
     try:
         with Session(engine) as session:
@@ -248,7 +271,9 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
             return [
                 {
                     **msg.model_dump(mode="json"),
-                    "content": _strip_chat_context_comment(msg.content or ""),
+                    "content": _strip_project_context_comment(
+                        _strip_chat_context_comment(msg.content or "")
+                    ),
                     "raw_content": None
                 }
                 for msg in messages
@@ -330,21 +355,15 @@ def reorder_user_document_then_chat_message(messages: list[dict]) -> list[dict]:
 def should_include_in_ih_replay(message_record: dict) -> bool:
     """Return whether a stored conversation row should be replayed to IH.
 
-    User and assistant rows are always replayed. System rows are replayed only
-    when they carry persisted project context, which preserves the context for
-    follow-up prompts without forwarding unrelated system events.
-
-    Rows of type ``workflow_id``, ``execution_payload``, and
-    ``conversation_summary`` are excluded here — they are injected into the IH
-    payload via dedicated helpers so they appear exactly once.
+    Only user and assistant rows are replayed. System rows are excluded because
+    workflow/execution/summary state is injected through dedicated helpers and
+    PROJECT_CONTEXT is now carried inline on user messages.
     """
     msg_type = (message_record.get("type") or "").lower()
     if msg_type in _NON_REPLAY_TYPES:
         return False
     role = (message_record.get("role") or "").lower()
-    if role in ("user", "assistant"):
-        return True
-    return role == "system" and msg_type == "project_context"
+    return role in ("user", "assistant")
 
 
 def is_project_context_injected_prompt(message: str) -> bool:
@@ -356,26 +375,18 @@ def is_project_context_injected_prompt(message: str) -> bool:
     """
     if not isinstance(message, str):
         return False
-    return "<!-- PROJECT_CONTEXT -->" in message and "<!-- USER_PROMPT_START -->" in message
+    lower = message.lower()
+    return "<!-- project_context -->" in lower
 
 
 def prune_latest_project_context_replay(messages: list[dict], current_message: str) -> list[dict]:
-    """Remove the latest replayed project_context system message on injection turns.
+    """No-op retained for call-site compatibility.
 
-    This prevents same-turn duplication where project context is present both as:
-    1) a replayed system project_context row, and
-    2) the current marker-formatted user message.
+    PROJECT_CONTEXT is now carried inline on user messages. System rows are
+    excluded from replay by ``should_include_in_ih_replay`` before this function
+    is ever reached, so there is nothing to prune.
     """
-    if not is_project_context_injected_prompt(current_message):
-        return messages
-
-    pruned = list(messages)
-    for i in range(len(pruned) - 1, -1, -1):
-        entry = pruned[i]
-        if (entry.get("role") or "").lower() == "system":
-            pruned.pop(i)
-            break
-    return pruned
+    return messages
 
 
 def format_conversation_context(
@@ -386,11 +397,11 @@ def format_conversation_context(
 ) -> list[dict]:
     """Build Integration Hub message context from stored conversation history.
 
-    Retrieves chat history for the provided chat session, tenant, and authenticated user, keeps only
-    supported roles (``user`` and ``assistant``) and system messages of type ``project_context``,
-    and maps each record to the payload shape expected by Integration Hub: ``{"role": ..., "content": ...}``.
-    For each historical record, ``raw_content`` is preferred when available,
-    otherwise ``content`` is used.
+    Retrieves chat history for the provided chat session, tenant, and authenticated
+    user, keeps only supported roles (``user`` and ``assistant``), and maps each
+    record to the payload shape expected by Integration Hub:
+    ``{"role": ..., "content": ...}``. For each historical record,
+    ``raw_content`` is preferred when available, otherwise ``content`` is used.
 
     The current user message is appended only when it is not already the final
     user entry in history, preventing duplicate consecutive user prompts.

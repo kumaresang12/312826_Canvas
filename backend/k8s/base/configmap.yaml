@@ -90,6 +90,12 @@ data:
   EM_AUDIENCE: "${EM_AUDIENCE}"
 
   # ==========================================================================
+  # Open Policy Agent (OPA) / security-api BFF
+  # Authorization decisions are routed via security-api (POST /v1/policies/decide).
+  # ==========================================================================
+  OPA_URL: "${ENVIRONMENT_URL}/api/security-api"
+
+  # ==========================================================================
   # Notifications
   # ==========================================================================
   NOTIFICATION_ENABLED: "true"
@@ -160,3 +166,10 @@ data:
   HELP_S3_VERIFY_SSL: "true"
   HELP_BUCKET_NAME: "canvas-help"
   HELP_THUMBNAILS_BUCKET_NAME: "canvas-help-thumbnails"
+
+  # ==========================================================================
+  # ServiceNow ITSM integration settings
+  # ==========================================================================
+  SERVICENOW_INSTANCE_URL: "${SERVICENOW_INSTANCE_URL}"
+  SERVICENOW_USERNAME: "${SERVICENOW_USERNAME}"
+  SERVICENOW_PASSWORD: "${SERVICENOW_PASSWORD}"

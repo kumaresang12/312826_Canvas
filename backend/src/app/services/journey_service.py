@@ -26,6 +26,7 @@ from app.helpers.authorization_helpers import (
     is_user_in_project_team,
 )
 from app.helpers.journey_helpers import append_or_create_draft
+from app.helpers.servicenow_helpers import EXTERNAL_REF_SOURCE_SERVICENOW
 from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
 from app.services.ih_service import get_ih_journey_status, get_ih_step_output
 from app.services.visualization_service import VisualizationService
@@ -343,6 +344,7 @@ def create_journey(
     source_type: str | None = None,
     repo_config: dict | None = None,
     ih_workflow_id: str | None = None,
+    external_ref: dict | None = None,
 ) -> dict:
     """Create a new Journey linked to a ChatSession.
     
@@ -393,6 +395,7 @@ def create_journey(
                 status="DRAFT",
                 source_type=source_type,
                 repo_config=repo_config,
+                external_ref=external_ref,
                 created_at=datetime.now(timezone.utc),
             )
             
@@ -721,10 +724,6 @@ async def backfill_pending_step_outputs_for_draft_response(
             "Skipping pending-step backfill for journey=%s because flow_json is missing or invalid",
             journey_id,
         )
-        logger.info(
-            "Skipping pending-step backfill for journey=%s because flow_json is missing or invalid",
-            journey_id,
-        )
         return draft
 
     steps = flow_json.get("steps")
@@ -1027,319 +1026,6 @@ async def backfill_pending_step_outputs_for_draft_response(
     )
     return draft
 
-
-async def backfill_pending_step_outputs_for_draft_response(
-    *,
-    journey_id: str,
-    tenant_id: str,
-    user_id: str,
-    access_token: str,
-    draft: dict[str, Any],
-) -> dict[str, Any]:
-    """Backfill pending-step outputs from IH and persist status updates before draft response."""
-    flow_json = draft.get("flow_json")
-    if not isinstance(flow_json, dict):
-        return draft
-
-    steps = flow_json.get("steps")
-    if not isinstance(steps, list):
-        logger.info(
-            "Skipping pending-step backfill for journey=%s because flow_json.steps is missing or invalid",
-            journey_id,
-        )
-        return draft
-
-    eligible_statuses = {"pending", "started"}
-    pending_steps: list[dict[str, Any]] = []
-    for step in steps:
-        if not isinstance(step, dict):
-            continue
-        if str(step.get("status") or "").strip().lower() not in eligible_statuses:
-            continue
-        if not str(step.get("step_id") or "").strip():
-            continue
-        if not str(step.get("id") or "").strip():
-            continue
-        pending_steps.append(step)
-
-    if not pending_steps:
-        logger.info(
-            "Skipping pending-step backfill for journey=%s because there are no pending/started steps with valid identifiers",
-            journey_id,
-        )
-        return draft
-
-    draft_was_updated = False
-    backfilled_count = 0
-    completed_step_count = 0
-    journey_uuid = UUID(journey_id)
-    steps_to_mark_completed: list[dict[str, Any]] = []
-    steps_missing_visualization: list[tuple[dict[str, Any], UUID, str]] = []
-
-    # ── Phase 1: read-only DB pass — check existing visualizations.
-    # Session is closed before any IH network calls to avoid holding a
-    # connection across async I/O.
-    with Session(engine) as db_session:
-        viz_service = VisualizationService(db_session)
-
-        for step in pending_steps:
-            step_id = str(step.get("step_id") or "").strip()
-            step_uuid_raw = str(step.get("id") or "").strip()
-            try:
-                step_uuid = UUID(step_uuid_raw)
-            except ValueError:
-                logger.debug("Skipping pending step with invalid UUID id=%s", step_uuid_raw)
-                continue
-
-            existing_visualization = viz_service.get_latest_visualization_by_step_id(step_uuid)
-            if existing_visualization:
-                steps_to_mark_completed.append(step)
-                continue
-
-            steps_missing_visualization.append((step, step_uuid, step_id))
-    # DB session is now closed — safe to await network calls below.
-
-    # ── Phase 2: IH network calls (no DB session open).
-    if steps_missing_visualization:
-        # Prefer the workflow_id already present in the draft payload so that
-        # project-team/shared users (who may not own a JourneyChatSession row)
-        # can still trigger backfill. Fall back to get_workflowid_for_journey()
-        # for drafts that don't carry ih_workflow_id inline.
-        workflow_id = str(draft.get("ih_workflow_id") or "").strip()
-        if not workflow_id:
-            try:
-                workflow_id, _ = get_workflowid_for_journey(
-                    journey_id=journey_id,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
-                )
-            except NotFoundError:
-                logger.info(
-                    "Skipping IH fetch for journey=%s because no IH workflow_id was found",
-                    journey_id,
-                )
-                workflow_id = ""
-
-        ih_access_token = ""
-        if workflow_id:
-            try:
-                ih_access_token = await exchange_token_for_access(
-                    access_token,
-                    audience=settings.ih_audience,
-                )
-            except Exception:
-                logger.warning(
-                    "Token exchange failed while checking pending outputs for journey=%s",
-                    journey_id,
-                    exc_info=True,
-                )
-
-        ih_fetch_allowed = False
-        if ih_access_token:
-            try:
-                ih_status_data = await get_ih_journey_status(
-                    workflow_id=workflow_id,
-                    ih_access_token=ih_access_token,
-                    tenant_id=settings.ih_tenant_id,
-                )
-                ih_journey_status = str((ih_status_data or {}).get("status") or "").strip().lower()
-                fetch_allowed_statuses = {
-                    "execution_started",
-                    "started",
-                    "running",
-                    "execution_completed",
-                    "completed",
-                    "complete",
-                    "success",
-                    "execution_failed",
-                    "failed",
-                }
-                ih_fetch_allowed = ih_journey_status in fetch_allowed_statuses
-                if not ih_fetch_allowed:
-                    logger.info(
-                        "Skipping IH step-output fetch for journey=%s because IH journey status is not in allowed execution states (status=%s)",
-                        journey_id,
-                        ih_journey_status or "unknown",
-                    )
-            except Exception:
-                logger.info(
-                    "Could not fetch IH journey status for journey=%s while checking pending outputs",
-                    journey_id,
-                    exc_info=True,
-                )
-
-        # Collect IH outputs before opening any DB session.
-        ih_outputs: list[tuple[dict[str, Any], UUID, str, dict[str, Any]]] = []
-        if ih_fetch_allowed and ih_access_token:
-            for step, step_uuid, step_id in steps_missing_visualization:
-                try:
-                    step_data = await get_ih_step_output(
-                        workflow_id=workflow_id,
-                        step_id=step_id,
-                        ih_access_token=ih_access_token,
-                        tenant_id=settings.ih_tenant_id,
-                    )
-                except Exception as exc:
-                    logger.debug(
-                        "IH output check failed for pending step_id=%s journey=%s status=%s",
-                        step_id,
-                        journey_id,
-                        getattr(exc, "status_code", None),
-                    )
-                    continue
-
-                output_text = step_data.get("output") if isinstance(step_data, dict) else None
-                if not output_text:
-                    continue
-
-                raw_output = {
-                    "step_id": step_id,
-                    "status": step_data.get("status") if isinstance(step_data, dict) else None,
-                    "output": output_text,
-                    "error": step_data.get("error") if isinstance(step_data, dict) else None,
-                    "duration_ms": step_data.get("duration_ms") if isinstance(step_data, dict) else None,
-                    "agent_used": step_data.get("agent_used") if isinstance(step_data, dict) else None,
-                    "started_at": step_data.get("started_at") if isinstance(step_data, dict) else None,
-                    "completed_at": step_data.get("completed_at") if isinstance(step_data, dict) else None,
-                }
-                ih_outputs.append((step, step_uuid, step_id, raw_output))
-    else:
-        ih_outputs = []
-
-    # ── Phase 3: single write session — persist visualizations and batch-upsert
-    # JourneyStepExecution rows. No IH calls happen inside this block.
-    if steps_to_mark_completed or ih_outputs:
-        now_dt = datetime.now(timezone.utc)
-        now_iso = now_dt.isoformat()
-
-        with Session(engine) as db_session:
-            viz_service = VisualizationService(db_session)
-
-            # Persist any new visualizations fetched from IH.
-            for step, step_uuid, _step_id, raw_output in ih_outputs:
-                output_text = raw_output.get("output") or ""
-                viz_service.store_visual_output(
-                    step_id=step_uuid,
-                    visualization_output=output_text,
-                    journey_id=journey_uuid,
-                    raw_output=raw_output,
-                    visualization_type="markdown",
-                )
-                backfilled_count += 1
-                steps_to_mark_completed.append(step)
-
-            status_updates_by_step_id: dict[str, dict[str, Any]] = {}
-            step_exec_uuids: list[UUID] = []
-            for step_row in steps_to_mark_completed:
-                step_row["status"] = "completed"
-                step_row["updated_at"] = now_iso
-                step_row_id = str(step_row.get("id") or "").strip()
-                if step_row_id:
-                    status_updates_by_step_id[step_row_id] = {
-                        "status": "completed",
-                        "updated_at": now_iso,
-                    }
-                    try:
-                        step_exec_uuids.append(UUID(step_row_id))
-                    except ValueError:
-                        pass
-
-            # Batch-upsert JourneyStepExecution rows in the same session to
-            # avoid N separate DB transactions (one per record_step_execution call).
-            if step_exec_uuids:
-                existing_rows: dict[UUID, JourneyStepExecution] = {}
-                try:
-                    rows = db_session.exec(
-                        select(JourneyStepExecution)
-                        .where(JourneyStepExecution.journey_id == journey_uuid)
-                        .where(JourneyStepExecution.step_id.in_(step_exec_uuids))
-                    ).all()
-                    existing_rows = {row.step_id: row for row in rows}
-                except Exception:
-                    logger.warning(
-                        "Could not load existing step execution rows for journey=%s; will insert fresh",
-                        journey_id,
-                        exc_info=True,
-                    )
-
-                for step_uuid_to_upsert in step_exec_uuids:
-                    try:
-                        existing = existing_rows.get(step_uuid_to_upsert)
-                        if existing is not None:
-                            existing.status = "completed"
-                            if existing.execution_ended_at is None:
-                                existing.execution_ended_at = now_dt
-                            existing.updated_at = now_dt
-                            db_session.add(existing)
-                        else:
-                            db_session.add(
-                                JourneyStepExecution(
-                                    journey_id=journey_uuid,
-                                    step_id=step_uuid_to_upsert,
-                                    status="completed",
-                                    execution_ended_at=now_dt,
-                                    updated_at=now_dt,
-                                )
-                            )
-                    except Exception:
-                        logger.warning(
-                            "Failed to upsert step execution for step=%s journey=%s",
-                            step_uuid_to_upsert,
-                            journey_id,
-                            exc_info=True,
-                        )
-
-                try:
-                    db_session.commit()
-                except Exception:
-                    logger.warning(
-                        "Failed to commit step execution upserts for journey=%s",
-                        journey_id,
-                        exc_info=True,
-                    )
-
-        _apply_step_status_updates_to_hierarchical_steps(
-            flow_json,
-            status_updates_by_step_id,
-        )
-        completed_step_count = len(steps_to_mark_completed)
-        draft_was_updated = True
-
-    if not draft_was_updated:
-        logger.info(
-            "Pending step IH backfill made no updates for journey=%s: pending_checked=%d, visualizations_backfilled=%d, steps_marked_completed=%d",
-            journey_id,
-            len(pending_steps),
-            backfilled_count,
-            completed_step_count,
-        )
-        return draft
-
-    flow_json["steps"] = steps
-    draft["flow_json"] = flow_json
-
-    try:
-        updated_draft = update_journey_draft_for_user(
-            journey_id=journey_id,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            flow_json=flow_json,
-            flow_metadata=draft.get("flow_metadata") if isinstance(draft.get("flow_metadata"), dict) else None,
-        )
-        if isinstance(updated_draft, dict):
-            updated_draft["journey_title"] = draft.get("journey_title")
-            draft = updated_draft
-    except Exception:
-        logger.exception("Failed to persist draft step status updates for journey=%s", journey_id)
-
-    logger.info(
-        "Pending step IH backfill completed for journey=%s: pending_checked=%d, visualizations_backfilled=%d, steps_marked_completed=%d",
-        journey_id,
-        len(pending_steps),
-        backfilled_count,
-        completed_step_count,
-    )
-    return draft
 
 def get_workflowid_for_journey(
     journey_id: str,
@@ -1434,12 +1120,28 @@ def update_journey_draft_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            _, resolved_project_id, _ = _resolve_journey_draft_access_context(
+            chat_id, resolved_project_id, _ = _resolve_journey_draft_access_context(
                 session,
                 journey_uuid,
                 tenant_id,
                 user_id,
             )
+
+            # AC5: Project Owner may view all journeys, but draft edits are
+            # allowed only when the user is Journey Owner.
+            owner_link_stmt = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.chat_id == chat_id)
+                .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+            )
+            is_journey_owner = session.exec(owner_link_stmt).first() is not None
+            if not is_journey_owner:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
 
             statement = (
                 select(JourneyDraft)
@@ -2398,3 +2100,428 @@ def update_journey_status(
             message="Failed to update journey status", details=str(e)
         ) from e
 
+
+# ServiceNow / external_ref helpers --------------------------------------------
+
+ITSM_TEMPLATE_TITLE = "ITSM Remediation"
+
+
+def find_latest_journeys_for_incidents(
+    tenant_id: str,
+    incident_ids: list[str],
+) -> dict[str, dict]:
+    """Return {incident_id: {journey_id, status, chat_id, created_by,
+    created_by_first_name, created_by_last_name}} for the latest
+    non-ARCHIVED ServiceNow-sourced journey per incident.
+    """
+    if not incident_ids:
+        return {}
+
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(
+                    Journey.external_ref["incident_id"].astext.label("incident_id"),
+                    Journey.journey_id,
+                    Journey.status,
+                    JourneyChatSession.chat_id,
+                    Journey.created_at,
+                    JourneyChatSession.user_id.label("created_by"),
+                    User.given_name.label("created_by_first_name"),
+                    User.family_name.label("created_by_last_name"),
+                )
+                .outerjoin(
+                    JourneyChatSession,
+                    JourneyChatSession.journey_id == Journey.journey_id,
+                )
+                .outerjoin(
+                    User,
+                    (User.user_id == JourneyChatSession.user_id)
+                    & (User.tenant_id == tenant_id),
+                )
+                .where(Journey.tenant_id == tenant_id)
+                .where(Journey.status != "ARCHIVED")
+                .where(Journey.external_ref["source"].astext == EXTERNAL_REF_SOURCE_SERVICENOW)
+                .where(Journey.external_ref["incident_id"].astext.in_(incident_ids))
+                .order_by(desc(Journey.created_at))
+            )
+            rows = session.exec(stmt).all()
+
+            out: dict[str, dict] = {}
+            for (
+                incident_id,
+                journey_id,
+                status,
+                chat_id,
+                _created_at,
+                created_by,
+                created_by_first_name,
+                created_by_last_name,
+            ) in rows:
+                if incident_id in out:
+                    continue
+                out[incident_id] = {
+                    "journey_id": str(journey_id),
+                    "status": status,
+                    "chat_id": str(chat_id) if chat_id else None,
+                    "created_by": created_by,
+                    "created_by_first_name": created_by_first_name,
+                    "created_by_last_name": created_by_last_name,
+                }
+            return out
+    except Exception as e:
+        logger.error(
+            "find_latest_journeys_for_incidents failed for tenant=%s: %s",
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        return {}
+
+
+_ITSM_TEMPLATE_PROMPT = (
+    "Remediate ServiceNow incident {{incident_id}} by following "
+    "the standard ITSM 7-step remediation plan."
+)
+
+
+def get_or_seed_itsm_template() -> dict:
+    """Return the latest ITSM JourneyTemplate, creating or updating it so that
+    ``execution_payload`` always reflects ``_ITSM_DEFAULT_EXECUTION_PAYLOAD``.
+    """
+    with Session(engine) as session:
+        stmt = (
+            select(JourneyTemplate)
+            .where(JourneyTemplate.template_type == "itsm")
+            .order_by(desc(JourneyTemplate.created_at))
+        )
+        template = session.exec(stmt).first()
+
+        if template is None:
+            template = JourneyTemplate(
+                title=ITSM_TEMPLATE_TITLE,
+                template_prompt=_ITSM_TEMPLATE_PROMPT,
+                mode="itsm",
+                flow_json={"steps": []},
+                execution_payload=_ITSM_DEFAULT_EXECUTION_PAYLOAD,
+                role=[],
+                buyer_persona=[],
+                industry=[],
+                template_type="itsm",
+                created_at=datetime.now(timezone.utc),
+            )
+            session.add(template)
+            session.commit()
+            session.refresh(template)
+            logger.info("Seeded default ITSM journey template %s", template.template_id)
+        else:
+            # Always sync execution_payload so restarts pick up template changes.
+            template.execution_payload = _ITSM_DEFAULT_EXECUTION_PAYLOAD
+            template.template_prompt = _ITSM_TEMPLATE_PROMPT
+            template.mode = "itsm"
+            session.add(template)
+            session.commit()
+            session.refresh(template)
+
+        return {
+            "template_id": str(template.template_id),
+            "title": template.title,
+            "template_prompt": template.template_prompt,
+            "mode": template.mode,
+            "template_type": template.template_type,
+            "flow_json": template.flow_json or {"steps": []},
+            "execution_payload": template.execution_payload or {},
+        }
+
+
+def render_itsm_execution_payload(
+    template_payload: dict,
+    incident_id: str,
+    github_url: str = "",
+    github_branch: str = "",
+) -> dict:
+    """Replace {{incident_id}}, {{github_url}}, {{github_branch}} placeholders."""
+    rendered = json.dumps(template_payload, ensure_ascii=False)
+    rendered = rendered.replace("{{incident_id}}", incident_id)
+    rendered = rendered.replace("{{github_url}}", github_url)
+    rendered = rendered.replace("{{github_branch}}", github_branch)
+    try:
+        return json.loads(rendered)
+    except json.JSONDecodeError:
+        logger.warning("render_itsm_execution_payload: substitution broke JSON; returning raw template")
+        return template_payload
+
+
+# Per-step execution audit -----------------------------------------------------
+
+_VALID_STEP_EXECUTION_STATUSES = {
+    "pending",
+    "started",
+    "completed",
+    "failed",
+    "skipped",
+    "hitl_awaiting",
+    "hitl_submitted",
+}
+
+
+def _deep_merge(base: dict, patch: dict) -> dict:
+    """Recursive merge: scalars/lists in patch overwrite, dicts merge in-place."""
+    out = dict(base or {})
+    for key, value in (patch or {}).items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def record_step_execution(
+    journey_id: UUID,
+    step_uuid: UUID,
+    status: str,
+    started_at: datetime | None = None,
+    ended_at: datetime | None = None,
+    metadata_patch: dict | None = None,
+) -> UUID | None:
+    """Upsert one journey_step_execution row per (journey_id, step_uuid).
+
+    `metadata_patch` is deep-merged into the existing `step_metadata` so prior
+    event context (e.g. `_hitl` block) survives subsequent status transitions.
+    Returns the row id, or None when the input is invalid.
+    """
+    if status not in _VALID_STEP_EXECUTION_STATUSES:
+        logger.warning("record_step_execution: invalid status %s; ignoring", status)
+        return None
+
+    now = datetime.now(timezone.utc)
+    try:
+        with Session(engine) as session:
+            existing = session.exec(
+                select(JourneyStepExecution)
+                .where(JourneyStepExecution.journey_id == journey_id)
+                .where(JourneyStepExecution.step_id == step_uuid)
+            ).first()
+
+            if existing is None:
+                row = JourneyStepExecution(
+                    journey_id=journey_id,
+                    step_id=step_uuid,
+                    status=status,
+                    execution_started_at=started_at,
+                    execution_ended_at=ended_at,
+                    step_metadata=metadata_patch or None,
+                    updated_at=now,
+                )
+                session.add(row)
+                session.commit()
+                session.refresh(row)
+                return row.id
+
+            existing.status = status
+            if started_at is not None and existing.execution_started_at is None:
+                existing.execution_started_at = started_at
+            if ended_at is not None:
+                existing.execution_ended_at = ended_at
+            if metadata_patch:
+                existing.step_metadata = _deep_merge(existing.step_metadata or {}, metadata_patch)
+            existing.updated_at = now
+            session.add(existing)
+            session.commit()
+            return existing.id
+    except Exception as e:
+        logger.error(
+            "record_step_execution failed for journey=%s step=%s: %s",
+            journey_id, step_uuid, e, exc_info=True,
+        )
+        return None
+
+
+def record_hitl_response_by_request_id(
+    request_id: str,
+    response_payload: dict,
+) -> UUID | None:
+    """Find the journey_step_execution row whose step_metadata._hitl.request_id
+    matches `request_id` and merge the submitted response into its `_hitl` block.
+    Returns the row id, or None when no matching row exists.
+    """
+    if not request_id:
+        return None
+    try:
+        with Session(engine) as session:
+            stmt = select(JourneyStepExecution).where(
+                JourneyStepExecution.step_metadata["_hitl"]["request_id"].astext == request_id
+            )
+            row = session.exec(stmt).first()
+            if row is None:
+                logger.info("record_hitl_response_by_request_id: no row for request_id=%s", request_id)
+                return None
+            now = datetime.now(timezone.utc)
+            patch = {
+                "_hitl": {
+                    "state": "submitted",
+                    "response": response_payload,
+                    "responded": True,
+                    "responded_at": now.isoformat(),
+                }
+            }
+            row.status = "hitl_submitted"
+            row.step_metadata = _deep_merge(row.step_metadata or {}, patch)
+            row.updated_at = now
+            session.add(row)
+            session.commit()
+            return row.id
+    except Exception as e:
+        logger.error(
+            "record_hitl_response_by_request_id failed for request_id=%s: %s",
+            request_id, e, exc_info=True,
+        )
+        return None
+
+
+_ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
+    "strategy": "single-shot-llm-matching",
+    "model": "bedrock-claude-sonnet-4-5",
+    "matches": [
+        {
+            "phase": "Phase 1: Ticket Discovery",
+            "phase_description": "Retrieve the ITSM incident details and full prior history from ServiceNow in a single consolidated fetch.",
+            "sub_phase": "ITSM Lookup & History",
+            "sub_phase_description": "Query ServiceNow for incident metadata, priority, affected systems, work notes, and prior comments together.",
+            "stepNumber": "Step: 1",
+            "step_name": "Collect Ticket Details & History",
+            "step_description": "Fetch the ITSM incident details and the full work notes, comments, and resolution history from ServiceNow in a single consolidated call. Produce a structured incident summary with impact, affected components, and a timeline of prior actions and partial fixes. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.95,
+            "secondaryAgents": [
+                {"agentId": "analyst-003", "score": 0.68},
+                {"agentId": "master-005", "score": 0.52},
+                {"agentId": "engineer-004", "score": 0.45},
+            ],
+        },
+        {
+            "phase": "Phase 2: Fix Identification",
+            "phase_description": "Identify the fix approach by analysing similar prior tickets and the affected repository.",
+            "sub_phase": "Fix Analysis",
+            "sub_phase_description": "Synthesize fix patterns from similar resolved tickets and map them to affected code areas.",
+            "stepNumber": "Step: 2",
+            "step_name": "Identify Fix Patterns",
+            "step_description": "Analyze resolutions from similar prior tickets to identify recurring fix patterns and approaches. Produce a fix strategy document mapping resolution patterns to the affected code areas. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.93,
+            "secondaryAgents": [
+                {"agentId": "engineer-004", "score": 0.72},
+                {"agentId": "analyst-003", "score": 0.58},
+                {"agentId": "engineer-006", "score": 0.54},
+            ],
+        },
+        {
+            "phase": "Phase 2: Fix Identification",
+            "phase_description": "Identify the fix approach by analysing similar prior tickets and the affected repository.",
+            "sub_phase": "Plan Generation",
+            "sub_phase_description": "Inspect the GitHub repository at the supplied URL and branch and produce a detailed fix plan with file-level changes.",
+            "stepNumber": "Step: 3",
+            "step_name": "Analyze Repository & Generate Fix Plan",
+            "step_description": "Fetch the GitHub repository at the supplied URL and branch and analyze the relevant source files. Produce a detailed fix plan specifying exact file changes, risk assessment, and rollback strategy. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.96,
+            "secondaryAgents": [
+                {"agentId": "reverseeng-013", "score": 0.85},
+                {"agentId": "engineer-004", "score": 0.78},
+                {"agentId": "codebuilder-009", "score": 0.65},
+            ],
+        },
+        {
+            "phase": "Phase 3: Fix Approval",
+            "phase_description": "Present the proposed fix plan and obtain explicit user confirmation before any code change.",
+            "sub_phase": "User Approval",
+            "sub_phase_description": "Present the fix plan to the user and obtain explicit confirmation before executing code changes.",
+            "stepNumber": "Step: 4",
+            "step_name": "Confirm Fix Execution",
+            "step_description": "Present the fix plan summary to the user and request explicit approval to proceed. Produce a confirmation gate ensuring no code changes occur without user consent. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.88,
+            "secondaryAgents": [
+                {"agentId": "master-005", "score": 0.75},
+                {"agentId": "analyst-003", "score": 0.70},
+                {"agentId": "engineer-006", "score": 0.62},
+            ],
+        },
+        {
+            "phase": "Phase 4: Fix Deployment",
+            "phase_description": "Apply the approved fix on a feature branch via pull request and resolve the ITSM ticket.",
+            "sub_phase": "Code Change",
+            "sub_phase_description": "Create a feature branch, apply code modifications, commit changes, and open a pull request.",
+            "stepNumber": "Step: 5",
+            "step_name": "Implement Fix",
+            "step_description": "Create a branch, apply the approved code changes, commit with ticket reference, and open a pull request. Produce a pull request URL with all changes ready for review and merge. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.97,
+            "secondaryAgents": [
+                {"agentId": "engineer-004", "score": 0.76},
+                {"agentId": "codebuilder-009", "score": 0.68},
+                {"agentId": "architect-002", "score": 0.48},
+            ],
+        },
+        {
+            "phase": "Phase 4: Fix Deployment",
+            "phase_description": "Apply the approved fix on a feature branch via pull request and resolve the ITSM ticket.",
+            "sub_phase": "ITSM Resolution",
+            "sub_phase_description": "Confirm with the user, then update the ServiceNow incident with resolution details and transition it to resolved.",
+            "stepNumber": "Step: 6",
+            "step_name": "Resolve Ticket",
+            "step_description": "Confirm with the user and update the ServiceNow incident with resolution notes and the PR link, then transition it to resolved state. Produce a closed-loop confirmation that the incident is now resolved. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.94,
+            "secondaryAgents": [
+                {"agentId": "master-005", "score": 0.72},
+                {"agentId": "analyst-003", "score": 0.68},
+                {"agentId": "engineer-006", "score": 0.55},
+            ],
+        },
+        {
+            "phase": "Phase 5: Closure & Reporting",
+            "phase_description": "Compile a consolidated resolution summary across all prior steps for audit and stakeholder communication.",
+            "sub_phase": "Final Summary",
+            "sub_phase_description": "Synthesize incident, fix plan, PR, and ticket-resolution outputs into a single closure report.",
+            "stepNumber": "Step: 7",
+            "step_name": "Summarize Resolution",
+            "step_description": "Synthesize the incident details, fix plan, pull request reference, and ServiceNow resolution into a single end-to-end resolution summary. Produce a stakeholder-ready closure report consolidating all prior step outputs for audit. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "justification": "",
+            "dependsOn": [],
+            "isParallelizable": False,
+            "primaryAgent": {"agentId": "itsm-orchestrator-001"},
+            "primaryScore": 0.90,
+            "secondaryAgents": [
+                {"agentId": "analyst-003", "score": 0.82},
+                {"agentId": "master-005", "score": 0.76},
+                {"agentId": "architect-002", "score": 0.58},
+            ],
+        },
+    ],
+}

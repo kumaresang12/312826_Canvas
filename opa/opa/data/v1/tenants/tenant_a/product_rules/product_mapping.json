@@ -1,0 +1,15 @@
+{
+  "product_mapping": {
+    "marketplace-web-core": "marketplace",
+    "marketplace-backend-core": "marketplace",
+    "hub-web-core": "hub",
+    "hub-backend-core": "hub",
+    "canvas-web-core": "canvas",
+    "canvas-backend-core": "canvas",
+    "canvas-web-agent": "canvas",
+    "asset-research-agent": "canvas",
+    "control_tower-web-core": "control_tower",
+    "control_tower-backend-core": "control_tower",
+    "sec-gov-control-plane-backend-core": "riai_sec"
+  }
+}

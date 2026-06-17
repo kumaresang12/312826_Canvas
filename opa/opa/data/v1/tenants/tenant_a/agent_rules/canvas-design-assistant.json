@@ -1,0 +1,33 @@
+{
+  "canvas-design-assistant": {
+    "enabled": true,
+    "description": "AI assistant for design generation and suggestions",
+    "associated_clients": [
+      { "name": "canvas-web-agent", "allowed_audience": ["null", "canvas-backend-core"] },
+      { "name": "canvas-backend-core", "allowed_audience": ["null", "canvas-backend-core"] },
+      { "name": "asset-research-agent", "allowed_audience": ["null", "canvas-backend-core"] }
+    ],
+    "allowed_regions": ["us-east-1", "us-west-2"],
+    "allowed_roles": ["admin", "manager", "user"],
+    "allowed_calling_agents": [],
+    "allowed_tools": ["tool-image-gen", "tool-color-palette", "tool-layout-suggest"],
+    "allowed_connectors": ["connector-asset-store", "connector-template-db"],
+    "allowed_models": {
+      "gpt-4o": {
+        "allowed": true,
+        "allowed_usage_types": ["chat", "summarization"],
+        "allowed_regions": ["us-east-1"],
+        "allowed_classifications": ["public", "internal"]
+      },
+      "dall-e-3": {
+        "allowed": true,
+        "allowed_usage_types": ["image_generation"],
+        "allowed_regions": ["us-east-1", "us-west-2"],
+        "allowed_classifications": ["public"]
+      },
+      "gpt-5-1": {
+        "allowed": false
+      }
+    }
+  }
+}

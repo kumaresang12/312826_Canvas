@@ -23,6 +23,17 @@ const JourneyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const isDashboardIntent =
+    (
+      location.state as {
+        openDashboard?: boolean;
+      } | null
+    )?.openDashboard === true ||
+    (
+      window as Window & {
+        __openDashboardIntent?: boolean;
+      }
+    ).__openDashboardIntent === true;
 
   const [currentChatID, setCurrentChatID] = useState<string | null>(null);
   const persistedTabs = useCanvasSessionStore((s) => s.persistedTabs);
@@ -36,6 +47,7 @@ const JourneyPage: React.FC = () => {
   const locationStateRef = useRef(location.state);
   const createChatSessionRef = useRef(createChatSession);
   const navigateRef = useRef(navigate);
+  const dashboardModeRef = useRef(isDashboardIntent);
   const initInFlightRef = useRef(false);
   const initKeyRef = useRef<string | null>(null);
   const createdSessionIdRef = useRef<string | null>(null);
@@ -43,6 +55,18 @@ const JourneyPage: React.FC = () => {
   useEffect(() => {
     locationStateRef.current = location.state;
   }, [location.state]);
+
+  useEffect(() => {
+    if (isDashboardIntent) {
+      dashboardModeRef.current = true;
+    }
+  }, [isDashboardIntent]);
+
+  useEffect(() => {
+    if (currentChatID) {
+      dashboardModeRef.current = false;
+    }
+  }, [currentChatID]);
 
   useEffect(() => {
     createChatSessionRef.current = createChatSession;
@@ -100,12 +124,43 @@ const JourneyPage: React.FC = () => {
       openProjectConfiguration?: boolean;
       projectConfigMode?: "save" | "view";
       isReadOnly?: boolean;
+      openAmsRemediateChat?: boolean;
+      amsChatSessionId?: string;
+      openDashboard?: boolean;
     } | null;
     const stateSessionId = state?.sessionId;
-    const requestedSessionId = chatSessionIdParam || stateSessionId || null;
+    // For AMS remediate intent we only use amsChatSessionId as the session when there
+    // is NO existing currentChatID (i.e. we are on the home screen with no open chat).
+    // When a normal chat is already active we deliberately ignore amsChatSessionId so we
+    // do not overwrite the in-use session and cause every tab to show the AMS session.
+    const isAmsRemediateIntent =
+      state?.openAmsRemediateChat === true &&
+      typeof state?.amsChatSessionId === "string" &&
+      state.amsChatSessionId.trim().length > 0;
+    const amsSessionIdForBootstrap =
+      isAmsRemediateIntent && !currentChatID
+        ? state!.amsChatSessionId!.trim()
+        : null;
+    const requestedSessionId =
+      chatSessionIdParam || stateSessionId || amsSessionIdForBootstrap || null;
     const initKey = requestedSessionId || "__create__";
 
+    if (dashboardModeRef.current && !requestedSessionId && !currentChatID) {
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
     if (requestedSessionId && requestedSessionId === currentChatID) {
+      setIsPageLoading(false);
+      return;
+    }
+
+    // Keep the existing active playground session when route state is transiently
+    // cleared (for example after AMS remediate intent is consumed in Canvas).
+    // Without this guard, the page can create a brand-new session and trigger
+    // an unexpected extra chat tab.
+    if (!requestedSessionId && currentChatID) {
       setIsPageLoading(false);
       return;
     }
@@ -183,7 +238,7 @@ const JourneyPage: React.FC = () => {
 
       try {
         let resolvedSessionId =
-          requestedSessionId || createdSessionIdRef.current;
+          requestedSessionId || currentChatID || createdSessionIdRef.current;
 
         if (!resolvedSessionId) {
           // Pass project_id when creating the session (e.g. when user selected a project from the home chat panel)
@@ -216,6 +271,9 @@ const JourneyPage: React.FC = () => {
           projectConfigMode?: 'save' | 'view';
           isViewTask?: boolean;
           isReadOnly?: boolean;
+          openAmsRemediateChat?: boolean;
+          amsChatSessionId?: string;
+          openDashboard?: boolean;
         } | null;
 
         const chatInitiator = latestState?.chatInitiator
@@ -235,7 +293,9 @@ const JourneyPage: React.FC = () => {
         navigateRef.current(destinationPath, {
           replace: true,
           state: {
-            sessionId: resolvedSessionId,
+            ...(isAmsRemediateBootstrap
+              ? {}
+              : { sessionId: resolvedSessionId }),
             conversationTitle: latestState?.conversationTitle,
             initialMessage: latestState?.initialMessage,
             initialFiles: latestState?.initialFiles,
@@ -260,6 +320,9 @@ const JourneyPage: React.FC = () => {
             step_name: (locationStateRef.current as { step_name?: string } | null)?.step_name,
             isViewTask: latestState?.isViewTask,
             isReadOnly: latestState?.isReadOnly,
+            openAmsRemediateChat: latestState?.openAmsRemediateChat,
+            amsChatSessionId: latestState?.amsChatSessionId,
+            openDashboard: latestState?.openDashboard,
             templateId: (
               locationStateRef.current as { templateId?: string } | null
             )?.templateId,
@@ -288,6 +351,7 @@ const JourneyPage: React.FC = () => {
     chatSessionIdParam,
     currentChatID,
     location.state,
+    isDashboardIntent,
     trackPlaygroundChatSession,
   ]);
 
@@ -317,7 +381,7 @@ const JourneyPage: React.FC = () => {
 
   // Show fullscreen loader only before the first session is resolved.
   // During chat-to-chat switches keep AppShell mounted so canvas tabs are preserved.
-  if (!currentChatID) {
+  if (!currentChatID && !dashboardModeRef.current) {
     return (
       <div
         className="fixed top-0 left-0 right-0 bottom-0 w-full h-screen-dynamic z-[9999] flex flex-col items-center justify-center bg-bg-default"
@@ -370,7 +434,7 @@ const JourneyPage: React.FC = () => {
       )}
 
       <AppShell
-        currentChatID={currentChatID}
+        currentChatID={currentChatID ?? undefined}
         activeChatIDs={playgroundChatSessions}
         onCurrentChatCreated={handleCurrentChatCreated}
         onChatTabClosed={handleChatTabClosed}

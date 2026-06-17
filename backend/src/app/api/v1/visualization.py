@@ -26,13 +26,18 @@ from app.models.visualization import (
 from app.db.models import Visualization
 from app.helpers.authorization_helpers import (
     evaluate_step_edit_permission,
+    get_journey_id_linked_to_step,
     get_project_id_linked_to_step,
     resolve_step_context,
     get_step_collaborators,
     get_step_name_from_draft,
     get_uninvited_project_members,
 )
+from app.core.config import settings
 from app.services.audit_service import emit_audit_event
+from app.services.ih_service import get_ih_step_output
+from app.services.journey_service import get_workflowid_for_journey
+from app.utils.keycloak import exchange_token_for_access
 from app.services.visualization_service import VisualizationService
 from app.services.ih_service import send_step_output as send_output_to_ih
 from app.db.engine import engine
@@ -49,6 +54,120 @@ def get_db():
 
 def get_service(db: Session = Depends(get_db)) -> VisualizationService:
     return VisualizationService(db)
+
+
+async def _try_ih_visualization_fallback(
+    *,
+    step_uuid: UUID,
+    tenant_id: str,
+    user_id: str,
+    access_token: str,
+    viz_service: VisualizationService,
+) -> bool:
+    """When a visualization is missing locally, attempt to fetch it from IH and persist.
+
+    Returns True if a visualization was successfully fetched from IH and stored,
+    so the caller can re-query the DB and return real data instead of 404.
+    """
+    with Session(engine) as db_session:
+        journey_id = get_journey_id_linked_to_step(
+            db_session, step_id=step_uuid, tenant_id=tenant_id
+        )
+
+    if journey_id is None:
+        logger.debug("IH fallback: no journey found for step_id=%s", step_uuid)
+        return False
+
+    try:
+        workflow_id, flow_json = get_workflowid_for_journey(
+            journey_id=str(journey_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+    except Exception:
+        logger.debug(
+            "IH fallback: no IH workflow for journey=%s step=%s",
+            journey_id, step_uuid, exc_info=True,
+        )
+        return False
+
+    # Map step UUID → IH step_id (e.g. "step_3") from flow_json
+    target_ih_step_id: str | None = None
+    steps_in_flow = flow_json.get("steps", []) if isinstance(flow_json, dict) else []
+    for step in steps_in_flow:
+        if not isinstance(step, dict):
+            continue
+        if str(step.get("id") or "").strip() == str(step_uuid):
+            target_ih_step_id = str(step.get("step_id") or "").strip() or None
+            break
+
+    if not target_ih_step_id:
+        logger.debug(
+            "IH fallback: could not map step UUID=%s to IH step_id in flow_json (journey=%s)",
+            step_uuid, journey_id,
+        )
+        return False
+
+    try:
+        ih_access_token = await exchange_token_for_access(
+            access_token, audience=settings.ih_audience
+        )
+    except Exception:
+        logger.warning("IH fallback: token exchange failed", exc_info=True)
+        return False
+
+    try:
+        step_data = await get_ih_step_output(
+            workflow_id=workflow_id,
+            step_id=target_ih_step_id,
+            ih_access_token=ih_access_token,
+            tenant_id=settings.ih_tenant_id,
+        )
+    except HTTPException as exc:
+        logger.warning(
+            "IH fallback: get_ih_step_output failed for step=%s ih_step=%s (status=%s)",
+            step_uuid, target_ih_step_id, exc.status_code,
+        )
+        return False
+
+    output_text = step_data.get("output") if isinstance(step_data, dict) else None
+    if not output_text:
+        logger.debug(
+            "IH fallback: IH returned no output for step=%s ih_step=%s",
+            step_uuid, target_ih_step_id,
+        )
+        return False
+
+    raw_output = {
+        "step_id": target_ih_step_id,
+        "status": step_data.get("status"),
+        "output": output_text,
+        "error": step_data.get("error"),
+        "duration_ms": step_data.get("duration_ms"),
+        "agent_used": step_data.get("agent_used"),
+        "started_at": step_data.get("started_at"),
+        "completed_at": step_data.get("completed_at"),
+    }
+
+    try:
+        viz_service.store_visual_output(
+            step_id=step_uuid,
+            visualization_output=output_text,
+            journey_id=journey_id,
+            raw_output=raw_output,
+            visualization_type="markdown",
+        )
+    except Exception:
+        logger.warning(
+            "IH fallback: store_visual_output failed for step=%s", step_uuid, exc_info=True,
+        )
+        return False
+
+    logger.info(
+        "IH fallback: backfilled visualization for step=%s ih_step=%s (journey=%s)",
+        step_uuid, target_ih_step_id, journey_id,
+    )
+    return True
 
 
 @router.post("/visualization/{step_id}/collab/invite", response_model=CollabInviteResponse)
@@ -319,14 +438,30 @@ async def api_get_visualization(
     try:
         # Fetch visualizations scoped to the authenticated user's tenant
         results = service.get_all_visualizations_by_step_id(
-            step_uuid, 
-            tenant_id=tenant_id, 
+            step_uuid,
+            tenant_id=tenant_id,
             user_id=user_id,
             journey_id=journey_id,
             project_id=project_id,
         )
         if not results:
-            raise HTTPException(status_code=404, detail="Visualizations not found for the given step_id or access denied")
+            # Fallback: try fetching the step output from IH and persist it locally.
+            # If IH returns a usable output, re-query the local store and continue.
+            backfilled = await _try_ih_visualization_fallback(
+                step_uuid=step_uuid,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                access_token=credentials.credentials,
+                viz_service=service,
+            )
+            if backfilled:
+                results = service.get_all_visualizations_by_step_id(
+                    step_uuid,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                )
+            if not results:
+                raise HTTPException(status_code=404, detail="Visualizations not found for the given step_id or access denied")
         
         visualizations = []
         for result in results:
@@ -471,4 +606,54 @@ async def api_save_visualization(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to save visualization",
         ) from e
+
+
+@router.get("/visualization/canvas/{journey_id}")
+async def api_list_canvas_mcp_ui(
+    journey_id: str,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+):
+    """Return all ``mcp-ui`` visualizations for a journey, oldest first.
+
+    Used by the FE to hydrate ``useCanvasStore`` on session resume so the
+    canvas history (back/forward navigation) survives reloads.
+
+    Response shape::
+
+        { "items": [
+            { "visualization_id": "...",
+              "step_id": "..." | null,
+              "ui": { "responseType":"ui", "uiKind":"...", ... },
+              "raw_output": { ...original canvas_view event... },
+              "created_at": "..." },
+            ...
+        ] }
+    """
+    try:
+        journey_uuid = UUID(journey_id)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid journey_id format. Must be a valid UUID.") from exc
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        logger.warning("Token validation failed for list canvas mcp-ui: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+    if not tenant_id or not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims")
+
+    rows = service.list_mcp_ui_for_journey(journey_id=journey_uuid)
+    items = [
+        {
+            "visualization_id": str(v.visualization_id),
+            "step_id": str(v.step_id) if v.step_id else None,
+            "ui": v.data,
+            "raw_output": v.raw_output,
+            "created_at": v.created_at.isoformat() if v.created_at else None,
+        }
+        for v in rows
+    ]
+    return {"items": items}
 

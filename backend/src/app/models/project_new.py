@@ -37,10 +37,19 @@ class ProjectTeamMemberInput(BaseModel):
     email: Optional[str] = None
 
 
+class ItsmConfigInput(BaseModel):
+    """ITSM GitHub credentials. Persisted as `Project.external_config['itsm']`."""
+    model_config = ConfigDict(populate_by_name=True)
+
+    github_url: str = Field(alias="githubUrl")
+    github_branch: str = Field(alias="githubBranch")
+    github_token: str = Field(alias="githubToken")
+
+
 class CreateProjectRequest(BaseModel):
     """Request body for POST /v1/projects/"""
     model_config = ConfigDict(populate_by_name=True)
-    
+
     project_name: str = Field(alias="projectName")
     project_type: str = Field(alias="projectType")
     project_description: Optional[str] = Field(default=None, alias="projectDescription")
@@ -52,6 +61,7 @@ class CreateProjectRequest(BaseModel):
     models: Optional[list[str]] = None
     agent_selection_policy: Optional[str] = Field(default=None, alias="agentSelectionPolicy")
     chat_session_id: Optional[UUID] = Field(default=None, alias="chatSessionId")
+    itsm_config: Optional[ItsmConfigInput] = Field(default=None, alias="itsmConfig")
 
 
 class UpdateProjectRequest(BaseModel):
@@ -68,6 +78,7 @@ class UpdateProjectRequest(BaseModel):
     team_members: Optional[list[ProjectTeamMemberInput]] = Field(default=None, alias="teamMembers")
     models: Optional[list[str]] = None
     agent_selection_policy: Optional[str] = Field(default=None, alias="agentSelectionPolicy")
+    itsm_config: Optional[ItsmConfigInput] = Field(default=None, alias="itsmConfig")
 
 
 class ContextAttachmentResponse(BaseModel):
@@ -101,6 +112,7 @@ class ProjectContextEntityResponse(BaseModel):
     status: Optional[str] = None
     ingestion_id: Optional[str] = None
     attachments: list[dict] = Field(default_factory=list)
+    presigned_urls: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -121,6 +133,36 @@ class CreateProjectResponse(BaseModel):
 class UpdateProjectResponse(BaseModel):
     """Response from PUT /v1/projects/edit/{project_id}."""
     project_id: UUID
+
+
+class ProjectJourneyInfo(BaseModel):
+    """Lightweight journey entry surfaced on the project detail response.
+
+    Visibility is enforced server-side: Project Owners see every journey
+    in the project (AC5), Editors and Members only see journeys they are
+    explicitly assigned to via JourneyCollaborator (AC6).
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    journey_id: UUID
+    status: Optional[str] = None
+    summary: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class ProjectPermissionsBlock(BaseModel):
+    """Caller-scoped role + capability flags injected into the project response.
+
+    The UI uses these flags to disable actions the caller's role cannot
+    perform.  Server-side enforcement of those actions still goes through
+    OPA on the relevant write endpoints — this block is advisory, never
+    the source of truth.
+    """
+
+    role: str
+    capabilities: dict[str, bool] = Field(default_factory=dict)
 
 
 class ProjectEntityResponse(BaseModel):
@@ -144,6 +186,7 @@ class ProjectEntityResponse(BaseModel):
         default_factory=list,
         validation_alias=AliasChoices("chat_sessions", "chatSessions"),
     )
+    journeys: list[ProjectJourneyInfo] = Field(default_factory=list)
     models: list[str] = Field(default_factory=list)
     agent_selection_policy: Optional[str] = None
     attachments: list[dict] = Field(default_factory=list)
@@ -153,7 +196,9 @@ class ProjectEntityResponse(BaseModel):
     em_project_id: str
     ingestion_id: list[str] = Field(default_factory=list)
     classification: Optional[str] = None
+    external_config: Optional[dict] = None
     current_version: int
     created_at: datetime
     updated_at: datetime
     deleted_at: Optional[datetime] = None
+    permissions: Optional[ProjectPermissionsBlock] = None
