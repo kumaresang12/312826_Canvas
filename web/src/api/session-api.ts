@@ -5304,6 +5304,68 @@ export function useCreateSession() {
 }
 
 // ============================================================================
+// JOURNEY TEMPLATE API
+// ============================================================================
+
+export interface SaveJourneyTemplateBuyerPersona {
+  group: string;
+  cxo_level: string[];
+  vp_level: string[];
+}
+
+export interface SaveJourneyTemplateRequest {
+  draft_id: string;
+  template_name: string;
+  template_description: string;
+  role: string[];
+  tags: string[];
+  buyer_persona: SaveJourneyTemplateBuyerPersona[];
+  industry: string[];
+  visibility: "private" | "public";
+  template_type: string;
+}
+
+export interface SaveJourneyTemplateResponse {
+  template_id: string;
+  journey_id: string;
+  project_id: string | null;
+  project_name: string;
+  execution_payload: Record<string, unknown>;
+  flow_json: Record<string, unknown>;
+}
+
+export async function saveJourneyTemplate(
+  payload: SaveJourneyTemplateRequest,
+): Promise<SaveJourneyTemplateResponse> {
+  const response = await authFetch(`${API_BASE_URL}/v1/journeys/save/template`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const responseBody = (await response.json().catch(() => null)) as {
+    template_id?: string;
+    detail?: unknown;
+  } | null;
+
+  if (!response.ok) {
+    const detail = responseBody?.detail;
+    let message: string | null = null;
+    if (typeof detail === "string") {
+      message = detail;
+    } else if (Array.isArray(detail)) {
+      message = detail.map((d) => (typeof d === "object" && d !== null && "msg" in d ? String((d as Record<string, unknown>).msg) : String(d))).join("; ");
+    }
+    throw new Error(message || `Failed to publish template (HTTP ${response.status})`);
+  }
+
+  return responseBody as unknown as SaveJourneyTemplateResponse;
+}
+
+// ============================================================================
 // AGENT PREVIEW API
 // ============================================================================
 

@@ -16,6 +16,7 @@ import {
   useCreateChatSession,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
+import PromptTemplateActionDialog from "../components/PromptTemplateActionDialog";
 import { ROUTE_PATHS } from '../router/paths';
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
@@ -223,8 +224,26 @@ const buyerPersonaGroups: {
 ];
 
 type PromptTab = "ALL" | "Journey" | "Prompts";
+type LibraryView = "template" | "my";
+type TemplateVisibility = "Public" | "Private";
+type TemplateStatus =
+  | "Published"
+  | "Pending Approval"
+  | "Pending Removal"
+  | "Rejected"
+  | "Disabled";
 
 const tabs: PromptTab[] = ["ALL", "Journey", "Prompts"];
+const templateVisibilities: TemplateVisibility[] = ["Public", "Private"];
+const templateStatuses: TemplateStatus[] = [
+  "Published",
+  "Pending Approval",
+  "Pending Removal",
+  "Rejected",
+  "Disabled",
+];
+const defaultDisableReason =
+  "The workflow has been replaced by a newer version with updated forecasting and inventory planning activities.";
 
 const promptTabLabel: Record<PromptTab, string> = {
   ALL: "All",
@@ -260,6 +279,68 @@ type PromptLibraryCardItem = {
   vpPersonas: string[];
   variant: "prompt" | "journey";
 };
+
+type MyTemplateCardItem = PromptLibraryCardItem & {
+  visibility: TemplateVisibility;
+  status: TemplateStatus;
+};
+
+const mockMyTemplates: MyTemplateCardItem[] = [
+  {
+    promptId: "my-template-001",
+    promptName: "Diwali Demand Spike Optimization",
+    prompt:
+      "Start with the basics - what to call this agent and how to identify it across holiday demand scenarios.",
+    mode: "agent",
+    industryChips: ["Retail"],
+    sellerRoleChips: ["Sales", "Marketing"],
+    buyerPersonaChips: [],
+    industry: "Retail",
+    reinventionPartner: "Song",
+    sellerRole: "Sales",
+    cxoPersonas: [],
+    vpPersonas: [],
+    variant: "journey",
+    visibility: "Public",
+    status: "Published",
+  },
+  {
+    promptId: "my-template-002",
+    promptName: "Hyper-Local Festive Demand Planner",
+    prompt:
+      "Start with the basics - what to call this agent and how to identify it across local sales motions.",
+    mode: "ask",
+    industryChips: ["Retail"],
+    sellerRoleChips: ["Sales", "Marketing"],
+    buyerPersonaChips: [],
+    industry: "Retail",
+    reinventionPartner: "Song",
+    sellerRole: "Sales",
+    cxoPersonas: [],
+    vpPersonas: [],
+    variant: "journey",
+    visibility: "Public",
+    status: "Pending Approval",
+  },
+  {
+    promptId: "my-template-003",
+    promptName: "Customer Retention Winback Assistant",
+    prompt:
+      "Draft a focused workflow for identifying churn risk, prioritizing outreach, and generating winback recommendations.",
+    mode: "agent",
+    industryChips: ["Banking"],
+    sellerRoleChips: ["Consulting"],
+    buyerPersonaChips: [],
+    industry: "Banking",
+    reinventionPartner: "Industry and Enterprise",
+    sellerRole: "Consulting",
+    cxoPersonas: [],
+    vpPersonas: [],
+    variant: "journey",
+    visibility: "Private",
+    status: "Disabled",
+  },
+];
 
 const getPromptCardChips = (item: PromptLibraryCardItem): string[] => {
   const chips = [
@@ -357,6 +438,14 @@ type MultiSelectDropdownProps<T extends string> = {
 type BuyerPersonaDropdownProps = {
   selectedValues: string[];
   onApply: (values: string[]) => void;
+};
+
+type TemplateFilterSectionProps<T extends string> = {
+  label: string;
+  options: T[];
+  selectedValues: T[];
+  onApply: (values: T[]) => void;
+  defaultOpen?: boolean;
 };
 
 const formatFilterCount = (count: number): string =>
@@ -662,9 +751,77 @@ const BuyerPersonaDropdown = ({
   );
 };
 
+const TemplateFilterSection = <T extends string>({
+  label,
+  options,
+  selectedValues,
+  onApply,
+  defaultOpen = true,
+}: TemplateFilterSectionProps<T>): React.JSX.Element => {
+  const [isOpen, setIsOpen] = React.useState(defaultOpen);
+  const activeSelectedCount = selectedValues.length;
+
+  React.useEffect(() => {
+    setIsOpen(defaultOpen);
+  }, [defaultOpen, label]);
+
+  const toggleValue = (value: T): void => {
+    const nextValues = selectedValues.includes(value)
+      ? selectedValues.filter((currentValue) => currentValue !== value)
+      : [...selectedValues, value];
+    onApply(nextValues);
+  };
+
+  return (
+    <div className="prompt-library-filter-group">
+      <button
+        type="button"
+        className={`prompt-library-multiselect-trigger ${isOpen ? "is-open" : ""}`}
+        onClick={() => setIsOpen((current) => !current)}
+        aria-expanded={isOpen}
+      >
+        <span className="prompt-library-multiselect-trigger-content">
+          <span className="prompt-library-multiselect-label">{label}</span>
+          {activeSelectedCount > 0 && (
+            <span
+              className="prompt-library-multiselect-count"
+              aria-hidden="true"
+            >
+              {formatFilterCount(activeSelectedCount)}
+            </span>
+          )}
+        </span>
+        <LuChevronDown className="prompt-library-multiselect-caret" />
+      </button>
+
+      {isOpen && (
+        <div className="prompt-library-multiselect-menu">
+          {options.map((option) => (
+            <button
+              key={option}
+              type="button"
+              className="prompt-library-multiselect-option"
+              onClick={() => toggleValue(option)}
+            >
+              <span
+                className={`prompt-library-option-checkbox ${selectedValues.includes(option) ? "is-checked" : ""}`}
+              >
+                {selectedValues.includes(option) ? "✓" : ""}
+              </span>
+              <span>{option}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const PromptLibrary: React.FC = () => {
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const [activeLibraryView, setActiveLibraryView] =
+    React.useState<LibraryView>("template");
   const [activeTab, setActiveTab] = React.useState<PromptTab>("ALL");
   const [selectedIndustries, setSelectedIndustries] =
     React.useState<IndustryFilter[]>(industries);
@@ -673,6 +830,10 @@ const PromptLibrary: React.FC = () => {
   >(buyerPersonaPartners);
   const [selectedSellerRoles, setSelectedSellerRoles] =
     React.useState<SellerRoleFilter[]>(sellerRoles);
+  const [selectedTemplateVisibilities, setSelectedTemplateVisibilities] =
+    React.useState<TemplateVisibility[]>([]);
+  const [selectedTemplateStatuses, setSelectedTemplateStatuses] =
+    React.useState<TemplateStatus[]>([]);
   const [debouncedActiveTab, setDebouncedActiveTab] =
     React.useState<PromptTab>("ALL");
   const [debouncedSelectedIndustries, setDebouncedSelectedIndustries] =
@@ -694,6 +855,12 @@ const PromptLibrary: React.FC = () => {
   const [allPrompts, setAllPrompts] = React.useState<PromptLibraryCardItem[]>(
     [],
   );
+  const [myTemplates, setMyTemplates] =
+    React.useState<MyTemplateCardItem[]>(mockMyTemplates);
+  const [disableDialogTemplate, setDisableDialogTemplate] =
+    React.useState<MyTemplateCardItem | null>(null);
+  const [disableReason, setDisableReason] =
+    React.useState(defaultDisableReason);
   const [currentPage, setCurrentPage] = React.useState(1);
   const [isLoading, setIsLoading] = React.useState(false);
   const [isInitialLoad, setIsInitialLoad] = React.useState(true);
@@ -818,6 +985,12 @@ const PromptLibrary: React.FC = () => {
 
   // Fetch templates whenever params change
   React.useEffect(() => {
+    if (activeLibraryView !== "template") {
+      setIsLoading(false);
+      setIsInitialLoad(false);
+      return;
+    }
+
     let cancelled = false;
     setIsLoading(true);
 
@@ -856,7 +1029,7 @@ const PromptLibrary: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [fetchParams]);
+  }, [activeLibraryView, fetchParams]);
 
   const activeRoleFilterCount =
     selectedSellerRoles.length === sellerRoles.length
@@ -870,13 +1043,24 @@ const PromptLibrary: React.FC = () => {
     selectedBuyerPersonas.length === buyerPersonaPartners.length
       ? 0
       : selectedBuyerPersonas.length;
+  const activeTemplateVisibilityFilterCount =
+    selectedTemplateVisibilities.length;
+  const activeTemplateStatusFilterCount = selectedTemplateStatuses.length;
 
   const totalSelectedFilters =
-    activeBuyerPersonaFilterCount +
-    activeRoleFilterCount +
-    activeIndustryFilterCount;
+    activeLibraryView === "my"
+      ? activeBuyerPersonaFilterCount +
+        activeRoleFilterCount +
+        activeIndustryFilterCount +
+        activeTemplateVisibilityFilterCount +
+        activeTemplateStatusFilterCount
+      : activeBuyerPersonaFilterCount +
+        activeRoleFilterCount +
+        activeIndustryFilterCount;
   const hasActiveSearch = searchValue.trim().length > 0;
-  const hasActiveFilters = totalSelectedFilters > 0 || activeTab !== "ALL";
+  const hasActiveFilters =
+    totalSelectedFilters > 0 ||
+    (activeLibraryView === "template" && activeTab !== "ALL");
   const shouldShowResultsCount =
     (hasActiveSearch || hasActiveFilters || apiResponse) &&
     (!isLoading || allPrompts.length > 0);
@@ -888,8 +1072,103 @@ const PromptLibrary: React.FC = () => {
     return currentPage < apiResponse.total_pages;
   }, [apiResponse, currentPage]);
 
+  const filteredMyTemplates = React.useMemo(() => {
+    const normalizedSearch = debouncedSearchValue.trim().toLowerCase();
+
+    return myTemplates.filter((template) => {
+      const matchesTab =
+        activeTab === "ALL" ||
+        (activeTab === "Journey" && template.variant === "journey") ||
+        (activeTab === "Prompts" && template.variant === "prompt");
+      const matchesRole =
+        selectedSellerRoles.length === sellerRoles.length ||
+        template.sellerRoleChips.some((role) =>
+          selectedSellerRoles.includes(role as SellerRoleFilter),
+        );
+      const matchesIndustry =
+        selectedIndustries.length === industries.length ||
+        template.industryChips.some((industry) =>
+          selectedIndustries.includes(industry as IndustryFilter),
+        );
+      const selectedAllBuyerPersonas =
+        selectedBuyerPersonas.length === buyerPersonaPartners.length;
+      const templateBuyerPersonas = [
+        template.reinventionPartner,
+        ...template.buyerPersonaChips,
+        ...template.cxoPersonas,
+        ...template.vpPersonas,
+      ];
+      const matchesBuyerPersona =
+        selectedAllBuyerPersonas ||
+        templateBuyerPersonas.some((persona) =>
+          selectedBuyerPersonas.includes(persona),
+        );
+      const matchesVisibility =
+        selectedTemplateVisibilities.length === 0 ||
+        selectedTemplateVisibilities.includes(template.visibility);
+      const matchesStatus =
+        selectedTemplateStatuses.length === 0 ||
+        selectedTemplateStatuses.includes(template.status);
+      const matchesSearch =
+        normalizedSearch.length === 0 ||
+        template.promptName.toLowerCase().includes(normalizedSearch) ||
+        template.prompt.toLowerCase().includes(normalizedSearch);
+
+      return (
+        matchesTab &&
+        matchesRole &&
+        matchesIndustry &&
+        matchesBuyerPersona &&
+        matchesVisibility &&
+        matchesStatus &&
+        matchesSearch
+      );
+    });
+  }, [
+    activeTab,
+    debouncedSearchValue,
+    myTemplates,
+    selectedBuyerPersonas,
+    selectedIndustries,
+    selectedSellerRoles,
+    selectedTemplateStatuses,
+    selectedTemplateVisibilities,
+  ]);
+
+  const handleMyTemplateStatusChange = React.useCallback(
+    (promptId: string, status: TemplateStatus): void => {
+      setMyTemplates((currentTemplates) =>
+        currentTemplates.map((template) =>
+          template.promptId === promptId ? { ...template, status } : template,
+        ),
+      );
+    },
+    [],
+  );
+
+  const openDisableTemplateDialog = React.useCallback(
+    (prompt: MyTemplateCardItem): void => {
+      setDisableDialogTemplate(prompt);
+      setDisableReason(defaultDisableReason);
+    },
+    [],
+  );
+
+  const closeDisableTemplateDialog = React.useCallback((): void => {
+    setDisableDialogTemplate(null);
+  }, []);
+
+  const confirmDisableTemplate = React.useCallback((): void => {
+    if (!disableDialogTemplate) {
+      return;
+    }
+
+    handleMyTemplateStatusChange(disableDialogTemplate.promptId, "Disabled");
+    setDisableDialogTemplate(null);
+  }, [disableDialogTemplate, handleMyTemplateStatusChange]);
+
   const handleLoadMore = (): void => {
-    if (!hasNextPage || isLoading) {
+    if (activeLibraryView !== "template" || !hasNextPage || isLoading) {
       return;
     }
 
@@ -928,6 +1207,81 @@ const PromptLibrary: React.FC = () => {
     }
   };
 
+  const getMyTemplateMenuActions = (
+    prompt: MyTemplateCardItem,
+  ): Array<{ label: string; onClick: () => void }> => {
+    const viewAction = {
+      label: "View",
+      onClick: () => {
+        void handlePromptClick(prompt);
+      },
+    };
+    const viewCommentsAction = {
+      label: "View comments",
+      onClick: () => {},
+    };
+
+    if (prompt.visibility === "Private") {
+      if (prompt.status === "Published") {
+        return [
+          {
+            label: "Disable",
+            onClick: () => openDisableTemplateDialog(prompt),
+          },
+        ];
+      }
+
+      if (prompt.status === "Disabled") {
+        return [
+          {
+            label: "Re-enable",
+            onClick: () =>
+              handleMyTemplateStatusChange(prompt.promptId, "Published"),
+          },
+        ];
+      }
+
+      return [];
+    }
+
+    if (prompt.status === "Disabled") {
+      return [
+        viewAction,
+        {
+          label: "Edit",
+          onClick: () => {},
+        },
+        {
+          label: "Re-enable",
+          onClick: () =>
+            handleMyTemplateStatusChange(prompt.promptId, "Published"),
+        },
+        viewCommentsAction,
+      ];
+    }
+
+    const statusActionLabel =
+      prompt.status === "Pending Approval"
+        ? "Withdraw approval"
+        : prompt.status === "Pending Removal"
+          ? "Withdraw removal"
+          : "Disable";
+    const nextStatus =
+      prompt.status === "Published" ? "Disabled" : "Published";
+
+    return [
+      viewAction,
+      {
+        label: statusActionLabel,
+        onClick: () =>
+          statusActionLabel === "Disable"
+            ? openDisableTemplateDialog(prompt)
+            : handleMyTemplateStatusChange(prompt.promptId, nextStatus),
+      },
+      viewCommentsAction,
+    ];
+  };
+
   const handleClearAllFilters = (): void => {
     setSelectedBuyerPersonas(buyerPersonaPartners);
     setSelectedSellerRoles(sellerRoles);
@@ -936,12 +1290,26 @@ const PromptLibrary: React.FC = () => {
     setDebouncedSelectedSellerRoles(sellerRoles);
     setDebouncedSelectedIndustries(industries);
     setDebouncedActiveTab(activeTab);
+    setSelectedTemplateVisibilities([]);
+    setSelectedTemplateStatuses([]);
     setCurrentPage(1);
     setAllPrompts([]);
     setApiResponse(null);
     setIsInitialLoad(true);
     setSearchValue("");
     setDebouncedSearchValue("");
+  };
+
+  const handleLibraryViewChange = (view: LibraryView): void => {
+    if (view === activeLibraryView) {
+      return;
+    }
+
+    setActiveLibraryView(view);
+    setCurrentPage(1);
+    setAllPrompts([]);
+    setApiResponse(null);
+    setIsInitialLoad(view === "template");
   };
 
   return (
@@ -964,6 +1332,46 @@ const PromptLibrary: React.FC = () => {
             >
               Library
             </Typography>
+            <div
+              className="prompt-library-view-toggle"
+              role="group"
+              aria-label="Library view"
+            >
+              <button
+                type="button"
+                className={`prompt-library-view-toggle-label ${
+                  activeLibraryView === "template" ? "is-active" : ""
+                }`}
+                onClick={() => handleLibraryViewChange("template")}
+              >
+                Template Library
+              </button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={activeLibraryView === "my"}
+                aria-label="Toggle my templates"
+                className={`prompt-library-view-switch ${
+                  activeLibraryView === "my" ? "is-my-templates" : ""
+                }`}
+                onClick={() =>
+                  handleLibraryViewChange(
+                    activeLibraryView === "template" ? "my" : "template",
+                  )
+                }
+              >
+                <span className="prompt-library-view-switch-thumb" />
+              </button>
+              <button
+                type="button"
+                className={`prompt-library-view-toggle-label ${
+                  activeLibraryView === "my" ? "is-active" : ""
+                }`}
+                onClick={() => handleLibraryViewChange("my")}
+              >
+                My Templates
+              </button>
+            </div>
           </div>
 
           <div className="prompt-library-title-divider" aria-hidden="true" />
@@ -1084,6 +1492,25 @@ const PromptLibrary: React.FC = () => {
                   onApply={setSelectedIndustries}
                 />
               </div>
+
+              {activeLibraryView === "my" && (
+                <div className="prompt-library-template-filters">
+                  <TemplateFilterSection
+                    label="Visibility"
+                    options={templateVisibilities}
+                    selectedValues={selectedTemplateVisibilities}
+                    onApply={setSelectedTemplateVisibilities}
+                    defaultOpen={false}
+                  />
+                  <TemplateFilterSection
+                    label="Status"
+                    options={templateStatuses}
+                    selectedValues={selectedTemplateStatuses}
+                    onApply={setSelectedTemplateStatuses}
+                    defaultOpen={false}
+                  />
+                </div>
+              )}
             </div>
           </aside>
 
@@ -1113,10 +1540,43 @@ const PromptLibrary: React.FC = () => {
                   of {apiResponse.total_pages})
                 </p>
               )}
+              {activeLibraryView === "my" &&
+                (hasActiveSearch || hasActiveFilters) && (
+                  <p className="prompt-library-results-count" aria-live="polite">
+                    Showing {filteredMyTemplates.length} of{" "}
+                    {myTemplates.length} template
+                    {myTemplates.length !== 1 ? "s" : ""}
+                  </p>
+                )}
             </div>
 
             <section className="prompt-library-grid" aria-label="Prompt cards">
-              {isLoading && isInitialLoad && (
+              {activeLibraryView === "my" &&
+                filteredMyTemplates.length === 0 && (
+                <div className="prompt-library-empty-state">
+                  <p className="prompt-library-empty-title">
+                    No templates found
+                  </p>
+                  <p className="prompt-library-empty-description">
+                    Try adjusting your visibility or status filters.
+                  </p>
+                </div>
+              )}
+              {activeLibraryView === "my" &&
+                filteredMyTemplates.map((prompt) => (
+                  <PromptCard
+                    key={prompt.promptId}
+                    variant={prompt.variant}
+                    title={prompt.promptName}
+                    description={prompt.prompt}
+                    chips={getPromptCardChips(prompt)}
+                    visibility={prompt.visibility}
+                    status={prompt.status}
+                    menuActions={getMyTemplateMenuActions(prompt)}
+                    onClick={() => handlePromptClick(prompt)}
+                  />
+                ))}
+              {activeLibraryView === "template" && isLoading && isInitialLoad && (
                 <div
                   style={{
                     gridColumn: "1 / -1",
@@ -1129,29 +1589,35 @@ const PromptLibrary: React.FC = () => {
                   <EllipseLoader size={56} speed={2} />
                 </div>
               )}
-              {!isLoading && allPrompts.length === 0 && apiResponse && (
-                <div
-                  style={{
-                    gridColumn: "1 / -1",
-                    textAlign: "center",
-                    padding: "2rem",
-                  }}
-                >
-                  <p>No templates found. Try adjusting your filters.</p>
-                </div>
-              )}
-              {allPrompts.map((prompt) => (
-                <PromptCard
-                  key={prompt.promptId}
-                  variant={prompt.variant}
-                  title={prompt.promptName}
-                  description={prompt.prompt}
-                  chips={getPromptCardChips(prompt)}
-                  onClick={() => handlePromptClick(prompt)}
-                />
-              ))}
+              {activeLibraryView === "template" &&
+                !isLoading &&
+                allPrompts.length === 0 &&
+                apiResponse && (
+                  <div
+                    style={{
+                      gridColumn: "1 / -1",
+                      textAlign: "center",
+                      padding: "2rem",
+                    }}
+                  >
+                    <p>No templates found. Try adjusting your filters.</p>
+                  </div>
+                )}
+              {activeLibraryView === "template" &&
+                allPrompts.map((prompt) => (
+                  <PromptCard
+                    key={prompt.promptId}
+                    variant={prompt.variant}
+                    title={prompt.promptName}
+                    description={prompt.prompt}
+                    chips={getPromptCardChips(prompt)}
+                    visibility={undefined}
+                    status={undefined}
+                    onClick={() => handlePromptClick(prompt)}
+                  />
+                ))}
 
-              {apiResponse && hasNextPage && (
+              {activeLibraryView === "template" && apiResponse && hasNextPage && (
                 <div className="prompt-library-load-more-row">
                   <button
                     type="button"
@@ -1179,6 +1645,29 @@ const PromptLibrary: React.FC = () => {
             onClose={() => setErrorToast(null)}
           />
         )}
+
+        <PromptTemplateActionDialog
+          isOpen={Boolean(disableDialogTemplate)}
+          title="Disable Template"
+          confirmLabel="Confirm"
+          fields={[
+            {
+              id: "name",
+              label: "Name",
+              value: disableDialogTemplate?.promptName ?? "",
+              readOnly: true,
+            },
+            {
+              id: "reason",
+              label: "Reason",
+              value: disableReason,
+              multiline: true,
+              onChange: setDisableReason,
+            },
+          ]}
+          onClose={closeDisableTemplateDialog}
+          onConfirm={confirmDisableTemplate}
+        />
       </div>
     </div>
   );

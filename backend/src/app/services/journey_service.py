@@ -1,22 +1,22 @@
 """Business logic for Journey operations."""
-import logging
+
 import json
+import logging
+from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
-from datetime import datetime, timezone
 
-from sqlmodel import Session, select
 from sqlalchemy import desc, func, or_
+from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import (
-    Journey,
-    JourneyDraft,
-    JourneyChatSession,
-    JourneyStepExecution,
     ChatSession,
+    Journey,
+    JourneyChatSession,
+    JourneyDraft,
     JourneyStepExecution,
     JourneyTemplate,
     JourneyVersion,
@@ -28,7 +28,7 @@ from app.helpers.authorization_helpers import (
 )
 from app.helpers.journey_helpers import append_or_create_draft
 from app.helpers.servicenow_helpers import EXTERNAL_REF_SOURCE_SERVICENOW
-from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
+from app.models.journey import JourneyStatus, JourneyTemplateRequest, TemplateType
 from app.services.ih_service import get_ih_journey_status, get_ih_step_output
 from app.services.visualization_service import VisualizationService
 from app.utils.keycloak import exchange_token_for_access
@@ -103,8 +103,12 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
 
     journey_payload["created_at"] = _to_utc_iso(journey_payload.get("created_at"))
     journey_payload["updated_at"] = _to_utc_iso(journey_payload.get("updated_at"))
-    journey_payload["execution_started_at"] = _to_utc_iso(journey_payload.get("execution_started_at"))
-    journey_payload["execution_ended_at"] = _to_utc_iso(journey_payload.get("execution_ended_at"))
+    journey_payload["execution_started_at"] = _to_utc_iso(
+        journey_payload.get("execution_started_at")
+    )
+    journey_payload["execution_ended_at"] = _to_utc_iso(
+        journey_payload.get("execution_ended_at")
+    )
 
     journey_payload["time_elapsed"] = _compute_time_elapsed(
         journey_payload.get("execution_started_at"),
@@ -117,8 +121,12 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
         for step_data in step_execution.values():
             if not isinstance(step_data, dict):
                 continue
-            step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
-            step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
+            step_data["execution_started_at"] = _to_utc_iso(
+                step_data.get("execution_started_at")
+            )
+            step_data["execution_ended_at"] = _to_utc_iso(
+                step_data.get("execution_ended_at")
+            )
             step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
             step_data["time_elapsed"] = _compute_time_elapsed(
                 step_data.get("execution_started_at"),
@@ -129,8 +137,12 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
         for step_data in step_execution:
             if not isinstance(step_data, dict):
                 continue
-            step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
-            step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
+            step_data["execution_started_at"] = _to_utc_iso(
+                step_data.get("execution_started_at")
+            )
+            step_data["execution_ended_at"] = _to_utc_iso(
+                step_data.get("execution_ended_at")
+            )
             step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
             step_data["time_elapsed"] = _compute_time_elapsed(
                 step_data.get("execution_started_at"),
@@ -240,9 +252,7 @@ def _resolve_journey_draft_access_context(
             )
 
         resolved_project_id = (
-            owner_link.project_id
-            or owner_chat.project_id
-            or journey.project_id
+            owner_link.project_id or owner_chat.project_id or journey.project_id
         )
         return owner_link.chat_id, resolved_project_id, owner_chat.title or ""
 
@@ -293,7 +303,9 @@ def _resolve_journey_draft_access_context(
             resource="journey_draft",
         )
 
-    resolved_project_id = team_link.project_id or team_chat.project_id or resolved_project_id
+    resolved_project_id = (
+        team_link.project_id or team_chat.project_id or resolved_project_id
+    )
     return team_link.chat_id, resolved_project_id, team_chat.title or ""
 
 
@@ -337,7 +349,7 @@ def _get_journey_link_and_chat_session(
 
 
 def create_journey(
-    chat_id: str, 
+    chat_id: str,
     flow_json: dict | None = None,
     execution_payload: dict | None = None,
     project_id: str | None = None,
@@ -348,12 +360,12 @@ def create_journey(
     external_ref: dict | None = None,
 ) -> dict:
     """Create a new Journey linked to a ChatSession.
-    
+
     Creates:
     1. Journey entry
     2. JourneyDraft entry with initial flow_json
     3. JourneyChatSession link between Journey and ChatSession
-    
+
     Args:
         chat_id: UUID of the chat session
         flow_json: Initial flow JSON for the journey (optional, defaults to {})
@@ -362,10 +374,10 @@ def create_journey(
         tenant_id: Tenant identifier (inferred from chat session if not provided)
         source_type: Source type for the journey (e.g., 'gitlab'), optional
         repo_config: Repository configuration as dict with keys like repo_id and ref, optional
-    
+
     Returns:
         Journey entity as dict
-    
+
     Raises:
         DatabaseError: If creation fails
     """
@@ -377,18 +389,19 @@ def create_journey(
             )
             chat_result = session.exec(chat_statement)
             chat_session = chat_result.first()
-            
+
             if not chat_session:
                 raise DatabaseError(
-                    message="Chat session not found",
-                    details=f"chat_id={chat_id}"
+                    message="Chat session not found", details=f"chat_id={chat_id}"
                 )
-            
+
             # Use provided project_id or fall back to chat session's project_id
-            final_project_id = UUID(project_id) if project_id else chat_session.project_id
+            final_project_id = (
+                UUID(project_id) if project_id else chat_session.project_id
+            )
             # Resolve tenant_id from argument or chat session
             resolved_tenant_id = tenant_id or chat_session.tenant_id
-            
+
             # Create Journey entity
             journey = Journey(
                 project_id=final_project_id,
@@ -399,13 +412,15 @@ def create_journey(
                 external_ref=external_ref,
                 created_at=datetime.now(timezone.utc),
             )
-            
+
             session.add(journey)
             session.flush()  # Flush to get the journey_id without committing
-            
+
             # Create JourneyDraft entry
             initial_flow = flow_json if flow_json is not None else {}
-            initial_execution_payload = execution_payload if execution_payload is not None else {}
+            initial_execution_payload = (
+                execution_payload if execution_payload is not None else {}
+            )
             journey_draft = JourneyDraft(
                 journey_id=journey.journey_id,
                 project_id=final_project_id,
@@ -418,10 +433,10 @@ def create_journey(
                 updated_at=datetime.now(timezone.utc),
                 ih_workflow_id=ih_workflow_id,
             )
-            
+
             session.add(journey_draft)
             session.flush()
-            
+
             # Create JourneyChatSession link
             journey_chat_link = JourneyChatSession(
                 journey_id=journey.journey_id,
@@ -432,11 +447,11 @@ def create_journey(
                 status="LINKED",
                 created_at=datetime.now(timezone.utc),
             )
-            
+
             session.add(journey_chat_link)
             session.commit()
             session.refresh(journey)
-            
+
             return journey.model_dump(mode="json")
 
     except DatabaseError:
@@ -449,9 +464,7 @@ def create_journey(
             e,
             exc_info=True,
         )
-        raise DatabaseError(
-            message="Failed to create journey", details=str(e)
-        ) from e
+        raise DatabaseError(message="Failed to create journey", details=str(e)) from e
 
 
 def get_journey_for_user(
@@ -542,13 +555,17 @@ def get_journey_for_user(
                 if not step_id or step_id in seen_step_ids:
                     continue
                 seen_step_ids.add(step_id)
-                step_execution.append({
-                    "step_id": step_id,
-                    "status": getattr(row, "status", None),
-                    "execution_started_at": getattr(row, "execution_started_at", None),
-                    "execution_ended_at": getattr(row, "execution_ended_at", None),
-                    "updated_at": getattr(row, "updated_at", None),
-                })
+                step_execution.append(
+                    {
+                        "step_id": step_id,
+                        "status": getattr(row, "status", None),
+                        "execution_started_at": getattr(
+                            row, "execution_started_at", None
+                        ),
+                        "execution_ended_at": getattr(row, "execution_ended_at", None),
+                        "updated_at": getattr(row, "updated_at", None),
+                    }
+                )
 
             journey_out["step_execution"] = step_execution
             return _attach_execution_time_elapsed(journey_out)
@@ -565,9 +582,7 @@ def get_journey_for_user(
             e,
             exc_info=True,
         )
-        raise DatabaseError(
-            message="Failed to fetch journey", details=str(e)
-        ) from e
+        raise DatabaseError(message="Failed to fetch journey", details=str(e)) from e
 
 
 def validate_journey_access_for_user(
@@ -774,10 +789,14 @@ async def backfill_pending_step_outputs_for_draft_response(
             try:
                 step_uuid = UUID(step_uuid_raw)
             except ValueError:
-                logger.debug("Skipping pending step with invalid UUID id=%s", step_uuid_raw)
+                logger.debug(
+                    "Skipping pending step with invalid UUID id=%s", step_uuid_raw
+                )
                 continue
 
-            existing_visualization = viz_service.get_latest_visualization_by_step_id(step_uuid)
+            existing_visualization = viz_service.get_latest_visualization_by_step_id(
+                step_uuid
+            )
             if existing_visualization:
                 steps_to_mark_completed.append(step)
                 continue
@@ -828,7 +847,9 @@ async def backfill_pending_step_outputs_for_draft_response(
                     ih_access_token=ih_access_token,
                     tenant_id=settings.ih_tenant_id,
                 )
-                ih_journey_status = str((ih_status_data or {}).get("status") or "").strip().lower()
+                ih_journey_status = (
+                    str((ih_status_data or {}).get("status") or "").strip().lower()
+                )
                 fetch_allowed_statuses = {
                     "execution_started",
                     "started",
@@ -874,19 +895,33 @@ async def backfill_pending_step_outputs_for_draft_response(
                     )
                     continue
 
-                output_text = step_data.get("output") if isinstance(step_data, dict) else None
+                output_text = (
+                    step_data.get("output") if isinstance(step_data, dict) else None
+                )
                 if not output_text:
                     continue
 
                 raw_output = {
                     "step_id": step_id,
-                    "status": step_data.get("status") if isinstance(step_data, dict) else None,
+                    "status": step_data.get("status")
+                    if isinstance(step_data, dict)
+                    else None,
                     "output": output_text,
-                    "error": step_data.get("error") if isinstance(step_data, dict) else None,
-                    "duration_ms": step_data.get("duration_ms") if isinstance(step_data, dict) else None,
-                    "agent_used": step_data.get("agent_used") if isinstance(step_data, dict) else None,
-                    "started_at": step_data.get("started_at") if isinstance(step_data, dict) else None,
-                    "completed_at": step_data.get("completed_at") if isinstance(step_data, dict) else None,
+                    "error": step_data.get("error")
+                    if isinstance(step_data, dict)
+                    else None,
+                    "duration_ms": step_data.get("duration_ms")
+                    if isinstance(step_data, dict)
+                    else None,
+                    "agent_used": step_data.get("agent_used")
+                    if isinstance(step_data, dict)
+                    else None,
+                    "started_at": step_data.get("started_at")
+                    if isinstance(step_data, dict)
+                    else None,
+                    "completed_at": step_data.get("completed_at")
+                    if isinstance(step_data, dict)
+                    else None,
                 }
                 ih_outputs.append((step, step_uuid, step_id, raw_output))
     else:
@@ -1010,13 +1045,17 @@ async def backfill_pending_step_outputs_for_draft_response(
             tenant_id=tenant_id,
             user_id=user_id,
             flow_json=flow_json,
-            flow_metadata=draft.get("flow_metadata") if isinstance(draft.get("flow_metadata"), dict) else None,
+            flow_metadata=draft.get("flow_metadata")
+            if isinstance(draft.get("flow_metadata"), dict)
+            else None,
         )
         if isinstance(updated_draft, dict):
             updated_draft["journey_title"] = draft.get("journey_title")
             draft = updated_draft
     except Exception:
-        logger.exception("Failed to persist draft step status updates for journey=%s", journey_id)
+        logger.exception(
+            "Failed to persist draft step status updates for journey=%s", journey_id
+        )
 
     logger.info(
         "Pending step IH backfill completed for journey=%s: pending_checked=%d, visualizations_backfilled=%d, steps_marked_completed=%d",
@@ -1026,6 +1065,7 @@ async def backfill_pending_step_outputs_for_draft_response(
         completed_step_count,
     )
     return draft
+
 
 def get_workflowid_for_journey(
     journey_id: str,
@@ -1039,7 +1079,7 @@ def get_workflowid_for_journey(
 
             link_statement = (
                 select(JourneyChatSession)
-                .where(JourneyChatSession.journey_id == journey_uuid)       
+                .where(JourneyChatSession.journey_id == journey_uuid)
                 .where(JourneyChatSession.user_id == user_id)
                 .where(JourneyChatSession.tenant_id == tenant_id)
             )
@@ -1065,15 +1105,17 @@ def get_workflowid_for_journey(
             if not draft:
                 raise NotFoundError(
                     message=f"Journey {journey_id} does not have an associated IH workflow. "
-                            "The journey must be executed via the AI assistant first.",
+                    "The journey must be executed via the AI assistant first.",
                     resource="journey_draft",
                 )
 
-            workflow_id = str(draft.ih_workflow_id).strip() if draft.ih_workflow_id else ""
+            workflow_id = (
+                str(draft.ih_workflow_id).strip() if draft.ih_workflow_id else ""
+            )
             if not workflow_id:
                 raise NotFoundError(
                     message=f"Journey {journey_id} does not have an associated IH workflow. "
-                            "The journey must be executed via the AI assistant first.",
+                    "The journey must be executed via the AI assistant first.",
                     resource="journey_draft",
                 )
 
@@ -1093,6 +1135,7 @@ def get_workflowid_for_journey(
         raise DatabaseError(
             message="Failed to fetch workflow ID for journey", details=str(e)
         ) from e
+
 
 def update_journey_draft_for_user(
     journey_id: str,
@@ -1155,7 +1198,9 @@ def update_journey_draft_for_user(
                 journey_id=journey_uuid,
                 project_id=effective_project_id,
                 flow_json=flow_json,
-                flow_metadata=flow_metadata if flow_metadata is not None else existing_flow_metadata,
+                flow_metadata=flow_metadata
+                if flow_metadata is not None
+                else existing_flow_metadata,
             )
 
             session.expire_all()
@@ -1231,7 +1276,9 @@ def get_journey_draft_context_for_user(
             result = session.exec(statement)
             draft = result.first()
 
-            current_flow = draft.flow_json if draft and draft.flow_json else {"steps": []}
+            current_flow = (
+                draft.flow_json if draft and draft.flow_json else {"steps": []}
+            )
 
             return (
                 chat_id,
@@ -1266,7 +1313,9 @@ def create_journey_version_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+            _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
 
             journey_statement = (
                 select(Journey)
@@ -1313,8 +1362,12 @@ def create_journey_version_for_user(
             latest_version_result = session.exec(latest_version_statement)
             latest_version = latest_version_result.first()
 
-            next_version_number = 1 if not latest_version else latest_version.version_number + 1
-            parent_version_id = latest_version.journey_version_id if latest_version else None
+            next_version_number = (
+                1 if not latest_version else latest_version.version_number + 1
+            )
+            parent_version_id = (
+                latest_version.journey_version_id if latest_version else None
+            )
 
             created_by = None
             try:
@@ -1369,7 +1422,9 @@ def list_journey_versions_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+            _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
 
             statement = (
                 select(JourneyVersion, JourneyDraft.execution_payload)
@@ -1420,7 +1475,9 @@ def get_journey_version_for_user(
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
             version_uuid = UUID(journey_version_id)
-            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+            _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
 
             statement = (
                 select(JourneyVersion, JourneyDraft.execution_payload)
@@ -1524,6 +1581,7 @@ def _strip_runtime_fields_from_flow_json(
         return {}
 
     import copy
+
     cleaned = copy.deepcopy(flow_json)
 
     # Strip top-level execution history / journey-level runtime fields.
@@ -1590,11 +1648,18 @@ def create_journey_template_for_user(
 
             source_journey_id = draft.journey_id
 
+            # Fetch the journey record unconditionally so it is always available
+            # for the return value (project_id) regardless of visibility.
+            journey_record = session.exec(
+                select(Journey).where(Journey.journey_id == source_journey_id)
+            ).first()
+
             # The same journey may only be submitted as a template once.
             # Copy the journey first if a second template is needed.
             existing = session.exec(
-                select(JourneyTemplate)
-                .where(JourneyTemplate.source_journey_id == source_journey_id)
+                select(JourneyTemplate).where(
+                    JourneyTemplate.source_journey_id == source_journey_id
+                )
             ).first()
             if existing:
                 raise ValidationError(
@@ -1623,13 +1688,8 @@ def create_journey_template_for_user(
                     "execution_completed",
                     "execution_failed",
                 }
-                journey_record = session.exec(
-                    select(Journey).where(Journey.journey_id == source_journey_id)
-                ).first()
                 journey_status_value = (
-                    str(journey_record.status or "").strip()
-                    if journey_record
-                    else ""
+                    str(journey_record.status or "").strip() if journey_record else ""
                 )
                 journey_is_approved = journey_status_value in _JOURNEY_APPROVED_STATUSES
 
@@ -1637,7 +1697,11 @@ def create_journey_template_for_user(
                     # Fallback: per-step status check for journeys that have not yet
                     # received a journey-level approval (e.g. manually-built flows).
                     # AC5: every activity must be in Approved for Execution or Completed.
-                    steps = draft.flow_json.get("steps", []) if isinstance(draft.flow_json, dict) else []
+                    steps = (
+                        draft.flow_json.get("steps", [])
+                        if isinstance(draft.flow_json, dict)
+                        else []
+                    )
                     allowed_statuses = {"approved_for_execution", "completed"}
                     non_compliant: list[dict] = []
                     for step in steps:
@@ -1645,15 +1709,20 @@ def create_journey_template_for_user(
                             continue
                         step_status = str(step.get("status") or "").strip().lower()
                         if step_status not in allowed_statuses:
-                            non_compliant.append({
-                                "activity": (
-                                    step.get("title")
-                                    or step.get("stepName")
-                                    or str(step.get("id") or "unknown")
-                                ),
-                                "current_status": step_status or "not set",
-                                "required_statuses": ["approved_for_execution", "completed"],
-                            })
+                            non_compliant.append(
+                                {
+                                    "activity": (
+                                        step.get("title")
+                                        or step.get("stepName")
+                                        or str(step.get("id") or "unknown")
+                                    ),
+                                    "current_status": step_status or "not set",
+                                    "required_statuses": [
+                                        "approved_for_execution",
+                                        "completed",
+                                    ],
+                                }
+                            )
                     if non_compliant:
                         count = len(non_compliant)
                         raise ValidationError(
@@ -1691,7 +1760,9 @@ def create_journey_template_for_user(
             return {
                 "template_id": template.template_id,
                 "journey_id": str(source_journey_id),
-                "project_id": str(journey_record.project_id) if journey_record and journey_record.project_id else None,
+                "project_id": str(journey_record.project_id)
+                if journey_record and journey_record.project_id
+                else None,
                 "project_name": template.template_name,
                 "execution_payload": template.execution_payload or {},
                 "flow_json": template.flow_json or {},
@@ -1710,6 +1781,7 @@ def create_journey_template_for_user(
         raise DatabaseError(
             message="Failed to create journey template", details=str(e)
         ) from e
+
 
 def create_prompt_template_for_user(
     template_name: str,
@@ -1741,9 +1813,7 @@ def create_prompt_template_for_user(
             session.commit()
             session.refresh(template)
 
-            return {
-                "template_id": template.template_id
-            }
+            return {"template_id": template.template_id}
 
     except NotFoundError:
         raise
@@ -1903,9 +1973,7 @@ def _get_journey_id_for_chat(chat_id: UUID) -> UUID | None:
                 .limit(1)
             ).first()
     except Exception:
-        logger.debug(
-            "Could not resolve journey_id for chat %s", chat_id, exc_info=True
-        )
+        logger.debug("Could not resolve journey_id for chat %s", chat_id, exc_info=True)
         return None
 
 
@@ -1922,18 +1990,23 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
     try:
         with Session(engine) as session:
             tmpl = session.exec(
-                select(JourneyTemplate).where(JourneyTemplate.template_id == template_uuid)
+                select(JourneyTemplate).where(
+                    JourneyTemplate.template_id == template_uuid
+                )
             ).first()
             if tmpl is None:
                 logger.warning(
-                    "JourneyTemplate %s not found; cannot update new_journey_id", template_id
+                    "JourneyTemplate %s not found; cannot update new_journey_id",
+                    template_id,
                 )
                 return
             tmpl.new_journey_id = new_journey_id
             session.add(tmpl)
             session.commit()
             logger.info(
-                "Updated JourneyTemplate %s new_journey_id=%s", template_id, new_journey_id
+                "Updated JourneyTemplate %s new_journey_id=%s",
+                template_id,
+                new_journey_id,
             )
     except Exception:
         logger.exception(
@@ -1961,9 +2034,10 @@ async def run_template_journey_background(
     created from it.
     Mirrors ``run_remediation_background`` in servicenow_service.
     """
+    import asyncio
+
     from app.helpers.conversation_helpers import log_conversation_message
     from app.services.chat_service import stream_and_log_chat_completion
-    import asyncio
 
     chat_id_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
     template_id_str = external_ref.get("template_id", "")
@@ -2184,7 +2258,9 @@ def seed_prompt_templates_from_json_content(
                         template_description=validated.template_description,
                         mode=validated.mode.value,
                         role=validated.role,
-                        buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
+                        buyer_persona=[
+                            persona.model_dump() for persona in validated.buyer_persona
+                        ],
                         industry=validated.industry,
                         template_type=validated.template_type.value,
                     )
@@ -2255,7 +2331,7 @@ def get_journey_template_for_user(
     description: str | None = None,
 ) -> dict:
     """Retrieve paginated JourneyTemplates with optional filtering.
-    
+
     Args:
         page: 1-based page number (default: 1)
         page_size: Results per page (default: 20, max: 100)
@@ -2266,15 +2342,16 @@ def get_journey_template_for_user(
         cxo_level: Buyer persona cxo_level filter (OR within the category)
         vp_level: Buyer persona vp_level filter (OR within the category)
         description: Case-insensitive substring search on template_description
-    
+
     Returns:
         Paginated response dict with items, pagination metadata, and applied filters.
-    
+
     Raises:
         DatabaseError: If query execution fails
     """
     try:
         with Session(engine) as session:
+
             def _normalize_values(values: list[str] | None) -> list[str]:
                 if not values:
                     return []
@@ -2312,7 +2389,9 @@ def get_journey_template_for_user(
                     ):
                         for group_name in normalized_buyer_persona_groups:
                             persona_conditions.append(
-                                JourneyTemplate.buyer_persona.contains([{"group": group_name}])
+                                JourneyTemplate.buyer_persona.contains(
+                                    [{"group": group_name}]
+                                )
                             )
 
                     if normalized_buyer_persona_groups and normalized_cxo_levels:
@@ -2320,7 +2399,12 @@ def get_journey_template_for_user(
                             for cxo_value in normalized_cxo_levels:
                                 persona_conditions.append(
                                     JourneyTemplate.buyer_persona.contains(
-                                        [{"group": group_name, "cxo_level": [cxo_value]}]
+                                        [
+                                            {
+                                                "group": group_name,
+                                                "cxo_level": [cxo_value],
+                                            }
+                                        ]
                                     )
                                 )
                     elif normalized_cxo_levels:
@@ -2351,15 +2435,17 @@ def get_journey_template_for_user(
                         query = query.where(or_(*persona_conditions))
                 if description and description.strip():
                     query = query.where(
-                        JourneyTemplate.template_description.ilike(f"%{description.strip()}%")
+                        JourneyTemplate.template_description.ilike(
+                            f"%{description.strip()}%"
+                        )
                     )
                 return query
-            
+
             # Count total matching records
             total_statement = select(func.count()).select_from(JourneyTemplate)
             total_statement = _apply_filters(total_statement)
             total = session.exec(total_statement).one()
-            
+
             # Fetch paginated results with stable ordering
             offset = (page - 1) * page_size
             template_statement = (
@@ -2395,7 +2481,7 @@ def get_journey_template_for_user(
                     "approver_name": template.approver_name,
                     "created_at": template.created_at,
                     "approver_comments": template.approver_comments,
-                    "source_journey_id": template.source_journey_id
+                    "source_journey_id": template.source_journey_id,
                 }
                 for template in templates
             ]
@@ -2424,7 +2510,8 @@ def get_journey_template_for_user(
         )
         raise DatabaseError(
             message="Failed to fetch journey template", details=str(e)
-        ) from e        
+        ) from e
+
 
 def get_journey_template_details(
     template_id: str,
@@ -2471,6 +2558,7 @@ def get_journey_template_details(
             message="Failed to fetch journey template", details=str(e)
         ) from e
 
+
 def delete_template(
     template_id: str,
 ) -> None:
@@ -2478,9 +2566,8 @@ def delete_template(
     try:
         with Session(engine) as session:
             template_uuid = UUID(template_id)
-            template_statement = (
-                select(JourneyTemplate)
-                .where(JourneyTemplate.template_id == template_uuid)
+            template_statement = select(JourneyTemplate).where(
+                JourneyTemplate.template_id == template_uuid
             )
             template_result = session.exec(template_statement)
             template = template_result.first()
@@ -2506,7 +2593,8 @@ def delete_template(
         raise DatabaseError(
             message="Failed to delete journey template", details=str(e)
         ) from e
-        
+
+
 def update_journey_status(
     journey_id: str,
     tenant_id: str,
@@ -2517,7 +2605,9 @@ def update_journey_status(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+            _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
 
             journey_statement = (
                 select(Journey)
@@ -2597,7 +2687,10 @@ def find_latest_journeys_for_incidents(
                 )
                 .where(Journey.tenant_id == tenant_id)
                 .where(Journey.status != "ARCHIVED")
-                .where(Journey.external_ref["source"].astext == EXTERNAL_REF_SOURCE_SERVICENOW)
+                .where(
+                    Journey.external_ref["source"].astext
+                    == EXTERNAL_REF_SOURCE_SERVICENOW
+                )
                 .where(Journey.external_ref["incident_id"].astext.in_(incident_ids))
                 .order_by(desc(Journey.created_at))
             )
@@ -2704,7 +2797,9 @@ def render_itsm_execution_payload(
     try:
         return json.loads(rendered)
     except json.JSONDecodeError:
-        logger.warning("render_itsm_execution_payload: substitution broke JSON; returning raw template")
+        logger.warning(
+            "render_itsm_execution_payload: substitution broke JSON; returning raw template"
+        )
         return template_payload
 
 
@@ -2780,7 +2875,9 @@ def record_step_execution(
             if ended_at is not None:
                 existing.execution_ended_at = ended_at
             if metadata_patch:
-                existing.step_metadata = _deep_merge(existing.step_metadata or {}, metadata_patch)
+                existing.step_metadata = _deep_merge(
+                    existing.step_metadata or {}, metadata_patch
+                )
             existing.updated_at = now
             session.add(existing)
             session.commit()
@@ -2788,7 +2885,10 @@ def record_step_execution(
     except Exception as e:
         logger.error(
             "record_step_execution failed for journey=%s step=%s: %s",
-            journey_id, step_uuid, e, exc_info=True,
+            journey_id,
+            step_uuid,
+            e,
+            exc_info=True,
         )
         return None
 
@@ -2806,11 +2906,15 @@ def record_hitl_response_by_request_id(
     try:
         with Session(engine) as session:
             stmt = select(JourneyStepExecution).where(
-                JourneyStepExecution.step_metadata["_hitl"]["request_id"].astext == request_id
+                JourneyStepExecution.step_metadata["_hitl"]["request_id"].astext
+                == request_id
             )
             row = session.exec(stmt).first()
             if row is None:
-                logger.info("record_hitl_response_by_request_id: no row for request_id=%s", request_id)
+                logger.info(
+                    "record_hitl_response_by_request_id: no row for request_id=%s",
+                    request_id,
+                )
                 return None
             now = datetime.now(timezone.utc)
             patch = {
@@ -2830,7 +2934,9 @@ def record_hitl_response_by_request_id(
     except Exception as e:
         logger.error(
             "record_hitl_response_by_request_id failed for request_id=%s: %s",
-            request_id, e, exc_info=True,
+            request_id,
+            e,
+            exc_info=True,
         )
         return None
 
@@ -2847,7 +2953,12 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 1",
             "step_name": "Collect Ticket Details & History",
             "step_description": "Fetch the ITSM incident details and the full work notes, comments, and resolution history from ServiceNow in a single consolidated call. Produce a structured incident summary with impact, affected components, and a timeline of prior actions and partial fixes. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "skills": [
+                "itsm-ticket-analysis",
+                "code-fix-planning",
+                "code-fix-execution",
+                "github-integration",
+            ],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -2867,7 +2978,12 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 2",
             "step_name": "Identify Fix Patterns",
             "step_description": "Analyze resolutions from similar prior tickets to identify recurring fix patterns and approaches. Produce a fix strategy document mapping resolution patterns to the affected code areas. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "skills": [
+                "itsm-ticket-analysis",
+                "code-fix-planning",
+                "code-fix-execution",
+                "github-integration",
+            ],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -2887,7 +3003,12 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 3",
             "step_name": "Analyze Repository & Generate Fix Plan",
             "step_description": "Fetch the GitHub repository at the supplied URL and branch and analyze the relevant source files. Produce a detailed fix plan specifying exact file changes, risk assessment, and rollback strategy. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "skills": [
+                "itsm-ticket-analysis",
+                "code-fix-planning",
+                "code-fix-execution",
+                "github-integration",
+            ],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -2907,7 +3028,12 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 4",
             "step_name": "Confirm Fix Execution",
             "step_description": "Present the fix plan summary to the user and request explicit approval to proceed. Produce a confirmation gate ensuring no code changes occur without user consent. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "skills": [
+                "itsm-ticket-analysis",
+                "code-fix-planning",
+                "code-fix-execution",
+                "github-integration",
+            ],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -2927,7 +3053,12 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 5",
             "step_name": "Implement Fix",
             "step_description": "Create a branch, apply the approved code changes, commit with ticket reference, and open a pull request. Produce a pull request URL with all changes ready for review and merge. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "skills": [
+                "itsm-ticket-analysis",
+                "code-fix-planning",
+                "code-fix-execution",
+                "github-integration",
+            ],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -2947,7 +3078,12 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 6",
             "step_name": "Resolve Ticket",
             "step_description": "Confirm with the user and update the ServiceNow incident with resolution notes and the PR link, then transition it to resolved state. Produce a closed-loop confirmation that the incident is now resolved. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "skills": [
+                "itsm-ticket-analysis",
+                "code-fix-planning",
+                "code-fix-execution",
+                "github-integration",
+            ],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -2967,7 +3103,12 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 7",
             "step_name": "Summarize Resolution",
             "step_description": "Synthesize the incident details, fix plan, pull request reference, and ServiceNow resolution into a single end-to-end resolution summary. Produce a stakeholder-ready closure report consolidating all prior step outputs for audit. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
+            "skills": [
+                "itsm-ticket-analysis",
+                "code-fix-planning",
+                "code-fix-execution",
+                "github-integration",
+            ],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
