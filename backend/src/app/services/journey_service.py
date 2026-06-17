@@ -2762,8 +2762,18 @@ def get_journey_template_for_user(
                     )
                 if creator_id is not None:
                     query = query.where(JourneyTemplate.creator_id == creator_id)
+                    # For "my templates": show public templates (all statuses, so creators
+                    # can track review progress) but only include private templates that
+                    # are published (active). Private non-published templates are hidden.
+                    query = query.where(
+                        or_(
+                            JourneyTemplate.visibility != "private",
+                            JourneyTemplate.status == "published",
+                        )
+                    )
                 else:
                     query = query.where(JourneyTemplate.visibility != "private")
+                    query = query.where(JourneyTemplate.status == "published")
                 return query
 
             # Count total matching records
@@ -3171,11 +3181,14 @@ def cancel_template_review(
     caller_id: str,
     tenant_id: str,
 ) -> dict:
-    """Cancel an in-flight review request (PV-07).
+    """Cancel / withdraw an in-flight review request (PV-07).
 
-    Only allowed when approved_journey_version_id IS NOT NULL (rule C — a
-    prior approved version exists to fall back to).  Status reverts to
-    'published'.  Soft-deletes the pending worklist task.
+    Allowed at any point while status == 'pending_approval':
+    - Prior approved version exists  → status reverts to 'published'
+    - First submission (no prior approved version) → status reverts to 'rejected'
+      so the creator can edit and resubmit via publish-for-review.
+
+    Soft-deletes the pending worklist task in both cases.
     """
     try:
         with Session(engine) as session:
@@ -3184,7 +3197,7 @@ def cancel_template_review(
             # --- Guard: must be the creator ---
             if tmpl.creator_id and tmpl.creator_id != caller_id:
                 raise ValidationError(
-                    message="Only the template creator can cancel a review",
+                    message="Only the template creator can withdraw a review",
                     details={},
                 )
 
@@ -3195,18 +3208,16 @@ def cancel_template_review(
                     details={"current_status": tmpl.status},
                 )
 
-            # --- Guard: a prior approved version must exist (rule C) ---
-            if not tmpl.approved_journey_version_id:
-                raise ValidationError(
-                    message=(
-                        "Cancel is not allowed for the first review submission. "
-                        "Please wait for the admin to approve or reject."
-                    ),
-                    details={},
-                )
-
             tmpl.pending_journey_version_id = None
-            tmpl.status = "published"
+
+            if tmpl.approved_journey_version_id:
+                # Prior approved version exists — fall back to that published state.
+                tmpl.status = "published"
+            else:
+                # First submission withdrawal — no approved version to fall back to;
+                # use 'rejected' so publish-for-review can accept it for resubmission.
+                tmpl.status = "rejected"
+
             session.add(tmpl)
             session.commit()
             session.refresh(tmpl)
