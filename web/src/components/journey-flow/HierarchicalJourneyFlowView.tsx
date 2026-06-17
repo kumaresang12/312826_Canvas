@@ -8,7 +8,7 @@ import React, {
   useContext,
 } from "react";
 import { createPortal } from "react-dom";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   Background,
   BackgroundVariant,
@@ -60,13 +60,16 @@ import {
   API_BASE_URL,
   PublishedCodeSource,
   type JourneyExecutionTimingResponse,
+  type UserItem,
   useGetJourneyDraft,
+  useListUsers,
   useUpdateJourneyDraft,
   postHitlResponse,
   saveJourneyTemplate,
   type SaveJourneyTemplateRequest,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
+import { ROUTE_PATHS } from "../../router/paths";
 
 import JourneyElapsedTimer from "./JourneyElapsedTimer";
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
@@ -3019,6 +3022,10 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
 };
 
 type PublishTemplateStep = "description" | "visibility" | "context";
+type PublishTemplateMultiSelectField =
+  | "buyerPersona"
+  | "sellerPersona"
+  | "industry";
 
 interface PublishTemplateFormState {
   templateName: string;
@@ -3027,6 +3034,7 @@ interface PublishTemplateFormState {
   buyerPersona: string[];
   sellerPersona: string[];
   industry: string[];
+  adminUserId: string;
   tags: string[];
 }
 
@@ -3034,12 +3042,21 @@ interface PublishTemplateDialogProps {
   isOpen: boolean;
   step: PublishTemplateStep;
   form: PublishTemplateFormState;
+  adminUsers: UserItem[];
+  isLoadingAdminUsers: boolean;
   isPublishing: boolean;
   onClose: () => void;
   onChange: (next: Partial<PublishTemplateFormState>) => void;
   onBack: () => void;
   onNext: () => void;
   onPublish: () => void;
+}
+
+interface PublishTemplateSuccessDialogProps {
+  isOpen: boolean;
+  templateName: string;
+  onClose: () => void;
+  onGoToMyTemplates: () => void;
 }
 
 const PUBLISH_TEMPLATE_BUYER_PERSONA_OPTIONS = [
@@ -3097,6 +3114,8 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   isOpen,
   step,
   form,
+  adminUsers,
+  isLoadingAdminUsers,
   isPublishing,
   onClose,
   onChange,
@@ -3105,8 +3124,16 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   onPublish,
 }) => {
   const [openDropdown, setOpenDropdown] = useState<
-    "buyerPersona" | "sellerPersona" | "industry" | null
+    PublishTemplateMultiSelectField | "adminUser" | null
   >(null);
+  const [dropdownDraftValues, setDropdownDraftValues] = useState<
+    Record<PublishTemplateMultiSelectField, string[]>
+  >({
+    buyerPersona: [],
+    sellerPersona: [],
+    industry: [],
+  });
+  const [draftAdminUserId, setDraftAdminUserId] = useState("");
   const [tagDraft, setTagDraft] = useState("");
 
   useEffect(() => {
@@ -3125,28 +3152,38 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   const isLastStep = stepIndex === PUBLISH_TEMPLATE_STEPS.length - 1;
 
   const renderDropdownMultiSelect = (
-    field: "buyerPersona" | "sellerPersona" | "industry",
+    field: PublishTemplateMultiSelectField,
     label: string,
     options: string[],
   ) => {
     const values = form[field];
+    const draftValues = dropdownDraftValues[field];
     const allValues = options.filter((option) => option !== "All");
     const isAllSelected =
-      allValues.length > 0 && allValues.every((option) => values.includes(option));
+      allValues.length > 0 &&
+      allValues.every((option) => draftValues.includes(option));
 
-    const setValues = (nextValues: string[]) => {
-      onChange({ [field]: nextValues } as Partial<PublishTemplateFormState>);
+    const setDraftValues = (nextValues: string[]) => {
+      setDropdownDraftValues((prev) => ({
+        ...prev,
+        [field]: nextValues,
+      }));
     };
 
     const toggleOption = (option: string) => {
       if (option === "All") {
-        setValues(isAllSelected ? [] : allValues);
+        setDraftValues(isAllSelected ? [] : allValues);
         return;
       }
-      const nextValues = values.includes(option)
-        ? values.filter((item) => item !== option)
-        : [...values, option];
-      setValues(nextValues);
+      const nextValues = draftValues.includes(option)
+        ? draftValues.filter((item) => item !== option)
+        : [...draftValues, option];
+      setDraftValues(nextValues);
+    };
+
+    const applySelection = () => {
+      onChange({ [field]: draftValues } as Partial<PublishTemplateFormState>);
+      setOpenDropdown(null);
     };
 
     return (
@@ -3156,26 +3193,36 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         </label>
         <button
           type="button"
-          className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-left"
-          onClick={() =>
-            setOpenDropdown((prev) => (prev === field ? null : field))
-          }
+          className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[#d9dee8] bg-[#f8fafc] px-3 py-2 text-left"
+          onClick={() => {
+            if (openDropdown === field) {
+              setOpenDropdown(null);
+              return;
+            }
+            setDropdownDraftValues((prev) => ({
+              ...prev,
+              [field]: [...values],
+            }));
+            setOpenDropdown(field);
+          }}
         >
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             {values.length > 0 ? (
               values.map((value) => (
                 <span
                   key={value}
-                  className="inline-flex items-center rounded-md bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-default)]"
+                  className="inline-flex items-center rounded-md bg-[#eceff3] px-2 py-1 text-xs text-[#2f3552]"
                 >
                   {value}
                   <button
                     type="button"
-                    className="ml-1 text-[var(--color-text-muted)]"
+                    className="ml-1 text-[#5b6274]"
                     aria-label={`Remove ${value}`}
                     onClick={(event) => {
                       event.stopPropagation();
-                      toggleOption(value);
+                      onChange({
+                        [field]: values.filter((item) => item !== value),
+                      } as Partial<PublishTemplateFormState>);
                     }}
                   >
                     x
@@ -3192,25 +3239,38 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         </button>
 
         {openDropdown === field && (
-          <div className="absolute left-0 right-0 top-[72px] z-20 max-h-56 overflow-auto rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-lg">
-            {options.map((option) => {
-              const selected =
-                option === "All" ? isAllSelected : values.includes(option);
-              return (
-                <label
-                  key={option}
-                  className="flex cursor-pointer items-center gap-3 border-b border-[var(--color-border-default)] px-3 py-2 text-sm last:border-b-0"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    onChange={() => toggleOption(option)}
-                    className="h-4 w-4 accent-[#1D154D]"
-                  />
-                  <span>{option}</span>
-                </label>
-              );
-            })}
+          <div className="absolute left-0 right-0 top-[72px] z-20 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-lg">
+            <div className="max-h-52 overflow-auto py-1">
+              {options.map((option) => {
+                const selected =
+                  option === "All"
+                    ? isAllSelected
+                    : draftValues.includes(option);
+                return (
+                  <label
+                    key={option}
+                    className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={() => toggleOption(option)}
+                      className="h-4 w-4 accent-[#1D154D]"
+                    />
+                    <span>{option}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <div className="flex justify-end border-t border-[var(--color-border-default)] p-2">
+              <button
+                type="button"
+                className="rounded-md bg-[#46AFB8] px-4 py-2 text-sm font-medium text-white"
+                onClick={applySelection}
+              >
+                Apply
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -3230,8 +3290,108 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     onChange({ tags: form.tags.filter((item) => item !== value) });
   };
 
+  const renderAdminUserDropdown = () => {
+    const selectedAdminUser = adminUsers.find(
+      (user) => user.user_id === form.adminUserId,
+    );
+
+    const applyAdminSelection = () => {
+      onChange({ adminUserId: draftAdminUserId });
+      setOpenDropdown(null);
+    };
+
+    return (
+      <div data-dropdown className="relative flex flex-col gap-2">
+        <label className="text-xs font-medium text-[var(--color-text-muted)]">
+          Admin User
+        </label>
+        <button
+          type="button"
+          className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[#d9dee8] bg-[#f8fafc] px-3 py-2 text-left"
+          onClick={() => {
+            if (openDropdown === "adminUser") {
+              setOpenDropdown(null);
+              return;
+            }
+            setDraftAdminUserId(form.adminUserId);
+            setOpenDropdown("adminUser");
+          }}
+        >
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            {selectedAdminUser ? (
+              <span className="inline-flex items-center rounded-md bg-[#eceff3] px-2 py-1 text-xs text-[#2f3552]">
+                {selectedAdminUser.name}
+                <button
+                  type="button"
+                  className="ml-1 text-[#5b6274]"
+                  aria-label="Remove admin user"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onChange({ adminUserId: "" });
+                  }}
+                >
+                  x
+                </button>
+              </span>
+            ) : (
+              <span className="truncate text-sm text-[var(--color-text-muted)]">
+                Select admin user
+              </span>
+            )}
+          </span>
+          <span className="text-xs text-[var(--color-text-muted)]">▾</span>
+        </button>
+
+        {openDropdown === "adminUser" && (
+          <div className="absolute left-0 right-0 top-[72px] z-20 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-lg">
+            <div className="max-h-52 overflow-auto py-1">
+              {isLoadingAdminUsers ? (
+                <div className="px-3 py-3 text-sm text-[var(--color-text-muted)]">
+                  Loading users...
+                </div>
+              ) : adminUsers.length === 0 ? (
+                <div className="px-3 py-3 text-sm text-[var(--color-text-muted)]">
+                  No users found
+                </div>
+              ) : (
+                adminUsers.map((user) => {
+                  const checked = draftAdminUserId === user.user_id;
+                  return (
+                    <label
+                      key={user.user_id}
+                      className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm"
+                    >
+                      <input
+                        type="radio"
+                        name="publish-template-admin-user"
+                        checked={checked}
+                        onChange={() => setDraftAdminUserId(user.user_id)}
+                        className="h-4 w-4 accent-[#1D154D]"
+                      />
+                      <span className="truncate">{user.name || user.email}</span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+            <div className="flex justify-end border-t border-[var(--color-border-default)] p-2">
+              <button
+                type="button"
+                className="rounded-md bg-[#46AFB8] px-4 py-2 text-sm font-medium text-white"
+                onClick={applyAdminSelection}
+                disabled={isLoadingAdminUsers}
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return createPortal(
-    <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/25 p-4">
+    <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60 p-4">
       <div className="flex h-[560px] w-full max-w-[960px] overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-2xl">
         <aside className="w-[220px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5">
           <h2 className="mb-6 text-base font-semibold text-[var(--color-text-default)]">Publish your template</h2>
@@ -3314,36 +3474,68 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-medium text-[var(--color-text-muted)]">Publish to</label>
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     <button
                       type="button"
-                      className={`flex w-full items-center justify-between rounded-lg border px-4 py-3 text-left ${
+                      className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
                         form.visibility === "private"
-                          ? "border-[#46AFB8] bg-[#46AFB814]"
+                          ? "border-[#bfc8d4] bg-[#ffffff]"
                           : "border-[var(--color-border-default)]"
                       }`}
                       onClick={() => onChange({ visibility: "private" })}
                     >
-                      <span>
-                        <span className="block text-sm font-medium text-[var(--color-text-default)]">Private</span>
-                        <span className="block text-xs text-[var(--color-text-muted)]">Only you can access</span>
+                      <span className="flex items-center gap-3">
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#5ac6cb] text-sm font-semibold text-white">
+                          P
+                        </span>
+                        <span>
+                          <span className="block text-sm font-semibold leading-5 text-[#16182c]">Private</span>
+                          <span className="block text-xs leading-5 text-[#777b86]">Only you can access</span>
+                        </span>
                       </span>
-                      <span className="text-xs">{form.visibility === "private" ? "●" : "○"}</span>
+                      <span
+                        className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${
+                          form.visibility === "private"
+                            ? "border-[#23243a]"
+                            : "border-[#d3d7df]"
+                        }`}
+                        aria-hidden
+                      >
+                        {form.visibility === "private" ? (
+                          <span className="h-2.5 w-2.5 rounded-full bg-[#23243a]" />
+                        ) : null}
+                      </span>
                     </button>
                     <button
                       type="button"
-                      className={`flex w-full items-center justify-between rounded-lg border px-4 py-3 text-left ${
+                      className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
                         form.visibility === "public"
-                          ? "border-[#46AFB8] bg-[#46AFB814]"
+                          ? "border-[#bfc8d4] bg-[#ffffff]"
                           : "border-[var(--color-border-default)]"
                       }`}
                       onClick={() => onChange({ visibility: "public" })}
                     >
-                      <span>
-                        <span className="block text-sm font-medium text-[var(--color-text-default)]">Public</span>
-                        <span className="block text-xs text-[var(--color-text-muted)]">Entire Organisation</span>
+                      <span className="flex items-center gap-3">
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#b9a7ff] text-sm font-semibold text-white">
+                          P
+                        </span>
+                        <span>
+                          <span className="block text-sm font-semibold leading-5 text-[#16182c]">Public</span>
+                          <span className="block text-xs leading-5 text-[#777b86]">Entire Organisation</span>
+                        </span>
                       </span>
-                      <span className="text-xs">{form.visibility === "public" ? "●" : "○"}</span>
+                      <span
+                        className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${
+                          form.visibility === "public"
+                            ? "border-[#23243a]"
+                            : "border-[#d3d7df]"
+                        }`}
+                        aria-hidden
+                      >
+                        {form.visibility === "public" ? (
+                          <span className="h-2.5 w-2.5 rounded-full bg-[#23243a]" />
+                        ) : null}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -3367,6 +3559,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   "Industry",
                   PUBLISH_TEMPLATE_INDUSTRY_OPTIONS,
                 )}
+                {form.visibility === "public" && renderAdminUserDropdown()}
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-medium text-[var(--color-text-muted)]">Tags</label>
                   <div className="rounded-lg border border-[var(--color-border-default)] p-3">
@@ -3444,6 +3637,68 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
             )}
           </footer>
         </section>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
+const PublishTemplateSuccessDialog: React.FC<PublishTemplateSuccessDialogProps> = ({
+  isOpen,
+  templateName,
+  onClose,
+  onGoToMyTemplates,
+}) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[1300] flex items-center justify-center bg-black/30 p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Template published"
+    >
+      <div
+        className="relative w-full max-w-[820px] rounded-xl bg-[var(--color-bg-default)] px-10 py-14 text-center shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="absolute right-5 top-5 text-xl text-[var(--color-text-muted)]"
+          onClick={onClose}
+          aria-label="Close template published dialog"
+        >
+          x
+        </button>
+
+        <div className="mx-auto mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] text-4xl text-white">
+          <MdCheck />
+        </div>
+
+        <h3 className="text-[42px] font-semibold leading-tight text-[var(--color-text-default)]">
+          Template Published! 🎉
+        </h3>
+        <p className="mx-auto mt-4 max-w-[560px] text-base leading-7 text-[var(--color-text-muted)]">
+          Your <strong className="text-[var(--color-text-default)]">{templateName || "template"}</strong> template has been published and saved to My Templates. The template is currently private and available only to you.
+        </p>
+
+        <button
+          type="button"
+          className="mt-10 rounded-lg bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] px-8 py-3 text-sm font-medium text-white"
+          onClick={onGoToMyTemplates}
+        >
+          Go to My Templates
+        </button>
       </div>
     </div>,
     document.body,
@@ -4458,6 +4713,7 @@ const HierarchicalJourneyFlowView: React.FC<
       ? rawJourneyId
       : undefined;
   const getJourneyDraft = useGetJourneyDraft();
+  const listUsers = useListUsers();
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const storeDocument = useStrategyFlowStore((s) => s.document);
@@ -4601,7 +4857,11 @@ const HierarchicalJourneyFlowView: React.FC<
   const [isPublishingTemplate, setIsPublishingTemplate] = useState(false);
   const isPublishingRef = useRef(false);
   const [isPublishTemplateDialogOpen, setIsPublishTemplateDialogOpen] = useState(false);
+  const [isPublishTemplateSuccessDialogOpen, setIsPublishTemplateSuccessDialogOpen] = useState(false);
+  const [publishedTemplateName, setPublishedTemplateName] = useState("");
   const [publishTemplateStep, setPublishTemplateStep] = useState<PublishTemplateStep>("description");
+  const [adminUsers, setAdminUsers] = useState<UserItem[]>([]);
+  const [isLoadingAdminUsers, setIsLoadingAdminUsers] = useState(false);
   const [publishTemplateForm, setPublishTemplateForm] = useState<PublishTemplateFormState>({
     templateName: "",
     templateDescription: "",
@@ -4609,12 +4869,14 @@ const HierarchicalJourneyFlowView: React.FC<
     buyerPersona: [],
     sellerPersona: [],
     industry: [],
+    adminUserId: "",
     tags: [],
   });
   const moreOptionsButtonRef = useRef<HTMLButtonElement>(null);
 
 
   const location = useLocation();
+  const navigate = useNavigate();
 
   const openPublishTemplateDialog = useCallback(() => {
     const draftRecord = currentDocument as unknown as Record<string, unknown>;
@@ -4687,11 +4949,27 @@ const HierarchicalJourneyFlowView: React.FC<
       return;
     }
 
+    if (
+      publishTemplateForm.visibility === "public" &&
+      !publishTemplateForm.adminUserId
+    ) {
+      onShowNotificationToast?.({
+        title: "Publish failed",
+        message: "Select an Admin User to publish a public template.",
+        variant: "error",
+      });
+      return;
+    }
+
     const buyerPersonaPayload = publishTemplateForm.buyerPersona.map((group) => ({
       group,
       cxo_level: [],
       vp_level: [],
     }));
+
+    const approverUser = adminUsers.find(
+      (user) => user.user_id === publishTemplateForm.adminUserId,
+    );
 
     const payload: SaveJourneyTemplateRequest = {
       draft_id: draftId,
@@ -4702,6 +4980,11 @@ const HierarchicalJourneyFlowView: React.FC<
       buyer_persona: buyerPersonaPayload,
       industry: publishTemplateForm.industry,
       visibility: publishTemplateForm.visibility,
+      ...(publishTemplateForm.visibility === "public" &&
+        publishTemplateForm.adminUserId && {
+          approver_id: publishTemplateForm.adminUserId,
+          approver_name: approverUser?.name || approverUser?.email || "",
+        }),
       template_type: "journey",
     };
 
@@ -4710,14 +4993,9 @@ const HierarchicalJourneyFlowView: React.FC<
     try {
       const result = await saveJourneyTemplate(payload);
       const templateId = result.template_id;
-      onShowNotificationToast?.({
-        title: "Template published",
-        message: templateId
-          ? `Template ID: ${templateId}`
-          : "Journey template published successfully.",
-        variant: "success",
-      });
       setIsPublishTemplateDialogOpen(false);
+      setPublishedTemplateName(templateName);
+      setIsPublishTemplateSuccessDialogOpen(true);
 
       window.dispatchEvent(
         new CustomEvent("canvas-template-published", {
@@ -4753,6 +5031,11 @@ const HierarchicalJourneyFlowView: React.FC<
     projectId,
   ]);
 
+  const handleGoToMyTemplates = useCallback(() => {
+    setIsPublishTemplateSuccessDialogOpen(false);
+    navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
+  }, [navigate]);
+
   const handlePublishTemplateFormChange = useCallback(
     (next: Partial<PublishTemplateFormState>) => {
       setPublishTemplateForm((prev) => ({ ...prev, ...next }));
@@ -4777,6 +5060,40 @@ const HierarchicalJourneyFlowView: React.FC<
       setIsHeaderMenuOpen(false);
     }
   }, [isCollabChat]);
+
+  useEffect(() => {
+    if (!isPublishTemplateDialogOpen) return;
+    let cancelled = false;
+
+    setIsLoadingAdminUsers(true);
+    listUsers()
+      .then((users) => {
+        if (!cancelled) {
+          setAdminUsers(users);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          onShowNotificationToast?.({
+            title: "Users load failed",
+            message:
+              error instanceof Error
+                ? error.message
+                : "Could not load users.",
+            variant: "error",
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingAdminUsers(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPublishTemplateDialogOpen, listUsers, onShowNotificationToast]);
 
 
   useEffect(() => {
@@ -6305,12 +6622,21 @@ const HierarchicalJourneyFlowView: React.FC<
         isOpen={isPublishTemplateDialogOpen}
         step={publishTemplateStep}
         form={publishTemplateForm}
+        adminUsers={adminUsers}
+        isLoadingAdminUsers={isLoadingAdminUsers}
         isPublishing={isPublishingTemplate}
         onClose={() => setIsPublishTemplateDialogOpen(false)}
         onChange={handlePublishTemplateFormChange}
         onBack={handlePublishTemplateBackStep}
         onNext={handlePublishTemplateNextStep}
         onPublish={handlePublishTemplate}
+      />
+
+      <PublishTemplateSuccessDialog
+        isOpen={isPublishTemplateSuccessDialogOpen}
+        templateName={publishedTemplateName}
+        onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
+        onGoToMyTemplates={handleGoToMyTemplates}
       />
 
       {/* Journey Elapsed Timer – always visible bottom-right */}

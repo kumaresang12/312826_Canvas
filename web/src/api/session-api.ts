@@ -4164,11 +4164,15 @@ export function useSaveVisualization() {
 
 export interface JourneyTemplateItem {
   template_id: string;
-  title: string;
-  template_prompt: string;
+  title?: string;
+  template_name?: string;
+  template_prompt?: string;
+  template_description?: string;
   mode?: "ask" | "agent";
   template_type?: "journey" | "prompt";
   role: string[];
+  visibility?: string;
+  status?: string;
   buyer_persona: Array<{
     group: string;
     cxo_level: string[];
@@ -4188,13 +4192,15 @@ export interface JourneyTemplatesResponse {
 
 export interface FetchJourneyTemplatesParams {
   templateType?: "journey" | "prompt";
+  myTemplates?: boolean;
   page?: number;
   pageSize?: number;
   roles?: string[];
   industries?: string[];
-  buyerPersonaGroup?: string[];
-  cxoLevel?: string[];
-  vpLevel?: string[];
+  buyerPersonaGroup?: string;
+  buyerPersonaGroups?: string[];
+  cxoLevel?: string;
+  vpLevel?: string;
   description?: string;
 }
 
@@ -4217,6 +4223,9 @@ export async function fetchJourneyTemplates(
   if (params?.templateType) {
     searchParams.set("template_type", params.templateType);
   }
+  if (params?.myTemplates) {
+    searchParams.set("my_templates", "true");
+  }
   if (params?.roles && params.roles.length > 0) {
     params.roles.forEach((role) => searchParams.append("role", role));
   }
@@ -4225,10 +4234,12 @@ export async function fetchJourneyTemplates(
       searchParams.append("industry", industry),
     );
   }
-  if (params?.buyerPersonaGroup && params.buyerPersonaGroup.length > 0) {
-    params.buyerPersonaGroup.forEach((group) =>
+  if (params?.buyerPersonaGroups && params.buyerPersonaGroups.length > 0) {
+    params.buyerPersonaGroups.forEach((group) =>
       searchParams.append("buyer_persona_group", group),
     );
+  } else if (params?.buyerPersonaGroup) {
+    searchParams.set("buyer_persona_group", params.buyerPersonaGroup);
   }
   if (params?.cxoLevel && params.cxoLevel.length > 0) {
     params.cxoLevel.forEach((value) => searchParams.append("cxo_level", value));
@@ -4408,6 +4419,8 @@ export interface SaveJourneyTemplateRequest {
   buyer_persona: SaveJourneyTemplateBuyerPersona[];
   industry: string[];
   visibility: "private" | "public";
+  approver_id?: string;
+  approver_name?: string;
   template_type: string;
 }
 
