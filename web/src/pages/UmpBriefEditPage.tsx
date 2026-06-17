@@ -11,7 +11,7 @@ import {
 } from 'react-icons/lu';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { attachReference, getBrief, getChannels, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
+import { attachReference, deleteReference, getBrief, getChannels, getUmpBaseUrl, patchBrief, sectionChat, submitBrief, UmpApiError } from '../api/ump-api';
 import type { WrtSectionContext } from '../api/ump-api';
 import { popUmpReauthSnapshot, registerUmpReauthSnapshot } from '../api/umpReauth';
 import AttachmentChip, { type Attachment, type AttachmentSource } from '../components/brief/AttachmentChip';
@@ -534,10 +534,20 @@ export default function UmpBriefEditPage() {
   }
 
   function removeAttachment(block: AttachBlock, id: string) {
+    // Optimistic UI removal.
     persistAttachments(
       block,
       attachments[block].filter((a) => a.id !== id),
     );
+    // Backend rows have a `ref-<hex>` id (RIAI-6155). Local-only items
+    // (canon/link demo rows with `att_…` ids) have nothing to delete.
+    if (briefId && briefId !== 'pending' && id.startsWith('ref-')) {
+      deleteReference(briefId, id).catch((err) => {
+        window.alert(
+          `Remove failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+    }
   }
 
   function genId() {

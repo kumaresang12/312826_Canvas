@@ -300,6 +300,16 @@ export async function attachReference(
   return res.json() as Promise<AttachReferenceResult>;
 }
 
+/**
+ * Remove an attached-only reference (RIAI-6155). Deletes the brief_reference
+ * row and its stored object. `refId` is the `ref-<hex>` id from attachReference.
+ */
+export async function deleteReference(id: string, refId: string): Promise<void> {
+  await umpFetch(`/v1/briefs/${normaliseBriefId(id)}/references/${refId}`, {
+    method: 'DELETE',
+  });
+}
+
 // ─── WRT-3 Work Orchestration Chatbot — RIAI-4684 / RIAI-4686 ────────────────
 
 /**
