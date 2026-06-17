@@ -1,6 +1,0 @@
-# construct-ui is its own pnpm workspace root (independent of the 312826_Canvas root
-# workspace and of riai-framework). @riai/canvas-* are resolved from riai-framework
-# SOURCE via Vite aliases + tsconfig paths — NOT as workspace packages here.
-# Members are construct-ui's own product plugins, added under packages/ over time.
-packages:
-  - 'packages/*'

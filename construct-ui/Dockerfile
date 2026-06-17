@@ -15,17 +15,20 @@ WORKDIR /app
 # ═══════════════════════════════════════════════════════════════════════════
 # Dependencies stage
 #
-# construct-ui has its own pnpm workspace (separate from the repo root).
-# Copy only the manifest files needed for install so this layer is cached.
+# construct-ui is a member of the repo root pnpm workspace.
+# Copy manifest files for all workspace members so the root lock file
+# resolves cleanly (vscode-fork omitted — same pattern as web/Dockerfile).
 # ═══════════════════════════════════════════════════════════════════════════
 
 FROM base AS dependencies
 
+COPY package.json pnpm-workspace.yaml ./
+COPY web/package.json ./web/
+COPY web/library/package.json ./web/library/
 COPY construct-ui/package.json ./construct-ui/
-COPY construct-ui/pnpm-workspace.yaml ./construct-ui/
 COPY construct-ui/packages/legacy/package.json ./construct-ui/packages/legacy/
 
-RUN cd /app/construct-ui && pnpm install --frozen-lockfile
+RUN pnpm install --no-frozen-lockfile
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Build stage
