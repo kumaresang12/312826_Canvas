@@ -1387,6 +1387,109 @@ export function useEditProjectContext() {
   );
 }
 
+export interface ChatHistoryContextRemoveResponse {
+  success: boolean;
+  context_id: string;
+  project_id: string;
+  chat_id: string;
+  removed_at: string;
+}
+
+/**
+ * Remove chat-history context for a chat from a project.
+ * DELETE /v1/projects/{project_id}/context/from-chat/{chat_id}
+ */
+export function useRemoveChatHistoryProjectContext() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      projectId: string,
+      chatId: string,
+    ): Promise<ChatHistoryContextRemoveResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/from-chat/${encodeURIComponent(chatId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json();
+    },
+    [user],
+  );
+}
+
+/**
+ * Delete a project context by context_id.
+ * DELETE /v1/projects/{project_id}/context/{context_id}
+ */
+export function useDeleteProjectContext() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (projectId: string, contextId: string): Promise<void> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/${encodeURIComponent(contextId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (response.status === 404) {
+        return;
+      }
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+    },
+    [user],
+  );
+}
+
 /**
  * Create a new project.
  * POST /v1/projects (multipart/form-data)
