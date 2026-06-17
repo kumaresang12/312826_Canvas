@@ -1,11 +1,11 @@
 <!--
-Description: Specification for generative UI in canvas-framework — adopting Google's A2UI as the agent→UI contract and Vercel's json-render as the frontend renderer. Covers the @riai/canvas-generative-ui integration package, the A2UI catalog authoring convention for component teams, plugin catalog registration, catalog negotiation, versioning, and a backend-free fixture testing strategy. A2UI is transport-agnostic; A2A is noted only as a future-friendly transport, not a dependency.
+Description: Specification for generative UI in riai-framework — adopting Google's A2UI as the agent→UI contract and Vercel's json-render as the frontend renderer. Covers the @riai/canvas-generative-ui integration package, the A2UI catalog authoring convention for component teams, plugin catalog registration, catalog negotiation, versioning, and a backend-free fixture testing strategy. A2UI is transport-agnostic; A2A is noted only as a future-friendly transport, not a dependency.
 -->
 
 # Generative UI — Framework Specification
 
 > **Branch:** authored against `feat/RIAI-0000-ui-rearch-npm-packages` (the latest framework branch, where packages are scoped `@riai/canvas-*`).
-> **Decision:** Adopt **A2UI** (Google's open agent-driven UI protocol) as the agent→frontend contract, and **`json-render`** (Vercel Labs) as the frontend renderer. Do **not** build a bespoke render protocol or renderer. This spec defines the thin canvas-framework integration layer, the component-authoring convention the team follows during the `web` → `canvas-framework` migration, and a testing strategy the UI team can run with no backend.
+> **Decision:** Adopt **A2UI** (Google's open agent-driven UI protocol) as the agent→frontend contract, and **`json-render`** (Vercel Labs) as the frontend renderer. Do **not** build a bespoke render protocol or renderer. This spec defines the thin riai-framework integration layer, the component-authoring convention the team follows during the `web` → `riai-framework` migration, and a testing strategy the UI team can run with no backend.
 
 ## Overview
 
@@ -16,7 +16,7 @@ This is a solved problem with an emerging industry standard. We use it rather th
 - **A2UI** (`github.com/google/A2UI`, Apache 2.0) is the protocol. The agent emits A2UI messages; the client owns a **catalog** of trusted components the agent may reference. It is declarative data, not executable code — agents cannot inject arbitrary HTML/JS. A2UI is **transport-agnostic** — the messages can be delivered over REST, WebSockets, or A2A; the frontend only cares that it receives a valid A2UI message to render. (If the backend later adopts A2A, A2UI slots in as its native UI layer with zero frontend change — a bonus, not a requirement. See §3.3.)
 - **`json-render`** (`github.com/vercel-labs/json-render`, Apache 2.0) is the renderer. `@json-render/core` is schema-agnostic and has **native A2UI support** — you define a catalog matching A2UI's format and `@json-render/react` renders the A2UI message stream with no conversion layer. It is framework-agnostic (not RSC-dependent), so it fits our Module Federation / SPA architecture.
 
-The canvas-framework's job is **not** to build a generative UI engine. It is to:
+The riai-framework's job is **not** to build a generative UI engine. It is to:
 1. Define and version the canvas **A2UI catalog** — the trusted component vocabulary.
 2. Provide the authoring convention so component teams contribute to the catalog as they build.
 3. Wire the `json-render` renderer into the shell and let plugins extend the catalog.
@@ -31,7 +31,7 @@ The canvas-framework's job is **not** to build a generative UI engine. It is to:
 - The enterprise-memory plugin (and future plugins) need to render backend-driven, agent-composed UI — KPI dashboards, data tables, mixed layouts — without hardcoding view logic.
 - The backend is owned by another team (agents may be in Python, exposed via an MCP server). The UI team has no backend control. The contract between agent and UI must be **language-agnostic** and **transport-agnostic** — the UI must not care whether the message arrives over REST, WebSockets, or (possibly later) A2A.
 - `@riai/canvas-ui` will grow continuously through the migration — new components, prop changes, breaking changes. The catalog must version cleanly and not silently drift from the real components.
-- The UI team must be able to develop and test the full generative cycle **inside the canvas-framework repo, with no running backend or LLM**.
+- The UI team must be able to develop and test the full generative cycle **inside the riai-framework repo, with no running backend or LLM**.
 
 ---
 
@@ -131,7 +131,7 @@ This is how the shell tells the backend "here is the canvas catalog version I ca
 
 ---
 
-## 4. Architecture in canvas-framework
+## 4. Architecture in riai-framework
 
 ```
 Backend (other team — agent host; transport is theirs: REST/WS/A2A)
@@ -241,7 +241,7 @@ value: z.string().describe('A string value')
 ### 6.1 Repo topology
 
 ```
-canvas-framework/
+riai-framework/
 └── packages/
     ├── shell-contracts/    @riai/canvas-contracts
     ├── ui/                 @riai/canvas-ui
@@ -264,7 +264,7 @@ canvas-framework/
 ### 6.2 A catalog entry (co-located in `@riai/canvas-ui`)
 
 ```ts
-// canvas-framework/packages/ui/src/components/KpiCard/KpiCard.catalog.ts
+// riai-framework/packages/ui/src/components/KpiCard/KpiCard.catalog.ts
 import { z } from 'zod';
 import type { CatalogEntry } from '@riai/canvas-generative-ui';
 
@@ -390,7 +390,7 @@ This artifact is the contract. The backend team fetches it and validates agent o
 
 ### 7.1 PluginModule extension
 
-`canvas-framework/packages/shell-contracts/src/plugin.ts` — add one optional field:
+`riai-framework/packages/shell-contracts/src/plugin.ts` — add one optional field:
 
 ```ts
 import type { CatalogEntry } from './generative'; // thin type, no json-render import in contracts
@@ -480,7 +480,7 @@ We follow A2UI's catalog versioning — we do not invent our own.
 - **Zero-downtime migration:** the client advertises both versions in preference order (`[".../v2/...", ".../v1/..."]`). Updated agents prefer v2; older agents keep using v1 until they update. No coordinated deploy needed.
 - **Graceful degradation is mandated by the spec**, not bolted on: unknown components render a fallback; unknown props are ignored. This is the library's behaviour; we only supply the fallback component.
 
-This maps cleanly onto canvas-framework's existing Phase 1/2 model: a `@riai/canvas-ui` minor that adds a component bumps the catalog within the same version URI; a breaking `@riai/canvas-ui` major mints a new catalog version URI.
+This maps cleanly onto riai-framework's existing Phase 1/2 model: a `@riai/canvas-ui` minor that adds a component bumps the catalog within the same version URI; a breaking `@riai/canvas-ui` major mints a new catalog version URI.
 
 ---
 

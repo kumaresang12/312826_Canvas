@@ -2,7 +2,7 @@
 
 **Audience:** any engineer (or an AI assistant they point at this file).
 **Goal:** move every page of the legacy `web` app into the new Canvas plugin architecture in
-`riai-ui`, rebuilt properly (tests, stories, examples, offline), until `web/` can be deleted.
+`construct-ui`, rebuilt properly (tests, stories, examples, offline), until `web/` can be deleted.
 
 > **How to use this with an AI:** open this file and say e.g. *"let's start migrating the
 > marketplace"*. The AI should: find the page in the inventory (§4), read its real dependency tree
@@ -12,7 +12,7 @@
 
 ## 1. The model (where we are)
 
-`riai-ui` runs the Canvas shell (`@riai/canvas-*`). The **entire live `web` app** is currently hosted by
+`construct-ui` runs the Canvas shell (`@riai/canvas-*`). The **entire live `web` app** is currently hosted by
 one interim plugin, `packages/legacy` (`@riai/legacy`), which **references `../web` source** (it does
 NOT copy it). See [`packages/legacy/README.md`](../packages/legacy/README.md).
 
@@ -20,7 +20,7 @@ NOT copy it). See [`packages/legacy/README.md`](../packages/legacy/README.md).
 web/  (LIVE source of truth, teams keep working here)
   │  referenced via aliases (@ → ../web/src, @reinvention-ai/canvas-core → ../web/library)
   ▼
-riai-ui  ── @riai/legacy  (catch-all `*` plugin — hosts everything not yet migrated)
+construct-ui  ── @riai/legacy  (catch-all `*` plugin — hosts everything not yet migrated)
          ── packages/<feature>  (real migrated plugins — each owns its specific route)
 ```
 
@@ -31,18 +31,18 @@ automatically — **no change to the legacy bridge**. The bridge shrinks as page
 **Process (decided 2026-06-10):** push the bridge state to **main as the new source of truth** first
 (web still intact → nobody breaks; everyone rebases onto it), then migrate + **delete from `web`
 incrementally**, pushing and testing each unit. Do **not** copy web's code wholesale or delete `web/`
-in one go. `web` standalone is being retired (riai-ui is the deploy target); each migration shrinks
+in one go. `web` standalone is being retired (construct-ui is the deploy target); each migration shrinks
 `web` for real, and `web/` disappears when the last unit is out.
 
 **Shim discipline (so this isn't double effort):** `web` cannot import `@riai/canvas-*`. So **pages are
 moved** into plugins and deleted from web (no bridge). Only **cross-cutting shared infra that
-remaining web pages depend on** (auth, the API client) gets a thin **riai-ui-boundary shim** — the
+remaining web pages depend on** (auth, the API client) gets a thin **construct-ui-boundary shim** — the
 only place that can wire still-in-web code to the framework. Those shims are few and transitional;
 each is deleted when its last consuming page migrates. See **auth** below as the worked example.
 
 ### ✅ Done: auth (the first framework adoption + web shrink)
 
-`riai-ui/vite.config.ts`'s `legacy-auth-shim` plugin redirects web's `useAuth` / `AuthProvider` /
+`construct-ui/vite.config.ts`'s `legacy-auth-shim` plugin redirects web's `useAuth` / `AuthProvider` /
 `ProtectedRoute` to shims in `packages/legacy/src/shims/auth/` backed by the shell's
 `@riai/canvas-contracts` `useAuth` (BffCookieAdapter / Offline dev). The now-dead web auth files
 (`useAuth`, `AuthProvider`, `ProtectedRoute`, `useTokenRefresh`, `useIdleSessionManager`, `BffAuthAPI`,
@@ -59,15 +59,15 @@ Every file you touch ends up in exactly one of these. Picking correctly is the w
 
 | Home | What goes here | Examples |
 |---|---|---|
-| **`canvas-framework` (`@riai/canvas-*`)** | Product-agnostic. **Any** module (not just RIAI) would want it unchanged. Respects the Dependency Law. | Generic UI primitives, the plugin/route contracts, shell capabilities, the canvas engine, generic hooks (`useDebounce`). |
-| **`riai-ui/src/shared/`** (a RIAI-internal shared lib) | RIAI-specific, but used by **more than one** RIAI plugin. | RIAI API client, RIAI auth glue, cross-cutting stores (notifications, favorites), RIAI brand tokens/icons. |
-| **The plugin itself** (`riai-ui/packages/<feature>/`) | Used by **only that one** page/feature. | A page's bespoke components, its page-specific store/hooks, its mock data. |
+| **`riai-framework` (`@riai/canvas-*`)** | Product-agnostic. **Any** module (not just RIAI) would want it unchanged. Respects the Dependency Law. | Generic UI primitives, the plugin/route contracts, shell capabilities, the canvas engine, generic hooks (`useDebounce`). |
+| **`construct-ui/src/shared/`** (a RIAI-internal shared lib) | RIAI-specific, but used by **more than one** RIAI plugin. | RIAI API client, RIAI auth glue, cross-cutting stores (notifications, favorites), RIAI brand tokens/icons. |
+| **The plugin itself** (`construct-ui/packages/<feature>/`) | Used by **only that one** page/feature. | A page's bespoke components, its page-specific store/hooks, its mock data. |
 
 ### The decision rule (apply to every dependency)
 
 > **"Would a non-RIAI module want this, unchanged?"**
-> - **Yes** → `canvas-framework` (contribute up; gate it against the Dependency Law + CI `dependency-rules.test.ts`).
-> - **No, but ≥2 RIAI plugins need it** → `riai-ui/src/shared/`.
+> - **Yes** → `riai-framework` (contribute up; gate it against the Dependency Law + CI `dependency-rules.test.ts`).
+> - **No, but ≥2 RIAI plugins need it** → `construct-ui/src/shared/`.
 > - **No, only this feature uses it** → keep it inside the plugin.
 
 When unsure, **start it in the plugin**; promote to `shared/` on the *second* consumer, and up to the
@@ -76,10 +76,10 @@ re-pollutes the framework with product concerns).
 
 ---
 
-## 3. Source layout to create in `riai-ui` (on first migration)
+## 3. Source layout to create in `construct-ui` (on first migration)
 
 ```
-riai-ui/
+construct-ui/
   src/
     shared/            ← create on demand (RIAI-only shared code)
       api/             ← from web/src/api  (RIAI backend client)
@@ -135,10 +135,10 @@ Given a target (e.g. "marketplace"):
 2. **Trace deps.** From the page file, follow imports and build the dependency tree:
    components, hooks, stores, contexts, `api/`, `@reinvention-ai/canvas-core`, icons, styles.
    (`grep -rn "from '" web/src/pages/MarketplacePage.tsx` and walk outward.)
-3. **Classify** each dependency with the §3 rule → framework / `riai-ui/src/shared` / plugin-local.
+3. **Classify** each dependency with the §3 rule → framework / `construct-ui/src/shared` / plugin-local.
    Write the classification down in the plugin's `README.md` before coding.
 4. **Scaffold** the plugin:
-   `tsx ../canvas-framework/packages/cli/src/index.ts new plugin marketplace --outdir packages`
+   `tsx ../riai-framework/packages/cli/src/index.ts new plugin marketplace --outdir packages`
    then `pnpm install`. (Auto-discovered by `src/plugins/index.ts`.)
 5. **Build the page** in the plugin, rebuilt to standard — don't just copy:
    - Page + plugin-local components/hooks/stores live in the plugin.
@@ -148,11 +148,11 @@ Given a target (e.g. "marketplace"):
 6. **Register routes.** In the plugin's `PluginModule.routeManifest`, claim the page's specific
    path(s) with `navLabel`/`navIcon`. These override the legacy `*` automatically.
 7. **Providers/state.** If the page needs RIAI contexts/stores, the plugin mounts them itself, or
-   consumes a provider promoted to `riai-ui/src/shared` (mounted once in `App.tsx` or a shared layout).
+   consumes a provider promoted to `construct-ui/src/shared` (mounted once in `App.tsx` or a shared layout).
    Avoid per-route provider remounts (mount above the routes).
 8. **Verify parity** against the live legacy version (run both, compare). Confirm the shell now serves
    `/marketplace` from the new plugin (DevPanel shows it registered).
-9. **Shrink `web`** (coordinated — see §7): once at parity and riai-ui is the deploy target, remove the
+9. **Shrink `web`** (coordinated — see §7): once at parity and construct-ui is the deploy target, remove the
    page + now-unused deps from `web/` so the legacy bridge stops carrying it.
 10. **Track.** Tick it off in §8 and note any code promoted to `shared/` or the framework.
 
@@ -169,16 +169,16 @@ Journey/Canvas clusters are **blocked** until the relevant ones land.
 | web area | Files | Likely home | Notes |
 |---|---|---|---|
 | `@reinvention-ai/canvas-core` **UI primitives** (Button, Input, Dropdown, TextArea, Toast, Typography, IconButton, ChatTextArea, EllipseLoader) | `web/library/components` | **`@riai/canvas-ui`** (framework) | Generic; already shared with the VS Code fork → strong framework case. Reconcile with existing `@riai/canvas-ui` components. |
-| `@reinvention-ai/canvas-core` **engine** (canvas-engine/events/state, nodes, connections, types) | `web/library/core,nodes,connections` | **framework** (e.g. a `@riai/canvas-canvas-engine` pkg) *or* `riai-ui/src/shared` | Used by web **and** vscode-fork. If other modules want a node/canvas engine → framework; if it's RIAI-journey-specific → shared. Decide when the journey plugin is tackled. |
+| `@reinvention-ai/canvas-core` **engine** (canvas-engine/events/state, nodes, connections, types) | `web/library/core,nodes,connections` | **framework** (e.g. a `@riai/canvas-canvas-engine` pkg) *or* `construct-ui/src/shared` | Used by web **and** vscode-fork. If other modules want a node/canvas engine → framework; if it's RIAI-journey-specific → shared. Decide when the journey plugin is tackled. |
 | `mcp/` (MCP console, integration, schemas) | 30 files | **own plugin** `@riai/mcp` or framework `@riai/canvas-mcp` | Called out as a future guest. Big subsystem. |
-| `collaboration/` (yjs) | 2 + `components/collaboration` | framework capability or `riai-ui/src/shared` | Real-time collab is generic → framework candidate. |
+| `collaboration/` (yjs) | 2 + `components/collaboration` | framework capability or `construct-ui/src/shared` | Real-time collab is generic → framework candidate. |
 | `llm-form-engine/` (dynamic forms from LLM metadata) | 11 files | **own plugin** or framework | Future guest; self-contained-ish. |
 | `chat/` (+ `components/chat`) | chat UI/hooks | shared or part of `journey` plugin | Coupled to canvas/playground. |
-| `stores/` | 24 zustand stores | mostly **`riai-ui/src/shared/stores`**; canvas/flow/chat stores → `journey` plugin | Cross-cutting (notification, favorites) → shared; feature-specific → plugin. |
+| `stores/` | 24 zustand stores | mostly **`construct-ui/src/shared/stores`**; canvas/flow/chat stores → `journey` plugin | Cross-cutting (notification, favorites) → shared; feature-specific → plugin. |
 | `contexts/` | 9 | with their plugin, or `shared` | JourneyFlow* → journey; Projects → projects/shared; Theme → shell. |
-| `api/` | 7 (session-api etc.) | **`riai-ui/src/shared/api`** | RIAI backend client. |
+| `api/` | 7 (session-api etc.) | **`construct-ui/src/shared/api`** | RIAI backend client. |
 | `hooks/` | 24 | split: generic → framework; RIAI cross-cutting → `shared`; page-specific → plugin | e.g. `useAuth` → shell; format/util hooks → framework. |
-| `icons/` | 87 | `@riai/canvas-ui` icons (generic) or `riai-ui/src/shared/icons` (brand) | |
+| `icons/` | 87 | `@riai/canvas-ui` icons (generic) or `construct-ui/src/shared/icons` (brand) | |
 | `utils/`, `theme/`, `styles/`, `constants/` | — | generic → framework; RIAI → `shared`; brand tokens → `@riai/canvas-ui` theme or shell branding | The `--riai-*` token rename is its own deferred task. |
 
 ---
@@ -198,12 +198,12 @@ Journey/Canvas clusters are **blocked** until the relevant ones land.
    canvas engine. Treat as its own project.
 7. **Auth switch** — replace bespoke login with the shell's BFF-cookie auth; retire the auth pages.
 8. **Delete `web`** — once nothing references it: remove `web/`, the `../web` aliases in
-   `riai-ui/{vite.config.ts,tsconfig.json,tailwind.config.js}` + the `sync-public-assets.mjs` source,
+   `construct-ui/{vite.config.ts,tsconfig.json,tailwind.config.js}` + the `sync-public-assets.mjs` source,
    the `@riai/legacy` bridge, and the `web`/`web/library` entries in the **root**
    `312826_Canvas/pnpm-workspace.yaml` + `package.json` scripts.
 
 **Coordination note:** "remove a page from `web`" (step 9 of the recipe) affects anyone deploying/working
-on `web` standalone. Do it only once **riai-ui is the deploy target** and the plugin is at parity.
+on `web` standalone. Do it only once **construct-ui is the deploy target** and the plugin is at parity.
 Until the cutover, a migrated route is simply *also* served by its plugin (overriding legacy) while the
 page still exists in `web` — that's fine; the shrink is a deliberate, coordinated step, not automatic.
 

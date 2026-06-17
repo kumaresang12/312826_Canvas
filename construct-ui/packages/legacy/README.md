@@ -1,6 +1,6 @@
 # @riai/legacy — the interim bridge to the old `web` app
 
-This package lets **riai-ui** (the new Canvas-framework product) run the **entire existing
+This package lets **construct-ui** (the new Canvas-framework product) run the **entire existing
 `web` application today**, while we incrementally migrate it into the new modular plugin
 architecture. It is deliberately temporary.
 
@@ -11,8 +11,8 @@ in a big bang, and we are **not** copying `web`'s code in here. Instead:
 
 - **`web/` stays the single source of truth.** Teams keep working in `web/` on their own
   branches exactly as before. Nothing about their workflow changes.
-- **riai-ui *references* `web` from source** (via Vite aliases — see below) and hosts it as a
-  single catch-all Canvas plugin. So riai-ui always reflects the latest `web` automatically.
+- **construct-ui *references* `web` from source** (via Vite aliases — see below) and hosts it as a
+  single catch-all Canvas plugin. So construct-ui always reflects the latest `web` automatically.
 - **Pages are migrated one at a time** out of this bridge into proper `@riai/canvas-*` plugins — rebuilt
   the right way (unit tests, Storybook stories, examples, offline support, design-language
   isolation, etc.).
@@ -25,7 +25,7 @@ in a big bang, and we are **not** copying `web`'s code in here. Instead:
 
 ## How it works
 
-riai-ui's `vite.config.ts` + `tsconfig.json` alias the old app's import roots to `../web` source:
+construct-ui's `vite.config.ts` + `tsconfig.json` alias the old app's import roots to `../web` source:
 
 | Alias | Resolves to |
 |---|---|
@@ -35,12 +35,12 @@ riai-ui's `vite.config.ts` + `tsconfig.json` alias the old app's import roots to
 
 The legacy app's npm deps (monaco, bpmn, yjs, …) resolve from `web/node_modules` — this package
 declares no deps of its own. Public assets are mirrored from `web/public` by
-`riai-ui/scripts/sync-public-assets.mjs` on `predev`/`prebuild`.
+`construct-ui/scripts/sync-public-assets.mjs` on `predev`/`prebuild`.
 
 > **These shims are LEGACY-ONLY — do NOT copy them into new plugins.** They exist solely because
 > the old `web` code calls `useAuth()` expecting web's *shape* (`status`, `userInfo`, `refreshSession`).
 > A **new** `@riai/canvas-*` plugin just does `import { useAuth } from '@riai/canvas-contracts'` and uses the
-> shell's shape directly — the core auth is wired once by `CanvasProvider` in `riai-ui/src/App.tsx`
+> shell's shape directly — the core auth is wired once by `CanvasProvider` in `construct-ui/src/App.tsx`
 > and reaches every plugin. The shims get deleted when the legacy auth consumers are gone.
 
 This package itself is just **glue**:
@@ -58,21 +58,21 @@ the Canvas shell chrome on top of it.
 
 ## The migration path (how this package shrinks to nothing)
 
-1. Pick a page from `web`. Rebuild it as a standalone `@riai/canvas-*` plugin under `riai-ui/packages/<feature>`
+1. Pick a page from `web`. Rebuild it as a standalone `@riai/canvas-*` plugin under `construct-ui/packages/<feature>`
    — with tests, stories, examples, proper design-language isolation.
 2. The new plugin registers its **specific** path (e.g. `/agents`). React Router ranks it above this
    bridge's `*`, so the shell renders the new plugin for that route automatically — no change here.
 3. Repeat. As pages move out, this bridge covers fewer and fewer routes.
 4. When every page has been migrated, this package + the `../web` aliases + `web/` itself are removed.
 
-**Full per-page migration guide:** [`riai-ui/docs/MIGRATION.md`](../../docs/MIGRATION.md) — the page
-inventory, where shared code goes (framework vs `riai-ui/src/shared` vs plugin-local), the step-by-step
+**Full per-page migration guide:** [`construct-ui/docs/MIGRATION.md`](../../docs/MIGRATION.md) — the page
+inventory, where shared code goes (framework vs `construct-ui/src/shared` vs plugin-local), the step-by-step
 recipe, sequencing, and a tracker. Point an AI at it: *"let's start migrating the marketplace."*
 See also `spec/canvas-riai-separation-plan.md` (repo root) for the overall program.
 
 ## Running
 
-From `riai-ui/`: `pnpm dev`. The **first** start is slow — Vite pre-bundles the old app's heavy
+From `construct-ui/`: `pnpm dev`. The **first** start is slow — Vite pre-bundles the old app's heavy
 deps (monaco/pdfjs/mermaid) once; it's cached after. Full functionality needs the backend on
 `:8000` (dev server proxies `/v1 /api /login /logout`).
 

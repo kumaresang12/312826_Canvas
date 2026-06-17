@@ -5,7 +5,7 @@
 // because the Canvas shell already provides the <BrowserRouter>, and a second
 // createBrowserRouter/RouterProvider would nest routers and conflict.
 //
-// Sources come from ../../../web via riai-ui's `@` alias (no copy; web stays the source of
+// Sources come from ../../../web via construct-ui's `@` alias (no copy; web stays the source of
 // truth until strangled).
 //
 // NOTE: dev-only window stubs from web/src/main.tsx (triggerJourneyEvent, __injectMcpUI,

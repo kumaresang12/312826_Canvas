@@ -14,9 +14,9 @@ const repoRoot = resolve(__dirname, '..');
 // ─────────────────────────────────────────────────────────────────────────────
 // legacy-auth-shim — the first real framework adoption + web shrink.
 //
-// Redirects the legacy `web` app's three auth entry points to riai-ui shims backed by
+// Redirects the legacy `web` app's three auth entry points to construct-ui shims backed by
 // the Canvas shell's auth (@riai/canvas-contracts useAuth → BffCookieAdapter / Offline dev
-// adapter resolved by CanvasProvider). So the legacy app, when hosted in riai-ui, uses
+// adapter resolved by CanvasProvider). So the legacy app, when hosted in construct-ui, uses
 // the FRAMEWORK's auth instead of web's bespoke Keycloak/BFF auth.
 //
 // It computes the target from source+importer itself (no this.resolve), so it keeps
@@ -54,14 +54,14 @@ function legacyAuthShim() {
 //
 // web/ uses @originjs/vite-plugin-federation to load micro-frontends at runtime
 // (e.g. canvasEmWeb/EnterpriseMemoryAdminApp). That plugin is only present in
-// web's own Vite config. When riai-ui hosts web source files, any dynamic
+// web's own Vite config. When construct-ui hosts web source files, any dynamic
 // import('canvasEmWeb/...') in web/src/micro-frontends/registry.ts would fail
 // to resolve — blocking Vite's transformation of the whole JourneyPage chunk.
 //
 // This plugin intercepts any `remoteName/module` import that matches a known
 // federation remote and returns a no-op stub so the rest of the module graph
 // resolves cleanly. The enterprise-memory-admin feature simply won't render in
-// riai-ui (expected — that micro-frontend is developed separately).
+// construct-ui (expected — that micro-frontend is developed separately).
 // ─────────────────────────────────────────────────────────────────────────────
 const FEDERATION_REMOTES = ['canvasEmWeb'];
 function stubFederationRemotes() {
@@ -122,7 +122,7 @@ export default defineConfig({
       '@riai/canvas-ui':        resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
       '@riai/canvas-shell':     resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),
       // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
-      // stays the single source of truth (teams keep working there; riai-ui reflects it).
+      // stays the single source of truth (teams keep working there; construct-ui reflects it).
       // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
       // end. See packages/legacy/README.md.
       // `@reinvention-ai/canvas-core` must come BEFORE `@` so it isn't shadowed.
@@ -133,7 +133,7 @@ export default defineConfig({
     // Framework + legacy source live in sibling folders that each have their own
     // node_modules. Without dedupe, their `import 'react'`/'react-router-dom' would
     // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
-    // single instance from riai-ui's node_modules.
+    // single instance from construct-ui's node_modules.
     dedupe: ['react', 'react-dom', 'react-router-dom'],
   },
   optimizeDeps: {
@@ -149,7 +149,7 @@ export default defineConfig({
     strictPort: true,
     open: true,
     fs: {
-      // Allow serving the framework + legacy source from outside riai-ui/.
+      // Allow serving the framework + legacy source from outside construct-ui/.
       allow: [repoRoot],
     },
     // Proxy the legacy app's BFF/API calls to the backend in dev (backend on :8000).

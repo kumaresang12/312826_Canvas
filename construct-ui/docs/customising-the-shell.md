@@ -1,6 +1,6 @@
 # Customising the shell
 
-Riai Ui uses Canvas's built-in shell. You customise it at four levels — from a
+Construct UI uses Canvas's built-in shell. You customise it at four levels — from a
 one-line brand tweak to replacing the whole chrome.
 
 ## 1. Branding (most common)
@@ -11,7 +11,7 @@ field is optional and falls back to the Canvas defaults.
 ```tsx
 <CanvasProvider
   branding={{
-    appName: 'Riai Ui',
+    appName: 'Construct UI',
     logo: { lightSrc: '/logo.svg', darkSrc: '/logo-dark.svg' },  // put files in public/
     support: { href: '/support' },     // or null to hide the Support link
     showNotifications: false,          // toggle built-in header actions
@@ -55,7 +55,7 @@ Replace a built-in `@riai/canvas-ui` component everywhere via the override regis
 
 ```ts
 import { componentOverrideRegistry } from '@riai/canvas-ui';
-componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'riai-ui');
+componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'construct-ui');
 // names: StandardPageLayout | CenteredPageLayout | FullBleedPageLayout | HeroBackground | …
 ```
 

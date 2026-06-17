@@ -1,4 +1,4 @@
-// riai-ui hosts the Canvas shell. The old `web` product is registered as a single
+// construct-ui hosts the Canvas shell. The old `web` product is registered as a single
 // catch-all plugin (packages/legacy) that owns the whole path space for now; pages are
 // extracted into standalone @riai/canvas-* plugins over time (strangler — see
 // spec/canvas-riai-separation-plan.md). registerPlugins auto-discovers packages/*.
