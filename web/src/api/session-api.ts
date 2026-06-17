@@ -899,8 +899,6 @@ export interface ListWorklistTasksParams {
   sort_by?: string;
   /** Sort direction */
   sort_order?: "asc" | "desc";
-  /** Task status filter */
-  status?: string;
 }
 
 /** GET /v1/worklist/tasks â€” same contract as `useListWorklistTasks` (dashboard, etc.). */
