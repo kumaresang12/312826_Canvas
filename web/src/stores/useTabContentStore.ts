@@ -22,8 +22,6 @@ export interface TabContentState {
   title: string | null;
   journeyStatus: string | null;
   historyAgentValue: 'Agent' | 'Ask' | null;
-  /** DB UUID of the chat-history context boundary message, if one has been set. */
-  boundaryMessageId: string | null;
   /** True after chat history for this tab has been loaded at least once (API or local bootstrap). */
   historyHydrated: boolean;
   /** True after journey draft for this tab has been loaded or explicitly restored from cache. */
@@ -50,7 +48,6 @@ export interface TabSessionSnapshot {
   title?: string | null;
   journeyStatus?: string | null;
   historyAgentValue?: 'Agent' | 'Ask' | null;
-  boundaryMessageId?: string | null;
   historyHydrated?: boolean;
   draftHydrated?: boolean;
 }
@@ -69,7 +66,6 @@ interface TabContentStore {
   getChatHistory: (chatSessionId: string) => ChatMessage[];
   setSessionSnapshot: (chatSessionId: string, snapshot: TabSessionSnapshot) => void;
   getSessionSnapshot: (chatSessionId: string) => TabSessionSnapshot | null;
-  setBoundaryMessageId: (chatSessionId: string, boundaryMessageId: string | null) => void;
   setMetadataFormValues: (
     chatSessionId: string,
     metadataFormValues: PersistedMetadataValuesByInstance
@@ -109,7 +105,6 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   title: null,
   journeyStatus: null,
   historyAgentValue: null,
-  boundaryMessageId: null,
   historyHydrated: false,
   draftHydrated: false,
   canvasDocument: null,
@@ -213,10 +208,6 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
               snapshot.historyAgentValue !== undefined
                 ? snapshot.historyAgentValue
                 : existing.historyAgentValue,
-            boundaryMessageId:
-              snapshot.boundaryMessageId !== undefined
-                ? snapshot.boundaryMessageId
-                : existing.boundaryMessageId,
             historyHydrated:
               snapshot.historyHydrated !== undefined
                 ? snapshot.historyHydrated
@@ -243,22 +234,9 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
       title: existing.title,
       journeyStatus: existing.journeyStatus,
       historyAgentValue: existing.historyAgentValue,
-      boundaryMessageId: existing.boundaryMessageId,
       historyHydrated: existing.historyHydrated,
       draftHydrated: existing.draftHydrated,
     };
-  },
-
-  setBoundaryMessageId: (chatSessionId, boundaryMessageId) => {
-    set((state) => {
-      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
-      return {
-        contentByChatId: {
-          ...state.contentByChatId,
-          [chatSessionId]: { ...existing, boundaryMessageId, updatedAt: Date.now() },
-        },
-      };
-    });
   },
 
   setMetadataFormValues: (chatSessionId, metadataFormValues) => {

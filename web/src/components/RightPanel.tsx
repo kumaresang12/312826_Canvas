@@ -45,7 +45,6 @@ interface RightPanelProps {
     initialAgent?: string;
     initialModel?: string;
     isReadOnly?: boolean;
-    initialBoundaryMessageId?: string | null;
   };
 }
 
@@ -95,7 +94,6 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             initialAgent={chatProps.initialAgent}
             initialModel={chatProps.initialModel}
             isReadOnly={chatProps.isReadOnly}
-            initialBoundaryMessageId={chatProps.initialBoundaryMessageId}
           />
         );
 

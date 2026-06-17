@@ -1252,15 +1252,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         (c) => typeof c.contextId === "string" && c.contextId.trim().length > 0 && !currentIds.has(c.contextId as string),
       );
 
-      console.warn("[deleteRemovedContexts] loaded:", loadedContextsRef.current.map(c => ({ contextId: c.contextId, chatSessionId: c.chatSessionId })));
-      console.warn("[deleteRemovedContexts] currentIds:", [...currentIds]);
-      console.warn("[deleteRemovedContexts] removed:", removed.map(c => ({ contextId: c.contextId, chatSessionId: c.chatSessionId })));
-
       for (const ctx of removed) {
         const contextId = ctx.contextId as string;
-        console.warn("[deleteRemovedContexts] processing ctx:", { contextId, chatSessionId: ctx.chatSessionId });
         if (ctx.chatSessionId) {
-          console.warn("[deleteRemovedContexts] firing boundary-removed event for", ctx.chatSessionId);
           await removeChatHistoryProjectContext(projectId, ctx.chatSessionId);
           window.dispatchEvent(
             new CustomEvent("project-context-boundary-removed", {
@@ -1268,7 +1262,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             }),
           );
         } else {
-          console.warn("[deleteRemovedContexts] no chatSessionId, calling deleteProjectContext");
           await deleteProjectContext(projectId, contextId);
         }
       }
