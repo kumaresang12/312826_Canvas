@@ -2443,6 +2443,8 @@ def get_journey_template_for_user(
                     )
                 if creator_id is not None:
                     query = query.where(JourneyTemplate.creator_id == creator_id)
+                else:
+                    query = query.where(JourneyTemplate.visibility != "private")
                 return query
 
             # Count total matching records
