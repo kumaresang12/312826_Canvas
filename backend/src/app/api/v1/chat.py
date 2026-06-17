@@ -40,7 +40,6 @@ from app.services.chat_service import (
 )
 from app.helpers.conversation_helpers import get_conversation_history_with_raw_content
 from app.services.project_service_new import get_project_context_for_ih
-from app.services.project_context_service import get_chat_history_boundary
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
@@ -922,22 +921,7 @@ async def get_chat_history_handler(
             for msg in messages_data
         ]
 
-        # Include the chat-history context boundary if one has been set for this chat.
-        boundary_message_id: str | None = None
-        project_id_str = chat_session.get("project_id")
-        if project_id_str:
-            try:
-                boundary = get_chat_history_boundary(
-                    tenant_id=str(tenant_id),
-                    project_id=UUID(str(project_id_str)),
-                    chat_id=chat_id,
-                )
-                if boundary:
-                    boundary_message_id = boundary.get("boundary_message_id")
-            except Exception:
-                pass  # Non-fatal — icon just won't restore
-
-        return ConversationHistoryResponse(messages=messages, boundary_message_id=boundary_message_id)
+        return ConversationHistoryResponse(messages=messages)
 
     except HTTPException:
         # Re-raise HTTPException as-is

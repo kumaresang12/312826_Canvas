@@ -106,13 +106,14 @@ const JourneyPage: React.FC = () => {
     } catch { /* ignore */ }
     const stored = getChatIdsFromPersistedTabs(storedTabs);
     const activeChatTabKey = sessionStorage.getItem("canvas-active-chat-tab");
-    // Only trust canvas-active-chat-tab if it is valid for this session:
-    // - a chat id that exists in persistedTabs, OR
-    // - a ui: kind (e.g. "ui:projects") which is always valid when persistedTabs is non-empty.
+    // Trust canvas-active-chat-tab as long as persistedTabs is non-empty — it means
+    // Canvas persisted tabs before this refresh, so this is a genuine page reload.
+    // A ui: tab key is valid whenever any tabs exist (storedTabs.length > 0).
+    // A chat id key is valid when that chat id is in persistedTabs.
     const isUiTab = activeChatTabKey?.startsWith("ui:") ?? false;
     const hasValidActiveChatTabKey =
       activeChatTabKey != null &&
-      (isUiTab ? stored.length > 0 : stored.includes(activeChatTabKey));
+      (isUiTab ? storedTabs.length > 0 : stored.includes(activeChatTabKey));
     if (!hasValidActiveChatTabKey) {
       // Stale or missing — remove so initializePlayground won't read it.
       sessionStorage.removeItem("canvas-active-chat-tab");
@@ -151,12 +152,24 @@ const JourneyPage: React.FC = () => {
   const handleChatTabClosed = useCallback((chatId: string) => {
     removePersistedTab(`chat:${chatId}`);
 
-    // Deleting the active chat → navigate home. A non-active chat just drops its
-    // tab; currentChatID stays put so the current view is left untouched.
+    // Non-active tab closed — current view stays untouched.
     if (currentChatIDRef.current !== chatId) return;
 
-    setCurrentChatID(null);
-    navigateRef.current(ROUTE_PATHS.HOME, { replace: true });
+    // Active tab closed — navigate to the nearest remaining tab, or home if none left.
+    const remaining = getChatIdsFromPersistedTabs(
+      useCanvasSessionStore.getState().persistedTabs,
+    );
+    const fallbackId = remaining.find((id) => id !== chatId);
+    if (fallbackId) {
+      setCurrentChatID(fallbackId);
+      navigateRef.current(`${ROUTE_PATHS.PLAYGROUND}/${fallbackId}`, {
+        replace: true,
+        state: { sessionId: fallbackId, chatInitiator: "journey-page" },
+      });
+    } else {
+      setCurrentChatID(null);
+      navigateRef.current(ROUTE_PATHS.HOME, { replace: true });
+    }
   }, [removePersistedTab]);
 
   // Initialize active chat session for playground route.
