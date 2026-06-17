@@ -1110,6 +1110,7 @@ async def api_save_promptlibrary_template(
                 creator_name=actor_name,
                 approver_id=request.approver_id,
                 approver_name=request.approver_name,
+                tenant_id=tenant_id,
             )
         elif request.template_type == TemplateType.PROMPT:
             template = create_prompt_template_for_user(
@@ -1159,7 +1160,7 @@ async def api_save_promptlibrary_template(
             _project_id_for_task = str(template.get("project_id") or "") if isinstance(template, dict) else ""
             _project_name_for_task = str(template.get("project_name") or request.template_name)
 
-            if _journey_id_for_task and _project_id_for_task:
+            if _journey_id_for_task:
                 try:
                     worklist_task = create_template_approval_worklist_task(
                         tenant_id=tenant_id,

@@ -1630,6 +1630,7 @@ def create_journey_template_for_user(
     creator_name: str | None = None,
     approver_id: str | None = None,
     approver_name: str | None = None,
+    tenant_id: str | None = None,
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
@@ -1648,17 +1649,40 @@ def create_journey_template_for_user(
 
             source_journey_id = draft.journey_id
 
-            # Fetch the journey record unconditionally so it is always available
-            # for the return value (project_id) regardless of visibility.
+            # Verify the journey belongs to this tenant.
             journey_record = session.exec(
-                select(Journey).where(Journey.journey_id == source_journey_id)
+                select(Journey).where(
+                    Journey.journey_id == source_journey_id,
+                    Journey.tenant_id == tenant_id,
+                )
             ).first()
 
-            # The same journey may only be submitted as a template once.
+            if not journey_record:
+                raise NotFoundError(
+                    message="Journey not found",
+                    resource="journey",
+                )
+
+            # Verify the calling user owns this journey via their chat session.
+            if creator_id:
+                owner_link = session.exec(
+                    select(JourneyChatSession).where(
+                        JourneyChatSession.journey_id == source_journey_id,
+                        JourneyChatSession.user_id == creator_id,
+                    )
+                ).first()
+                if not owner_link:
+                    raise NotFoundError(
+                        message="Journey not found",
+                        resource="journey",
+                    )
+
+            # The same journey may only be submitted as a template once (excluding archived).
             # Copy the journey first if a second template is needed.
             existing = session.exec(
                 select(JourneyTemplate).where(
-                    JourneyTemplate.source_journey_id == source_journey_id
+                    JourneyTemplate.source_journey_id == source_journey_id,
+                    JourneyTemplate.is_archived == False,
                 )
             ).first()
             if existing:
@@ -1916,6 +1940,16 @@ def prepare_template_journey(
         created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
     )
     chat_id = chat_session["chat_id"]
+
+    # Tag the chat session as "template" so IH can identify it as a template-backed journey.
+    with Session(engine) as _sess:
+        _cs = _sess.exec(
+            select(ChatSession).where(ChatSession.chat_id == UUID(str(chat_id)))
+        ).first()
+        if _cs is not None:
+            _cs.type = "template"
+            _sess.add(_cs)
+            _sess.commit()
 
     chat_title = f"Journey from template: {template_name}"
     try:
