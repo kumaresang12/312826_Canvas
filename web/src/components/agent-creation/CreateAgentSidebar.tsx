@@ -37,7 +37,7 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
     <aside className="agent-creation-sidebar">
       <div className="agent-creation-sidebar__header">
         <h3 className="agent-creation-sidebar__title">
-          {isEditing ? t("sidebar.updateAgent") : t("sidebar.createAgent")}
+          {isEditing ? t("sidebar?.updateAgent") : t("sidebar?.createAgent")}
         </h3>
         <div className="agent-creation-sidebar__progress-bar-track">
           <div
@@ -50,7 +50,7 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
           />
         </div>
         <span className="agent-creation-sidebar__progress">
-          {t("sidebar.progressCompleted", { percent: progressPercent })}
+          {t("sidebar?.progressCompleted", { percent: progressPercent })}
         </span>
       </div>
       <div className="agent-creation-sidebar__divider" aria-hidden="true" />
@@ -58,7 +58,7 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
       <nav
         className="agent-creation-sidebar__steps"
         role="navigation"
-        aria-label={t("sidebar.stepsNavAria")}
+        aria-label={t("sidebar?.stepsNavAria")}
       >
         {STEP_ORDER.map((step) => {
           const stepInfo = AGENT_CREATION_STEPS[step];

@@ -25,9 +25,9 @@ export const CTAMetadataRenderer: React.FC<CTAMetadataRendererProps> = ({
 
   const demoButtons = useMemo<CTAButton[]>(
     () => [
-      { label: t('cta.downloadPdf'), value: 'Download as PDF' },
-      { label: t('cta.sharePresentation'), value: 'Share Presentation with team' },
-      { label: t('cta.preview'), value: 'Preview' },
+      { label: t('cta?.downloadPdf'), value: 'Download as PDF' },
+      { label: t('cta?.sharePresentation'), value: 'Share Presentation with team' },
+      { label: t('cta?.preview'), value: 'Preview' },
     ],
     [t],
   );
@@ -49,7 +49,7 @@ export const CTAMetadataRenderer: React.FC<CTAMetadataRendererProps> = ({
   if (resolvedButtons.length === 0) return null;
 
   return (
-    <div className="app-chat__cta-wrapper" role="group" aria-label={t('cta.quickActionsAria')}>
+    <div className="app-chat__cta-wrapper" role="group" aria-label={t('cta?.quickActionsAria')}>
       {resolvedButtons.map((btn, index) => (
         <button
           key={`${btn.value}-${index}`}

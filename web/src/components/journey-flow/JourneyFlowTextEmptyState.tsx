@@ -25,8 +25,8 @@ const JourneyFlowTextEmptyState: React.FC = () => {
         <div className="journey-flow-empty__icon" aria-hidden>
           <img src={JOURNEY_HEXAGON_ICON} alt="" className="svg-icon" width={20} height={20} />
         </div>
-        <h2 className="journey-flow-empty__title">{t('journey.title')}</h2>
-        <p className="journey-flow-empty__subtitle">{t('journey.subtitle')}</p>
+        <h2 className="journey-flow-empty__title">{t('journey?.title')}</h2>
+        <p className="journey-flow-empty__subtitle">{t('journey?.subtitle')}</p>
       </div>
     </div>
   );

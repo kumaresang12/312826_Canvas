@@ -1,0 +1,503 @@
+{
+  "projects": {
+    "title": "Projekte",
+    "subtitle": "Verwalten und verfolgen Sie alle Ihre Transformationsinitiativen",
+    "createProject": "Projekt erstellen",
+    "searchPlaceholder": "Projekte oder Kunden suchen...",
+    "filters": {
+      "all": "Alle",
+      "createdByMe": "Von mir erstellt",
+      "assignedToMe": "Mir zugewiesen"
+    },
+    "aria": {
+      "viewProject": "Projekt anzeigen",
+      "addToFavorites": "Zu Favoriten hinzufügen",
+      "removeFromFavorites": "Aus Favoriten entfernen",
+      "moreOptions": "Weitere Optionen",
+      "openProject": "Projekt öffnen",
+      "folderIcon": "Ordner",
+      "searchIcon": "Suche",
+      "calendarIcon": "Kalender"
+    }
+  },
+  "favorites": {
+    "title": "Favoriten",
+    "subtitle": "Ihre am häufigsten genutzten Elemente an einem Ort",
+    "searchPlaceholder": "Favoriten durchsuchen...",
+    "sortBy": "Sortieren nach",
+    "sortOptions": {
+      "mostRecentlyFavorited": "Zuletzt favorisiert",
+      "lastAccessed": "Zuletzt aufgerufen"
+    },
+    "marketplaceFilterLabel": "Marketplace-Typfilter",
+    "marketplaceFilterOptions": {
+      "all": "Alle",
+      "agents": "Agents",
+      "tools": "Tools",
+      "mcps": "MCPs"
+    },
+    "tabs": {
+      "all": "Alle",
+      "project": "Projekte",
+      "chatSession": "Chat-Sitzungen"
+    },
+    "metadata": {
+      "agentName": "Agent-Name",
+      "projectName": "Projektname",
+      "clientName": "Kundenname",
+      "toolName": "Tool-Name",
+      "standalone": "Eigenständig",
+      "independent": "Unabhängig"
+    },
+    "messages": {
+      "removedFromFavorites": "Aus der Favoritenliste entfernt",
+      "failedToRemoveFavorites": "Entfernen aus Favoriten fehlgeschlagen",
+      "failedToLoadFavorites": "Favoriten konnten nicht geladen werden",
+      "failedToRefreshFavorites": "Favoriten konnten nicht aktualisiert werden",
+      "failedToRemoveFavorite": "Favorit konnte nicht entfernt werden",
+      "untitled": "Ohne Titel",
+      "untitledFallback": "Ohne Titel",
+      "noDescriptionAvailable": "Keine Beschreibung verfügbar.",
+      "lastAccessDate": "Letzter Zugriff:"
+    },
+    "entityLabel": {
+      "project": "Projekt",
+      "chatSession": "Chat-Sitzung",
+      "agent": "Agent",
+      "tool": "Tool",
+      "marketplace": "Marketplace",
+      "default": "Favoritenelement"
+    },
+    "aria": {
+      "removeFromFavorites": "Aus Favoriten entfernen",
+      "sortBy": "Sortieren nach",
+      "sortOptions": "Sortieroptionen",
+      "marketplaceFilterOptions": "Marketplace-Filteroptionen"
+    }
+  },
+  "journey": {
+    "errorTitle": "Fehler",
+    "retry": "Erneut versuchen",
+    "dismissErrorAria": "Fehler schließen",
+    "sessionInitError": "Chat-Sitzung konnte nicht initialisiert werden. Bitte versuchen Sie es erneut."
+  },
+  "promptLibrary": {
+    "title": "Bibliothek",
+    "backToHomeAria": "Zurück zur Startseite",
+    "sidebarTitle": "Bibliothek filtern",
+    "clearAll": "Alle löschen",
+    "filterLibraryAria": "Bibliothek filtern",
+    "filterPromptsAria": "Prompts filtern",
+    "libraryType": "Bibliothekstyp",
+    "buyerPersona": "Buyer Persona",
+    "roles": "Rollen",
+    "industry": "Branche",
+    "searchPlaceholder": "Suchen",
+    "resultsCount": "Anzeige {{shown}} von {{total}} Ergebnis{{suffix}} (Seite {{page}} von {{totalPages}})",
+    "cardsAria": "Prompt-Karten",
+    "emptyTemplates": "Keine Vorlagen gefunden. Passen Sie Ihre Filter an.",
+    "errors": {
+      "loadTemplatesTitle": "Vorlagen konnten nicht geladen werden",
+      "loadTemplatesMessage": "Vorlagen konnten nicht abgerufen werden. Bitte versuchen Sie es erneut.",
+      "startSessionTitle": "Sitzung konnte nicht gestartet werden",
+      "startSessionMessage": "Neue Sitzung konnte nicht erstellt werden. Bitte versuchen Sie es erneut."
+    },
+    "tabs": {
+      "all": "Alle",
+      "journey": "Journey",
+      "prompts": "Prompt"
+    }
+  },
+  "login": {
+    "sessionExpiredTitle": "Sitzung abgelaufen",
+    "sessionExpiredMessage": "Bitte melden Sie sich erneut an.",
+    "brandAlt": "REINVENTION.AI",
+    "aiDriven": "KI-GESTEUERT",
+    "heroTitle": "Reinvention",
+    "heroSubtitle": "Intelligenter neu erfinden mit KI",
+    "cardTitle": "Mit KI starten",
+    "loginWithSso": "Login with SSO",
+    "havingTrouble": "Probleme bei der Anmeldung?",
+    "contactSupport": "Contact IT Support"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Seite nicht gefunden",
+    "description": "Die gesuchte Seite existiert nicht oder wurde verschoben.",
+    "goBackHome": "Zurück zur Startseite"
+  },
+  "unauthorized": {
+    "title": "Zugriff verweigert",
+    "description": "Sie haben keine Berechtigung, auf diese Ressource zuzugreifen.",
+    "pageDescription": "Sie haben keine Berechtigung, auf diese Seite zuzugreifen."
+  },
+  "logout": {
+    "title": "Erfolgreich abgemeldet",
+    "description": "Sie wurden erfolgreich von Ihrem Konto abgemeldet.",
+    "backToLogin": "Zurück zur Anmeldung"
+  },
+  "canvasEditor": {
+    "title": "Canvas Editor",
+    "stats": "Knoten: {{nodes}} | Verbindungen: {{connections}}"
+  },
+  "agentDetail": {
+    "loading": "Agent wird geladen…",
+    "failedToLoad": "Agent konnte nicht geladen werden",
+    "notFound": "Agent nicht gefunden",
+    "backToAgents": "Zurück zu Agents"
+  },
+  "amsDashboard": {
+    "selectIncident": "Wählen Sie einen Incident aus, um dessen Chat-Bereich zu öffnen."
+  },
+  "agents": {
+    "title": "Agents",
+    "subtitle": "Verwalten und testen Sie Ihre bereitgestellten KI-Agents",
+    "createAgent": "Agent erstellen",
+    "searchPlaceholder": "Agents suchen...",
+    "filters": {
+      "all": "Alle",
+      "ready": "Bereit",
+      "published": "Veröffentlicht",
+      "failed": "Fehlgeschlagen"
+    },
+    "status": {
+      "ready": "Bereit",
+      "published": "Veröffentlicht",
+      "failed": "Fehlgeschlagen",
+      "building": "Wird erstellt",
+      "updating": "Wird aktualisiert"
+    },
+    "loading": "Agents werden geladen...",
+    "errorPrefix": "Fehler:",
+    "failedToLoad": "Agents konnten nicht geladen werden",
+    "empty": {
+      "noAgentsYet": "Noch keine Agents",
+      "noResultsFound": "Keine Ergebnisse gefunden",
+      "noSearchMatch": "Keine Agents entsprechen „{{query}}“",
+      "createFirst": "Erstellen Sie Ihren ersten Agent, um zu beginnen"
+    },
+    "noDescription": "Keine Beschreibung angegeben.",
+    "open": "Öffnen",
+    "openArrow": "Öffnen →",
+    "deleting": "Wird gelöscht...",
+    "delete": "Löschen",
+    "aria": {
+      "agentIcon": "Agent",
+      "searchIcon": "Suche",
+      "moreOptions": "Weitere Optionen",
+      "noAgents": "Keine Agents"
+    }
+  },
+  "home": {
+    "heroTitle": "Reinvent",
+    "promptLibraryLink": "Prompt Library",
+    "carouselAria": "Funktions-Karussell",
+    "slideAria": "Folie {{current}} von {{total}}",
+    "goToSlideAria": "Zu Folie {{n}} gehen, {{headline}}",
+    "inputPlaceholder": "Fragen Sie alles",
+    "agentLabel": "Agent",
+    "modelLabel": "Modell",
+    "agentOptions": {
+      "agent": "Agent",
+      "plan": "Plan",
+      "ask": "Ask"
+    },
+    "attachFileAria": "Datei anhängen",
+    "sendAria": "Senden",
+    "projectChipAria": "Projekt: {{name}}",
+    "removeProjectAria": "Projekt {{name}} entfernen",
+    "initialMessage": "Hallo",
+    "slides": {
+      "whatsNext": {
+        "headline": "WAS KOMMT ALS NÄCHSTES.",
+        "features": [
+          {
+            "text": "Entwerfen Sie ein ",
+            "highlight": "Enterprise-Resilienzprogramm",
+            "suffix": ", um die Prognoseglaubwürdigkeit wiederherzustellen"
+          },
+          {
+            "text": "Identifizieren Sie ",
+            "highlight": "White-Space- und Wachstumschancen",
+            "suffix": ""
+          },
+          {
+            "text": "Erkennen Sie ",
+            "highlight": "KI-gestützte Kostensenkungspotenziale",
+            "suffix": " in Unternehmensfunktionen"
+          }
+        ]
+      },
+      "futureOfWork": {
+        "headline": "DIE ZUKUNFT DER ARBEIT.",
+        "features": [
+          {
+            "text": "Entwerfen Sie ",
+            "highlight": "End-to-End-Lösungsarchitekturen",
+            "suffix": " in Minuten"
+          },
+          {
+            "text": "Erstellen Sie ",
+            "highlight": "echte Anwendungen, KI-Agents",
+            "suffix": " und Workflows"
+          },
+          {
+            "text": "Schätzen Sie ",
+            "highlight": "Kosten, Aufwand und Zeitpläne",
+            "suffix": " mit Vertrauen"
+          }
+        ]
+      },
+      "continuouslyEverywhere": {
+        "headline": "KONTINUIERLICH. ÜBERALL.",
+        "features": [
+          {
+            "text": "Finden Sie andere Kunden, ",
+            "highlight": "bei denen diese Lösung Mehrwert liefert",
+            "suffix": ""
+          },
+          {
+            "text": "Standardisieren Sie diesen ",
+            "highlight": "Ansatz zu einer",
+            "suffix": " Referenzarchitektur"
+          },
+          {
+            "text": "Generieren Sie ",
+            "highlight": "kundenspezifische Narration",
+            "suffix": " oder Erkenntnisse"
+          }
+        ]
+      }
+    }
+  },
+  "worklist": {
+    "title": "Meine Arbeitsliste",
+    "subtitle": "Ihnen zugewiesene Aufgaben über alle Projekte hinweg",
+    "filterAria": "Filter",
+    "listViewAria": "Listenansicht",
+    "filters": {
+      "title": "Filter",
+      "client": "KUNDE",
+      "project": "PROJEKT",
+      "task": "AUFGABE"
+    },
+    "columns": {
+      "client": "Kunde",
+      "project": "Projekt",
+      "step": "Schritt",
+      "task": "Aufgabe",
+      "status": "Status"
+    },
+    "taskTypes": {
+      "Review": "Prüfung",
+      "Approve": "Genehmigung",
+      "Provide Input": "Eingabe bereitstellen"
+    },
+    "status": {
+      "Completed": "Abgeschlossen",
+      "Mark as Completed": "Als abgeschlossen markieren"
+    },
+    "empty": {
+      "noTasksAlt": "Keine Aufgaben",
+      "noTasksTitle": "Noch keine Aufgaben zugewiesen!",
+      "noTasksDescription": "Ihnen sind derzeit keine Aufgaben zugewiesen.",
+      "noResultsTitle": "Keine Ergebnisse gefunden!",
+      "noResultsQuery": "Wir konnten keine Ergebnisse für „{{query}}“ finden",
+      "noTasksPending": "Keine ausstehenden Aufgaben",
+      "noMatchingTasks": "Keine passenden Aufgaben gefunden"
+    },
+    "errors": {
+      "loadFailed": "Arbeitslisten-Aufgaben konnten nicht geladen werden",
+      "loadTasksMessage": "Aufgaben konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
+      "updateFailed": "Arbeitslisten-Aufgabe konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut",
+      "openSessionFailed": "Sitzung konnte nicht geöffnet werden. Bitte versuchen Sie es erneut"
+    },
+    "toast": {
+      "markedCompleted": "{{projectTitle}} als abgeschlossen markiert",
+      "markedPending": "{{projectTitle}} als ausstehend markiert",
+      "taskStatus": "Aufgabenstatus: {{status}}",
+      "unknownStatus": "unbekannt"
+    },
+    "showingResults": "Anzeige {{start}}–{{end}} von {{total}} Ergebnissen",
+    "openProjectAria": "{{projectTitle}} öffnen"
+  },
+  "worklistOverview": {
+    "manageTrack": "Verwalten und verfolgen",
+    "title": "Arbeitsliste",
+    "titleSuffix": "Übersicht",
+    "assignTask": "Aufgabe zuweisen",
+    "stats": {
+      "totalTasks": "Aufgaben gesamt",
+      "totalSubtext": "über 38 Journeys",
+      "overdue": "Überfällig",
+      "overdueSubtext": "erfordern Aufmerksamkeit",
+      "inProgress": "In Bearbeitung",
+      "inProgressSubtext": "derzeit aktiv",
+      "completed": "Abgeschlossen",
+      "completedSubtext": "in diesem Zeitraum"
+    },
+    "tabs": {
+      "all": "Alle Aufgaben",
+      "assignedToMe": "Mir zugewiesen",
+      "assignedByMe": "Von mir zugewiesen"
+    },
+    "searchPlaceholder": "Aufgaben suchen...",
+    "filter": "Filter",
+    "columns": {
+      "task": "Aufgabe",
+      "journeyPhase": "Journey / Phase",
+      "assignee": "Zugewiesen an",
+      "dueDate": "Fälligkeitsdatum",
+      "priority": "Priorität",
+      "status": "Status"
+    },
+    "priority": {
+      "High": "Hoch",
+      "Medium": "Mittel",
+      "Low": "Niedrig"
+    },
+    "status": {
+      "In Progress": "In Bearbeitung",
+      "To Do": "Zu erledigen",
+      "Overdue": "Überfällig",
+      "In Review": "In Prüfung"
+    },
+    "assignedBy": "von {{name}}",
+    "noSearchMatch": "Keine Aufgaben entsprechen Ihrer Suche.",
+    "showingTasks": "Anzeige {{shown}} von {{total}} Aufgaben"
+  },
+  "earlyPreview": {
+    "brandAlt": "REINVENTION.AI",
+    "introAria": "Early-Preview-Übersicht",
+    "heroTitle": "Reinvention.AI",
+    "heroTitleAria": "Reinvention.AI",
+    "tagline": "Lassen Sie KI für Sie neu erfinden",
+    "description": "Reinvention.AI ist Accentures einheitliche, KI-gestützte Plattform zur Beschleunigung der Reinvention für Kunden. Die Plattform integriert und orchestriert die besten Accenture- und Ökosystem-Assets, um eine nahtlose Reinvention-Journey zu liefern",
+    "formAria": "Early-Preview-Zugangsformular",
+    "cardTitle": "Reinvention.AI Early Preview",
+    "cardSubtitle": "Formular absenden, um Zugang zu erhalten",
+    "placeholders": {
+      "email": "E-Mail",
+      "businessUnit": "Business Unit",
+      "industry": "Branche",
+      "country": "Land"
+    },
+    "emailAria": "E-Mail",
+    "consentAria": "Einwilligung zur Verarbeitung personenbezogener Daten",
+    "consentCopy": "Ich willige in die Verarbeitung meiner personenbezogenen Daten zur Verwaltung meiner Anfrage für den Early-Preview-Zugang zu Reinvention.AI ein",
+    "submittedCopy": "Vielen Dank für Ihre Übermittlung. Wir haben Ihre Anfrage erfolgreich erhalten. Unser Team wird die Details prüfen und sich mit weiteren Informationen bei Ihnen melden.",
+    "validation": {
+      "fillAllFields": "Bitte füllen Sie alle Pflichtfelder aus.",
+      "emailMaxLength": "E-Mail darf höchstens 254 Zeichen lang sein.",
+      "invalidEmail": "Bitte geben Sie eine gültige E-Mail-Adresse ein.",
+      "businessUnitMaxLength": "Business Unit darf höchstens 255 Zeichen lang sein.",
+      "industryMaxLength": "Branche darf höchstens 1000 Zeichen lang sein.",
+      "countryMaxLength": "Land darf höchstens 255 Zeichen lang sein.",
+      "disallowedCharacters": "Die Eingabe enthält nicht zulässige Zeichen.",
+      "consentRequired": "Bitte akzeptieren Sie die Einwilligung, um fortzufahren.",
+      "submitFailed": "Ihre Anfrage konnte derzeit nicht übermittelt werden. Bitte überprüfen Sie Ihre Angaben und versuchen Sie es erneut."
+    }
+  },
+  "promptCard": {
+    "journeyName": "Journey-Name",
+    "promptName": "Prompt-Name",
+    "seeMore": "Mehr anzeigen",
+    "seeLess": "Weniger anzeigen",
+    "cardTagsAria": "Karten-Tags"
+  },
+  "marketplace": {
+    "title": "Marketplace",
+    "subtitle": "Entdecken, bereitstellen und verwalten Sie intelligente KI-Agents",
+    "projectWorkspace": "Projekt-Workspace",
+    "tabs": {
+      "all": "Alle Agents",
+      "tenants": "Nach Mandant",
+      "mine": "Empfohlen"
+    },
+    "search": "Suchen",
+    "searchAgents": "Agents suchen",
+    "profile": "Profil",
+    "configure": "Konfigurieren",
+    "about": "Über",
+    "capabilities": "Fähigkeiten",
+    "useCases": "Anwendungsfälle",
+    "performance": "Leistung",
+    "integrations": "Integrationen",
+    "inputs": "Eingaben",
+    "outputs": "Ausgaben",
+    "similarAgents": "Ähnliche Agents",
+    "noSimilarAgents": "Keine ähnlichen Agents verfügbar.",
+    "agentDetails": "Agent-Details",
+    "defineNextAction": "Nächste Aktion definieren",
+    "useThisAgent": "Diesen Agent verwenden",
+    "free": "KOSTENLOS",
+    "loadingAgents": "Marketplace-Agents werden geladen...",
+    "noSearchMatch": "Keine Agents entsprechen Ihrer Suche.",
+    "noAgentAvailable": "Kein Agent verfügbar",
+    "noAgentToDisplay": "Derzeit sind keine Agents anzuzeigen",
+    "installed": "Installiert",
+    "selectProvider": "Anbieter auswählen",
+    "selectModel": "Modell auswählen",
+    "unavailableTitle": "Marketplace nicht verfügbar",
+    "unavailableMessage": "Der Marketplace ist derzeit nicht verfügbar. Versuchen Sie es später erneut.",
+    "modelTab": "Modell",
+    "aria": {
+      "detailsTabs": "Agent-Detail-Tabs",
+      "closeDetails": "Details schließen",
+      "closeMarketplace": "Marketplace schließen",
+      "filterAgents": "Agents filtern",
+      "backToStepConfig": "Zurück zur Schrittkonfiguration",
+      "searchAgents": "Agents suchen",
+      "expandMarketplace": "Marketplace erweitern",
+      "openAgentDetails": "Details für {{name}} öffnen",
+      "previewAgent": "{{name}} in der Vorschau anzeigen"
+    }
+  },
+  "commitDiff": {
+    "changedFilesPlaceholder": "Geänderte Dateien erscheinen hier nach dem Vergleich von Commits.",
+    "loadingDiff": "Diff wird geladen…",
+    "noDiffLoaded": "Kein Diff geladen.",
+    "baseShaUnavailable": "Basis-Commit-SHA ist für den Vergleich nicht verfügbar.",
+    "noPrFiles": "Keine geänderten Dateien in Pull-Request-Metadaten gefunden.",
+    "noChangedFiles": "Keine geänderten Dateien zwischen den ausgewählten Commits gefunden.",
+    "loadFileDiffFailed": "Datei-Diff konnte nicht geladen werden.",
+    "loadCommitDiffFailed": "Commit-Diff konnte nicht geladen werden.",
+    "loadDiffDetailsFailed": "Diff-Details konnten nicht geladen werden.",
+    "fetchCommitShasFailed": "Commit-SHAs konnten nicht abgerufen werden: HTTP {{status}}",
+    "fetchFileContentFailed": "Dateiinhalt konnte nicht abgerufen werden: HTTP {{status}}",
+    "fetchBaseCommitFailed": "Basis-Commit konnte nicht abgerufen werden: HTTP {{status}}",
+    "fetchHeadCommitFailed": "Head-Commit konnte nicht abgerufen werden: HTTP {{status}}"
+  },
+  "collections": {
+    "title": "Sammlungen",
+    "subtitle": "Ihre gespeicherten Elemente",
+    "addToCollection": "Zur Sammlung hinzufügen",
+    "filters": {
+      "all": "Alle",
+      "agents": "Agents",
+      "projects": "Projekte",
+      "tools": "Tools"
+    },
+    "searchPlaceholder": "Sammlungen suchen...",
+    "typeLabels": {
+      "agent": "Agent",
+      "project": "Projekt",
+      "tool": "Tool"
+    },
+    "showingCount": "Anzeige {{shown}} von {{total}} Elementen",
+    "aria": {
+      "plusIcon": "plus",
+      "searchIcon": "Suche",
+      "gridView": "Raster",
+      "listView": "Liste",
+      "options": "Optionen",
+      "globeIcon": "Globus",
+      "zapIcon": "Blitz",
+      "folderIcon": "Ordner",
+      "usersIcon": "Benutzer",
+      "wrenchIcon": "Schraubenschlüssel",
+      "fileIcon": "Datei",
+      "shieldIcon": "Schild"
+    }
+  }
+}

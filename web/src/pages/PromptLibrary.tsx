@@ -697,9 +697,9 @@ const PromptLibrary: React.FC = () => {
   const [isLoading, setIsLoading] = React.useState(false);
   const [isInitialLoad, setIsInitialLoad] = React.useState(true);
   const translatedPromptTabLabel: Record<PromptTab, string> = {
-    ALL: tPages("promptLibrary.tabs.all"),
-    Journey: tPages("promptLibrary.tabs.journey"),
-    Prompts: tPages("promptLibrary.tabs.prompts"),
+    ALL: tPages("promptLibrary?.tabs?.all"),
+    Journey: tPages("promptLibrary?.tabs?.journey"),
+    Prompts: tPages("promptLibrary?.tabs?.prompts"),
   };
 
   React.useEffect(() => {
@@ -851,8 +851,8 @@ const PromptLibrary: React.FC = () => {
           setIsLoading(false);
           setIsInitialLoad(false);
           setErrorToast({
-            title: tPages("promptLibrary.errors.loadTemplatesTitle"),
-            message: tPages("promptLibrary.errors.loadTemplatesMessage"),
+            title: tPages("promptLibrary?.errors?.loadTemplatesTitle"),
+            message: tPages("promptLibrary?.errors?.loadTemplatesMessage"),
           });
         }
       });
@@ -926,8 +926,8 @@ const PromptLibrary: React.FC = () => {
     } catch {
       setIsCreatingSession(false);
       setErrorToast({
-        title: tPages("promptLibrary.errors.startSessionTitle"),
-        message: tPages("promptLibrary.errors.startSessionMessage"),
+        title: tPages("promptLibrary?.errors?.startSessionTitle"),
+        message: tPages("promptLibrary?.errors?.startSessionMessage"),
       });
     }
   };
@@ -955,7 +955,7 @@ const PromptLibrary: React.FC = () => {
           <div className="prompt-library-title-row">
             <button
               type="button"
-              aria-label={tPages("promptLibrary.backToHomeAria")}
+              aria-label={tPages("promptLibrary?.backToHomeAria")}
               className="prompt-library-back-btn"
               onClick={() => navigate(ROUTE_PATHS.HOME)}
             >
@@ -966,7 +966,7 @@ const PromptLibrary: React.FC = () => {
               as="h1"
               className="prompt-library-title text-text-primary"
             >
-              {tPages("promptLibrary.title")}
+              {tPages("promptLibrary?.title")}
             </Typography>
           </div>
 
@@ -1001,10 +1001,10 @@ const PromptLibrary: React.FC = () => {
         {/* <div className="prompt-library-tabs-divider" aria-hidden="true" /> */}
 
         <div className="prompt-library-layout">
-          <aside className="prompt-library-sidebar" aria-label={tPages("promptLibrary.filterLibraryAria")}>
+          <aside className="prompt-library-sidebar" aria-label={tPages("promptLibrary?.filterLibraryAria")}>
             <div className="prompt-library-sidebar-header">
               <Typography className="prompt-library-sidebar-title">
-                {tPages("promptLibrary.sidebarTitle")}
+                {tPages("promptLibrary?.sidebarTitle")}
               </Typography>
 
               <div className="prompt-library-sidebar-meta">
@@ -1022,7 +1022,7 @@ const PromptLibrary: React.FC = () => {
                     className="prompt-library-clear-all"
                     onClick={handleClearAllFilters}
                   >
-                    {tPages("promptLibrary.clearAll")}
+                    {tPages("promptLibrary?.clearAll")}
                   </button>
                 )}
               </div>
@@ -1031,7 +1031,7 @@ const PromptLibrary: React.FC = () => {
             <div
               className="prompt-library-filter-bar"
               role="group"
-              aria-label={tPages("promptLibrary.filterPromptsAria")}
+              aria-label={tPages("promptLibrary?.filterPromptsAria")}
             >
               <div className="prompt-library-filter-group">
                 <button
@@ -1042,7 +1042,7 @@ const PromptLibrary: React.FC = () => {
                 >
                   <span className="prompt-library-multiselect-trigger-content">
                     <span className="prompt-library-multiselect-label">
-                      {tPages("promptLibrary.libraryType")}
+                      {tPages("promptLibrary?.libraryType")}
                     </span>
                   </span>
                   <LuChevronDown className="prompt-library-multiselect-caret" />
@@ -1066,7 +1066,7 @@ const PromptLibrary: React.FC = () => {
 
               <div className="prompt-library-filter-group">
                 <BuyerPersonaDropdown
-                  label={tPages("promptLibrary.buyerPersona")}
+                  label={tPages("promptLibrary?.buyerPersona")}
                   selectedValues={selectedBuyerPersonas}
                   onApply={setSelectedBuyerPersonas}
                 />
@@ -1074,7 +1074,7 @@ const PromptLibrary: React.FC = () => {
 
               <div className="prompt-library-filter-group">
                 <MultiSelectDropdown
-                  label={tPages("promptLibrary.roles")}
+                  label={tPages("promptLibrary?.roles")}
                   options={sellerRoleOptions}
                   selectedValues={selectedSellerRoles}
                   onApply={setSelectedSellerRoles}
@@ -1083,7 +1083,7 @@ const PromptLibrary: React.FC = () => {
 
               <div className="prompt-library-filter-group">
                 <MultiSelectDropdown
-                  label={tPages("promptLibrary.industry")}
+                  label={tPages("promptLibrary?.industry")}
                   options={industryOptions}
                   selectedValues={selectedIndustries}
                   onApply={setSelectedIndustries}
@@ -1107,13 +1107,13 @@ const PromptLibrary: React.FC = () => {
                   type="text"
                   value={searchValue}
                   onChange={(event) => setSearchValue(event.target.value)}
-                  placeholder={tPages("promptLibrary.searchPlaceholder")}
+                  placeholder={tPages("promptLibrary?.searchPlaceholder")}
                   className="prompt-library-search-input"
                 />
               </label>
               {shouldShowResultsCount && apiResponse && (
                 <p className="prompt-library-results-count" aria-live="polite">
-                  {tPages("promptLibrary.resultsCount", {
+                  {tPages("promptLibrary?.resultsCount", {
                     shown: allPrompts.length,
                     total: apiResponse.total,
                     suffix: apiResponse.total !== 1 ? "s" : "",
@@ -1124,7 +1124,7 @@ const PromptLibrary: React.FC = () => {
               )}
             </div>
 
-            <section className="prompt-library-grid" aria-label={tPages("promptLibrary.cardsAria")}>
+            <section className="prompt-library-grid" aria-label={tPages("promptLibrary?.cardsAria")}>
               {isLoading && isInitialLoad && (
                 <div
                   style={{
@@ -1146,7 +1146,7 @@ const PromptLibrary: React.FC = () => {
                     padding: "2rem",
                   }}
                 >
-                  <p>{tPages("promptLibrary.emptyTemplates")}</p>
+                  <p>{tPages("promptLibrary?.emptyTemplates")}</p>
                 </div>
               )}
               {allPrompts.map((prompt) => (
@@ -1168,7 +1168,7 @@ const PromptLibrary: React.FC = () => {
                     onClick={handleLoadMore}
                     disabled={isLoading}
                   >
-                    <span>{isLoading ? t("loading.more") : t("loading.loadMore")}</span>
+                    <span>{isLoading ? t("loading?.more") : t("loading?.loadMore")}</span>
                     <LuArrowDown
                       className="prompt-library-load-more-icon"
                       aria-hidden="true"

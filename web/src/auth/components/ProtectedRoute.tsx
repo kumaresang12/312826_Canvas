@@ -33,7 +33,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
   }, [status, location.pathname, location.search, location.hash]);
 
   if (status === 'loading') {
-    return <Loader textKey="loading.default" />;
+    return <Loader textKey="loading?.default" />;
   }
   if (status === 'error') {
     return <Navigate to={ROUTE_PATHS.UNAUTHORIZED} replace />;
@@ -54,8 +54,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
       return (
         <div className="flex min-h-screen items-center justify-center">
           <div className="rounded-lg bg-bg-canvas p-8 shadow-lg">
-            <h2 className="mb-4 text-xl font-semibold text-red-600">{t('unauthorized.title')}</h2>
-            <p className="text-gray-700">{t('unauthorized.pageDescription')}</p>
+            <h2 className="mb-4 text-xl font-semibold text-red-600">{t('unauthorized?.title')}</h2>
+            <p className="text-gray-700">{t('unauthorized?.pageDescription')}</p>
           </div>
         </div>
       );

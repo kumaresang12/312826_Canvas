@@ -1,0 +1,228 @@
+{
+  "popover": {
+    "close": "閉じる",
+    "addPhase": {
+      "title": "フェーズを追加",
+      "description": "ジャーニーの新しいフェーズを作成",
+      "label": "フェーズ名",
+      "confirmAria": "フェーズを確認して追加"
+    },
+    "addStep": {
+      "title": "新しいステップを追加",
+      "description": "ジャーニーの新しいステップを作成",
+      "label": "ステップ名",
+      "confirmAria": "確認して追加ステップ"
+    }
+  },
+  "labels": {
+    "newActivity": "新しいアクティビティ",
+    "newStep": "新しいステップ",
+    "newSubStep": "新しいサブステップ",
+    "newPhase": "新しいフェーズ"
+  },
+  "placeholders": {
+    "activityName": "アクティビティ名を入力",
+    "description": "説明",
+    "stepName": "ステップ名を入力",
+    "subStepName": "サブステップ名を入力",
+    "phaseName": "フェーズを入力名前"
+  },
+  "menu": {
+    "open": "開く",
+    "addActivity": "アクティビティを追加",
+    "addSubActivity": "サブアクティビティを追加",
+    "addSubStep": "サブステップを追加",
+    "assignMembers": "メンバーを割り当てる",
+    "moveToPhase": "フェーズに移動",
+    "mapAgent": "マップエージェント",
+    "execute": "実行",
+    "copy": "コピー",
+    "deactivate": "非アクティブ化",
+    "teamMembers": "チームメンバー",
+    "share": "共有",
+    "download": "ダウンロード"
+  },
+  "context": {
+    "run": "実行",
+    "configure": "設定",
+    "duplicate": "複製",
+    "edit": "編集",
+    "delete": "削除"
+  },
+  "actions": {
+    "showMore": "もっと表示",
+    "showLess": "表示を少なく",
+    "addPhase": "+ 追加フェーズ",
+    "addStep": "+ ステップの追加",
+    "addStepBelow": "下にステップを追加"
+  },
+  "badges": {
+    "executionCompleted": "実行完了",
+    "draftStep": "下書きステップ",
+    "definedStep": "定義されたステップ",
+    "executionInProgress": "実行中",
+    "executionInProgressShort": "実行中",
+    "readyForExecution": "準備完了実行",
+    "readyForExecutionShort": "実行の準備完了",
+    "agentMissing": "エージェントが行方不明",
+    "cannotBeExecuted": "実行できません",
+    "underReview": "検討中",
+    "info": "情報",
+    "journeyExecuted": "ジャーニーが実行されました"
+  },
+  "nodes": {
+    "start": "開始",
+    "finish": "終了"
+  },
+  "phase": {
+    "label": "フェーズ{{num}}",
+    "titleAria": "フェーズ タイトル",
+    "titleEditableAria": "フェーズ タイトル: {{title}}。クリックして編集します。"
+  },
+  "timer": {
+    "durationCompleted": "完了した旅行期間",
+    "durationRunning": "実行中の旅行期間",
+    "completed": "完了"
+  },
+  "viewToggle": {
+    "canvasView": "キャンバス表示",
+    "previewAfterRun": "旅行の開始後にプレビューが利用可能",
+    "previewClickForJourney": "プレビュー (クリックしてジャーニー)",
+    "journeyClickForPreview": "旅行 (クリックしてプレビュー)",
+    "toggleAria": "プレビューと旅行を切り替えますジャーニー",
+    "save": "保存",
+    "users": "ユーザー",
+    "share": "共有",
+    "download": "ダウンロード"
+  },
+  "summary": {
+    "defaultTitle": "ジャーニープラン",
+    "defaultDescription": "{{count}}+ エージェントを使用したエージェント AI ジャーニー"
+  },
+  "preview": {
+    "title": "プレビュー",
+    "thisStep": "このステップ",
+    "unsavedChanges": "あなた未保存の編集内容があります。ステップを切り替える前に変更を保存または破棄してください。",
+    "openEditorTitle": "コード エディタでリポジトリを開く",
+    "goToEditor": "エディタに移動",
+    "switchToReadOnly": "読み取り専用プレビューに切り替える",
+    "editCollaboratively": "共同編集",
+    "edit": "編集",
+    "view": "表示",
+    "editAfterCompletion": "編集はステップの完了後にのみ有効になります",
+    "manageCollaborators": "管理コラボレーター",
+    "manage": "管理",
+    "expandPhase": "フェーズを展開して実行出力を表示します。",
+    "codeGenerated": "コードは正常に生成され、レビューの準備ができています。",
+    "codeGeneratedHint": "コード エディター ビューで探索できます。",
+    "applicationDeployed": "アプリケーションは正常にデプロイされました。",
+    "applicationAccess": "ここで生成されたアプリケーションにアクセスできます:",
+    "executionNotStartedTitle": "実行は次のとおりです。開始されていません",
+    "failedToLoadContent": "コンテンツのロードに失敗しました。",
+    "selectAnotherStep": "別のステップを選択するか、後でもう一度お試しください。",
+    "noStepPreview": "このステップのプレビューが見つかりません",
+    "selectStepToPreview": "プレビューを表示するにはステップを選択してください",
+    "visualizationImageAlt": "視覚化イメージ",
+    "badge": {
+      "completed": "完了",
+      "inProgress": "進行中",
+      "error": "エラー",
+      "notStarted": "未開始"
+    },
+    "aria": {
+      "phasesSteps": "ジャーニーのフェーズとステップ",
+      "stepPanel": "ステッププレビューパネル"
+    }
+  },
+  "aria": {
+    "close": "閉じる",
+    "addStep": "ステップを追加",
+    "addPhase": "追加フェーズ",
+    "move": "移動",
+    "moreOptions": "その他のオプション",
+    "expandSubSteps": "サブステップを展開",
+    "collapseSubSteps": "サブステップを折りたたむ",
+    "step": "ステップ: {{title}}",
+    "stepActions": "ステップアクション",
+    "savingJourney": "ジャーニーを保存"
+  },
+  "toasts": {
+    "savedTitle": "ジャーニー保存しました",
+    "savedMessage": "このジャーニーの新しいバージョンが保存されました。",
+    "saveFailedTitle": "保存に失敗しました",
+    "saveFailedMessage": "ジャーニーを保存できませんでした。もう一度お試しください。"
+  },
+  "stepConfig": {
+    "title": "設定",
+    "saveStep": "ステップを保存",
+    "savingStep": "ステップを保存しています",
+    "stepLocked": "ステップはロックされています（完了または進行中）",
+    "stepLockedTitle": "完了または進行中のステップは編集できません",
+    "closeStepConfig": "ステップ設定を閉じます",
+    "closeStepList": "ステップリストを閉じます",
+    "resizeStepsList": "サイズを変更しますステップ リスト",
+    "noStepData": "利用可能なステップ データがありません。ステップID: {{stepId}}",
+    "exploreAgents": "エージェントの探索",
+    "completed": "完了",
+    "assignedAgent": "{{agentName}}をステップ「{{stepName}}」に割り当てました"
+  },
+  "stepTabs": {
+    "overview": "概要",
+    "agent": "エージェント",
+    "teamMembers": "チームメンバー",
+    "history": "履歴"
+  },
+  "stepOverview": {
+    "stepName": "ステップ名",
+    "executionMode": "実行モード",
+    "agent": "エージェント",
+    "human": "人間",
+    "description": "説明",
+    "stepType": "ステップタイプ",
+    "executionDateTime": "実行日時",
+    "document": "ドキュメント",
+    "uploadDocuments": "アップロードドキュメント",
+    "dragDropBrowse": "ファイルをドラッグ アンド ドロップするか、クリックして参照します",
+    "dragAndDrop": "ドラッグ アンド ドロップ /",
+    "removeFile": "削除{{fileName}}",
+    "stepTypes": {
+      "task": "タスク",
+      "checkpoint": "チェックポイント",
+      "action": "アクション",
+      "independent": "独立",
+      "dependent": "依存",
+      "parallel": "並列",
+      "container": "コンテナ",
+      "subJourney": "サブジャーニー",
+      "prerequisite": "Pr必須",
+      "decision": "決定",
+      "review": "レビュー"
+    }
+  },
+  "stepExecutionHistory": {
+    "status": "ステータス",
+    "workflow": "ワークフロー",
+    "started": "Stアート済み",
+    "mode": "モード",
+    "actor": "アクター",
+    "statusValues": {
+      "success": "成功",
+      "failed": "失敗",
+      "running": "実行中"
+    }
+  },
+  "hierarchy": {
+    "subPhase": "サブフェーズ",
+    "activity": "アクティビティ",
+    "activities": "アクティビティ",
+    "inProgress": "進行中",
+    "completed": "完了",
+    "yetToStart": "まだ開始していません",
+    "unableToRunSteps": "選択したステップを実行できません。",
+    "moveAlt": "移動",
+    "moreOptionsAlt": "詳細オプション",
+    "stepsAlt": "ステップ",
+    "activitiesAlt": "アクティビティ",
+    "phaseAlt": "フェーズ"
+  }
+}

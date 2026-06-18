@@ -34,7 +34,7 @@ const CanvasMcpPanel: React.FC<CanvasMcpPanelProps> = ({
     <div
       className="canvas-mcp-panel"
       role="region"
-      aria-label={t('canvasPanel.regionLabel')}
+      aria-label={t('canvasPanel?.regionLabel')}
       style={{
         position: "absolute",
         inset: 0,
@@ -47,7 +47,7 @@ const CanvasMcpPanel: React.FC<CanvasMcpPanelProps> = ({
     >
       <div
         role="tabpanel"
-        aria-label={activeTab?.title ?? t('canvasPanel.tabPanelLabel')}
+        aria-label={activeTab?.title ?? t('canvasPanel?.tabPanelLabel')}
         style={{
           flex: 1,
           overflow: "auto",
@@ -72,7 +72,7 @@ const CanvasMcpPanel: React.FC<CanvasMcpPanelProps> = ({
               fontSize: 14,
             }}
           >
-            {t('canvasPanel.selectTab')}
+            {t('canvasPanel?.selectTab')}
           </div>
         )}
       </div>

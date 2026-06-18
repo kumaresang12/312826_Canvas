@@ -51,8 +51,8 @@ export default function AddNewStepPopover({
   defaultStepName,
 }: AddNewStepPopoverProps) {
   const { t } = useTranslation('journey');
-  const resolvedPlaceholder = placeholder ?? t('placeholders.stepName');
-  const resolvedDefaultName = defaultStepName ?? t('labels.newStep');
+  const resolvedPlaceholder = placeholder ?? t('placeholders?.stepName');
+  const resolvedDefaultName = defaultStepName ?? t('labels?.newStep');
   const [stepName, setStepName] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const positionRef = useRef<{
@@ -135,22 +135,22 @@ export default function AddNewStepPopover({
       >
         <div className="add-new-step-popover__header">
           <h2 id="add-new-step-title" className="add-new-step-popover__title">
-            {t('popover.addStep.title')}
+            {t('popover?.addStep?.title')}
           </h2>
           <button
             type="button"
             className="add-new-step-popover__close"
             onClick={onClose}
-            aria-label={t('popover.close')}
+            aria-label={t('popover?.close')}
           >
             <MdClose size={20} />
           </button>
         </div>
         <p id="add-new-step-desc" className="add-new-step-popover__description">
-          {t('popover.addStep.description')}
+          {t('popover?.addStep?.description')}
         </p>
         <label htmlFor="add-new-step-input" className="add-new-step-popover__label">
-          {t('popover.addStep.label')}
+          {t('popover?.addStep?.label')}
         </label>
         <div className="add-new-step-popover__input-wrapper">
           <input
@@ -174,7 +174,7 @@ export default function AddNewStepPopover({
             type="button"
             className="add-new-step-popover__submit"
             onClick={handleSubmit}
-            aria-label={t('popover.addStep.confirmAria')}
+            aria-label={t('popover?.addStep?.confirmAria')}
           >
             <MdCheck size={20} />
           </button>

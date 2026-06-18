@@ -133,7 +133,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 }) => {
   const { t } = useTranslation("agentCreation");
   const formatFallbackFileName = (id: string) =>
-    t("knowledge.fallbackFileName", { id: id.slice(0, 8) });
+    t("knowledge?.fallbackFileName", { id: id.slice(0, 8) });
   const isHydrated = Boolean(initialAgent);
 
   const [currentStep, setCurrentStep] = useState<AgentCreationStep>(
@@ -289,7 +289,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           startWarmupPolling(previewAgentId);
         } else if (agentStatus?.status === "FAILED") {
           setBuildTimedOut(false);
-          setPreviewBuildError(agentStatus.build_error ?? t("build.failed"));
+          setPreviewBuildError(agentStatus.build_error ?? t("build?.failed"));
           setPreviewBuildStatus("failed");
           setBuildStep(null);
           setBuildMessage(null);
@@ -496,7 +496,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             startWarmupPolling(agent_id);
           } else if (event.type === "failed") {
             stopStream();
-            setPreviewBuildError(event.error ?? t("build.failedGeneric"));
+            setPreviewBuildError(event.error ?? t("build?.failedGeneric"));
             setPreviewBuildStatus("failed");
             setBuildStep(null);
             setBuildMessage(null);
@@ -535,7 +535,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
       setPublishStatus("published");
     } catch (err) {
       setPublishStatus("idle");
-      const msg = err instanceof Error ? err.message : t("build.publishFailed");
+      const msg = err instanceof Error ? err.message : t("build?.publishFailed");
       setPublishError(msg);
       console.error("Publish failed:", err);
     }
@@ -619,7 +619,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             } else if (event.type === "failed") {
               stopStream();
               setPreviewBuildStatus("failed");
-              setPreviewBuildError(event.error ?? t("build.failedRetry"));
+              setPreviewBuildError(event.error ?? t("build?.failedRetry"));
               setBuildStep(null);
               setBuildMessage(null);
               buildStartedRef.current = false;
@@ -630,7 +630,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             stopStream();
             if (err === "Connection lost — build status unknown") {
               // useEffect mid-build poll (5s) takes over automatically after stopStream().
-              setBuildMessage(t("build.connectionLostReconnecting"));
+              setBuildMessage(t("build?.connectionLostReconnecting"));
             } else {
               setPreviewBuildStatus("failed");
               setPreviewBuildError(err);
@@ -640,7 +640,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         );
       } catch (err) {
         setPreviewBuildStatus("failed");
-        setPreviewBuildError(err instanceof Error ? err.message : t("build.rebuildFailed"));
+        setPreviewBuildError(err instanceof Error ? err.message : t("build?.rebuildFailed"));
         buildStartedRef.current = false;
       }
     })();
@@ -650,7 +650,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     if (!previewAgentId) return;
     setBuildTimedOut(false);
     setPreviewBuildStatus("building");
-    setBuildMessage(t("build.checkingStatus"));
+    setBuildMessage(t("build?.checkingStatus"));
     try {
       const agentStatus = await getAgentStatus(previewAgentId);
       if (agentStatus?.status === "PREPARED" || agentStatus?.status === "PUBLISHED") {
@@ -660,7 +660,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         setPreviewBuildStatus("warming");
         startWarmupPolling(previewAgentId);
       } else if (agentStatus?.status === "FAILED") {
-        setPreviewBuildError(agentStatus.build_error ?? t("build.failed"));
+        setPreviewBuildError(agentStatus.build_error ?? t("build?.failed"));
         setPreviewBuildStatus("failed");
         buildStartedRef.current = false;
         setBuildStep(null);

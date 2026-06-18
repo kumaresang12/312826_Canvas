@@ -24,10 +24,10 @@ const StepTabs: FC<StepTabsProps> = ({
 }) => {
   const { t } = useTranslation('journey');
   const allTabs: Array<{ id: StepTabId; label: string }> = [
-    { id: 'overview', label: t('stepTabs.overview') },
-    { id: 'agent', label: t('stepTabs.agent') },
-    { id: 'assign-members', label: t('stepTabs.teamMembers') },
-    { id: 'history', label: t('stepTabs.history') },
+    { id: 'overview', label: t('stepTabs?.overview') },
+    { id: 'agent', label: t('stepTabs?.agent') },
+    { id: 'assign-members', label: t('stepTabs?.teamMembers') },
+    { id: 'history', label: t('stepTabs?.history') },
   ];
 
   const tabs = allTabs.filter((tab) => {

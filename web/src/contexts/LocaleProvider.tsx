@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useMemo, useState } from
 import { I18nextProvider } from 'react-i18next';
 
 import i18n from '../i18n/config';
+import { applyDocumentLocale } from '../i18n/documentLocale';
 import {
   DEFAULT_LOCALE,
   LOCALE_STORAGE_KEY,
@@ -38,9 +39,7 @@ export const LocaleProvider: React.FC<LocaleProviderProps> = ({ children }) => {
     if (typeof window !== 'undefined') {
       localStorage.setItem(LOCALE_STORAGE_KEY, nextLocale);
     }
-    if (typeof document !== 'undefined') {
-      document.documentElement.lang = nextLocale;
-    }
+    applyDocumentLocale(nextLocale);
   }, []);
 
   const contextValue = useMemo<LocaleContextValue>(

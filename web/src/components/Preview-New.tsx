@@ -247,7 +247,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         const html = getHtmlFromPreviewResponse(response);
 
         if (!html) {
-          throw new Error(t('stepPreview.visualizationFailed'));
+          throw new Error(t('stepPreview?.visualizationFailed'));
         }
 
         visualizationCache.current[currentStepId] = html;
@@ -259,7 +259,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         attemptedFetchRef.current.delete(currentStepId);
         previewStepIdRef.current = null;
         setPreviewHtml(null);
-        setPreviewError(err instanceof Error ? err.message : t('stepPreview.unableToLoad'));
+        setPreviewError(err instanceof Error ? err.message : t('stepPreview?.unableToLoad'));
         // Increment retry count on failure
         failedFetchCount.current[currentStepId] = retryCount + 1;
       } finally {
@@ -291,7 +291,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         const html = getHtmlFromPreviewResponse(response);
 
         if (!html) {
-          throw new Error(t('stepPreview.visualizationNotAvailable'));
+          throw new Error(t('stepPreview?.visualizationNotAvailable'));
         }
 
         // Always update state when fetch succeeds
@@ -300,7 +300,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         setPreviewHtml(html);
       } catch (err) {
         setPreviewError(
-          err instanceof Error ? err.message : t('stepPreview.unableToLoadForStep')
+          err instanceof Error ? err.message : t('stepPreview?.unableToLoadForStep')
         );
         setPreviewHtml(null);
       } finally {
@@ -350,13 +350,13 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
       return (
         <div className="preview__error">
           <Typography variant="h4" as="p" className="preview__error-title">
-            {t('stepPreview.visualizationFailed')}
+            {t('stepPreview?.visualizationFailed')}
           </Typography>
           <Typography variant="body-md" as="p" className="preview__error-detail">
             {previewError}
           </Typography>
           <Typography variant="caption" as="p" className="preview__error-hint">
-            {t('stepPreview.selectAnotherStep')}
+            {t('stepPreview?.selectAnotherStep')}
           </Typography>
         </div>
       );
@@ -402,7 +402,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
               className="preview__stepper-arrow preview__stepper-arrow--left"
               onClick={() => scrollStepper('left')}
               disabled={!canScrollLeft}
-              aria-label={t('stepPreview.scrollStepsLeft')}
+              aria-label={t('stepPreview?.scrollStepsLeft')}
             >
               <FaArrowLeft size={16} aria-hidden />
             </button>
@@ -473,7 +473,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
               className="preview__stepper-arrow preview__stepper-arrow--right"
               onClick={() => scrollStepper('right')}
               disabled={!canScrollRight}
-              aria-label={t('stepPreview.scrollStepsRight')}
+              aria-label={t('stepPreview?.scrollStepsRight')}
             >
               <FaArrowRight size={16} aria-hidden />
             </button>

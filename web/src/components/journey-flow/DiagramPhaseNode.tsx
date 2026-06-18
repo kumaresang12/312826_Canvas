@@ -90,9 +90,9 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
           onClick={handleAddPhaseClick}
           onMouseEnter={showAddPhase}
           onMouseLeave={scheduleHideAddPhase}
-          aria-label={t('aria.addPhase')}
+          aria-label={t('aria?.addPhase')}
         >
-          {t('actions.addPhase')}
+          {t('actions?.addPhase')}
         </button>
       )}
     </div>

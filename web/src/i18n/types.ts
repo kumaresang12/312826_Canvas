@@ -1,6 +1,15 @@
-export type AppLocale = 'en' | 'fr';
+export type AppLocale = 'en' | 'fr' | 'es' | 'de' | 'it' | 'ar' | 'ja' | 'ko';
 
-export const SUPPORTED_LOCALES: readonly AppLocale[] = ['en', 'fr'] as const;
+export const SUPPORTED_LOCALES: readonly AppLocale[] = [
+  'en',
+  'fr',
+  'es',
+  'de',
+  'it',
+  'ar',
+  'ja',
+  'ko',
+] as const;
 
 export const DEFAULT_LOCALE: AppLocale = 'en';
 

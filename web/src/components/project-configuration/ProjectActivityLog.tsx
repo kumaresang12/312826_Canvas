@@ -636,7 +636,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   const { t } = useTranslation('status');
   const { t: tEmpty } = useTranslation('emptyState');
   const { t: tProject } = useTranslation('project');
-  const inactiveLabel = tProject('detail.activityLog.filter.inactive');
+  const inactiveLabel = tProject('detail?.activityLog?.filter?.inactive');
   const getAuditLog = useGetAuditLog();
   const [users, setUsers] = useState<{ username: string; active: boolean }[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
@@ -945,7 +945,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
 
   const content = (() => {
     if (loading) {
-      return <ActivityLogStatusMessage message={t('loading.activityLog')} />;
+      return <ActivityLogStatusMessage message={t('loading?.activityLog')} />;
     }
 
     if (error) {
@@ -953,13 +953,13 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
     }
 
     if (isEmpty || sortedActivities.length === 0) {
-      return <ActivityLogEmptyState message={tEmpty('activityLog.notFound')} />;
+      return <ActivityLogEmptyState message={tEmpty('activityLog?.notFound')} />;
     }
 
     if (visibleActivities.length === 0) {
       return (
         <ActivityLogEmptyState
-          message={hasActiveFilters ? tEmpty('activityLog.notFound') : tEmpty('activityLog.emptyYet')}
+          message={hasActiveFilters ? tEmpty('activityLog?.notFound') : tEmpty('activityLog?.emptyYet')}
         />
       );
     }

@@ -75,7 +75,7 @@ const PreviewEmptyState: React.FC<{
             whiteSpace: "nowrap",
           }}
         >
-          {t('agentPreview.title')}
+          {t('agentPreview?.title')}
         </h2>
       </div>
       <p
@@ -88,7 +88,7 @@ const PreviewEmptyState: React.FC<{
           color: "var(--color-text-secondary)",
         }}
       >
-        {t('agentPreview.greeting', { name: agentName })}
+        {t('agentPreview?.greeting', { name: agentName })}
         {agentDescription && (
           <>
             <br />
@@ -96,7 +96,7 @@ const PreviewEmptyState: React.FC<{
           </>
         )}
         <br />
-        {t('agentPreview.tryQuestion')}
+        {t('agentPreview?.tryQuestion')}
       </p>
     </div>
   </div>
@@ -112,7 +112,7 @@ const BuildingState: React.FC<{
   onRebuild?: () => void;
 }> = ({ agentName, buildMessage, timedOut, onCheckStatus, onRebuild }) => {
   const { t } = useTranslation("status");
-  const displayName = agentName || t("preparing.yourAgent");
+  const displayName = agentName || t("preparing?.yourAgent");
 
   return (
   <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-6">
@@ -126,12 +126,12 @@ const BuildingState: React.FC<{
     />
     <div>
       <p className="text-sm font-medium text-text-primary">
-        {t("preparing.settingUpAgent", { name: displayName })}
+        {t("preparing?.settingUpAgent", { name: displayName })}
       </p>
       <p className="shimmer-text text-xs font-medium mt-1 min-h-[1.25rem]">
         {timedOut
-          ? t("build.timedOut")
-          : (buildMessage ?? t("build.defaultMessage"))}
+          ? t("build?.timedOut")
+          : (buildMessage ?? t("build?.defaultMessage"))}
       </p>
     </div>
     {timedOut && (
@@ -143,7 +143,7 @@ const BuildingState: React.FC<{
             className="h-9 px-4 rounded-lg text-sm font-medium text-white transition hover:opacity-90"
             style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)" }}
           >
-            {t("build.checkStatus")}
+            {t("build?.checkStatus")}
           </button>
         )}
         {onRebuild && (
@@ -153,7 +153,7 @@ const BuildingState: React.FC<{
             className="h-9 px-4 rounded-lg text-sm font-medium transition hover:opacity-90"
             style={{ background: "transparent", border: "1px solid #46AFB8", color: "#46AFB8" }}
           >
-            {t("build.retryBuild")}
+            {t("build?.retryBuild")}
           </button>
         )}
       </div>
@@ -164,7 +164,7 @@ const BuildingState: React.FC<{
 
 const WarmingState: React.FC<{ agentName: string }> = ({ agentName }) => {
   const { t } = useTranslation("status");
-  const displayName = agentName || t("preparing.yourAgent");
+  const displayName = agentName || t("preparing?.yourAgent");
 
   return (
   <div className="flex flex-col items-center justify-center h-full gap-5 text-center px-6">
@@ -178,10 +178,10 @@ const WarmingState: React.FC<{ agentName: string }> = ({ agentName }) => {
     />
     <div>
       <p className="text-sm font-medium text-text-primary">
-        {t("preparing.startingUpAgent", { name: displayName })}
+        {t("preparing?.startingUpAgent", { name: displayName })}
       </p>
       <p className="shimmer-text text-xs font-medium mt-1 min-h-[1.25rem]">
-        {t("build.almostReady")}
+        {t("build?.almostReady")}
       </p>
     </div>
   </div>
@@ -197,7 +197,7 @@ const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({
   return (
   <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-6">
     <span className="text-3xl">⚠️</span>
-    <p className="text-sm font-medium text-red-500">{t("build.failed")}</p>
+    <p className="text-sm font-medium text-red-500">{t("build?.failed")}</p>
     <p className="text-xs text-text-secondary max-w-xs">{error}</p>
     <button
       type="button"
@@ -205,7 +205,7 @@ const FailedState: React.FC<{ error: string; onRebuild: () => void }> = ({
       className="mt-2 h-9 px-4 rounded-lg text-sm font-medium text-white transition hover:opacity-90"
       style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)" }}
     >
-      {t("build.retryBuild")}
+      {t("build?.retryBuild")}
     </button>
   </div>
   );
@@ -364,11 +364,11 @@ const ChatPanel: React.FC<{
                   {msg.content ? (
                     <MarkdownRenderer content={msg.content} />
                   ) : msg.isStreaming ? (
-                    <div className="app-chat__thinking-loader" aria-live="polite" aria-label={tAgentCreation('preview.thinking')}>
+                    <div className="app-chat__thinking-loader" aria-live="polite" aria-label={tAgentCreation('preview?.thinking')}>
                       <div className="app-chat__thinking-loader__spinner-wrapper">
                         <img src={loaderIcon} alt="" className="app-chat__thinking-loader__spinner-icon" />
                       </div>
-                      <span className="app-chat__thinking-loader__text">{tAgentCreation('preview.thinking')}</span>
+                      <span className="app-chat__thinking-loader__text">{tAgentCreation('preview?.thinking')}</span>
                     </div>
                   ) : null}
                 </div>
@@ -408,7 +408,7 @@ const ChatPanel: React.FC<{
             }}
           />
           <span>
-            {tAgentCreation('preview.agentStartupNote')}
+            {tAgentCreation('preview?.agentStartupNote')}
           </span>
         </div>
       )}
@@ -418,7 +418,7 @@ const ChatPanel: React.FC<{
           <textarea
             ref={textareaRef}
             className="chatTextarea"
-            placeholder={tAgentCreation('preview.messagePlaceholder', { name: agentName })}
+            placeholder={tAgentCreation('preview?.messagePlaceholder', { name: agentName })}
             value={inputText}
             rows={1}
             onChange={handleInputChange}
@@ -437,7 +437,7 @@ const ChatPanel: React.FC<{
                 className={`bubbleIcon sendBtn${canSend ? " active" : ""}`}
                 onClick={sendMessage}
                 disabled={!canSend}
-                aria-label={tAgentCreation('preview.sendMessageAria')}
+                aria-label={tAgentCreation('preview?.sendMessageAria')}
               >
                 <img
                   src={sendIcon}
@@ -525,7 +525,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
     }
   }, [messages, storageKey]);
 
-  const agentName = agentState.agentName.trim() || tAgentCreation('preview.yourAgent');
+  const agentName = agentState.agentName.trim() || tAgentCreation('preview?.yourAgent');
 
   const handleClearChat = () => {
     setMessages([]);
@@ -545,7 +545,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
       {/* Header */}
       <div className="agent-preview__header">
         <h3 className="justify-start text-indigo-950 dark:text-[#F8FAFC] text-lg font-medium font-['Inter']">
-          {tAgentCreation('preview.title')}
+          {tAgentCreation('preview?.title')}
         </h3>
         <p className="agent-preview__subtitle">
           {/* {buildStatus === "ready"
@@ -555,7 +555,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
             : buildStatus === "failed"
             ? "Agent setup failed. Retry to try again."
             : "Preparing agent…"} */}
-          {tAgentCreation('preview.subtitle')}
+          {tAgentCreation('preview?.subtitle')}
         </p>
       </div>
 
@@ -563,7 +563,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
       <div className="agent-preview__card">
         <div className="agent-preview__card-header">
           <span className="justify-start text-gray-800 dark:text-[#E5E7EB] text-base font-medium font-['Inter'] leading-7">
-            {tAgentCreation('preview.liveTestLabel', { name: agentName })}
+            {tAgentCreation('preview?.liveTestLabel', { name: agentName })}
           </span>
           {buildStatus === "ready" && (
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -573,12 +573,12 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
                   className="agent-preview__clear-btn"
                   onClick={onRebuildWithChanges}
                   disabled={isStreaming}
-                  aria-label={tAgentCreation('preview.rebuildAria')}
+                  aria-label={tAgentCreation('preview?.rebuildAria')}
                   style={{ background: "linear-gradient(135deg, #46AFB8, #D9A439)", color: "#fff", border: "none" }}
-                  title={tAgentCreation('preview.rebuildTitle')}
+                  title={tAgentCreation('preview?.rebuildTitle')}
                 >
                   <LuRefreshCw size={14} aria-hidden />
-                  {tAgentCreation('preview.rebuild')}
+                  {tAgentCreation('preview?.rebuild')}
                 </button>
               )}
               <button
@@ -586,10 +586,10 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
                 className="agent-preview__clear-btn"
                 onClick={handleClearChat}
                 disabled={isStreaming || messages.length === 0}
-                aria-label={tAgentCreation('preview.clearChatAria')}
+                aria-label={tAgentCreation('preview?.clearChatAria')}
               >
                 <LuRefreshCw size={14} aria-hidden />
-                {tAgentCreation('preview.clearChat')}
+                {tAgentCreation('preview?.clearChat')}
               </button>
             </div>
           )}
@@ -611,7 +611,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
           )}
           {buildStatus === "failed" && (
             <FailedState
-              error={buildError ?? tAgentCreation('preview.unexpectedError')}
+              error={buildError ?? tAgentCreation('preview?.unexpectedError')}
               onRebuild={onRebuild ?? (() => {})}
             />
           )}
@@ -630,7 +630,7 @@ const CreateAgentPreview: React.FC<CreateAgentPreviewProps> = ({
           )}
           {buildStatus === "idle" && (
             <div className="flex items-center justify-center h-full text-sm text-text-secondary">
-              {tAgentCreation('preview.initializing')}
+              {tAgentCreation('preview?.initializing')}
             </div>
           )}
         </div>

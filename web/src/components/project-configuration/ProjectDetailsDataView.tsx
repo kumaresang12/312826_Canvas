@@ -30,6 +30,7 @@ import {
 import arrowNarrowRightIcon from "../../icons/arrow-narrow-right.svg";
 import closeIcon from "../../icons/x.svg";
 import { ROUTE_PATHS } from "../../router/paths";
+import { getDateLocale } from "../../i18n/dateLocale";
 import { useEntitySyncStore } from "../../stores/useEntitySyncStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import ProjectActivityLog from "./ProjectActivityLog";
@@ -369,24 +370,24 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 }) => {
   const { t: tProject, i18n } = useTranslation("project");
   const { t: tCommon } = useTranslation("common");
-  const dateLocale = i18n.language === "fr" ? "fr-FR" : "en-US";
-  const notSpecified = tProject("detail.values.notSpecified");
+  const dateLocale = getDateLocale(i18n.language);
+  const notSpecified = tProject("detail?.values?.notSpecified");
   const emptyValue = tCommon("emptyValue");
-  const unknownMember = tProject("detail.values.unknownMember");
-  const chatTitleFallback = tProject("detail.messages.chatTitleUntitled");
+  const unknownMember = tProject("detail?.values?.unknownMember");
+  const chatTitleFallback = tProject("detail?.messages?.chatTitleUntitled");
 
   const tabs = useMemo<TabDef[]>(
     () => [
-      { id: "chat-sessions", label: tProject("detail.labels.chatSessions") },
-      { id: "general", label: tProject("detail.labels.general") },
-      { id: "context", label: tProject("detail.labels.context") },
-      { id: "team-members", label: tProject("detail.labels.teamMembers") },
+      { id: "chat-sessions", label: tProject("detail?.labels?.chatSessions") },
+      { id: "general", label: tProject("detail?.labels?.general") },
+      { id: "context", label: tProject("detail?.labels?.context") },
+      { id: "team-members", label: tProject("detail?.labels?.teamMembers") },
       {
         id: "properties",
-        label: tProject("detail.labels.policies"),
+        label: tProject("detail?.labels?.policies"),
         disabled: true,
       },
-      { id: "activity-log", label: tProject("detail.labels.activityLog") },
+      { id: "activity-log", label: tProject("detail?.labels?.activityLog") },
     ],
     [tProject],
   );
@@ -414,7 +415,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       if (!projectId) {
         setProject(null);
         setIsLoading(false);
-        setError(tProject("detail.messages.noProjectLinked"));
+        setError(tProject("detail?.messages?.noProjectLinked"));
         return;
       }
 
@@ -431,7 +432,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
         setError(
           err instanceof Error
             ? err.message
-            : tProject("detail.messages.loadProjectDetailsFailed"),
+            : tProject("detail?.messages?.loadProjectDetailsFailed"),
         );
         setProject(null);
       } finally {
@@ -495,7 +496,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
         dateLocale,
         emptyValue,
         (index) =>
-          tProject("detail.messages.contextFallbackName", { index }),
+          tProject("detail?.messages?.contextFallbackName", { index }),
       ),
     [project, dateLocale, emptyValue, tProject],
   );
@@ -572,7 +573,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
   const renderLoading = () => (
     <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
-      {tProject("detail.messages.loadingProjectDetails")}
+      {tProject("detail?.messages?.loadingProjectDetails")}
     </div>
   );
 
@@ -584,7 +585,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
   const renderEmpty = () => (
     <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
-      {tProject("detail.messages.noProjectMetadata")}
+      {tProject("detail?.messages?.noProjectMetadata")}
     </div>
   );
 
@@ -599,47 +600,47 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     );
     const branchName = resolveItsmField(project, "github_branch", notSpecified);
     const patToken = project.external_config?.itsm?.has_github_token
-      ? tProject("detail.values.maskedToken")
+      ? tProject("detail?.values?.maskedToken")
       : notSpecified;
 
     return (
       <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
         <DetailField
-          label={tProject("detail.labels.projectName")}
+          label={tProject("detail?.labels?.projectName")}
           value={toDisplayValue(project.project_name, notSpecified)}
           className="md:col-span-2"
         />
         <DetailField
-          label={tProject("detail.labels.client")}
+          label={tProject("detail?.labels?.client")}
           value={toDisplayValue(project.client, notSpecified)}
         />
         <DetailField
-          label={tProject("detail.labels.industry")}
+          label={tProject("detail?.labels?.industry")}
           value={formatCollectionField(project.industry, notSpecified)}
         />
         {showItsm && (
           <>
             <DetailField
-              label={tProject("detail.labels.githubRepositoryLink")}
+              label={tProject("detail?.labels?.githubRepositoryLink")}
               value={githubRepoLink}
             />
             <DetailField
-              label={tProject("detail.labels.branchName")}
+              label={tProject("detail?.labels?.branchName")}
               value={branchName}
             />
             <DetailField
-              label={tProject("detail.labels.patToken")}
+              label={tProject("detail?.labels?.patToken")}
               value={patToken}
             />
           </>
         )}
         <DetailField
-          label={tProject("detail.labels.description")}
+          label={tProject("detail?.labels?.description")}
           value={toDisplayValue(project.description, notSpecified)}
           className="md:col-span-2"
         />
         <DetailField
-          label={tProject("detail.labels.startDate")}
+          label={tProject("detail?.labels?.startDate")}
           value={formatDateOnly(
             project.project_start_date,
             dateLocale,
@@ -647,7 +648,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
           )}
         />
         <DetailField
-          label={tProject("detail.labels.endDate")}
+          label={tProject("detail?.labels?.endDate")}
           value={formatDateOnly(
             project.project_end_date,
             dateLocale,
@@ -666,7 +667,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     if (chatSessions.length === 0) {
       return (
         <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
-          {tProject("detail.messages.noChatSessionsLinked")}
+          {tProject("detail?.messages?.noChatSessionsLinked")}
         </div>
       );
     }
@@ -696,7 +697,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-[color:var(--color-text-secondary)]">
-                  {tProject("detail.labels.lastAccessedSuffix")}{" "}
+                  {tProject("detail?.labels?.lastAccessedSuffix")}{" "}
                   {formatLastAccessed(
                     session.last_accessed,
                     dateLocale,
@@ -710,14 +711,14 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 <>
                   <button
                     type="button"
-                    aria-label={tProject("detail.aria.bookmarkSession")}
+                    aria-label={tProject("detail?.aria?.bookmarkSession")}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
                   >
                     <FiBookmark className="h-4 w-4" aria-hidden />
                   </button>
                   <button
                     type="button"
-                    aria-label={tProject("detail.aria.sessionMenu")}
+                    aria-label={tProject("detail?.aria?.sessionMenu")}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
                   >
                     <FiMoreVertical className="h-4 w-4" aria-hidden />
@@ -727,7 +728,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
               <button
                 type="button"
-                aria-label={tProject("detail.aria.openSession")}
+                aria-label={tProject("detail?.aria?.openSession")}
                 onClick={() => handleOpenChat(session.chat_id)}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-r from-[#42b7bd] to-[#d5a93a] text-[var(--color-white)]"
               >
@@ -805,7 +806,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
-              {tProject("context.headers.contextsWithCount", { count: 0 })}
+              {tProject("context?.headers?.contextsWithCount", { count: 0 })}
             </div>
             {onEdit && (
               <button
@@ -814,12 +815,12 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
               >
                 <span aria-hidden>+</span>
-                <span>{tProject("context.buttons.addContext")}</span>
+                <span>{tProject("context?.buttons?.addContext")}</span>
               </button>
             )}
           </div>
           <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
-            {tProject("detail.messages.noContextsAvailable")}
+            {tProject("detail?.messages?.noContextsAvailable")}
           </div>
         </div>
       );
@@ -829,7 +830,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
-            {tProject("context.headers.contextsWithCount", {
+            {tProject("context?.headers?.contextsWithCount", {
               count: contextItems.length,
             })}
           </div>
@@ -840,7 +841,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
               className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
             >
               <span aria-hidden>+</span>
-              <span>{tProject("context.buttons.addContext")}</span>
+              <span>{tProject("context?.buttons?.addContext")}</span>
             </button>
           )}
         </div>
@@ -885,7 +886,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                   type="button"
                   role="switch"
                   aria-checked={context.status !== 'inactive'}
-                  aria-label={tProject("context.aria.toggleContext", {
+                  aria-label={tProject("context?.aria?.toggleContext", {
                     title: context.title,
                   })}
                   disabled
@@ -903,7 +904,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                   onClick={() => handleOpenContextEditTab(context)}
                   disabled={!onEdit}
                   className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                  aria-label={tProject("context.aria.editContext", {
+                  aria-label={tProject("context?.aria?.editContext", {
                     title: context.title,
                   })}
                 >
@@ -913,7 +914,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                   type="button"
                   disabled
                   className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] opacity-40 cursor-not-allowed"
-                  aria-label={tProject("context.aria.copyContext", {
+                  aria-label={tProject("context?.aria?.copyContext", {
                     title: context.title,
                   })}
                 >
@@ -933,7 +934,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     if (teamMembers.length === 0) {
       return (
         <p className="text-sm text-[color:var(--color-text-secondary)]">
-          {tProject("detail.messages.noTeamMembers")}
+          {tProject("detail?.messages?.noTeamMembers")}
         </p>
       );
     }
@@ -967,11 +968,11 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     return (
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <DetailField
-          label={tProject("detail.labels.models")}
+          label={tProject("detail?.labels?.models")}
           value={formatCollectionField(project.models, notSpecified)}
         />
         <DetailField
-          label={tProject("detail.labels.agentSelectionPolicy")}
+          label={tProject("detail?.labels?.agentSelectionPolicy")}
           value={toDisplayValue(project.agent_selection_policy, notSpecified)}
         />
       </div>
@@ -1031,7 +1032,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
         onPointerDown={handleDragStart}
         onKeyDown={handleKeyDown}
         role="separator"
-        aria-label={tProject("detail.aria.resizePanel")}
+        aria-label={tProject("detail?.aria?.resizePanel")}
         tabIndex={0}
       />
 
@@ -1065,11 +1066,11 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 strokeLinejoin="round"
               />
             </svg>
-            {tProject("configurationTabs.header.projectDetails")}
+            {tProject("configurationTabs?.header?.projectDetails")}
           </span>
           <span className="text-xs font-normal text-[color:var(--color-text-secondary)]">
             <strong className="font-medium text-[color:var(--color-text-primary)]">
-              {tProject("detail.labels.createdOn")}
+              {tProject("detail?.labels?.createdOn")}
             </strong>{" "}
             {formatDateLabel(project?.created_at ?? "")}
           </span>
@@ -1080,7 +1081,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
               <button
                 type="button"
                 onClick={() => onEdit?.(activeTab)}
-                aria-label={tProject("detail.aria.editProject")}
+                aria-label={tProject("detail?.aria?.editProject")}
                 className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
               >
                 <FiEdit2 className="h-3.5 w-3.5 text-[color:var(--color-text-primary)]" />
@@ -1090,7 +1091,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label={tCommon("actions.close")}
+            aria-label={tCommon("actions?.close")}
             className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
           >
             <img
@@ -1121,7 +1122,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                       : "text-[color:var(--color-text-secondary)] font-normal hover:bg-[var(--color-bg-muted)] focus-visible:bg-[var(--color-bg-muted)] active:bg-[var(--color-bg-muted)]"
                 }`}
                 aria-pressed={isActive}
-                aria-label={tProject("configurationTabs.aria.tab", {
+                aria-label={tProject("configurationTabs?.aria?.tab", {
                   tab: tab.label,
                 })}
               >

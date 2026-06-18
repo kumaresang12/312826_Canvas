@@ -1,0 +1,49 @@
+{
+  "newTab": "Neuer Tab",
+  "agentCreation": "Agent-Erstellung",
+  "amsDashboard": "AMS Dashboard",
+  "dashboard": "Dashboard",
+  "userDashboard": "Benutzer-Dashboard",
+  "agents": "Agents",
+  "mcpCanvas": "MCP Canvas",
+  "newChat": "Neuer Chat",
+  "marketplace": "Marketplace",
+  "collections": "Sammlungen",
+  "projects": "Projekte",
+  "worklist": "Arbeitsliste",
+  "favorites": "Favoriten",
+  "journeyPlanTitle": "Ihr Journey-Plan",
+  "saveFailed": "Speichern fehlgeschlagen",
+  "journeySaved": "Journey gespeichert",
+  "journeyNotAvailable": "Journey ist noch nicht verfügbar. Bitte versuchen Sie es erneut.",
+  "journeySavedMessage": "Eine neue Version dieser Journey wurde gespeichert.",
+  "journeySaveRetry": "Journey konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
+  "projectSavedSuccessfully": "Projekt erfolgreich gespeichert!",
+  "documentTabs": "Dokument-Tabs",
+  "documentTab": "Dokument: {{title}}",
+  "closeTab": "{{title}} schließen",
+  "resizeContentPanel": "Inhaltsbereich skalieren",
+  "closeContentPanel": "Inhaltsbereich schließen",
+  "resizeStepConfigPanel": "Schrittkonfigurationsbereich skalieren",
+  "openLocalExplorer": "Lokalen Ordner-Explorer öffnen",
+  "resizeChatPanel": "Chat-Bereich skalieren",
+  "rightPanel": {
+    "chatRequiresProps": "Chat-Bereich erfordert Eigenschaften",
+    "noPanelSelected": "Kein Bereich ausgewählt",
+    "unknownPanelType": "Unbekannter Bereichstyp"
+  },
+  "canvasWorkspace": {
+    "defaultTitle": "Canvas",
+    "previousView": "Vorherige Canvas-Ansicht",
+    "nextView": "Nächste Canvas-Ansicht",
+    "awaitingOutput": "Warte auf Agent-Ausgabe…"
+  },
+  "canvasEngine": {
+    "title": "Canvas Engine bereit",
+    "initialized": "Engine initialisiert: ✓",
+    "nodes": "Knoten: {{count}}",
+    "connections": "Verbindungen: {{count}}",
+    "selected": "Ausgewählt: {{count}}",
+    "addNode": "Knoten hinzufügen"
+  }
+}

@@ -29,13 +29,13 @@ export const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
 ];
 
 const SECTION_LABEL_KEYS: Record<ActivityLogFilterCategory, string> = {
-  General: "detail.activityLog.sections.general",
-  Context: "detail.activityLog.sections.context",
-  "Team Members": "detail.activityLog.sections.teamMembers",
-  "Chat Sessions": "detail.activityLog.sections.chatSessions",
-  Policies: "detail.activityLog.sections.policies",
-  Overview: "detail.activityLog.sections.overview",
-  Agent: "detail.activityLog.sections.agent",
+  General: "detail?.activityLog?.sections?.general",
+  Context: "detail?.activityLog?.sections?.context",
+  "Team Members": "detail?.activityLog?.sections?.teamMembers",
+  "Chat Sessions": "detail?.activityLog?.sections?.chatSessions",
+  Policies: "detail?.activityLog?.sections?.policies",
+  Overview: "detail?.activityLog?.sections?.overview",
+  Agent: "detail?.activityLog?.sections?.agent",
 };
 
 export const getSectionLabel = (
@@ -567,7 +567,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
       {showTitle ? (
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-['Graphik'] text-[16px] font-medium leading-5 text-[color:var(--color-text-primary)]">
-            {tProject("detail.labels.activityLog")}
+            {tProject("detail?.labels?.activityLog")}
           </h3>
         </div>
       ) : null}
@@ -581,8 +581,8 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             type="search"
             value={searchValue}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder={tProject("detail.activityLog.searchPlaceholder")}
-            aria-label={tProject("detail.activityLog.aria.search")}
+            placeholder={tProject("detail?.activityLog?.searchPlaceholder")}
+            aria-label={tProject("detail?.activityLog?.aria?.search")}
             disabled={isReadOnly}
             className="h-full flex-1 bg-transparent font-['Graphik'] text-[14px] font-normal leading-5 text-[color:var(--color-text-primary)] outline-none placeholder:text-[color:var(--color-text-tertiary)]"
           />
@@ -593,7 +593,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
             <button
               ref={filterButtonRef}
               type="button"
-              aria-label={tProject("detail.activityLog.aria.filter")}
+              aria-label={tProject("detail?.activityLog?.aria?.filter")}
               onClick={handleFilterButtonClick}
               className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
                 isFilterMenuOpen
@@ -623,10 +623,10 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                           : "none",
                     }}
                     role="dialog"
-                    aria-label={tProject("detail.activityLog.aria.filter")}
+                    aria-label={tProject("detail?.activityLog?.aria?.filter")}
                   >
                 <p className="mb-[10px] px-[8px] font-['Graphik'] text-[10px] font-medium uppercase leading-[14px] tracking-[0.04em] text-[color:var(--color-text-tertiary)]">
-                  {tProject("detail.activityLog.filter.selectFilters")}
+                  {tProject("detail?.activityLog?.filter?.selectFilters")}
                 </p>
 
                 <div className="flex flex-1 flex-col gap-[8px] px-[8px]">
@@ -673,7 +673,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                           ) : null}
                         </span>
                         <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)]">
-                          {tProject("detail.activityLog.filter.sectionWithCount", {
+                          {tProject("detail?.activityLog?.filter?.sectionWithCount", {
                             count: sectionCount,
                           })}
                         </span>
@@ -759,7 +759,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                           ) : null}
                         </span>
                         <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)]">
-                          {tProject("detail.activityLog.filter.usersWithCount", {
+                          {tProject("detail?.activityLog?.filter?.usersWithCount", {
                             count: usersCount,
                           })}
                         </span>
@@ -800,7 +800,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                                 </span>
                                 {!u.active ? (
                                   <span className="ml-2 rounded-[6px] bg-[var(--color-bg-muted-alt)] px-2 py-0.5 text-[12px] text-[color:var(--color-text-secondary)]">
-                                    {tProject("detail.activityLog.filter.inactive")}
+                                    {tProject("detail?.activityLog?.filter?.inactive")}
                                   </span>
                                 ) : null}
                               </div>
@@ -858,7 +858,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                             ) : null}
                           </span>
                           <span className="font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)]">
-                            {tProject("detail.activityLog.filter.activityTypeWithCount", {
+                            {tProject("detail?.activityLog?.filter?.activityTypeWithCount", {
                               count: activityTypeCount,
                             })}
                           </span>
@@ -912,14 +912,14 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                     onClick={handleClearAllFilters}
                     className="inline-flex h-8 w-[80px] items-center justify-center gap-[6px] rounded-md border border-[var(--color-border-default)] px-2 py-[6px] font-['Graphik'] text-[14px] font-medium leading-5 text-[color:var(--color-text-primary)] transition-colors hover:bg-bg-muted"
                   >
-                    {tProject("detail.activityLog.filter.clearAll")}
+                    {tProject("detail?.activityLog?.filter?.clearAll")}
                   </button>
                   <button
                     type="button"
                     onClick={handleApplyFilters}
                     className="inline-flex h-8 w-[69px] items-center justify-center gap-[6px] rounded-md bg-primary px-2 py-[6px] font-['Graphik'] text-[14px] font-medium leading-5 text-white transition-opacity hover:opacity-90"
                   >
-                    {tProject("detail.activityLog.filter.apply")}
+                    {tProject("detail?.activityLog?.filter?.apply")}
                   </button>
                 </div>
               </div>,
@@ -928,7 +928,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
               : null}
           </div>
           <ActionButton
-            label={tProject("detail.activityLog.aria.date")}
+            label={tProject("detail?.activityLog?.aria?.date")}
             onClick={onDateClick}
             isActive={hasDateFilter}
             showIndicator={hasDateFilter}
@@ -938,7 +938,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
           </ActionButton>
           <div ref={sortMenuRef} className="relative">
             <ActionButton
-              label={tProject("detail.activityLog.aria.sort")}
+              label={tProject("detail?.activityLog?.aria?.sort")}
               onClick={() => setIsSortMenuOpen((currentValue) => !currentValue)}
               showIndicator={hasSortApplied}
               disabled={isReadOnly}
@@ -951,7 +951,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                 className="absolute right-0 top-full z-50 mt-1 flex shrink-0 flex-col gap-[3px] rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-dropdown"
                 style={{ width: "105px", height: "73px" }}
                 role="menu"
-                aria-label={tProject("detail.activityLog.aria.sortMenu")}
+                aria-label={tProject("detail?.activityLog?.aria?.sortMenu")}
               >
                 <button
                   type="button"
@@ -961,7 +961,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                   className="flex shrink-0 items-center rounded-[6px] bg-transparent px-3 text-left font-['Graphik'] text-[14px] font-normal leading-[18px] text-[color:var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-muted)]"
                   style={{ height: "35px" }}
                 >
-                  {tProject("detail.activityLog.sort.newest")}
+                  {tProject("detail?.activityLog?.sort?.newest")}
                 </button>
                 <button
                   type="button"
@@ -971,14 +971,14 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                   className="flex shrink-0 items-center rounded-[6px] bg-transparent px-3 text-left font-['Graphik'] text-[14px] font-normal leading-[18px] text-[color:var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-muted)]"
                   style={{ height: "35px" }}
                 >
-                  {tProject("detail.activityLog.sort.oldest")}
+                  {tProject("detail?.activityLog?.sort?.oldest")}
                 </button>
               </div>
             ) : null}
           </div>
           <div ref={exportMenuRef} className="relative">
             <ActionButton
-              label={tProject("detail.activityLog.aria.download")}
+              label={tProject("detail?.activityLog?.aria?.download")}
               onClick={() =>
                 setIsExportMenuOpen((currentValue) => !currentValue)
               }
@@ -992,7 +992,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                 className="absolute right-0 top-full z-50 mt-1 flex shrink-0 flex-col gap-[3px] rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-dropdown"
                 style={{ width: "105px", height: "73px" }}
                 role="menu"
-                aria-label={tProject("detail.activityLog.aria.downloadMenu")}
+                aria-label={tProject("detail?.activityLog?.aria?.downloadMenu")}
               >
                 <button
                   type="button"
@@ -1001,7 +1001,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                   className="flex shrink-0 items-center rounded-[6px] bg-transparent px-3 text-left font-['Graphik'] text-[14px] font-normal leading-[18px] text-[color:var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-muted)]"
                   style={{ height: "35px" }}
                 >
-                  {tProject("detail.activityLog.export.csv")}
+                  {tProject("detail?.activityLog?.export?.csv")}
                 </button>
                 <button
                   type="button"
@@ -1010,7 +1010,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                   className="flex shrink-0 items-center rounded-[6px] bg-transparent px-3 text-left font-['Graphik'] text-[14px] font-normal leading-[18px] text-[color:var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-muted)]"
                   style={{ height: "35px" }}
                 >
-                  {tProject("detail.activityLog.export.pdf")}
+                  {tProject("detail?.activityLog?.export?.pdf")}
                 </button>
               </div>
             ) : null}

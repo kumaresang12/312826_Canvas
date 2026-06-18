@@ -23,13 +23,13 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
       [
         {
           value: "http" as const,
-          label: t("identity.protocolHttp"),
-          description: t("identity.protocolHttpDescription"),
+          label: t("identity?.protocolHttp"),
+          description: t("identity?.protocolHttpDescription"),
         },
         {
           value: "a2a" as const,
-          label: t("identity.protocolA2a"),
-          description: t("identity.protocolA2aDescription"),
+          label: t("identity?.protocolA2a"),
+          description: t("identity?.protocolA2aDescription"),
         },
       ] satisfies Array<{
         value: AgentProtocol;
@@ -70,9 +70,9 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
   return (
     <div className="agent-creation-identity">
       <div className="agent-creation-identity__header">
-        <h2 className="agent-creation-identity__title">{t("identity.title")}</h2>
+        <h2 className="agent-creation-identity__title">{t("identity?.title")}</h2>
         <p className="agent-creation-identity__subtitle">
-          {t("identity.subtitle")}
+          {t("identity?.subtitle")}
         </p>
       </div>
 
@@ -82,16 +82,16 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
             htmlFor="agent-name"
             className="agent-creation-identity__label"
           >
-            {t("identity.agentName")}{" "}
+            {t("identity?.agentName")}{" "}
             <span className="agent-creation-identity__required">
-              {t("identity.required")}
+              {t("identity?.required")}
             </span>
           </label>
           <input
             id="agent-name"
             type="text"
             className="agent-creation-identity__input"
-            placeholder={t("identity.namePlaceholder")}
+            placeholder={t("identity?.namePlaceholder")}
             value={state.agentName}
             onChange={handleNameChange}
           />
@@ -103,22 +103,22 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
               htmlFor="agent-description"
               className="agent-creation-identity__label"
             >
-              {t("identity.agentDescription")}{" "}
+              {t("identity?.agentDescription")}{" "}
               <span className="agent-creation-identity__required">
-                {t("identity.required")}
+                {t("identity?.required")}
               </span>
             </label>
             <div className="group relative">
               <button
                 type="button"
                 className="agent-creation-identity__info-button"
-                aria-label={t("identity.descriptionHelpAria")}
+                aria-label={t("identity?.descriptionHelpAria")}
               >
                 <img src={infoCircleIcon} alt="" aria-hidden="true" />
               </button>
               <div className="absolute left-full top-0 ml-2 hidden group-hover:block w-48 h-14 bg-white dark:bg-[#1E293B] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-zinc-500 dark:border-[#334155] z-10">
                 <div className="w-46 justify-start text-zinc-500 dark:text-[#94A3B8] text-xs font-normal font-['Graphik'] leading-4 pl-2 pt-2 pr-2">
-                  {t("identity.descriptionHelp")}
+                  {t("identity?.descriptionHelp")}
                 </div>
               </div>
             </div>
@@ -126,7 +126,7 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
           <textarea
             id="agent-description"
             className="agent-creation-identity__textarea"
-            placeholder={t("identity.descriptionPlaceholder")}
+            placeholder={t("identity?.descriptionPlaceholder")}
             value={state.agentDescription}
             onChange={handleDescriptionChange}
             rows={6}
@@ -135,7 +135,7 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
 
         <div className="agent-creation-identity__field">
           <label className="agent-creation-identity__label">
-            {t("identity.selectIcon")}
+            {t("identity?.selectIcon")}
           </label>
           <div className="agent-creation-identity__icons">
             {AGENT_ICONS.map((icon, index) => {
@@ -153,7 +153,7 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
                   }`}
                   onClick={() => handleIconSelect(icon)}
                   aria-pressed={selectedIcon === icon}
-                  aria-label={t("identity.selectIconAria", { iconName })}
+                  aria-label={t("identity?.selectIconAria", { iconName })}
                 >
                   <img
                     src={icon}
@@ -169,7 +169,7 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
 
         <div className="agent-creation-identity__field">
           <label className="agent-creation-identity__label">
-            {t("identity.protocol")}
+            {t("identity?.protocol")}
           </label>
           <div className="agent-creation-identity__protocol-options">
             {protocolOptions.map(({ value, label, description }) => (

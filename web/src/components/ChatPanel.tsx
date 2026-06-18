@@ -378,7 +378,7 @@ const ArtifactCard: React.FC<{
               <div
                 className="pptCard__download-spinner"
                 role="status"
-                aria-label={tStatus("aria.downloading")}
+                aria-label={tStatus("aria?.downloading")}
               />
             </div>
           ) : (
@@ -676,9 +676,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const { t: tTooltip } = useTranslation("tooltips");
   const agentOptions: DropdownOption[] = useMemo(
     () => [
-      { id: "Agent", label: tChat("agentOptions.agent"), value: "Agent" },
-      { id: "Plan", label: tChat("agentOptions.plan"), value: "Plan", disabled: true },
-      { id: "Ask", label: tChat("agentOptions.ask"), value: "Ask" },
+      { id: "Agent", label: tChat("agentOptions?.agent"), value: "Agent" },
+      { id: "Plan", label: tChat("agentOptions?.plan"), value: "Plan", disabled: true },
+      { id: "Ask", label: tChat("agentOptions?.ask"), value: "Ask" },
     ],
     [tChat],
   );
@@ -2153,11 +2153,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             <span className="reactionTime__text">{durationSeconds}s</span>
           )}
         </span>
-        <AppTooltip content={showCopied ? tTooltip("chat.copied") : tTooltip("chat.copyMessage")}>
+        <AppTooltip content={showCopied ? tTooltip("chat?.copied") : tTooltip("chat?.copyMessage")}>
           <button
             type="button"
             className={`reactionBtn${showCopied ? " reactionBtn--copied" : ""}`}
-            aria-label={showCopied ? tTooltip("chat.copied") : tTooltip("chat.copyMessage")}
+            aria-label={showCopied ? tTooltip("chat?.copied") : tTooltip("chat?.copyMessage")}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -2329,7 +2329,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         </div>
         <div className="canvasRefBtn__actions">
           {cd.kind === "ask" && (
-            <AppTooltip content={tTooltip("chat.downloadMarkdown")}>
+            <AppTooltip content={tTooltip("chat?.downloadMarkdown")}>
               <span
                 className="canvasRefBtn__action"
                 role="button"
@@ -3190,7 +3190,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             <div className="chatUtilityRow__spacer" aria-hidden="true" />
             <div className="rightUtilities">
               {isCollabChat && (
-                <AppTooltip content={tTooltip("chat.collabLockReason")}>
+                <AppTooltip content={tTooltip("chat?.collabLockReason")}>
                   <span
                     aria-label={tChat("whyMessagingDisabled")}
                     style={{

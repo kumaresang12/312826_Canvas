@@ -277,10 +277,10 @@ export default function ProjectsPage() {
         <div className="flex items-center justify-between px-8 pt-5 pb-0">
           <header>
             <h1 className="text-[28px] font-normal text-text-primary">
-              {tPages('projects.title')}
+              {tPages('projects?.title')}
             </h1>
             <p className="text-sm leading-5 text-text-secondary">
-              {tPages('projects.subtitle')}
+              {tPages('projects?.subtitle')}
             </p>
           </header>
           <button
@@ -289,9 +289,9 @@ export default function ProjectsPage() {
             disabled={isCreatingProjectSession}
             onClick={() => void handleOpenProjectPanel()}
           >
-            <img src={FolderIcon} className="w-4 h-4" alt={tPages('projects.aria.folderIcon')} />
+            <img src={FolderIcon} className="w-4 h-4" alt={tPages('projects?.aria?.folderIcon')} />
             <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
-              {tPages('projects.createProject')}
+              {tPages('projects?.createProject')}
             </div>
           </button>
         </div>
@@ -303,11 +303,11 @@ export default function ProjectsPage() {
               <img
                 src={SearchSvg}
                 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4"
-                alt={tPages('projects.aria.searchIcon')}
+                alt={tPages('projects?.aria?.searchIcon')}
               />
               <input
                 type="text"
-                placeholder={tPages('projects.searchPlaceholder')}
+                placeholder={tPages('projects?.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -326,7 +326,7 @@ export default function ProjectsPage() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            {tPages('projects.filters.all')}{' '}
+            {tPages('projects?.filters?.all')}{' '}
             <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
               <span className="text-center text-text-secondary text-xs font-medium leading-4">
                 {formatTabCount(allCount)}
@@ -344,7 +344,7 @@ export default function ProjectsPage() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            {tPages('projects.filters.createdByMe')}{' '}
+            {tPages('projects?.filters?.createdByMe')}{' '}
             <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
               <span className="text-center text-text-secondary text-xs font-medium leading-4">
                 {formatTabCount(createdByMeCount)}
@@ -362,7 +362,7 @@ export default function ProjectsPage() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            {tPages('projects.filters.assignedToMe')}{' '}
+            {tPages('projects?.filters?.assignedToMe')}{' '}
             <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
               <span className="text-center text-text-secondary text-xs font-medium leading-4">
                 {formatTabCount(assignedToMeCount)}
@@ -390,27 +390,27 @@ export default function ProjectsPage() {
                 <>
                   <img
                     src={noActivityLogIcon}
-                    alt={tEmpty('projects.imageAlt')}
+                    alt={tEmpty('projects?.imageAlt')}
                     width={80}
                     height={80}
                     className="mb-6 mx-auto"
                   />
-                  <p className="text-[15px] font-semibold text-text-primary">{tEmpty('projects.noResultsTitle')}</p>
+                  <p className="text-[15px] font-semibold text-text-primary">{tEmpty('projects?.noResultsTitle')}</p>
                   <p className="mt-1 text-sm text-text-secondary">
-                    {tEmpty('projects.noResultsForQuery', { query: searchQuery.trim() })}
+                    {tEmpty('projects?.noResultsForQuery', { query: searchQuery.trim() })}
                   </p>
                 </>
               ) : (
                 <>
                   <img
                     src={noActivityLogIcon}
-                    alt={tEmpty('projects.imageAlt')}
+                    alt={tEmpty('projects?.imageAlt')}
                     width={80}
                     height={80}
                     className="mb-6 mx-auto"
                   />
-                  <p className="text-[15px] font-semibold text-text-primary">{tEmpty('projects.emptyTitle')}</p>
-                  <p className="mt-1 text-sm text-text-secondary">{tEmpty('projects.emptySubtitle')}</p>
+                  <p className="text-[15px] font-semibold text-text-primary">{tEmpty('projects?.emptyTitle')}</p>
+                  <p className="mt-1 text-sm text-text-secondary">{tEmpty('projects?.emptySubtitle')}</p>
                 </>
               )}
             </div>
@@ -427,22 +427,22 @@ export default function ProjectsPage() {
                     <button
                       type="button"
                       className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                      aria-label={tPages('projects.aria.viewProject')}
+                      aria-label={tPages('projects?.aria?.viewProject')}
                       onClick={(e) => {
                         e.stopPropagation();
                         e.preventDefault();
                         navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`);
                       }}
                     >
-                      <img src={EyeIcon} className="w-4 h-4" alt={tPages('projects.aria.viewProject')} />
+                      <img src={EyeIcon} className="w-4 h-4" alt={tPages('projects?.aria?.viewProject')} />
                     </button>
                     <button
                       type="button"
                       className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
                       aria-label={
                         favoritedProjectIds.has(project.id)
-                          ? tPages('projects.aria.removeFromFavorites')
-                          : tPages('projects.aria.addToFavorites')
+                          ? tPages('projects?.aria?.removeFromFavorites')
+                          : tPages('projects?.aria?.addToFavorites')
                       }
                       onClick={(e) => {
                         e.stopPropagation();
@@ -455,8 +455,8 @@ export default function ProjectsPage() {
                         className="w-4 h-4"
                         alt={
                           favoritedProjectIds.has(project.id)
-                            ? tPages('projects.aria.removeFromFavorites')
-                            : tPages('projects.aria.addToFavorites')
+                            ? tPages('projects?.aria?.removeFromFavorites')
+                            : tPages('projects?.aria?.addToFavorites')
                         }
                       />
                     </button>
@@ -464,14 +464,14 @@ export default function ProjectsPage() {
                       <button
                         type="button"
                         className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                        aria-label={tPages('projects.aria.moreOptions')}
+                        aria-label={tPages('projects?.aria?.moreOptions')}
                         onClick={(e) => {
                           e.stopPropagation();
                           e.preventDefault();
                           setOpenDropdownId(openDropdownId === project.id ? null : project.id);
                         }}
                       >
-                        <img src={DotsVerticalIcon} className="w-4 h-4" alt={tPages('projects.aria.moreOptions')} />
+                        <img src={DotsVerticalIcon} className="w-4 h-4" alt={tPages('projects?.aria?.moreOptions')} />
                       </button>
                       {openDropdownId === project.id && (
                         <div
@@ -522,7 +522,7 @@ export default function ProjectsPage() {
                   {/* Folder Icon - Top Left */}
                   <div className="mb-4 flex items-start">
                     <div className="flex size-11 items-center justify-center rounded-lg bg-bg-muted">
-                      <img src={FolderOpenIcon} className="w-5 h-5" alt={tPages('projects.aria.folderIcon')} />
+                      <img src={FolderOpenIcon} className="w-5 h-5" alt={tPages('projects?.aria?.folderIcon')} />
                     </div>
                   </div>
 
@@ -547,7 +547,7 @@ export default function ProjectsPage() {
                         project.date.trim().length > 0 && <span className="mx-1">•</span>}
                       {project.date.trim().length > 0 && (
                         <>
-                          <img src={CalendarIcon} className="w-3.5 h-3.5" alt={tPages('projects.aria.calendarIcon')} />
+                          <img src={CalendarIcon} className="w-3.5 h-3.5" alt={tPages('projects?.aria?.calendarIcon')} />
                           <span>{project.date}</span>
                         </>
                       )}
@@ -579,7 +579,7 @@ export default function ProjectsPage() {
                     <img
                       src={ArrowRightIcon}
                       className="w-5 h-5 opacity-0 group-hover:opacity-100 transition-opacity"
-                      alt={tPages('projects.aria.openProject')}
+                      alt={tPages('projects?.aria?.openProject')}
                     />
                   </div>
                 </Link>
@@ -601,8 +601,8 @@ export default function ProjectsPage() {
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
-        promptTitle={tDialog('archiveProject.title')}
-        promptDescription={tDialog('archiveProject.description')}
+        promptTitle={tDialog('archiveProject?.title')}
+        promptDescription={tDialog('archiveProject?.description')}
         onConfirm={() => {
           void confirmProjectDelete();
         }}

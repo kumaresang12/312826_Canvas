@@ -1,0 +1,310 @@
+{
+  "general": {
+    "labels": {
+      "projectName": "プロジェクト名",
+      "projectType": "プロジェクトの種類",
+      "description": "説明",
+      "client": "クライアント",
+      "industry": "業界",
+      "githubRepositoryLink": "GitHub リポジトリ リンク",
+      "branchName": "支店名",
+      "patToken": "PATトークン",
+      "startDate": "開始日",
+      "endDate": "終了日"
+    },
+    "placeholders": {
+      "projectName": "プロジェクト名を入力してください",
+      "projectType": "タイプを選択してください",
+      "description": "プロジェクトの説明を入力してください",
+      "client": "クライアントの選択",
+      "industry": "業界を選択してください",
+      "githubRepositoryLink": "https://github.com/owner/repo",
+      "branchName": "主要",
+      "patToken": "パーソナルアクセストークン",
+      "date": "DD/MM/YYYY"
+    },
+    "requiredSrOnly": "（必須）"
+  },
+  "configurationTabs": {
+    "tabs": {
+      "general": "一般的な",
+      "context": "コンテクスト",
+      "teamMembers": "チームメンバー",
+      "policies": "ポリシー",
+      "activityLog": "アクティビティログ"
+    },
+    "header": {
+      "createProject": "プロジェクトの作成",
+      "projectDetails": "プロジェクトの詳細"
+    },
+    "aria": {
+      "resizePanel": "プロジェクト構成パネルのサイズ変更",
+      "saveProject": "プロジェクトの保存",
+      "updateProject": "プロジェクトを更新する",
+      "close": "近い",
+      "tab": "{{tab}} タブ"
+    },
+    "messages": {
+      "fixGeneralFields": "「全般」タブのフィールドを修正してください。",
+      "noChangesToUpdate": "更新する変更はありません。",
+      "projectUpdated": "プロジェクトは正常に更新されました。",
+      "projectUpdatedWithName": "プロジェクト「{{name}}」は正常に更新されました。",
+      "projectSaved": "プロジェクトは正常に保存されました。",
+      "projectSavedWithName": "プロジェクト「{{name}}」は正常に保存されました。",
+      "noChangesMade": "プロジェクトには何も変更が加えられていません",
+      "contextDefaultName": "コンテクスト",
+      "projectContextDefaultName": "プロジェクトのコンテキスト",
+      "saveFailedDefault": "プロジェクトの保存に失敗しました。もう一度試してください。"
+    },
+    "saving": {
+      "savingProject": "プロジェクトを保存中...",
+      "updatingProject": "プロジェクトを更新しています..."
+    }
+  },
+  "context": {
+    "headers": {
+      "contexts": "コンテキスト",
+      "contextsWithCount": "コンテキスト ({{count}})"
+    },
+    "buttons": {
+      "addContext": "コンテキストの追加",
+      "cancel": "キャンセル",
+      "update": "アップデート",
+      "submit": "提出する",
+      "disable": "無効にする",
+      "duplicate": "重複",
+      "delete": "消去",
+      "browse": "ブラウズ"
+    },
+    "labels": {
+      "editContext": "コンテキストの編集",
+      "addNewContexts": "新しいコンテキストの追加",
+      "contextName": "コンテキスト名",
+      "description": "説明",
+      "document": "書類",
+      "documents": "書類",
+      "currentFiles": "現在のファイル - 新しいファイルをアップロードして置き換えます:",
+      "dragAndDrop": "ドラッグアンドドロップ"
+    },
+    "placeholders": {
+      "searchContexts": "検索コンテキスト",
+      "contextName": "コンテキスト名を入力してください",
+      "description": "コンテキストに関する短い説明を追加します (オプション)"
+    },
+    "aria": {
+      "uploadContextFiles": "コンテキストファイルをアップロードする",
+      "uploadContextDocument": "コンテキストドキュメントをアップロードする",
+      "dragDropOrBrowseFile": "ファイルをドラッグ アンド ドロップするか、クリックして参照します",
+      "removeSelectedDocument": "選択したドキュメントを削除する",
+      "removeDocument": "{{label}} を削除",
+      "downloadDocument": "{{label}} をダウンロード",
+      "selectContext": "{{title}} を選択してください",
+      "toggleContext": "{{title}} を切り替えます",
+      "editContext": "{{title}} を編集",
+      "copyContext": "{{title}} をコピー"
+    },
+    "messages": {
+      "uploadedFileDescription": "このプロジェクトのアップロードされたファイル コンテキスト。",
+      "attachmentsPrefix": "添付ファイル:",
+      "copyFailed": "コンテキストの詳細をコピーできません。",
+      "contextLimitReached": "追加できるコンテキストは {{max}} までのみです。",
+      "contextNameRequired": "コンテキスト名は必須です。",
+      "contextFileRequiredForCreate": "コンテキストを作成するには、少なくとも 1 つのファイルが必要です。",
+      "noDescriptionProvided": "説明はありません。",
+      "contextLimitRemaining": "{{count}} 個以上のコンテキスト{{suffix}} のみが許可されます。"
+    }
+  },
+  "teamMembers": {
+    "titleWithCount": "チームメンバー ({{count}})",
+    "projectDescription": "このプロジェクトでレビューおよび共同作業するチーム メンバーのリスト",
+    "projectOwner": "プロジェクトオーナー",
+    "addMembers": "メンバーを追加する",
+    "searchByNameOrEmail": "名前またはメールアドレスで検索",
+    "search": "検索",
+    "addEmailOrNamesAria": "メールアドレスまたは名前を追加",
+    "filterUsersAria": "ユーザーのフィルター",
+    "selectRole": "役割の選択",
+    "calendarForAria": "{{name}}のカレンダー",
+    "removeMemberAria": "{{name}}を削除",
+    "loadingUsers": "ユーザーをロード中...",
+    "loadUsersFailed": "ユーザーのロードに失敗しました: {{error}}",
+    "noUsersFound": "ユーザーがいません見つかりました",
+    "noEmail": "メールアドレスなし",
+    "reset": "リセット",
+    "add": "追加",
+    "currentUser": "現在のユーザー",
+    "roles": {
+      "Sub Journey Owner": "サブJourneyオーナー",
+      "Journey Orchestrator": "Journey Orchestrator",
+      "Step Owner": "ステップオーナー",
+      "Step Executor": "ステップ実行者",
+      "Reviewer": "レビュー担当者"
+    }
+  },
+  "assignMembers": {
+    "projectRequiredMessage": "再割り当てを有効にするにはプロジェクトの作成が必要です",
+    "createProject": "プロジェクトの作成",
+    "titleWithCount": "チームメンバー ({{count}})",
+    "addMembers": "メンバーを追加",
+    "searchByNameOrEmail": "名前または電子メールで検索",
+    "noUsersFound": "ユーザーはありません見つかりました",
+    "cancel": "キャンセル",
+    "add": "追加",
+    "selectRole": "役割を選択",
+    "setDueDateAria": "{{name}}の期日を設定",
+    "removeMemberAria": "削除{{name}}",
+    "roles": {
+      "Review": "検討",
+      "Approve": "承認",
+      "Provide Input": "提供入力"
+    }
+  },
+  "detail": {
+    "labels": {
+      "allProjects": "すべてのプロジェクト",
+      "createdOn": "作成日",
+      "overview": "概要",
+      "chatSessions": "チャットセッション",
+      "general": "全般",
+      "teamMembers": "チームメンバー",
+      "activityLog": "アクティビティログ",
+      "context": "コンテキスト",
+      "policies": "ポリシー",
+      "updateContext": "更新コンテキスト",
+      "addNewContext": "新しいコンテキストの追加",
+      "projectName": "プロジェクト名",
+      "projectType": "プロジェクトタイプ",
+      "industry": "業界",
+      "description": "説明",
+      "client": "クライアント",
+      "githubRepositoryLink": "GitHub リポジトリリンク",
+      "branchName": "ブランチ名",
+      "patToken": "PATトークン",
+      "startDate": "開始日",
+      "endDate": "終了日",
+      "contextName": "コンテキスト名",
+      "document": "ドキュメント",
+      "documents": "ドキュメント",
+      "existingDocuments": "既存ドキュメント",
+      "lastAccessed": "最終アクセス",
+      "models": "モデル",
+      "agentSelectionPolicy": "エージェント選択ポリシー",
+      "lastAccessedSuffix": "最後アクセス済み:"
+    },
+    "placeholders": {
+      "projectName": "プロジェクト名を入力",
+      "projectType": "プロジェクト タイプを選択",
+      "industry": "業界を選択",
+      "description": "プロジェクトに関する簡単な説明を追加",
+      "client": "クライアントを選択",
+      "patToken": "パーソナル アクセス トークン",
+      "contextName": "コンテキスト名を入力",
+      "contextDescription": "説明を入力",
+      "selectModel": "選択モデル",
+      "selectPolicy": "ポリシーを選択"
+    },
+    "values": {
+      "notSpecified": "しない指定済み",
+      "unknownMember": "不明",
+      "maskedToken": "********"
+    },
+    "actions": {
+      "edit": "編集",
+      "archive": "アーカイブ",
+      "restore": "復元",
+      "restoring": "復元中...",
+      "submit": "送信",
+      "add": "追加",
+      "cancel": "キャンセル",
+      "available": "利用可能",
+      "openChat": "開くチャット"
+    },
+    "aria": {
+      "projectFavoriteAdd": "お気に入りに追加",
+      "projectFavoriteRemove": "お気に入りから削除",
+      "chatFavoriteAdd": "お気に入りに追加",
+      "chatFavoriteRemove": "お気に入りから削除",
+      "moreOptions": "その他のオプション",
+      "openChat": "チャットを開く",
+      "updatingProject": "プロジェクトを更新",
+      "editActions": "アクションを編集",
+      "removeDocument": "削除ドキュメント",
+      "dragDropOrBrowseDocument": "ドキュメントをドラッグ アンド ドロップするか、クリックして参照します",
+      "edit": "編集",
+      "copy": "コピー",
+      "resizePanel": "プロジェクト詳細パネルのサイズ変更",
+      "editProject": "プロジェクトを編集",
+      "bookmarkSession": "セッションをブックマーク",
+      "sessionMenu": "セッション メニュー",
+      "openSession": "セッションを開く"
+    },
+    "messages": {
+      "chatTitleFallback": "チャットタイトル",
+      "loadingProject": "プロジェクトを読み込み中...",
+      "projectNotFound": "プロジェクトが見つかりません",
+      "backToAllProjects": "すべてのプロジェクトに戻る",
+      "projectArchived": "{{name}} プロジェクトがアーカイブに移動されました。",
+      "projectRestored": "{{name}} プロジェクトは正常に復元されました。",
+      "projectRestoreFailed": "プロジェクトを復元できませんでした。もう一度お試しください。",
+      "projectDeleteFailed": "プロジェクトの削除に失敗しました",
+      "projectSavedSuccessfully": "プロジェクトは正常に保存されました。",
+      "saveProjectFailed": "プロジェクトの保存に失敗しました",
+      "noContextsAvailable": "このプロジェクトで利用可能なコンテキストがまだありません。",
+      "noPolicyAvailable": "利用可能なポリシーがありません",
+      "noChatSessions": "このプロジェクトにはチャット セッションがありません。",
+      "contextAdded": "コンテキストが追加されました",
+      "contextNameRequired": "コンテキスト名が必要です。",
+      "contextFileRequired": "少なくとも 1 つのファイルが必要です。",
+      "contextFileRequiredCreate": "コンテキストを作成するには、少なくとも 1 つのファイルが必要です。",
+      "maxContexts": " {{max}} までのコンテキストのみを追加できます。",
+      "contextUpdateMissingId": "更新できません: このコンテキストにはサーバー側 ID がありません。",
+      "contextUpdateDocumentRequired": "少なくともコンテキストを更新するには 1 つのドキュメントが必要です。",
+      "loadingProjectDetails": "プロジェクトの詳細をロード中...",
+      "noProjectLinked": "このセッションにリンクされているプロジェクトはまだありません。",
+      "loadProjectDetailsFailed": "プロジェクトの詳細をロードできませんでした",
+      "noProjectMetadata": "利用可能なプロジェクトのメタデータがありません。",
+      "noChatSessionsLinked": "このプロジェクトにリンクされたチャット セッションはありません。",
+      "noTeamMembers": "チーム メンバーがいません指定されています。",
+      "chatTitleUntitled": "無題",
+      "contextFallbackName": "コンテキスト {{index}}"
+    },
+    "activityLog": {
+      "searchPlaceholder": "検索ログ",
+      "aria": {
+        "search": "検索ログ",
+        "filter": "フィルター",
+        "date": "日付",
+        "sort": "並べ替え",
+        "download": "ダウンロード",
+        "sortMenu": "並べ替えアクティビティログ",
+        "downloadMenu": "ダウンロード"
+      },
+      "filter": {
+        "selectFilters": "フィルターを選択",
+        "sectionWithCount": "セクション ({{count}})",
+        "usersWithCount": "ユーザー ({{count}})",
+        "activityTypeWithCount": "アクティビティタイプ ({{count}})",
+        "inactive": "非アクティブ",
+        "clearAll": "クリアすべて",
+        "apply": "適用"
+      },
+      "sections": {
+        "general": "一般",
+        "context": "コンテキスト",
+        "teamMembers": "チームメンバー",
+        "chatSessions": "チャットセッション",
+        "policies": "ポリシー",
+        "overview": "概要",
+        "agent": "エージェント"
+      },
+      "sort": {
+        "newest": "最新",
+        "oldest": "最も古い"
+      },
+      "export": {
+        "csv": "CSV",
+        "pdf": "PDF"
+      }
+    }
+  }
+}

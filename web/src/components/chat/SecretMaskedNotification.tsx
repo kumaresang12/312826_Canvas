@@ -48,7 +48,7 @@ const SecretMaskedNotification: React.FC<SecretMaskedNotificationProps> = ({
         .join(' ')}
     >
       <span aria-hidden>🔒</span>
-      <span>{t('secretMasked.detectedAndMasked', { label: event.label })}</span>
+      <span>{t('secretMasked?.detectedAndMasked', { label: event.label })}</span>
     </div>
   );
 };

@@ -40,14 +40,14 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const stepMenuOptions = useMemo(
     () =>
       [
-        { key: 'open', label: t('menu.open') },
-        { key: 'move-to-phase', label: t('menu.moveToPhase'), hasChevron: true },
-        { key: 'map-agent', label: t('menu.mapAgent') },
-        { key: 'execute', label: t('menu.execute') },
-        { key: 'copy', label: t('menu.copy') },
-        { key: 'duplicate', label: t('context.duplicate') },
-        { key: 'deactivate', label: t('menu.deactivate') },
-        { key: 'delete', label: t('context.delete') },
+        { key: 'open', label: t('menu?.open') },
+        { key: 'move-to-phase', label: t('menu?.moveToPhase'), hasChevron: true },
+        { key: 'map-agent', label: t('menu?.mapAgent') },
+        { key: 'execute', label: t('menu?.execute') },
+        { key: 'copy', label: t('menu?.copy') },
+        { key: 'duplicate', label: t('context?.duplicate') },
+        { key: 'deactivate', label: t('menu?.deactivate') },
+        { key: 'delete', label: t('context?.delete') },
       ] as const,
     [t]
   );
@@ -157,18 +157,18 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {isCompleted && !isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--completed"
-              aria-label={t('badges.journeyExecuted')}
+              aria-label={t('badges?.journeyExecuted')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">{t('badges.journeyExecuted')}</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.journeyExecuted')}</span>
               <MdCheck size={BADGE_ICON_SIZE} />
             </div>
           )}
           {!isCompleted && !isCurrentStep && !isFailed && isDraftDefinition && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--draft"
-              aria-label={t('badges.draftStep')}
+              aria-label={t('badges?.draftStep')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">{t('badges.draftStep')}</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.draftStep')}</span>
               <img
                 src={draftIcon}
                 alt=""
@@ -181,9 +181,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {!isCompleted && !isCurrentStep && !isFailed && !isDraftDefinition && isDefinedDefinition && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--defined"
-              aria-label={t('badges.definedStep')}
+              aria-label={t('badges?.definedStep')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">{t('badges.definedStep')}</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.definedStep')}</span>
               <img
                 src={definedIcon}
                 alt=""
@@ -196,18 +196,18 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {!isCompleted && isCurrentStep && !isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--in-progress"
-              aria-label={t('badges.executionInProgressShort')}
+              aria-label={t('badges?.executionInProgressShort')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">{t('badges.executionInProgressShort')}</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.executionInProgressShort')}</span>
               <MdOutlineRefresh size={BADGE_ICON_SIZE} />
             </div>
           )}
           {!isCompleted && !isCurrentStep && isReady && !isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--ready"
-              aria-label={t('badges.readyForExecutionShort')}
+              aria-label={t('badges?.readyForExecutionShort')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">{t('badges.readyForExecutionShort')}</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.readyForExecutionShort')}</span>
               <img
                 src={readyForExecutionIcon}
                 alt=""
@@ -220,9 +220,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {!isCompleted && !isCurrentStep && isReview && !isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--not-ready"
-              aria-label={t('badges.agentMissing')}
+              aria-label={t('badges?.agentMissing')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">{t('badges.agentMissing')}</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.agentMissing')}</span>
               <img
                 src={agentIcon}
                 alt=""
@@ -235,9 +235,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {!isCompleted && !isCurrentStep && isUnderReview && !isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--under-review"
-              aria-label={t('badges.underReview')}
+              aria-label={t('badges?.underReview')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">{t('badges.underReview')}</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.underReview')}</span>
               <img
                 src={reviewIcon}
                 alt=""
@@ -250,9 +250,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--failed"
-              aria-label={t('badges.cannotBeExecuted')}
+              aria-label={t('badges?.cannotBeExecuted')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">{t('badges.cannotBeExecuted')}</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.cannotBeExecuted')}</span>
               <img
                 src={xCloseIcon}
                 alt=""
@@ -271,7 +271,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
                   e.stopPropagation();
                   setMenuOpen((open) => !open);
                 }}
-                aria-label={t('aria.stepActions')}
+                aria-label={t('aria?.stepActions')}
                 aria-expanded={menuOpen}
                 aria-haspopup="true"
               >
@@ -279,10 +279,10 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
               </button>
               <span
                 className="journey-flow-step-node__move-icon"
-                title={t('aria.move')}
+                title={t('aria?.move')}
                 onClick={(e) => e.stopPropagation()}
               >
-                <img src={img('move.svg')} alt={t('aria.move')} width={16} height={16} />
+                <img src={img('move.svg')} alt={t('aria?.move')} width={16} height={16} />
               </span>
             </div>
           )}
@@ -298,7 +298,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
       </div>
       <div className="journey-flow-step-node__label-below-wrap">
         <div className="journey-flow-step-node__label-below">
-          {isFailed ? t('badges.cannotBeExecuted') : displayLabel}
+          {isFailed ? t('badges?.cannotBeExecuted') : displayLabel}
         </div>
       </div>
       {menuOpen && SHOW_STEP_MENU && (
@@ -333,7 +333,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
               data.id
             );
           }}
-          aria-label={t('actions.addStepBelow')}
+          aria-label={t('actions?.addStepBelow')}
         >
           <MdAdd className="journey-flow-step-node__add-below-icon" aria-hidden />
         </button>

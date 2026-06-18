@@ -1,0 +1,228 @@
+{
+  "popover": {
+    "close": "إغلاق",
+    "addPhase": {
+      "title": "إضافة مرحلة",
+      "description": "إنشاء مرحلة جديدة لرحلتك",
+      "label": "اسم المرحلة",
+      "confirmAria": "تأكيد وإضافة مرحلة"
+    },
+    "addStep": {
+      "title": "إضافة خطوة جديدة",
+      "description": "إنشاء خطوة جديدة لرحلتك",
+      "label": "اسم الخطوة",
+      "confirmAria": "تأكيد وإضافة خطوة"
+    }
+  },
+  "labels": {
+    "newActivity": "نشاط جديد",
+    "newStep": "خطوة جديدة",
+    "newSubStep": "خطوة فرعية جديدة",
+    "newPhase": "مرحلة جديدة"
+  },
+  "placeholders": {
+    "activityName": "أدخل اسم النشاط",
+    "description": "الوصف",
+    "stepName": "أدخل اسم الخطوة",
+    "subStepName": "أدخل اسم الخطوة الفرعية",
+    "phaseName": "أدخل المرحلة الاسم"
+  },
+  "menu": {
+    "open": "فتح",
+    "addActivity": "إضافة نشاط",
+    "addSubActivity": "إضافة نشاط فرعي",
+    "addSubStep": "إضافة خطوة فرعية",
+    "assignMembers": "تعيين الأعضاء",
+    "moveToPhase": "الانتقال إلى المرحلة",
+    "mapAgent": "الخريطة الوكيل",
+    "execute": "تنفيذ",
+    "copy": "نسخ",
+    "deactivate": "إلغاء التنشيط",
+    "teamMembers": "الفريق الأعضاء",
+    "share": "مشاركة",
+    "download": "تنزيل"
+  },
+  "context": {
+    "run": "تشغيل",
+    "configure": "تكوين",
+    "duplicate": "تكرار",
+    "edit": "تحرير",
+    "delete": "حذف"
+  },
+  "actions": {
+    "showMore": "إظهار المزيد",
+    "showLess": "إظهار أقل",
+    "addPhase": "+ إضافة المرحلة",
+    "addStep": "+ إضافة خطوة",
+    "addStepBelow": "أضف خطوة أدناه"
+  },
+  "badges": {
+    "executionCompleted": "اكتمل التنفيذ",
+    "draftStep": "خطوة المسودة",
+    "definedStep": "الخطوة المحددة",
+    "executionInProgress": "التنفيذ قيد التقدم",
+    "executionInProgressShort": "التنفيذ قيد التقدم",
+    "readyForExecution": "جاهز لل التنفيذ",
+    "readyForExecutionShort": "جاهز للتنفيذ",
+    "agentMissing": "الوكيل مفقود",
+    "cannotBeExecuted": "لا يمكن التنفيذ",
+    "underReview": "تحت المراجعة",
+    "info": "المعلومات",
+    "journeyExecuted": "تم تنفيذ الرحلة"
+  },
+  "nodes": {
+    "start": "البدء",
+    "finish": "الانتهاء"
+  },
+  "phase": {
+    "label": "المرحلة {{num}}",
+    "titleAria": "عنوان المرحلة",
+    "titleEditableAria": "عنوان المرحلة: {{title}}. انقر للتحرير."
+  },
+  "timer": {
+    "durationCompleted": "اكتملت مدة الرحلة",
+    "durationRunning": "مدة الرحلة قيد التشغيل",
+    "completed": "مكتملة"
+  },
+  "viewToggle": {
+    "canvasView": "عرض القماش",
+    "previewAfterRun": "المعاينة متاحة بعد بدء الرحلة",
+    "previewClickForJourney": "معاينة (انقر للرحلة)",
+    "journeyClickForPreview": "الرحلة (انقر لـ معاينة) ",
+    "toggleAria": "التبديل بين المعاينة والرحلة",
+    "save": "حفظ",
+    "users": "المستخدمين",
+    "share": "مشاركة",
+    "download": "تنزيل"
+  },
+  "summary": {
+    "defaultTitle": "خطة رحلتك",
+    "defaultDescription": "رحلة الذكاء الاصطناعي الوكيل باستخدام {{count}}+ الوكلاء"
+  },
+  "preview": {
+    "title": "معاينة",
+    "thisStep": "هذه الخطوة",
+    "unsavedChanges": "لديك تعديلات غير محفوظة. يرجى حفظ التغييرات أو تجاهلها قبل تبديل الخطوات. ",
+    "openEditorTitle": "افتح المستودع في محرر التعليمات البرمجية",
+    "goToEditor": "انتقل إلى المحرر",
+    "switchToReadOnly": "التبديل إلى معاينة للقراءة فقط",
+    "editCollaboratively": "تحرير بشكل تعاوني",
+    "edit": "تحرير",
+    "view": "عرض",
+    "editAfterCompletion": "يتم تمكين التحرير فقط بعد الانتهاء من الخطوة مكتمل",
+    "manageCollaborators": "إدارة المتعاونين",
+    "manage": "إدارة",
+    "expandPhase": "قم بتوسيع مرحلة لعرض مخرجات التنفيذ.",
+    "codeGenerated": "تم إنشاء الكود الخاص بك بنجاح وهو جاهز للمراجعة.",
+    "codeGeneratedHint": "يمكنك استكشافه في عرض محرر الكود.",
+    "applicationDeployed": "تم نشر تطبيقك بنجاح.",
+    "applicationAccess": "يمكنك الوصول إلى التطبيق الذي تم إنشاؤه هنا:",
+    "executionNotStartedTitle": "لم يبدأ التنفيذ",
+    "failedToLoadContent": "فشل في تحميل المحتوى.",
+    "selectAnotherStep": "الرجاء تحديد خطوة أخرى أو المحاولة مرة أخرى لاحقًا.",
+    "noStepPreview": "لم يتم العثور على معاينة لهذه الخطوة",
+    "selectStepToPreview": "حدد خطوة لعرض معاينتها",
+    "visualizationImageAlt": "صورة التصور",
+    "badge": {
+      "completed": "اكتملت",
+      "inProgress": "قيد التقدم",
+      "error": "خطأ",
+      "notStarted": "لم تبدأ"
+    },
+    "aria": {
+      "phasesSteps": "مراحل الرحلة وخطواتها",
+      "stepPanel": "لوحة معاينة الخطوة"
+    }
+  },
+  "aria": {
+    "close": "إغلاق",
+    "addStep": "إضافة خطوة",
+    "addPhase": "إضافة المرحلة",
+    "move": "نقل",
+    "moreOptions": "المزيد من الخيارات",
+    "expandSubSteps": "توسيع الخطوات الفرعية",
+    "collapseSubSteps": "طي الخطوات الفرعية",
+    "step": "الخطوة: {{title}}",
+    "stepActions": "إجراءات الخطوة",
+    "savingJourney": "رحلة الحفظ"
+  },
+  "toasts": {
+    "savedTitle": "الرحلة تم الحفظ",
+    "savedMessage": "تم حفظ نسخة جديدة من هذه الرحلة.",
+    "saveFailedTitle": "فشل الحفظ",
+    "saveFailedMessage": "تعذر حفظ الرحلة. يرجى المحاولة مرة أخرى."
+  },
+  "stepConfig": {
+    "title": "التكوين",
+    "saveStep": "حفظ الخطوة",
+    "savingStep": "حفظ الخطوة",
+    "stepLocked": "الخطوة مقفلة (مكتملة أو قيد التقدم)",
+    "stepLockedTitle": "لا يمكن تحرير خطوة مكتملة أو قيد التقدم",
+    "closeStepConfig": "إغلاق تكوين الخطوة",
+    "closeStepList": "إغلاق الخطوة list",
+    "resizeStepsList": "تغيير حجم قائمة الخطوات",
+    "noStepData": "لا تتوفر بيانات الخطوة. معرف الخطوة: {{stepId}}",
+    "exploreAgents": "استكشاف الوكلاء",
+    "completed": "مكتمل",
+    "assignedAgent": "تم تعيين {{agentName}} للخطوة \"{{stepName}}\""
+  },
+  "stepTabs": {
+    "overview": "نظرة عامة",
+    "agent": "Agent",
+    "teamMembers": "Team الأعضاء",
+    "history": "التاريخ"
+  },
+  "stepOverview": {
+    "stepName": "اسم الخطوة",
+    "executionMode": "وضع التنفيذ",
+    "agent": "الوكيل",
+    "human": "الإنسان",
+    "description": "الوصف",
+    "stepType": "نوع الخطوة",
+    "executionDateTime": "تاريخ التنفيذ & الوقت",
+    "document": "المستند",
+    "uploadDocuments": "تحميل المستندات",
+    "dragDropBrowse": "سحب الملفات وإفلاتها أو النقر للتصفح",
+    "dragAndDrop": "السحب والإسقاط /",
+    "removeFile": "إزالة {{fileName}}",
+    "stepTypes": {
+      "task": "المهمة",
+      "checkpoint": "نقطة التفتيش",
+      "action": "Action",
+      "independent": "مستقل t",
+      "dependent": "تابع",
+      "parallel": "متوازي",
+      "container": "حاوية",
+      "subJourney": "رحلة فرعية",
+      "prerequisite": "Pr المتطلبات",
+      "decision": "القرار",
+      "review": "مراجعة"
+    }
+  },
+  "stepExecutionHistory": {
+    "status": "الحالة",
+    "workflow": "سير العمل",
+    "started": "St arted",
+    "mode": "الوضع",
+    "actor": "الممثل",
+    "statusValues": {
+      "success": "النجاح",
+      "failed": "فشل",
+      "running": "الجري"
+    }
+  },
+  "hierarchy": {
+    "subPhase": "Sub المرحلة",
+    "activity": "النشاط",
+    "activities": "الأنشطة",
+    "inProgress": "قيد التنفيذ",
+    "completed": "مكتمل",
+    "yetToStart": "لم يبدأ بعد",
+    "unableToRunSteps": "غير قادر على تشغيل الخطوات المحددة.",
+    "moveAlt": "نقل",
+    "moreOptionsAlt": "المزيد الخيارات",
+    "stepsAlt": "الخطوات",
+    "activitiesAlt": "الأنشطة",
+    "phaseAlt": "المرحلة"
+  }
+}

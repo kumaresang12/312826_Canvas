@@ -1,0 +1,38 @@
+{
+  "canvas": {
+    "newTab": "علامة تبويب جديدة"
+  },
+  "journey": {
+    "saveActivity": "حفظ النشاط",
+    "cancel": "إلغاء",
+    "add": "إضافة",
+    "notAvailableInCollabChat": "غير متوفر في الدردشة التعاونية",
+    "projectSettings": "إعدادات المشروع",
+    "save": "حفظ",
+    "moreOptions": "مزيد من الخيارات",
+    "zoomOut": "تصغير",
+    "zoomIn": "تكبير في",
+    "fitToView": "ملائم للعرض",
+    "pan": "عموم",
+    "viewOptions": "عرض الخيارات",
+    "refresh": "تحديث",
+    "previewAfterRun": "المعاينة متاحة بعد بدء تشغيل الرحلة",
+    "previewClickJourney": "معاينة (انقر للرحلة)",
+    "journeyClickPreview": "الرحلة (انقر للمعاينة)",
+    "togglePreviewJourneyAria": "التبديل بين المعاينة و الرحلة",
+    "viewProject": "عرض المشروع",
+    "saveJourney": "حفظ الرحلة",
+    "menu": "القائمة"
+  },
+  "chat": {
+    "copyMessage": "نسخ الرسالة",
+    "history": "التاريخ",
+    "copied": "نسخ",
+    "downloadMarkdown": "تنزيل كـ Markdown",
+    "collabLockReason": "هذه الدردشة تعاونية فقط. تم تعطيل إرسال الرسائل لجلسات الدردشة التعاونية."
+  },
+  "project": {
+    "downloadFile": "تنزيل الملف",
+    "requiredToSave": "مطلوب لحفظ المشروع"
+  }
+}

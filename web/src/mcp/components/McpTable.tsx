@@ -53,7 +53,7 @@ export const McpTable: React.FC<{ payload: McpTablePayload }> = ({ payload }) =>
                 colSpan={columns.length}
                 className="px-3 py-4 text-center text-[var(--color-text-secondary)]"
               >
-                {data.emptyText ?? t('generic.noData')}
+                {data.emptyText ?? t('generic?.noData')}
               </td>
             </tr>
           ) : (

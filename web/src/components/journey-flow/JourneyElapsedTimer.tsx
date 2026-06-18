@@ -179,7 +179,7 @@ const JourneyElapsedTimer: React.FC<JourneyElapsedTimerProps> = ({
         gap: 10,
         padding: "0 12px",
       }}
-      aria-label={isCompleted ? t("timer.durationCompleted") : t("timer.durationRunning")}
+      aria-label={isCompleted ? t("timer?.durationCompleted") : t("timer?.durationRunning")}
     >
       <img
         src={clockStopwatchIcon}
@@ -201,7 +201,7 @@ const JourneyElapsedTimer: React.FC<JourneyElapsedTimerProps> = ({
       </span>
       {isCompleted && (
         <span
-          aria-label={t("timer.completed")}
+          aria-label={t("timer?.completed")}
           style={{
             marginLeft: 6,
             width: 20,

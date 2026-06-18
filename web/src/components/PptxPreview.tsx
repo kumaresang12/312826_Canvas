@@ -237,7 +237,7 @@ const PptxPreview: React.FC<PptxPreviewProps> = ({ src, title }) => {
       } catch (error) {
         if (!isCancelled) {
           setStatus('error');
-          setErrorMessage(error instanceof Error ? error.message : t('filePreview.pptLoadError'));
+          setErrorMessage(error instanceof Error ? error.message : t('filePreview?.pptLoadError'));
         }
       }
     };
@@ -269,15 +269,15 @@ const PptxPreview: React.FC<PptxPreviewProps> = ({ src, title }) => {
     <div className="relative h-full min-h-[70vh] overflow-hidden bg-[#eef3f7]">
       {status === 'loading' ? (
         <div className="absolute inset-0 z-[1] flex items-center justify-center bg-[#eef3f7] text-[15px] text-[var(--color-text-secondary)]">
-          {t('filePreview.pptLoading')}
+          {t('filePreview?.pptLoading')}
         </div>
       ) : null}
 
       {status === 'error' ? (
         <div className="flex min-h-[70vh] items-center justify-center p-8 text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">
           <div>
-            <p className="font-medium text-[var(--color-text-primary)]">{t('filePreview.pptUnavailable')}</p>
-            <p className="mt-2">{errorMessage || t('filePreview.pdfOpenFromDownload', { title })}</p>
+            <p className="font-medium text-[var(--color-text-primary)]">{t('filePreview?.pptUnavailable')}</p>
+            <p className="mt-2">{errorMessage || t('filePreview?.pdfOpenFromDownload', { title })}</p>
           </div>
         </div>
       ) : null}

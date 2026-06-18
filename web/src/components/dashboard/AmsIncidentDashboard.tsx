@@ -130,10 +130,10 @@ function getActionKind(
 type IncidentStatus = string;
 
 const INCIDENT_STATUS_I18N_KEYS: Record<string, string> = {
-  resolved: "ams.status.resolved",
-  "in progress": "ams.status.inProgress",
-  new: "ams.status.new",
-  "on hold": "ams.status.onHold",
+  resolved: "ams?.status?.resolved",
+  "in progress": "ams?.status?.inProgress",
+  new: "ams?.status?.new",
+  "on hold": "ams?.status?.onHold",
 };
 
 function translateIncidentStatus(
@@ -244,11 +244,11 @@ function AssigneeInitials({ name }: { name: string }) {
 function getTicketType(id: string, t: (key: string) => string): string {
   const normalized = (id ?? "").trim();
   const prefix = (normalized.match(/^[A-Za-z]+/)?.[0] ?? "").toUpperCase();
-  if (prefix === "CHG") return t("ams.ticketTypes.changeRequest");
-  if (prefix === "INC") return t("ams.ticketTypes.incident");
-  if (prefix === "PRB") return t("ams.ticketTypes.problem");
-  if (prefix === "SCTASK" || prefix === "TASK") return t("ams.ticketTypes.task");
-  return t("ams.ticketTypes.ticket");
+  if (prefix === "CHG") return t("ams?.ticketTypes?.changeRequest");
+  if (prefix === "INC") return t("ams?.ticketTypes?.incident");
+  if (prefix === "PRB") return t("ams?.ticketTypes?.problem");
+  if (prefix === "SCTASK" || prefix === "TASK") return t("ams?.ticketTypes?.task");
+  return t("ams?.ticketTypes?.ticket");
 }
 
 function formatTicketDate(value: string): string {
@@ -516,8 +516,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       const journeyId = actionState.journeyId ?? row.journey_id;
       if (!chatId || !journeyId) {
         setRemediateToast({
-          title: t("ams.toast.unableExecutePlan"),
-          message: t("ams.toast.missingChatOrJourney"),
+          title: t("ams?.toast?.unableExecutePlan"),
+          message: t("ams?.toast?.missingChatOrJourney"),
           variant: "error",
         });
         return;
@@ -534,11 +534,11 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             .filter((id): id is string => Boolean(id));
         } catch (error) {
           setRemediateToast({
-            title: t("ams.toast.unableExecutePlan"),
+            title: t("ams?.toast?.unableExecutePlan"),
             message:
               error instanceof Error
                 ? error.message
-                : t("ams.toast.couldNotLoadSteps"),
+                : t("ams?.toast?.couldNotLoadSteps"),
             variant: "error",
           });
           return;
@@ -555,11 +555,11 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
         await executeJourneyAll({ chatId, journeyId, stepIds });
       } catch (error) {
         setRemediateToast({
-          title: t("ams.toast.unableExecutePlan"),
+          title: t("ams?.toast?.unableExecutePlan"),
           message:
             error instanceof Error
               ? error.message
-              : t("ams.toast.failedStartExecution"),
+              : t("ams?.toast?.failedStartExecution"),
           variant: "error",
         });
       }
@@ -1045,8 +1045,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             }
 
             setRemediateToast({
-              title: t("ams.toast.remediationStarted"),
-              message: t("ams.toast.journeyKickedOff", { incidentId }),
+              title: t("ams?.toast?.remediationStarted"),
+              message: t("ams?.toast?.journeyKickedOff", { incidentId }),
               variant: "success",
             });
           },
@@ -1321,9 +1321,9 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
         const message =
           error instanceof Error
             ? error.message
-            : t("ams.toast.failedStartRemediation");
+            : t("ams?.toast?.failedStartRemediation");
         setRemediateToast({
-          title: t("ams.toast.unableStartRemediation"),
+          title: t("ams?.toast?.unableStartRemediation"),
           message,
           variant: "error",
         });
@@ -1730,7 +1730,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
     () => Math.min((onHoldCount / progressDenominator) * 100, 100),
     [onHoldCount, progressDenominator],
   );
-  const summaryTrendLabel = t("ams.trend.vsLastWeek", {
+  const summaryTrendLabel = t("ams?.trend?.vsLastWeek", {
     value: (summaryDeltaPct ?? 0).toFixed(1),
   });
 
@@ -1788,8 +1788,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
   const mttrDisplayValue = mttrAvgHours == null ? "-" : mttrAvgHours.toFixed(1);
   const mttrTrendLabel =
     mttrDeltaPct == null
-      ? t("ams.trend.naVsLastWeek")
-      : t("ams.trend.vsLastWeek", { value: mttrDeltaPct.toFixed(1) });
+      ? t("ams?.trend?.naVsLastWeek")
+      : t("ams?.trend?.vsLastWeek", { value: mttrDeltaPct.toFixed(1) });
   const resolvedPriorityTotal = priorityTotal ?? 0;
   const isAskAiInitialLoading =
     forceAskAiTab &&
@@ -1852,10 +1852,10 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-[16px] font-medium leading-tight text-text-primary">
-              {t("ams.title")}
+              {t("ams?.title")}
             </h1>
             <p className="mt-1 text-sm text-text-secondary">
-              {t("ams.subtitle")}
+              {t("ams?.subtitle")}
             </p>
           </div>
           <button
@@ -1863,7 +1863,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
             className="inline-flex h-10 items-center gap-2 rounded-md border border-border-light bg-bg-white px-4 text-sm font-medium text-text-primary mr-2"
           >
             <FaExternalLinkAlt className="text-text-secondary" />
-            {t("ams.openInServiceNow")}
+            {t("ams?.openInServiceNow")}
           </button>
         </div>
 
@@ -1876,7 +1876,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               className={`relative pb-0.5 ${activeTab === "dashboard" ? "font-semibold text-text-primary" : "text-text-secondary"}`}
               aria-selected={activeTab === "dashboard"}
             >
-              {t("ams.tabs.dashboard")}
+              {t("ams?.tabs?.dashboard")}
               {activeTab === "dashboard" && (
                 <span
                   className="absolute left-0 right-0 top-[calc(100%+8px)] h-0.5 rounded-full bg-brand-teal z-10"
@@ -1899,7 +1899,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                   title={
                     askAiEnabled
                       ? undefined
-                      : t("ams.askAiDisabledHint")
+                      : t("ams?.askAiDisabledHint")
                   }
                   className={`relative pb-0.5 ${
                     activeTab === "ask-ai"
@@ -1908,7 +1908,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                   } ${askAiEnabled ? "" : "opacity-50 cursor-not-allowed"}`}
                   aria-selected={activeTab === "ask-ai"}
                 >
-                  {t("ams.tabs.askAi")}
+                  {t("ams?.tabs?.askAi")}
                   {activeTab === "ask-ai" && askAiEnabled && (
                     <span
                       className="absolute left-0 right-0 top-[calc(100%+8px)] h-0.5 rounded-full bg-brand-teal z-10"
@@ -1949,7 +1949,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                     ↗
                   </span>
                   <p className="text-sm text-text-primary">
-                    {t("ams.cards.incidentsAssigned")}
+                    {t("ams?.cards?.incidentsAssigned")}
                   </p>
                   <div className="mt-3 flex items-end justify-between gap-3">
                     <p className="text-[44px] font-bold leading-none text-text-primary">
@@ -1961,7 +1961,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                   </div>
                   <div className="mt-4 space-y-3">
                     <div className="grid grid-cols-[74px_1fr_24px] items-center gap-3 text-sm">
-                      <span className="text-text-secondary">{t("ams.cards.open")}</span>
+                      <span className="text-text-secondary">{t("ams?.cards?.open")}</span>
                       <div className="h-1.5 rounded-full bg-[#E9EDF2]">
                         <div
                           className="h-full rounded-full bg-brand-teal"
@@ -1973,7 +1973,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       </span>
                     </div>
                     <div className="grid grid-cols-[74px_1fr_24px] items-center gap-3 text-sm">
-                      <span className="text-text-secondary">{t("ams.cards.pending")}</span>
+                      <span className="text-text-secondary">{t("ams?.cards?.pending")}</span>
                       <div className="h-1.5 rounded-full bg-[#E9EDF2]">
                         <div
                           className="h-full rounded-full bg-brand-teal"
@@ -1985,7 +1985,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       </span>
                     </div>
                     <div className="grid grid-cols-[74px_1fr_24px] items-center gap-3 text-sm">
-                      <span className="text-text-secondary">{t("ams.cards.onHold")}</span>
+                      <span className="text-text-secondary">{t("ams?.cards?.onHold")}</span>
                       <div className="h-1.5 rounded-full bg-[#E9EDF2]">
                         <div
                           className="h-full rounded-full bg-brand-teal"
@@ -2022,11 +2022,11 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                     ↗
                   </span>
                   <p className="text-sm text-text-primary">
-                    {t("ams.cards.meanTimeToResponse")}
+                    {t("ams?.cards?.meanTimeToResponse")}
                   </p>
                   <div className="mt-3 flex items-end justify-between gap-3">
                     <p className="text-[48px] font-bold leading-none text-text-primary">
-                      {mttrDisplayValue} {t("ams.cards.hours")}
+                      {mttrDisplayValue} {t("ams?.cards?.hours")}
                     </p>
                     <p className="mb-2 text-xs font-medium text-brand-teal">
                       ↗ {mttrTrendLabel}
@@ -2036,7 +2036,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                     <svg
                       viewBox="0 0 320 92"
                       className="h-24 w-full"
-                      aria-label={t("ams.cards.responseTrend")}
+                      aria-label={t("ams?.cards?.responseTrend")}
                     >
                       <defs>
                         <linearGradient
@@ -2106,13 +2106,13 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                     ↗
                   </span>
                   <p className="text-sm text-text-primary">
-                    {t("ams.cards.ticketsByPriority")}
+                    {t("ams?.cards?.ticketsByPriority")}
                   </p>
                   <div className="mt-4 flex items-start gap-5">
                     <DonutChart
                       total={resolvedPriorityTotal}
                       segments={priorityItems}
-                      totalLabel={t("ams.cards.total")}
+                      totalLabel={t("ams?.cards?.total")}
                     />
                     <ul className="mt-1 flex-1 space-y-2">
                       {priorityItems.map((segment) => (
@@ -2144,7 +2144,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
 
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-medium text-text-primary">
-                {t("ams.allTickets")}
+                {t("ams?.allTickets")}
               </h2>
               <div className="relative" ref={statusFilterRef}>
                 <button
@@ -2155,18 +2155,18 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-bg-white px-3 py-1.5 text-sm font-medium text-text-primary"
                 >
                   <CiFilter size={18} />
-                  {t("ams.filters")}
+                  {t("ams?.filters")}
                 </button>
                 {isStatusFilterOpen && (
                   <div className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-border-light bg-bg-white shadow-lg">
                     <div className="flex items-center justify-between border-b border-border-light px-4 py-3">
                       <div className="flex items-center gap-3">
                         <h3 className="text-base font-semibold text-text-primary">
-                          {t("ams.statusFilter.title")}
+                          {t("ams?.statusFilter?.title")}
                         </h3>
                         <span
                           className="inline-flex items-center justify-center rounded-md border border-border-light px-2 py-0.5 text-[11px] font-medium text-text-secondary"
-                          aria-label={t("ams.statusFilter.selectedCount", {
+                          aria-label={t("ams?.statusFilter?.selectedCount", {
                             count: selectedStatusFilters.length,
                           })}
                         >
@@ -2181,7 +2181,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                         onClick={() => setSelectedStatusFilters([])}
                         className="text-sm font-normal text-text-secondary hover:text-text-primary"
                       >
-                        {t("ams.statusFilter.clearAll")}
+                        {t("ams?.statusFilter?.clearAll")}
                       </button>
                     </div>
 
@@ -2243,15 +2243,15 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       <th className="w-10 px-5 py-3 font-medium">
                         <span className="block h-4 w-4 rounded-[4px] border border-brand-teal" />
                       </th>
-                      <th className="px-2 py-3 font-medium">{t("ams.table.idAndSummary")}</th>
-                      <th className="px-5 py-3 font-medium">{t("ams.table.status")}</th>
-                      <th className="px-5 py-3 font-medium">{t("ams.table.application")}</th>
-                      <th className="px-5 py-3 font-medium">{t("ams.table.assignedTo")}</th>
-                      <th className="px-5 py-3 font-medium">{t("ams.table.priority")}</th>
-                      <th className="px-5 py-3 font-medium">{t("ams.table.completion")}</th>
-                      <th className="px-5 py-3 font-medium">{t("ams.table.lastUpdated")}</th>
-                      <th className="px-5 py-3 font-medium">{t("ams.table.ownedBy")}</th>
-                      <th className="px-5 py-3 font-medium">{t("ams.table.action")}</th>
+                      <th className="px-2 py-3 font-medium">{t("ams?.table?.idAndSummary")}</th>
+                      <th className="px-5 py-3 font-medium">{t("ams?.table?.status")}</th>
+                      <th className="px-5 py-3 font-medium">{t("ams?.table?.application")}</th>
+                      <th className="px-5 py-3 font-medium">{t("ams?.table?.assignedTo")}</th>
+                      <th className="px-5 py-3 font-medium">{t("ams?.table?.priority")}</th>
+                      <th className="px-5 py-3 font-medium">{t("ams?.table?.completion")}</th>
+                      <th className="px-5 py-3 font-medium">{t("ams?.table?.lastUpdated")}</th>
+                      <th className="px-5 py-3 font-medium">{t("ams?.table?.ownedBy")}</th>
+                      <th className="px-5 py-3 font-medium">{t("ams?.table?.action")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2275,7 +2275,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                           className="px-5 py-10 text-center text-sm text-text-secondary"
                           colSpan={9}
                         >
-                          {t("ams.table.noTickets")}
+                          {t("ams?.table?.noTickets")}
                         </td>
                       </tr>
                     ) : (
@@ -2285,11 +2285,11 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                         const appLabel =
                           row.application.trim() ||
                           row.application_category.trim() ||
-                          t("ams.table.emptyValue");
+                          t("ams?.table?.emptyValue");
                         const assigneeName = row.assigned_to_name.trim();
                         const assigneeTitle =
-                          row.assigned_to_title.trim() || t("ams.table.emptyValue");
-                        const priorityLabel = row.priority.trim() || t("ams.table.emptyValue");
+                          row.assigned_to_title.trim() || t("ams?.table?.emptyValue");
+                        const priorityLabel = row.priority.trim() || t("ams?.table?.emptyValue");
                         const { time, date } = splitLastUpdated(
                           row.last_updated,
                         );
@@ -2317,7 +2317,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                         const displayStatus =
                           hasInitiatedRemediation && isStatusNew
                             ? "In Progress"
-                            : row.status || t("ams.table.emptyValue");
+                            : row.status || t("ams?.table?.emptyValue");
                         const displayStatusLabel = translateIncidentStatus(
                           displayStatus,
                           t,
@@ -2337,7 +2337,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                 {row.id}
                               </p>
                               <p className="text-[13px] font-medium leading-5 text-text-primary">
-                                {row.summary || t("ams.table.emptyValue")}
+                                {row.summary || t("ams?.table?.emptyValue")}
                               </p>
                             </td>
                             <td className="px-5 py-4 align-top">
@@ -2348,7 +2348,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                 {appLabel}
                               </p>
                               <p className="text-[11px] leading-4 text-text-secondary">
-                                {row.application_category || t("ams.table.emptyValue")}
+                                {row.application_category || t("ams?.table?.emptyValue")}
                               </p>
                             </td>
                             <td className="px-5 py-4 align-center">
@@ -2362,7 +2362,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                 )}
                                 <div>
                                   <p className="text-[13px] font-medium leading-5 text-text-primary">
-                                    {assigneeName || t("ams.table.unassigned")}
+                                    {assigneeName || t("ams?.table?.unassigned")}
                                   </p>
                                   <p className="text-[11px] leading-4 text-text-secondary">
                                     {assigneeTitle}
@@ -2379,7 +2379,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                               <div className="w-[170px]">
                                 <div className="mb-1.5 flex items-center justify-between text-[11px] leading-4">
                                   <span className="text-text-secondary">
-                                    {t("ams.table.completed")}
+                                    {t("ams?.table?.completed")}
                                   </span>
                                   <span className="font-semibold text-text-secondary">
                                     {completion}%
@@ -2424,7 +2424,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                 </div>
                               ) : (
                                 <span className="text-[13px] text-text-secondary">
-                                  {t("ams.table.emptyValue")}
+                                  {t("ams?.table?.emptyValue")}
                                 </span>
                               )}
                             </td>
@@ -2449,11 +2449,11 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                                 const label =
                                   kind === "remediate"
                                     ? isRemediating
-                                      ? t("ams.actions.starting")
-                                      : t("ams.actions.remediate")
+                                      ? t("ams?.actions?.starting")
+                                      : t("ams?.actions?.remediate")
                                     : kind === "execute"
-                                      ? t("ams.actions.execute")
-                                      : t("ams.actions.open");
+                                      ? t("ams?.actions?.execute")
+                                      : t("ams?.actions?.open");
                                 const disabled =
                                   kind === "remediate"
                                     ? isRemediating
@@ -2504,8 +2504,8 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                 <div className="flex items-center justify-between border-t border-border-light px-5 py-3">
                   <span className="text-sm text-text-secondary">
                     {totalTickets === 0
-                      ? t("ams.pagination.noResults")
-                      : t("ams.pagination.showing", {
+                      ? t("ams?.pagination?.noResults")
+                      : t("ams?.pagination?.showing", {
                           from: (currentPage - 1) * PAGE_SIZE + 1,
                           to: Math.min(currentPage * PAGE_SIZE, totalTickets),
                           total: totalTickets,
@@ -2517,7 +2517,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                       disabled={currentPage === 1}
                       className="inline-flex h-8 w-8 items-center justify-center rounded border border-border-light text-sm text-text-secondary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-                      aria-label={t("ams.pagination.previousPage")}
+                      aria-label={t("ams?.pagination?.previousPage")}
                     >
                       ‹
                     </button>
@@ -2568,7 +2568,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                       }
                       disabled={currentPage === totalPages}
                       className="inline-flex h-8 w-8 items-center justify-center rounded border border-border-light text-sm text-text-secondary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-                      aria-label={t("ams.pagination.nextPage")}
+                      aria-label={t("ams?.pagination?.nextPage")}
                     >
                       ›
                     </button>
@@ -2581,7 +2581,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           <section className="min-h-[420px]">
             {isAskAiInitialLoading ? (
               <div className="flex min-h-[420px] items-center justify-center px-6 text-sm text-text-secondary">
-                {t("ams.askAi.loadingContext")}
+                {t("ams?.askAi?.loadingContext")}
               </div>
             ) : resolvedIncidentForAskAi ? (
               <div className="h-full min-h-[420px]">
@@ -2590,7 +2590,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                     type="button"
                     onClick={() => updateActiveTab("dashboard")}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border-light text-sm text-text-secondary transition-colors hover:bg-bg-muted"
-                    aria-label={t("ams.askAi.backToDashboard")}
+                    aria-label={t("ams?.askAi?.backToDashboard")}
                   >
                     ←
                   </button>
@@ -2625,7 +2625,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
                         return ownerName ? (
                           <>
                             <span aria-hidden className="text-border-default">•</span>
-                            <span>{t("ams.askAi.owner", { name: ownerName })}</span>
+                            <span>{t("ams?.askAi?.owner", { name: ownerName })}</span>
                           </>
                         ) : null;
                       })()}
@@ -2648,7 +2648,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
               </div>
             ) : (
               <div className="flex min-h-[420px] items-center justify-center px-6 text-sm text-text-secondary">
-                {t("ams.askAi.selectIncident")}
+                {t("ams?.askAi?.selectIncident")}
               </div>
             )}
           </section>

@@ -168,7 +168,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   /** Handles "No, Thanks" (action=refresh): sends to stream so the AI responds */
   const handleNoThanks = useCallback(
     (value: string) => {
-      const messageText = value.trim() || t('button.noThanks');
+      const messageText = value.trim() || t('button?.noThanks');
       if (onConfirmSubmit) {
         void Promise.resolve(onConfirmSubmit(messageText));
       } else {
@@ -212,7 +212,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   if (parsed == null) {
     return (
       <div className="mcp-renderer mcp-renderer--error" role="alert">
-        {t('renderer.loadError')}
+        {t('renderer?.loadError')}
       </div>
     );
   }
@@ -283,7 +283,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
             className="mcp-form__continue-btn"
             onClick={handleConfirmDetails}
           >
-            {t('renderer.continue')}
+            {t('renderer?.continue')}
           </button>
         )}
       </div>
@@ -310,7 +310,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
 
   return (
     <div className="mcp-renderer mcp-renderer--fallback">
-      {t('renderer.unsupportedType', { type: String(uiKind ?? "unknown") })}
+      {t('renderer?.unsupportedType', { type: String(uiKind ?? "unknown") })}
     </div>
   );
 };

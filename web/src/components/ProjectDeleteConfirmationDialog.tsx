@@ -50,7 +50,7 @@ export default function ProjectDeleteConfirmationDialog({
       >
         <button
           type="button"
-          aria-label={t("deleteConfirmation.closeAria")}
+          aria-label={t("deleteConfirmation?.closeAria")}
           className="absolute right-3 top-3 flex size-[1.75rem] items-center justify-center rounded-full border border-border-default bg-bg-white text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60 sm:right-4 sm:top-4 sm:size-[2rem]"
           onClick={onCancel}
           disabled={isDeleting}
@@ -83,11 +83,11 @@ export default function ProjectDeleteConfirmationDialog({
             id="project-delete-dialog-title"
             className="text-[0.9375rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1rem]"
           >
-            {promptTitle || t("deleteConfirmation.defaultTitle")}
+            {promptTitle || t("deleteConfirmation?.defaultTitle")}
           </h2>
 
           <p className="mt-2 max-w-[18.5rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[22.5rem] sm:text-[1rem]">
-            {promptDescription || t("deleteConfirmation.defaultDescription")}
+            {promptDescription || t("deleteConfirmation?.defaultDescription")}
           </p>
 
           <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
@@ -97,7 +97,7 @@ export default function ProjectDeleteConfirmationDialog({
               onClick={onCancel}
               disabled={isDeleting}
             >
-              {t("deleteConfirmation.cancel")}
+              {t("deleteConfirmation?.cancel")}
             </button>
             <button
               type="button"
@@ -105,7 +105,7 @@ export default function ProjectDeleteConfirmationDialog({
               onClick={onConfirm}
               disabled={isDeleting}
             >
-              {isDeleting ? t("deleteConfirmation.archiving") : t("deleteConfirmation.confirm")}
+              {isDeleting ? t("deleteConfirmation?.archiving") : t("deleteConfirmation?.confirm")}
             </button>
           </div>
         </div>

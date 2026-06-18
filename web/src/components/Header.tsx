@@ -59,7 +59,7 @@ const Header: React.FC<HeaderProps> = ({
     "h-[var(--size-header-action-button)] w-[var(--size-header-action-button)] text-[var(--color-icon-default)] hover:text-accent-teal rounded-full flex items-center justify-center transition-colors duration-200";
 
   return (
-    <nav className={mergedClassName} aria-label={t("header.primaryNavAria")}>
+    <nav className={mergedClassName} aria-label={t("header?.primaryNavAria")}>
       <div className={containerClassName}>
         {showLogo ? (
           <Link
@@ -87,10 +87,10 @@ const Header: React.FC<HeaderProps> = ({
             <Link
               to={`${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`}
               className="inline-flex items-center gap-[var(--spacing-xs)] text-[var(--color-text-secondary)] hover:text-accent-teal transition-colors duration-200 text-[length:var(--font-size-body-sm)] font-medium"
-              aria-label={t("header.supportAria")}
+              aria-label={t("header?.supportAria")}
             >
               <BiBuoy className="w-4 h-4" aria-hidden="true" />
-              <span>{t("header.support")}</span>
+              <span>{t("header?.support")}</span>
             </Link>
             {/* <button type="button" aria-label="Search" className={actionButtonClassName}>
               <svg
@@ -118,7 +118,7 @@ const Header: React.FC<HeaderProps> = ({
             </button> */}
             <button
               type="button"
-              aria-label={t("header.toggleDarkMode")}
+              aria-label={t("header?.toggleDarkMode")}
               aria-pressed={mode === "dark"}
               className={actionButtonClassName}
               onClick={handleToggleTheme}
@@ -134,7 +134,7 @@ const Header: React.FC<HeaderProps> = ({
             </button>
             <button
               type="button"
-              aria-label={t("header.notifications")}
+              aria-label={t("header?.notifications")}
               className={`${actionButtonClassName} relative`}
               onClick={togglePanel}
             >
@@ -164,7 +164,7 @@ const Header: React.FC<HeaderProps> = ({
               {unreadCount > 0 && (
                 <span
                   className="absolute top-0 right-0 w-2 h-2 rounded-full bg-[var(--color-success)]"
-                  aria-label={t("header.unreadNotifications", { count: unreadCount })}
+                  aria-label={t("header?.unreadNotifications", { count: unreadCount })}
                 />
               )}
             </button>

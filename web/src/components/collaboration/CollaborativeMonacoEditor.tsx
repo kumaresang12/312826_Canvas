@@ -219,9 +219,9 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
     ? 'connected'
     : effectiveConnectionStatus;
 
-  const connectionStatusLabel = t(`status.${displayStatus}`);
+  const connectionStatusLabel = t(`status?.${displayStatus}`);
   const saveStatusLabel = t(
-    collab.saveStatus === 'idle' ? 'save.default' : `save.${collab.saveStatus}`,
+    collab.saveStatus === 'idle' ? 'save?.default' : `save?.${collab.saveStatus}`,
   );
 
   const bindMonacoToYjs = useCallback(() => {

@@ -42,7 +42,7 @@ const CreateAgentBottomNav: React.FC<CreateAgentBottomNavProps> = ({
         onClick={onPrevious}
         disabled={isFirstStep}
       >
-        {t("nav.previous")}
+        {t("nav?.previous")}
       </button>
 
       <button
@@ -53,9 +53,9 @@ const CreateAgentBottomNav: React.FC<CreateAgentBottomNavProps> = ({
       >
         {isLastStep
           ? isPublishing
-            ? t("nav.publishing")
-            : t("nav.publishAgent")
-          : t("nav.next")}
+            ? t("nav?.publishing")
+            : t("nav?.publishAgent")
+          : t("nav?.next")}
       </button>
     </div>
   );

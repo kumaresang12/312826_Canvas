@@ -126,7 +126,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
       );
 
       setInviteResponseToast({
-        title: t('invite.invitationSent'),
+        title: t('invite?.invitationSent'),
         message: '',
         variant: 'success',
       });
@@ -137,10 +137,10 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
       onClose();
     } catch (error) {
       const errorMessage =
-        error instanceof Error ? error.message : t('invite.sendFailed');
+        error instanceof Error ? error.message : t('invite?.sendFailed');
       console.error('Error sending invitations:', error);
       setInviteResponseToast({
-        title: errorMessage || t('invite.sendFailed'),
+        title: errorMessage || t('invite?.sendFailed'),
         message: '',
         variant: 'error',
       });
@@ -222,7 +222,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
           ref={searchInputRef}
           type="text"
           className="invite-team-dropdown__search-input"
-          placeholder={t('invite.searchPlaceholder')}
+          placeholder={t('invite?.searchPlaceholder')}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           disabled={isLoading || isSending}
@@ -232,15 +232,15 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
       <div className="invite-team-dropdown__content">
         {isLoading ? (
           <div className="invite-team-dropdown__empty">
-            <p>{t('invite.loadingMembers')}</p>
+            <p>{t('invite?.loadingMembers')}</p>
           </div>
         ) : filteredTeamMembers.length === 0 ? (
           <div className="invite-team-dropdown__empty">
-            <p>{t('invite.noMembersFound')}</p>
+            <p>{t('invite?.noMembersFound')}</p>
           </div>
         ) : filteredMembers.length === 0 ? (
           <div className="invite-team-dropdown__empty">
-            <p>{t('invite.noMatchingMembers')}</p>
+            <p>{t('invite?.noMatchingMembers')}</p>
           </div>
         ) : (
           <>
@@ -256,7 +256,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
                 className="invite-team-dropdown__checkbox"
               />
               <span className="invite-team-dropdown__member-label">
-                {t('invite.selectAll', { count: selectableMemberIds.length })}
+                {t('invite?.selectAll', { count: selectableMemberIds.length })}
               </span>
             </label>
 
@@ -292,7 +292,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
                       {displayName}
                       {isAccepted(collabStatus) && (
                         <span className="invite-team-dropdown__status-badge invite-team-dropdown__status-badge--accepted">
-                          {t('invite.accepted')}
+                          {t('invite?.accepted')}
                         </span>
                       )}
                       {collabStatus && !isAccepted(collabStatus) && (
@@ -322,7 +322,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
             onClick={onClose}
             disabled={isLoading || isSending}
           >
-            {t('invite.cancel')}
+            {t('invite?.cancel')}
           </button>
           <button
             type="button"
@@ -331,8 +331,8 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
             disabled={isLoading || isSending || selectedMembers.size === 0}
           >
             {isSending
-              ? t('invite.sending')
-              : t('invite.sendInvite', { count: selectedMembers.size })}
+              ? t('invite?.sending')
+              : t('invite?.sendInvite', { count: selectedMembers.size })}
           </button>
         </div>
       )}

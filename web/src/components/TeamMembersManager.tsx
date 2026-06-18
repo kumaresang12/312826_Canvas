@@ -90,7 +90,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     () =>
       ROLE_VALUES.map((role) => ({
         id: role.toLowerCase().replace(/\s+/g, '-'),
-        label: tProject(`teamMembers.roles.${role}`),
+        label: tProject(`teamMembers?.roles?.${role}`),
         value: role,
       })),
     [tProject],
@@ -167,7 +167,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   // Use controlled mode whenever initialMembers is provided (including an empty array).
   const isControlled = initialMembers !== undefined;
   const [internalMembers, setInternalMembers] = useState<TeamMember[]>(() => {
-    const fullName = currentUser?.name ?? tProject('teamMembers.currentUser');
+    const fullName = currentUser?.name ?? tProject('teamMembers?.currentUser');
     const nameParts = fullName.trim().split(/\s+/);
     const firstName = nameParts[0] ?? '';
     const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
@@ -294,17 +294,17 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       {isProjectVariant && (
         <div className="flex flex-col gap-0.5">
           <h3 className="text-sm font-semibold text-[color:var(--color-text-primary)]">
-            {tProject('teamMembers.titleWithCount', { count: visibleMembers.length })}
+            {tProject('teamMembers?.titleWithCount', { count: visibleMembers.length })}
           </h3>
           <p className="text-xs text-[color:var(--color-text-secondary)]">
-            {tProject('teamMembers.projectDescription')}
+            {tProject('teamMembers?.projectDescription')}
           </p>
         </div>
       )}
 
       {isProjectVariant && (
         <div className="flex flex-col gap-2">
-          <div className="text-xs font-semibold text-text-primary">{tProject('teamMembers.projectOwner')}</div>
+          <div className="text-xs font-semibold text-text-primary">{tProject('teamMembers?.projectOwner')}</div>
           {ownerMembers.map((member) => (
             <div
               key={member.id}
@@ -334,7 +334,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                   value={member.role || 'Sub Journey Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
-                  placeholder={tProject('teamMembers.selectRole')}
+                  placeholder={tProject('teamMembers?.selectRole')}
                   disabled={true}
                 />
               </div>
@@ -355,7 +355,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
         {isProjectVariant ? (
           <>
             <label htmlFor={inputId} className="text-xs text-[color:var(--color-text-primary)]">
-              {tProject('teamMembers.addMembers')}
+              {tProject('teamMembers?.addMembers')}
             </label>
             <div className="relative">
               <FiSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--color-text-tertiary)]" />
@@ -373,8 +373,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                     setShowAddUsers(true);
                   }
                 }}
-                placeholder={tProject('teamMembers.searchByNameOrEmail')}
-                aria-label={tProject('teamMembers.addEmailOrNamesAria')}
+                placeholder={tProject('teamMembers?.searchByNameOrEmail')}
+                aria-label={tProject('teamMembers?.addEmailOrNamesAria')}
                 className="h-10 w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] pl-9 pr-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
               />
             </div>
@@ -384,7 +384,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
             <div className="flex-1">
               <Input
                 id={inputId}
-                label={tProject('teamMembers.addMembers')}
+                label={tProject('teamMembers?.addMembers')}
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
@@ -397,8 +397,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                     setShowAddUsers(true);
                   }
                 }}
-                placeholder={tProject('teamMembers.search')}
-                aria-label={tProject('teamMembers.addEmailOrNamesAria')}
+                placeholder={tProject('teamMembers?.search')}
+                aria-label={tProject('teamMembers?.addEmailOrNamesAria')}
                 startIcon={<FiSearch className="h-4 w-4" />}
                 className="w-full h-10 py-0 focus:ring-offset-0"
               />
@@ -406,7 +406,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
             <IconButton
               icon={IoFilter}
               iconSize={20}
-              aria-label={tProject('teamMembers.filterUsersAria')}
+              aria-label={tProject('teamMembers?.filterUsersAria')}
               size="xl"
               variant="outlined"
               color="primary"
@@ -454,12 +454,12 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                           value={member.role ?? ''}
                           onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                           className="w-full"
-                          placeholder={tProject('teamMembers.selectRole')}
+                          placeholder={tProject('teamMembers?.selectRole')}
                         />
                       </div>
                       <button
                         type="button"
-                        aria-label={tProject('teamMembers.calendarForAria', { name: member.name })}
+                        aria-label={tProject('teamMembers?.calendarForAria', { name: member.name })}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#1b203c]"
                       >
                         <FiCalendar className="h-4 w-4" />
@@ -467,7 +467,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemoveMember(member.id)}
-                        aria-label={tProject('teamMembers.removeMemberAria', { name: member.name })}
+                        aria-label={tProject('teamMembers?.removeMemberAria', { name: member.name })}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#dc2626]"
                       >
                         <FiTrash2 className="h-4 w-4" />
@@ -499,14 +499,14 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                         value={member.role || 'Reviewer'}
                         onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                         className="w-full"
-                        placeholder={tProject('teamMembers.selectRole')}
+                        placeholder={tProject('teamMembers?.selectRole')}
                       />
                     </div>
                     <button
                       type="button"
                       onClick={() => handleRemoveMember(member.id)}
                       className="text-text-secondary hover:text-text-primary transition-colors text-lg leading-none"
-                      aria-label={tProject('teamMembers.removeMemberAria', { name: member.name })}
+                      aria-label={tProject('teamMembers?.removeMemberAria', { name: member.name })}
                     >
                       ×
                     </button>
@@ -535,7 +535,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                       : 'py-spacing-md text-center text-body-sm text-text-secondary'
                   }
                 >
-                  {tProject('teamMembers.loadingUsers')}
+                  {tProject('teamMembers?.loadingUsers')}
                 </div>
               ) : availableUsersError ? (
                 <div
@@ -545,7 +545,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                       : 'py-spacing-md text-center text-body-sm text-red-600'
                   }
                 >
-                  {tProject('teamMembers.loadUsersFailed', { error: availableUsersError })}
+                  {tProject('teamMembers?.loadUsersFailed', { error: availableUsersError })}
                 </div>
               ) : filteredAvailableUsers.length === 0 ? (
                 <div
@@ -555,7 +555,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                       : 'py-spacing-md text-center text-body-sm text-text-secondary'
                   }
                 >
-                  {tProject('teamMembers.noUsersFound')}
+                  {tProject('teamMembers?.noUsersFound')}
                 </div>
               ) : (
                 filteredAvailableUsers.map((user) => {
@@ -605,7 +605,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                                 : 'text-body-sm text-text-primary'
                             }
                           >
-                            {user.name}, <span className="font-normal">{user.email || tProject('teamMembers.noEmail')}</span>
+                            {user.name}, <span className="font-normal">{user.email || tProject('teamMembers?.noEmail')}</span>
                           </span>
                         </div>
                       </span>
@@ -633,7 +633,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                     : 'px-spacing-md py-spacing-xs text-body-sm text-text-secondary hover:text-text-primary transition-colors'
                 }
               >
-                {tProject('teamMembers.reset')}
+                {tProject('teamMembers?.reset')}
               </button>
               <button
                 type="button"
@@ -645,7 +645,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                     : 'px-spacing-md py-spacing-xs rounded bg-accent-teal text-white text-body-sm font-medium hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed transition-all'
                 }
               >
-                {tProject('teamMembers.add')}
+                {tProject('teamMembers?.add')}
               </button>
             </div>
           </div>
@@ -675,7 +675,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                   value={member.role || 'Sub Journey Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
-                  placeholder={tProject('teamMembers.selectRole')}
+                  placeholder={tProject('teamMembers?.selectRole')}
                   disabled={true}
                 />
               </div>

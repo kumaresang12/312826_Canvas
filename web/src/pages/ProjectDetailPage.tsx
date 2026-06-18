@@ -1211,8 +1211,8 @@ export default function ProjectDetailPage() {
     navigate(`${ROUTE_PATHS.HOME}/projects`, {
       state: {
         archiveToast: {
-          title: tProject("detail.messages.projectArchived", {
-            name: project?.title ?? tProject("detail.messages.projectNotFound"),
+          title: tProject("detail?.messages?.projectArchived", {
+            name: project?.title ?? tProject("detail?.messages?.projectNotFound"),
           }),
           variant: "info",
         },
@@ -1723,7 +1723,7 @@ export default function ProjectDetailPage() {
         new CustomEvent("project-saved", {
           detail: {
             projectId,
-            message: tProject("detail.messages.projectSavedSuccessfully"),
+            message: tProject("detail?.messages?.projectSavedSuccessfully"),
           },
         }),
       );
@@ -1731,7 +1731,7 @@ export default function ProjectDetailPage() {
       const message =
         err instanceof Error
           ? err.message
-          : tProject("detail.messages.saveProjectFailed");
+          : tProject("detail?.messages?.saveProjectFailed");
       setSaveError(message);
       console.error("[ProjectDetailPage] Failed to save:", err);
     } finally {
@@ -1832,7 +1832,7 @@ export default function ProjectDetailPage() {
         currentIsFavorite: favoritedChatSessionIds.has(chatId),
         title: getChatSessionDisplayTitle(
           session.title,
-          tProject("detail.messages.chatTitleFallback"),
+          tProject("detail?.messages?.chatTitleFallback"),
         ),
         projectId: project?.id ?? projectId,
         readOnly: isReadOnlyArchive,
@@ -1868,7 +1868,7 @@ export default function ProjectDetailPage() {
         replace: true,
         state: {
           restoreToast: {
-            title: tProject("detail.messages.projectRestored", {
+            title: tProject("detail?.messages?.projectRestored", {
               name: displayProjectName,
             }),
             variant: "success",
@@ -1879,7 +1879,7 @@ export default function ProjectDetailPage() {
       const message =
         err instanceof Error && err.message.trim() !== ""
           ? err.message
-          : tProject("detail.messages.projectRestoreFailed");
+          : tProject("detail?.messages?.projectRestoreFailed");
       setFavoriteToast({
         title: message,
         variant: "error",
@@ -1906,7 +1906,7 @@ export default function ProjectDetailPage() {
         navigate(`${ROUTE_PATHS.HOME}/projects`, {
           state: {
             archiveToast: {
-              title: tProject("detail.messages.projectArchived", {
+              title: tProject("detail?.messages?.projectArchived", {
                 name: project?.title?.trim() || t("untitled"),
               }),
               variant: "info",
@@ -1917,7 +1917,7 @@ export default function ProjectDetailPage() {
         const message =
           err instanceof Error && err.message.trim() !== ""
             ? err.message
-            : tProject("detail.messages.projectDeleteFailed");
+            : tProject("detail?.messages?.projectDeleteFailed");
         setFavoriteToast({
           title: message,
           variant: "error",
@@ -1954,7 +1954,7 @@ export default function ProjectDetailPage() {
     return (
       <div className="flex flex-col items-center justify-center p-12">
         <p className="text-text-secondary">
-          {tProject("detail.messages.loadingProject")}
+          {tProject("detail?.messages?.loadingProject")}
         </p>
       </div>
     );
@@ -1964,14 +1964,14 @@ export default function ProjectDetailPage() {
     return (
       <div className="flex flex-col items-center justify-center p-12">
         <p className="text-text-secondary mb-4">
-          {error ?? tProject("detail.messages.projectNotFound")}
+          {error ?? tProject("detail?.messages?.projectNotFound")}
         </p>
         <button
           type="button"
           onClick={handleBack}
           className="text-primary hover:underline"
         >
-          {tProject("detail.messages.backToAllProjects")}
+          {tProject("detail?.messages?.backToAllProjects")}
         </button>
       </div>
     );
@@ -2002,7 +2002,7 @@ export default function ProjectDetailPage() {
               strokeLinejoin="round"
             />
           </svg>
-          {tProject("detail.labels.allProjects")}
+          {tProject("detail?.labels?.allProjects")}
         </button>
 
         {/* Card: px-6 py-6 (project header) */}
@@ -2036,8 +2036,8 @@ export default function ProjectDetailPage() {
                     <img src={FolderIcon} className="w-4 h-4" alt="folder" />
                     <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
                       {isRestoringProject
-                        ? tProject("detail.actions.restoring")
-                        : tProject("detail.actions.restore")}
+                        ? tProject("detail?.actions?.restoring")
+                        : tProject("detail?.actions?.restore")}
                     </div>
                   </button>
                 </>
@@ -2048,8 +2048,8 @@ export default function ProjectDetailPage() {
                     className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
                     aria-label={
                       isProjectFavorite
-                        ? tProject("detail.aria.projectFavoriteRemove")
-                        : tProject("detail.aria.projectFavoriteAdd")
+                        ? tProject("detail?.aria?.projectFavoriteRemove")
+                        : tProject("detail?.aria?.projectFavoriteAdd")
                     }
                     onClick={() => {
                       void handleProjectFavoriteToggle();
@@ -2060,8 +2060,8 @@ export default function ProjectDetailPage() {
                       className="w-5 h-5"
                       alt={
                         isProjectFavorite
-                          ? tProject("detail.aria.projectFavoriteRemove")
-                          : tProject("detail.aria.projectFavoriteAdd")
+                          ? tProject("detail?.aria?.projectFavoriteRemove")
+                          : tProject("detail?.aria?.projectFavoriteAdd")
                       }
                     />
                   </button>
@@ -2069,7 +2069,7 @@ export default function ProjectDetailPage() {
                     ref={menuButtonRef}
                     type="button"
                     className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
-                    aria-label={tProject("detail.aria.moreOptions")}
+                    aria-label={tProject("detail?.aria?.moreOptions")}
                     aria-expanded={isMenuOpen}
                     aria-haspopup="menu"
                     onClick={(e) => {
@@ -2116,7 +2116,7 @@ export default function ProjectDetailPage() {
                       }
                     }}
                   >
-                    {tProject("detail.actions.edit")}
+                    {tProject("detail?.actions?.edit")}
                   </button>
                   <button
                     type="button"
@@ -2131,7 +2131,7 @@ export default function ProjectDetailPage() {
                       });
                     }}
                   >
-                    {tProject("detail.actions.archive")}
+                    {tProject("detail?.actions?.archive")}
                   </button>
                 </div>
               </>,
@@ -2157,7 +2157,7 @@ export default function ProjectDetailPage() {
               />
             </svg>
             <span className="font-medium text-[color:var(--color-text-primary)]">
-              {tProject("detail.labels.createdOn")}
+              {tProject("detail?.labels?.createdOn")}
             </span>
             <span>{project.createdFormatted || project.date}</span>
           </div>
@@ -2179,7 +2179,7 @@ export default function ProjectDetailPage() {
                     : "text-[color:var(--color-text-secondary)] font-normal hover:text-[color:var(--color-text-primary)]"
                 }`}
               >
-                {tProject("detail.labels.overview")}
+                {tProject("detail?.labels?.overview")}
               </button>
               <button
                 type="button"
@@ -2190,7 +2190,7 @@ export default function ProjectDetailPage() {
                     : "text-[color:var(--color-text-secondary)] font-normal hover:text-[color:var(--color-text-primary)]"
                 }`}
               >
-                {tProject("detail.labels.chatSessions")}
+                {tProject("detail?.labels?.chatSessions")}
               </button>
             </div>
           </div>
@@ -2222,18 +2222,18 @@ export default function ProjectDetailPage() {
             return overviewSections.map((section, idx) => {
               const label =
                 section === "general"
-                  ? tProject("detail.labels.general")
+                  ? tProject("detail?.labels?.general")
                   : section === "team-members"
-                    ? tProject("detail.labels.teamMembers")
+                    ? tProject("detail?.labels?.teamMembers")
                     : section === "activity-log"
-                      ? tProject("detail.labels.activityLog")
+                      ? tProject("detail?.labels?.activityLog")
                       : section === "context"
                         ? isGeneralEditing && isAddContextModalOpen
                           ? editingContextId
-                            ? tProject("detail.labels.updateContext")
-                            : tProject("detail.labels.addNewContext")
-                          : tProject("detail.labels.context")
-                        : tProject("detail.labels.policies");
+                            ? tProject("detail?.labels?.updateContext")
+                            : tProject("detail?.labels?.addNewContext")
+                          : tProject("detail?.labels?.context")
+                        : tProject("detail?.labels?.policies");
               const isOpen = expandedSections[section] ?? true;
 
               return (
@@ -2263,7 +2263,7 @@ export default function ProjectDetailPage() {
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  {tProject("detail.labels.projectName")}
+                                  {tProject("detail?.labels?.projectName")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <input
@@ -2277,7 +2277,7 @@ export default function ProjectDetailPage() {
                                         title: e.target.value,
                                       }))
                                     }
-                                    placeholder={tProject("detail.placeholders.projectName")}
+                                    placeholder={tProject("detail?.placeholders?.projectName")}
                                     className={INPUT_STYLE}
                                   />
                                 ) : (
@@ -2288,7 +2288,7 @@ export default function ProjectDetailPage() {
                               </div>
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  {tProject("detail.labels.projectType")}
+                                  {tProject("detail?.labels?.projectType")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <Dropdown
@@ -2300,7 +2300,7 @@ export default function ProjectDetailPage() {
                                         projectType: value,
                                       }))
                                     }
-                                    placeholder={tProject("detail.placeholders.projectType")}
+                                    placeholder={tProject("detail?.placeholders?.projectType")}
                                     className="w-full"
                                   />
                                 ) : (
@@ -2311,7 +2311,7 @@ export default function ProjectDetailPage() {
                               </div>
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  {tProject("detail.labels.industry")}
+                                  {tProject("detail?.labels?.industry")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <Dropdown
@@ -2323,7 +2323,7 @@ export default function ProjectDetailPage() {
                                         industry: value,
                                       }))
                                     }
-                                    placeholder={tProject("detail.placeholders.industry")}
+                                    placeholder={tProject("detail?.placeholders?.industry")}
                                     className="w-full"
                                   />
                                 ) : (
@@ -2334,7 +2334,7 @@ export default function ProjectDetailPage() {
                               </div>
                               <div className="md:col-span-3">
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  {tProject("detail.labels.description")}
+                                  {tProject("detail?.labels?.description")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <textarea
@@ -2345,7 +2345,7 @@ export default function ProjectDetailPage() {
                                         description: e.target.value,
                                       }))
                                     }
-                                    placeholder={tProject("detail.placeholders.description")}
+                                    placeholder={tProject("detail?.placeholders?.description")}
                                     className={`${INPUT_STYLE} h-[69px] min-h-[69px] resize-none`}
                                   />
                                 ) : (
@@ -2356,7 +2356,7 @@ export default function ProjectDetailPage() {
                               </div>
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  {tProject("detail.labels.client")}
+                                  {tProject("detail?.labels?.client")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <Dropdown
@@ -2368,7 +2368,7 @@ export default function ProjectDetailPage() {
                                         associatedEntity: value,
                                       }))
                                     }
-                                    placeholder={tProject("detail.placeholders.client")}
+                                    placeholder={tProject("detail?.placeholders?.client")}
                                     className="w-full"
                                   />
                                 ) : (
@@ -2383,7 +2383,7 @@ export default function ProjectDetailPage() {
                                 <>
                                   <div className="md:col-span-1">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      {tProject("detail.labels.githubRepositoryLink")}
+                                      {tProject("detail?.labels?.githubRepositoryLink")}
                                     </label>
                                     {isGeneralEditing ? (
                                       <input
@@ -2406,7 +2406,7 @@ export default function ProjectDetailPage() {
                                   </div>
                                   <div className="md:col-span-1">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      {tProject("detail.labels.branchName")}
+                                      {tProject("detail?.labels?.branchName")}
                                     </label>
                                     {isGeneralEditing ? (
                                       <input
@@ -2429,7 +2429,7 @@ export default function ProjectDetailPage() {
                                   </div>
                                   <div className="md:col-span-1">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      {tProject("detail.labels.patToken")}
+                                      {tProject("detail?.labels?.patToken")}
                                     </label>
                                     {isGeneralEditing ? (
                                       <input
@@ -2441,7 +2441,7 @@ export default function ProjectDetailPage() {
                                             patToken: e.target.value,
                                           }))
                                         }
-                                        placeholder={tProject("detail.placeholders.patToken")}
+                                        placeholder={tProject("detail?.placeholders?.patToken")}
                                         className={INPUT_STYLE}
                                       />
                                     ) : (
@@ -2454,7 +2454,7 @@ export default function ProjectDetailPage() {
                               )}
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  {tProject("detail.labels.startDate")}
+                                  {tProject("detail?.labels?.startDate")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <input
@@ -2480,7 +2480,7 @@ export default function ProjectDetailPage() {
                               </div>
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  {tProject("detail.labels.endDate")}
+                                  {tProject("detail?.labels?.endDate")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <input
@@ -2514,7 +2514,7 @@ export default function ProjectDetailPage() {
                                 <div className="flex flex-col gap-6 w-full">
                                   <div className="flex flex-col w-full">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      {tProject("detail.labels.contextName")}
+                                      {tProject("detail?.labels?.contextName")}
                                     </label>
                                     <input
                                       type="text"
@@ -2530,7 +2530,7 @@ export default function ProjectDetailPage() {
                                             name: undefined,
                                           }));
                                       }}
-                                      placeholder={tProject("detail.placeholders.contextName")}
+                                      placeholder={tProject("detail?.placeholders?.contextName")}
                                       className={`${INPUT_STYLE} ${contextFormErrors.name ? "border-[var(--color-danger)] focus:ring-[var(--color-danger)]" : ""}`}
                                     />
                                     {contextFormErrors.name && (
@@ -2542,7 +2542,7 @@ export default function ProjectDetailPage() {
                                   </div>
                                   <div className="flex flex-col w-full">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      {tProject("detail.labels.description")}
+                                      {tProject("detail?.labels?.description")}
                                     </label>
                                     <textarea
                                       value={addContextForm.description}
@@ -2552,15 +2552,15 @@ export default function ProjectDetailPage() {
                                           description: e.target.value,
                                         }))
                                       }
-                                      placeholder={tProject("detail.placeholders.contextDescription")}
+                                      placeholder={tProject("detail?.placeholders?.contextDescription")}
                                       className={`${INPUT_STYLE} h-[69px] min-h-[69px] resize-none`}
                                     />
                                   </div>
                                   <div className="flex flex-col w-full">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
                                       {editingContextId
-                                        ? tProject("detail.labels.documents")
-                                        : tProject("detail.labels.document")}
+                                        ? tProject("detail?.labels?.documents")
+                                        : tProject("detail?.labels?.document")}
                                     </label>
                                     {editingContextId ? (
                                       <div className="flex flex-col gap-3">
@@ -2569,7 +2569,7 @@ export default function ProjectDetailPage() {
                                           .length > 0 && (
                                           <div className="flex flex-col gap-1.5">
                                             <p className="text-[11px] font-medium text-[color:var(--color-text-secondary)] uppercase tracking-wide">
-                                              {tProject("detail.labels.existingDocuments")}
+                                              {tProject("detail?.labels?.existingDocuments")}
                                             </p>
                                             <div className="flex flex-wrap gap-2">
                                               {addContextForm.existingAttachmentLabels.map(
@@ -2783,7 +2783,7 @@ export default function ProjectDetailPage() {
                                 >
                                   {contextItems.length === 0 && (
                                     <div className="flex min-h-[80px] items-center justify-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-sm text-[color:var(--color-text-secondary)]">
-                                      {tProject("detail.messages.noContextsAvailable")}
+                                      {tProject("detail?.messages?.noContextsAvailable")}
                                     </div>
                                   )}
                                   {contextItems.map((item) => (
@@ -2867,7 +2867,7 @@ export default function ProjectDetailPage() {
                                           type="button"
                                           disabled={!isGeneralEditing}
                                           className="flex size-8 items-center justify-center rounded hover:bg-[var(--color-bg-muted-alt)] text-[color:var(--color-text-secondary)] disabled:cursor-not-allowed"
-                                          aria-label={tProject("detail.aria.edit")}
+                                          aria-label={tProject("detail?.aria?.edit")}
                                           onClick={() =>
                                             isGeneralEditing &&
                                             handleEditContext(item)
@@ -2929,7 +2929,7 @@ export default function ProjectDetailPage() {
                                     <div className="flex items-center gap-2">
                                       <div className="w-2 h-2 rounded-full bg-[var(--color-success)]" />
                                       <span className="text-[14px] text-[color:var(--color-text-primary)]">
-                                        {tProject("detail.actions.available")}
+                                        {tProject("detail?.actions?.available")}
                                       </span>
                                     </div>
                                   </div>
@@ -2940,7 +2940,7 @@ export default function ProjectDetailPage() {
                         )}
                         {section === "policies" && (
                           <div className="py-4 text-[color:var(--color-text-secondary)]">
-                            {tProject("detail.messages.noPolicyAvailable")}
+                            {tProject("detail?.messages?.noPolicyAvailable")}
                           </div>
                         )}
                         {section === "activity-log" && (
@@ -2970,7 +2970,7 @@ export default function ProjectDetailPage() {
             className="fixed inset-0 z-[1000] flex flex-col items-center justify-center bg-bg-default"
             aria-busy="true"
             role="status"
-            aria-label={tProject("detail.aria.updatingProject")}
+            aria-label={tProject("detail?.aria?.updatingProject")}
           >
             <div className="flex flex-col items-center gap-4">
               <EllipseLoader size={102} speed={2} />
@@ -2978,7 +2978,7 @@ export default function ProjectDetailPage() {
                 variant="body-lg"
                 className="text-[color:var(--color-text-primary)]"
               >
-                {tProject("configurationTabs.saving.updatingProject")}
+                {tProject("configurationTabs?.saving?.updatingProject")}
               </Typography>
             </div>
           </div>,
@@ -2990,7 +2990,7 @@ export default function ProjectDetailPage() {
         createPortal(
           <div
             className="fixed bottom-0 left-0 right-0 z-[997] flex flex-col justify-end gap-3 px-6 py-4 bg-[var(--color-bg-white)] shadow-[var(--shadow-card)]"
-            aria-label={tProject("detail.aria.editActions")}
+            aria-label={tProject("detail?.aria?.editActions")}
           >
             {saveError && (
               <p
@@ -3006,7 +3006,7 @@ export default function ProjectDetailPage() {
                 onClick={handleCancelEdits}
                 className="h-10 px-6 rounded-full border border-[var(--color-border-default-alt)] bg-transparent text-[color:var(--color-text-primary)] text-[14px] font-medium hover:bg-[var(--color-bg-muted)] transition-colors"
               >
-                {tProject("detail.actions.cancel")}
+                {tProject("detail?.actions?.cancel")}
               </button>
               <button
                 type="button"
@@ -3054,8 +3054,8 @@ export default function ProjectDetailPage() {
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
-        promptTitle={tDialog('archiveProject.title')}
-        promptDescription={tDialog('archiveProject.description')}
+        promptTitle={tDialog('archiveProject?.title')}
+        promptDescription={tDialog('archiveProject?.description')}
         onConfirm={() => {
           void confirmProjectDelete();
         }}
@@ -3147,7 +3147,7 @@ function ChatSessionsList({
   if (!chatSessions || chatSessions.length === 0) {
     return (
       <div className="flex flex-col w-full border-t border-[var(--color-border-default)] px-6 py-12 text-center text-[color:var(--color-text-secondary)]">
-        {tProject("detail.messages.noChatSessions")}
+        {tProject("detail?.messages?.noChatSessions")}
       </div>
     );
   }
@@ -3172,7 +3172,7 @@ function ChatSessionsList({
                 <h2 className="truncate text-[15px] font-semibold leading-5 text-[color:var(--color-text-primary)]">
                   {getChatSessionDisplayTitle(
                     session.title,
-                    tProject("detail.messages.chatTitleFallback"),
+                    tProject("detail?.messages?.chatTitleFallback"),
                   )}
                 </h2>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[color:var(--color-text-secondary)]">
@@ -3192,7 +3192,7 @@ function ChatSessionsList({
                     />
                   </svg>
                   <span className="font-medium text-[color:var(--color-text-primary)]">
-                    {tProject("detail.labels.lastAccessed")}
+                    {tProject("detail?.labels?.lastAccessed")}
                   </span>
                   <span>{formatLastAccessed(session.last_accessed)}</span>
                 </div>
@@ -3206,8 +3206,8 @@ function ChatSessionsList({
                     className="flex size-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                     aria-label={
                       isChatSessionFavorite
-                        ? tProject("detail.aria.chatFavoriteRemove")
-                        : tProject("detail.aria.chatFavoriteAdd")
+                        ? tProject("detail?.aria?.chatFavoriteRemove")
+                        : tProject("detail?.aria?.chatFavoriteAdd")
                     }
                     disabled={readOnly}
                     onClick={() => {
@@ -3221,15 +3221,15 @@ function ChatSessionsList({
                       className="w-4 h-4"
                       alt={
                         isChatSessionFavorite
-                          ? tProject("detail.aria.chatFavoriteRemove")
-                          : tProject("detail.aria.chatFavoriteAdd")
+                          ? tProject("detail?.aria?.chatFavoriteRemove")
+                          : tProject("detail?.aria?.chatFavoriteAdd")
                       }
                     />
                   </button>
                   <button
                     type="button"
                     className="flex size-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] hover:bg-bg-muted"
-                    aria-label={tProject("detail.aria.moreOptions")}
+                    aria-label={tProject("detail?.aria?.moreOptions")}
                   >
                     <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
                   </button>
@@ -3240,7 +3240,7 @@ function ChatSessionsList({
                 onClick={() => handleOpenChat(session.chat_id)}
                 className="flex size-8 items-center justify-center rounded-lg text-white hover:opacity-90 transition-opacity"
                 style={{ background: "var(--gradient-reinvent)" }}
-                aria-label={tProject("detail.aria.openChat")}
+                aria-label={tProject("detail?.aria?.openChat")}
               >
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
                   <path

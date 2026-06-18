@@ -23,10 +23,10 @@ function formatRelativeTime(createdAt: string | number, t: (key: string, options
   const diffMins = Math.floor(diffMs / 60000);
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
-  if (diffMins < 1) return t('time.justNow');
-  if (diffMins < 60) return t('time.minutesAgo', { count: diffMins });
-  if (diffHours < 24) return t('time.hoursAgo', { count: diffHours });
-  if (diffDays < 7) return t('time.daysAgo', { count: diffDays });
+  if (diffMins < 1) return t('time?.justNow');
+  if (diffMins < 60) return t('time?.minutesAgo', { count: diffMins });
+  if (diffHours < 24) return t('time?.hoursAgo', { count: diffHours });
+  if (diffDays < 7) return t('time?.daysAgo', { count: diffDays });
   return d.toLocaleDateString();
 }
 
@@ -239,7 +239,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
         }
       }}
       className={`notification-item-row flex gap-3 px-4 py-3 text-left transition-colors border-b border-[var(--color-border-default)] last:border-b-0 ${isSelected ? 'bg-[var(--color-bg-notification-selected)] border-l-4 border-l-[var(--color-accent-teal)]' : 'hover:bg-[var(--color-bg-hover)]'}`}
-      aria-label={`${notification.title}, ${isUnread ? tNotifications('item.unreadState') : tNotifications('item.readState')}`}
+      aria-label={`${notification.title}, ${isUnread ? tNotifications('item?.unreadState') : tNotifications('item?.readState')}`}
     >
       <div className="flex items-start gap-3 flex-1 min-w-0">
         <span
@@ -292,7 +292,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
               setMenuOpen((o) => !o);
             }}
             className="rounded-lg text-[var(--color-icon-default)] hover:bg-bg-hover"
-            aria-label={tNotifications('item.optionsAria')}
+            aria-label={tNotifications('item?.optionsAria')}
             aria-expanded={menuOpen}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -317,7 +317,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
                     className="notification-options-menuitem w-full px-3 py-2 text-left text-notification-body text-[var(--color-text-primary)] hover:bg-bg-hover rounded-lg"
                     role="menuitem"
                   >
-                    {tNotifications('item.markAsRead')}
+                    {tNotifications('item?.markAsRead')}
                   </button>
                 ) : (
                   <button
@@ -326,7 +326,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
                     className="notification-options-menuitem w-full px-3 py-2 text-left text-notification-body text-[var(--color-text-primary)] hover:bg-bg-hover rounded-lg"
                     role="menuitem"
                   >
-                    {tNotifications('item.markAsUnread')}
+                    {tNotifications('item?.markAsUnread')}
                   </button>
                 )}
               </div>,
@@ -339,7 +339,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
             onClick={handleGoToTask}
             className="notification-view-task-btn text-notification-caption font-medium px-2 py-1"
           >
-            {tNotifications('item.viewTask')} <span className="notification-view-task-arrow" aria-hidden>→</span>
+            {tNotifications('item?.viewTask')} <span className="notification-view-task-arrow" aria-hidden>→</span>
           </button>
         )}
         {hasExportAction && (
@@ -360,7 +360,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
               disabled={isSubmittingInviteResponse}
               className="notification-view-task-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmittingInviteResponse ? tNotifications('item.processing') : tNotifications('item.accept')}
+              {isSubmittingInviteResponse ? tNotifications('item?.processing') : tNotifications('item?.accept')}
             </button>
             <button
               type="button"
@@ -368,7 +368,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
               disabled={isSubmittingInviteResponse}
               className="notification-view-task-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmittingInviteResponse ? tNotifications('item.processing') : tNotifications('item.decline')}
+              {isSubmittingInviteResponse ? tNotifications('item?.processing') : tNotifications('item?.decline')}
             </button>
           </div>
         )}

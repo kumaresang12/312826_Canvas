@@ -51,8 +51,8 @@ export default function AddNewPhasePopover({
   defaultPhaseName,
 }: AddNewPhasePopoverProps) {
   const { t } = useTranslation('journey');
-  const resolvedPlaceholder = placeholder ?? t('placeholders.phaseName');
-  const resolvedDefaultName = defaultPhaseName ?? t('labels.newPhase');
+  const resolvedPlaceholder = placeholder ?? t('placeholders?.phaseName');
+  const resolvedDefaultName = defaultPhaseName ?? t('labels?.newPhase');
   const [phaseName, setPhaseName] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const positionRef = useRef<{
@@ -135,22 +135,22 @@ export default function AddNewPhasePopover({
       >
         <div className="add-new-phase-popover__header">
           <h2 id="add-new-phase-title" className="add-new-phase-popover__title">
-            {t('popover.addPhase.title')}
+            {t('popover?.addPhase?.title')}
           </h2>
           <button
             type="button"
             className="add-new-phase-popover__close"
             onClick={onClose}
-            aria-label={t('popover.close')}
+            aria-label={t('popover?.close')}
           >
             <MdClose size={20} />
           </button>
         </div>
         <p id="add-new-phase-desc" className="add-new-phase-popover__description">
-          {t('popover.addPhase.description')}
+          {t('popover?.addPhase?.description')}
         </p>
         <label htmlFor="add-new-phase-input" className="add-new-phase-popover__label">
-          {t('popover.addPhase.label')}
+          {t('popover?.addPhase?.label')}
         </label>
         <div className="add-new-phase-popover__input-wrapper">
           <input
@@ -174,7 +174,7 @@ export default function AddNewPhasePopover({
             type="button"
             className="add-new-phase-popover__submit"
             onClick={handleSubmit}
-            aria-label={t('popover.addPhase.confirmAria')}
+            aria-label={t('popover?.addPhase?.confirmAria')}
           >
             <MdCheck size={20} />
           </button>

@@ -107,7 +107,7 @@ export default function Worklist() {
   const [activeTab, setActiveTab] = useState<'all' | 'assignedToMe' | 'assignedByMe'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const currentUserName = user?.name?.trim() || 'Matthew R';
-  const assignedByLabel = tPages('worklistOverview.assignedBy', { name: currentUserName });
+  const assignedByLabel = tPages('worklistOverview?.assignedBy', { name: currentUserName });
   const allTasks = useMemo(
     () => buildTasks(currentUserName, assignedByLabel),
     [assignedByLabel, currentUserName],
@@ -156,30 +156,30 @@ export default function Worklist() {
 
   const stats = [
     {
-      label: tPages('worklistOverview.stats.totalTasks'),
+      label: tPages('worklistOverview?.stats?.totalTasks'),
       value: totalTasks,
-      subtext: tPages('worklistOverview.stats.totalSubtext'),
+      subtext: tPages('worklistOverview?.stats?.totalSubtext'),
       color: 'text-[#46AFB8]',
       bgColor: 'bg-[#46AFB8]/5',
     },
     {
-      label: tPages('worklistOverview.stats.overdue'),
+      label: tPages('worklistOverview?.stats?.overdue'),
       value: overdueTasks,
-      subtext: tPages('worklistOverview.stats.overdueSubtext'),
+      subtext: tPages('worklistOverview?.stats?.overdueSubtext'),
       color: 'text-[#EF4444]',
       bgColor: 'bg-[#EF4444]/5',
     },
     {
-      label: tPages('worklistOverview.stats.inProgress'),
+      label: tPages('worklistOverview?.stats?.inProgress'),
       value: inProgressTasks,
-      subtext: tPages('worklistOverview.stats.inProgressSubtext'),
+      subtext: tPages('worklistOverview?.stats?.inProgressSubtext'),
       color: 'text-[#F59E0B]',
       bgColor: 'bg-[#F59E0B]/5',
     },
     {
-      label: tPages('worklistOverview.stats.completed'),
+      label: tPages('worklistOverview?.stats?.completed'),
       value: completedTasks,
-      subtext: tPages('worklistOverview.stats.completedSubtext'),
+      subtext: tPages('worklistOverview?.stats?.completedSubtext'),
       color: 'text-[#10B981]',
       bgColor: 'bg-[#10B981]/5',
     },
@@ -218,18 +218,18 @@ export default function Worklist() {
       <div className="flex items-center justify-between px-8 py-5">
         <div>
           <p className="text-sm text-text-secondary tracking-[-0.14px] mb-1.5">
-            {tPages('worklistOverview.manageTrack')}
+            {tPages('worklistOverview?.manageTrack')}
           </p>
           <h1 className="text-[28px] font-medium text-text-primary tracking-[-0.56px] leading-tight">
-            {tPages('worklistOverview.title')}{' '}
+            {tPages('worklistOverview?.title')}{' '}
             <span className="font-normal text-text-secondary">
-              {tPages('worklistOverview.titleSuffix')}
+              {tPages('worklistOverview?.titleSuffix')}
             </span>
           </h1>
         </div>
         <button className="flex items-center gap-2.5 rounded-lg border border-border-default bg-bg-default px-5 py-2.5 text-[15px] font-medium text-text-primary hover:bg-bg-muted transition-colors">
           <LuUser size={18} className="text-text-secondary" />
-          {tPages('worklistOverview.assignTask')}
+          {tPages('worklistOverview?.assignTask')}
         </button>
       </div>
 
@@ -267,7 +267,7 @@ export default function Worklist() {
               : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          {tPages('worklistOverview.tabs.all')}{' '}
+          {tPages('worklistOverview?.tabs?.all')}{' '}
           <span className="ml-1.5 text-text-secondary">{totalTasks}</span>
           {activeTab === 'all' && (
             <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
@@ -281,7 +281,7 @@ export default function Worklist() {
               : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          {tPages('worklistOverview.tabs.assignedToMe')}{' '}
+          {tPages('worklistOverview?.tabs?.assignedToMe')}{' '}
           <span className="ml-1.5 text-text-secondary">{assignedToMeTasks.length}</span>
           {activeTab === 'assignedToMe' && (
             <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
@@ -295,7 +295,7 @@ export default function Worklist() {
               : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          {tPages('worklistOverview.tabs.assignedByMe')}{' '}
+          {tPages('worklistOverview?.tabs?.assignedByMe')}{' '}
           <span className="ml-1.5 text-text-secondary">{assignedByMeTasks.length}</span>
           {activeTab === 'assignedByMe' && (
             <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
@@ -312,7 +312,7 @@ export default function Worklist() {
             />
             <input
               type="text"
-              placeholder={tPages('worklistOverview.searchPlaceholder')}
+              placeholder={tPages('worklistOverview?.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -321,7 +321,7 @@ export default function Worklist() {
         </div>
         <button className="flex items-center gap-2.5 rounded-lg border border-border-default bg-bg-default px-5 py-2.5 text-[15px] font-medium text-text-primary hover:bg-bg-muted transition-colors">
           <LuSlidersHorizontal size={18} className="text-text-secondary" />
-          {tPages('worklistOverview.filter')}
+          {tPages('worklistOverview?.filter')}
         </button>
       </div>
 
@@ -336,22 +336,22 @@ export default function Worklist() {
                 />
               </th>
               <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
-                {tPages('worklistOverview.columns.task')}
+                {tPages('worklistOverview?.columns?.task')}
               </th>
               <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
-                {tPages('worklistOverview.columns.journeyPhase')}
+                {tPages('worklistOverview?.columns?.journeyPhase')}
               </th>
               <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
-                {tPages('worklistOverview.columns.assignee')}
+                {tPages('worklistOverview?.columns?.assignee')}
               </th>
               <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
-                {tPages('worklistOverview.columns.dueDate')}
+                {tPages('worklistOverview?.columns?.dueDate')}
               </th>
               <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
-                {tPages('worklistOverview.columns.priority')}
+                {tPages('worklistOverview?.columns?.priority')}
               </th>
               <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
-                {tPages('worklistOverview.columns.status')}
+                {tPages('worklistOverview?.columns?.status')}
               </th>
             </tr>
           </thead>
@@ -414,7 +414,7 @@ export default function Worklist() {
                   <span
                     className={`text-[15px] font-semibold tracking-[-0.15px] ${getPriorityColor(task.priority)}`}
                   >
-                    {tPages(`worklistOverview.priority.${task.priority}`)}
+                    {tPages(`worklistOverview?.priority?.${task.priority}`)}
                   </span>
                 </td>
                 <td className="py-4">
@@ -423,7 +423,7 @@ export default function Worklist() {
                       task.status
                     )}`}
                   >
-                    {tPages(`worklistOverview.status.${task.status}`)}
+                    {tPages(`worklistOverview?.status?.${task.status}`)}
                   </span>
                 </td>
               </tr>
@@ -431,7 +431,7 @@ export default function Worklist() {
             {filteredTasks.length === 0 && (
               <tr>
                 <td colSpan={7} className="py-8 text-center text-[14px] text-text-secondary">
-                  {tPages('worklistOverview.noSearchMatch')}
+                  {tPages('worklistOverview?.noSearchMatch')}
                 </td>
               </tr>
             )}
@@ -441,20 +441,20 @@ export default function Worklist() {
 
       <div className="flex items-center justify-between border-t border-border-default px-8 py-5">
         <p className="text-[15px] text-text-secondary tracking-[-0.15px]">
-          {tPages('worklistOverview.showingTasks', {
+          {tPages('worklistOverview?.showingTasks', {
             shown: filteredTasks.length,
             total: currentTasks.length,
           })}
         </p>
         <div className="flex items-center gap-2">
           <button className="rounded-lg border border-border-default bg-bg-default px-4 py-2 text-[15px] font-medium text-text-secondary hover:bg-bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-            {tCommon('pagination.previous')}
+            {tCommon('pagination?.previous')}
           </button>
           <button className="flex size-9 items-center justify-center rounded-lg bg-primary text-[15px] font-medium text-text-inverse">
             1
           </button>
           <button className="rounded-lg border border-border-default bg-bg-default px-4 py-2 text-[15px] font-medium text-text-secondary hover:bg-bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-            {tCommon('pagination.next')}
+            {tCommon('pagination?.next')}
           </button>
         </div>
       </div>

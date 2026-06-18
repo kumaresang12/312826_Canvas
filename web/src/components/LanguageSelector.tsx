@@ -81,7 +81,7 @@ const LanguageSelector: React.FC = () => {
     <ul
       ref={menuRef}
       role="listbox"
-      aria-label={t('language.label')}
+      aria-label={t('language?.label')}
       className="fixed z-[var(--z-popover)] min-w-[10rem] rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] py-[var(--spacing-2xs)] shadow-[0_4px_6px_-1px_rgb(0_0_0_/_0.1),0_2px_4px_-2px_rgb(0_0_0_/_0.1)]"
       style={{ top: menuPosition.top, right: menuPosition.right }}
     >
@@ -98,7 +98,7 @@ const LanguageSelector: React.FC = () => {
               }`}
               onClick={() => handleSelect(option)}
             >
-              {t(`language.${option}`)}
+              {t(`language?.${option}`)}
             </button>
           </li>
         );
@@ -112,7 +112,7 @@ const LanguageSelector: React.FC = () => {
         ref={triggerRef}
         type="button"
         className="inline-flex items-center gap-[var(--spacing-xs)] text-[var(--color-text-secondary)] hover:text-accent-teal transition-colors duration-200 text-[length:var(--font-size-body-sm)] font-medium"
-        aria-label={t('language.select')}
+        aria-label={t('language?.select')}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         onClick={() => {

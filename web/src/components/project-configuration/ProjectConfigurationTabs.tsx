@@ -542,7 +542,7 @@ function extractApiErrorMessage(
   err: unknown,
   tProject: (key: string) => string,
 ): string {
-  const defaultMsg = tProject("configurationTabs.messages.saveFailedDefault");
+  const defaultMsg = tProject("configurationTabs?.messages?.saveFailedDefault");
   if (err instanceof Error) {
     const raw = err.message;
     try {
@@ -577,7 +577,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 }) => {
   const { t: tProject } = useTranslation("project");
   const getTabLabel = useCallback(
-    (tabKey: string) => tProject(`configurationTabs.tabs.${tabKey}`),
+    (tabKey: string) => tProject(`configurationTabs?.tabs?.${tabKey}`),
     [tProject],
   );
   const tabStorageKey = `project-config-active-tab:${chatSessionId ?? "default"}:${existingProjectId ?? "new"}`;
@@ -1067,7 +1067,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       ]
         .filter(Boolean)
         .join(" ");
-      setSaveError(msg || tProject("configurationTabs.messages.fixGeneralFields"));
+      setSaveError(msg || tProject("configurationTabs?.messages?.fixGeneralFields"));
       setActiveTab("general");
       return false;
     }
@@ -1208,7 +1208,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         });
         contextsPayload.push({
           name:
-            context.name || tProject("configurationTabs.messages.contextDefaultName"),
+            context.name || tProject("configurationTabs?.messages?.contextDefaultName"),
           desc: context.desc ?? "",
           files: indices.join(","),
         });
@@ -1319,7 +1319,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         if (indices.length > 0) {
           contextsPayload.push({
             name:
-              ctx.name || tProject("configurationTabs.messages.contextDefaultName"),
+              ctx.name || tProject("configurationTabs?.messages?.contextDefaultName"),
             desc: ctx.desc ?? "",
             files: indices.join(","),
           });
@@ -1330,7 +1330,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         contextsPayload.push({
           name:
             finalProjectName ||
-            tProject("configurationTabs.messages.projectContextDefaultName"),
+            tProject("configurationTabs?.messages?.projectContextDefaultName"),
           desc: formData.description || "",
           files: attachments.map((_, index) => index).join(","),
         });
@@ -1356,7 +1356,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       });
 
       if (current === editBaselineRef.current) {
-        setSaveError(tProject("configurationTabs.messages.noChangesToUpdate"));
+        setSaveError(tProject("configurationTabs?.messages?.noChangesToUpdate"));
         return;
       }
     }
@@ -1546,9 +1546,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         window.dispatchEvent(
           new CustomEvent("project-saved-send-to-chat", {
             detail: {
-              message: tProject("configurationTabs.messages.projectUpdated"),
-              ihMessage: tProject(
-                "configurationTabs.messages.projectUpdatedWithName",
+              message: tProject("configurationTabs?.messages?.projectUpdated"),
+              ihMessage: tProject("configurationTabs?.messages?.projectUpdatedWithName",
                 { name: refreshedProjectName },
               ),
               chatSessionId,
@@ -1665,9 +1664,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         window.dispatchEvent(
           new CustomEvent("project-saved-send-to-chat", {
             detail: {
-              message: tProject("configurationTabs.messages.projectSaved"),
-              ihMessage: tProject(
-                "configurationTabs.messages.projectSavedWithName",
+              message: tProject("configurationTabs?.messages?.projectSaved"),
+              ihMessage: tProject("configurationTabs?.messages?.projectSavedWithName",
                 { name: finalProjectName },
               ),
               chatSessionId,
@@ -1724,7 +1722,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         : null;
       if (baselinePartial && currentSnapshot === baselinePartial) {
         // Truly no changes — emit the informational message.
-        emitCustomChatMessage(tProject("configurationTabs.messages.noChangesMade"), {
+        emitCustomChatMessage(tProject("configurationTabs?.messages?.noChangesMade"), {
           addToChat: true,
         });
       }
@@ -1811,7 +1809,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         onPointerDown={handleDragStart}
         onKeyDown={handleKeyDown}
         role="separator"
-        aria-label={tProject("configurationTabs.aria.resizePanel")}
+        aria-label={tProject("configurationTabs?.aria?.resizePanel")}
         tabIndex={0}
       />
 
@@ -1826,8 +1824,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           />
           <span>
             {isEditMode
-              ? tProject("configurationTabs.header.projectDetails")
-              : tProject("configurationTabs.header.createProject")}
+              ? tProject("configurationTabs?.header?.projectDetails")
+              : tProject("configurationTabs?.header?.createProject")}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -1837,8 +1835,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             disabled={loadingProject || isSaving}
             aria-label={
               isEditMode
-                ? tProject("configurationTabs.aria.updateProject")
-                : tProject("configurationTabs.aria.saveProject")
+                ? tProject("configurationTabs?.aria?.updateProject")
+                : tProject("configurationTabs?.aria?.saveProject")
             }
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
@@ -1851,7 +1849,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             type="button"
             onClick={handleCloseClick}
             disabled={isSaving}
-            aria-label={tProject("configurationTabs.aria.close")}
+            aria-label={tProject("configurationTabs?.aria?.close")}
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <img
@@ -1894,7 +1892,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                       : "text-text-secondary font-normal hover:bg-bg-muted focus-visible:bg-bg-muted active:bg-bg-muted"
                 }`}
                 aria-pressed={isActive}
-                aria-label={tProject("configurationTabs.aria.tab", {
+                aria-label={tProject("configurationTabs?.aria?.tab", {
                   tab: getTabLabel(tab.key),
                 })}
               >
@@ -2044,8 +2042,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           <SaveLoader
             text={
               isEditMode
-                ? tProject("configurationTabs.saving.updatingProject")
-                : tProject("configurationTabs.saving.savingProject")
+                ? tProject("configurationTabs?.saving?.updatingProject")
+                : tProject("configurationTabs?.saving?.savingProject")
             }
           />
         </div>

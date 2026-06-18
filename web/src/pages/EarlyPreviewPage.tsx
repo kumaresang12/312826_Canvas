@@ -39,27 +39,27 @@ function validateEarlyPreviewPayload(
   const location = payload.location.trim();
 
   if (!email || !businessAndRegions || !marketsIndustryDetails || !location) {
-    return t('earlyPreview.validation.fillAllFields');
+    return t('earlyPreview?.validation?.fillAllFields');
   }
 
   if (email.length > 254) {
-    return t('earlyPreview.validation.emailMaxLength');
+    return t('earlyPreview?.validation?.emailMaxLength');
   }
 
   if (!EMAIL_PATTERN.test(email)) {
-    return t('earlyPreview.validation.invalidEmail');
+    return t('earlyPreview?.validation?.invalidEmail');
   }
 
   if (businessAndRegions.length > 255) {
-    return t('earlyPreview.validation.businessUnitMaxLength');
+    return t('earlyPreview?.validation?.businessUnitMaxLength');
   }
 
   if (marketsIndustryDetails.length > 1000) {
-    return t('earlyPreview.validation.industryMaxLength');
+    return t('earlyPreview?.validation?.industryMaxLength');
   }
 
   if (location.length > 255) {
-    return t('earlyPreview.validation.countryMaxLength');
+    return t('earlyPreview?.validation?.countryMaxLength');
   }
 
   if (
@@ -67,7 +67,7 @@ function validateEarlyPreviewPayload(
       containsDisallowedSqlTokens(value)
     )
   ) {
-    return t('earlyPreview.validation.disallowedCharacters');
+    return t('earlyPreview?.validation?.disallowedCharacters');
   }
 
   return null;
@@ -135,7 +135,7 @@ const EarlyPreviewPage: React.FC = () => {
       event.preventDefault();
 
       if (!formState.consentAccepted) {
-        setSubmitError(tPages('earlyPreview.validation.consentRequired'));
+        setSubmitError(tPages('earlyPreview?.validation?.consentRequired'));
         return;
       }
 
@@ -153,7 +153,7 @@ const EarlyPreviewPage: React.FC = () => {
       }
 
       setHasSubmitted(false);
-      setSubmitError(tPages('earlyPreview.validation.submitFailed'));
+      setSubmitError(tPages('earlyPreview?.validation?.submitFailed'));
     },
     [formState, tPages]
   );
@@ -163,32 +163,32 @@ const EarlyPreviewPage: React.FC = () => {
       <div className="early-preview-page__brand">
         <img
           src={img('re-ai-full-logo.svg')}
-          alt={tPages('earlyPreview.brandAlt')}
+          alt={tPages('earlyPreview?.brandAlt')}
           className="early-preview-page__brand-logo"
         />
       </div>
 
       <main className="early-preview-page__main">
-        <section className="early-preview-page__intro" aria-label={tPages('earlyPreview.introAria')}>
+        <section className="early-preview-page__intro" aria-label={tPages('earlyPreview?.introAria')}>
           <h1
-            aria-label={tPages('earlyPreview.heroTitleAria')}
+            aria-label={tPages('earlyPreview?.heroTitleAria')}
             className="early-preview-page__hero-title justify-start bg-clip-text text-transparent bg-gradient-to-r from-[#46AFB8] to-[#D9A439] font-['Inter'] tracking-[-0.04em]"
           >
-            {tPages('earlyPreview.heroTitle')}
+            {tPages('earlyPreview?.heroTitle')}
           </h1>
-          <p className="early-preview-page__tagline">{tPages('earlyPreview.tagline')}</p>
-          <p className="early-preview-page__description">{tPages('earlyPreview.description')}</p>
+          <p className="early-preview-page__tagline">{tPages('earlyPreview?.tagline')}</p>
+          <p className="early-preview-page__description">{tPages('earlyPreview?.description')}</p>
         </section>
 
         <section
           className={`early-preview-page__card ${hasSubmitted ? 'early-preview-page__card--submitted' : ''}`}
-          aria-label={tPages('earlyPreview.formAria')}
+          aria-label={tPages('earlyPreview?.formAria')}
         >
           <div className="early-preview-page__card-border">
             <div className="early-preview-page__card-inner">
               <header className="early-preview-page__card-header">
-                <h2 className="early-preview-page__card-title">{tPages('earlyPreview.cardTitle')}</h2>
-                <p className="early-preview-page__card-subtitle">{tPages('earlyPreview.cardSubtitle')}</p>
+                <h2 className="early-preview-page__card-title">{tPages('earlyPreview?.cardTitle')}</h2>
+                <p className="early-preview-page__card-subtitle">{tPages('earlyPreview?.cardSubtitle')}</p>
               </header>
 
               <form className="early-preview-page__form" onSubmit={handleSubmit}>
@@ -207,8 +207,8 @@ const EarlyPreviewPage: React.FC = () => {
                         name="email"
                         value={formState.email}
                         onChange={updateField('email')}
-                        placeholder={tPages('earlyPreview.placeholders.email')}
-                        aria-label={tPages('earlyPreview.emailAria')}
+                        placeholder={tPages('earlyPreview?.placeholders?.email')}
+                        aria-label={tPages('earlyPreview?.emailAria')}
                       />
                       <Dropdown
                         id="early-preview-business-unit"
@@ -216,7 +216,7 @@ const EarlyPreviewPage: React.FC = () => {
                         options={BUSINESS_UNIT_OPTIONS}
                         value={formState.businessAndRegions}
                         onChange={(value) => updateDropdownField('businessAndRegions')(value)}
-                        placeholder={tPages('earlyPreview.placeholders.businessUnit')}
+                        placeholder={tPages('earlyPreview?.placeholders?.businessUnit')}
                         expandAllByDefault
                         dropdownDirection="below"
                       />
@@ -226,7 +226,7 @@ const EarlyPreviewPage: React.FC = () => {
                         options={INDUSTRY_OPTIONS}
                         value={formState.marketsIndustryDetails}
                         onChange={(value) => updateDropdownField('marketsIndustryDetails')(value)}
-                        placeholder={tPages('earlyPreview.placeholders.industry')}
+                        placeholder={tPages('earlyPreview?.placeholders?.industry')}
                       />
                       <Dropdown
                         id="early-preview-location"
@@ -234,7 +234,7 @@ const EarlyPreviewPage: React.FC = () => {
                         options={LOCATION_OPTIONS}
                         value={formState.location}
                         onChange={(value) => updateDropdownField('location')(value)}
-                        placeholder={tPages('earlyPreview.placeholders.country')}
+                        placeholder={tPages('earlyPreview?.placeholders?.country')}
                         searchable
                       />
                       <label className="early-preview-page__consent-row">
@@ -249,23 +249,23 @@ const EarlyPreviewPage: React.FC = () => {
                               consentAccepted: event.target.checked,
                             }));
                           }}
-                          aria-label={tPages('earlyPreview.consentAria')}
+                          aria-label={tPages('earlyPreview?.consentAria')}
                         />
                         <span className="early-preview-page__consent-copy">
-                          {tPages('earlyPreview.consentCopy')}
+                          {tPages('earlyPreview?.consentCopy')}
                         </span>
                       </label>
                     </div>
                   </>
                 ) : (
                   <p className="early-preview-page__submitted-copy">
-                    {tPages('earlyPreview.submittedCopy')}
+                    {tPages('earlyPreview?.submittedCopy')}
                   </p>
                 )}
 
                 {!hasSubmitted ? (
                   <button type="submit" className="early-preview-page__submit-button">
-                    {tCommon('actions.submit')}
+                    {tCommon('actions?.submit')}
                   </button>
                 ) : null}
               </form>
@@ -274,7 +274,7 @@ const EarlyPreviewPage: React.FC = () => {
         </section>
       </main>
 
-      <p className="early-preview-page__footer">{tCommon('footer.copyright')}</p>
+      <p className="early-preview-page__footer">{tCommon('footer?.copyright')}</p>
     </div>
   );
 };

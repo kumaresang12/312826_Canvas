@@ -6,9 +6,9 @@ import { useTabContentStore } from '../../stores/useTabContentStore';
 import JourneyFlowTextEmptyState from './JourneyFlowTextEmptyState';
 
 const STAGE_KEYS = [
-  'journey.stages.thinking',
-  'journey.stages.building',
-  'journey.stages.details',
+  'journey?.stages?.thinking',
+  'journey?.stages?.building',
+  'journey?.stages?.details',
 ] as const;
 const STAGE_DUR = 240; // frames
 

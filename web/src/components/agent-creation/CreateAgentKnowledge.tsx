@@ -45,7 +45,7 @@ function collectKnowledgeValidationErrors(
 
   if (totalFiles > MAX_UPLOAD_FILES) {
     errors.push(
-      t("knowledge.validation.maxFiles", {
+      t("knowledge?.validation?.maxFiles", {
         max: MAX_UPLOAD_FILES,
         count: totalFiles,
       }),
@@ -61,7 +61,7 @@ function collectKnowledgeValidationErrors(
       )
     ) {
       errors.push(
-        t("knowledge.validation.invalidType", {
+        t("knowledge?.validation?.invalidType", {
           fileName: file.name,
           formats: allowedFormats,
         }),
@@ -82,7 +82,7 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const acceptedFormatsLabel = useMemo(
-    () => t("knowledge.acceptedFormats"),
+    () => t("knowledge?.acceptedFormats"),
     [t],
   );
 
@@ -133,7 +133,7 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
             updated[idx] = {
               ...updated[idx],
               status: "error" as const,
-              errorMessage: t("knowledge.uploadFailedRetry"),
+              errorMessage: t("knowledge?.uploadFailedRetry"),
             };
           }
         }
@@ -185,14 +185,14 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
     <div className="agent-knowledge">
       <div className="agent-knowledge__header">
         <div className="justify-start text-indigo-950 dark:text-[#F8FAFC] text-lg font-medium font-['Inter']">
-          {t("knowledge.title")}
+          {t("knowledge?.title")}
         </div>
-        <p className="agent-knowledge__subtitle">{t("knowledge.subtitle")}</p>
+        <p className="agent-knowledge__subtitle">{t("knowledge?.subtitle")}</p>
       </div>
 
       <div className="agent-knowledge__section">
         <label className="agent-knowledge__section-label">
-          {t("knowledge.sectionLabel")}
+          {t("knowledge?.sectionLabel")}
         </label>
 
         <div
@@ -203,7 +203,7 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
           onDrop={handleDrop}
           role="button"
           tabIndex={0}
-          aria-label={t("knowledge.dropzoneAria")}
+          aria-label={t("knowledge?.dropzoneAria")}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
@@ -215,10 +215,10 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
             <LuUpload size={28} />
           </div>
           <p className="agent-knowledge__dropzone-text">
-            {t("knowledge.dropzoneText")}
+            {t("knowledge?.dropzoneText")}
           </p>
           <p className="agent-knowledge__dropzone-hint">
-            {t("knowledge.dropzoneHint", { formats: acceptedFormatsLabel })}
+            {t("knowledge?.dropzoneHint", { formats: acceptedFormatsLabel })}
           </p>
         </div>
 
@@ -242,7 +242,7 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
         {files.length > 0 && (
           <ul
             className="agent-knowledge__file-list"
-            aria-label={t("knowledge.uploadedFilesAria")}
+            aria-label={t("knowledge?.uploadedFilesAria")}
           >
             {files.map((kf) => (
               <li key={kf.id} className="agent-knowledge__file-item">
@@ -269,19 +269,19 @@ const CreateAgentKnowledge: React.FC<CreateAgentKnowledgeProps> = ({
                           : ""
                     }`}
                   >
-                    {kf.status === "uploading" && t("knowledge.uploading")}
+                    {kf.status === "uploading" && t("knowledge?.uploading")}
                     {kf.status === "success" &&
                       `${getFileExtLabel(kf.file.name)} · ${formatBytes(kf.displaySize ?? kf.file.size)}`}
                     {kf.status === "pending" &&
                       `${getFileExtLabel(kf.file.name)} · ${formatBytes(kf.displaySize ?? kf.file.size)}`}
                     {kf.status === "error" &&
-                      (kf.errorMessage ?? t("knowledge.uploadFailed"))}
+                      (kf.errorMessage ?? t("knowledge?.uploadFailed"))}
                   </span>
                 </div>
                 <button
                   type="button"
                   className="agent-knowledge__file-remove"
-                  aria-label={t("knowledge.removeFileAria", {
+                  aria-label={t("knowledge?.removeFileAria", {
                     fileName: kf.file.name,
                   })}
                   onClick={() => handleRemoveFile(kf.id)}

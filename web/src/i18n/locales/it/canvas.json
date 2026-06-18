@@ -1,0 +1,49 @@
+{
+  "newTab": "Nuova scheda",
+  "agentCreation": "Creazione agente",
+  "amsDashboard": "AMS Dashboard",
+  "dashboard": "Dashboard",
+  "userDashboard": "Dashboard utente",
+  "agents": "Agenti",
+  "mcpCanvas": "MCP Canvas",
+  "newChat": "Nuovo chat",
+  "marketplace": "Marketplace",
+  "collections": "Collezioni",
+  "projects": "Progetti",
+  "worklist": "Lista di lavoro",
+  "favorites": "Preferiti",
+  "journeyPlanTitle": "Il tuo piano di viaggio",
+  "saveFailed": "Salvataggio fallito",
+  "journeySaved": "Viaggio salvato",
+  "journeyNotAvailable": "Il viaggio non è ancora disponibile. Riprova.",
+  "journeySavedMessage": "Una nuova versione di questo viaggio è stata salvata.",
+  "journeySaveRetry": "Impossibile salvare il viaggio. Riprova.",
+  "projectSavedSuccessfully": "Progetto salvato correttamente!",
+  "documentTabs": "Schede documento",
+  "documentTab": "Documento: {{title}}",
+  "closeTab": "Chiudi {{title}}",
+  "resizeContentPanel": "Ridimensiona il pannello dei contenuti",
+  "closeContentPanel": "Chiudi contenuto pannello",
+  "resizeStepConfigPanel": "Ridimensiona il pannello di configurazione dei passaggi",
+  "openLocalExplorer": "Apri Esplora cartella locale",
+  "resizeChatPanel": "Ridimensiona il pannello chat",
+  "rightPanel": {
+    "chatRequiresProps": "Il pannello chat richiede oggetti di scena",
+    "noPanelSelected": "Nessun pannello selezionato",
+    "unknownPanelType": "Tipo di pannello sconosciuto"
+  },
+  "canvasWorkspace": {
+    "defaultTitle": "Tela",
+    "previousView": "Tela precedente visualizza",
+    "nextView": "Visualizzazione canvas successiva",
+    "awaitingOutput": "In attesa dell'output dell'agente…"
+  },
+  "canvasEngine": {
+    "title": "Canvas Engine Ready",
+    "initialized": "Motore inizializzato: ✓",
+    "nodes": "Nodi: {{count}}",
+    "connections": "Connessioni: {{count}}",
+    "selected": "Selezionato: {{count}}",
+    "addNode": "Aggiungi nodo"
+  }
+}

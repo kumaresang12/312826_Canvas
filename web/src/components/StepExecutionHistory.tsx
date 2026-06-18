@@ -36,7 +36,7 @@ const mockExecutions: WorkflowExecution[] = [
     workflow: `Session Closed
 — 7R1C (Terminate & Cleanup)`,
     started: getCurrentDateTimeFormatted(),
-    mode: 'mcp.7r1c.session.close',
+    mode: 'mcp?.7r1c?.session?.close',
     actor: 'OrchestratorSvc',
   },
   {
@@ -45,7 +45,7 @@ const mockExecutions: WorkflowExecution[] = [
     workflow: `Discover Client Landscape
 — Step Completed`,
     started: getCurrentDateTimeFormatted(),
-    mode: 'mcp.workflow.publishArtifacts',
+    mode: 'mcp?.workflow?.publishArtifacts',
     actor: 'CanvasSvc',
   },
   {
@@ -54,7 +54,7 @@ const mockExecutions: WorkflowExecution[] = [
     workflow: `Insights Report
 — Generated`,
     started: getCurrentDateTimeFormatted(),
-    mode: 'mcp.7r1c.session.close',
+    mode: 'mcp?.7r1c?.session?.close',
     actor: '7R1C-Agent',
   },
   {
@@ -63,7 +63,7 @@ const mockExecutions: WorkflowExecution[] = [
     workflow: `Generate Insights — Portfolio
 Signals & Recommendations`,
     started: getCurrentDateTimeFormatted(),
-    mode: 'mcp.7r1c.session.close',
+    mode: 'mcp?.7r1c?.session?.close',
     actor: '7R1C-Agent',
   },
   {
@@ -72,7 +72,7 @@ Signals & Recommendations`,
     workflow: `Read Inventory
 — Completed (200/200 parsed)`,
     started: getCurrentDateTimeFormatted(),
-    mode: 'mcp.7r1c.session.close',
+    mode: 'mcp?.7r1c?.session?.close',
     actor: '7R1C-Agent',
   },
 ];
@@ -96,10 +96,10 @@ const StatusIndicator: FC<{ status: ExecutionStatus }> = ({ status }) => {
 
   const statusLabel =
     status === 'Success'
-      ? t('stepExecutionHistory.statusValues.success')
+      ? t('stepExecutionHistory?.statusValues?.success')
       : status === 'Failed'
-        ? t('stepExecutionHistory.statusValues.failed')
-        : t('stepExecutionHistory.statusValues.running');
+        ? t('stepExecutionHistory?.statusValues?.failed')
+        : t('stepExecutionHistory?.statusValues?.running');
 
   return (
     <div className="flex items-center justify-start gap-1 whitespace-nowrap">
@@ -176,7 +176,7 @@ const StepExecutionHistory: FC = () => {
                             : ''
                 }`}
               >
-                <TableHeader>{t(`stepExecutionHistory.${headerKey}`)}</TableHeader>
+                <TableHeader>{t(`stepExecutionHistory?.${headerKey}`)}</TableHeader>
               </th>
             ))}
           </tr>

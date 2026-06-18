@@ -45,6 +45,21 @@
     background: var(--color-bg-default);
   }
 
+  /* Keep Latin font metrics when document lang is neutralized for CJK/RTL locales */
+  html[lang='ja'],
+  html[lang='ko'],
+  html[lang='ar'],
+  html[data-app-locale='ja'],
+  html[data-app-locale='ko'],
+  html[data-app-locale='ar'] {
+    font-family:
+      "Inter",
+      var(--font-family-primary, system-ui),
+      -apple-system,
+      BlinkMacSystemFont,
+      sans-serif;
+  }
+
   html {
     /* Dynamic viewport height for mobile (excludes address bar); fallback to vh */
     --viewport-height: 100vh;

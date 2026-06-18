@@ -1,0 +1,49 @@
+{
+  "newTab": "علامة تبويب جديدة",
+  "agentCreation": "إنشاء الوكيل",
+  "amsDashboard": "لوحة معلومات AMS",
+  "dashboard": "Dashboard",
+  "userDashboard": "لوحة معلومات المستخدم",
+  "agents": "Agents",
+  "mcpCanvas": "MCP Canvas",
+  "newChat": "جديد الدردشة",
+  "marketplace": "السوق",
+  "collections": "المجموعات",
+  "projects": "المشاريع",
+  "worklist": "قائمة العمل",
+  "favorites": "المفضلات",
+  "journeyPlanTitle": "خطة رحلتك",
+  "saveFailed": "فشل الحفظ",
+  "journeySaved": "تم حفظ الرحلة",
+  "journeyNotAvailable": "الرحلة غير متاحة بعد. يرجى المحاولة مرة أخرى.",
+  "journeySavedMessage": "تم حفظ نسخة جديدة من هذه الرحلة.",
+  "journeySaveRetry": "تعذر حفظ الرحلة. الرجاء المحاولة مرة أخرى.",
+  "projectSavedSuccessfully": "تم حفظ المشروع بنجاح!",
+  "documentTabs": "علامات تبويب المستندات",
+  "documentTab": "المستند: {{title}}",
+  "closeTab": "إغلاق {{title}}",
+  "resizeContentPanel": "تغيير حجم لوحة المحتوى",
+  "closeContentPanel": "إغلاق لوحة المحتوى",
+  "resizeStepConfigPanel": "تغيير حجم تكوين الخطوة لوحة",
+  "openLocalExplorer": "فتح مستكشف المجلدات المحلية",
+  "resizeChatPanel": "تغيير حجم لوحة الدردشة",
+  "rightPanel": {
+    "chatRequiresProps": "تتطلب لوحة الدردشة الدعائم",
+    "noPanelSelected": "لم يتم تحديد لوحة",
+    "unknownPanelType": "نوع لوحة غير معروف"
+  },
+  "canvasWorkspace": {
+    "defaultTitle": "قماش",
+    "previousView": "عرض قماش سابق",
+    "nextView": "قماش التالي عرض",
+    "awaitingOutput": "في انتظار إخراج الوكيل..."
+  },
+  "canvasEngine": {
+    "title": "محرك قماش جاهز",
+    "initialized": "تمت تهيئة المحرك: ✓",
+    "nodes": "العقد: {{count}}",
+    "connections": "الاتصالات: {{count}}",
+    "selected": "محدد: {{count}}",
+    "addNode": "إضافة عقدة"
+  }
+}

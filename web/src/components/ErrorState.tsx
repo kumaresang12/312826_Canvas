@@ -34,12 +34,12 @@ const ErrorState: React.FC<ErrorStateProps> = ({ error, onRetry }) => {
             />
           </svg>
         </div>
-        <h3 className="error-state__title">{t('error.failedToLoadSession')}</h3>
+        <h3 className="error-state__title">{t('error?.failedToLoadSession')}</h3>
         <p className="error-state__message">
-          {error?.message || t('error.unexpectedError')}
+          {error?.message || t('error?.unexpectedError')}
         </p>
         <button className="error-state__retry-button" onClick={onRetry}>
-          {t('actions.retry')}
+          {t('actions?.retry')}
         </button>
       </div>
     </div>

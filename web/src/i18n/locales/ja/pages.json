@@ -1,0 +1,503 @@
+{
+  "projects": {
+    "title": "プロジェクト",
+    "subtitle": "すべての変革イニシアチブを管理および追跡",
+    "createProject": "プロジェクトを作成",
+    "searchPlaceholder": "プロジェクトまたはクライアントを検索...",
+    "filters": {
+      "all": "すべて",
+      "createdByMe": "自分が作成",
+      "assignedToMe": "自分に割り当て済み"
+    },
+    "aria": {
+      "viewProject": "プロジェクトを表示",
+      "addToFavorites": "追加お気に入り",
+      "removeFromFavorites": "お気に入りから削除",
+      "moreOptions": "その他のオプション",
+      "openProject": "プロジェクトを開く",
+      "folderIcon": "フォルダー",
+      "searchIcon": "検索",
+      "calendarIcon": "カレンダー"
+    }
+  },
+  "favorites": {
+    "title": "お気に入り",
+    "subtitle": "よく使うアイテムが 1 か所にまとめられています",
+    "searchPlaceholder": "お気に入り...",
+    "sortBy": "並べ替え",
+    "sortOptions": {
+      "mostRecentlyFavorited": "最近お気に入り",
+      "lastAccessed": "最終アクセス"
+    },
+    "marketplaceFilterLabel": "マーケットプレイスのタイプフィルタ",
+    "marketplaceFilterOptions": {
+      "all": "すべて",
+      "agents": "エージェント",
+      "tools": "ツール",
+      "mcps": "MCP"
+    },
+    "tabs": {
+      "all": "すべて",
+      "project": "プロジェクト",
+      "chatSession": "チャットセッション"
+    },
+    "metadata": {
+      "agentName": "エージェント名",
+      "projectName": "プロジェクト名",
+      "clientName": "クライアント名前",
+      "toolName": "ツール名",
+      "standalone": "スタンドアロン",
+      "independent": "独立"
+    },
+    "messages": {
+      "removedFromFavorites": "お気に入りリストから削除されました",
+      "failedToRemoveFavorites": "お気に入りから削除できませんでした",
+      "failedToLoadFavorites": "お気に入りのロードに失敗しました",
+      "failedToRefreshFavorites": "お気に入りを更新できませんでした",
+      "failedToRemoveFavorite": "削除に失敗しましたお気に入り",
+      "untitled": "無題",
+      "untitledFallback": "無題",
+      "noDescriptionAvailable": "説明はありません。",
+      "lastAccessDate": "最終アクセス日:"
+    },
+    "entityLabel": {
+      "project": "プロジェクト",
+      "chatSession": "チャットセッション",
+      "agent": "エージェント",
+      "tool": "ツール",
+      "marketplace": "マーケットプレイス",
+      "default": "お気に入りアイテム"
+    },
+    "aria": {
+      "removeFromFavorites": "お気に入りから削除",
+      "sortBy": "並べ替え",
+      "sortOptions": "並べ替えオプション",
+      "marketplaceFilterOptions": "マーケットプレイスフィルターオプション"
+    }
+  },
+  "journey": {
+    "errorTitle": "エラー",
+    "retry": "再試行",
+    "dismissErrorAria": "エラーを無視",
+    "sessionInitError": "チャットセッションを初期化できません。もう一度お試しください。"
+  },
+  "promptLibrary": {
+    "title": "ライブラリ",
+    "backToHomeAria": "ホームに戻る",
+    "sidebarTitle": "ライブラリをフィルタリング",
+    "clearAll": "すべてクリア",
+    "filterLibraryAria": "ライブラリをフィルタリング",
+    "filterPromptsAria": "プロンプトをフィルタリング",
+    "libraryType": "ライブラリタイプ",
+    "buyerPersona": "購入者ペルソナ",
+    "roles": "役割",
+    "industry": "業界",
+    "searchPlaceholder": "検索",
+    "resultsCount": " {{total}} の {{shown}} を表示中 結果{{suffix}} (ページ {{page}} の{{totalPages}})",
+    "cardsAria": "プロンプト カード",
+    "emptyTemplates": "テンプレートが見つかりません。フィルタを調整してみてください。",
+    "errors": {
+      "loadTemplatesTitle": "テンプレートの読み込みに失敗しました",
+      "loadTemplatesMessage": "テンプレートを取得できません。もう一度お試しください。",
+      "startSessionTitle": "セッションの開始に失敗しました",
+      "startSessionMessage": "新しいセッションを作成できません。もう一度お試しください。"
+    },
+    "tabs": {
+      "all": "すべて",
+      "journey": "Journey",
+      "prompts": "プロンプト"
+    }
+  },
+  "login": {
+    "sessionExpiredTitle": "セッションの有効期限が切れました",
+    "sessionExpiredMessage": "サインインしてくださいもう一度。",
+    "brandAlt": "REINVENTION.AI",
+    "aiDriven": "AI-DRIVEN",
+    "heroTitle": "再発明",
+    "heroSubtitle": "AI でよりスマートに再発明",
+    "cardTitle": "AI を使ってみる",
+    "loginWithSso": "SSO でログイン",
+    "havingTrouble": "サインインで問題がありますか?",
+    "contactSupport": "IT にお問い合わせくださいサポート"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "ページが見つかりません",
+    "description": "探しているページが存在しないか、移動されました。",
+    "goBackHome": "ホームに戻る"
+  },
+  "unauthorized": {
+    "title": "アクセスが拒否されました",
+    "description": "このリソースにアクセスする権限がありません。",
+    "pageDescription": "これにアクセスする権限がありませんページ。"
+  },
+  "logout": {
+    "title": "正常にログアウトしました",
+    "description": "アカウントから正常にログアウトされました。",
+    "backToLogin": "ログインに戻る"
+  },
+  "canvasEditor": {
+    "title": "キャンバス エディタ",
+    "stats": "ノード: {{nodes}} |接続: {{connections}}"
+  },
+  "agentDetail": {
+    "loading": "エージェントを読み込み中…",
+    "failedToLoad": "エージェントの読み込みに失敗しました",
+    "notFound": "エージェントが見つかりません",
+    "backToAgents": "エージェントに戻る"
+  },
+  "amsDashboard": {
+    "selectIncident": "インシデントを選択してチャットパネルを開きます。"
+  },
+  "agents": {
+    "title": "エージェント",
+    "subtitle": "デプロイされた AI を管理およびテストするエージェント",
+    "createAgent": "エージェントの作成",
+    "searchPlaceholder": "検索エージェント...",
+    "filters": {
+      "all": "すべて",
+      "ready": "準備完了",
+      "published": "公開済み",
+      "failed": "失敗"
+    },
+    "status": {
+      "ready": "準備完了",
+      "published": "公開済み",
+      "failed": "失敗",
+      "building": "構築中",
+      "updating": "更新中"
+    },
+    "loading": "読み込み中エージェント...",
+    "errorPrefix": "エラー:",
+    "failedToLoad": "エージェントのロードに失敗しました",
+    "empty": {
+      "noAgentsYet": "まだエージェントがありません",
+      "noResultsFound": "結果が見つかりません",
+      "noSearchMatch": "「{{query}}」に一致するエージェントがありません",
+      "createFirst": "最初のエージェントを作成して開始してください"
+    },
+    "noDescription": "説明はありません提供されています。",
+    "open": "開く",
+    "openArrow": "開く →",
+    "deleting": "削除中...",
+    "delete": "削除",
+    "aria": {
+      "agentIcon": "エージェント",
+      "searchIcon": "検索",
+      "moreOptions": "その他のオプション",
+      "noAgents": "エージェントなし"
+    }
+  },
+  "home": {
+    "heroTitle": "再発明",
+    "promptLibraryLink": "プロンプトライブラリ",
+    "carouselAria": "機能カルーセル",
+    "slideAria": "スライド {{current}} の {{total}}",
+    "goToSlideAria": "スライド {{n}}、{{headline}}",
+    "inputPlaceholder": "質問する何でも",
+    "agentLabel": "エージェント",
+    "modelLabel": "モデル",
+    "agentOptions": {
+      "agent": "エージェント",
+      "plan": "計画",
+      "ask": "質問"
+    },
+    "attachFileAria": "ファイルを添付",
+    "sendAria": "送信",
+    "projectChipAria": "プロジェクト: {{name}}",
+    "removeProjectAria": "プロジェクトを削除{{name}}",
+    "initialMessage": "こんにちは",
+    "slides": {
+      "whatsNext": {
+        "headline": "次は何ですか。",
+        "features": [
+          {
+            "text": "Design an ",
+            "highlight": "enterprise resilience programme",
+            "suffix": " to restore forecast credibility"
+          },
+          {
+            "text": "Surface ",
+            "highlight": "white-space and growth opportunities",
+            "suffix": ""
+          },
+          {
+            "text": "Identify ",
+            "highlight": "AI-driven cost takeout opportunities",
+            "suffix": " across enterprise functions"
+          }
+        ]
+      },
+      "futureOfWork": {
+        "headline": "仕事の未来。",
+        "features": [
+          {
+            "text": "Design ",
+            "highlight": "end-to-end solution architectures",
+            "suffix": " in minutes"
+          },
+          {
+            "text": "Build ",
+            "highlight": "real applications, AI agents,",
+            "suffix": " and workflows"
+          },
+          {
+            "text": "Estimate ",
+            "highlight": "cost, effort, and timelines",
+            "suffix": " with confidence"
+          }
+        ]
+      },
+      "continuouslyEverywhere": {
+        "headline": "継続的に。どこでも。",
+        "features": [
+          {
+            "text": "Find other clients ",
+            "highlight": "where this solution would deliver",
+            "suffix": " value"
+          },
+          {
+            "text": "Standardize this ",
+            "highlight": "approach into a",
+            "suffix": " reference architecture"
+          },
+          {
+            "text": "Generate ",
+            "highlight": "client specific narration",
+            "suffix": " or insights"
+          }
+        ]
+      }
+    }
+  },
+  "worklist": {
+    "title": "私のワークリスト",
+    "subtitle": "すべてのプロジェクトにわたってあなたに割り当てられたタスク",
+    "filterAria": "フィルター",
+    "listViewAria": "リストビュー",
+    "filters": {
+      "title": "フィルター",
+      "client": "クライアント",
+      "project": "プロジェクト",
+      "task": "タスク"
+    },
+    "columns": {
+      "client": "クライアント",
+      "project": "プロプロジェクト",
+      "step": "ステップ",
+      "task": "タスク",
+      "status": "ステータス"
+    },
+    "taskTypes": {
+      "Review": "レビュー",
+      "Approve": "承認",
+      "Provide Input": "提供入力"
+    },
+    "status": {
+      "Completed": "完了",
+      "Mark as Completed": "完了としてマーク"
+    },
+    "empty": {
+      "noTasksAlt": "タスクがありません",
+      "noTasksTitle": "まだタスクが割り当てられていません!",
+      "noTasksDescription": "現在割り当てられているタスクがありません。",
+      "noResultsTitle": "結果が見つかりません!",
+      "noResultsQuery": "の結果が見つかりませんでした。 '{{query}}'",
+      "noTasksPending": "保留中のタスクはありません",
+      "noMatchingTasks": "一致するタスクが見つかりません"
+    },
+    "errors": {
+      "loadFailed": "ワークリストのタスクのロードに失敗しました",
+      "loadTasksMessage": "タスクをロードできません。もう一度お試しください。",
+      "updateFailed": "ワークリストタスクを更新できません。もう一度お試しください",
+      "openSessionFailed": "セッションを開けません。もう一度お試しください"
+    },
+    "toast": {
+      "markedCompleted": "{{projectTitle}} 完了としてマークされています",
+      "markedPending": "{{projectTitle}} 保留中としてマークされています",
+      "taskStatus": "タスクのステータス: {{status}}",
+      "unknownStatus": "不明"
+    },
+    "showingResults": "表示中{{start}}-{{end}} / {{total}} 結果",
+    "openProjectAria": "{{projectTitle}}__ を開く"
+  },
+  "worklistOverview": {
+    "manageTrack": "管理および追跡",
+    "title": "ワークリスト",
+    "titleSuffix": "概要",
+    "assignTask": "タスクの割り当て",
+    "stats": {
+      "totalTasks": "合計タスク",
+      "totalSubtext": "38 行程",
+      "overdue": "期限超過",
+      "overdueSubtext": "注意が必要",
+      "inProgress": "進行中",
+      "inProgressSubtext": "現在アクティブ",
+      "completed": "完了",
+      "completedSubtext": "今期間"
+    },
+    "tabs": {
+      "all": "すべてのタスク",
+      "assignedToMe": "割り当て済み私",
+      "assignedByMe": "私によって割り当てられました"
+    },
+    "searchPlaceholder": "タスクの検索...",
+    "filter": "フィルター",
+    "columns": {
+      "task": "タスク",
+      "journeyPhase": "ジャーニー/フェーズ",
+      "assignee": "担当者",
+      "dueDate": "期限日付",
+      "priority": "優先度",
+      "status": "ステータス"
+    },
+    "priority": {
+      "High": "高",
+      "Medium": "中",
+      "Low": "低"
+    },
+    "status": {
+      "In Progress": "進行中",
+      "To Do": "To Do",
+      "Overdue": "期限超過",
+      "In Review": "検討中"
+    },
+    "assignedBy": "作成者{{name}}",
+    "noSearchMatch": "検索に一致するタスクはありません。",
+    "showingTasks": "{{total}} タスク中 {{shown}} を表示しています"
+  },
+  "earlyPreview": {
+    "brandAlt": "REINVENTION.AI",
+    "introAria": "早期プレビュー概要",
+    "heroTitle": "Reinvention.AI",
+    "heroTitleAria": "Reinvention.AI",
+    "tagline": "Make AI Reinvent for you",
+    "description": "Reinvention.AI は、クライアントの再発明を加速するアクセンチュアの AI を活用した統合プラットフォームです。プラットフォームはアクセンチュアとエコシステムの最高の資産を統合および調整し、シームレスな再発明の旅を実現します",
+    "formAria": "早期プレビュー アクセス フォーム",
+    "cardTitle": "Reinvention.AI 早期プレビュー",
+    "cardSubtitle": "フォームを送信してアクセスしてください",
+    "placeholders": {
+      "email": "電子メール",
+      "businessUnit": "ビジネス単位",
+      "industry": "業界",
+      "country": "国"
+    },
+    "emailAria": "電子メール",
+    "consentAria": "個人データの処理への同意",
+    "consentCopy": "Reinvention.AI への早期プレビュー アクセスのリクエストを管理するために個人データの処理に同意します",
+    "submittedCopy": "ご提出いただきありがとうございます。リクエストを正常に受け取りました。弊社チームが詳細を確認し、詳細をご連絡いたします。",
+    "validation": {
+      "fillAllFields": "すべての必須フィールドに入力してください。",
+      "emailMaxLength": "電子メールは 254 文字以下である必要があります。",
+      "invalidEmail": "有効な電子メール アドレスを入力してください。",
+      "businessUnitMaxLength": "ビジネスユニットは 255 文字以下である必要があります。",
+      "industryMaxLength": "業界は 1000 文字以下である必要があります。少ないです。",
+      "countryMaxLength": "国は 255 文字以下である必要があります。",
+      "disallowedCharacters": "入力には許可されていない文字が含まれています。",
+      "consentRequired": "同意して続行してください。",
+      "submitFailed": "現在リクエストを送信できませんでした。詳細を確認して、もう一度お試しください。"
+    }
+  },
+  "promptCard": {
+    "journeyName": "ジャーニー名",
+    "promptName": "プロンプト名",
+    "seeMore": "もっと見る",
+    "seeLess": "表示を少なくする",
+    "cardTagsAria": "カードタグ"
+  },
+  "marketplace": {
+    "title": "マーケットプレイス",
+    "subtitle": "インテリジェント AI エージェントの検出、展開、管理",
+    "projectWorkspace": "プロジェクトワークスペース",
+    "tabs": {
+      "all": "すべてのエージェント",
+      "tenants": "テナント別",
+      "mine": "推奨"
+    },
+    "search": "検索",
+    "searchAgents": "エージェントを検索",
+    "profile": "プロファイル",
+    "configure": "設定",
+    "about": "概要",
+    "capabilities": "機能",
+    "useCases": "使用ケース",
+    "performance": "パフォーマンス",
+    "integrations": "統合",
+    "inputs": "入力",
+    "outputs": "出力",
+    "similarAgents": "類似エージェント",
+    "noSimilarAgents": "利用可能な類似エージェントはありません。",
+    "agentDetails": "エージェントの詳細",
+    "defineNextAction": "次のアクションを定義します",
+    "useThisAgent": "これを使用しますエージェント",
+    "free": "無料",
+    "loadingAgents": "マーケットプレイス エージェントを読み込み中...",
+    "noSearchMatch": "検索に一致するエージェントはありません。",
+    "noAgentAvailable": "利用可能なエージェントはありません",
+    "noAgentToDisplay": "現在、表示するエージェントがありません",
+    "installed": "インストール済み",
+    "selectProvider": "プロバイダーを選択",
+    "selectModel": "モデルを選択",
+    "unavailableTitle": "マーケットプレイスが利用できません",
+    "unavailableMessage": "マーケットプレイスは現在停止しています。後でもう一度お試しください。",
+    "modelTab": "モデル",
+    "aria": {
+      "detailsTabs": "エージェントの詳細タブ",
+      "closeDetails": "詳細を閉じる",
+      "closeMarketplace": "マーケットプレイスを閉じる",
+      "filterAgents": "エージェントをフィルターする",
+      "backToStepConfig": "手順の設定に戻る",
+      "searchAgents": "エージェントを検索",
+      "expandMarketplace": "マーケットプレイスを展開する",
+      "openAgentDetails": "開く{{name}} 詳細",
+      "previewAgent": "プレビュー {{name}}"
+    }
+  },
+  "commitDiff": {
+    "changedFilesPlaceholder": "コミットを比較した後、変更されたファイルがここに表示されます。",
+    "loadingDiff": "差分をロード中…",
+    "noDiffLoaded": "差分がロードされていません。",
+    "baseShaUnavailable": "ベースコミット SHA は比較に使用できません。",
+    "noPrFiles": "プルリクエストに変更されたファイルは見つかりませんメタデータ。",
+    "noChangedFiles": "選択したコミット間に変更されたファイルが見つかりませんでした。",
+    "loadFileDiffFailed": "ファイル差分のロードに失敗しました。",
+    "loadCommitDiffFailed": "コミット差分のロードに失敗しました。",
+    "loadDiffDetailsFailed": "差分詳細のロードに失敗しました。",
+    "fetchCommitShasFailed": "コミット SHA の取得に失敗しました: HTTP {{status}}",
+    "fetchFileContentFailed": "ファイル コンテンツの取得に失敗しました: HTTP {{status}}",
+    "fetchBaseCommitFailed": "ベース コミットの取得に失敗しました: HTTP {{status}}",
+    "fetchHeadCommitFailed": "ヘッド コミットの取得に失敗しました: HTTP {{status}}"
+  },
+  "collections": {
+    "title": "コレクション",
+    "subtitle": "保存したアイテム",
+    "addToCollection": "コレクションに追加",
+    "filters": {
+      "all": "すべて",
+      "agents": "エージェント",
+      "projects": "プロジェクト",
+      "tools": "ツール"
+    },
+    "searchPlaceholder": "検索コレクション...",
+    "typeLabels": {
+      "agent": "エージェント",
+      "project": "プロジェクト",
+      "tool": "ツール"
+    },
+    "showingCount": "{{shown}}/{{total}}を表示中アイテム",
+    "aria": {
+      "plusIcon": "プラス",
+      "searchIcon": "検索",
+      "gridView": "グリッド",
+      "listView": "リスト",
+      "options": "オプション",
+      "globeIcon": "glオベ",
+      "zapIcon": "ザップ",
+      "folderIcon": "フォルダ",
+      "usersIcon": "ユーザー",
+      "wrenchIcon": "レンチ",
+      "fileIcon": "ファイル",
+      "shieldIcon": "シールド"
+    }
+  }
+}

@@ -32,7 +32,7 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const instructionsPlaceholder = useMemo(
-    () => t("instructions.placeholder"),
+    () => t("instructions?.placeholder"),
     [t],
   );
 
@@ -64,23 +64,23 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
   };
 
   const handleTemplateClick = (templateKey: TemplateKey) => {
-    updateInstructions(t(`templates.content.${templateKey}`));
+    updateInstructions(t(`templates?.content?.${templateKey}`));
   };
 
   return (
     <section className="agent-creation-instructions">
       <header className="agent-creation-instructions__header">
         <h2 className="agent-creation-instructions__title">
-          {t("instructions.title")}
+          {t("instructions?.title")}
         </h2>
         <p className="agent-creation-instructions__subtitle">
-          {t("instructions.subtitle")}
+          {t("instructions?.subtitle")}
         </p>
       </header>
 
       <div className="agent-creation-instructions__templates-block">
         <p className="agent-creation-instructions__templates-label">
-          {t("instructions.quickTemplates")}
+          {t("instructions?.quickTemplates")}
         </p>
         <div className="agent-creation-instructions__templates" role="list">
           {TEMPLATE_KEYS.map((templateKey) => (
@@ -98,7 +98,7 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
                 height={14}
                 aria-hidden="true"
               />
-              <span>{t(`templates.${templateKey}`)}</span>
+              <span>{t(`templates?.${templateKey}`)}</span>
             </button>
           ))}
         </div>
@@ -111,13 +111,13 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
               className="agent-creation-instructions__label"
               htmlFor="agent-instructions"
             >
-              {t("instructions.label")}
+              {t("instructions?.label")}
             </label>
             <div className="group relative">
               <button
                 type="button"
                 className="agent-creation-instructions__info-btn"
-                aria-label={t("instructions.helpAria")}
+                aria-label={t("instructions?.helpAria")}
               >
                 <img
                   src={infoCircleIcon}
@@ -128,7 +128,7 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
               </button>
               <div className="absolute left-full top-0 ml-2 hidden group-hover:block w-48 h-16 bg-white dark:bg-[#1E293B] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-zinc-500 dark:border-[#334155] z-10">
                 <div className="w-46 justify-start text-zinc-500 dark:text-[#94A3B8] text-xs font-normal font-['Graphik'] leading-4 pl-2 pt-2 pb-2 pr-2">
-                  {t("instructions.helpText")}
+                  {t("instructions?.helpText")}
                 </div>
               </div>
             </div>
@@ -140,14 +140,14 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
               className="agent-creation-instructions__action-btn"
             >
               <LuSparkles size={14} />
-              <span>{t("instructions.generateWithAi")}</span>
+              <span>{t("instructions?.generateWithAi")}</span>
             </button>
             <button
               type="button"
               className="agent-creation-instructions__action-btn"
             >
               <LuWandSparkles size={14} />
-              <span>{t("instructions.improve")}</span>
+              <span>{t("instructions?.improve")}</span>
             </button>
           </div>
         </div>
@@ -175,7 +175,7 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
                 setIsFocused(true);
               }
             }}
-            aria-label={t("instructions.editAria")}
+            aria-label={t("instructions?.editAria")}
           >
             {(state.instructions ?? "").trim().length > 0 ? (
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -183,7 +183,7 @@ const CreateAgentInstructions: React.FC<CreateAgentInstructionsProps> = ({
               </ReactMarkdown>
             ) : (
               <p className="agent-creation-instructions__preview-empty">
-                {t("instructions.previewEmpty")}
+                {t("instructions?.previewEmpty")}
               </p>
             )}
           </div>

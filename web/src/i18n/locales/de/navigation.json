@@ -1,0 +1,47 @@
+{
+  "header": {
+    "primaryNavAria": "Hauptnavigation",
+    "support": "Support",
+    "supportAria": "Support",
+    "toggleDarkMode": "Dunkelmodus umschalten",
+    "notifications": "Benachrichtigungen",
+    "unreadNotifications": "{{count}} ungelesene Benachrichtigungen"
+  },
+  "userMenu": {
+    "aria": "Benutzermenü",
+    "settings": "Einstellungen",
+    "logout": "Abmelden",
+    "avatarAlt": "Benutzeravatar"
+  },
+  "routes": {
+    "home": "Startseite",
+    "dashboard": "Dashboard",
+    "worklist": "Arbeitsliste",
+    "marketplace": "Marketplace",
+    "projects": "Projekte",
+    "projectDetail": "Projekt",
+    "agents": "Agents",
+    "favorites": "Favoriten",
+    "collections": "Sammlungen",
+    "amsIncidents": "AMS Incident management",
+    "support": "Support",
+    "enterpriseMemoryAdmin": "Enterprise Memory Admin",
+    "playground": "Canvas",
+    "promptLibrary": "Prompt Library",
+    "archive": "Archiv",
+    "createAgent": "Agent erstellen",
+    "reviewAndPublish": "Prüfen und veröffentlichen"
+  },
+  "canvasTabs": {
+    "dashboard": "Dashboard",
+    "documentViewer": "Dokumentenviewer",
+    "document": "Dokument",
+    "amsticketdetails": "AMS Ticket Details"
+  },
+  "microFrontends": {
+    "enterprise-memory-admin": "Enterprise Memory Admin",
+    "loading": "{{title}} wird geladen…",
+    "loadFailed": "{{title}} konnte nicht geladen werden",
+    "retry": "Erneut versuchen"
+  }
+}

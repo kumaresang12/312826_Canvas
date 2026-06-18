@@ -1,0 +1,310 @@
+{
+  "general": {
+    "labels": {
+      "projectName": "اسم المشروع",
+      "projectType": "نوع المشروع",
+      "description": "الوصف",
+      "client": "العميل",
+      "industry": "الصناعة",
+      "githubRepositoryLink": "رابط مستودع GitHub",
+      "branchName": "اسم الفرع",
+      "patToken": "رمز PAT",
+      "startDate": "تاريخ البدء",
+      "endDate": "النهاية التاريخ"
+    },
+    "placeholders": {
+      "projectName": "أدخل اسم المشروع",
+      "projectType": "اختر النوع",
+      "description": "أدخل وصف المشروع",
+      "client": "اختر العميل",
+      "industry": "اختر الصناعة",
+      "githubRepositoryLink": "https://github.com/owner/repo",
+      "branchName": "main",
+      "patToken": "الوصول الشخصي الرمز المميز",
+      "date": "DD/MM/YYYY"
+    },
+    "requiredSrOnly": " (مطلوب)"
+  },
+  "configurationTabs": {
+    "tabs": {
+      "general": "عام",
+      "context": "السياق",
+      "teamMembers": "أعضاء الفريق",
+      "policies": "السياسات",
+      "activityLog": "سجل النشاط"
+    },
+    "header": {
+      "createProject": "إنشاء مشروع",
+      "projectDetails": "مشروع التفاصيل"
+    },
+    "aria": {
+      "resizePanel": "تغيير حجم لوحة تكوين المشروع",
+      "saveProject": "حفظ المشروع",
+      "updateProject": "تحديث المشروع",
+      "close": "إغلاق",
+      "tab": "{{tab}} علامة التبويب"
+    },
+    "messages": {
+      "fixGeneralFields": "الرجاء إصلاح الحقول الموجودة في علامة التبويب عام.",
+      "noChangesToUpdate": "لا توجد تغييرات للتحديث.",
+      "projectUpdated": "تم المشروع بنجاح تم التحديث.",
+      "projectUpdatedWithName": "تم تحديث المشروع '{{name}}' بنجاح.",
+      "projectSaved": "تم حفظ المشروع بنجاح.",
+      "projectSavedWithName": "تم حفظ المشروع '{{name}}' بنجاح.",
+      "noChangesMade": "لم يتم إجراء أي تغييرات على المشروع",
+      "contextDefaultName": "السياق",
+      "projectContextDefaultName": "المشروع السياق",
+      "saveFailedDefault": "فشل في حفظ المشروع. الرجاء المحاولة مرة أخرى."
+    },
+    "saving": {
+      "savingProject": "حفظ المشروع...",
+      "updatingProject": "تحديث المشروع..."
+    }
+  },
+  "context": {
+    "headers": {
+      "contexts": "السياقات",
+      "contextsWithCount": "السياقات ({{count}})"
+    },
+    "buttons": {
+      "addContext": "إضافة السياق",
+      "cancel": "إلغاء",
+      "update": "تحديث",
+      "submit": "إرسال",
+      "disable": "تعطيل",
+      "duplicate": "تكرار",
+      "delete": "حذف",
+      "browse": "تصفح"
+    },
+    "labels": {
+      "editContext": "تحرير السياق",
+      "addNewContexts": "إضافة جديد السياقات",
+      "contextName": "اسم السياق",
+      "description": "الوصف",
+      "document": "المستند",
+      "documents": "المستندات",
+      "currentFiles": "الملف (الملفات) الحالي - تحميل ملف جديد لاستبدال:",
+      "dragAndDrop": "السحب والإفلات"
+    },
+    "placeholders": {
+      "searchContexts": "سياقات البحث",
+      "contextName": "أدخل السياق الاسم",
+      "description": "أضف وصفًا قصيرًا عن السياق (اختياري)"
+    },
+    "aria": {
+      "uploadContextFiles": "تحميل ملفات السياق",
+      "uploadContextDocument": "تحميل مستند السياق",
+      "dragDropOrBrowseFile": "اسحب الملف وأفلته أو انقر للتصفح",
+      "removeSelectedDocument": "إزالة المستند المحدد",
+      "removeDocument": "إزالة {{label}}",
+      "downloadDocument": "تنزيل {{label}}",
+      "selectContext": "حدد {{title}}",
+      "toggleContext": "تبديل {{title}}",
+      "editContext": "تحرير {{title}}",
+      "copyContext": "نسخ {{title}}"
+    },
+    "messages": {
+      "uploadedFileDescription": "سياق الملف الذي تم تحميله لهذا مشروع.",
+      "attachmentsPrefix": "المرفقات:",
+      "copyFailed": "غير قادر على نسخ تفاصيل السياق.",
+      "contextLimitReached": "يمكنك إضافة ما يصل إلى {{max}} سياقات فقط.",
+      "contextNameRequired": "اسم السياق مطلوب.",
+      "contextFileRequiredForCreate": "مطلوب ملف واحد على الأقل لإنشاء سياق.",
+      "noDescriptionProvided": "لا يوجد وصف تم توفيره.",
+      "contextLimitRemaining": "فقط {{count}} مسموح بمزيد من السياق{{suffix}}."
+    }
+  },
+  "teamMembers": {
+    "titleWithCount": "أعضاء الفريق ({{count}})",
+    "projectDescription": "قائمة أعضاء الفريق للمراجعة والتعاون في هذا المشروع",
+    "projectOwner": "مالك المشروع",
+    "addMembers": "إضافة الأعضاء",
+    "searchByNameOrEmail": "البحث بالاسم أو البريد الإلكتروني",
+    "search": "بحث",
+    "addEmailOrNamesAria": "إضافة بريد إلكتروني أو أسماء",
+    "filterUsersAria": "تصفية المستخدمين",
+    "selectRole": "حدد الدور",
+    "calendarForAria": "التقويم لـ {{name}}",
+    "removeMemberAria": "إزالة {{name}}",
+    "loadingUsers": "جارٍ تحميل المستخدمين...",
+    "loadUsersFailed": "فشل تحميل المستخدمين: {{error}}",
+    "noUsersFound": "لا يوجد مستخدمون تم العثور عليه",
+    "noEmail": "لا يوجد بريد إلكتروني",
+    "reset": "إعادة تعيين",
+    "add": "إضافة",
+    "currentUser": "المستخدم الحالي",
+    "roles": {
+      "Sub Journey Owner": "مالك الرحلة الفرعية",
+      "Journey Orchestrator": "منسق الرحلة",
+      "Step Owner": "مالك الخطوة",
+      "Step Executor": "الخطوة المنفذ",
+      "Reviewer": "المراجع"
+    }
+  },
+  "assignMembers": {
+    "projectRequiredMessage": "يلزم إنشاء المشروع لتمكين إعادة التعيين",
+    "createProject": "إنشاء مشروع",
+    "titleWithCount": "أعضاء الفريق ({{count}})",
+    "addMembers": "إضافة أعضاء",
+    "searchByNameOrEmail": "البحث بالاسم أو البريد الإلكتروني",
+    "noUsersFound": "لا يوجد مستخدمون وجدت",
+    "cancel": "إلغاء",
+    "add": "إضافة",
+    "selectRole": "حدد الدور",
+    "setDueDateAria": "تعيين تاريخ استحقاق لـ {{name}}",
+    "removeMemberAria": "إزالة {{name}}",
+    "roles": {
+      "Review": "مراجعة",
+      "Approve": "موافقة",
+      "Provide Input": "تقديم الإدخال"
+    }
+  },
+  "detail": {
+    "labels": {
+      "allProjects": "جميع المشاريع",
+      "createdOn": "تم الإنشاء في",
+      "overview": "نظرة عامة",
+      "chatSessions": "جلسات الدردشة",
+      "general": "عام",
+      "teamMembers": "أعضاء الفريق",
+      "activityLog": "النشاط سجل",
+      "context": "السياق",
+      "policies": "السياسات",
+      "updateContext": "تحديث السياق",
+      "addNewContext": "إضافة سياق جديد",
+      "projectName": "اسم المشروع",
+      "projectType": "المشروع النوع",
+      "industry": "الصناعة",
+      "description": "الوصف",
+      "client": "العميل",
+      "githubRepositoryLink": "رابط مستودع GitHub",
+      "branchName": "اسم الفرع",
+      "patToken": "PAT رمز",
+      "startDate": "تاريخ البدء",
+      "endDate": "تاريخ الانتهاء",
+      "contextName": "السياق الاسم",
+      "document": "المستند",
+      "documents": "المستندات",
+      "existingDocuments": "المستندات الموجودة",
+      "lastAccessed": "آخر دخول",
+      "models": "النماذج",
+      "agentSelectionPolicy": "سياسة اختيار الوكيل",
+      "lastAccessedSuffix": "آخر دخول:"
+    },
+    "placeholders": {
+      "projectName": "أدخل اسم المشروع",
+      "projectType": "حدد مشروع النوع",
+      "industry": "حدد الصناعة",
+      "description": "أضف وصفًا قصيرًا عن المشروع",
+      "client": "حدد العميل",
+      "patToken": "رمز الوصول الشخصي",
+      "contextName": "أدخل اسم السياق",
+      "contextDescription": "أدخل الوصف",
+      "selectModel": "حدد النموذج",
+      "selectPolicy": "حدد السياسة"
+    },
+    "values": {
+      "notSpecified": "لا محدد",
+      "unknownMember": "غير معروف",
+      "maskedToken": "*********"
+    },
+    "actions": {
+      "edit": "تحرير",
+      "archive": "أرشيف",
+      "restore": "استعادة ",
+      "restoring": "استعادة...",
+      "submit": "إرسال",
+      "add": "إضافة",
+      "cancel": "إلغاء",
+      "available": "متاح",
+      "openChat": "مفتوح الدردشة "
+    },
+    "aria": {
+      "projectFavoriteAdd": "أضف إلى المفضلة ",
+      "projectFavoriteRemove": "الإزالة من المفضلة ",
+      "chatFavoriteAdd": "إضافة إلى المفضلة ",
+      "chatFavoriteRemove": "الإزالة من المفضلة ",
+      "moreOptions": "المزيد من الخيارات ",
+      "openChat": "فتح الدردشة ",
+      "updatingProject": "تحديث المشروع ",
+      "editActions": "تعديل الإجراءات",
+      "removeDocument": "إزالة المستند",
+      "dragDropOrBrowseDocument": "اسحب المستند وأفلته أو انقر للتصفح",
+      "edit": "تحرير",
+      "copy": "نسخ",
+      "resizePanel": "تغيير حجم لوحة تفاصيل المشروع",
+      "editProject": "تحرير المشروع",
+      "bookmarkSession": "إشارة مرجعية للجلسة",
+      "sessionMenu": "قائمة الجلسة",
+      "openSession": "فتح جلسة"
+    },
+    "messages": {
+      "chatTitleFallback": "عنوان الدردشة",
+      "loadingProject": "جاري تحميل المشروع...",
+      "projectNotFound": "لم يتم العثور على المشروع",
+      "backToAllProjects": "الرجوع إلى كافة المشاريع",
+      "projectArchived": "{{name}} تم نقل المشروع إلى الأرشيف.",
+      "projectRestored": "{{name}} تمت استعادة المشروع بنجاح.",
+      "projectRestoreFailed": "تعذرت استعادة المشروع. الرجاء المحاولة مرة أخرى.",
+      "projectDeleteFailed": "فشل في حذف المشروع",
+      "projectSavedSuccessfully": "تم حفظ المشروع بنجاح.",
+      "saveProjectFailed": "فشل في حفظ المشروع",
+      "noContextsAvailable": "لا توجد سياقات متاحة لهذا المشروع حتى الآن.",
+      "noPolicyAvailable": "لا توجد سياسة متاحة",
+      "noChatSessions": "لا توجد جلسات دردشة لهذا المشروع.",
+      "contextAdded": "تمت إضافة السياق",
+      "contextNameRequired": "مطلوب اسم السياق.",
+      "contextFileRequired": "مطلوب ملف واحد على الأقل.",
+      "contextFileRequiredCreate": "مطلوب ملف واحد على الأقل لإنشاء سياق.",
+      "maxContexts": "يمكنك إضافة ما يصل إلى {{max}} سياقات فقط.",
+      "contextUpdateMissingId": "لا يمكن التحديث: لا يحتوي هذا السياق على جانب الخادم ID.",
+      "contextUpdateDocumentRequired": "مطلوب مستند واحد على الأقل لتحديث السياق.",
+      "loadingProjectDetails": "جاري تحميل تفاصيل المشروع...",
+      "noProjectLinked": "لم يتم ربط أي مشروع بهذه الجلسة حتى الآن.",
+      "loadProjectDetailsFailed": "فشل تحميل تفاصيل المشروع",
+      "noProjectMetadata": "لا تتوفر بيانات تعريف المشروع.",
+      "noChatSessionsLinked": "لا توجد جلسات دردشة مرتبطة بهذا المشروع.",
+      "noTeamMembers": "لا يوجد أعضاء فريق محدد.",
+      "chatTitleUntitled": "بدون عنوان",
+      "contextFallbackName": "السياق {{index}}"
+    },
+    "activityLog": {
+      "searchPlaceholder": "سجلات البحث",
+      "aria": {
+        "search": "بحث السجلات",
+        "filter": "تصفية",
+        "date": "التاريخ",
+        "sort": "فرز",
+        "download": "تنزيل",
+        "sortMenu": "فرز سجل النشاط",
+        "downloadMenu": "تنزيل"
+      },
+      "filter": {
+        "selectFilters": "حدد عوامل التصفية",
+        "sectionWithCount": "القسم ({{count}})",
+        "usersWithCount": "المستخدمون ({{count}})",
+        "activityTypeWithCount": "نوع النشاط ({{count}})",
+        "inactive": "غير نشط",
+        "clearAll": "مسح الكل",
+        "apply": "تطبيق"
+      },
+      "sections": {
+        "general": "عام",
+        "context": "السياق",
+        "teamMembers": "أعضاء الفريق",
+        "chatSessions": "الدردشة الجلسات",
+        "policies": "السياسات",
+        "overview": "نظرة عامة",
+        "agent": "الوكيل"
+      },
+      "sort": {
+        "newest": "الأحدث",
+        "oldest": "الأقدم"
+      },
+      "export": {
+        "csv": "CSV",
+        "pdf": "PDF"
+      }
+    }
+  }
+}

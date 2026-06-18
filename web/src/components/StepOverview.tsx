@@ -142,7 +142,7 @@ const StepOverview: FC<StepOverviewProps> = ({
       STEP_TYPE_VALUES.map((value) => ({
         id: value,
         value,
-        label: t(`stepOverview.stepTypes.${STEP_TYPE_I18N_KEYS[value]}`),
+        label: t(`stepOverview?.stepTypes?.${STEP_TYPE_I18N_KEYS[value]}`),
       })),
     [t],
   );
@@ -298,7 +298,7 @@ const StepOverview: FC<StepOverviewProps> = ({
         <div className="flex items-start gap-4">
           <div className="flex-1">
             <label htmlFor="step-overview-name" className={fieldLabelClass}>
-              <span id="step-overview-name-label">{t('stepOverview.stepName')}</span>
+              <span id="step-overview-name-label">{t('stepOverview?.stepName')}</span>
             </label>
             <Input
               id="step-overview-name"
@@ -312,7 +312,7 @@ const StepOverview: FC<StepOverviewProps> = ({
 
           <div className="flex-1 pl-4">
             <label className={fieldLabelClass}>
-              <span id="step-overview-execution-mode-label">{t('stepOverview.executionMode')}</span>
+              <span id="step-overview-execution-mode-label">{t('stepOverview?.executionMode')}</span>
             </label>
             <div className="flex items-center gap-4 mt-1">
               <label className="flex items-center gap-2 text-sm text-text-primary">
@@ -323,7 +323,7 @@ const StepOverview: FC<StepOverviewProps> = ({
                   checked={execution_mode === 'agent'}
                   onChange={() => onFormChange({ ...formData, execution_mode: 'agent' })}
                 />
-                <span className="select-none">{t('stepOverview.agent')}</span>
+                <span className="select-none">{t('stepOverview?.agent')}</span>
               </label>
               <label className="flex items-center gap-2 text-sm text-text-primary font-medium">
                 <input
@@ -333,7 +333,7 @@ const StepOverview: FC<StepOverviewProps> = ({
                   checked={execution_mode === 'human'}
                   onChange={() => onFormChange({ ...formData, execution_mode: 'human' })}
                 />
-                <span className="select-none">{t('stepOverview.human')}</span>
+                <span className="select-none">{t('stepOverview?.human')}</span>
               </label>
             </div>
           </div>
@@ -342,7 +342,7 @@ const StepOverview: FC<StepOverviewProps> = ({
 
       <div className="flex flex-col">
         <label htmlFor="step-overview-description" className={fieldLabelClass}>
-          <span id="step-overview-description-label">{t('stepOverview.description')}</span>
+          <span id="step-overview-description-label">{t('stepOverview?.description')}</span>
         </label>
         <textarea
           id="step-overview-description"
@@ -356,7 +356,7 @@ const StepOverview: FC<StepOverviewProps> = ({
       <div className="flex flex-row gap-4">
         <div className="flex flex-col flex-1">
           <label htmlFor="step-overview-type" className={fieldLabelClass}>
-            <span id="step-overview-type-label">{t('stepOverview.stepType')}</span>
+            <span id="step-overview-type-label">{t('stepOverview?.stepType')}</span>
           </label>
           {hasNoExistingSteps ? (
             <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-white border border-border-default rounded-lg text-body-sm text-text-primary flex items-center">
@@ -379,7 +379,7 @@ const StepOverview: FC<StepOverviewProps> = ({
         </div>
         <div className="flex flex-col flex-1">
           <label htmlFor="step-overview-execution-date-time" className={fieldLabelClass}>
-            <span id="step-overview-execution-date-time-label">{t('stepOverview.executionDateTime')}</span>
+            <span id="step-overview-execution-date-time-label">{t('stepOverview?.executionDateTime')}</span>
           </label>
           <div
             id="step-overview-execution-date-time"
@@ -399,7 +399,7 @@ const StepOverview: FC<StepOverviewProps> = ({
         onDragLeave={handleDragLeave}
       >
         <label className={fieldLabelClass}>
-          <span id="step-overview-document-label">{t('stepOverview.document')}</span>
+          <span id="step-overview-document-label">{t('stepOverview?.document')}</span>
         </label>
         <input
           ref={fileInputRef}
@@ -408,7 +408,7 @@ const StepOverview: FC<StepOverviewProps> = ({
           className="hidden"
           accept={ACCEPT_PLACEHOLDER}
           onChange={handleFileSelect}
-          aria-label={t('stepOverview.uploadDocuments')}
+          aria-label={t('stepOverview?.uploadDocuments')}
         />
         <div
           role="button"
@@ -426,18 +426,18 @@ const StepOverview: FC<StepOverviewProps> = ({
             ${isDragOver ? 'border-border-focus bg-bg-hover-light' : ''}
             hover:bg-bg-hover-light
           `}
-          aria-label={t('stepOverview.dragDropBrowse')}
+          aria-label={t('stepOverview?.dragDropBrowse')}
         >
           <span className="text-center text-text-secondary">
             <Typography variant="body-sm" as="span" className="text-body-sm text-text-secondary">
-              {t('stepOverview.dragAndDrop')}{' '}
+              {t('stepOverview?.dragAndDrop')}{' '}
             </Typography>
             <Typography
               variant="body-sm"
               as="span"
               className="text-body-sm font-semibold text-text-accent"
             >
-              {tCommon('actions.browse')}
+              {tCommon('actions?.browse')}
             </Typography>
           </span>
         </div>
@@ -453,7 +453,7 @@ const StepOverview: FC<StepOverviewProps> = ({
               </AppTooltip>
               <IconButton
                 icon={MdClose}
-                aria-label={t('stepOverview.removeFile', { fileName: selectedFile.name })}
+                aria-label={t('stepOverview?.removeFile', { fileName: selectedFile.name })}
                 size="xs"
                 variant="minimal"
                 shape="rounded"

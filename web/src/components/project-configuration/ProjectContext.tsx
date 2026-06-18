@@ -403,7 +403,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
           title: overrides?.title ?? contextTitle(file.name),
           description:
             overrides?.description ??
-            tProject("context.messages.uploadedFileDescription"),
+            tProject("context?.messages?.uploadedFileDescription"),
           dateLabel: formatFileDate(file.lastModified),
           attachmentLabels: [
             overrides?.attachmentLabel ??
@@ -617,7 +617,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
     }
     if (context.attachmentLabels.length > 0) {
       lines.push(
-        `${tProject("context.messages.attachmentsPrefix")} ${context.attachmentLabels.join(", ")}`,
+        `${tProject("context?.messages?.attachmentsPrefix")} ${context.attachmentLabels.join(", ")}`,
       );
     }
     const payload = lines.join("\n");
@@ -628,7 +628,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
         setUploadError("");
       }
     } catch {
-      setUploadError(tProject("context.messages.copyFailed"));
+      setUploadError(tProject("context?.messages?.copyFailed"));
     }
   }, []);
 
@@ -788,7 +788,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
       allContexts.length >= MAX_CONTEXT_ITEMS_PER_PROJECT
     ) {
       setAddContextError(
-        tProject("context.messages.contextLimitReached", {
+        tProject("context?.messages?.contextLimitReached", {
           max: MAX_CONTEXT_ITEMS_PER_PROJECT,
         }),
       );
@@ -797,17 +797,17 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
     const title = newContextName.trim();
     if (!title) {
-      setAddContextError(tProject("context.messages.contextNameRequired"));
+      setAddContextError(tProject("context?.messages?.contextNameRequired"));
       return;
     }
 
     if (!editingContext && newContextFiles.length === 0) {
-      setAddContextError(tProject("context.messages.contextFileRequiredForCreate"));
+      setAddContextError(tProject("context?.messages?.contextFileRequiredForCreate"));
       return;
     }
 
     const description =
-      newContextDescription.trim() || tProject("context.messages.noDescriptionProvided");
+      newContextDescription.trim() || tProject("context?.messages?.noDescriptionProvided");
     const selectedAttachmentLabels = newContextFiles.map(
       (file) => `${file.name} (${formatFileSize(file.size)})`,
     );
@@ -976,7 +976,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
     );
     if (availableSlots <= 0) {
       setUploadError(
-        tProject("context.messages.contextLimitReached", {
+        tProject("context?.messages?.contextLimitReached", {
           max: MAX_CONTEXT_ITEMS_PER_PROJECT,
         }),
       );
@@ -997,7 +997,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
     clearSelectedContexts();
     if (selectedContextItems.length > availableSlots) {
       setUploadError(
-        tProject("context.messages.contextLimitRemaining", {
+        tProject("context?.messages?.contextLimitRemaining", {
           count: availableSlots,
           suffix: availableSlots > 1 ? "s" : "",
         }),
@@ -1179,18 +1179,18 @@ const ProjectContext: FC<ProjectContextProps> = ({
         accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
         className="hidden"
         onChange={handleFileInputChange}
-        aria-label={tProject("context.aria.uploadContextFiles")}
+        aria-label={tProject("context?.aria?.uploadContextFiles")}
       />
 
       <div className="flex items-center justify-between gap-3">
         {showCreateProjectEmptyState ? (
           <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
-            {tProject("context.headers.contexts")}
+            {tProject("context?.headers?.contexts")}
           </div>
         ) : hasAnyContexts ? (
           <>
             <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
-              {tProject("context.headers.contextsWithCount", {
+              {tProject("context?.headers?.contextsWithCount", {
                 count: allContexts.length,
               })}
             </div>
@@ -1199,7 +1199,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
           <div className="flex items-center gap-2">
             <MdInfo className="w-4 h-4 text-[color:var(--color-text-tertiary)] flex-shrink-0 mt-0.5" />
             <p className="text-sm text-[color:var(--color-text-secondary)] m-0">
-              {tEmpty('contexts.noneAvailable')}
+              {tEmpty('contexts?.noneAvailable')}
             </p>
           </div>
         )}
@@ -1211,7 +1211,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
             className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
           >
             <span aria-hidden>+</span>
-            <span>{tProject("context.buttons.addContext")}</span>
+            <span>{tProject("context?.buttons?.addContext")}</span>
           </button>
         )}
       </div>
@@ -1229,7 +1229,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
             type="text"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            placeholder={tProject("context.placeholders.searchContexts")}
+            placeholder={tProject("context?.placeholders?.searchContexts")}
             className="w-full border-0 bg-transparent text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none"
           />
         </div>
@@ -1239,32 +1239,32 @@ const ProjectContext: FC<ProjectContextProps> = ({
           <div className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-3">
             <div className="text-sm font-semibold text-[color:var(--color-text-primary)]">
               {editingContext
-                ? tProject("context.labels.editContext")
-                : tProject("context.labels.addNewContexts")}
+                ? tProject("context?.labels?.editContext")
+                : tProject("context?.labels?.addNewContexts")}
             </div>
 
             <div className="mt-3 flex flex-col gap-3">
               <div className="flex flex-col gap-1">
                 <label className="text-xs text-[color:var(--color-text-secondary)]">
-                  {tProject("context.labels.contextName")}
+                  {tProject("context?.labels?.contextName")}
                 </label>
                 <input
                   type="text"
                   value={newContextName}
                   onChange={(e) => setNewContextName(e.target.value)}
-                  placeholder={tProject("context.placeholders.contextName")}
+                  placeholder={tProject("context?.placeholders?.contextName")}
                   className="w-full h-9 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
                 />
               </div>
 
               <div className="flex flex-col gap-1">
                 <label className="text-xs text-[color:var(--color-text-secondary)]">
-                  {tProject("context.labels.description")}
+                  {tProject("context?.labels?.description")}
                 </label>
                 <textarea
                   value={newContextDescription}
                   onChange={(e) => setNewContextDescription(e.target.value)}
-                  placeholder={tProject("context.placeholders.description")}
+                  placeholder={tProject("context?.placeholders?.description")}
                   rows={3}
                   className="w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-3 py-2 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] resize-none focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
                 />
@@ -1272,7 +1272,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
               <div className="flex flex-col gap-1">
                 <label className="text-xs text-[color:var(--color-text-secondary)]">
-                  {tProject("context.labels.document")}
+                  {tProject("context?.labels?.document")}
                 </label>
                 <input
                   ref={addContextFileInputRef}
@@ -1281,7 +1281,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                   accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
                   className="hidden"
                   onChange={handleNewContextFileInputChange}
-                  aria-label={tProject("context.aria.uploadContextDocument")}
+                  aria-label={tProject("context?.aria?.uploadContextDocument")}
                 />
 
                 <div
@@ -1303,17 +1303,17 @@ const ProjectContext: FC<ProjectContextProps> = ({
                       ? "border-[var(--color-border-focus)] bg-[var(--color-bg-hover-light)] text-[color:var(--color-text-primary)]"
                       : "border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[color:var(--color-text-secondary)]"
                   }`}
-                  aria-label={tProject("context.aria.dragDropOrBrowseFile")}
+                  aria-label={tProject("context?.aria?.dragDropOrBrowseFile")}
                 >
                   <Typography variant="body-sm" as="span">
-                    {tProject("context.labels.dragAndDrop")} /{" "}
+                    {tProject("context?.labels?.dragAndDrop")} /{" "}
                   </Typography>
                   <Typography
                     variant="body-sm"
                     as="span"
                     className="font-semibold"
                   >
-                    {tProject("context.buttons.browse")}
+                    {tProject("context?.buttons?.browse")}
                   </Typography>
                 </div>
 
@@ -1322,7 +1322,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                   newContextFiles.length === 0 && (
                     <div className="mt-2">
                       <p className="text-xs text-[color:var(--color-text-secondary)] mb-1.5">
-                        {tProject("context.labels.currentFiles")}
+                        {tProject("context?.labels?.currentFiles")}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {editingContext.attachmentLabels.map((label, idx) => (
@@ -1344,11 +1344,10 @@ const ProjectContext: FC<ProjectContextProps> = ({
                               if (!att?.objectPath || !editingContext.contextId)
                                 return null;
                               return (
-                                <AppTooltip content={tTooltip('project.downloadFile')}>
+                                <AppTooltip content={tTooltip('project?.downloadFile')}>
                                   <IconButton
                                     icon={MdDownload}
-                                    aria-label={tProject(
-                                      "context.aria.downloadDocument",
+                                    aria-label={tProject("context?.aria?.downloadDocument",
                                       { label },
                                     )}
                                     size="xs"
@@ -1369,7 +1368,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                             })()}
                             <IconButton
                               icon={MdClose}
-                              aria-label={tProject("context.aria.removeDocument", {
+                              aria-label={tProject("context?.aria?.removeDocument", {
                                 label,
                               })}
                               size="xs"
@@ -1416,7 +1415,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                         </AppTooltip>
                         <IconButton
                           icon={MdClose}
-                          aria-label={tProject("context.aria.removeSelectedDocument")}
+                          aria-label={tProject("context?.aria?.removeSelectedDocument")}
                           size="xs"
                           variant="minimal"
                           shape="rounded"
@@ -1441,7 +1440,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                 onClick={handleCancelAddContext}
                 className="h-8 px-3 text-sm text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-muted)] rounded-md transition-colors"
               >
-                {tProject("context.buttons.cancel")}
+                {tProject("context?.buttons?.cancel")}
               </button>
               <button
                 type="button"
@@ -1451,8 +1450,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
                 <MdCheck className="h-4 w-4" />
                 <span>
                   {editingContext
-                    ? tProject("context.buttons.update")
-                    : tProject("context.buttons.submit")}
+                    ? tProject("context?.buttons?.update")
+                    : tProject("context?.buttons?.submit")}
                 </span>
               </button>
             </div>
@@ -1489,7 +1488,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                         checked={selected}
                         onChange={() => handleSelectContext(key, selected)}
                         className="mt-1 h-4 w-4 rounded border-[var(--color-border-default)]"
-                        aria-label={tProject("context.aria.selectContext", {
+                        aria-label={tProject("context?.aria?.selectContext", {
                           title: context.title,
                         })}
                       />
@@ -1540,7 +1539,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                         type="button"
                         role="switch"
                         aria-checked={enabled}
-                        aria-label={tProject("context.aria.toggleContext", {
+                        aria-label={tProject("context?.aria?.toggleContext", {
                           title: context.title,
                         })}
                         disabled
@@ -1561,7 +1560,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                         disabled={isDisabled}
                         onClick={() => handleEditContext(context)}
                         className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                        aria-label={tProject("context.aria.editContext", {
+                        aria-label={tProject("context?.aria?.editContext", {
                           title: context.title,
                         })}
                       >
@@ -1571,7 +1570,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                         type="button"
                         disabled
                         className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] opacity-50 cursor-not-allowed"
-                        aria-label={tProject("context.aria.copyContext", {
+                        aria-label={tProject("context?.aria?.copyContext", {
                           title: context.title,
                         })}
                       >
@@ -1587,7 +1586,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
         {!isAddContextPanelOpen && !hasVisibleContexts && hasAnyContexts && (
           <div className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-6 text-center text-sm text-[color:var(--color-text-secondary)]">
-            {tEmpty('contexts.noMatchSearch')}
+            {tEmpty('contexts?.noMatchSearch')}
           </div>
         )}
 
@@ -1596,7 +1595,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
             <div className="flex flex-col items-center text-center">
               <FiAlertOctagon className="mb-3 h-11 w-11 text-[color:var(--color-text-secondary)]" />
               <p className="m-0 text-sm font-semibold leading-5 text-[color:var(--color-text-primary)]">
-                {tEmpty('contexts.notFound')}
+                {tEmpty('contexts?.notFound')}
               </p>
               <button
                 type="button"
@@ -1604,7 +1603,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                 className="mt-4 inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
               >
                 <span aria-hidden>+</span>
-                <span>{tEmpty('contexts.addContext')}</span>
+                <span>{tEmpty('contexts?.addContext')}</span>
               </button>
             </div>
           </div>
@@ -1628,9 +1627,9 @@ const ProjectContext: FC<ProjectContextProps> = ({
                   ? "border-[var(--color-border-focus)] bg-[var(--color-bg-hover-light)] text-[color:var(--color-text-primary)]"
                   : "border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] bg-[var(--color-bg-white)]"
               }`}
-              aria-label={tProject("context.aria.dragDropOrBrowseFile")}
+              aria-label={tProject("context?.aria?.dragDropOrBrowseFile")}
             >
-              {tEmpty('contexts.uploadHint')}
+              {tEmpty('contexts?.uploadHint')}
             </div>
           )}
 
@@ -1642,7 +1641,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                 disabled
                 className="px-2 py-0.5 text-sm text-[color:var(--color-text-secondary)] opacity-40 cursor-not-allowed"
               >
-                {tProject("context.buttons.disable")}
+                {tProject("context?.buttons?.disable")}
               </button>
               <span
                 className="mx-1 h-4 w-px bg-[var(--color-border-default)]"
@@ -1653,7 +1652,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                 disabled
                 className="px-2 py-0.5 text-sm text-[color:var(--color-text-secondary)] opacity-40 cursor-not-allowed"
               >
-                {tProject("context.buttons.duplicate")}
+                {tProject("context?.buttons?.duplicate")}
               </button>
               <span
                 className="mx-1 h-4 w-px bg-[var(--color-border-default)]"
@@ -1664,7 +1663,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                 onClick={handleDeleteSelectedContexts}
                 className="px-2 py-0.5 text-sm text-[color:var(--color-text-primary)] hover:text-[color:var(--color-danger)]"
               >
-                {tProject("context.buttons.delete")}
+                {tProject("context?.buttons?.delete")}
               </button>
             </div>
           </div>

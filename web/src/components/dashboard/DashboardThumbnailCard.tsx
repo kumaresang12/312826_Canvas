@@ -233,12 +233,12 @@ export function DashboardThumbnailCard({
         {thumbnailImageSrc ? (
           <img
             src={thumbnailImageSrc}
-            alt={t('thumbnail.previewAlt', { title: item.title })}
+            alt={t('thumbnail?.previewAlt', { title: item.title })}
             className="h-full w-full object-cover"
             loading="lazy"
           />
         ) : (
-          <ThumbnailMock kind={item.thumbnailKind} activeLabel={t('thumbnail.active')} />
+          <ThumbnailMock kind={item.thumbnailKind} activeLabel={t('thumbnail?.active')} />
         )}
         <span className="pointer-events-none absolute right-3 top-3 inline-flex h-8 w-8 scale-95 items-center justify-center rounded-full border border-white/70 bg-[linear-gradient(135deg,var(--color-brand-teal),var(--color-brand-gold))] text-white shadow-md opacity-0 transition-all duration-200 group-hover:scale-100 group-hover:opacity-100">
           <MdArrowForward className="h-4 w-4" />

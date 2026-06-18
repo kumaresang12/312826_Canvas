@@ -24,8 +24,8 @@ const SecretWarningBadge: React.FC<SecretWarningBadgeProps> = ({ text, className
   for (const [label, count] of counts.entries()) {
     labelParts.push(
       count > 1
-        ? t('secretWarning.countLabel_other', { count, label })
-        : t('secretWarning.countLabel_one', { count, label }),
+        ? t('secretWarning?.countLabel_other', { count, label })
+        : t('secretWarning?.countLabel_one', { count, label }),
     );
   }
   const summary = labelParts.join(', ');
@@ -44,8 +44,8 @@ const SecretWarningBadge: React.FC<SecretWarningBadgeProps> = ({ text, className
       <span aria-hidden>🔒</span>
       <span>
         {total === 1
-          ? t('secretWarning.detectedSingular', { summary })
-          : t('secretWarning.detectedPlural', { summary })}
+          ? t('secretWarning?.detectedSingular', { summary })
+          : t('secretWarning?.detectedPlural', { summary })}
       </span>
     </div>
   );

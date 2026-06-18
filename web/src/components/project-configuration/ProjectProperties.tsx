@@ -56,14 +56,14 @@ const ProjectProperties: FC<ProjectPropertiesProps> = ({
         {/* Models */}
         <div className="flex flex-col">
           <label className="text-xs text-text-secondary font-normal font-sans leading-6">
-            {tProject('detail.labels.models')}
+            {tProject('detail?.labels?.models')}
           </label>
           <div className="w-96">
             <Dropdown
               options={modelDropdownOptions}
               value={models}
               onChange={(value) => onChange?.({ models: value })}
-              placeholder={tProject('detail.placeholders.selectModel')}
+              placeholder={tProject('detail?.placeholders?.selectModel')}
               className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
             />
           </div>
@@ -72,14 +72,14 @@ const ProjectProperties: FC<ProjectPropertiesProps> = ({
         {/* Agent selection policy */}
         <div className="flex flex-col">
           <label className="text-xs text-text-secondary font-normal font-sans leading-6">
-            {tProject('detail.labels.agentSelectionPolicy')}
+            {tProject('detail?.labels?.agentSelectionPolicy')}
           </label>
           <div className="w-96">
             <Dropdown
               options={policyDropdownOptions}
               value={agentSelectionPolicy}
               onChange={(value) => onChange?.({ agentSelectionPolicy: value })}
-              placeholder={tProject('detail.placeholders.selectPolicy')}
+              placeholder={tProject('detail?.placeholders?.selectPolicy')}
               className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
             />
           </div>

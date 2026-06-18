@@ -8,10 +8,10 @@ export const UnauthorizedPage: React.FC = () => {
   return (
     <div className="flex min-h-screen items-center justify-center bg-gray-50 text-center px-4">
       <div className="space-y-3">
-        <Typography variant="h1">{tPages('unauthorized.title')}</Typography>
+        <Typography variant="h1">{tPages('unauthorized?.title')}</Typography>
 
         <Typography variant="body-md" className="text-gray-600">
-          {tPages('unauthorized.description')}
+          {tPages('unauthorized?.description')}
         </Typography>
       </div>
     </div>

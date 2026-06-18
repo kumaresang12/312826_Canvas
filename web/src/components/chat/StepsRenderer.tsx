@@ -36,7 +36,7 @@ export default function StepsRenderer({ steps }: StepsRendererProps) {
           <div className="app-chat__step-description">{step.Description}</div>
           {step['Pre-Requisite'] && (
             <div className="app-chat__step-prerequisite">
-              {t('steps.prerequisite', { value: step['Pre-Requisite'] })}
+              {t('steps?.prerequisite', { value: step['Pre-Requisite'] })}
             </div>
           )}
         </div>

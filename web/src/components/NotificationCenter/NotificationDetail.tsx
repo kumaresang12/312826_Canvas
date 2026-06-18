@@ -20,10 +20,10 @@ function formatRelativeTime(createdAt: string | number, t: (key: string, options
   const diffMins = Math.floor(diffMs / 60000);
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
-  if (diffMins < 1) return t('time.justNow');
-  if (diffMins < 60) return t('time.minutesAgo', { count: diffMins });
-  if (diffHours < 24) return t('time.hoursAgo', { count: diffHours });
-  if (diffDays < 7) return t('time.daysAgo', { count: diffDays });
+  if (diffMins < 1) return t('time?.justNow');
+  if (diffMins < 60) return t('time?.minutesAgo', { count: diffMins });
+  if (diffHours < 24) return t('time?.hoursAgo', { count: diffHours });
+  if (diffDays < 7) return t('time?.daysAgo', { count: diffDays });
   return d.toLocaleDateString();
 }
 
@@ -53,7 +53,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   if (!notification) {
     return (
       <div className="flex flex-1 items-center justify-center p-8 text-[var(--color-text-tertiary)] text-notification-body">
-        {tNotifications('detail.selectToView')}
+        {tNotifications('detail?.selectToView')}
       </div>
     );
   }
@@ -222,7 +222,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
               onClick={handleViewTask}
               className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline"
             >
-              {tNotifications('item.viewTask')} <span className="notification-view-task-arrow" aria-hidden>→</span>
+              {tNotifications('item?.viewTask')} <span className="notification-view-task-arrow" aria-hidden>→</span>
             </button>
           )}
           {hasExportAction && (
@@ -243,7 +243,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
                 disabled={isSubmittingInviteResponse}
                 className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isSubmittingInviteResponse ? tNotifications('item.processing') : tNotifications('item.accept')}
+                {isSubmittingInviteResponse ? tNotifications('item?.processing') : tNotifications('item?.accept')}
               </button>
               <button
                 type="button"
@@ -251,7 +251,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
                 disabled={isSubmittingInviteResponse}
                 className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isSubmittingInviteResponse ? tNotifications('item.processing') : tNotifications('item.decline')}
+                {isSubmittingInviteResponse ? tNotifications('item?.processing') : tNotifications('item?.decline')}
               </button>
             </div>
           )}
@@ -261,7 +261,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
       {(hasKeyDetails || notification.taskContext) && (
         <div className="min-w-0 flex-1 px-6 py-5">
           <h4 className="mb-2 text-notification-body font-semibold text-[var(--color-text-primary)]">
-            {tNotifications('detail.keyDetails')}
+            {tNotifications('detail?.keyDetails')}
           </h4>
           <ul className="list-inside list-disc space-y-1 text-notification-body text-[var(--color-text-secondary)]">
             {hasKeyDetails
@@ -273,10 +273,10 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
               : (
                   <>
                     {notification.taskContext?.stepName && (
-                      <li>{tNotifications('detail.stepLabel')}: {notification.taskContext.stepName}</li>
+                      <li>{tNotifications('detail?.stepLabel')}: {notification.taskContext.stepName}</li>
                     )}
                     {notification.taskContext?.projectName && (
-                      <li>{tNotifications('detail.projectLabel')}: {notification.taskContext.projectName}</li>
+                      <li>{tNotifications('detail?.projectLabel')}: {notification.taskContext.projectName}</li>
                     )}
                   </>
                 )}

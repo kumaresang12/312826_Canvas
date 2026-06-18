@@ -1423,7 +1423,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       }
 
       if (isEditMode && hasUnsavedEdits) {
-        window.alert(tJourney("preview.unsavedChanges"));
+        window.alert(tJourney("preview?.unsavedChanges"));
         return;
       }
 
@@ -1466,7 +1466,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       }
 
       if (isEditMode && hasUnsavedEdits && stepId !== selectedStepId) {
-        window.alert(tJourney("preview.unsavedChanges"));
+        window.alert(tJourney("preview?.unsavedChanges"));
         return;
       }
       if (!isStepSelectable(stepId)) {
@@ -1547,7 +1547,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const selectedStepLabel = useMemo(() => {
     const title = selectedStep?.title?.trim();
-    return title && title.length > 0 ? title : tJourney("preview.thisStep");
+    return title && title.length > 0 ? title : tJourney("preview?.thisStep");
   }, [selectedStep, t]);
 
   const expandedVisiblePhaseCount = useMemo(
@@ -1659,16 +1659,16 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     stepKeyByStepId,
   ]);
 
-  const workflowTitle = tJourney("preview.title");
+  const workflowTitle = tJourney("preview?.title");
 
   const badgeLabel =
     selectedStepStatus === "completed"
-      ? tJourney("preview.badge.completed")
+      ? tJourney("preview?.badge?.completed")
       : selectedStepStatus === "in_progress"
-        ? tJourney("preview.badge.inProgress")
+        ? tJourney("preview?.badge?.inProgress")
         : selectedStepStatus === "error"
-          ? tJourney("preview.badge.error")
-          : tJourney("preview.badge.notStarted");
+          ? tJourney("preview?.badge?.error")
+          : tJourney("preview?.badge?.notStarted");
 
   const isCanEditLoading =
     Boolean(selectedStepUuid) && canEditSelectedStep === null;
@@ -1767,7 +1767,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       {/* ── Body ────────────────────────────────────────────────────────── */}
       <div className="fmp-body">
         {/* ── Sidebar ─────────────────────────────────────────────────── */}
-        <aside className="fmp-sidebar" aria-label={tJourney("preview.aria.phasesSteps")}>
+        <aside className="fmp-sidebar" aria-label={tJourney("preview?.aria?.phasesSteps")}>
           {phases.map((phase) => {
             const isExpanded = expandedPhaseIds.has(phase.id);
             const phaseSteps = stepsByPhaseId[phase.id] ?? [];
@@ -1933,7 +1933,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           })}
         </aside>
 
-        <section className="fmp-main-pane" aria-label={tJourney("preview.aria.stepPanel")}>
+        <section className="fmp-main-pane" aria-label={tJourney("preview?.aria?.stepPanel")}>
           {shouldShowEditButton ||
           (isReverseEngineering &&
             sourceCodeLaunchRequest &&
@@ -1947,9 +1947,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   type="button"
                   className="fmp-edit-toggle"
                   onClick={() => onOpenPublishedCode(sourceCodeLaunchRequest)}
-                  title={tJourney("preview.openEditorTitle")}
+                  title={tJourney("preview?.openEditorTitle")}
                 >
-                  {tJourney("preview.goToEditor")}
+                  {tJourney("preview?.goToEditor")}
                 </button>
               ) : null}
 
@@ -1963,15 +1963,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                     title={
                       canEditSelectedStep
                         ? isEditMode
-                          ? tJourney("preview.switchToReadOnly")
+                          ? tJourney("preview?.switchToReadOnly")
                           : shouldUseCollaborativeRealtime
-                            ? tJourney("preview.editCollaboratively")
-                            : tJourney("preview.edit")
-                        : tJourney("preview.editAfterCompletion")
+                            ? tJourney("preview?.editCollaboratively")
+                            : tJourney("preview?.edit")
+                        : tJourney("preview?.editAfterCompletion")
                     }
                     disabled={!canEditSelectedStep}
                   >
-                    {isEditMode ? tJourney("preview.view") : tJourney("preview.edit")}
+                    {isEditMode ? tJourney("preview?.view") : tJourney("preview?.edit")}
                   </button>
                   {shouldShowManageButton ? (
                     <button
@@ -1979,9 +1979,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                       type="button"
                       className="fmp-edit-toggle"
                       onClick={() => setIsInviteDropdownOpen((v) => !v)}
-                      title={tJourney("preview.manageCollaborators")}
+                      title={tJourney("preview?.manageCollaborators")}
                     >
-                      {tJourney("preview.manage")}
+                      {tJourney("preview?.manage")}
                     </button>
                   ) : null}
                 </>
@@ -2030,18 +2030,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   <span aria-hidden>
                     <WarningIcon />
                   </span>
-                  <span>{tJourney("preview.expandPhase")}</span>
+                  <span>{tJourney("preview?.expandPhase")}</span>
                 </div>
               </div>
             ) : shouldShowSourceCodeBanner && sourceCodeLaunchRequest ? (
               <div className="fmp-content-banner">
                 <div className="fmp-content-banner__body">
                   <p className="fmp-content-banner__text">
-                    {tJourney("preview.codeGenerated")}
+                    {tJourney("preview?.codeGenerated")}
                   </p>
                   <div className="fmp-content-banner__line">
                     <span className="fmp-content-banner__text">
-                      {tJourney("preview.codeGeneratedHint")}
+                      {tJourney("preview?.codeGeneratedHint")}
                     </span>
                     {onOpenPublishedCode ? (
                       <button
@@ -2051,7 +2051,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                           onOpenPublishedCode(sourceCodeLaunchRequest)
                         }
                       >
-                        {tJourney("preview.goToEditor")}
+                        {tJourney("preview?.goToEditor")}
                       </button>
                     ) : null}
                   </div>
@@ -2061,10 +2061,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
               <div className="fmp-content-banner">
                 <div className="fmp-content-banner__body">
                   <p className="fmp-content-banner__text">
-                    {tJourney("preview.applicationDeployed")}
+                    {tJourney("preview?.applicationDeployed")}
                   </p>
                   <p className="fmp-content-banner__text">
-                    {tJourney("preview.applicationAccess")}{" "}
+                    {tJourney("preview?.applicationAccess")}{" "}
                     <a
                       href={appUrlLaunchRequest.appUrl}
                       target="_blank"
@@ -2081,14 +2081,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
             {isAllPhasesCollapsed ? null : shouldShowLoadingState ? (
               selectedStepStatus === "in_progress" ? (
                 <div className="fmp-state-error" aria-live="polite">
-                  <h4>{t("executing.inProgressTitle")}</h4>
+                  <h4>{t("executing?.inProgressTitle")}</h4>
                   <p>
-                    {t("executing.stepWait", { step: selectedStepLabel })}
+                    {t("executing?.stepWait", { step: selectedStepLabel })}
                   </p>
                 </div>
               ) : (
                 <div className="fmp-loading" aria-live="polite">
-                  {t("loading.stepContent", { step: selectedStepLabel })}
+                  {t("loading?.stepContent", { step: selectedStepLabel })}
                 </div>
               )
             ) : shouldShowErrorState ? (
@@ -2100,15 +2100,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   ?.toLowerCase()
                   .includes("not found for the given step_id") ? (
                   <>
-                    <h4>{tJourney("preview.executionNotStartedTitle")}</h4>
-                    <p>{t("executing.stepPickup")}</p>
+                    <h4>{tJourney("preview?.executionNotStartedTitle")}</h4>
+                    <p>{t("executing?.stepPickup")}</p>
                   </>
                 ) : (
                   <>
-                    <h4>{tJourney("preview.failedToLoadContent")}</h4>
+                    <h4>{tJourney("preview?.failedToLoadContent")}</h4>
                     <p>{fetchError}</p>
                     <small>
-                      {tJourney("preview.selectAnotherStep")}
+                      {tJourney("preview?.selectAnotherStep")}
                     </small>
                   </>
                 )}
@@ -2123,8 +2123,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   </span>
                   <span>
                     {selectedStepId
-                      ? tJourney("preview.noStepPreview")
-                      : tJourney("preview.selectStepToPreview")}
+                      ? tJourney("preview?.noStepPreview")
+                      : tJourney("preview?.selectStepToPreview")}
                   </span>
                 </div>
               </div>
@@ -2143,7 +2143,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   <div className="mb-4">
                     <img
                       src={resolvedImageUrl}
-                      alt={tJourney("preview.visualizationImageAlt")}
+                      alt={tJourney("preview?.visualizationImageAlt")}
                       loading="eager"
                       onError={handleResolvedImageError}
                       style={{

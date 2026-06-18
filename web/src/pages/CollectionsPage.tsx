@@ -50,13 +50,13 @@ const ICON_SRC_BY_KEY: Record<string, string> = {
 };
 
 const ICON_ALT_KEY_BY_KEY: Record<string, string> = {
-  globe: 'collections.aria.globeIcon',
-  zap: 'collections.aria.zapIcon',
-  folder: 'collections.aria.folderIcon',
-  users: 'collections.aria.usersIcon',
-  wrench: 'collections.aria.wrenchIcon',
-  file: 'collections.aria.fileIcon',
-  shield: 'collections.aria.shieldIcon',
+  globe: 'collections?.aria?.globeIcon',
+  zap: 'collections?.aria?.zapIcon',
+  folder: 'collections?.aria?.folderIcon',
+  users: 'collections?.aria?.usersIcon',
+  wrench: 'collections?.aria?.wrenchIcon',
+  file: 'collections?.aria?.fileIcon',
+  shield: 'collections?.aria?.shieldIcon',
 };
 
 export default function Collections() {
@@ -66,7 +66,7 @@ export default function Collections() {
       (collectionItemsData as CollectionItemRecord[]).map((item) => {
         const iconKey = item.iconKey in ICON_SRC_BY_KEY ? item.iconKey : 'folder';
         const iconSrc = ICON_SRC_BY_KEY[iconKey];
-        const altKey = ICON_ALT_KEY_BY_KEY[iconKey] ?? 'collections.aria.folderIcon';
+        const altKey = ICON_ALT_KEY_BY_KEY[iconKey] ?? 'collections?.aria?.folderIcon';
 
         return {
           id: item.id,
@@ -132,15 +132,15 @@ export default function Collections() {
         <div className="flex items-center justify-between px-8 pt-5 pb-0">
           <header>
             <h1 className="text-[28px] font-normal text-text-primary">
-              {tPages('collections.title')}
+              {tPages('collections?.title')}
             </h1>
             <p className="text-sm leading-5 text-text-secondary">
-              {tPages('collections.subtitle')}
+              {tPages('collections?.subtitle')}
             </p>
           </header>
           <button className="flex items-center gap-2.5 rounded-lg border border-border-default bg-bg-default px-5 py-2.5 text-[15px] font-medium text-text-primary transition-colors hover:bg-bg-muted">
-            <img src={PlusIcon} className="w-4 h-4" alt={tPages('collections.aria.plusIcon')} />
-            {tPages('collections.addToCollection')}
+            <img src={PlusIcon} className="w-4 h-4" alt={tPages('collections?.aria?.plusIcon')} />
+            {tPages('collections?.addToCollection')}
           </button>
         </div>
 
@@ -154,7 +154,7 @@ export default function Collections() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            {tPages('collections.filters.all')} <span className="ml-1.5 text-text-secondary">{totalCount}</span>
+            {tPages('collections?.filters?.all')} <span className="ml-1.5 text-text-secondary">{totalCount}</span>
             {activeFilter === 'all' && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
@@ -167,7 +167,7 @@ export default function Collections() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            {tPages('collections.filters.agents')} <span className="ml-1.5 text-text-secondary">{agentCount}</span>
+            {tPages('collections?.filters?.agents')} <span className="ml-1.5 text-text-secondary">{agentCount}</span>
             {activeFilter === 'agents' && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
@@ -180,7 +180,7 @@ export default function Collections() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            {tPages('collections.filters.projects')} <span className="ml-1.5 text-text-secondary">{projectCount}</span>
+            {tPages('collections?.filters?.projects')} <span className="ml-1.5 text-text-secondary">{projectCount}</span>
             {activeFilter === 'projects' && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
@@ -193,7 +193,7 @@ export default function Collections() {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            {tPages('collections.filters.tools')} <span className="ml-1.5 text-text-secondary">{toolCount}</span>
+            {tPages('collections?.filters?.tools')} <span className="ml-1.5 text-text-secondary">{toolCount}</span>
             {activeFilter === 'tools' && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
@@ -207,11 +207,11 @@ export default function Collections() {
               <img
                 src={SearchSvg}
                 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4"
-                alt={tPages('collections.aria.searchIcon')}
+                alt={tPages('collections?.aria?.searchIcon')}
               />
               <input
                 type="text"
-                placeholder={tPages('collections.searchPlaceholder')}
+                placeholder={tPages('collections?.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -227,7 +227,7 @@ export default function Collections() {
                   : 'border-border-default bg-bg-default text-text-secondary hover:bg-bg-muted'
               }`}
             >
-              <img src={GridIcon} className="w-4 h-4" alt={tPages('collections.aria.gridView')} />
+              <img src={GridIcon} className="w-4 h-4" alt={tPages('collections?.aria?.gridView')} />
             </button>
             <button
               onClick={() => setViewMode('list')}
@@ -237,7 +237,7 @@ export default function Collections() {
                   : 'border-border-default bg-bg-default text-text-secondary hover:bg-bg-muted'
               }`}
             >
-              <img src={ListIcon} className="w-4 h-4" alt={tPages('collections.aria.listView')} />
+              <img src={ListIcon} className="w-4 h-4" alt={tPages('collections?.aria?.listView')} />
             </button>
           </div>
         </div>
@@ -252,7 +252,7 @@ export default function Collections() {
               >
                 <img
                   src={threeDotsIcon}
-                  alt={tPages('collections.aria.options')}
+                  alt={tPages('collections?.aria?.options')}
                   className="absolute right-4 top-6 w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity"
                 />
                 {/* Header */}
@@ -268,7 +268,7 @@ export default function Collections() {
                       <span
                         className={`text-[14px] font-medium tracking-[-0.14px] ${getTypeColor(item.type)}`}
                       >
-                        {tPages(`collections.typeLabels.${item.type}`)}
+                        {tPages(`collections?.typeLabels?.${item.type}`)}
                       </span>
                     </div>
                   </div>
@@ -306,7 +306,7 @@ export default function Collections() {
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-border-default px-8 pb-[10px] pt-[20px]">
           <p className="text-[15px] tracking-[-0.15px] text-text-secondary">
-            {tPages('collections.showingCount', { shown: filteredItems.length, total: totalCount })}
+            {tPages('collections?.showingCount', { shown: filteredItems.length, total: totalCount })}
           </p>
         </div>
       </div>

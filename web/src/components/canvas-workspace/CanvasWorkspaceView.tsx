@@ -97,7 +97,7 @@ export const CanvasWorkspaceView: React.FC = () => {
       {views.length > 0 && (
         <div className="flex items-center justify-between border-b border-[var(--color-border-default)] px-4 py-2 text-sm text-[var(--color-text-secondary)]">
           <span>
-            {currentView?.meta?.step_name ?? currentView?.meta?.kind ?? t("canvasWorkspace.defaultTitle")}
+            {currentView?.meta?.step_name ?? currentView?.meta?.kind ?? t("canvasWorkspace?.defaultTitle")}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -105,7 +105,7 @@ export const CanvasWorkspaceView: React.FC = () => {
               onClick={handleBack}
               disabled={!canGoBack}
               className="rounded px-2 py-1 disabled:opacity-40"
-              aria-label={t("canvasWorkspace.previousView")}
+              aria-label={t("canvasWorkspace?.previousView")}
             >
               {"‹"}
             </button>
@@ -117,7 +117,7 @@ export const CanvasWorkspaceView: React.FC = () => {
               onClick={handleForward}
               disabled={!canGoForward}
               className="rounded px-2 py-1 disabled:opacity-40"
-              aria-label={t("canvasWorkspace.nextView")}
+              aria-label={t("canvasWorkspace?.nextView")}
             >
               {"›"}
             </button>
@@ -153,7 +153,7 @@ const CanvasBody: React.FC<{ currentView: ReturnType<typeof useCanvasStore.getSt
         </div>
       ) : (
         <div className="self-center text-sm text-[var(--color-text-secondary)]">
-          {t("canvasWorkspace.awaitingOutput")}
+          {t("canvasWorkspace?.awaitingOutput")}
         </div>
       )}
     </div>

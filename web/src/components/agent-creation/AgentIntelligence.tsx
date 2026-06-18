@@ -104,7 +104,7 @@ export const MODEL_OPTIONS: ModelOption[] = SDK_MODEL_OPTIONS;
 
 const MODEL_EXAMPLE_KEYS = ["0", "1", "2"] as const;
 
-const MODEL_SELECTION_PLACEHOLDER_KEY = "intelligence.placeholder";
+const MODEL_SELECTION_PLACEHOLDER_KEY = "intelligence?.placeholder";
 
 const DEFAULT_PROMPT_EXAMPLES: PromptExampleState[] = [
   { id: "example-1", text: "", enabled: false },
@@ -257,9 +257,9 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
   const modelsFetchErrorMessage = useMemo(() => {
     if (!modelsFetchError) return null;
     if (modelsFetchError.kind === "none") {
-      return t("intelligence.modelsFetchErrorNone");
+      return t("intelligence?.modelsFetchErrorNone");
     }
-    return t("intelligence.modelsFetchErrorFailed", {
+    return t("intelligence?.modelsFetchErrorFailed", {
       error: modelsFetchError.message,
     });
   }, [modelsFetchError, t]);
@@ -300,7 +300,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
       ? promptExamples
       : DEFAULT_PROMPT_EXAMPLES.map((example, index) => ({
           ...example,
-          text: t(`intelligence.examples.${MODEL_EXAMPLE_KEYS[index] ?? "0"}`),
+          text: t(`intelligence?.examples?.${MODEL_EXAMPLE_KEYS[index] ?? "0"}`),
         }));
 
     onStateChange({
@@ -340,17 +340,17 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
     <section className="flex w-full flex-col gap-[14px]">
       <header className="flex flex-col gap-[2px]">
         <h2 className="m-0 text-[18px] font-medium leading-[1.4] text-text-primary">
-          {t("intelligence.title")}
+          {t("intelligence?.title")}
         </h2>
         <p className="m-0 text-[13px] text-text-secondary">
-          {t("intelligence.subtitle")}
+          {t("intelligence?.subtitle")}
         </p>
       </header>
 
       <div className="flex flex-col gap-[6px]">
         <p className="m-0 inline-flex items-center gap-[6px] text-[12px] font-normal text-text-secondary">
-          {t("intelligence.modelSelection")}{" "}
-          <span className="text-red-500">{t("intelligence.required")}</span>
+          {t("intelligence?.modelSelection")}{" "}
+          <span className="text-red-500">{t("intelligence?.required")}</span>
           {modelsFetchError && (
             <span
               className="text-[10px] text-orange-600"
@@ -358,8 +358,8 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
             >
               ⚠️{" "}
               {modelsFetchError.kind === "none"
-                ? t("intelligence.usingFallback")
-                : t("intelligence.errorLoading")}
+                ? t("intelligence?.usingFallback")
+                : t("intelligence?.errorLoading")}
             </span>
           )}
         </p>
@@ -384,7 +384,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
                   {selectedModel.recommended && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-white px-[7px] py-[2px] text-[10px] text-text-primary">
                       <span className="h-[5px] w-[5px] rounded-full bg-accent-teal" />
-                      {t("intelligence.recommended")}
+                      {t("intelligence?.recommended")}
                     </span>
                   )}
                 </span>
@@ -412,11 +412,11 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
             >
               {isLoadingModels ? (
                 <div className="flex items-center justify-center px-4 py-8 text-[13px] text-text-secondary">
-                  {t("intelligence.loadingModels")}
+                  {t("intelligence?.loadingModels")}
                 </div>
               ) : models.length === 0 ? (
                 <div className="flex items-center justify-center px-4 py-8 text-[13px] text-text-secondary">
-                  {t("intelligence.noModelsAvailable")}
+                  {t("intelligence?.noModelsAvailable")}
                 </div>
               ) : (
                 models.map((option) => {
@@ -441,7 +441,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
                           {option.recommended && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-white px-[7px] py-[2px] text-[10px] text-text-primary">
                               <span className="h-[5px] w-[5px] rounded-full bg-accent-teal" />
-                              {t("intelligence.recommended")}
+                              {t("intelligence?.recommended")}
                             </span>
                           )}
                         </div>
@@ -466,7 +466,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
                 <img src={starsIcon} alt="" className="block h-5 w-5" />
               </div>
               <p className="m-0 w-full min-w-0 justify-start text-xs font-normal text-text-primary">
-                {t("intelligence.recommendation", { model: selectedModel.label })}
+                {t("intelligence?.recommendation", { model: selectedModel.label })}
               </p>
             </div>
           </div>
@@ -476,13 +476,13 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
       <div className="flex items-center justify-between gap-[10px]">
         <p className="m-0 inline-flex items-center gap-[6px] text-[12px] font-normal text-text-secondary">
           <span className="text-[12px] font-normal text-text-secondary">
-            {t("intelligence.promptExamples")}
+            {t("intelligence?.promptExamples")}
           </span>
           <div className="group relative">
             <img src={infoCircleIcon} alt="" className="h-[18px] w-[18px]" />
             <div className="absolute left-full top-0 ml-2 hidden group-hover:block w-48 bg-white dark:bg-[#1E293B] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-zinc-500 dark:border-[#334155] z-10">
               <div className="w-46 justify-start text-zinc-500 dark:text-[#94A3B8] text-xs font-normal font-['Graphik'] leading-4 pl-2 pt-2 pb-2 pr-2">
-                {t("intelligence.promptExamplesHelp")}
+                {t("intelligence?.promptExamplesHelp")}
               </div>
             </div>
           </div>
@@ -500,7 +500,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
           >
             <img src={plusIcon} alt="" className="h-[14px] w-[14px]" style={{filter: "brightness(0) invert(1)"}} />
           </div>
-          {t("intelligence.addExample")}
+          {t("intelligence?.addExample")}
         </button>
       </div>
 
@@ -514,7 +514,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               type="text"
               className="box-border h-12 w-full overflow-hidden rounded-lg border-0 bg-bg-white px-4 py-3 text-[14px] font-normal leading-6 text-text-primary outline outline-1 outline-offset-[-1px] outline-border-default placeholder:text-[14px] placeholder:font-normal placeholder:leading-6 placeholder:text-text-tertiary focus:outline-border-focus focus:ring-[3px] focus:ring-[rgba(70,175,184,0.1)]"
               value={example.text}
-              placeholder={t("intelligence.examplePlaceholder", {
+              placeholder={t("intelligence?.examplePlaceholder", {
                 index: index + 1,
               })}
               onChange={(event) =>
@@ -526,7 +526,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               type="button"
               className="inline-flex h-[47px] w-[45px] items-center justify-center rounded-[6px] border border-border-default bg-bg-white text-text-secondary hover:border-danger/50 hover:text-danger max-sm:justify-self-end"
               onClick={() => handleDeleteExample(example.id)}
-              aria-label={t("intelligence.deleteExampleAria", {
+              aria-label={t("intelligence?.deleteExampleAria", {
                 index: index + 1,
               })}
             >

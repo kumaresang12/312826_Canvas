@@ -509,20 +509,20 @@ const MarketplaceStatusState: FC<{
             <IoAlertCircleOutline className="h-8 w-8" aria-hidden="true" />
           </div>
           <h2 className="mt-spacing-sm text-h3 font-medium text-text-primary">
-            {t("marketplace.unavailableTitle")}
+            {t("marketplace?.unavailableTitle")}
           </h2>
           <p className="mt-spacing-sm text-body-md text-text-secondary">
-            {t("marketplace.unavailableMessage")}
+            {t("marketplace?.unavailableMessage")}
           </p>
         </div>
       )}
       {mode === "no-agents" && (
         <div className="flex h-[200px] w-full flex-col items-center justify-center rounded-xl border border-border-default bg-bg-muted px-spacing-xl text-center">
           <h2 className="text-h3 font-medium text-text-primary">
-            {t("marketplace.noAgentAvailable")}
+            {t("marketplace?.noAgentAvailable")}
           </h2>
           <p className="mt-spacing-sm text-body-md text-text-secondary">
-            {t("marketplace.noAgentToDisplay")}
+            {t("marketplace?.noAgentToDisplay")}
           </p>
         </div>
       )}
@@ -551,7 +551,7 @@ const MarketplaceDetailsTabs: FC<{
   <div
     className="flex gap-spacing-lg border-b border-border-muted"
     role="tablist"
-    aria-label={t("marketplace.aria.detailsTabs")}
+    aria-label={t("marketplace?.aria?.detailsTabs")}
   >
     <button
       type="button"
@@ -567,7 +567,7 @@ const MarketplaceDetailsTabs: FC<{
           : "text-text-secondary hover:text-text-primary"
       }`}
     >
-      {t("marketplace.profile")}
+      {t("marketplace?.profile")}
     </button>
     <button
       type="button"
@@ -583,7 +583,7 @@ const MarketplaceDetailsTabs: FC<{
           : "text-text-secondary hover:text-text-primary"
       }`}
     >
-      {t("marketplace.modelTab")}
+      {t("marketplace?.modelTab")}
     </button>
   </div>
   );
@@ -659,7 +659,7 @@ const MarketplaceProfileTab: FC<{
         </p>
       </div>
       <div>
-        <p className="text-body-sm font-normal text-text-secondary">{t("marketplace.about")}</p>
+        <p className="text-body-sm font-normal text-text-secondary">{t("marketplace?.about")}</p>
         <p className="text-body-md text-text-primary">{details.about}</p>
       </div>
       <div>
@@ -841,7 +841,7 @@ const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = ({
     OpenAI: [
       { id: "gpt-4", label: "GPT-4", value: "GPT-4" },
       { id: "gpt-4-turbo", label: "GPT-4 Turbo", value: "GPT-4 Turbo" },
-      { id: "gpt-3.5", label: "GPT-3.5", value: "GPT-3.5" },
+      { id: "gpt-3?.5", label: "GPT-3?.5", value: "GPT-3?.5" },
       { id: "llama-3", label: "Llama 3", value: "Llama 3" },
     ],
     Anthropic: [
@@ -854,7 +854,7 @@ const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = ({
       { id: "claude-haiku", label: "Claude 3 Haiku", value: "Claude 3 Haiku" },
       { id: "mistral", label: "Mistral", value: "Mistral" },
     ],
-    AWS: [{ id: "claude-3.5", label: "Claude 3.5", value: "Claude 3.5" }],
+    AWS: [{ id: "claude-3?.5", label: "Claude 3.5", value: "Claude 3.5" }],
     Microsoft: [{ id: "gpt-4o", label: "GPT-4o", value: "GPT-4o" }],
     Accenture: [{ id: "bedrock", label: "Bedrock", value: "Bedrock" }],
   };
@@ -921,7 +921,7 @@ const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = ({
           <Dropdown
             options={providerOptionsWithSelected}
             value={selectedProvider}
-            placeholder={t("marketplace.selectProvider")}
+            placeholder={t("marketplace?.selectProvider")}
             onChange={handleProviderChange}
             className="w-full"
           />
@@ -934,7 +934,7 @@ const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = ({
           <Dropdown
             options={availableModelOptions}
             value={selectedModel}
-            placeholder={t("marketplace.selectModel")}
+            placeholder={t("marketplace?.selectModel")}
             onChange={handleModelChange}
             className="w-full"
           />
@@ -1018,7 +1018,7 @@ const MarketplaceDetailsPanel: FC<{
                     className="h-size-16 w-size-16"
                     aria-hidden="true"
                   />
-                  <span className="text-body-sm font-medium">{t("marketplace.installed")}</span>
+                  <span className="text-body-sm font-medium">{t("marketplace?.installed")}</span>
                 </div>
               )}
               <MarketplaceRating value={agent.rating} />
@@ -1545,7 +1545,7 @@ const AgentMarketplacePanel: FC<{
                 <div className="flex-1">
                   <Input
                     type="text"
-                    placeholder={t("marketplace.search")}
+                    placeholder={t("marketplace?.search")}
                     value={searchQuery}
                     startIcon={
                       <IoSearchOutline
@@ -1561,7 +1561,7 @@ const AgentMarketplacePanel: FC<{
                 </div>
                 <IconButton
                   icon={() => <IoFilter aria-hidden="true" />}
-                  aria-label={t("marketplace.aria.filterAgents")}
+                  aria-label={t("marketplace?.aria?.filterAgents")}
                   size="xl"
                   className="flex h-spacing-xl border border-border-default w-spacing-xl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
                 />

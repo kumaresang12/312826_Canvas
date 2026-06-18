@@ -977,9 +977,9 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 									}}
 									className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
 								>
-									{tJourney('menu.addActivity')}
+									{tJourney('menu?.addActivity')}
 								</button>
-								<div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">{tJourney('menu.addSubActivity')}</div>
+								<div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">{tJourney('menu?.addSubActivity')}</div>
 							</div>
 						</div>,
 						document.body
@@ -1059,7 +1059,7 @@ const NewActivityDraftCard: React.FC<{
 						backgroundColor: 'var(--color-bg-default)',
 					}}
 				>
-					{tJourney('labels.newActivity')}
+					{tJourney('labels?.newActivity')}
 				</span>
 			</div>
 
@@ -1076,18 +1076,18 @@ const NewActivityDraftCard: React.FC<{
 					value={title}
 					onChange={(event) => setTitle(event.target.value)}
 					className="w-full h-7 rounded border border-[var(--color-border-default)] bg-transparent px-2 text-[var(--color-text-default)] text-xs font-normal font-['Inter'] leading-4 outline-none"
-					placeholder={tJourney('placeholders.activityName')}
+					placeholder={tJourney('placeholders?.activityName')}
 				/>
 				<textarea
 					value={description}
 					onChange={(event) => setDescription(event.target.value)}
 					className="mt-2 w-full h-10 resize-none rounded border border-[var(--color-border-default)] bg-transparent px-2 py-1 text-[var(--color-text-muted)] text-xs font-normal font-['Inter'] leading-4 outline-none"
-					placeholder={tJourney('placeholders.description')}
+					placeholder={tJourney('placeholders?.description')}
 				/>
 			</div>
 
 			<div className="absolute bottom-3 right-4 z-20">
-				<AppTooltip content={tTooltip('journey.saveActivity')}>
+				<AppTooltip content={tTooltip('journey?.saveActivity')}>
 					<button
 						type="button"
 						onClick={() => onSave(title.trim(), description.trim())}
@@ -1100,7 +1100,7 @@ const NewActivityDraftCard: React.FC<{
 					</button>
 				</AppTooltip>
 			</div>
-			<AppTooltip content={tTooltip('journey.cancel')}>
+			<AppTooltip content={tTooltip('journey?.cancel')}>
 				<button
 					type="button"
 					onClick={onCancel}
@@ -1341,8 +1341,8 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	}, []);
 
 	const handleSaveDraftActivity = useCallback((draftTitle: string, draftDescription: string) => {
-		const title = draftTitle || tJourney('labels.newActivity');
-		const description = draftDescription || tJourney('placeholders.description');
+		const title = draftTitle || tJourney('labels?.newActivity');
+		const description = draftDescription || tJourney('placeholders?.description');
 		const orderedSteps = (subPhase.steps ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 		if (orderedSteps.length === 0) {
 			setDraftAnchorIndex(null);

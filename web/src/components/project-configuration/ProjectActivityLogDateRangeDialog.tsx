@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FC, type RefObject } from 'r
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
+import { getDateLocale } from '../../i18n/dateLocale';
+
 export interface ActivityLogDateRange {
   startDate: string | null;
   endDate: string | null;
@@ -259,7 +261,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState<DateDialogPosition | null>(null);
 
-  const dateLocale = i18n.language === 'fr' ? 'fr-FR' : 'en-US';
+  const dateLocale = getDateLocale(i18n.language);
   const monthFormatter = useMemo(
     () => new Intl.DateTimeFormat(dateLocale, { month: 'long', year: 'numeric' }),
     [dateLocale],
@@ -284,13 +286,13 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
     [dateLocale],
   );
   const weekdayLabels = useMemo(
-    () => t('dateRange.weekdays', { returnObjects: true }) as string[],
+    () => t('dateRange?.weekdays', { returnObjects: true }) as string[],
     [t, i18n.language],
   );
 
   const formatRangeLabel = (range: ActivityLogDateRange): string => {
     if (!range.startDate || !range.endDate) {
-      return t('dateRange.selectStartEnd');
+      return t('dateRange?.selectStartEnd');
     }
 
     return `${rangeFormatter.format(parseDateKey(range.startDate))} - ${rangeFormatter.format(parseDateKey(range.endDate))}`;
@@ -401,7 +403,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={t('dateRange.ariaLabel')}
+        aria-label={t('dateRange?.ariaLabel')}
         className="absolute flex min-w-0 flex-col overflow-hidden rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-[0px_18px_48px_rgba(16,24,40,0.14),0px_6px_18px_rgba(16,24,40,0.08)] sm:min-w-[560px]"
         style={{
           top: position.top,
@@ -414,7 +416,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
         <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border-default)] px-4 py-4 sm:px-5">
           <div className="flex flex-col gap-2">
             <h3 className="font-['Graphik'] text-[17px] font-medium leading-6 text-[#2A2E52]">
-              {t('dateRange.title')}
+              {t('dateRange?.title')}
             </h3>
             <p className="font-['Graphik'] text-[14px] font-normal leading-5 text-[#667085]">
               {formatRangeLabel(draftRange)}
@@ -423,7 +425,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
           <button
             type="button"
             onClick={onClose}
-            aria-label={t('dateRange.closeAria')}
+            aria-label={t('dateRange?.closeAria')}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#667085] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[#2A2E52]"
           >
             <CloseIcon />
@@ -441,8 +443,8 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
             weekdayLabels={weekdayLabels}
             monthFormatter={monthFormatter}
             ariaDateFormatter={ariaDateFormatter}
-            previousMonthAria={t('dateRange.previousMonth')}
-            nextMonthAria={t('dateRange.nextMonth')}
+            previousMonthAria={t('dateRange?.previousMonth')}
+            nextMonthAria={t('dateRange?.nextMonth')}
           />
           <CalendarMonth
             month={rightMonth}
@@ -453,8 +455,8 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
             weekdayLabels={weekdayLabels}
             monthFormatter={monthFormatter}
             ariaDateFormatter={ariaDateFormatter}
-            previousMonthAria={t('dateRange.previousMonth')}
-            nextMonthAria={t('dateRange.nextMonth')}
+            previousMonthAria={t('dateRange?.previousMonth')}
+            nextMonthAria={t('dateRange?.nextMonth')}
           />
           </div>
         </div>
@@ -468,7 +470,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
             }}
             className="inline-flex h-9 items-center justify-center rounded-[8px] px-3 font-['Graphik'] text-[14px] font-medium leading-5 text-[#667085] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[#2A2E52]"
           >
-            {t('dateRange.clear')}
+            {t('dateRange?.clear')}
           </button>
           <button
             type="button"
@@ -479,7 +481,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
             }}
             className="inline-flex h-10 min-w-[164px] items-center justify-center rounded-[8px] bg-[#4CB7C5] px-5 font-['Graphik'] text-[14px] font-medium leading-5 text-white transition-colors hover:bg-[#41aab7] disabled:cursor-not-allowed disabled:bg-[#BFDDE2]"
           >
-            {t('dateRange.applyFilter')}
+            {t('dateRange?.applyFilter')}
           </button>
         </div>
       </div>

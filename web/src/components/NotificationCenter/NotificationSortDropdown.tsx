@@ -5,8 +5,8 @@ import sortIcon from '../../icons/sort.png';
 import type { NotificationSortOption } from '../../types/notifications';
 
 const SORT_OPTION_KEYS: { value: NotificationSortOption; key: string }[] = [
-  { value: 'newest_first', key: 'sort.newestFirst' },
-  { value: 'oldest_first', key: 'sort.oldestFirst' },
+  { value: 'newest_first', key: 'sort?.newestFirst' },
+  { value: 'oldest_first', key: 'sort?.oldestFirst' },
 ];
 
 interface NotificationSortDropdownProps {
@@ -42,7 +42,7 @@ export function NotificationSortDropdown({ value, onChange, onMenuOpen }: Notifi
           });
         }}
         className="notification-center-action-btn h-10 w-10 flex items-center justify-center rounded-lg text-[var(--color-icon-default)] hover:opacity-90"
-        aria-label={t('panel.sortAria')}
+        aria-label={t('panel?.sortAria')}
         aria-expanded={open}
       >
         <img src={sortIcon} alt="" width={18} height={18} className="object-contain" />
@@ -53,7 +53,7 @@ export function NotificationSortDropdown({ value, onChange, onMenuOpen }: Notifi
           role="listbox"
         >
           <p className="px-3 py-2 text-notification-caption font-medium text-[var(--color-text-tertiary)] uppercase">
-            {t('sort.title')}
+            {t('sort?.title')}
           </p>
           {SORT_OPTION_KEYS.map((opt) => (
             <button

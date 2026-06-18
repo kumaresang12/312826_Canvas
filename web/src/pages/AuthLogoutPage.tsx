@@ -38,13 +38,13 @@ export const AuthLogoutPage: React.FC = () => {
               </div>
             </div>
             <Typography variant="h3" className="mb-2 text-[var(--color-success)]">
-              {tPages('logout.title')}
+              {tPages('logout?.title')}
             </Typography>
             <Typography variant="body-md" className="text-text-secondary mb-6">
-              {tPages('logout.description')}
+              {tPages('logout?.description')}
             </Typography>
             <Button variant="primary" onClick={handleBackToLogin} className="mt-4">
-              {tPages('logout.backToLogin')}
+              {tPages('logout?.backToLogin')}
             </Button>
           </div>
         </div>

@@ -1,0 +1,87 @@
+{
+  "nav": {
+    "newChat": "新しいチャット",
+    "dashboard": "ダッシュボード",
+    "worklist": "ワークリスト",
+    "marketplace": "マーケットプレイス",
+    "projects": "プロジェクト",
+    "agents": "エージェント",
+    "favorites": "お気に入り"
+  },
+  "sections": {
+    "projects": "プロジェクト",
+    "recentChats": "最近のチャット",
+    "serviceNowChats": "ServiceNowチャット",
+    "collabChats": "チャットをコラボ",
+    "archive": "アーカイブ"
+  },
+  "actions": {
+    "createProject": "プロジェクトを作成",
+    "openingPanel": "パネルを開く...",
+    "startNewChat": "新しいチャットを開始",
+    "expand": "展開",
+    "collapse": "折りたたむ",
+    "createNewChat": "新規作成チャット",
+    "creating": "作成中...",
+    "addToFavorites": "追加お気に入り",
+    "adding": "追加中...",
+    "rename": "名前変更",
+    "share": "共有",
+    "archive": "アーカイブ",
+    "delete": "削除",
+    "restore": "復元",
+    "restoring": "復元中..."
+  },
+  "status": {
+    "loading": "読み込み中...",
+    "loadingArchived": "アーカイブを読み込み中アイテム...",
+    "noRecentChats": "最近のチャットはありません",
+    "noServiceNowChats": "ServiceNow チャットはありません",
+    "noCollabChats": "コラボ チャットはありません",
+    "noArchivedItems": "アーカイブされたアイテムはありません",
+    "untitled": "無題"
+  },
+  "errors": {
+    "failedLoadArchived": "アーカイブされたプロジェクトの読み込みに失敗しました",
+    "failedLoadRecentChats": "最近のチャットの読み込みに失敗しました",
+    "generic": "何か問題が発生しました。もう一度お試しください。"
+  },
+  "toast": {
+    "projectArchived": "{{name}} プロジェクトがアーカイブに移動されました。",
+    "couldntArchiveProject": "プロジェクトをアーカイブできませんでした",
+    "chatDeletedTitle": "チャットは正常に削除されました",
+    "chatDeletedMessage": "選択したチャットは削除されました。",
+    "couldntDeleteChat": "チャットを削除できませんでした",
+    "projectRenamed": "プロジェクトの名前が変更されました成功しました",
+    "couldntRenameProject": "プロジェクトの名前を変更できませんでした",
+    "chatRenamed": "チャットの名前が正常に変更されました",
+    "couldntRenameChat": "チャットの名前を変更できませんでした",
+    "projectRestored": "{{name}} プロジェクトは正常に復元されました。",
+    "couldntRestoreProject": "プロジェクトを復元できませんでした",
+    "couldntAddChatToFavorites": "チャットを追加できませんでしたお気に入り",
+    "couldntAddProjectToFavorites": "プロジェクトをお気に入りに追加できませんでした",
+    "chatAddedToFavorites": "チャット セッション: {{name}} がお気に入りに追加されました。",
+    "projectAddedToFavorites": "プロジェクト: {{name}} がお気に入りに追加されました。"
+  },
+  "aria": {
+    "expandSidebar": "サイドバーを展開",
+    "collapseSidebar": "サイドバーを折りたたむ",
+    "toggleRecentProjects": "最近の内容を切り替えプロジェクト",
+    "toggleRecentChats": "最近のチャットを切り替え",
+    "toggleServiceNowChats": "ServiceNow チャットを切り替え",
+    "toggleCollabChats": "コラボ チャットを切り替え",
+    "toggleArchive": "アーカイブを切り替え",
+    "projectName": "プロジェクト名",
+    "chatName": "チャット名",
+    "collapseProjectChats": "プロジェクト チャットを折りたたむ",
+    "expandProjectChats": "プロジェクトを展開チャット",
+    "projectOptions": "プロジェクト オプション",
+    "moreOptions": "その他のオプション",
+    "archivedProjectOptions": "アーカイブされたプロジェクト オプション",
+    "userProfile": "ユーザー プロフィール",
+    "userAvatar": "ユーザー アバター"
+  },
+  "profile": {
+    "fallbackDisplayName": "ユーザー"
+  }
+}

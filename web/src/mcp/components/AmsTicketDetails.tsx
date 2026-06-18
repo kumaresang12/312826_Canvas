@@ -157,7 +157,7 @@ export const AmsTicketDetails: React.FC<{
 }> = ({ payload }) => {
   const { t } = useTranslation('mcp');
   const data = payload.data;
-  const emptyValue = t('amsTicketDetails.emptyValue');
+  const emptyValue = t('amsTicketDetails?.emptyValue');
 
   const handleAction = useCallback((action: IncidentActionItem) => {
     const prompt =
@@ -198,18 +198,18 @@ export const AmsTicketDetails: React.FC<{
     data.priority,
     data.state,
     data.applicationName,
-    headerOpenedDate ? t('amsTicketDetails.opened', { date: headerOpenedDate }) : null,
+    headerOpenedDate ? t('amsTicketDetails?.opened', { date: headerOpenedDate }) : null,
   ].filter((part): part is string => Boolean(part && part.trim()));
 
   return (
     <article className="space-y-4 text-[var(--color-text-default)]">
       <header className="px-0.5">
         <h2 className="text-[15px] font-semibold text-[var(--color-text-default)]">
-          {payload.title || t('amsTicketDetails.title')}
+          {payload.title || t('amsTicketDetails?.title')}
         </h2>
       </header>
 
-      <SectionShell title={t('amsTicketDetails.sections.status')}>
+      <SectionShell title={t('amsTicketDetails?.sections?.status')}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[14px] text-[var(--color-text-default)]">
           {statusParts.map((part, index) => (
             <React.Fragment key={`${part}-${index}`}>
@@ -222,19 +222,19 @@ export const AmsTicketDetails: React.FC<{
         </div>
       </SectionShell>
 
-      <SectionShell title={t('amsTicketDetails.sections.context')}>
+      <SectionShell title={t('amsTicketDetails?.sections?.context')}>
         <div className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
-          <ContextItem label={t('amsTicketDetails.fields.assignmentGroup')} value={data.assignmentGroup} emptyValue={emptyValue} />
-          <ContextItem label={t('amsTicketDetails.fields.assignee')} value={data.assignedTo} emptyValue={emptyValue} />
+          <ContextItem label={t('amsTicketDetails?.fields?.assignmentGroup')} value={data.assignmentGroup} emptyValue={emptyValue} />
+          <ContextItem label={t('amsTicketDetails?.fields?.assignee')} value={data.assignedTo} emptyValue={emptyValue} />
           <ContextItem
-            label={t('amsTicketDetails.fields.businessService')}
+            label={t('amsTicketDetails?.fields?.businessService')}
             value={data.businessService ?? data.applicationName}
             emptyValue={emptyValue}
           />
-          <ContextItem label={t('amsTicketDetails.fields.affectedUsers')} value={data.affectedUsers} emptyValue={emptyValue} />
-          <ContextItem label={t('amsTicketDetails.fields.linkedChange')} value={data.linkedChange} emptyValue={emptyValue} />
+          <ContextItem label={t('amsTicketDetails?.fields?.affectedUsers')} value={data.affectedUsers} emptyValue={emptyValue} />
+          <ContextItem label={t('amsTicketDetails?.fields?.linkedChange')} value={data.linkedChange} emptyValue={emptyValue} />
           <ContextItem
-            label={t('amsTicketDetails.fields.firstReported')}
+            label={t('amsTicketDetails?.fields?.firstReported')}
             value={data.firstReported ?? data.openedAt}
             emptyValue={emptyValue}
           />
@@ -242,7 +242,7 @@ export const AmsTicketDetails: React.FC<{
       </SectionShell>
 
       {data.description && (
-        <SectionShell title={t('amsTicketDetails.sections.description')}>
+        <SectionShell title={t('amsTicketDetails?.sections?.description')}>
           <p className="max-w-none text-[14px] font-normal leading-7 text-[var(--color-text-default)]">
             {data.description}
           </p>
@@ -250,19 +250,19 @@ export const AmsTicketDetails: React.FC<{
       )}
 
       {(data.responseSla || data.resolutionSla) && (
-        <SectionShell title={t('amsTicketDetails.sections.serviceLevel')}>
+        <SectionShell title={t('amsTicketDetails?.sections?.serviceLevel')}>
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             {data.responseSla && (
               <ServiceLevelBar
                 metric={data.responseSla}
-                fallbackLabel={t('amsTicketDetails.sla.response')}
+                fallbackLabel={t('amsTicketDetails?.sla?.response')}
                 emptyValue={emptyValue}
               />
             )}
             {data.resolutionSla && (
               <ServiceLevelBar
                 metric={data.resolutionSla}
-                fallbackLabel={t('amsTicketDetails.sla.resolution')}
+                fallbackLabel={t('amsTicketDetails?.sla?.resolution')}
                 emptyValue={emptyValue}
               />
             )}
@@ -271,7 +271,7 @@ export const AmsTicketDetails: React.FC<{
       )}
 
       {relatedIncidents.length > 0 && (
-        <SectionShell title={t('amsTicketDetails.sections.relatedIncidents')}>
+        <SectionShell title={t('amsTicketDetails?.sections?.relatedIncidents')}>
           <div className="overflow-hidden rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)]">
             {relatedIncidents.map((incident, index) => (
               <div

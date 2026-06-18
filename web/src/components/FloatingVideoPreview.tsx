@@ -104,7 +104,7 @@ const FloatingVideoPreview: React.FC = () => {
       }
 
       setStreamUrl(null);
-      setStreamError(t('filePreview.videoStreamError'));
+      setStreamError(t('filePreview?.videoStreamError'));
       setIsLoadingStream(false);
     };
 
@@ -213,7 +213,7 @@ const FloatingVideoPreview: React.FC = () => {
       >
         <div className="min-w-0 pr-3">
           <p className="truncate text-[13px] font-medium">{previewResource.title}</p>
-          <p className="text-[11px] uppercase tracking-[0.14em] text-white/60">{t('filePreview.miniPlayer')}</p>
+          <p className="text-[11px] uppercase tracking-[0.14em] text-white/60">{t('filePreview?.miniPlayer')}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -226,14 +226,14 @@ const FloatingVideoPreview: React.FC = () => {
               }}
               className="inline-flex items-center gap-1 rounded-[8px] bg-white/10 px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-white/20"
             >
-              <span>{t('actions.download')}</span>
+              <span>{t('actions?.download')}</span>
               <LuDownload className="h-3.5 w-3.5 shrink-0" />
             </button>
           ) : null}
 
           <button
             type="button"
-            aria-label={t('filePreview.closeVideoPreview')}
+            aria-label={t('filePreview?.closeVideoPreview')}
             onClick={closeVideoPreview}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white"
           >
@@ -245,8 +245,8 @@ const FloatingVideoPreview: React.FC = () => {
       {isLoadingStream ? (
         <div className="flex h-[calc(100%-48px)] items-center justify-center bg-[linear-gradient(180deg,#0b1120_0%,#111827_100%)] px-8 text-center text-white/80">
           <div>
-            <p className="text-[16px] font-medium text-white">{t('filePreview.videoLoading')}</p>
-            <p className="mt-2 text-[13px] leading-6">{t('filePreview.videoLoadingHint')}</p>
+            <p className="text-[16px] font-medium text-white">{t('filePreview?.videoLoading')}</p>
+            <p className="mt-2 text-[13px] leading-6">{t('filePreview?.videoLoadingHint')}</p>
           </div>
         </div>
       ) : streamUrl ? (
@@ -261,15 +261,15 @@ const FloatingVideoPreview: React.FC = () => {
       ) : (
         <div className="flex h-[calc(100%-48px)] items-center justify-center bg-[linear-gradient(180deg,#0b1120_0%,#111827_100%)] px-8 text-center text-white/80">
           <div>
-            <p className="text-[16px] font-medium text-white">{t('filePreview.videoUnavailable')}</p>
-            <p className="mt-2 text-[13px] leading-6">{streamError ?? t('filePreview.videoNoPreviewSource')}</p>
+            <p className="text-[16px] font-medium text-white">{t('filePreview?.videoUnavailable')}</p>
+            <p className="mt-2 text-[13px] leading-6">{streamError ?? t('filePreview?.videoNoPreviewSource')}</p>
           </div>
         </div>
       )}
 
       <button
         type="button"
-        aria-label={t('filePreview.resizeVideoPreview')}
+        aria-label={t('filePreview?.resizeVideoPreview')}
         onPointerDown={(event) => {
           event.preventDefault();
           event.stopPropagation();

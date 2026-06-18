@@ -7,18 +7,18 @@ import { usePlaygroundDashboardStore } from '@/stores';
 const MODEL_OPTIONS = [
   { id: 'auto', label: 'Auto', value: 'auto', comingSoon: true },
   { id: 'sonnet-4-6', label: 'Claude Sonnet 4.6', value: 'sonnet-4-6', comingSoon: true },
-  { id: 'qwen.qwen3-next-80b-a3b', label: 'Qwen3-Next-80B-A3B-Instruct', value: 'qwen.qwen3-next-80b-a3b', comingSoon: true },
+  { id: 'qwen?.qwen3-next-80b-a3b', label: 'Qwen3-Next-80B-A3B-Instruct', value: 'qwen?.qwen3-next-80b-a3b', comingSoon: true },
   { id: 'gpt-4o', label: 'GPT-4o', value: 'gpt-4o', comingSoon: true },
-  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', value: 'gemini-2.5-pro', comingSoon: true },
-  { id: 'gemini-1.5-ultra', label: 'Gemini 1.5 Ultra', value: 'gemini-1.5-ultra', comingSoon: true },
+  { id: 'gemini-2?.5-pro', label: 'Gemini 2.5 Pro', value: 'gemini-2?.5-pro', comingSoon: true },
+  { id: 'gemini-1?.5-ultra', label: 'Gemini 1.5 Ultra', value: 'gemini-1?.5-ultra', comingSoon: true },
   { id: 'bedrock-claude-haiku-4-5', label: 'Claude Haiku 4.5', value: 'bedrock-claude-haiku-4-5', comingSoon: true },
   { id: 'bedrock-claude-sonnet-4-5', label: 'Claude Sonnet 4.5', value: 'bedrock-claude-sonnet-4-5', comingSoon: true },
-  { id: 'claude-sonnet-3.7', label: 'Claude Sonnet 3.7', value: 'claude-sonnet-3.7', comingSoon: true },
+  { id: 'claude-sonnet-3?.7', label: 'Claude Sonnet 3.7', value: 'claude-sonnet-3?.7', comingSoon: true },
   { id: 'gpt-4o-mini', label: 'GPT-4o Mini', value: 'gpt-4o-mini', comingSoon: true },
-  { id: 'vertex-gemini-3.1-flash-lite', label: 'Vertex Gemini 3.1 Flash Lite', value: 'vertex-gemini-3.1-flash-lite', comingSoon: true },
+  { id: 'vertex-gemini-3?.1-flash-lite', label: 'Vertex Gemini 3.1 Flash Lite', value: 'vertex-gemini-3?.1-flash-lite', comingSoon: true },
   { id: 'bedrock-claude-opus-4-7', label: 'Claude Opus 4.7', value: 'bedrock-claude-opus-4-7', comingSoon: true },
   { id: 'gpt-5-mini', label: 'GPT-5 Mini', value: 'gpt-5-mini', comingSoon: true },
-  { id: 'gpt-5.5', label: 'GPT-5.5', value: 'gpt-5.5', comingSoon: true },
+  { id: 'gpt-5?.5', label: 'GPT-5?.5', value: 'gpt-5?.5', comingSoon: true },
 ];
 
 const DROPDOWN_MAX_HEIGHT = 320;
@@ -64,7 +64,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
 
   const selectedLabel = value
     ? (MODEL_OPTIONS.find((o) => o.value === value)?.label ?? value)
-    : t('brainModel.auto');
+    : t('brainModel?.auto');
   const agentList = usePlaygroundDashboardStore((s) => s.agentList);
   const [availableModelIds, setAvailableModelIds] = useState<string[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(true);
@@ -184,12 +184,12 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
         maxWidth: '400px',
       }}
       role="dialog"
-      aria-label={t('brainModel.dialogAria')}
+      aria-label={t('brainModel?.dialogAria')}
     >
       {/* Reinvention Integration hub - first (before options) */}
       <div className="brain-model-menu__toggles">
         <div className="brain-model-menu__toggle-row">
-          <span className="brain-model-menu__toggle-label">{t('brainModel.reinventionHub')}</span>
+          <span className="brain-model-menu__toggle-label">{t('brainModel?.reinventionHub')}</span>
           <button
             type="button"
             role="switch"
@@ -283,7 +283,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       <div className="brain-model-menu__toggles">
         <div className="brain-model-menu__toggle-row">
           <span className="brain-model-menu__toggle-label brain-model-menu__toggle-label--muted">
-            {t('brainModel.customOrchestration')}
+            {t('brainModel?.customOrchestration')}
           </span>
           <button
             type="button"

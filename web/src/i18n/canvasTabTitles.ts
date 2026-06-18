@@ -1,10 +1,10 @@
 import i18n from './config';
 
 const CANVAS_TAB_TITLE_KEYS: Record<string, string> = {
-  dashboard: 'canvasTabs.dashboard',
-  documentViewer: 'canvasTabs.documentViewer',
-  document: 'canvasTabs.document',
-  amsticketdetails: 'canvasTabs.amsticketdetails',
+  dashboard: 'canvasTabs?.dashboard',
+  documentViewer: 'canvasTabs?.documentViewer',
+  document: 'canvasTabs?.document',
+  amsticketdetails: 'canvasTabs?.amsticketdetails',
 };
 
 export function getCanvasTabTitle(uiKind: string): string {

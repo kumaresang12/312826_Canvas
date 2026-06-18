@@ -29,12 +29,12 @@ function formatTabCount(count: number): string {
 function StatusBadge({ status }: { status: string }) {
   const { t: tPages } = useTranslation('pages');
   const map: Record<string, { labelKey: string; className: string }> = {
-    PREPARED:  { labelKey: 'agents.status.ready', className: 'bg-green-100 text-green-700' },
-    PUBLISHED: { labelKey: 'agents.status.published', className: 'bg-blue-100 text-blue-700' },
-    FAILED:    { labelKey: 'agents.status.failed', className: 'bg-red-100 text-red-700' },
-    CREATING:  { labelKey: 'agents.status.building', className: 'bg-yellow-100 text-yellow-700' },
-    PREPARING: { labelKey: 'agents.status.building', className: 'bg-yellow-100 text-yellow-700' },
-    UPDATING:  { labelKey: 'agents.status.updating', className: 'bg-yellow-100 text-yellow-700' },
+    PREPARED:  { labelKey: 'agents?.status?.ready', className: 'bg-green-100 text-green-700' },
+    PUBLISHED: { labelKey: 'agents?.status?.published', className: 'bg-blue-100 text-blue-700' },
+    FAILED:    { labelKey: 'agents?.status?.failed', className: 'bg-red-100 text-red-700' },
+    CREATING:  { labelKey: 'agents?.status?.building', className: 'bg-yellow-100 text-yellow-700' },
+    PREPARING: { labelKey: 'agents?.status?.building', className: 'bg-yellow-100 text-yellow-700' },
+    UPDATING:  { labelKey: 'agents?.status?.updating', className: 'bg-yellow-100 text-yellow-700' },
   };
   const config = map[status];
   const label = config ? tPages(config.labelKey) : status;
@@ -49,7 +49,7 @@ function StatusBadge({ status }: { status: string }) {
 export default function AgentsPage() {
   const { t: tPages } = useTranslation('pages');
   const navigate = useNavigate();
-  const failedToLoadMsg = tPages('agents.failedToLoad');
+  const failedToLoadMsg = tPages('agents?.failedToLoad');
   const [agents, setAgents] = useState<AgentStatusResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -132,9 +132,9 @@ export default function AgentsPage() {
       {/* Header */}
       <div className="flex items-center justify-between px-8 pt-5 pb-0">
         <header>
-          <h1 className="text-[28px] font-normal text-text-primary">{tPages('agents.title')}</h1>
+          <h1 className="text-[28px] font-normal text-text-primary">{tPages('agents?.title')}</h1>
           <p className="text-sm leading-5 text-text-secondary">
-            {tPages('agents.subtitle')}
+            {tPages('agents?.subtitle')}
           </p>
         </header>
         <button
@@ -142,9 +142,9 @@ export default function AgentsPage() {
           style={{ background: 'var(--gradient-reinvent)' }}
           onClick={() => navigate(ROUTE_PATHS.STRATEGY, { state: { openAgentCreation: true } })}
         >
-          <img src={agentIcon} className="w-4 h-4 brightness-0 invert" alt={tPages('agents.aria.agentIcon')} />
+          <img src={agentIcon} className="w-4 h-4 brightness-0 invert" alt={tPages('agents?.aria?.agentIcon')} />
           <span className="text-white text-sm font-medium font-['Inter'] leading-5">
-            {tPages('agents.createAgent')}
+            {tPages('agents?.createAgent')}
           </span>
         </button>
       </div>
@@ -155,11 +155,11 @@ export default function AgentsPage() {
           <img
             src={SearchSvg}
             className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4"
-            alt={tPages('agents.aria.searchIcon')}
+            alt={tPages('agents?.aria?.searchIcon')}
           />
           <input
             type="text"
-            placeholder={tPages('agents.searchPlaceholder')}
+            placeholder={tPages('agents?.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -171,10 +171,10 @@ export default function AgentsPage() {
       <div className="flex items-center gap-8 px-8">
         {(
           [
-            { id: 'all' as StatusFilter, labelKey: 'agents.filters.all', count: agents.length },
-            { id: 'ready' as StatusFilter, labelKey: 'agents.filters.ready', count: readyCount },
-            { id: 'published' as StatusFilter, labelKey: 'agents.filters.published', count: publishedCount },
-            { id: 'failed' as StatusFilter, labelKey: 'agents.filters.failed', count: failedCount },
+            { id: 'all' as StatusFilter, labelKey: 'agents?.filters?.all', count: agents.length },
+            { id: 'ready' as StatusFilter, labelKey: 'agents?.filters?.ready', count: readyCount },
+            { id: 'published' as StatusFilter, labelKey: 'agents?.filters?.published', count: publishedCount },
+            { id: 'failed' as StatusFilter, labelKey: 'agents?.filters?.failed', count: failedCount },
           ] as { id: StatusFilter; labelKey: string; count: number }[]
         ).map((tab) => (
           <button
@@ -203,22 +203,22 @@ export default function AgentsPage() {
       <div className="flex-1 overflow-auto px-8 py-6">
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <p className="text-text-secondary">{tPages('agents.loading')}</p>
+            <p className="text-text-secondary">{tPages('agents?.loading')}</p>
           </div>
         ) : error ? (
           <div className="flex items-center justify-center py-12">
-            <p className="text-red-500">{tPages('agents.errorPrefix')} {error}</p>
+            <p className="text-red-500">{tPages('agents?.errorPrefix')} {error}</p>
           </div>
         ) : filteredAgents.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">
-            <img src={noActivityLogIcon} alt={tPages('agents.aria.noAgents')} width={80} height={80} className="mb-6 mx-auto" />
+            <img src={noActivityLogIcon} alt={tPages('agents?.aria?.noAgents')} width={80} height={80} className="mb-6 mx-auto" />
             <p className="text-[15px] font-semibold text-text-primary">
-              {searchQuery.trim() ? tPages('agents.empty.noResultsFound') : tPages('agents.empty.noAgentsYet')}
+              {searchQuery.trim() ? tPages('agents?.empty?.noResultsFound') : tPages('agents?.empty?.noAgentsYet')}
             </p>
             <p className="mt-1 text-sm text-text-secondary">
               {searchQuery.trim()
-                ? tPages('agents.empty.noSearchMatch', { query: searchQuery.trim() })
-                : tPages('agents.empty.createFirst')}
+                ? tPages('agents?.empty?.noSearchMatch', { query: searchQuery.trim() })
+                : tPages('agents?.empty?.createFirst')}
             </p>
           </div>
         ) : (
@@ -238,7 +238,7 @@ export default function AgentsPage() {
                     <button
                       type="button"
                       className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                      aria-label={tPages('agents.aria.moreOptions')}
+                      aria-label={tPages('agents?.aria?.moreOptions')}
                       onClick={(e) => {
                         e.stopPropagation();
                         e.preventDefault();
@@ -247,7 +247,7 @@ export default function AgentsPage() {
                         );
                       }}
                     >
-                      <img src={DotsVerticalIcon} className="w-4 h-4" alt={tPages('agents.aria.moreOptions')} />
+                      <img src={DotsVerticalIcon} className="w-4 h-4" alt={tPages('agents?.aria?.moreOptions')} />
                     </button>
                     {openDropdownId === agent.agent_id && (
                       <div
@@ -264,7 +264,7 @@ export default function AgentsPage() {
                               navigate(`${ROUTE_PATHS.HOME}/agents/${agent.agent_id}`);
                             }}
                           >
-                            {tPages('agents.open')}
+                            {tPages('agents?.open')}
                           </button>
                           <button
                             type="button"
@@ -272,7 +272,7 @@ export default function AgentsPage() {
                             disabled={deletingId === agent.agent_id}
                             onClick={(e) => void handleDelete(agent.agent_id, e)}
                           >
-                            {deletingId === agent.agent_id ? tPages('agents.deleting') : tPages('agents.delete')}
+                            {deletingId === agent.agent_id ? tPages('agents?.deleting') : tPages('agents?.delete')}
                           </button>
                         </div>
                       </div>
@@ -306,7 +306,7 @@ export default function AgentsPage() {
 
                 {/* Description */}
                 <p className="mb-4 line-clamp-2 text-[14px] leading-relaxed text-text-secondary">
-                  {agent.description ?? tPages('agents.noDescription')}
+                  {agent.description ?? tPages('agents?.noDescription')}
                 </p>
 
                 {/* Footer */}
@@ -315,7 +315,7 @@ export default function AgentsPage() {
                     {formatDate(agent.created_at)}
                   </span>
                   <span className="text-xs font-medium text-primary opacity-0 group-hover:opacity-100 transition-opacity">
-                    {tPages('agents.openArrow')}
+                    {tPages('agents?.openArrow')}
                   </span>
                 </div>
               </div>

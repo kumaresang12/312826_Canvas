@@ -233,7 +233,7 @@ export interface UseHelpSupportDataResult {
 export function useHelpSupportData(): UseHelpSupportDataResult {
   const { t } = useTranslation('help');
   const supportTabLabels = useMemo(
-    () => SUPPORT_TAB_IDS.map((id) => ({ id, label: t(`tabs.${id}`) })),
+    () => SUPPORT_TAB_IDS.map((id) => ({ id, label: t(`tabs?.${id}`) })),
     [t]
   );
   const supportTabLabelById = useMemo(
@@ -245,7 +245,7 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
     [supportTabLabels]
   );
   const faqCategoryLabels = useMemo(
-    () => FAQ_CATEGORY_IDS.map((id) => ({ id, label: t(`categories.${id}`) })),
+    () => FAQ_CATEGORY_IDS.map((id) => ({ id, label: t(`categories?.${id}`) })),
     [t]
   );
   const faqContent = useMemo(
@@ -253,8 +253,8 @@ export function useHelpSupportData(): UseHelpSupportDataResult {
       FAQ_CATEGORY_IDS.reduce((acc, categoryId) => {
         acc[categoryId] = FAQ_ITEM_IDS_BY_CATEGORY[categoryId].map((itemId) => ({
           id: itemId,
-          question: t(`faq.items.${itemId}.question`),
-          answer: t(`faq.items.${itemId}.answer`),
+          question: t(`faq?.items?.${itemId}?.question`),
+          answer: t(`faq?.items?.${itemId}?.answer`),
         }));
         return acc;
       }, {} as Record<FaqCategoryId, FaqItem[]>),

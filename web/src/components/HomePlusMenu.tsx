@@ -70,7 +70,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
       <button
         type="button"
         className="home-plus-menu__trigger"
-        aria-label={t("homePlusMenu.attachFile")}
+        aria-label={t("homePlusMenu?.attachFile")}
         aria-haspopup="true"
         aria-expanded={open}
         onClick={() => {
@@ -91,7 +91,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
             onClick={() => handleItemClick(onAddFiles)}
           >
             <LuFileImage className="home-plus-menu__icon" />
-            <span>{t("homePlusMenu.addFilesOrPhotos")}</span>
+            <span>{t("homePlusMenu?.addFilesOrPhotos")}</span>
           </button>
 
           {/* Add to project — with submenu on click */}
@@ -107,7 +107,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
               onClick={() => setSubmenuOpen((prev) => !prev)}
             >
               <LuFolderOpen className="home-plus-menu__icon" />
-              <span>{t("homePlusMenu.addToProject")}</span>
+              <span>{t("homePlusMenu?.addToProject")}</span>
               <LuChevronRight className="home-plus-menu__chevron" />
             </button>
 
@@ -139,7 +139,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
                   onClick={() => handleItemClick(onStartNewProject)}
                 >
                   <LuPlus className="home-plus-menu__icon" />
-                  <span>{t("homePlusMenu.startNewProject")}</span>
+                  <span>{t("homePlusMenu?.startNewProject")}</span>
                 </button>
               </div>
             )}
@@ -153,7 +153,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
             onClick={() => handleItemClick(onCreateAgent)}
           >
             <LuBot className="home-plus-menu__icon" />
-            <span>{t("homePlusMenu.createAgent")}</span>
+            <span>{t("homePlusMenu?.createAgent")}</span>
           </button>
         </div>
       )}

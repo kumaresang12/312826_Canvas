@@ -22,7 +22,7 @@ const AddStepNode: React.FC<NodeProps> = ({ data: dataProp }) => {
           e.stopPropagation();
           onAdd?.();
         }}
-        aria-label={t('aria.addStep')}
+        aria-label={t('aria?.addStep')}
       >
         <MdAdd className="journey-flow-add-step-node__icon" aria-hidden />
       </button>

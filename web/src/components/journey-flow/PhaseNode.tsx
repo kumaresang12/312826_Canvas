@@ -61,7 +61,7 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
     <div className="journey-flow-phase-node" style={{ backgroundColor }}>
       <div className="journey-flow-phase-node__header">
         <div className="journey-flow-phase-node__label-row">
-          <span className="journey-flow-phase-node__label">{t('phase.label', { num: phaseNum })}</span>
+          <span className="journey-flow-phase-node__label">{t('phase?.label', { num: phaseNum })}</span>
         </div>
         {isEditing ? (
           <input
@@ -72,7 +72,7 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
             onBlur={commitEdit}
             onKeyDown={handleKeyDown}
             autoFocus
-            aria-label={t('phase.titleAria')}
+            aria-label={t('phase?.titleAria')}
           />
         ) : (
           <AppTooltip content={displayTitle || undefined} multiline>
@@ -82,7 +82,7 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
               onKeyDown={(e) => e.key === 'Enter' && startEditing()}
               role="button"
               tabIndex={0}
-              aria-label={t('phase.titleEditableAria', { title: displayTitle })}
+              aria-label={t('phase?.titleEditableAria', { title: displayTitle })}
             >
               {displayTitle}
             </span>

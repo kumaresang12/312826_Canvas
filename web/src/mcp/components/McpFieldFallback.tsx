@@ -15,7 +15,7 @@ export const McpFieldFallback: React.FC<McpFieldFallbackProps> = ({ field }) => 
     <div className="mcp-field mcp-field--unsupported">
       {label && <div className="mcp-field__label">{label}</div>}
       <div className="mcp-field__helper" aria-hidden>
-        {t('fieldFallback.unsupportedType', { type: field.type })}
+        {t('fieldFallback?.unsupportedType', { type: field.type })}
       </div>
     </div>
   );

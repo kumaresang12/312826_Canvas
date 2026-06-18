@@ -9,7 +9,7 @@ export const AgentBuilding: React.FC<AgentBuildingProps> = ({
   agentName,
 }) => {
   const { t } = useTranslation('agentCreation');
-  const displayName = agentName || t('building.defaultAgentName');
+  const displayName = agentName || t('building?.defaultAgentName');
 
   return (
     <div className="w-full min-h-screen flex items-center justify-center bg-bg-canvas dark:bg-[#111827] px-4 py-8">
@@ -28,11 +28,11 @@ export const AgentBuilding: React.FC<AgentBuildingProps> = ({
         {/* Message */}
         <div className="text-center space-y-3">
           <h2 className="text-text-primary dark:text-[#F8FAFC] text-xl md:text-2xl font-semibold font-['Inter']">
-            {t('building.title')}
+            {t('building?.title')}
           </h2>
           <p className="text-text-secondary dark:text-[#9CA3AF] text-sm md:text-base font-normal font-['Inter']">
             <Trans
-              i18nKey="building.preparing"
+              i18nKey="building?.preparing"
               ns="agentCreation"
               values={{ agentName: displayName }}
               components={{
@@ -41,7 +41,7 @@ export const AgentBuilding: React.FC<AgentBuildingProps> = ({
             />
           </p>
           <p className="text-text-secondary dark:text-[#94A3B8] text-xs md:text-sm font-normal font-['Inter']">
-            {t('building.duration')}
+            {t('building?.duration')}
           </p>
         </div>
 

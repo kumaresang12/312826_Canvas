@@ -382,7 +382,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         );
       } catch (err) {
         setDiffError(
-          err instanceof Error ? err.message : t('commitDiff.loadFileDiffFailed'),
+          err instanceof Error ? err.message : t('commitDiff?.loadFileDiffFailed'),
         );
       } finally {
         setIsLoadingDiffFile(false);
@@ -406,7 +406,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
 
       try {
         if (!commitShas.previous_commit_sha) {
-          setDiffError(t('commitDiff.baseShaUnavailable'));
+          setDiffError(t('commitDiff?.baseShaUnavailable'));
           return;
         }
 
@@ -418,7 +418,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
           );
 
           if (mergedFiles.length === 0) {
-            setDiffError(t('commitDiff.noPrFiles'));
+            setDiffError(t('commitDiff?.noPrFiles'));
             return;
           }
 
@@ -520,7 +520,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         }
 
         if (mergedFiles.length === 0) {
-          setDiffError(t('commitDiff.noChangedFiles'));
+          setDiffError(t('commitDiff?.noChangedFiles'));
           return;
         }
 
@@ -528,7 +528,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
         await handleSelectDiffFile(mergedFiles[0].filename, mergedFiles);
       } catch (err) {
         setDiffError(
-          err instanceof Error ? err.message : t('commitDiff.loadCommitDiffFailed'),
+          err instanceof Error ? err.message : t('commitDiff?.loadCommitDiffFailed'),
         );
       } finally {
         setIsComparingCommits(false);
@@ -624,7 +624,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
       await handleCompareCommitsRef.current(compareRefs);
     } catch (err) {
       setDiffError(
-        err instanceof Error ? err.message : t('commitDiff.loadDiffDetailsFailed'),
+        err instanceof Error ? err.message : t('commitDiff?.loadDiffDetailsFailed'),
       );
     }
   }, [baseBranchName, branchName, fetchBranchCommitShas]);
@@ -789,7 +789,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
               <ul className="py-1 px-1">{renderTree(diffFileTree)}</ul>
             ) : (
               <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
-                {t('commitDiff.changedFilesPlaceholder')}
+                {t('commitDiff?.changedFilesPlaceholder')}
               </div>
             )}
           </div>
@@ -817,7 +817,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
               />
             ) : isLoadingDiffFile || isComparingCommits ? (
               <div className="h-full flex items-center justify-center text-sm text-[var(--color-text-muted)]">
-                {t('commitDiff.loadingDiff')}
+                {t('commitDiff?.loadingDiff')}
               </div>
             ) : (
               <div className="h-full flex flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
@@ -834,7 +834,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
                   <path d="M12 20h9" />
                   <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                 </svg>
-                <span className="text-sm">{t('commitDiff.noDiffLoaded')}</span>
+                <span className="text-sm">{t('commitDiff?.noDiffLoaded')}</span>
               </div>
             )}
           </div>

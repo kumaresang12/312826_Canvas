@@ -1,0 +1,38 @@
+{
+  "canvas": {
+    "newTab": "새 탭"
+  },
+  "journey": {
+    "saveActivity": "활동 저장",
+    "cancel": "취소",
+    "add": "추가",
+    "notAvailableInCollabChat": "협동 채팅에서는 사용할 수 없습니다",
+    "projectSettings": "프로젝트 설정",
+    "save": "저장",
+    "moreOptions": "추가 옵션",
+    "zoomOut": "축소",
+    "zoomIn": "확대 ",
+    "fitToView": "보기에 맞추기",
+    "pan": "팬",
+    "viewOptions": "보기 옵션",
+    "refresh": "새로 고침",
+    "previewAfterRun": "여행 시작 후 미리보기 가능",
+    "previewClickJourney": "미리보기 (여행을 보려면 클릭)",
+    "journeyClickPreview": "여행 (미리보기를 보려면 클릭)",
+    "togglePreviewJourneyAria": "미리보기와 미리보기 간 전환 여행",
+    "viewProject": "프로젝트 보기",
+    "saveJourney": "여행 저장",
+    "menu": "메뉴"
+  },
+  "chat": {
+    "copyMessage": "메시지 복사",
+    "history": "히스토리",
+    "copied": "복사",
+    "downloadMarkdown": "마크다운으로 다운로드",
+    "collabLockReason": "이 채팅은 협업 전용입니다. 협업-채팅 세션에서는 메시지 보내기가 비활성화됩니다."
+  },
+  "project": {
+    "downloadFile": "파일 다운로드",
+    "requiredToSave": "프로젝트 저장을 위해 필요합니다."
+  }
+}

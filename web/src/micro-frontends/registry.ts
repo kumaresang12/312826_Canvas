@@ -53,7 +53,7 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
       remoteEntryPath: '/assets/remoteEntry.js',
       packagePath: '../../312826_canvas-enterprise-memory/web',
     },
-    tabTitleKey: 'microFrontends.enterprise-memory-admin',
+    tabTitleKey: 'microFrontends?.enterprise-memory-admin',
     openEvent: 'open-enterprise-memory-admin',
     route: '/home/enterprise-memory-admin',
     gallery: {

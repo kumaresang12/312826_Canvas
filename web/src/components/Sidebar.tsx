@@ -324,7 +324,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       const message =
         error instanceof Error
           ? error.message
-          : t("errors.failedLoadArchived");
+          : t("errors?.failedLoadArchived");
       setArchivedProjectsError(message);
     } finally {
       setIsLoadingArchivedProjects(false);
@@ -366,9 +366,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             },
           });
         }
-        const displayProjectName = projectName?.trim() || t("status.untitled");
+        const displayProjectName = projectName?.trim() || t("status?.untitled");
         showToast({
-          title: t("toast.projectArchived", { name: displayProjectName }),
+          title: t("toast?.projectArchived", { name: displayProjectName }),
           variant: "info",
         });
       } catch (err) {
@@ -376,9 +376,9 @@ const Sidebar: React.FC<SidebarProps> = ({
         const detail =
           err instanceof Error && err.message.trim() !== ""
             ? err.message
-            : t("errors.generic");
+            : t("errors?.generic");
         showToast({
-          title: t("toast.couldntArchiveProject"),
+          title: t("toast?.couldntArchiveProject"),
           message: detail,
           variant: "error",
         });
@@ -435,8 +435,8 @@ const Sidebar: React.FC<SidebarProps> = ({
       setChatDeleteTarget(null);
 
       setInviteResponseToast({
-        title: t("toast.chatDeletedTitle"),
-        message: t("toast.chatDeletedMessage"),
+        title: t("toast?.chatDeletedTitle"),
+        message: t("toast?.chatDeletedMessage"),
         variant: "success",
       });
 
@@ -464,9 +464,9 @@ const Sidebar: React.FC<SidebarProps> = ({
       const detail =
         err instanceof Error && err.message.trim() !== ""
           ? err.message
-          : t("errors.generic");
+          : t("errors?.generic");
       setInviteResponseToast({
-        title: t("toast.couldntDeleteChat"),
+        title: t("toast?.couldntDeleteChat"),
         message: detail,
         variant: "error",
       });
@@ -513,7 +513,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       });
       setProjectRename(null);
       showToast({
-        title: t("toast.projectRenamed"),
+        title: t("toast?.projectRenamed"),
         variant: "success",
       });
     } catch (err) {
@@ -522,9 +522,9 @@ const Sidebar: React.FC<SidebarProps> = ({
       const detail =
         err instanceof Error && err.message.trim() !== ""
           ? err.message
-          : t("errors.generic");
+          : t("errors?.generic");
       showToast({
-        title: t("toast.couldntRenameProject"),
+        title: t("toast?.couldntRenameProject"),
         message: detail,
         variant: "error",
       });
@@ -571,7 +571,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       });
       setChatRename(null);
       showToast({
-        title: t("toast.chatRenamed"),
+        title: t("toast?.chatRenamed"),
         variant: "success",
       });
     } catch (err) {
@@ -579,9 +579,9 @@ const Sidebar: React.FC<SidebarProps> = ({
       const detail =
         err instanceof Error && err.message.trim() !== ""
           ? err.message
-          : t("errors.generic");
+          : t("errors?.generic");
       showToast({
-        title: t("toast.couldntRenameChat"),
+        title: t("toast?.couldntRenameChat"),
         message: detail,
         variant: "error",
       });
@@ -657,13 +657,13 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const menuItems = useMemo(
     () => [
-      { id: "NewChat", label: t("nav.newChat"), iconSrc: img("star.svg") },
-      { id: "Dashboard", label: t("nav.dashboard"), iconSrc: img("home.svg") },
-      { id: "Worklist", label: t("nav.worklist"), iconSrc: img("clipboard.svg") },
-      { id: "Marketplace", label: t("nav.marketplace"), iconSrc: img("grid.svg") },
-      { id: "Projects", label: t("nav.projects"), iconSrc: projectsIcon },
-      { id: "Agents", label: t("nav.agents"), iconSrc: agentNavIcon },
-      { id: "Favorites", label: t("nav.favorites"), iconSrc: bookmarkIcon },
+      { id: "NewChat", label: t("nav?.newChat"), iconSrc: img("star.svg") },
+      { id: "Dashboard", label: t("nav?.dashboard"), iconSrc: img("home.svg") },
+      { id: "Worklist", label: t("nav?.worklist"), iconSrc: img("clipboard.svg") },
+      { id: "Marketplace", label: t("nav?.marketplace"), iconSrc: img("grid.svg") },
+      { id: "Projects", label: t("nav?.projects"), iconSrc: projectsIcon },
+      { id: "Agents", label: t("nav?.agents"), iconSrc: agentNavIcon },
+      { id: "Favorites", label: t("nav?.favorites"), iconSrc: bookmarkIcon },
     ],
     [t],
   );
@@ -859,18 +859,18 @@ const Sidebar: React.FC<SidebarProps> = ({
             },
           });
         }
-        const displayProjectName = projectName.trim() || t("status.untitled");
+        const displayProjectName = projectName.trim() || t("status?.untitled");
         showToast({
-          title: t("toast.projectRestored", { name: displayProjectName }),
+          title: t("toast?.projectRestored", { name: displayProjectName }),
           variant: "success",
         });
       } catch (error) {
         const detail =
           error instanceof Error && error.message.trim() !== ""
             ? error.message
-            : t("errors.generic");
+            : t("errors?.generic");
         showToast({
-          title: t("toast.couldntRestoreProject"),
+          title: t("toast?.couldntRestoreProject"),
           message: detail,
           variant: "error",
         });
@@ -1102,7 +1102,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         const message =
           error instanceof Error
             ? error.message
-            : t("errors.failedLoadRecentChats");
+            : t("errors?.failedLoadRecentChats");
         setRecentChatsError(message);
       } finally {
         if (isMounted) {
@@ -1438,9 +1438,9 @@ const Sidebar: React.FC<SidebarProps> = ({
           project_id: chat?.project_id ?? null,
           flag: true,
         });
-        const chatTitle = chat?.title?.trim() || t("status.untitled");
+        const chatTitle = chat?.title?.trim() || t("status?.untitled");
         showToast({
-          title: t("toast.chatAddedToFavorites", { name: chatTitle }),
+          title: t("toast?.chatAddedToFavorites", { name: chatTitle }),
           variant: "success",
         });
       } else {
@@ -1449,9 +1449,9 @@ const Sidebar: React.FC<SidebarProps> = ({
           project_id: sidebarContextMenu.projectId,
           flag: true,
         });
-        const name = sidebarContextMenu.projectName.trim() || t("status.untitled");
+        const name = sidebarContextMenu.projectName.trim() || t("status?.untitled");
         showToast({
-          title: t("toast.projectAddedToFavorites", { name }),
+          title: t("toast?.projectAddedToFavorites", { name }),
           variant: "success",
         });
       }
@@ -1469,12 +1469,12 @@ const Sidebar: React.FC<SidebarProps> = ({
       const detail =
         error instanceof Error && error.message.trim() !== ""
           ? error.message
-          : t("errors.generic");
+          : t("errors?.generic");
       showToast({
         title:
           sidebarContextMenu.kind === "chat"
-            ? t("toast.couldntAddChatToFavorites")
-            : t("toast.couldntAddProjectToFavorites"),
+            ? t("toast?.couldntAddChatToFavorites")
+            : t("toast?.couldntAddProjectToFavorites"),
         message: detail,
         variant: "error",
       });
@@ -1660,12 +1660,12 @@ const Sidebar: React.FC<SidebarProps> = ({
             }
           `}
           onClick={handleToggle}
-          aria-label={t("aria.expandSidebar")}
+          aria-label={t("aria?.expandSidebar")}
           tabIndex={isCollapsed ? 0 : -1}
         >
           <span className="group/expand relative flex items-center justify-center overflow-visible">
             <MdKeyboardDoubleArrowRight aria-hidden className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]" />
-            <span className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[10px] py-[6px] text-[12px] font-medium leading-[1.3] whitespace-nowrap text-[var(--color-text-primary)] opacity-0 invisible shadow-[0_4px_6px_-1px_rgb(0_0_0_/_0.1),0_2px_4px_-2px_rgb(0_0_0_/_0.1)] transition-[opacity,visibility] duration-[var(--transition-base)] group-hover/expand:opacity-100 group-hover/expand:visible">{t("actions.expand")}</span>
+            <span className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[10px] py-[6px] text-[12px] font-medium leading-[1.3] whitespace-nowrap text-[var(--color-text-primary)] opacity-0 invisible shadow-[0_4px_6px_-1px_rgb(0_0_0_/_0.1),0_2px_4px_-2px_rgb(0_0_0_/_0.1)] transition-[opacity,visibility] duration-[var(--transition-base)] group-hover/expand:opacity-100 group-hover/expand:visible">{t("actions?.expand")}</span>
           </span>
         </button>
 
@@ -1766,10 +1766,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   className={sidebarSectionHeaderClass}
                   onClick={handleRecentProjectsToggle}
-                  aria-label={t("aria.toggleRecentProjects")}
+                  aria-label={t("aria?.toggleRecentProjects")}
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>{t("sections.projects")}</span>
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>{t("sections?.projects")}</span>
                   <svg
                     className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
                       isProjectsOpen ? "rotate-180" : ""
@@ -1803,8 +1803,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                       <img src={folderPlusIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
                       <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/create-project:text-[var(--color-text-primary)] truncate`}>
                         {isCreatingProjectSession
-                          ? t("actions.openingPanel")
-                          : t("actions.createProject")}
+                          ? t("actions?.openingPanel")
+                          : t("actions?.createProject")}
                       </span>
                     </button>
                     {/* Project list (expandable when chats exist for that project) */}
@@ -1861,7 +1861,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       }
                                       void finalizeProjectRename();
                                     }}
-                                    aria-label={t("aria.projectName")}
+                                    aria-label={t("aria?.projectName")}
                                     disabled={isCreatingProjectSession}
                                   />
                                 ) : (
@@ -1883,8 +1883,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   className="flex-shrink-0 flex items-center justify-center w-[22px] h-[22px] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)]"
                                   aria-label={
                                     isExpanded
-                                      ? t("aria.collapseProjectChats")
-                                      : t("aria.expandProjectChats")
+                                      ? t("aria?.collapseProjectChats")
+                                      : t("aria?.expandProjectChats")
                                   }
                                   aria-expanded={isExpanded}
                                   onClick={(e) => {
@@ -1927,7 +1927,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                     projectName: project.project_name,
                                   });
                                 }}
-                                aria-label={t("aria.projectOptions")}
+                                aria-label={t("aria?.projectOptions")}
                               >
                                 <MoreHorizontalIcon />
                               </button>
@@ -1993,11 +1993,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                                               }
                                               void finalizeChatRename();
                                             }}
-                                            aria-label={t("aria.chatName")}
+                                            aria-label={t("aria?.chatName")}
                                           />
                                         ) : (
                                           <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
-                                            {chat.title || t("status.untitled")}
+                                            {chat.title || t("status?.untitled")}
                                           </span>
                                         )}
                                       </button>
@@ -2017,7 +2017,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                             source: "project",
                                           });
                                         }}
-                                        aria-label={t("aria.moreOptions")}
+                                        aria-label={t("aria?.moreOptions")}
                                       >
                                         <MoreHorizontalIcon />
                                       </button>
@@ -2040,10 +2040,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   className={sidebarSectionHeaderClass}
                   onClick={handleRecentChatsToggle}
-                  aria-label={t("aria.toggleRecentChats")}
+                  aria-label={t("aria?.toggleRecentChats")}
                   aria-expanded={isRecentChatsOpen}
                 >
-                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>{t("sections.recentChats")}</span>
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>{t("sections?.recentChats")}</span>
                   <svg
                     className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
                       isRecentChatsOpen ? "rotate-180" : ""
@@ -2076,14 +2076,14 @@ const Sidebar: React.FC<SidebarProps> = ({
                       }}
                     >
                       <img src={startNewChatIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
-                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/start-chat:text-[var(--color-text-primary)] truncate`}>{t("actions.startNewChat")}</span>
+                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/start-chat:text-[var(--color-text-primary)] truncate`}>{t("actions?.startNewChat")}</span>
                     </button>
                     {isLoadingRecentChats && (
                       <Typography
                         variant="caption"
                         className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
                         as="div"
-                      >{t("status.loading")}</Typography>
+                      >{t("status?.loading")}</Typography>
                     )}
                     {!isLoadingRecentChats && recentChatsError && (
                       <Typography
@@ -2102,7 +2102,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             className="w-[16px] h-[16px] shrink-0"
                             aria-hidden="true"
                           />
-                          <span className="text-[14px] font-normal leading-[20px]">{t("status.noRecentChats")}</span>
+                          <span className="text-[14px] font-normal leading-[20px]">{t("status?.noRecentChats")}</span>
                         </div>
                       )}
                     {!isLoadingRecentChats &&
@@ -2168,15 +2168,15 @@ const Sidebar: React.FC<SidebarProps> = ({
                                         }
                                         void finalizeChatRename();
                                       }}
-                                      aria-label={t("aria.chatName")}
+                                      aria-label={t("aria?.chatName")}
                                     />
                                   ) : (
                                     <AppTooltip
-                                      content={chat.title || t("status.untitled")}
+                                      content={chat.title || t("status?.untitled")}
                                       wrapperClassName="block min-w-0"
                                     >
                                       <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
-                                        {chat.title || t("status.untitled")}
+                                        {chat.title || t("status?.untitled")}
                                       </span>
                                     </AppTooltip>
                                   )}
@@ -2198,7 +2198,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       source: "recent",
                                     });
                                   }}
-                                  aria-label={t("aria.moreOptions")}
+                                  aria-label={t("aria?.moreOptions")}
                                 >
                                   <MoreHorizontalIcon />
                                 </button>
@@ -2216,10 +2216,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   className={sidebarSectionHeaderClass}
                   onClick={handleAmsRemediateChatsToggle}
-                  aria-label={t("aria.toggleServiceNowChats")}
+                  aria-label={t("aria?.toggleServiceNowChats")}
                   aria-expanded={isAmsRemediateChatsOpen}
                 >
-                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>{t("sections.serviceNowChats")}</span>
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>{t("sections?.serviceNowChats")}</span>
                   <svg
                     className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
                       isAmsRemediateChatsOpen ? "rotate-180" : ""
@@ -2246,7 +2246,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         variant="caption"
                         className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
                         as="div"
-                      >{t("status.loading")}</Typography>
+                      >{t("status?.loading")}</Typography>
                     )}
                     {!isLoadingRecentChats && recentChatsError && (
                       <Typography
@@ -2265,7 +2265,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             className="w-[16px] h-[16px] shrink-0"
                             aria-hidden="true"
                           />
-                          <span className="text-[14px] font-normal leading-[20px]">{t("status.noServiceNowChats")}</span>
+                          <span className="text-[14px] font-normal leading-[20px]">{t("status?.noServiceNowChats")}</span>
                         </div>
                       )}
                     {!isLoadingRecentChats &&
@@ -2331,15 +2331,15 @@ const Sidebar: React.FC<SidebarProps> = ({
                                         }
                                         void finalizeChatRename();
                                       }}
-                                      aria-label={t("aria.chatName")}
+                                      aria-label={t("aria?.chatName")}
                                     />
                                   ) : (
                                     <AppTooltip
-                                      content={chat.title || t("status.untitled")}
+                                      content={chat.title || t("status?.untitled")}
                                       wrapperClassName="block min-w-0"
                                     >
                                       <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
-                                        {chat.title || t("status.untitled")}
+                                        {chat.title || t("status?.untitled")}
                                       </span>
                                     </AppTooltip>
                                   )}
@@ -2361,7 +2361,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       source: "recent",
                                     });
                                   }}
-                                  aria-label={t("aria.moreOptions")}
+                                  aria-label={t("aria?.moreOptions")}
                                 >
                                   <MoreHorizontalIcon />
                                 </button>
@@ -2379,10 +2379,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   className={sidebarSectionHeaderClass}
                   onClick={handleCollabChatsToggle}
-                  aria-label={t("aria.toggleCollabChats")}
+                  aria-label={t("aria?.toggleCollabChats")}
                   aria-expanded={isCollabChatsOpen}
                 >
-                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>{t("sections.collabChats")}</span>
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>{t("sections?.collabChats")}</span>
                   <svg
                     className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
                       isCollabChatsOpen ? "rotate-180" : ""
@@ -2409,7 +2409,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         variant="caption"
                         className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
                         as="div"
-                      >{t("status.loading")}</Typography>
+                      >{t("status?.loading")}</Typography>
                     )}
                     {!isLoadingRecentChats && recentChatsError && (
                       <Typography
@@ -2428,7 +2428,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             className="w-[16px] h-[16px] shrink-0"
                             aria-hidden="true"
                           />
-                          <span className="text-[14px] font-normal leading-[20px]">{t("status.noCollabChats")}</span>
+                          <span className="text-[14px] font-normal leading-[20px]">{t("status?.noCollabChats")}</span>
                         </div>
                       )}
                     {!isLoadingRecentChats &&
@@ -2494,15 +2494,15 @@ const Sidebar: React.FC<SidebarProps> = ({
                                         }
                                         void finalizeChatRename();
                                       }}
-                                      aria-label={t("aria.chatName")}
+                                      aria-label={t("aria?.chatName")}
                                     />
                                   ) : (
                                     <AppTooltip
-                                      content={chat.title || t("status.untitled")}
+                                      content={chat.title || t("status?.untitled")}
                                       wrapperClassName="block min-w-0"
                                     >
                                       <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
-                                        {chat.title || t("status.untitled")}
+                                        {chat.title || t("status?.untitled")}
                                       </span>
                                     </AppTooltip>
                                   )}
@@ -2524,7 +2524,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       source: "recent",
                                     });
                                   }}
-                                  aria-label={t("aria.moreOptions")}
+                                  aria-label={t("aria?.moreOptions")}
                                 >
                                   <MoreHorizontalIcon />
                                 </button>
@@ -2542,10 +2542,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   className={sidebarSectionHeaderClass}
                   onClick={handleArchiveToggle}
-                  aria-label={t("aria.toggleArchive")}
+                  aria-label={t("aria?.toggleArchive")}
                   aria-expanded={isArchiveOpen}
                 >
-                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>{t("sections.archive")}</span>
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>{t("sections?.archive")}</span>
                   <svg
                     className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
                       isArchiveOpen ? "rotate-180" : ""
@@ -2572,7 +2572,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         variant="caption"
                         className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
                         as="div"
-                      >{t("status.loadingArchived")}</Typography>
+                      >{t("status?.loadingArchived")}</Typography>
                     ) : archivedProjectsError ? (
                       <Typography
                         variant="caption"
@@ -2586,7 +2586,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         variant="caption"
                         className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
                         as="div"
-                      >{t("status.noArchivedItems")}</Typography>
+                      >{t("status?.noArchivedItems")}</Typography>
                     ) : (
                       archivedProjects.map((project) => (
                         <div
@@ -2613,7 +2613,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             onClick={(event) =>
                               openArchivedProjectContextMenuFromButton(event, project)
                             }
-                            aria-label={t("aria.archivedProjectOptions")}
+                            aria-label={t("aria?.archivedProjectOptions")}
                           >
                             <MoreHorizontalIcon />
                           </button>
@@ -2657,7 +2657,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             className="flex-1 flex justify-start bg-transparent border-none text-left cursor-pointer"
             onClick={handleUserProfileClick}
-            aria-label={t("aria.userProfile")}
+            aria-label={t("aria?.userProfile")}
             aria-expanded={isUserMenuOpen}
           >
             <div
@@ -2684,7 +2684,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   >
                     <img
                       src={AVATAR_IMAGE}
-                      alt={t("aria.userAvatar")}
+                      alt={t("aria?.userAvatar")}
                       className="w-full h-full object-cover rounded-full"
                     />
                   </div>
@@ -2710,7 +2710,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   className="!text-[12px] !font-medium !text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
                   as="div"
                 >
-                  {user?.name || t("profile.fallbackDisplayName")}
+                  {user?.name || t("profile?.fallbackDisplayName")}
                 </Typography>
                 <ClampedText
                   text={getRoleByEmail(user?.email)}
@@ -2737,12 +2737,12 @@ const Sidebar: React.FC<SidebarProps> = ({
               }
             `}
             onClick={handleToggle}
-            aria-label={t("aria.collapseSidebar")}
+            aria-label={t("aria?.collapseSidebar")}
             tabIndex={isCollapsed ? -1 : 0}
           >
             <span className="group/collapse relative flex items-center justify-center overflow-visible">
               <MdKeyboardDoubleArrowLeft aria-hidden className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]" />
-              <span className="pointer-events-none absolute right-[calc(100%+10px)] top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[10px] py-[6px] text-[12px] font-medium leading-[1.3] whitespace-nowrap text-[var(--color-text-primary)] opacity-0 invisible shadow-[0_4px_6px_-1px_rgb(0_0_0_/_0.1),0_2px_4px_-2px_rgb(0_0_0_/_0.1)] transition-[opacity,visibility] duration-[var(--transition-base)] group-hover/collapse:opacity-100 group-hover/collapse:visible">{t("actions.collapse")}</span>
+              <span className="pointer-events-none absolute right-[calc(100%+10px)] top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-[10px] py-[6px] text-[12px] font-medium leading-[1.3] whitespace-nowrap text-[var(--color-text-primary)] opacity-0 invisible shadow-[0_4px_6px_-1px_rgb(0_0_0_/_0.1),0_2px_4px_-2px_rgb(0_0_0_/_0.1)] transition-[opacity,visibility] duration-[var(--transition-base)] group-hover/collapse:opacity-100 group-hover/collapse:visible">{t("actions?.collapse")}</span>
             </span>
           </button>
         </div>
@@ -2765,7 +2765,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 onClick={handleCreateNewProjectChat}
                 disabled={isCreatingProjectSession}
               >
-                {isCreatingProjectSession ? t('actions.creating') : t('actions.createNewChat')}
+                {isCreatingProjectSession ? t('actions?.creating') : t('actions?.createNewChat')}
               </button>
             )}
             <button
@@ -2774,20 +2774,20 @@ const Sidebar: React.FC<SidebarProps> = ({
               onClick={handleAddFavorite}
               disabled={isAddingFavorite || contextTargetAlreadyFavorited}
             >
-              {isAddingFavorite ? t("actions.adding") : t("actions.addToFavorites")}
+              {isAddingFavorite ? t("actions?.adding") : t("actions?.addToFavorites")}
             </button>
             {(
               [
-                { id: "rename" as const, labelKey: "actions.rename" },
-                { id: "share" as const, labelKey: "actions.share", muted: true, disabled: true },
+                { id: "rename" as const, labelKey: "actions?.rename" },
+                { id: "share" as const, labelKey: "actions?.share", muted: true, disabled: true },
                 {
                   id: (sidebarContextMenu.kind === "project"
                     ? "archive"
                     : "delete") as SidebarContextActionId,
                   labelKey:
                     sidebarContextMenu.kind === "project"
-                      ? "actions.archive"
-                      : "actions.delete",
+                      ? "actions?.archive"
+                      : "actions?.delete",
                   disabled:
                     sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
                   muted:
@@ -2839,7 +2839,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               }
               disabled={isRestoringArchivedProject || !isArchivedContextMenuProjectOwner}
             >
-              {isRestoringArchivedProject ? t("actions.restoring") : t("actions.restore")}
+              {isRestoringArchivedProject ? t("actions?.restoring") : t("actions?.restore")}
             </button>
           </div>,
           document.body,
@@ -2860,8 +2860,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
-        promptTitle={tDialog("archiveProject.title")}
-        promptDescription={tDialog("archiveProject.description")}
+        promptTitle={tDialog("archiveProject?.title")}
+        promptDescription={tDialog("archiveProject?.description")}
         onConfirm={() => {
           void confirmProjectDelete();
         }}
@@ -2872,8 +2872,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         projectName={chatDeleteTarget?.chatTitle}
         isDeleting={isDeletingChat}
         onCancel={closeChatDeleteConfirmation}
-        promptTitle={tDialog("deleteChat.title")}
-        promptDescription={tDialog("deleteChat.description")}
+        promptTitle={tDialog("deleteChat?.title")}
+        promptDescription={tDialog("deleteChat?.description")}
         onConfirm={() => {
           void confirmChatDelete();
         }}

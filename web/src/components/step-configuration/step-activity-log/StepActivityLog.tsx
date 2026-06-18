@@ -246,15 +246,15 @@ const StepActivityLogContent: FC = () => {
 
   const content = (() => {
     if (isLoading) {
-      return <ActivityLogEmptyState message={t('loading.stepActivityLog')} />;
+      return <ActivityLogEmptyState message={t('loading?.stepActivityLog')} />;
     }
 
     if (activities.length === 0) {
-      return <ActivityLogEmptyState message={tEmpty('activityLog.noActivity')} />;
+      return <ActivityLogEmptyState message={tEmpty('activityLog?.noActivity')} />;
     }
 
     if (visibleActivities.length === 0) {
-      return <ActivityLogEmptyState message={tEmpty('activityLog.noMatchingResults')} />;
+      return <ActivityLogEmptyState message={tEmpty('activityLog?.noMatchingResults')} />;
     }
 
     return (

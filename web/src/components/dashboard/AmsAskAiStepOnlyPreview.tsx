@@ -875,7 +875,7 @@ export function AmsAskAiStepOnlyPreview({
             className="text-sm font-normal text-center"
             style={{ color: "#74777A", letterSpacing: "0.01em" }}
           >
-            {journeyPrepMessage || t("preparing.journey")}
+            {journeyPrepMessage || t("preparing?.journey")}
           </span>
         </div>
       </div>
@@ -1035,10 +1035,10 @@ export function AmsAskAiStepOnlyPreview({
               />
             </svg>
             <h3 className="mb-2 text-lg font-semibold text-text-secondary">
-              {tEmpty('visualization.title')}
+              {tEmpty('visualization?.title')}
             </h3>
             <p className="text-center text-sm text-text-secondary">
-              {tEmpty('visualization.subtitle')}
+              {tEmpty('visualization?.subtitle')}
             </p>
           </div>
         ) : selectedVisualization &&

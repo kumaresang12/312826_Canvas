@@ -22,7 +22,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
     () =>
       ROLE_OPTIONS.map((option) => ({
         ...option,
-        label: tProject(`assignMembers.roles.${option.value}`),
+        label: tProject(`assignMembers?.roles?.${option.value}`),
       })),
     [tProject],
   );
@@ -82,14 +82,14 @@ const AssignMembers: FC<AssignMembersProps> = ({
           <div className="mb-3 flex items-center justify-between gap-3 rounded-[8px] border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-3 py-2.5">
             <div className="flex items-center gap-2 text-body-sm text-[color:var(--color-text-primary)]">
               <FiAlertCircle className="h-4 w-4 text-[color:var(--color-text-secondary)]" />
-              <span>{tProject('assignMembers.projectRequiredMessage')}</span>
+              <span>{tProject('assignMembers?.projectRequiredMessage')}</span>
             </div>
             <button
               type="button"
               onClick={openCreateProjectConfiguration}
               className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-3 text-helper font-medium text-white transition-opacity hover:opacity-90"
             >
-              {tProject('assignMembers.createProject')}
+              {tProject('assignMembers?.createProject')}
               <span aria-hidden>→</span>
             </button>
           </div>
@@ -97,13 +97,13 @@ const AssignMembers: FC<AssignMembersProps> = ({
 
         <div className="mb-3">
           <h3 className="text-body-sm font-semibold text-[color:var(--color-text-primary)]">
-            {tProject('assignMembers.titleWithCount', { count: teamMembers.length })}
+            {tProject('assignMembers?.titleWithCount', { count: teamMembers.length })}
           </h3>
         </div>
 
         <div ref={dropdownRef} className="relative flex flex-col gap-1.5 mb-4">
           <label htmlFor={inputId} className="mt-1 mb-[0.1rem] text-helper font-medium text-text-secondary">
-            {tProject('assignMembers.addMembers')}
+            {tProject('assignMembers?.addMembers')}
           </label>
           <div className="relative">
             <FiSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--color-text-tertiary)]" />
@@ -120,7 +120,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                 if (isProjectMissing) return;
                 if (query.trim() !== '' || filteredUsers.length > 0) setShowDropdown(true);
               }}
-              placeholder={tProject('assignMembers.searchByNameOrEmail')}
+              placeholder={tProject('assignMembers?.searchByNameOrEmail')}
               className="h-10 w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] pl-9 pr-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-muted)] disabled:text-[var(--color-text-tertiary)]"
             />
           </div>
@@ -130,7 +130,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
               <div className="flex max-h-48 flex-col gap-1 overflow-y-auto p-2">
                 {filteredUsers.length === 0 ? (
                   <div className="py-3 text-center text-body-sm text-[color:var(--color-text-secondary)]">
-                    {tProject('assignMembers.noUsersFound')}
+                    {tProject('assignMembers?.noUsersFound')}
                   </div>
                 ) : (
                   filteredUsers.map((user) => {
@@ -171,7 +171,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                   onClick={handleCancel}
                   className="px-3 py-1 text-body-sm text-[color:var(--color-text-secondary)] hover:text-[color:var(--color-text-primary)] transition-colors"
                 >
-                  {tProject('assignMembers.cancel')}
+                  {tProject('assignMembers?.cancel')}
                 </button>
                 <button
                   type="button"
@@ -179,7 +179,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                   disabled={selectedIds.length === 0}
                   className="rounded bg-[var(--color-primary)] px-4 py-1 text-sm font-medium text-white hover:bg-[var(--color-primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                 >
-                  {tProject('assignMembers.add')}
+                  {tProject('assignMembers?.add')}
                 </button>
               </div>
             </div>
@@ -216,7 +216,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                       value={member.role}
                       onChange={(value) => handleRoleChange(member.id, value as MemberRole)}
                       className="w-full"
-                      placeholder={tProject('assignMembers.selectRole')}
+                      placeholder={tProject('assignMembers?.selectRole')}
                       disabled={isProjectMissing}
                     />
                   </div>
@@ -224,7 +224,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                     <button
                       type="button"
                       disabled={isProjectMissing}
-                      aria-label={tProject('assignMembers.setDueDateAria', { name: member.name })}
+                      aria-label={tProject('assignMembers?.setDueDateAria', { name: member.name })}
                       onClick={(event) => openDatePicker(event, member)}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-[var(--color-bg-muted-alt)] hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     >
@@ -235,7 +235,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                     type="button"
                     disabled={isProjectMissing}
                     onClick={() => handleRemove(member.id)}
-                    aria-label={tProject('assignMembers.removeMemberAria', { name: member.name })}
+                    aria-label={tProject('assignMembers?.removeMemberAria', { name: member.name })}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-[var(--color-bg-muted-alt)] hover:text-danger disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
                   >
                     <FiTrash2 className="h-4 w-4" />

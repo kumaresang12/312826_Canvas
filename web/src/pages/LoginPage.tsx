@@ -66,8 +66,8 @@ const LoginPage: React.FC = () => {
     <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
       {showSessionExpiredNotice && (
         <Toast
-          title={tPages('login.sessionExpiredTitle')}
-          message={tPages('login.sessionExpiredMessage')}
+          title={tPages('login?.sessionExpiredTitle')}
+          message={tPages('login?.sessionExpiredMessage')}
           variant="error"
           onClose={dismissSessionExpiredNotice}
         />
@@ -80,7 +80,7 @@ const LoginPage: React.FC = () => {
                 ? img("re-ai-full-logo-dark.svg")
                 : img("re-ai-full-logo.svg")
             }
-            alt={tPages('login.brandAlt')}
+            alt={tPages('login?.brandAlt')}
             className="login-brand-logo h-6 w-auto"
           />
         </Link>
@@ -96,7 +96,7 @@ const LoginPage: React.FC = () => {
                   variant="primary"
                   className="login-ai-driven-btn uppercase"
                 >
-                  {tPages('login.aiDriven')}
+                  {tPages('login?.aiDriven')}
                 </Button>
 
                 <div className="login-hero-stars right-6 top-4 absolute text-primary">
@@ -111,9 +111,9 @@ const LoginPage: React.FC = () => {
                 </div>
               </div>
 
-              <h1 className="login-hero-title">{tPages('login.heroTitle')}</h1>
+              <h1 className="login-hero-title">{tPages('login?.heroTitle')}</h1>
               <p className="login-hero-subtitle whitespace-nowrap font-light">
-                {tPages('login.heroSubtitle')}
+                {tPages('login?.heroSubtitle')}
               </p>
             </div>
           </div>
@@ -124,23 +124,23 @@ const LoginPage: React.FC = () => {
 
               <div className="login-sso-card__border">
                 <div className="login-sso-card__inner">
-                  <h2 className="login-card-title">{tPages('login.cardTitle')}</h2>
+                  <h2 className="login-card-title">{tPages('login?.cardTitle')}</h2>
 
                   <button
                     type="button"
                     onClick={handleLoginClick}
                     className="login-sso-btn w-full transition-all btn-login-gradient"
                   >
-                    {tPages('login.loginWithSso')}
+                    {tPages('login?.loginWithSso')}
                   </button>
 
                   <p className="mt-6 text-[13px] text-text-secondary">
-                    {tPages('login.havingTrouble')}{" "}
+                    {tPages('login?.havingTrouble')}{" "}
                     <a
                       href="mailto:riai.demo.support@accenture.com?subject=Reinvention.ai%20support"
                       className="font-medium text-primary hover:underline"
                     >
-                      {tPages('login.contactSupport')}
+                      {tPages('login?.contactSupport')}
                     </a>
                   </p>
                 </div>
@@ -153,7 +153,7 @@ const LoginPage: React.FC = () => {
         variant="caption"
         className="login-footer fixed z-20 text-text-caption pointer-events-none"
       >
-        {tCommon('footer.copyright')}
+        {tCommon('footer?.copyright')}
       </Typography>
     </div>
   );

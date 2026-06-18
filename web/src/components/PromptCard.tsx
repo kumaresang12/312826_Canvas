@@ -47,7 +47,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
   const normalizedTitle = toText(title);
   const headerTitle =
     normalizedTitle.trim() ||
-    (variant === "journey" ? t("promptCard.journeyName") : t("promptCard.promptName"));
+    (variant === "journey" ? t("promptCard?.journeyName") : t("promptCard?.promptName"));
   const iconSrc = variant === "journey" ? Journey : Stars;
 
   React.useEffect(() => {
@@ -259,7 +259,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
               className="prompt-card-see-more"
               onClick={handleToggleExpanded}
             >
-              {isExpanded ? t("promptCard.seeLess") : t("promptCard.seeMore")}
+              {isExpanded ? t("promptCard?.seeLess") : t("promptCard?.seeMore")}
             </button>
           )}
         </div>
@@ -267,7 +267,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
         <div
           ref={chipRowRef}
           className="prompt-card-chip-row"
-          aria-label={t("promptCard.cardTagsAria")}
+          aria-label={t("promptCard?.cardTagsAria")}
         >
           {visibleChips.map((chip) => (
             <span key={chip} className="prompt-card-chip">

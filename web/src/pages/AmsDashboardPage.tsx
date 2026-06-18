@@ -192,7 +192,7 @@ const AmsDashboardPage: React.FC = () => {
                 />
               ) : (
                 <div className="flex h-full items-center justify-center px-6 text-sm text-text-secondary">
-                  {tPages('amsDashboard.selectIncident')}
+                  {tPages('amsDashboard?.selectIncident')}
                 </div>
               )}
             </aside>

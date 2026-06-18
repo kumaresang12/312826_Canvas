@@ -99,14 +99,14 @@ const UserMenu: React.FC<UserMenuProps> = ({
   const menuItems = [
     {
       id: 'settings',
-      label: t('userMenu.settings'),
+      label: t('userMenu?.settings'),
       icon: <AiOutlineSetting className="text-[var(--font-size-body-lg)] flex-shrink-0" />,
       onClick: onSettings,
       hasDivider: true,
     },
     {
       id: 'logout',
-      label: t('userMenu.logout'),
+      label: t('userMenu?.logout'),
       icon: <AiOutlineLogout className="text-[var(--font-size-body-lg)] flex-shrink-0" />,
       onClick: onLogout,
       hasDivider: false,
@@ -119,7 +119,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
       className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-card-width)] shadow-dropdown border border-[color:var(--color-border-light)]"
       style={{ left: resolvedPosition.x, top: resolvedPosition.y, height: 'auto' }}
       role="menu"
-      aria-label={t('userMenu.aria')}
+      aria-label={t('userMenu?.aria')}
     >
       <div className="px-[var(--spacing-md)] py-[var(--spacing-md)] border-b border-b-[color:var(--color-border-light)]">
         <div className="flex items-center gap-[var(--spacing-sm)]">
@@ -136,7 +136,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
               <div className="w-[var(--size-avatar-ring)] h-[var(--size-avatar-ring)] rounded-full bg-[var(--color-bg-muted)] relative flex items-center justify-center overflow-hidden">
                 <img
                   src={AVATAR_IMAGE}
-                  alt={t('userMenu.avatarAlt')}
+                  alt={t('userMenu?.avatarAlt')}
                   className="absolute inset-0 w-full h-full object-cover rounded-full block"
                 />
                 <img

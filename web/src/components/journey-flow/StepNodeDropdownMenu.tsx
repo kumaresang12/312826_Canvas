@@ -49,14 +49,14 @@ export default function StepNodeDropdownMenu({
         id,
         label:
           id === 'open'
-            ? t('menu.open')
+            ? t('menu?.open')
             : id === 'add-sub-step'
-              ? t('menu.addSubStep')
+              ? t('menu?.addSubStep')
               : id === 'assign-members'
-                ? t('menu.assignMembers')
+                ? t('menu?.assignMembers')
                 : id === 'run'
-                  ? t('context.run')
-                  : t('context.delete'),
+                  ? t('context?.run')
+                  : t('context?.delete'),
       })),
     [t]
   );

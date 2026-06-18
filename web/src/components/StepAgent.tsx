@@ -777,7 +777,7 @@ const AgentLoadingCard: FC<{ label?: string }> = ({ label }) => {
       </div>
     </div>
     <p className="mt-spacing-sm text-helper text-text-secondary">
-      {label ?? t('loading.agentDetails')}
+      {label ?? t('loading?.agentDetails')}
     </p>
   </div>
   );
@@ -845,7 +845,7 @@ const AgentCard: FC<{
       }`}
       role="button"
       tabIndex={0}
-      aria-label={tAgent('stepAgent.openDetailsFor', { name: model.name })}
+      aria-label={tAgent('stepAgent?.openDetailsFor', { name: model.name })}
       onClick={onOpen}
       onKeyDown={handleCardKeyDown}
     >
@@ -911,7 +911,7 @@ const AgentCard: FC<{
                     as="span"
                     className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
                   >
-                    {tAgent('stepAgent.perRequest')}
+                    {tAgent('stepAgent?.perRequest')}
                   </Typography>
                 </div>
                 {isMapped || isPending ? (
@@ -932,7 +932,7 @@ const AgentCard: FC<{
                       className="mr-2"
                       aria-hidden="true"
                     />
-                    {tAgent('stepAgent.removeMappedAgent')}
+                    {tAgent('stepAgent?.removeMappedAgent')}
                   </button>
                 ) : (
                   onMap && (
@@ -953,14 +953,14 @@ const AgentCard: FC<{
                         className="mr-2"
                         aria-hidden="true"
                       />
-                      {tAgent('stepAgent.mapAgent')}
+                      {tAgent('stepAgent?.mapAgent')}
                     </button>
                   )
                 )}
                 <div className="h-8 w-8 flex items-center justify-center rounded-md border border-border-default bg-bg-white text-text-secondary flex-shrink-0">
                   <IconButton
                     icon={IoEyeOutline}
-                    aria-label={tAgent('stepAgent.openDetails')}
+                    aria-label={tAgent('stepAgent?.openDetails')}
                     size="sm"
                     onClick={(event) => {
                       event.stopPropagation();
@@ -1036,7 +1036,7 @@ const AgentCard: FC<{
                   className="mr-2"
                   aria-hidden="true"
                 />
-                {tAgent('stepAgent.removeMappedAgent')}
+                {tAgent('stepAgent?.removeMappedAgent')}
               </button>
             ) : (
               onMap && (
@@ -1057,14 +1057,14 @@ const AgentCard: FC<{
                     className="mr-2"
                     aria-hidden="true"
                   />
-                  {tAgent('stepAgent.mapAgent')}
+                  {tAgent('stepAgent?.mapAgent')}
                 </button>
               )
             )}
             <div className="h-8 w-8 flex items-center justify-center rounded-md border border-border-default bg-bg-white text-text-secondary flex-shrink-0">
               <IconButton
                 icon={IoEyeOutline}
-                aria-label={tAgent('stepAgent.openDetails')}
+                aria-label={tAgent('stepAgent?.openDetails')}
                 size="sm"
                 onClick={(event) => {
                   event.stopPropagation();
@@ -1090,15 +1090,15 @@ const AgentDetailsHeader: FC<{
   subtitle,
 }) => {
   const { t: tAgent } = useTranslation('agentCreation');
-  const resolvedTitle = title ?? tAgent('stepAgent.mappedAgentDetails');
-  const resolvedSubtitle = subtitle ?? tAgent('stepAgent.defineNextAction');
+  const resolvedTitle = title ?? tAgent('stepAgent?.mappedAgentDetails');
+  const resolvedSubtitle = subtitle ?? tAgent('stepAgent?.defineNextAction');
   return (
   <div className="border-b border-border-muted px-spacing-md py-spacing-md sm:px-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-spacing-sm min-w-0">
         <IconButton
           icon={IoArrowBackOutline}
-          aria-label={tAgent('stepAgent.backToAgentCard')}
+          aria-label={tAgent('stepAgent?.backToAgentCard')}
           size="sm"
           onClick={onClose}
           className="h-10 w-10 flex items-center justify-center rounded-md text-text-secondary transition hover:bg-bg-hover flex-shrink-0"
@@ -1180,7 +1180,7 @@ const AgentSummaryCard: FC<{
             as="span"
             className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
           >
-            {tAgent('stepAgent.perRequest')}
+            {tAgent('stepAgent?.perRequest')}
           </Typography>
         </div>
         {(isMapped || isPending) && onRemoveMapping ? (
@@ -1202,7 +1202,7 @@ const AgentSummaryCard: FC<{
                 className="mr-2"
                 aria-hidden="true"
               />
-              {tAgent('stepAgent.removeMappedAgent')}
+              {tAgent('stepAgent?.removeMappedAgent')}
             </button>
           </div>
         ) : onMapAgent ? (
@@ -1224,7 +1224,7 @@ const AgentSummaryCard: FC<{
                 className="mr-2"
                 aria-hidden="true"
               />
-              {tAgent('stepAgent.mapAgent')}
+              {tAgent('stepAgent?.mapAgent')}
             </button>
           </div>
         ) : null}
@@ -1244,7 +1244,7 @@ const AgentTabs: FC<{
   <div
     className="flex gap-spacing-md border-b border-border-muted overflow-x-auto whitespace-nowrap"
     role="tablist"
-    aria-label={tAgent('stepAgent.tabsAria')}
+    aria-label={tAgent('stepAgent?.tabsAria')}
   >
     <button
       type="button"
@@ -1260,7 +1260,7 @@ const AgentTabs: FC<{
           : "text-text-secondary"
       }`}
     >
-      {tAgent('stepAgent.profile')}
+      {tAgent('stepAgent?.profile')}
     </button>
     <button
       type="button"
@@ -1276,7 +1276,7 @@ const AgentTabs: FC<{
           : "text-text-secondary"
       }`}
     >
-      {tAgent('stepAgent.configure')}
+      {tAgent('stepAgent?.configure')}
     </button>
   </div>
   );
@@ -1292,13 +1292,13 @@ const AgentProfileTab: FC<{ model: AgentViewModel }> = ({ model }) => {
   return (
   <div className="mt-spacing-md space-y-spacing-md text-left">
     <div>
-      <p className="text-body-sm text-text-caption">{tAgent('stepAgent.about')}</p>
+      <p className="text-body-sm text-text-caption">{tAgent('stepAgent?.about')}</p>
       <p className="mt-spacing-xs text-text-primary text-body-sm">
         {model.about}
       </p>
     </div>
     <div>
-      <p className="text-body-sm text-text-caption">{tAgent('stepAgent.capabilities')}</p>
+      <p className="text-body-sm text-text-caption">{tAgent('stepAgent?.capabilities')}</p>
       <div className="mt-spacing-xs flex flex-wrap gap-spacing-sm">
         {model.capabilities.map((capability) => (
           <AgentChip key={capability} label={capability} />
@@ -1306,7 +1306,7 @@ const AgentProfileTab: FC<{ model: AgentViewModel }> = ({ model }) => {
       </div>
     </div>
     <div>
-      <p className="text-body-sm text-text-caption">{tAgent('stepAgent.useCases')}</p>
+      <p className="text-body-sm text-text-caption">{tAgent('stepAgent?.useCases')}</p>
       <ul className="mt-spacing-xs list-disc pl-spacing-md text-body-sm text-text-secondary">
         {model.useCases.map((useCase) => (
           <li key={useCase}>{useCase}</li>
@@ -1314,7 +1314,7 @@ const AgentProfileTab: FC<{ model: AgentViewModel }> = ({ model }) => {
       </ul>
     </div>
     <div>
-      <p className="text-body-sm text-text-caption">{tAgent('stepAgent.performance')}</p>
+      <p className="text-body-sm text-text-caption">{tAgent('stepAgent?.performance')}</p>
       <div className="mt-spacing-xs grid grid-cols-2 gap-spacing-sm sm:grid-cols-3 lg:grid-cols-5">
         {model.performanceStats.map((stat) => (
           <div
@@ -1330,7 +1330,7 @@ const AgentProfileTab: FC<{ model: AgentViewModel }> = ({ model }) => {
       </div>
     </div>
     <div>
-      <p className="text-body-sm text-text-caption">{tAgent('stepAgent.integrations')}</p>
+      <p className="text-body-sm text-text-caption">{tAgent('stepAgent?.integrations')}</p>
       <div className="mt-spacing-xs flex flex-wrap gap-spacing-sm">
         {model.integrations.map((integration) => (
           <AgentChip key={integration} label={integration} />
@@ -1361,7 +1361,7 @@ const AgentConfigureTab: FC<{ model: AgentViewModel }> = ({ model }) => {
               : "text-text-secondary"
           }`}
         >
-          {tAgent('stepAgent.inputs')}
+          {tAgent('stepAgent?.inputs')}
         </button>
         <button
           type="button"
@@ -1372,7 +1372,7 @@ const AgentConfigureTab: FC<{ model: AgentViewModel }> = ({ model }) => {
               : "text-text-secondary"
           }`}
         >
-          {tAgent('stepAgent.outputs')}
+          {tAgent('stepAgent?.outputs')}
         </button>
       </div>
       <div className="rounded-md border border-border-muted">
@@ -1483,19 +1483,19 @@ const SimilarAgents: FC<{
   return (
   <div className="mt-spacing-lg">
     <div className="mb-spacing-sm flex items-center gap-spacing-sm">
-      <p className="text-body-md text-text-secondary">{tAgent('stepAgent.similarAgents')}</p>
+      <p className="text-body-md text-text-secondary">{tAgent('stepAgent?.similarAgents')}</p>
       <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-full border border-border-default px-1.5 text-helper text-text-secondary">
         {String(agents.length).padStart(2, "0")}
       </span>
     </div>
     {isLoading ? (
       <div className="grid gap-spacing-sm grid-cols-1">
-        <AgentLoadingCard label={t('loading.similarAgents')} />
-        <AgentLoadingCard label={t('loading.fetchingRecommendations')} />
+        <AgentLoadingCard label={t('loading?.similarAgents')} />
+        <AgentLoadingCard label={t('loading?.fetchingRecommendations')} />
       </div>
     ) : agents.length === 0 ? (
       <div className="rounded-md border border-border-muted bg-bg-elevated px-spacing-md py-spacing-md text-body-sm text-text-secondary">
-        {tEmpty('agents.noSimilar')}
+        {tEmpty('agents?.noSimilar')}
       </div>
     ) : (
       <div className="grid gap-spacing-sm grid-cols-1">
@@ -1745,7 +1745,7 @@ const StepAgent: FC<StepAgentProps> = ({
   }, [stepId]);
 
   if (!step) {
-    return <EmptyState message={tEmpty('agents.selectStep')} />;
+    return <EmptyState message={tEmpty('agents?.selectStep')} />;
   }
 
   if (!model) {
@@ -1757,8 +1757,8 @@ const StepAgent: FC<StepAgentProps> = ({
       <EmptyState
         message={
           stepStatus === "review"
-            ? tEmpty('agents.noMapped')
-            : tEmpty('agents.noAssigned')
+            ? tEmpty('agents?.noMapped')
+            : tEmpty('agents?.noAssigned')
         }
       />
     );
@@ -1833,10 +1833,10 @@ const StepAgent: FC<StepAgentProps> = ({
                 setSelectedSimilarAgent(null);
               }
         }
-        headerTitle={selectedSimilarAgent ? tAgent('stepAgent.agentDetails') : undefined}
+        headerTitle={selectedSimilarAgent ? tAgent('stepAgent?.agentDetails') : undefined}
         headerSubtitle={
           selectedSimilarAgent
-            ? tAgent('stepAgent.viewProfileAndConfiguration')
+            ? tAgent('stepAgent?.viewProfileAndConfiguration')
             : undefined
         }
       />

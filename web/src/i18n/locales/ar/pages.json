@@ -1,0 +1,503 @@
+{
+  "projects": {
+    "title": "المشاريع",
+    "subtitle": "إدارة وتتبع جميع مبادرات التحول الخاصة بك",
+    "createProject": "إنشاء مشروع",
+    "searchPlaceholder": "البحث عن المشاريع أو العملاء...",
+    "filters": {
+      "all": "الكل",
+      "createdByMe": "تم الإنشاء بواسطتي",
+      "assignedToMe": "تم تعيينه لي"
+    },
+    "aria": {
+      "viewProject": "عرض المشروع",
+      "addToFavorites": "إضافة إلى المفضلة",
+      "removeFromFavorites": "إزالة من المفضلة",
+      "moreOptions": "المزيد من الخيارات",
+      "openProject": "فتح المشروع",
+      "folderIcon": "مجلد",
+      "searchIcon": "بحث",
+      "calendarIcon": "التقويم"
+    }
+  },
+  "favorites": {
+    "title": "المفضلة",
+    "subtitle": "العناصر الأكثر استخدامًا، كل ذلك في مكان واحد",
+    "searchPlaceholder": "بحث المفضلة لديك...",
+    "sortBy": "فرز حسب",
+    "sortOptions": {
+      "mostRecentlyFavorited": "المفضلة مؤخرًا",
+      "lastAccessed": "آخر دخول"
+    },
+    "marketplaceFilterLabel": "نوع السوق filter",
+    "marketplaceFilterOptions": {
+      "all": "الكل",
+      "agents": "الوكلاء",
+      "tools": "الأدوات",
+      "mcps": "MCPs"
+    },
+    "tabs": {
+      "all": "الكل",
+      "project": "المشاريع",
+      "chatSession": "جلسات الدردشة"
+    },
+    "metadata": {
+      "agentName": "اسم الوكيل",
+      "projectName": "اسم المشروع",
+      "clientName": "العميل الاسم",
+      "toolName": "اسم الأداة",
+      "standalone": "مستقل",
+      "independent": "مستقل"
+    },
+    "messages": {
+      "removedFromFavorites": "تمت الإزالة من قائمة المفضلة",
+      "failedToRemoveFavorites": "فشلت الإزالة من المفضلة",
+      "failedToLoadFavorites": "فشل في تحميل المفضلة",
+      "failedToRefreshFavorites": "فشل في تحديث المفضلة",
+      "failedToRemoveFavorite": "فشل في الإزالة مفضلة",
+      "untitled": "بدون عنوان",
+      "untitledFallback": "بدون عنوان",
+      "noDescriptionAvailable": "لا يوجد وصف متاح.",
+      "lastAccessDate": "تاريخ الوصول الأخير:"
+    },
+    "entityLabel": {
+      "project": "مشروع",
+      "chatSession": "دردشة الجلسة",
+      "agent": "الوكيل",
+      "tool": "الأداة",
+      "marketplace": "السوق",
+      "default": "العنصر المفضل"
+    },
+    "aria": {
+      "removeFromFavorites": "إزالة من المفضلة",
+      "sortBy": "فرز حسب",
+      "sortOptions": "خيارات الفرز",
+      "marketplaceFilterOptions": "مرشح السوق الخيارات"
+    }
+  },
+  "journey": {
+    "errorTitle": "خطأ",
+    "retry": "إعادة المحاولة",
+    "dismissErrorAria": "رفض الخطأ",
+    "sessionInitError": "غير قادر على تهيئة جلسة الدردشة. الرجاء المحاولة مرة أخرى."
+  },
+  "promptLibrary": {
+    "title": "المكتبة",
+    "backToHomeAria": "العودة إلى الصفحة الرئيسية",
+    "sidebarTitle": "تصفية المكتبة",
+    "clearAll": "مسح الكل",
+    "filterLibraryAria": "مكتبة التصفية",
+    "filterPromptsAria": "مطالبات التصفية",
+    "libraryType": "نوع المكتبة",
+    "buyerPersona": "Buyer الشخصية",
+    "roles": "الأدوار",
+    "industry": " الصناعة",
+    "searchPlaceholder": "البحث",
+    "resultsCount": "عرض {{shown}} من {{total}} النتيجة{{suffix}} (صفحة {{page}} من {{totalPages}})",
+    "cardsAria": "بطاقات مطالبة",
+    "emptyTemplates": "لم يتم العثور على قوالب. حاول ضبط عوامل التصفية الخاصة بك. ",
+    "errors": {
+      "loadTemplatesTitle": "فشل في تحميل القوالب ",
+      "loadTemplatesMessage": "غير قادر على جلب النماذج. يرجى المحاولة مرة أخرى. ",
+      "startSessionTitle": "فشل في بدء الجلسة ",
+      "startSessionMessage": "غير قادر على إنشاء جلسة جديدة. يرجى المحاولة مرة أخرى."
+    },
+    "tabs": {
+      "all": "الكل",
+      "journey": "الرحلة",
+      "prompts": "مطالبة"
+    }
+  },
+  "login": {
+    "sessionExpiredTitle": "انتهت صلاحية الجلسة",
+    "sessionExpiredMessage": "الرجاء تسجيل الدخول مرة أخرى.",
+    "brandAlt": "REINVENTION.AI",
+    "aiDriven": "AI-DRIVEN",
+    "heroTitle": "Reinvention",
+    "heroSubtitle": "إعادة اختراع أكثر ذكاءً باستخدام AI",
+    "cardTitle": "ابدأ مع AI",
+    "loginWithSso": "تسجيل الدخول باستخدام SSO",
+    "havingTrouble": "هل تواجه مشكلة في تسجيل الدخول؟",
+    "contactSupport": "اتصل بتكنولوجيا المعلومات الدعم"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "الصفحة غير موجودة",
+    "description": "الصفحة التي تبحث عنها غير موجودة أو تم نقلها.",
+    "goBackHome": "الرجوع إلى الصفحة الرئيسية"
+  },
+  "unauthorized": {
+    "title": "تم رفض الوصول",
+    "description": "ليس لديك إذن للوصول إلى هذا المورد.",
+    "pageDescription": "ليس لديك إذن للوصول إلى هذا الصفحة."
+  },
+  "logout": {
+    "title": "تم تسجيل الخروج بنجاح",
+    "description": "لقد تم تسجيل خروجك من حسابك بنجاح. ",
+    "backToLogin": "العودة إلى تسجيل الدخول"
+  },
+  "canvasEditor": {
+    "title": "محرر القماش",
+    "stats": "العقد: {{nodes}} | الاتصالات: {{connections}}"
+  },
+  "agentDetail": {
+    "loading": "تحميل الوكيل...",
+    "failedToLoad": "فشل تحميل الوكيل",
+    "notFound": "الوكيل غير موجود",
+    "backToAgents": "العودة إلى الوكلاء"
+  },
+  "amsDashboard": {
+    "selectIncident": "حدد حادثة لفتح لوحة الدردشة الخاصة بها."
+  },
+  "agents": {
+    "title": "الوكلاء",
+    "subtitle": "إدارة واختبار عملاء الذكاء الاصطناعي المنتشرين",
+    "createAgent": "إنشاء وكيل",
+    "searchPlaceholder": "بحث الوكلاء...",
+    "filters": {
+      "all": "الكل",
+      "ready": "جاهز",
+      "published": "منشور",
+      "failed": "فشل"
+    },
+    "status": {
+      "ready": "جاهز ",
+      "published": "تم النشر",
+      "failed": "فشل",
+      "building": "المبنى",
+      "updating": "التحديث"
+    },
+    "loading": "تحميل وكلاء...",
+    "errorPrefix": "خطأ:",
+    "failedToLoad": "فشل تحميل الوكلاء",
+    "empty": {
+      "noAgentsYet": "لا يوجد وكلاء بعد",
+      "noResultsFound": "لم يتم العثور على نتائج",
+      "noSearchMatch": "لا يوجد وكلاء يطابقون \"{{query}}\"",
+      "createFirst": "أنشئ وكيلك الأول للبدء"
+    },
+    "noDescription": "لا يوجد وصف تم توفيره.",
+    "open": "فتح",
+    "openArrow": "فتح →",
+    "deleting": "حذف...",
+    "delete": "حذف",
+    "aria": {
+      "agentIcon": "agent",
+      "searchIcon": "بحث",
+      "moreOptions": "المزيد من الخيارات",
+      "noAgents": "لا يوجد وكلاء"
+    }
+  },
+  "home": {
+    "heroTitle": "Reinvent",
+    "promptLibraryLink": "مطالبة المكتبة",
+    "carouselAria": "ميزات الرف الدائري",
+    "slideAria": "الشريحة {{current}} من {{total}}",
+    "goToSlideAria": "انتقل إلى الشريحة {{n}}, {{headline}}",
+    "inputPlaceholder": "اسأل أي شيء",
+    "agentLabel": "الوكيل",
+    "modelLabel": "النموذج",
+    "agentOptions": {
+      "agent": "الوكيل",
+      "plan": "الخطة",
+      "ask": "اسأل"
+    },
+    "attachFileAria": "إرفاق ملف",
+    "sendAria": "إرسال",
+    "projectChipAria": "المشروع: {{name}}",
+    "removeProjectAria": "إزالة المشروع {{name}}",
+    "initialMessage": "مرحبًا",
+    "slides": {
+      "whatsNext": {
+        "headline": "ما هو التالي.",
+        "features": [
+          {
+            "text": "Design an ",
+            "highlight": "enterprise resilience programme",
+            "suffix": " to restore forecast credibility"
+          },
+          {
+            "text": "Surface ",
+            "highlight": "white-space and growth opportunities",
+            "suffix": ""
+          },
+          {
+            "text": "Identify ",
+            "highlight": "AI-driven cost takeout opportunities",
+            "suffix": " across enterprise functions"
+          }
+        ]
+      },
+      "futureOfWork": {
+        "headline": "مستقبل العمل.",
+        "features": [
+          {
+            "text": "Design ",
+            "highlight": "end-to-end solution architectures",
+            "suffix": " in minutes"
+          },
+          {
+            "text": "Build ",
+            "highlight": "real applications, AI agents,",
+            "suffix": " and workflows"
+          },
+          {
+            "text": "Estimate ",
+            "highlight": "cost, effort, and timelines",
+            "suffix": " with confidence"
+          }
+        ]
+      },
+      "continuouslyEverywhere": {
+        "headline": "بشكل مستمر. في كل مكان.",
+        "features": [
+          {
+            "text": "Find other clients ",
+            "highlight": "where this solution would deliver",
+            "suffix": " value"
+          },
+          {
+            "text": "Standardize this ",
+            "highlight": "approach into a",
+            "suffix": " reference architecture"
+          },
+          {
+            "text": "Generate ",
+            "highlight": "client specific narration",
+            "suffix": " or insights"
+          }
+        ]
+      }
+    }
+  },
+  "worklist": {
+    "title": "قائمة العمل الخاصة بي",
+    "subtitle": "المهام المخصصة لك في جميع المشاريع",
+    "filterAria": "Filter",
+    "listViewAria": "List عرض",
+    "filters": {
+      "title": "المرشحات",
+      "client": "CLIENT",
+      "project": "PROJECT",
+      "task": "TASK"
+    },
+    "columns": {
+      "client": "Client",
+      "project": "Pro كائن",
+      "step": "خطوة",
+      "task": "المهمة",
+      "status": "الحالة"
+    },
+    "taskTypes": {
+      "Review": "مراجعة",
+      "Approve": "موافقة",
+      "Provide Input": "تقديم الإدخال"
+    },
+    "status": {
+      "Completed": "مكتمل",
+      "Mark as Completed": "وضع علامة مكتمل"
+    },
+    "empty": {
+      "noTasksAlt": "لا توجد مهام",
+      "noTasksTitle": "لم يتم تعيين مهام بعد!",
+      "noTasksDescription": "ليس لديك أي مهمة معينة الآن.",
+      "noResultsTitle": "لم يتم العثور على نتائج!",
+      "noResultsQuery": "لم نتمكن من العثور على أي نتائج لـ '{{query}}'",
+      "noTasksPending": "لا توجد مهام معلقة",
+      "noMatchingTasks": "لم يتم العثور على مهام مطابقة"
+    },
+    "errors": {
+      "loadFailed": "فشل في تحميل مهام قائمة العمل",
+      "loadTasksMessage": "غير قادر على تحميل المهام. يرجى المحاولة مرة أخرى.",
+      "updateFailed": "غير قادر على تحديث مهمة قائمة العمل. يرجى المحاولة مرة أخرى",
+      "openSessionFailed": "غير قادر على فتح الجلسة. يرجى المحاولة مرة أخرى"
+    },
+    "toast": {
+      "markedCompleted": "{{projectTitle}} تم وضع علامة مكتملة",
+      "markedPending": "{{projectTitle}} تم وضع علامة على أنها معلقة",
+      "taskStatus": "حالة المهمة: {{status}}",
+      "unknownStatus": "غير معروف"
+    },
+    "showingResults": "عرض {{start}}-{{end}} من {{total}} النتائج",
+    "openProjectAria": "فتح {{projectTitle}}"
+  },
+  "worklistOverview": {
+    "manageTrack": "الإدارة والتتبع",
+    "title": "قائمة العمل",
+    "titleSuffix": "نظرة عامة",
+    "assignTask": "تعيين المهمة",
+    "stats": {
+      "totalTasks": "إجمالي المهام",
+      "totalSubtext": "عبر 38 رحلة",
+      "overdue": "متأخرة",
+      "overdueSubtext": "بحاجة إلى اهتمام",
+      "inProgress": "قيد التقدم",
+      "inProgressSubtext": "نشط حاليًا",
+      "completed": "مكتمل",
+      "completedSubtext": "هذه الفترة"
+    },
+    "tabs": {
+      "all": "الكل المهام",
+      "assignedToMe": "تم تعيينها لي",
+      "assignedByMe": "تم تعيينها بواسطتي"
+    },
+    "searchPlaceholder": "البحث عن المهام...",
+    "filter": "Filter",
+    "columns": {
+      "task": "المهمة",
+      "journeyPhase": "الرحلة / المرحلة",
+      "assignee": "المسند",
+      "dueDate": "مستحق التاريخ",
+      "priority": "الأولوية",
+      "status": "الحالة"
+    },
+    "priority": {
+      "High": "عالية",
+      "Medium": "متوسطة",
+      "Low": "منخفضة"
+    },
+    "status": {
+      "In Progress": "قيد التقدم",
+      "To Do": "المهم",
+      "Overdue": "متأخر عن الموعد",
+      "In Review": "قيد المراجعة"
+    },
+    "assignedBy": "بواسطة {{name}}",
+    "noSearchMatch": "لا توجد مهام تطابق بحثك.",
+    "showingTasks": "عرض {{shown}} من {{total}} المهام"
+  },
+  "earlyPreview": {
+    "brandAlt": "REINVENTION.AI",
+    "introAria": "معاينة مبكرة نظرة عامة ",
+    "heroTitle": "Reinvention.AI",
+    "heroTitleAria": "Reinvention.AI",
+    "tagline": "اجعل الذكاء الاصطناعي يُعيد ابتكارك من أجلك",
+    "description": "Reinvention.AI هي منصة Accenture الموحدة والمدعومة بالذكاء الاصطناعي لتسريع عملية إعادة الابتكار للعملاء. تدمج المنصة وتنسق عبر أفضل أصول Accenture والنظام البيئي لتقديم رحلة تجديد سلسة ",
+    "formAria": "نموذج الوصول للمعاينة المبكرة",
+    "cardTitle": "Reinvention.AI المعاينة المبكرة",
+    "cardSubtitle": "أرسل النموذج للوصول",
+    "placeholders": {
+      "email": "البريد الإلكتروني",
+      "businessUnit": "Business الوحدة",
+      "industry": "الصناعة",
+      "country": "البلد"
+    },
+    "emailAria": "البريد الإلكتروني",
+    "consentAria": "الموافقة على معالجة البيانات الشخصية",
+    "consentCopy": "أوافق على معالجة بياناتي الشخصية لإدارة طلبي للوصول إلى المعاينة المبكرة إلى Reinvention.AI",
+    "submittedCopy": "شكرًا لك على إرسالك. لقد تلقينا طلبك بنجاح. سيقوم فريقنا بمراجعة التفاصيل والرد عليك بمزيد من المعلومات.",
+    "validation": {
+      "fillAllFields": "يرجى ملء جميع الحقول المطلوبة.",
+      "emailMaxLength": "يجب أن يكون البريد الإلكتروني 254 حرفًا أو أقل.",
+      "invalidEmail": "الرجاء إدخال عنوان بريد إلكتروني صالح.",
+      "businessUnitMaxLength": "يجب أن تكون وحدة الأعمال 255 حرفًا أو أقل.",
+      "industryMaxLength": "يجب أن تكون الصناعة 1000 حرف أو أقل.",
+      "countryMaxLength": "يجب أن يكون عدد الأحرف 255 حرفًا أو أقل.",
+      "disallowedCharacters": "يحتوي الإدخال على أحرف غير مسموح بها.",
+      "consentRequired": "يرجى قبول الموافقة للمتابعة.",
+      "submitFailed": "لم نتمكن من إرسال طلبك الآن. يرجى التحقق من التفاصيل الخاصة بك والمحاولة مرة أخرى."
+    }
+  },
+  "promptCard": {
+    "journeyName": "اسم الرحلة",
+    "promptName": "اسم المطالبة",
+    "seeMore": "شاهد المزيد",
+    "seeLess": "انظر أقل",
+    "cardTagsAria": "علامات البطاقة"
+  },
+  "marketplace": {
+    "title": "السوق",
+    "subtitle": "اكتشاف عملاء الذكاء الاصطناعي الأذكياء ونشرهم وإدارتهم",
+    "projectWorkspace": "المشروع مساحة العمل",
+    "tabs": {
+      "all": "جميع الوكلاء",
+      "tenants": "بواسطة المستأجر",
+      "mine": "موصى به"
+    },
+    "search": "بحث",
+    "searchAgents": "بحث الوكلاء",
+    "profile": "الملف الشخصي",
+    "configure": "تكوين",
+    "about": "حول",
+    "capabilities": "القدرات",
+    "useCases": "استخدام الحالات",
+    "performance": "الأداء",
+    "integrations": "التكاملات",
+    "inputs": "المدخلات",
+    "outputs": "المخرجات",
+    "similarAgents": "الوكلاء المشابهون",
+    "noSimilarAgents": "لا يتوفر وكلاء مشابهون.",
+    "agentDetails": "تفاصيل الوكيل",
+    "defineNextAction": "حدد التالي الإجراء",
+    "useThisAgent": "استخدم هذا الوكيل",
+    "free": "مجانًا",
+    "loadingAgents": "جارٍ تحميل وكلاء السوق...",
+    "noSearchMatch": "لا يوجد وكلاء يتطابقون مع بحثك.",
+    "noAgentAvailable": "لا يوجد وكيل متاح",
+    "noAgentToDisplay": "لا يوجد وكيل لعرضه الآن ",
+    "installed": "مثبت",
+    "selectProvider": "اختر المزود",
+    "selectModel": "اختر النموذج",
+    "unavailableTitle": "السوق غير متاح",
+    "unavailableMessage": "السوق معطل حاليًا. حاول مرة أخرى لاحقًا.",
+    "modelTab": "النموذج",
+    "aria": {
+      "detailsTabs": "علامات تبويب تفاصيل الوكيل",
+      "closeDetails": "إغلاق التفاصيل",
+      "closeMarketplace": "إغلاق السوق",
+      "filterAgents": "وكلاء التصفية",
+      "backToStepConfig": "العودة إلى تكوين الخطوة",
+      "searchAgents": "وكلاء البحث",
+      "expandMarketplace": "توسيع Marketplace",
+      "openAgentDetails": "فتح {{name}} التفاصيل",
+      "previewAgent": "معاينة {{name}}"
+    }
+  },
+  "commitDiff": {
+    "changedFilesPlaceholder": "ستظهر الملفات المتغيرة هنا بعد مقارنة عمليات الالتزام.",
+    "loadingDiff": "جارٍ تحميل الفرق...",
+    "noDiffLoaded": "لم يتم تحميل أي فرق.",
+    "baseShaUnavailable": "الالتزام الأساسي SHA غير متاح لـ المقارنة.",
+    "noPrFiles": "لم يتم العثور على ملفات تم تغييرها في بيانات تعريف طلب السحب.",
+    "noChangedFiles": "لم يتم العثور على ملفات تم تغييرها بين الالتزامات المحددة.",
+    "loadFileDiffFailed": "فشل في تحميل ملف فرق.",
+    "loadCommitDiffFailed": "فشل في تحميل فرق الالتزام.",
+    "loadDiffDetailsFailed": "فشل في تحميل تفاصيل الفرق.",
+    "fetchCommitShasFailed": "فشل في جلب الالتزام SHAs: HTTP {{status}}",
+    "fetchFileContentFailed": "فشل في جلب محتوى الملف: HTTP {{status}}",
+    "fetchBaseCommitFailed": "فشل في جلب الالتزام الأساسي: HTTP {{status}}",
+    "fetchHeadCommitFailed": "فشل في جلب التزام الرأس: HTTP {{status}}"
+  },
+  "collections": {
+    "title": "المجموعات",
+    "subtitle": "عناصرك المحفوظة",
+    "addToCollection": "إضافة إلى المجموعة",
+    "filters": {
+      "all": "الكل",
+      "agents": "الوكلاء",
+      "projects": "المشاريع",
+      "tools": "الأدوات"
+    },
+    "searchPlaceholder": "بحث المجموعات...",
+    "typeLabels": {
+      "agent": "الوكيل",
+      "project": "المشروع",
+      "tool": "الأداة"
+    },
+    "showingCount": "إظهار {{shown}} من {{total}} العناصر",
+    "aria": {
+      "plusIcon": "زائد",
+      "searchIcon": "بحث",
+      "gridView": "شبكة",
+      "listView": "قائمة",
+      "options": "خيارات",
+      "globeIcon": "gl أوبي",
+      "zapIcon": "زاب",
+      "folderIcon": "مجلد",
+      "usersIcon": "مستخدمين",
+      "wrenchIcon": "وجع",
+      "fileIcon": "ملف",
+      "shieldIcon": "درع"
+    }
+  }
+}

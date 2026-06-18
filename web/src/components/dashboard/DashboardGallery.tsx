@@ -40,7 +40,7 @@ type DashboardGalleryItemConfig = Omit<DashboardGalleryItem, 'title'> & {
 const DASHBOARD_GALLERY_ITEM_CONFIGS: DashboardGalleryItemConfig[] = [
   {
     id: 'ams-dashboard',
-    titleKey: 'items.amsIncidentManagement',
+    titleKey: 'items?.amsIncidentManagement',
     route: '/home/ams-incidents',
     openEvent: 'open-ams-dashboard',
     group: 'recent',
@@ -48,7 +48,7 @@ const DASHBOARD_GALLERY_ITEM_CONFIGS: DashboardGalleryItemConfig[] = [
   },
   {
     id: 'worklist',
-    titleKey: 'items.worklist',
+    titleKey: 'items?.worklist',
     route: '/home/worklist',
     openEvent: 'open-worklist',
     group: 'recent',
@@ -56,7 +56,7 @@ const DASHBOARD_GALLERY_ITEM_CONFIGS: DashboardGalleryItemConfig[] = [
   },
   {
     id: 'user-dashboard',
-    titleKey: 'items.userDashboard',
+    titleKey: 'items?.userDashboard',
     route: '/playground',
     openEvent: 'open-legacy-dashboard',
     group: 'recent',
@@ -65,7 +65,7 @@ const DASHBOARD_GALLERY_ITEM_CONFIGS: DashboardGalleryItemConfig[] = [
 ];
 
 const MICRO_FRONTEND_TITLE_KEYS: Record<string, string> = {
-  'enterprise-memory-admin': 'items.enterpriseMemoryAdmin',
+  'enterprise-memory-admin': 'items?.enterpriseMemoryAdmin',
 };
 
 type DashboardGalleryProps = {
@@ -98,9 +98,9 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
   const filterTabs = useMemo(
     () =>
       [
-        { id: 'recent' as const, label: t('filters.recent') },
-        { id: 'owned' as const, label: t('filters.ownedByMe') },
-        { id: 'shared' as const, label: t('filters.sharedWithMe') },
+        { id: 'recent' as const, label: t('filters?.recent') },
+        { id: 'owned' as const, label: t('filters?.ownedByMe') },
+        { id: 'shared' as const, label: t('filters?.sharedWithMe') },
       ] satisfies Array<{ id: DashboardGroup; label: string }>,
     [t],
   );
@@ -126,11 +126,11 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
     <section className="h-full min-h-0 overflow-auto px-5 py-5 md:px-6 md:py-6">
       <header className="mb-6">
         <h1 className="text-dashboard-display font-medium tracking-tight text-text-primary">
-          {t('header.title')}
+          {t('header?.title')}
         </h1>
         <div className="mt-spacing-xs flex flex-wrap items-center gap-2 text-body-sm text-text-secondary">
-          <span>{t('header.subtitle')}</span>
-          <span className="text-brand-teal">{t('header.showMore')}</span>
+          <span>{t('header?.subtitle')}</span>
+          <span className="text-brand-teal">{t('header?.showMore')}</span>
         </div>
       </header>
 
@@ -157,7 +157,7 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
 
       {visibleItems.length === 0 ? (
         <div className="rounded-xl border border-border-light bg-bg-white p-6 text-[14px] text-text-secondary">
-          {t('emptyState.noDashboards')}
+          {t('emptyState?.noDashboards')}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

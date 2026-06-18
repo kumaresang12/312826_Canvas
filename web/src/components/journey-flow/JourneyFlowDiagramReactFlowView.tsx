@@ -59,14 +59,14 @@ const TOPBAR_ACTIONS = [
   {
     key: "project-view",
     src: img("project-save.svg"),
-    labelKey: "journey.viewProject",
+    labelKey: "journey?.viewProject",
   },
   {
     key: "journey-save",
     src: img("journey-save.svg"),
-    labelKey: "journey.saveJourney",
+    labelKey: "journey?.saveJourney",
   },
-  { key: "menu", src: img("3-dots.svg"), labelKey: "journey.menu" },
+  { key: "menu", src: img("3-dots.svg"), labelKey: "journey?.menu" },
   // { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
   // { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
   // { key: 'download', src: img('journey-download.svg'), ariaLabel: 'Download' },
@@ -150,10 +150,10 @@ function DiagramFlowInner({
           <AppTooltip
             content={
               !journeyRunStarted
-                ? tTooltip("journey.previewAfterRun")
+                ? tTooltip("journey?.previewAfterRun")
                 : isPreviewSelected
-                  ? tTooltip("journey.previewClickJourney")
-                  : tTooltip("journey.journeyClickPreview")
+                  ? tTooltip("journey?.previewClickJourney")
+                  : tTooltip("journey?.journeyClickPreview")
             }
           >
           <button
@@ -161,7 +161,7 @@ function DiagramFlowInner({
             className="app-canvas__view-toggle"
             role="switch"
             aria-checked={!isPreviewSelected}
-            aria-label={tTooltip("journey.togglePreviewJourneyAria")}
+            aria-label={tTooltip("journey?.togglePreviewJourneyAria")}
             disabled={!journeyRunStarted}
             onClick={() => {
               if (!journeyRunStarted) return;
@@ -249,7 +249,7 @@ function DiagramFlowInner({
                 <span className="app-canvas__menu-item-icon" aria-hidden>
                   <LuUsers size={16} />
                 </span>
-                {tJourney("menu.teamMembers")}
+                {tJourney("menu?.teamMembers")}
               </button>
               <button
                 type="button"
@@ -262,7 +262,7 @@ function DiagramFlowInner({
                 <span className="app-canvas__menu-item-icon" aria-hidden>
                   <LuShare2 size={16} />
                 </span>
-                {tJourney("menu.share")}
+                {tJourney("menu?.share")}
               </button>
               <button
                 type="button"
@@ -275,7 +275,7 @@ function DiagramFlowInner({
                 <span className="app-canvas__menu-item-icon" aria-hidden>
                   <LuDownload size={16} />
                 </span>
-                {tJourney("menu.download")}
+                {tJourney("menu?.download")}
               </button>
             </div>
           )}
@@ -333,7 +333,7 @@ function DiagramFlowInner({
         <div
           className="app-canvas__content-loading-overlay !bg-transparent"
           aria-busy="true"
-          aria-label={tJourney("aria.savingJourney")}
+          aria-label={tJourney("aria?.savingJourney")}
         >
           <div className="flex flex-col items-center gap-4">
             <EllipseLoader size={102} speed={2} />
@@ -413,8 +413,8 @@ function JourneyFlowDiagramReactFlowView({
         draftId ? { draft_id: draftId } : undefined,
       );
       setSaveToast({
-        title: tJourney("toasts.savedTitle"),
-        message: tJourney("toasts.savedMessage"),
+        title: tJourney("toasts?.savedTitle"),
+        message: tJourney("toasts?.savedMessage"),
         variant: "success",
       });
       window.dispatchEvent(new CustomEvent("journey-version-saved"));
@@ -424,8 +424,8 @@ function JourneyFlowDiagramReactFlowView({
         err,
       );
       setSaveToast({
-        title: tJourney("toasts.saveFailedTitle"),
-        message: tJourney("toasts.saveFailedMessage"),
+        title: tJourney("toasts?.saveFailedTitle"),
+        message: tJourney("toasts?.saveFailedMessage"),
         variant: "error",
       });
     } finally {
@@ -773,11 +773,11 @@ function JourneyFlowDiagramReactFlowView({
         onSubmit={handleAddStepSubmit}
         placeholder={
           addStepPopover?.asSubStep
-            ? tJourney("placeholders.subStepName")
-            : tJourney("placeholders.stepName")
+            ? tJourney("placeholders?.subStepName")
+            : tJourney("placeholders?.stepName")
         }
         defaultStepName={
-          addStepPopover?.asSubStep ? tJourney("labels.newSubStep") : tJourney("labels.newStep")
+          addStepPopover?.asSubStep ? tJourney("labels?.newSubStep") : tJourney("labels?.newStep")
         }
       />
       <AddNewPhasePopover
@@ -785,8 +785,8 @@ function JourneyFlowDiagramReactFlowView({
         isOpen={addPhasePopover !== null}
         onClose={() => setAddPhasePopover(null)}
         onSubmit={handleAddPhaseSubmit}
-        placeholder={tJourney("placeholders.phaseName")}
-        defaultPhaseName={tJourney("labels.newPhase")}
+        placeholder={tJourney("placeholders?.phaseName")}
+        defaultPhaseName={tJourney("labels?.newPhase")}
       />
       {saveToast && (
         <Toast

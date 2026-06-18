@@ -1,0 +1,53 @@
+{
+  "panel": {
+    "title": "Benachrichtigungen",
+    "label": "Benachrichtigungen",
+    "expandedLabel": "Benachrichtigungen (erweitert)",
+    "markAllRead": "Alle als gelesen markieren",
+    "searchPlaceholder": "Suchen",
+    "unreadCountAria": "{{count}} ungelesen",
+    "closeAria": "Benachrichtigungen schließen",
+    "expandAria": "Benachrichtigungen erweitern",
+    "minimizeAria": "Benachrichtigungen minimieren",
+    "filterAria": "Benachrichtigungen filtern",
+    "sortAria": "Benachrichtigungen sortieren"
+  },
+  "filters": {
+    "dialogAria": "Benachrichtigungen filtern",
+    "title": "Filter",
+    "projects": "Projekte",
+    "status": "Status",
+    "read": "Gelesen",
+    "unread": "Ungelesen",
+    "clearAll": "Alle löschen",
+    "apply": "Anwenden"
+  },
+  "sort": {
+    "title": "Sortieren nach",
+    "newestFirst": "Neueste zuerst",
+    "oldestFirst": "Älteste zuerst"
+  },
+  "item": {
+    "optionsAria": "Benachrichtigungsoptionen",
+    "markAsRead": "Als gelesen markieren",
+    "markAsUnread": "Als ungelesen markieren",
+    "viewTask": "Aufgabe anzeigen",
+    "accept": "Annehmen",
+    "decline": "Ablehnen",
+    "processing": "Wird verarbeitet…",
+    "unreadState": "ungelesen",
+    "readState": "gelesen"
+  },
+  "detail": {
+    "selectToView": "Wählen Sie eine Benachrichtigung aus, um Details anzuzeigen",
+    "keyDetails": "Wichtige Details",
+    "stepLabel": "Schritt",
+    "projectLabel": "Projekt"
+  },
+  "time": {
+    "justNow": "Gerade eben",
+    "minutesAgo": "vor {{count}} Min.",
+    "hoursAgo": "vor {{count}} Std.",
+    "daysAgo": "vor {{count}} T."
+  }
+}

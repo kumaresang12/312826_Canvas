@@ -3343,11 +3343,11 @@ const Canvas: React.FC<CanvasProps> = ({
                   );
                 })}
               </div>
-              <AppTooltip content={tTooltip("canvas.newTab")}>
+              <AppTooltip content={tTooltip("canvas?.newTab")}>
                 <button
                   type="button"
                   className="app-canvas__doc-tab-new"
-                  aria-label={tTooltip("canvas.newTab")}
+                  aria-label={tTooltip("canvas?.newTab")}
                   onPointerDown={() => onRequestNewChatTabStart?.()}
                   onClick={handleNewDocTab}
                 >

@@ -78,19 +78,19 @@ function resolveOfficeEditLink(
   if (WORD_EXTENSIONS.has(ext)) {
     return {
       href: `ms-word:ofe|u|${url}`,
-      label: t('documentViewer.editInWord'),
+      label: t('documentViewer?.editInWord'),
     };
   }
   if (EXCEL_EXTENSIONS.has(ext) || CSV_EXTENSIONS.has(ext)) {
     return {
       href: `ms-excel:ofe|u|${url}`,
-      label: t('documentViewer.editInExcel'),
+      label: t('documentViewer?.editInExcel'),
     };
   }
   if (POWERPOINT_EXTENSIONS.has(ext)) {
     return {
       href: `ms-powerpoint:ofe|u|${url}`,
-      label: t('documentViewer.editInPowerPoint'),
+      label: t('documentViewer?.editInPowerPoint'),
     };
   }
   return null;
@@ -299,7 +299,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       const normalizedUrl = doc.url;
       const effectiveDownloadUrl = (doc.downloadUrl ?? normalizedUrl).trim();
       const frameTitle =
-        doc.fileName?.trim() || doc.label?.trim() || t('documentViewer.preview');
+        doc.fileName?.trim() || doc.label?.trim() || t('documentViewer?.preview');
 
       if (!normalizedUrl || !isHttpUrl(normalizedUrl)) {
         return {
@@ -429,7 +429,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       {renderedDocuments.map((doc, index) => {
         const showDocumentTitle = renderedDocuments.length > 1;
         const documentTitle =
-          doc.fileName?.trim() || doc.label?.trim() || t('documentViewer.documentNumber', { number: index + 1 });
+          doc.fileName?.trim() || doc.label?.trim() || t('documentViewer?.documentNumber', { number: index + 1 });
         const shouldFillAvailableHeight = renderedDocuments.length === 1;
 
         return (
@@ -448,11 +448,11 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
               <div className="mcp-document-viewer__frame-wrap">
                 {(doc as RenderedDocumentItem & { isPdf?: boolean }).isPdf &&
                 !blobUrls[doc.key] ? (
-                  <div className="mcp-field__helper">{t('documentViewer.loadingPreview')}</div>
+                  <div className="mcp-field__helper">{t('documentViewer?.loadingPreview')}</div>
                 ) : (doc as RenderedDocumentItem & { isCsv?: boolean })
                     .isCsv ? (
                   !textContents[doc.key] ? (
-                    <div className="mcp-field__helper">{t('documentViewer.loadingPreview')}</div>
+                    <div className="mcp-field__helper">{t('documentViewer?.loadingPreview')}</div>
                   ) : (
                     <div
                       style={{
@@ -526,7 +526,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
                 ) : (doc as RenderedDocumentItem & { isBpmn?: boolean })
                     .isBpmn ? (
                   !textContents[doc.key] ? (
-                    <div className="mcp-field__helper">{t('documentViewer.loadingPreview')}</div>
+                    <div className="mcp-field__helper">{t('documentViewer?.loadingPreview')}</div>
                   ) : (
                     <BpmnViewerPanel
                       xml={textContents[doc.key]}
@@ -540,7 +540,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
                 ) : (doc as RenderedDocumentItem & { isText?: boolean })
                     .isText ? (
                   !textContents[doc.key] ? (
-                    <div className="mcp-field__helper">{t('documentViewer.loadingPreview')}</div>
+                    <div className="mcp-field__helper">{t('documentViewer?.loadingPreview')}</div>
                   ) : (
                     <pre
                       className="mcp-document-viewer__text"
@@ -582,7 +582,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
               </div>
             ) : (
               <div className="mcp-field__helper">
-                {t('documentViewer.previewUnavailable')}
+                {t('documentViewer?.previewUnavailable')}
               </div>
             )}
 
@@ -596,7 +596,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
                     }
                     type="button"
                   >
-                    {t('documentViewer.download')}
+                    {t('documentViewer?.download')}
                   </button>
                   {doc.canEditInOffice && (
                     <a

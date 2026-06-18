@@ -13,7 +13,7 @@ export default function AgentDetailPage() {
   const [agent, setAgent] = useState<AgentStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const failedToLoadMsg = tPages('agentDetail.failedToLoad');
+  const failedToLoadMsg = tPages('agentDetail?.failedToLoad');
 
   useEffect(() => {
     if (!agentId) return;
@@ -35,7 +35,7 @@ export default function AgentDetailPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-full py-24 text-text-secondary text-sm">
-        {tPages('agentDetail.loading')}
+        {tPages('agentDetail?.loading')}
       </div>
     );
   }
@@ -43,12 +43,12 @@ export default function AgentDetailPage() {
   if (error || !agent) {
     return (
       <div className="flex flex-col items-center justify-center h-full py-24 gap-3">
-        <p className="text-red-500 text-sm">{error ?? tPages('agentDetail.notFound')}</p>
+        <p className="text-red-500 text-sm">{error ?? tPages('agentDetail?.notFound')}</p>
         <button
           className="text-sm text-primary underline"
           onClick={handleClose}
         >
-          {tPages('agentDetail.backToAgents')}
+          {tPages('agentDetail?.backToAgents')}
         </button>
       </div>
     );

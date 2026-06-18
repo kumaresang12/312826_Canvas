@@ -52,14 +52,14 @@ export const AGENT_CREATION_STEPS: Record<
   AgentCreationStep,
   { labelKey: string; order: number }
 > = {
-  identity: { labelKey: "steps.identity", order: 0 },
-  instructions: { labelKey: "steps.instructions", order: 1 },
-  intelligence: { labelKey: "steps.intelligence", order: 2 },
-  knowledge: { labelKey: "steps.knowledge", order: 3 },
-  catalog: { labelKey: "steps.catalog", order: 4 },
-  roi: { labelKey: "steps.roi", order: 5 },
-  preview: { labelKey: "steps.preview", order: 6 },
-  publish: { labelKey: "steps.publish", order: 7 },
+  identity: { labelKey: "steps?.identity", order: 0 },
+  instructions: { labelKey: "steps?.instructions", order: 1 },
+  intelligence: { labelKey: "steps?.intelligence", order: 2 },
+  knowledge: { labelKey: "steps?.knowledge", order: 3 },
+  catalog: { labelKey: "steps?.catalog", order: 4 },
+  roi: { labelKey: "steps?.roi", order: 5 },
+  preview: { labelKey: "steps?.preview", order: 6 },
+  publish: { labelKey: "steps?.publish", order: 7 },
 };
 
 import { img } from "../../utils/assets";

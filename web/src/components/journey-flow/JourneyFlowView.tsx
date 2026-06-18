@@ -335,7 +335,7 @@ function PhaseBackgroundsPortal({
               onClick={() => onPhaseSelect?.(p)}
             >
               <div className="journey-flow-phase-node__label-row">
-                <span className="journey-flow-phase-node__label">{t('phase.label', { num: p.phaseIndex })}</span>
+                <span className="journey-flow-phase-node__label">{t('phase?.label', { num: p.phaseIndex })}</span>
               </div>
               <AppTooltip content={p.phaseName ?? p.title ?? undefined}>
                 <span className="journey-flow-phase-node__title">
@@ -395,7 +395,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
               : key === 'share'
                 ? img('journey-share.svg')
                 : img('journey-download.svg'),
-        ariaLabel: t(`viewToggle.${key}`),
+        ariaLabel: t(`viewToggle?.${key}`),
       })),
     [t]
   );
@@ -545,7 +545,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           const index = siblings.findIndex((s) => s.id === stepId);
           if (index < 0) return prev;
           return insertStepAt(prev, step.phaseId, step.parentStepId, index + 1, {
-            title: t('labels.newStep'),
+            title: t('labels?.newStep'),
             phaseId: step.phaseId,
             parentStepId: step.parentStepId,
           });
@@ -753,14 +753,14 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
 
   const contentActionsBar = (
     <div className="app-canvas__content-actions">
-      <div className="app-canvas__view-toggle" role="group" aria-label={t('viewToggle.canvasView')}>
+      <div className="app-canvas__view-toggle" role="group" aria-label={t('viewToggle?.canvasView')}>
         <AppTooltip
           content={
             !journeyRunStarted
-              ? t('viewToggle.previewAfterRun')
+              ? t('viewToggle?.previewAfterRun')
               : isPreviewSelected
-                ? t('viewToggle.previewClickForJourney')
-                : t('viewToggle.journeyClickForPreview')
+                ? t('viewToggle?.previewClickForJourney')
+                : t('viewToggle?.journeyClickForPreview')
           }
         >
         <button
@@ -768,7 +768,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           className="app-canvas__view-toggle-pill"
           role="switch"
           aria-checked={!isPreviewSelected}
-          aria-label={t('viewToggle.toggleAria')}
+          aria-label={t('viewToggle?.toggleAria')}
           onClick={() => {
             if (!journeyRunStarted) return;
             if (isPreviewSelected) {

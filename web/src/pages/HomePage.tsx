@@ -39,8 +39,8 @@ const HomePage: React.FC = () => {
     () =>
       SLIDE_KEYS.map((key) => ({
         key,
-        headline: tPages(`home.slides.${key}.headline`),
-        features: tPages(`home.slides.${key}.features`, {
+        headline: tPages(`home?.slides?.${key}?.headline`),
+        features: tPages(`home?.slides?.${key}?.features`, {
           returnObjects: true,
         }) as Feature[],
       })),
@@ -51,18 +51,18 @@ const HomePage: React.FC = () => {
     () => [
       {
         id: "Agent",
-        label: tPages("home.agentOptions.agent"),
+        label: tPages("home?.agentOptions?.agent"),
         value: "Agent",
       },
       {
         id: "Plan",
-        label: tPages("home.agentOptions.plan"),
+        label: tPages("home?.agentOptions?.plan"),
         value: "Plan",
         disabled: true,
       },
       {
         id: "Ask",
-        label: tPages("home.agentOptions.ask"),
+        label: tPages("home?.agentOptions?.ask"),
         value: "Ask",
       },
     ],
@@ -223,7 +223,7 @@ const HomePage: React.FC = () => {
                 className="font-light leading-none"
               >
                 <span className="home-hero-gradient tracking-hero">
-                  {tPages("home.heroTitle")}
+                  {tPages("home?.heroTitle")}
                 </span>
               </Typography>
               <Typography
@@ -239,7 +239,7 @@ const HomePage: React.FC = () => {
               className="home-prompt-link text-text-primary hover:text-text-primary inline-flex items-center gap-spacing-xs prompt-lib-text"
               onClick={() => navigate(ROUTE_PATHS.PROMPT_LIBRARY)}
             >
-              {tPages("home.promptLibraryLink")}
+              {tPages("home?.promptLibraryLink")}
               <LuArrowRight
                 className="h-4 w-4"
                 style={{ color: "var(--prompt-library-arrow-color)" }}
@@ -252,13 +252,13 @@ const HomePage: React.FC = () => {
         {/* Carousel: one sheet per slide, with dots at bottom showing number of sheets */}
         <div
           className="flex flex-col mb-spacing-lg sm:mb-spacing-xl"
-          aria-label={tPages("home.carouselAria")}
+          aria-label={tPages("home?.carouselAria")}
         >
           {/* Desktop: single sheet (current slide) as grid */}
           <section
             className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-spacing-md lg:gap-spacing-lg"
             aria-roledescription="carousel"
-            aria-label={tPages("home.slideAria", {
+            aria-label={tPages("home?.slideAria", {
               current: active + 1,
               total: slides.length,
             })}
@@ -306,7 +306,7 @@ const HomePage: React.FC = () => {
                 key={`dot-${i}`}
                 active={i === active}
                 onClick={() => goToSlide(i)}
-                label={tPages("home.goToSlideAria", {
+                label={tPages("home?.goToSlideAria", {
                   n: i + 1,
                   headline: slides[i].headline,
                 })}
@@ -333,7 +333,7 @@ const HomePage: React.FC = () => {
               onChange={(newValue) => setInputValue(newValue)}
               onSubmit={handleSubmit}
               textareaRef={textareaRef}
-              placeholder={tPages("home.inputPlaceholder")}
+              placeholder={tPages("home?.inputPlaceholder")}
               canSubmitWithFilesOnly
               selectedFiles={homeSelectedFiles}
               onRemoveFile={handleRemoveFile}
@@ -348,13 +348,13 @@ const HomePage: React.FC = () => {
               leftButtons={[]}
               leftDropdowns={[
                 {
-                  label: tPages("home.agentLabel"),
+                  label: tPages("home?.agentLabel"),
                   value: selectedAgent,
                   options: agentOptions,
                   onChange: (value) => setSelectedAgent(value),
                 },
                 {
-                  label: tPages("home.modelLabel"),
+                  label: tPages("home?.modelLabel"),
                   value: selectedModel,
                   render: ({ disabled }) => (
                     <BrainModelMenu
@@ -378,7 +378,7 @@ const HomePage: React.FC = () => {
                   ? [
                       {
                         icon: LuFolderOpen,
-                        ariaLabel: tPages("home.projectChipAria", {
+                        ariaLabel: tPages("home?.projectChipAria", {
                           name: selectedProject.name,
                         }),
                         render: () => (
@@ -389,7 +389,7 @@ const HomePage: React.FC = () => {
                             <button
                               type="button"
                               className="home-project-chip__remove"
-                              aria-label={tPages("home.removeProjectAria", {
+                              aria-label={tPages("home?.removeProjectAria", {
                                 name: selectedProject.name,
                               })}
                               onClick={() => setSelectedProject(null)}
@@ -403,7 +403,7 @@ const HomePage: React.FC = () => {
                   : []),
                 {
                   icon: LuPlus,
-                  ariaLabel: tPages("home.attachFileAria"),
+                  ariaLabel: tPages("home?.attachFileAria"),
                   render: () => (
                     <HomePlusMenu
                       onAddFiles={handleFileUploadClick}
@@ -428,7 +428,7 @@ const HomePage: React.FC = () => {
                               chatInitiator: "home",
                               openProjectConfiguration: true,
                               projectConfigMode: "save",
-                              initialMessage: tPages("home.initialMessage"),
+                              initialMessage: tPages("home?.initialMessage"),
                             },
                           });
                         } catch (error) {
@@ -449,7 +449,7 @@ const HomePage: React.FC = () => {
               ]}
               submitButton={{
                 icon: LuArrowUp,
-                ariaLabel: tPages("home.sendAria"),
+                ariaLabel: tPages("home?.sendAria"),
                 className: "home-chat-send-btn",
               }}
               expandThreshold={60}
@@ -462,7 +462,7 @@ const HomePage: React.FC = () => {
         <footer className="fixed bottom-0 right-0 z-10 py-0 px-0">
           <div className="flex justify-end">
             <Typography variant="helper" className="text-text-caption">
-              {tCommon("footer.copyright")}
+              {tCommon("footer?.copyright")}
             </Typography>
           </div>
         </footer>

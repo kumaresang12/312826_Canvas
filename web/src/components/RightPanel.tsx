@@ -68,7 +68,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
         if (!chatProps) {
           return (
             <div className="app-right-panel__empty">
-              {t("rightPanel.chatRequiresProps")}
+              {t("rightPanel?.chatRequiresProps")}
             </div>
           );
         }
@@ -110,10 +110,10 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
         );
 
       case null:
-        return <div className="app-right-panel__empty">{t("rightPanel.noPanelSelected")}</div>;
+        return <div className="app-right-panel__empty">{t("rightPanel?.noPanelSelected")}</div>;
 
       default:
-        return <div className="app-right-panel__empty">{t("rightPanel.unknownPanelType")}</div>;
+        return <div className="app-right-panel__empty">{t("rightPanel?.unknownPanelType")}</div>;
     }
   };
 

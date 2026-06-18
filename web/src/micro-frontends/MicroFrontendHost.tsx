@@ -78,7 +78,7 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
       <Suspense
         fallback={
           <div className="flex h-full items-center justify-center text-[14px] text-text-secondary">
-            {t('microFrontends.loading', { title: tabTitle })}
+            {t('microFrontends?.loading', { title: tabTitle })}
           </div>
         }
       >

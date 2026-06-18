@@ -24,7 +24,7 @@ export interface McpCellValueProps {
 export const McpCellValue: React.FC<McpCellValueProps> = ({ value }) => {
   const { t } = useTranslation('mcp');
 
-  if (value == null) return <span className="text-[var(--color-text-tertiary)]">{t('cellValue.empty')}</span>;
+  if (value == null) return <span className="text-[var(--color-text-tertiary)]">{t('cellValue?.empty')}</span>;
 
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return <span>{String(value)}</span>;

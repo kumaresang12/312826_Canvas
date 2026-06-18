@@ -68,11 +68,11 @@ export const HitlActionModal: React.FC<HitlActionModalProps> = ({ request, onDec
               id="hitl-modal-title"
               className="font-semibold text-[var(--color-text-primary)] text-sm leading-snug"
             >
-              {t('hitl.title')}
+              {t('hitl?.title')}
             </p>
             {request.step_name && (
               <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                {t('hitl.step', { name: request.step_name })}
+                {t('hitl?.step', { name: request.step_name })}
               </p>
             )}
           </div>

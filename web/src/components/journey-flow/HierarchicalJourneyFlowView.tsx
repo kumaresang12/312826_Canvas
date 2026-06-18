@@ -105,7 +105,7 @@ const SubActivityInput: React.FC<{
             backgroundColor: "var(--color-bg-default)",
           }}
         >
-          {tJourney("labels.newActivity")}
+          {tJourney("labels?.newActivity")}
         </span>
       </div>
 
@@ -119,14 +119,14 @@ const SubActivityInput: React.FC<{
         <input
           type="text"
           className="w-full h-7 rounded border border-[var(--color-border-default)] bg-transparent px-2 text-[var(--color-text-default)] text-xs font-normal outline-none"
-          placeholder={tJourney("placeholders.activityName")}
+          placeholder={tJourney("placeholders?.activityName")}
           value={name}
           onChange={(e) => setName(e.target.value)}
           autoFocus
         />
         <textarea
           className="mt-2 w-full h-10 resize-none rounded border border-[var(--color-border-default)] bg-transparent px-2 py-1 text-[var(--color-text-muted)] text-xs font-normal outline-none"
-          placeholder={tJourney("placeholders.description")}
+          placeholder={tJourney("placeholders?.description")}
           value={desc}
           onChange={(e) => setDesc(e.target.value)}
           rows={2}
@@ -134,7 +134,7 @@ const SubActivityInput: React.FC<{
       </div>
 
       <div className="absolute right-4 z-40 pointer-events-auto flex items-center gap-2" style={{ bottom: '10px' }}>
-        <AppTooltip content={tTooltip("journey.saveActivity")}>
+        <AppTooltip content={tTooltip("journey?.saveActivity")}>
           <button
             type="button"
             className="inline-flex items-center justify-center w-6 h-6 rounded border bg-[var(--color-bg-white)]"
@@ -158,7 +158,7 @@ const SubActivityInput: React.FC<{
             </svg>
           </button>
         </AppTooltip>
-        <AppTooltip content={tTooltip("journey.cancel")}>
+        <AppTooltip content={tTooltip("journey?.cancel")}>
           <button
             type="button"
             className="inline-flex items-center justify-center w-6 h-6 rounded border bg-[var(--color-bg-white)]"
@@ -1314,12 +1314,12 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({
   if (!isOpen) return null;
 
   const menuItems = [
-    { id: "run", label: tJourney("context.run"), enabled: true },
-    { id: "configure", label: tJourney("context.configure"), enabled: true },
-    { id: "duplicate", label: tJourney("context.duplicate"), enabled: false },
-    { id: "add-sub-activity", label: tJourney("menu.addSubActivity"), enabled: false },
-    { id: "edit", label: tJourney("context.edit"), enabled: true },
-    { id: "delete", label: tJourney("context.delete"), enabled: true },
+    { id: "run", label: tJourney("context?.run"), enabled: true },
+    { id: "configure", label: tJourney("context?.configure"), enabled: true },
+    { id: "duplicate", label: tJourney("context?.duplicate"), enabled: false },
+    { id: "add-sub-activity", label: tJourney("menu?.addSubActivity"), enabled: false },
+    { id: "edit", label: tJourney("context?.edit"), enabled: true },
+    { id: "delete", label: tJourney("context?.delete"), enabled: true },
   ];
 
   return createPortal(
@@ -1420,7 +1420,7 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
 
   return (
     <div ref={containerRef} className="relative">
-      <AppTooltip content={tTooltip("journey.add")}>
+      <AppTooltip content={tTooltip("journey?.add")}>
         <button
           ref={addButtonRef}
           className="w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 opacity-100"
@@ -1464,10 +1464,10 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
                 }}
                 className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
               >
-                {tJourney("menu.addActivity")}
+                {tJourney("menu?.addActivity")}
               </button>
               <div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">
-                {tJourney("menu.addSubActivity")}
+                {tJourney("menu?.addSubActivity")}
               </div>
             </div>
           </div>,
@@ -1519,14 +1519,14 @@ const StepStatusBadge: React.FC<{
     badge = {
       bg: "var(--color-journey-badge-completed)",
       color: "var(--color-white)",
-      label: t("badges.executionCompleted"),
+      label: t("badges?.executionCompleted"),
       icon: <MdCheck size={STEP_BADGE_ICON_SIZE} />,
     };
   } else if (isFailed) {
     badge = {
       bg: "var(--color-journey-badge-failed)",
       color: "var(--color-white)",
-      label: t("badges.cannotBeExecuted"),
+      label: t("badges?.cannotBeExecuted"),
       icon: (
         <img
           src={xCloseIcon}
@@ -1541,14 +1541,14 @@ const StepStatusBadge: React.FC<{
     badge = {
       bg: "var(--color-journey-badge-in-progress)",
       color: "var(--color-white)",
-      label: t("badges.executionInProgress"),
+      label: t("badges?.executionInProgress"),
       icon: <MdOutlineRefresh size={STEP_BADGE_ICON_SIZE} />,
     };
   } else if (isReady) {
     badge = {
       bg: "var(--color-journey-badge-ready)",
       color: "var(--color-white)",
-      label: t("badges.readyForExecution"),
+      label: t("badges?.readyForExecution"),
       icon: (
         <img
           src={readyForExecutionIcon}
@@ -1563,7 +1563,7 @@ const StepStatusBadge: React.FC<{
     badge = {
       bg: "var(--color-error, #dc2626)",
       color: "var(--color-white)",
-      label: t("badges.agentMissing"),
+      label: t("badges?.agentMissing"),
       icon: (
         <img
           src={agentIcon}
@@ -1578,7 +1578,7 @@ const StepStatusBadge: React.FC<{
     badge = {
       bg: "var(--color-journey-badge-under-review)",
       color: "var(--color-white)",
-      label: t("badges.underReview"),
+      label: t("badges?.underReview"),
       icon: (
         <img
           src={reviewIcon}
@@ -1593,7 +1593,7 @@ const StepStatusBadge: React.FC<{
     badge = {
       bg: "var(--color-journey-badge-draft)",
       color: "var(--color-white)",
-      label: t("badges.draftStep"),
+      label: t("badges?.draftStep"),
       icon: (
         <img
           src={draftIcon}
@@ -1608,7 +1608,7 @@ const StepStatusBadge: React.FC<{
     badge = {
       bg: "var(--color-journey-badge-defined)",
       color: "var(--color-white)",
-      label: t("badges.definedStep"),
+      label: t("badges?.definedStep"),
       icon: (
         <img
           src={definedIcon}
@@ -1623,7 +1623,7 @@ const StepStatusBadge: React.FC<{
     badge = {
       bg: "var(--color-border-default, #e5e7eb)",
       color: "var(--color-text-secondary, #6b7280)",
-      label: t("badges.info"),
+      label: t("badges?.info"),
       icon: <MdInfo size={STEP_BADGE_ICON_SIZE} />,
     };
   }
@@ -1692,10 +1692,10 @@ const StepItem: React.FC<StepItemProps> = ({
 
   const statusText =
     effectiveStatus === "active" || effectiveStatus === "running"
-      ? tJourney("hierarchy.inProgress")
+      ? tJourney("hierarchy?.inProgress")
       : effectiveStatus === "completed"
-        ? tJourney("hierarchy.completed")
-        : tJourney("hierarchy.yetToStart");
+        ? tJourney("hierarchy?.completed")
+        : tJourney("hierarchy?.yetToStart");
 
   const phaseState: PhaseState =
     effectiveStatus === "completed"
@@ -1923,7 +1923,7 @@ const StepItem: React.FC<StepItemProps> = ({
                 e.stopPropagation();
                 setIsMenuOpen((prev) => !prev);
               }}
-              aria-label={tJourney("aria.stepActions")}
+              aria-label={tJourney("aria?.stepActions")}
               aria-expanded={isMenuOpen}
               aria-haspopup="menu"
             >
@@ -2079,7 +2079,7 @@ const StepItem: React.FC<StepItemProps> = ({
                 e.stopPropagation();
                 setIsMenuOpen((prev) => !prev);
               }}
-              aria-label={tJourney("aria.stepActions")}
+              aria-label={tJourney("aria?.stepActions")}
               aria-expanded={isMenuOpen}
               aria-haspopup="menu"
             >
@@ -2304,10 +2304,10 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
 
   const statusText =
     subPhase.status === "active"
-      ? tJourney("hierarchy.inProgress")
+      ? tJourney("hierarchy?.inProgress")
       : subPhase.status === "completed"
-        ? tJourney("hierarchy.completed")
-        : tJourney("hierarchy.yetToStart");
+        ? tJourney("hierarchy?.completed")
+        : tJourney("hierarchy?.yetToStart");
 
   const phaseState: PhaseState =
     subPhase.status === "completed"
@@ -2382,14 +2382,14 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
             <span className="flex items-center gap-1">
               <img
                 src={img("journey-hierarchy.svg")}
-                alt={tJourney("hierarchy.activitiesAlt")}
+                alt={tJourney("hierarchy?.activitiesAlt")}
                 className="w-3 h-3"
                 style={getPhaseIconStyle(phaseIndex)}
               />
               {activitiesCount}{" "}
               {activitiesCount === 1
-                ? tJourney("hierarchy.activity")
-                : tJourney("hierarchy.activities")}
+                ? tJourney("hierarchy?.activity")
+                : tJourney("hierarchy?.activities")}
             </span>
             <span
               style={{
@@ -5564,26 +5564,26 @@ const HierarchicalJourneyFlowView: React.FC<
       >
         <div className="flex flex-col gap-0.5">
           <h1 className="text-lg font-semibold text-[var(--color-text-default)]">
-            {journeyTitle || tJourney("summary.defaultTitle")}
+            {journeyTitle || tJourney("summary?.defaultTitle")}
           </h1>
           <p className="text-sm text-[var(--color-text-muted)] leading-5">
             {(() => {
               const desc =
                 currentDocument.journey_description ||
-                tJourney("summary.defaultDescription", { count: totalAgents });
+                tJourney("summary?.defaultDescription", { count: totalAgents });
               if (desc.length <= 70) return desc;
               return showFullDescription ? desc : `${desc.slice(0, 70)}...`;
             })()}
             {(
               currentDocument.journey_description ||
-              tJourney("summary.defaultDescription", { count: totalAgents })
+              tJourney("summary?.defaultDescription", { count: totalAgents })
             ).length > 70 &&
               (showFullDescription ? (
                 <button
                   className="text-[var(--color-text-muted)] font-bold hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
                   onClick={() => setShowFullDescription(false)}
                 >
-                  <span>{tJourney("actions.showLess")}</span>
+                  <span>{tJourney("actions?.showLess")}</span>
                   <img
                     src={img("journey-showmore.svg")}
                     alt=""
@@ -5596,7 +5596,7 @@ const HierarchicalJourneyFlowView: React.FC<
                   className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
                   onClick={() => setShowFullDescription(true)}
                 >
-                  <span>{tJourney("actions.showMore")}</span>
+                  <span>{tJourney("actions?.showMore")}</span>
                   <img
                     src={img("journey-showmore.svg")}
                     alt=""
@@ -5610,7 +5610,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
         <div className="flex items-center gap-3">
           <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
-            <AppTooltip content={isCollabChat ? tTooltip("journey.notAvailableInCollabChat") : tTooltip("journey.projectSettings")}>
+            <AppTooltip content={isCollabChat ? tTooltip("journey?.notAvailableInCollabChat") : tTooltip("journey?.projectSettings")}>
               <button
                 className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
                 disabled={isCollabChat}
@@ -5618,7 +5618,7 @@ const HierarchicalJourneyFlowView: React.FC<
               >
                 <img
                   src={img("file-explorer-journey.svg")}
-                  alt={tTooltip("journey.projectSettings")}
+                  alt={tTooltip("journey?.projectSettings")}
                   className="w-5 h-5"
                 />
               </button>
@@ -5626,7 +5626,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <AppTooltip content={isCollabChat ? tTooltip("journey.notAvailableInCollabChat") : tTooltip("journey.save")}>
+            <AppTooltip content={isCollabChat ? tTooltip("journey?.notAvailableInCollabChat") : tTooltip("journey?.save")}>
               <button
                 className={`p-2.5 transition-colors ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
                 disabled={isCollabChat}
@@ -5642,7 +5642,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <AppTooltip content={isCollabChat ? tTooltip("journey.notAvailableInCollabChat") : tTooltip("journey.moreOptions")}>
+            <AppTooltip content={isCollabChat ? tTooltip("journey?.notAvailableInCollabChat") : tTooltip("journey?.moreOptions")}>
               <button
                 className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
                 disabled={isCollabChat}
@@ -6074,7 +6074,7 @@ const HierarchicalJourneyFlowView: React.FC<
           <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
             {/* Zoom and Pan Controls Group */}
             <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
-              <AppTooltip content={tTooltip("journey.zoomOut")}>
+              <AppTooltip content={tTooltip("journey?.zoomOut")}>
                 <button
                   onClick={handleZoomOut}
                   disabled={zoomLevel <= MIN_ZOOM}
@@ -6088,7 +6088,7 @@ const HierarchicalJourneyFlowView: React.FC<
                 </button>
               </AppTooltip>
 
-              <AppTooltip content={tTooltip("journey.zoomIn")}>
+              <AppTooltip content={tTooltip("journey?.zoomIn")}>
                 <button
                   onClick={handleZoomIn}
                   disabled={zoomLevel >= MAX_ZOOM}
@@ -6102,7 +6102,7 @@ const HierarchicalJourneyFlowView: React.FC<
                 </button>
               </AppTooltip>
 
-              <AppTooltip content={tTooltip("journey.fitToView")}>
+              <AppTooltip content={tTooltip("journey?.fitToView")}>
                 <button
                   onClick={handleFitView}
                   className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
@@ -6115,7 +6115,7 @@ const HierarchicalJourneyFlowView: React.FC<
                 </button>
               </AppTooltip>
 
-              <AppTooltip content={tTooltip("journey.pan")}>
+              <AppTooltip content={tTooltip("journey?.pan")}>
                 <button
                   aria-pressed={isPanModeActive}
                   onClick={() => setIsPanModeActive((prev) => !prev)}
@@ -6136,7 +6136,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
               <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-              <AppTooltip content={tTooltip("journey.viewOptions")}>
+              <AppTooltip content={tTooltip("journey?.viewOptions")}>
                 <button
                   ref={viewOptionsButtonRef}
                   onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
@@ -6152,7 +6152,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
               <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-              <AppTooltip content={tTooltip("journey.refresh")}>
+              <AppTooltip content={tTooltip("journey?.refresh")}>
                 <button className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors">
                   <img
                     src={img("journey-info-corner.svg")}

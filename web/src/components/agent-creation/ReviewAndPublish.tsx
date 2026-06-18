@@ -79,7 +79,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
   const { t } = useTranslation('agentCreation');
   const selectedModel = MODEL_OPTIONS.find(m => m.value === agentState.intelligenceModel);
   const knowledgeFiles = agentState.knowledgeFiles?.filter(f => f.status === 'success') ?? [];
-  const emptyValue = t('common.emptyValue');
+  const emptyValue = t('common?.emptyValue');
 
   return (
     <div className="w-full h-full overflow-y-auto px-1 py-4 bg-[var(--color-bg-canvas)]">
@@ -99,10 +99,10 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <h1 className="text-text-primary dark:text-[#F8FAFC] text-base font-semibold font-['Inter']">
-              {t('publish.title')}
+              {t('publish?.title')}
             </h1>
             <p className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">
-              {t('publish.subtitle')}
+              {t('publish?.subtitle')}
             </p>
           </div>
           {/* Download Manifest — temporarily hidden
@@ -119,9 +119,9 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
 
         {/* Identity */}
         <SectionCard
-          title={t('steps.identity')}
-          editLabel={t('publish.edit')}
-          editAria={t('publish.editAria')}
+          title={t('steps?.identity')}
+          editLabel={t('publish?.edit')}
+          editAria={t('publish?.editAria')}
           onEdit={() => onNavigateTo('identity')}
         >
           <div className="flex items-center gap-3">
@@ -149,14 +149,14 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
 
         {/* Instructions */}
         <SectionCard
-          title={t('steps.instructions')}
-          editLabel={t('publish.edit')}
-          editAria={t('publish.editAria')}
+          title={t('steps?.instructions')}
+          editLabel={t('publish?.edit')}
+          editAria={t('publish?.editAria')}
           onEdit={() => onNavigateTo('instructions')}
         >
           <div className="flex flex-col gap-1">
             <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-semibold font-['Inter']">
-              {agentState.instruction_template || t('publish.customTemplate')}
+              {agentState.instruction_template || t('publish?.customTemplate')}
             </span>
             <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter'] line-clamp-3">
               {agentState.instructions || emptyValue}
@@ -166,9 +166,9 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
 
         {/* Intelligence Model */}
         <SectionCard
-          title={t('publish.intelligenceModel')}
-          editLabel={t('publish.edit')}
-          editAria={t('publish.editAria')}
+          title={t('publish?.intelligenceModel')}
+          editLabel={t('publish?.edit')}
+          editAria={t('publish?.editAria')}
           onEdit={() => onNavigateTo('intelligence')}
         >
           <div className="flex items-center justify-between gap-3">
@@ -185,7 +185,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
             {selectedModel?.recommended && (
               <span className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 bg-white dark:bg-[#1E293B] rounded border border-border-default dark:border-[#334155]">
                 <span className="w-1.5 h-1.5 bg-accent-teal rounded-full" />
-                <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-['Inter']">{t('intelligence.recommended')}</span>
+                <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-['Inter']">{t('intelligence?.recommended')}</span>
               </span>
             )}
           </div>
@@ -193,9 +193,9 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
 
         {/* Knowledge */}
         <SectionCard
-          title={t('steps.knowledge')}
-          editLabel={t('publish.edit')}
-          editAria={t('publish.editAria')}
+          title={t('steps?.knowledge')}
+          editLabel={t('publish?.edit')}
+          editAria={t('publish?.editAria')}
           onEdit={() => onNavigateTo('knowledge')}
         >
           {knowledgeFiles.length > 0 ? (
@@ -210,7 +210,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
               ))}
             </div>
           ) : (
-            <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">{t('publish.noKnowledgeFiles')}</span>
+            <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">{t('publish?.noKnowledgeFiles')}</span>
           )}
         </SectionCard>
 
