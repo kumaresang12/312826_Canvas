@@ -67,9 +67,8 @@ const ShellHome: React.FC = () => {
  *
  * If the plugin has no themeTokens the wrapper is a pass-through — zero cost.
  */
-const PluginLoading: React.FC = () => (
-  <div style={{ padding: 24, fontSize: 14, color: 'var(--riai-text-secondary)' }}>Loading…</div>
-);
+/** Suspense fallback for code-split plugin pages — render nothing to avoid route-transition flashes. */
+const PluginLoading: React.FC = () => null;
 
 const PluginScopeWrapper: React.FC<{
   Component: React.ComponentType;

@@ -5,7 +5,7 @@
 // loads VITE_CANVAS_PLUGINS remotes via the shell's Module Federation loader.
 import '@riai/contracts';
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry, registerConfiguredRemotePlugins } from '@riai/canvas-shell';
+import { AppRoutes, CanvasProvider, pluginRegistry, registerConfiguredRemotePlugins } from '@riai/canvas-shell';
 import { ThemeProvider } from '@riai/canvas-ui';
 import { initializePlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
@@ -18,8 +18,6 @@ function handleAuthenticated() {
   );
 }
 
-const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
-
 export function App() {
   return (
     <ThemeProvider initialTenant="default" initialMode="light">
@@ -29,6 +27,7 @@ export function App() {
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
       <CanvasProvider
         branding={{ appName: 'Reinvention AI' }}
+        splash={<></>}
         auth={{
           autoLogin: false,
           loginPath: '/',
@@ -45,7 +44,6 @@ export function App() {
               (bypassLayout — it brings its own chrome). As pages become real plugins,
               their specific paths win over `*` and start rendering inside this shell. */}
           <AppRoutes layout={AppLayout} />
-          {showDevPanel && <DevPanel />}
         </BrowserRouter>
       </CanvasProvider>
     </ThemeProvider>
