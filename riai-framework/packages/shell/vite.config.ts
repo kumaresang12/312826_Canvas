@@ -19,6 +19,12 @@ interface PluginConfigFile {
   name: string;
 }
 
+// Storybook loads this config in its own Node process (it sets STORYBOOK=true).
+// Module Federation injects virtual host-init entries that Storybook's build
+// can't resolve, so it's disabled under Storybook — the chat stories don't need
+// it. The normal dev/build path is unaffected.
+const isStorybook = process.env.STORYBOOK === 'true';
+
 const discoveredPlugins = readdirSync(PLUGINS_DIR, { withFileTypes: true })
   .filter(d => d.isDirectory() && d.name !== 'node_modules')
   .flatMap(d => {
@@ -36,15 +42,19 @@ export default defineConfig({
     // PluginRegistry.registerRemote(), which calls @module-federation/runtime init().
     // Shared React/ReactDOM are declared as singletons so remote plugin bundles
     // never ship their own copy — they re-use the version already in memory.
-    federation({
-      name: 'riai-shell',
-      remotes: {},
-      shared: {
-        react: { singleton: true, requiredVersion: '^18.3.1' },
-        'react-dom': { singleton: true, requiredVersion: '^18.3.1' },
-        'react/jsx-runtime': { singleton: true, requiredVersion: '^18.3.1' },
-      },
-    }),
+    ...(isStorybook
+      ? []
+      : [
+          federation({
+            name: 'riai-shell',
+            remotes: {},
+            shared: {
+              react: { singleton: true, requiredVersion: '^18.3.1' },
+              'react-dom': { singleton: true, requiredVersion: '^18.3.1' },
+              'react/jsx-runtime': { singleton: true, requiredVersion: '^18.3.1' },
+            },
+          }),
+        ]),
   ],
   resolve: {
     alias: {

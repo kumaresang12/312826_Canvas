@@ -3,6 +3,7 @@ export type { RouteDefinition, RouteManifest } from './routes';
 export type { PluginModule, PluginConfig, LoadedPlugin } from './plugin';
 export type { RuntimeConfig, GetConfig } from './config';
 export type { TenantContextValue } from './tenant';
+export type { EventChannel } from './channel';
 export { AuthContext } from './AuthContext';
 export { PluginRegistryContext } from './PluginRegistryContext';
 export { FlagsContext } from './FlagsContext';

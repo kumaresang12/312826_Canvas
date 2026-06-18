@@ -10,7 +10,8 @@
     "packages:pack": "node scripts/pack-packages.mjs",
     "packages:ci": "node scripts/pack-packages.mjs --checks",
     "typecheck": "pnpm -r typecheck",
-    "lint": "pnpm -r lint",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -18,12 +19,20 @@
     "test:e2e": "CANVAS_E2E=1 vitest run tests/e2e"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.4",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@testing-library/user-event": "^14.5.2",
     "@vitest/coverage-v8": "^2.1.0",
+    "eslint": "^9.39.4",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-boundaries": "^6.0.2",
+    "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.6.0",
     "jsdom": "^25.0.1",
     "tsup": "^8.5.1",
+    "typescript-eslint": "^8.61.1",
     "vitest": "^2.1.0"
   },
   "engines": {

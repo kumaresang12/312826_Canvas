@@ -43,7 +43,7 @@ function findSourceFiles(dir: string): string[] {
 }
 
 function extractDynamicPluginImports(source: string): string[] {
-  const matches = source.matchAll(/await\s+import\s*\(\s*['"](\@riai\/canvas-[^'"]+)['"]\s*\)/g);
+  const matches = source.matchAll(/await\s+import\s*\(\s*['"](@riai\/canvas-[^'"]+)['"]\s*\)/g);
   return [...matches].map(m => m[1]);
 }
 

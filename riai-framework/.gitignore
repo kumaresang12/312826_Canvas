@@ -37,3 +37,7 @@ logs/
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# Storybook build output (dev-only, never published)
+storybook-static/
+**/storybook-static/
