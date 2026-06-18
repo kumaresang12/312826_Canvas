@@ -39,6 +39,7 @@ import {
   extractConversationTitleValues,
   extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
+  getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
   stripConversationTitleFields,
@@ -629,6 +630,7 @@ export const useSession = (
         //   });
         // }
 
+        const derivedAgentValue = getLatestHistoryAgentValue(historyRaw);
         const resumedSession: SessionData = {
           sessionId: sessionIdParam,
           journeyId,
@@ -640,6 +642,7 @@ export const useSession = (
           title: sessionResponse?.title ?? undefined,
           messages,
           canvasState: currentSession?.canvasState || null,
+          ...(derivedAgentValue ? { metadata: { historyAgentValue: derivedAgentValue } } : {}),
           boundaryMessageId: historyResponse.boundary_message_id ?? null,
         };
 
@@ -1021,7 +1024,7 @@ export const useSession = (
         ? session.title.trim()
         : getConversationTitleFromSessionMessages(session.messages);
     if (journeyTitle != null && journeyTitle !== "") {
-      setConversationTitle(journeyTitle);
+      setConversationTitle(journeyTitle, session.sessionId);
     }
     // When journeyTitle is null/empty but session exists, leave existing store value (set by stream) unchanged
   }, [session?.sessionId, session?.title, session?.messages, isPrimarySession]);

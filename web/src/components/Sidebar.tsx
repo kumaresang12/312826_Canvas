@@ -40,6 +40,7 @@ import { ROUTE_PATHS } from "../router/paths";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
+import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useFavoritesStore } from "../stores/useFavoritesStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -443,13 +444,27 @@ const Sidebar: React.FC<SidebarProps> = ({
         : undefined;
       const activeSessionId = currentState?.sessionId ?? pathSessionId;
 
-      if (activeSessionId === chatDeleteTarget.chatId) {
-        // Leave the deleted chat route immediately (avoids error boundary),
-        // then send user home after the toast has been visible briefly.
-        navigate(ROUTE_PATHS.PLAYGROUND, { replace: true });
-        setTimeout(() => {
-          navigate(ROUTE_PATHS.HOME, { replace: true });
-        }, 1200);
+      // Remove from persisted tabs store (keeps storage consistent when Canvas
+      // is not mounted; when mounted, Canvas re-syncs this from docTabs anyway).
+      useCanvasSessionStore.getState().removePersistedTab(`chat:${chatDeleteTarget.chatId}`);
+
+      // Canvas is the single source of truth for tab removal + fallback selection.
+      // It listens for this event, removes the tab, switches to the previous tab,
+      // or navigates home when it was the last tab. The Sidebar must NOT navigate
+      // here — doing so races with Canvas and causes an infinite update loop.
+      window.dispatchEvent(
+        new CustomEvent("canvas-chat-session-deleted", {
+          detail: { chatSessionId: chatDeleteTarget.chatId },
+        }),
+      );
+
+      // Safety net: if the deleted chat is the active route session but Canvas is
+      // NOT mounted to handle it (e.g. an unexpected state), fall back to home.
+      const isCanvasMounted =
+        pathname === ROUTE_PATHS.PLAYGROUND ||
+        pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+      if (activeSessionId === chatDeleteTarget.chatId && !isCanvasMounted) {
+        navigate(ROUTE_PATHS.HOME, { replace: true });
       }
     } catch (err) {
       console.error("Failed to delete chat", err);
