@@ -1833,7 +1833,7 @@ export default function UmpBriefEditPage() {
                       </div>
                     </div>
                   ) : done ? (
-                    <div>
+                    <div className="break-words">
                       <div className="text-2xl font-semibold text-ink-900">
                         {formatBudgetAmount(amount, currency)}
                       </div>
