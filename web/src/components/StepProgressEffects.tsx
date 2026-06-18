@@ -15,6 +15,8 @@ type LLMSystemEventDetail = {
   step_uuid?: string;
   stepUuid?: string;
   step_UUID?: string;
+  content?: string;
+  message?: string;
   [key: string]: unknown;
 };
 
@@ -42,14 +44,29 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({
       }
 
       const eventString = detail.event;
-      const match = eventString.match(
+      const parseStepNumber = (value: unknown): number | null => {
+        if (typeof value !== "string") return null;
+        const numberMatch = value.match(/step\s*[:_]?\s*(\d+)/i);
+        if (!numberMatch) return null;
+        const parsed = Number.parseInt(numberMatch[1], 10);
+        return Number.isFinite(parsed) ? parsed : null;
+      };
+
+      const numberedMatch = eventString.match(
         /step\s*[:_]?\s*(\d+)\s*[:_\- ]?\s*(started|in_progress|completed|failed|blocked)/i,
       );
-      if (!match) return;
+      const suffixMatch = eventString.match(
+        /(started|in_progress|completed|failed|blocked)$/i,
+      );
 
-      const stepNumber = parseInt(match[1], 10);
-      const stepKey = `step-${stepNumber}`;
-      const eventType = match[2].toLowerCase();
+      const stepNumber =
+        (numberedMatch ? parseInt(numberedMatch[1], 10) : null) ??
+        parseStepNumber(detail.step_id) ??
+        parseStepNumber(detail.content) ??
+        parseStepNumber(detail.message);
+      const stepKey = stepNumber != null ? `step-${stepNumber}` : null;
+      const eventType = (numberedMatch?.[2] ?? suffixMatch?.[1] ?? "").toLowerCase();
+      if (!eventType) return;
 
       const stepUuid =
         detail.step_UUID ??
@@ -57,6 +74,9 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({
         detail.step_uuid ??
         (isUuid(detail.step_id) ? detail.step_id : null) ??
         null;
+
+      const statusKey = stepKey ?? (stepUuid && isUuid(stepUuid) ? stepUuid : null);
+      if (!statusKey) return;
 
       const store = useStepProgressStore.getState();
 
@@ -70,40 +90,42 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({
       }
 
       store._setCurrentStepId(stepUuid);
-      if (stepUuid && isUuid(stepUuid)) {
+      if (stepUuid && isUuid(stepUuid) && stepKey) {
         store._setStepUuidByStepKey((prev) => ({
           ...prev,
           [stepKey]: stepUuid,
         }));
       }
       store._setStartedSteps((prev) =>
-        prev.includes(stepKey) ? prev : [...prev, stepKey],
+        prev.includes(statusKey) ? prev : [...prev, statusKey],
       );
 
       if (eventType === "started" || eventType === "in_progress") {
-        store._setCurrentStartedStepKey(stepKey);
-        store._setFailedSteps((prev) => prev.filter((key) => key !== stepKey));
+        if (stepKey) {
+          store._setCurrentStartedStepKey(stepKey);
+        }
+        store._setFailedSteps((prev) => prev.filter((key) => key !== statusKey));
       }
 
       if (eventType === "completed") {
         store._setCompletedSteps((prev) =>
-          prev.includes(stepKey) ? prev : [...prev, stepKey],
+          prev.includes(statusKey) ? prev : [...prev, statusKey],
         );
-        store._setFailedSteps((prev) => prev.filter((key) => key !== stepKey));
-        if (store.currentStartedStepKey === stepKey) {
+        store._setFailedSteps((prev) => prev.filter((key) => key !== statusKey));
+        if (stepKey && store.currentStartedStepKey === stepKey) {
           store._setCurrentStartedStepKey(null);
         }
       }
 
       if (eventType === "failed" || eventType === "blocked") {
         store._setFailedSteps((prev) =>
-          prev.includes(stepKey) ? prev : [...prev, stepKey],
+          prev.includes(statusKey) ? prev : [...prev, statusKey],
         );
       }
 
       // Persist the live step status into TabContentStore so that restoring the tab
       // after a switch (or after execution finishes while on another tab) shows correct badges.
-      if (resolvedSessionId) {
+      if (resolvedSessionId && stepNumber != null) {
         const tabStore = useTabContentStore.getState();
         const currentStatuses =
           tabStore.contentByChatId[resolvedSessionId]?.journeyStepStatuses ??

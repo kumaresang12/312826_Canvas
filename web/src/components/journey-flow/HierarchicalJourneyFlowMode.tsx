@@ -36,6 +36,7 @@ const JOURNEY_PHASE_ICON = img('journey-phase.svg');
 const JOURNEY_SUBPHASE_ICON = img('journey-subphase.svg');
 const JOURNEY_HIERARCHY_ICON = img('journey-hierarchy.svg');
 const JOURNEY_AGENTS_ICON = img('journey-agents.svg');
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const normalizeExecutionStatus = (status?: string): string =>
 	typeof status === 'string' ? status.trim().toLowerCase() : '';
@@ -1717,15 +1718,28 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 	}, [document]);
 
 	// Subscribe to live execution status from the step progress store
-	const { completedSteps, failedSteps, currentStartedStepKey, stepUuidByStepKey } = useStepProgress();
+	const {
+		completedSteps,
+		startedSteps,
+		failedSteps,
+		currentStepId,
+		currentStartedStepKey,
+		stepUuidByStepKey,
+	} = useStepProgress();
 
 	// Build a map from step/subStep ID → live execution status
 	// Replicates the same step-N numbering used by strategyFlowToDiagramFlow
 	const liveStatusByStepId = useMemo(() => {
 		const completedSet = new Set(completedSteps);
+		const startedSet = new Set(startedSteps);
 		const failedSet = new Set(failedSteps);
 		const statusMap = new Map<string, string>();
 		const statusByUuid = new Map<string, 'completed' | 'failed' | 'active'>();
+
+		const getNodeUuid = (node: { id: string; stepUuid?: string }) => {
+			if (node.stepUuid) return node.stepUuid;
+			return UUID_RE.test(node.id) ? node.id : undefined;
+		};
 
 		const statusWeight: Record<'completed' | 'active' | 'failed', number> = {
 			completed: 1,
@@ -1743,9 +1757,13 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 		};
 
 		completedSet.forEach((stepKey) => setStatusByUuid(stepKey, 'completed'));
+		startedSet.forEach((stepKey) => setStatusByUuid(stepKey, 'active'));
 		failedSet.forEach((stepKey) => setStatusByUuid(stepKey, 'failed'));
 		if (currentStartedStepKey) {
 			setStatusByUuid(currentStartedStepKey, 'active');
+		}
+		if (currentStepId) {
+			setStatusByUuid(currentStepId, 'active');
 		}
 
 		const sortedPhases = [...phases].sort(
@@ -1763,17 +1781,23 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 					const stepKey = `step-${globalStepIndex}`;
 					const subSteps = step.subSteps ?? [];
 					const isContainer = step.stepType === 'container' && subSteps.length > 0;
-					const stepUuid = (step as { stepUuid?: string }).stepUuid;
+					const stepUuid = getNodeUuid(step as { id: string; stepUuid?: string });
 					const stepStatusFromUuid = stepUuid ? statusByUuid.get(stepUuid) : undefined;
 
 					if (!isContainer) {
 						if (stepStatusFromUuid) {
 							statusMap.set(step.id, stepStatusFromUuid);
-						} else if (failedSet.has(stepKey)) {
+						} else if (failedSet.has(stepKey) || failedSet.has(step.id) || (stepUuid ? failedSet.has(stepUuid) : false)) {
 							statusMap.set(step.id, 'failed');
-						} else if (currentStartedStepKey === stepKey) {
+						} else if (
+							currentStartedStepKey === stepKey ||
+							startedSet.has(step.id) ||
+							(stepUuid ? startedSet.has(stepUuid) : false) ||
+							(stepUuid ? currentStepId === stepUuid : false) ||
+							currentStepId === step.id
+						) {
 							statusMap.set(step.id, 'active');
-						} else if (completedSet.has(stepKey)) {
+						} else if (completedSet.has(stepKey) || completedSet.has(step.id) || (stepUuid ? completedSet.has(stepUuid) : false)) {
 							statusMap.set(step.id, 'completed');
 						}
 					}
@@ -1782,15 +1806,21 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 						for (const subStep of subSteps) {
 							globalStepIndex++;
 							const childKey = `step-${globalStepIndex}`;
-							const subStepUuid = (subStep as { stepUuid?: string }).stepUuid;
+							const subStepUuid = getNodeUuid(subStep as { id: string; stepUuid?: string });
 							const childStatusFromUuid = subStepUuid ? statusByUuid.get(subStepUuid) : undefined;
 							if (childStatusFromUuid) {
 								statusMap.set(subStep.id, childStatusFromUuid);
-							} else if (failedSet.has(childKey)) {
+							} else if (failedSet.has(childKey) || failedSet.has(subStep.id) || (subStepUuid ? failedSet.has(subStepUuid) : false)) {
 								statusMap.set(subStep.id, 'failed');
-							} else if (currentStartedStepKey === childKey) {
+							} else if (
+								currentStartedStepKey === childKey ||
+								startedSet.has(subStep.id) ||
+								(subStepUuid ? startedSet.has(subStepUuid) : false) ||
+								(subStepUuid ? currentStepId === subStepUuid : false) ||
+								currentStepId === subStep.id
+							) {
 								statusMap.set(subStep.id, 'active');
-							} else if (completedSet.has(childKey)) {
+							} else if (completedSet.has(childKey) || completedSet.has(subStep.id) || (subStepUuid ? completedSet.has(subStepUuid) : false)) {
 								statusMap.set(subStep.id, 'completed');
 							}
 						}
@@ -1800,7 +1830,7 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 		}
 
 		return statusMap;
-	}, [phases, completedSteps, failedSteps, currentStartedStepKey, stepUuidByStepKey]);
+	}, [phases, completedSteps, startedSteps, failedSteps, currentStepId, currentStartedStepKey, stepUuidByStepKey]);
 
 	const activityMetaById = useMemo(() => {
 		const map = new Map<string, { title: string; subPhaseId: string; subPhaseTitle: string; phaseTitle: string }>();
