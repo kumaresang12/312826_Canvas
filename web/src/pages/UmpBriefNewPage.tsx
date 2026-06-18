@@ -146,7 +146,8 @@ export default function UmpBriefNewPage() {
     localStorage.setItem(DRAFT_PROJECT_KEY, resolvedProjectId);
     const canonSearch = canonDownParam ? '?canon=down' : '';
     // RIAI-6124: persist intent so it survives a back navigation (project-scoped).
-    sessionStorage.setItem(`${INTENT_DRAFT_KEY}_${resolvedProjectId}`, text);
+    // Best-effort — storage can throw in private/restricted environments.
+    try { sessionStorage.setItem(`${INTENT_DRAFT_KEY}_${resolvedProjectId}`, text); } catch { /* ignore */ }
     navigate(
       `/home/projects/${resolvedProjectId}/brief/pending${canonSearch}`,
       { state: { prompt: text } },
@@ -166,7 +167,11 @@ export default function UmpBriefNewPage() {
   // RIAI-6124: restore intent text on back navigation (project-scoped key;
   // re-runs if the project changes while this component stays mounted).
   useEffect(() => {
-    setPrompt(sessionStorage.getItem(`${INTENT_DRAFT_KEY}_${resolvedProjectId}`) ?? '');
+    try {
+      setPrompt(sessionStorage.getItem(`${INTENT_DRAFT_KEY}_${resolvedProjectId}`) ?? '');
+    } catch {
+      setPrompt('');
+    }
   }, [resolvedProjectId]);
 
   function resumeDraft() {
