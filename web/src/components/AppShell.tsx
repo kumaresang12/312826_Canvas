@@ -312,6 +312,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const knownChatIdsRef = useRef<string[]>([]);
   const currentChatIdRef = useRef<string | undefined>(undefined);
+  const closedChatIdsRef = useRef<Set<string>>(new Set());
   const creatingChatSessionRef = useRef(false);
   const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
@@ -465,6 +466,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     setKnownChatIds((prev) => {
       const next = new Set(prev);
+      (activeChatIDs ?? []).forEach((id) => {
+        if (id) next.add(id);
+      });
       if (currentChatIDState) next.add(currentChatIDState);
       const nextArray = Array.from(next);
       if (
@@ -475,7 +479,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       return nextArray;
     });
-  }, [currentChatIDState]);
+  }, [activeChatIDs, currentChatIDState]);
 
   useEffect(() => {
     if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
@@ -490,6 +494,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       .getState()
       .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
   }, [lastChatUpdate]);
+
+  // Mark a chat as closed the instant its deletion event fires (synchronously,
+  // before Canvas processes it in a microtask). This ensures the deleted chat's
+  // 404 worker error is suppressed even if it lands in a render that happens
+  // before onCloseChatTab runs — preventing the brief ErrorState flash.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const id = (e as CustomEvent<{ chatSessionId?: string }>).detail
+        ?.chatSessionId;
+      if (id) closedChatIdsRef.current.add(id);
+    };
+    window.addEventListener("canvas-chat-session-deleted", handler);
+    return () =>
+      window.removeEventListener("canvas-chat-session-deleted", handler);
+  }, []);
 
   const workerChatIds = useMemo(() => {
     const next = new Set<string>();
@@ -572,7 +591,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const session = activeWorkerData?.session ?? null;
   const status = activeWorkerData?.status ?? "idle";
-  const error = activeWorkerData?.error ?? null;
+  // Suppress a deleted/closed chat's error so the canvas ErrorState doesn't flash
+  // for one tick while the active chat is switching to the fallback.
+  const error =
+    currentChatIDState && closedChatIdsRef.current.has(currentChatIDState)
+      ? null
+      : activeWorkerData?.error ?? null;
   const isLoading = activeWorkerData?.isLoading ?? true;
   const isStreaming = activeWorkerData?.isStreaming ?? false;
   const activeStreams = activeWorkerData?.activeStreams ?? 0;
@@ -864,15 +888,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
+    // Re-selecting a chat clears any stale "closed" mark (e.g. reopened from sidebar).
+    closedChatIdsRef.current.delete(chatId);
     setKnownChatIds((prev) =>
       prev.includes(chatId) ? prev : [...prev, chatId],
     );
     setCurrentChatIDState(chatId);
-    useCanvasSessionStore.getState().addPersistedTab(`chat:${chatId}`);
   };
 
   const handleCloseChatTab = (chatId: string) => {
     if (!chatId) return;
+    // Mark as closed so its (possibly 404) worker error never surfaces as the
+    // ErrorState during the brief transition before the active chat switches.
+    closedChatIdsRef.current.add(chatId);
     requestStopStreamForChat(chatId);
     delete workerActionsByChatRef.current[chatId];
     setWorkerDataByChat((prev) => {
@@ -883,10 +911,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     });
 
     if (chatId === currentChatIDState) {
-      const fallbackId =
-        (activeChatIDs ?? []).find((id) => id !== chatId) ??
-        knownChatIdsRef.current.find((id) => id !== chatId);
-      setCurrentChatIDState(fallbackId);
+      // Active chat deleted → JourneyPage navigates home; drop the active session
+      // so no stale (404) worker error surfaces during the transition.
+      setCurrentChatIDState(undefined);
     }
 
     setKnownChatIds((prev) => prev.filter((id) => id !== chatId));
@@ -1376,6 +1403,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       initialAgent: historyAgentValue,
                       initialModel: initialModel,
                       isReadOnly,
+                      initialBoundaryMessageId: session?.boundaryMessageId,
                     }}
                   />
                 </div>
