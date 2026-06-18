@@ -19,6 +19,10 @@ out/
 tsconfig.tsbuildinfo
 *.timestamp-*.mjs
 
+# Local dev artifacts (auto-generated; do not commit)
+web/.mf/
+web/library/**/*.d.ts
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Nx & Turbo Cache
 # ─────────────────────────────────────────────────────────────────────────────
