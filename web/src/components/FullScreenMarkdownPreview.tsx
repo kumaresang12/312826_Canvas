@@ -246,12 +246,9 @@ function buildAppUrlLaunchRequest(
     return null;
 
   const data = response.data as Record<string, unknown> | undefined;
-  const healthCheck = String(data?.health_check ?? "")
-    .trim()
-    .toLowerCase();
   const appUrl = typeof data?.app_url === "string" ? data.app_url.trim() : "";
 
-  if (healthCheck !== "passed" || appUrl.length === 0) return null;
+  if (appUrl.length === 0) return null;
 
   return { appUrl };
 }
