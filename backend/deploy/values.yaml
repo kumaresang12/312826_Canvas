@@ -38,7 +38,6 @@ values:
   LLM_PROXY_URL:          "ssm:///${ENVIRONMENT}/riai/litellm/external_url"
   MP_CLIENT_SECRET:       "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_secret"
   MP_CLIENT_ID:           "ssm:///${ENVIRONMENT}/riai/marketplace/keycloak/backend_client_id"
-  GITLAB_PRIVATE_TOKEN:   "ssm:///${ENVIRONMENT}/riai/gitlab/pat_token"
   CANVAS_BACKEND_IRSA_ROLE_ARN: "ssm:///${ENVIRONMENT}/riai/canvas/irsa/role_arn"
   TAVILY_API_KEY:         "ssm:///${ENVIRONMENT}/riai/canvas/web_search/tavily_api_key"
   PARALLEL_API_KEY:       "ssm:///${ENVIRONMENT}/riai/canvas/web_search/parallel_api_key"
