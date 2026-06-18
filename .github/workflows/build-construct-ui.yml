@@ -45,7 +45,7 @@ jobs:
       dockerfile: 'Dockerfile'
       docker-context: '..'
       docker-build-args: |
-        VITE_BASE_PATH=/riai/construct-ui
+        VITE_BASE_PATH=/riai/canvas-web
       deployment-type: kustomize
       manifests-path: 'k8s/'
       deploy-values-path: 'deploy/'
