@@ -78,6 +78,7 @@ def infer_visualization_type(content: str) -> str:
 
 
 _SOURCE_CODE_DATA_FIELDS = (
+    "source",
     "build_number",
     "project_name",
     "gitlab_enabled",
@@ -88,6 +89,16 @@ _SOURCE_CODE_DATA_FIELDS = (
     "gitlab_project_url",
 )
 
+_GITHUB_SOURCE_CODE_DATA_FIELDS = (
+    "source",
+    "build_number",
+    "project_name",
+    "github_enabled",
+    "github_project_id",
+    "github_repo_url",
+    "github_branch",
+)
+
 _APP_URL_DATA_FIELDS = (
     "health_check",
     "message",
@@ -95,26 +106,64 @@ _APP_URL_DATA_FIELDS = (
 )
 
 
+def _extract_github_project_id_from_url(repo_url: str | None) -> str:
+    if not isinstance(repo_url, str):
+        return ""
+
+    url_text = repo_url.strip().strip('"').strip("'")
+    if not url_text:
+        return ""
+
+    parsed = urlparse(url_text)
+    path_text = parsed.path if parsed.scheme else url_text
+    parts = [part for part in path_text.strip("/").split("/") if part]
+    if len(parts) < 2:
+        return ""
+
+    owner = parts[0]
+    repo_name = parts[1].removesuffix(".git")
+    if not owner or not repo_name:
+        return ""
+
+    return f"{owner}/{repo_name}"
+
+
 
 def extract_source_code_visualization(parsed: dict) -> dict | None:
-    """If *parsed* contains 'gitlab_enabled': true, return a source-code visualization dict.
+    """If *parsed* contains a GitHub or GitLab source marker, return a source-code visualization dict.
 
     Returns a dict with keys ``visualization_type``, ``data``, ``raw_output``,
     or None if the payload is not a source-code build result.
     """
     if not isinstance(parsed, dict):
         return None
-    if parsed.get("gitlab_enabled") is not True:
+    if parsed.get("gitlab_enabled") is not True and parsed.get("github_enabled") is not True:
         return None
 
     raw_output = copy.deepcopy(parsed)
-    gitlab_project_id = raw_output.get("gitlab_project_id")
-    if gitlab_project_id in (None, ""):
-        raw_output["gitlab_project_id"] = ""
+    if raw_output.get("gitlab_enabled") is True:
+        gitlab_project_id = raw_output.get("gitlab_project_id")
+        if gitlab_project_id in (None, ""):
+            raw_output["gitlab_project_id"] = ""
+        raw_output["source"] = "gitlab"
 
-    data = {k: raw_output.get(k) for k in _SOURCE_CODE_DATA_FIELDS}
-    if data.get("gitlab_project_id") is None:
-        data["gitlab_project_id"] = ""
+        data = {k: raw_output.get(k) for k in _SOURCE_CODE_DATA_FIELDS}
+        if data.get("gitlab_project_id") is None:
+            data["gitlab_project_id"] = ""
+    else:
+        github_repo_id = raw_output.get("github_project_id")
+        if github_repo_id in (None, ""):
+            github_repo_id = raw_output.get("github_repo_id")
+        if github_repo_id in (None, ""):
+            github_repo_id = _extract_github_project_id_from_url(
+                raw_output.get("github_repo_url") or raw_output.get("github_project_url")
+            )
+        raw_output["github_project_id"] = str(github_repo_id or "")
+        raw_output["source"] = "github"
+
+        data = {k: raw_output.get(k) for k in _GITHUB_SOURCE_CODE_DATA_FIELDS}
+        if data.get("github_project_id") in (None, ""):
+            data["github_project_id"] = raw_output.get("github_project_id") or ""
 
     return {
         "visualization_type": "source-code",
