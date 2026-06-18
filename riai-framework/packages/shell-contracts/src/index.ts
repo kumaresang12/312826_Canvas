@@ -7,3 +7,5 @@ export { AuthContext } from './AuthContext';
 export { PluginRegistryContext } from './PluginRegistryContext';
 export { FlagsContext } from './FlagsContext';
 export { useAuth, usePlugins, useFeatureFlag, useFlags } from './hooks';
+export type { CanvasEventMap } from './events';
+export { emitCanvasEvent, useOn, useEmit } from './events';

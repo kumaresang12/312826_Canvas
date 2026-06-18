@@ -12,6 +12,8 @@ add plugins and they appear automatically.
 | [architecture.md](./architecture.md) | How the app fits together: the shell, plugins, and where your code goes |
 | [building-a-plugin.md](./building-a-plugin.md) | The main workflow — scaffold a plugin, add routes/pages, hidden routes, auth |
 | [customising-the-shell.md](./customising-the-shell.md) | Branding, page layouts, design tokens, configuration & auth |
+| [MIGRATION.md](./MIGRATION.md) | Strangler migration: move each `web/` page into `packages/*` |
+| [CLEANUP-CHECKLIST.md](./CLEANUP-CHECKLIST.md) | **Interim shims & bridge code to delete** after migration (auth, MF, legacy package) |
 
 ## Run it
 

@@ -17,6 +17,7 @@
     "jsx": "react-jsx",
     "strict": true,
     "paths": {
+      "@riai/contracts": ["./packages/contracts/src/index.ts"],
       "@riai/canvas-contracts": ["../riai-framework/packages/shell-contracts/src/index.ts"],
       "@riai/canvas-ui": ["../riai-framework/packages/ui/src/index.ts"],
       "@riai/canvas-shell": ["../riai-framework/packages/shell/src/index.ts"],

@@ -16,7 +16,7 @@ export default defineConfig({
     // CO-LOCATED unit/component tests live next to their source in packages/*/src.
     // Central tests/ holds only cross-cutting suites (architecture, cli, bundle, e2e)
     // that aren't tied to a single source file. See docs/testing.md.
-    include: ['packages/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
+    include: ['packages/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov', 'json-summary'],
@@ -35,6 +35,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      react: resolve(__dirname, 'packages/shell/node_modules/react'),
+      'react-dom': resolve(__dirname, 'packages/shell/node_modules/react-dom'),
       // Mirror the shell's Vite aliases so tests can import packages from source
       '@riai/canvas-ui': resolve(__dirname, 'packages/ui/src/index.ts'),
       '@riai/canvas-contracts': resolve(__dirname, 'packages/shell-contracts/src/index.ts'),

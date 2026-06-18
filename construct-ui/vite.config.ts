@@ -50,6 +50,34 @@ function legacyAuthShim() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// legacy-micro-frontend-shim — Dashboard gallery / Canvas tabs → shell plugin registry.
+//
+// Redirects web/src/micro-frontends/MicroFrontendHost to construct-ui shims that
+// render Phase 2 remotes via usePlugins() (@riai/contracts) instead of MF v1
+// import('canvasEmWeb/EnterpriseMemoryAdminApp'). web/src is otherwise untouched.
+// ─────────────────────────────────────────────────────────────────────────────
+function legacyMicroFrontendShim() {
+  const webSrc = resolve(repoRoot, 'web/src').replace(/\\/g, '/');
+  const shimPath = resolve(__dirname, 'packages/legacy/src/shims/micro-frontends/MicroFrontendHost.tsx');
+  const needle = `${webSrc}/micro-frontends/MicroFrontendHost`;
+  return {
+    name: 'legacy-micro-frontend-shim',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer: string | undefined) {
+      if (!importer || !/MicroFrontendHost/.test(source)) return null;
+      let abs: string;
+      if (source.startsWith('@/')) abs = join(webSrc, source.slice(2));
+      else if (source.startsWith('.')) abs = resolve(dirname(importer), source);
+      else if (isAbsolute(source)) abs = source;
+      else return null;
+      const norm = abs.replace(/\\/g, '/').replace(/\.(t|j)sx?$/, '');
+      if (norm === needle) return shimPath;
+      return null;
+    },
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // stub-federation-remotes
 //
 // web/ uses @originjs/vite-plugin-federation to load micro-frontends at runtime
@@ -114,10 +142,11 @@ function bundleBuckets() {
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [stubFederationRemotes(), legacyAuthShim(), react(), bundleBuckets()],
+  plugins: [stubFederationRemotes(), legacyAuthShim(), legacyMicroFrontendShim(), react(), bundleBuckets()],
   resolve: {
     alias: {
       // RIAI framework (the product's dependency) — from sibling source.
+      '@riai/contracts':        resolve(__dirname, 'packages/contracts/src/index.ts'),
       '@riai/canvas-contracts': resolve(__dirname, '../riai-framework/packages/shell-contracts/src/index.ts'),
       '@riai/canvas-ui':        resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
       '@riai/canvas-shell':     resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),

@@ -1,16 +1,16 @@
-// riai-ui hosts the Canvas shell. The old `web` product is registered as a single
+// construct-ui hosts the Canvas shell. The old `web` product is registered as a single
 // catch-all plugin (packages/legacy) that owns the whole path space for now; pages are
 // extracted into standalone @riai/canvas-* plugins over time (strangler — see
-// spec/canvas-riai-separation-plan.md). registerPlugins auto-discovers packages/*.
+// spec/canvas-riai-separation-plan.md). initializePlugins auto-discovers packages/* and
+// loads VITE_CANVAS_PLUGINS remotes via the shell's Module Federation loader.
+import '@riai/contracts';
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
+import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry, registerConfiguredRemotePlugins } from '@riai/canvas-shell';
 import { ThemeProvider } from '@riai/canvas-ui';
-import { registerPlugins } from './plugins';
+import { initializePlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
-
-registerPlugins(pluginRegistry);
 
 function handleAuthenticated() {
   void createOrUpdateCurrentUser().catch((err) =>
@@ -33,6 +33,10 @@ export function App() {
           autoLogin: false,
           loginPath: '/',
           onAuthenticated: handleAuthenticated,
+        }}
+        init={async () => {
+          initializePlugins(pluginRegistry);
+          await registerConfiguredRemotePlugins();
         }}
       >
         <CanvasAuthBridge />

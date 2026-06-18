@@ -28,6 +28,9 @@ riai-ui  ── @riai/legacy  (catch-all `*` plugin — hosts everything not yet
 React Router ranks it above the legacy `*`, so the shell serves the new plugin for that route
 automatically — **no change to the legacy bridge**. The bridge shrinks as pages move out.
 
+> **Cleanup tracker:** interim shims (auth, micro-frontends, vite stubs, `packages/legacy`) are
+> listed in [CLEANUP-CHECKLIST.md](./CLEANUP-CHECKLIST.md). Check items off as migration progresses.
+
 **Process (decided 2026-06-10):** push the bridge state to **main as the new source of truth** first
 (web still intact → nobody breaks; everyone rebases onto it), then migrate + **delete from `web`
 incrementally**, pushing and testing each unit. Do **not** copy web's code wholesale or delete `web/`
