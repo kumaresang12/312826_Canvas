@@ -50,6 +50,9 @@ const STUB_APPS = [
 // and the streamed brief completing.
 const DRAFT_BRIEF_KEY = 'ump_draft_brief_id';
 const DRAFT_PROJECT_KEY = 'ump_draft_project_id';
+// RIAI-6124: restore intent text when user navigates back from the brief page.
+// Key is project-scoped so intents don't bleed across projects.
+const INTENT_DRAFT_KEY = 'ump_intent_draft';
 
 export default function UmpBriefNewPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -142,6 +145,8 @@ export default function UmpBriefNewPage() {
     localStorage.setItem(DRAFT_BRIEF_KEY, 'pending');
     localStorage.setItem(DRAFT_PROJECT_KEY, resolvedProjectId);
     const canonSearch = canonDownParam ? '?canon=down' : '';
+    // RIAI-6124: persist intent so it survives a back navigation (project-scoped).
+    sessionStorage.setItem(`${INTENT_DRAFT_KEY}_${resolvedProjectId}`, text);
     navigate(
       `/home/projects/${resolvedProjectId}/brief/pending${canonSearch}`,
       { state: { prompt: text } },
@@ -157,6 +162,12 @@ export default function UmpBriefNewPage() {
       setDraftRecovery({ briefId: savedBriefId, projectId: savedProjectId });
     }
   }, []);
+
+  // RIAI-6124: restore intent text on back navigation (project-scoped key;
+  // re-runs if the project changes while this component stays mounted).
+  useEffect(() => {
+    setPrompt(sessionStorage.getItem(`${INTENT_DRAFT_KEY}_${resolvedProjectId}`) ?? '');
+  }, [resolvedProjectId]);
 
   function resumeDraft() {
     if (!draftRecovery) return;
