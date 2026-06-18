@@ -7,6 +7,7 @@ export interface SessionLocationState {
   initialMessage?: string;
   initialFiles?: File[];
   combinedUserMessage?: boolean;
+  chatInitiator?: 'home' | 'new-tab' | 'journey-page';
   projectId?: string;
   project_id?: string | null;
   journey_ids?: string[];
