@@ -106,7 +106,12 @@ function formatElapsedMilliseconds(value?: number | null): string | null {
  * Extract MIME type from filename extension
  */
 function getFileType(filename: string): string {
-  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  const lastDotIndex = filename.lastIndexOf('.');
+  if (lastDotIndex <= 0 || lastDotIndex === filename.length - 1) {
+    return 'application/octet-stream';
+  }
+
+  const ext = filename.slice(lastDotIndex + 1).toLowerCase();
   const mimeTypes: Record<string, string> = {
     'pdf': 'application/pdf',
     'doc': 'application/msword',
@@ -123,7 +128,7 @@ function getFileType(filename: string): string {
     'gif': 'image/gif',
     'zip': 'application/zip',
   };
-  return mimeTypes[ext] || `application/${ext}` || 'application/octet-stream';
+  return mimeTypes[ext] || 'application/octet-stream';
 }
 
 /**
@@ -667,7 +672,7 @@ const StepsList: FC<StepsListProps> = ({
         console.warn("[StepsList] Failed to save journey draft:", err);
       } finally {
         setIsSaving(false);
-        // Clear the selected file after successful save
+        // Clear the selected file after the save attempt
         setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
       }
     } else if (activeTab === "assign-members" && assignSaveRef.current) {
