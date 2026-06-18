@@ -161,7 +161,7 @@ async def _try_ih_visualization_fallback(
     if isinstance(output_text, str):
         try:
             parsed_output = json.loads(output_text)
-        except Exception:
+        except (json.JSONDecodeError, TypeError):
             parsed_output = None
     elif isinstance(output_text, dict):
         parsed_output = output_text
