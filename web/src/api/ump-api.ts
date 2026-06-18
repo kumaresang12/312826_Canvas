@@ -455,3 +455,56 @@ export async function getChannels(): Promise<CanonChannel[]> {
   const res = await umpFetch('/v1/canon/channels');
   return res.json() as Promise<CanonChannel[]>;
 }
+
+/** A single Canon source record backing a brief section. */
+export interface CanonSourceItem {
+  sourceId: string | null;
+  sourceType:
+    | 'Brand'
+    | 'BrandGuidelines'
+    | 'AudienceSegment'
+    | 'ContextProduct'
+    | 'Channel'
+    | 'Market';
+  label: string;
+  summary: string | null;
+  detail: string | null;
+  fieldSource: string;
+}
+
+/** Section provenance — the fixed value set the panel branches on. */
+export type CanonSourceIndicator = 'Canon' | 'NLP' | 'Manual' | null;
+
+/** Wire shape from GET /v1/briefs/{id}/sections/{code}/canon-context. */
+export interface SectionCanonContext {
+  briefId: string;
+  sectionCode: string;
+  /** Section provenance. */
+  sourceIndicator: CanonSourceIndicator;
+  /** The prompt the AI worked from (brief-level in R1). Returned for traceability; the panel does not render the raw prompt. */
+  generationPrompt: string | null;
+  /** false => Canon unreachable; the panel shows a neutral degraded state. */
+  canonAvailable: boolean;
+  /** empty => the panel shows a neutral empty state (never fabricate). */
+  sourceItems: CanonSourceItem[];
+  contextDigest: string;
+  respondedAt: string;
+}
+
+/**
+ * Fetch the Canon source material backing a brief section.
+ *
+ * Tenant/brand scoping, the empty-vs-populated gate, and degraded handling are
+ * all enforced server-side — the browser never sees Canon credentials. A 200
+ * with `sourceItems: []` is the empty state; `canonAvailable: false` is the
+ * degraded state.
+ */
+export async function getSectionCanonContext(
+  briefId: string,
+  sectionCode: string,
+): Promise<SectionCanonContext> {
+  const res = await umpFetch(
+    `/v1/briefs/${normaliseBriefId(briefId)}/sections/${encodeURIComponent(sectionCode)}/canon-context`,
+  );
+  return res.json() as Promise<SectionCanonContext>;
+}
