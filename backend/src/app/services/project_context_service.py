@@ -15,11 +15,6 @@ from sqlmodel import Session, select
 import time
 
 from app.api.exceptions import NotFoundError, ValidationError
-from app.helpers.conversation_helpers import (
-	_strip_project_context_comment,
-	_strip_chat_context_comment,
-	_strip_ih_state_comments,
-)
 from app.core.config import settings
 from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
@@ -287,11 +282,7 @@ def _render_chat_history_markdown(
 		timestamp = (
 			message.created_at.isoformat(timespec="seconds") if message.created_at else ""
 		)
-		raw_content = str(message.content or "")
-		raw_content = _strip_project_context_comment(raw_content)
-		raw_content = _strip_chat_context_comment(raw_content)
-		raw_content = _strip_ih_state_comments(raw_content)
-		content = raw_content.strip()
+		content = str(message.content or "").strip()
 		if not content:
 			continue
 		lines.append(f"**[{timestamp}] {role}**")
@@ -377,9 +368,9 @@ def generate_chat_history_transcript(
 		generated_md = _render_chat_history_markdown(
 			messages, resolved_title, chat_id, boundary_message_id, file_contents
 		)
-		filename = f"{resolved_title.replace(' ', '_')}.md"
+		filename = f"{resolved_title.replace(' ', '_')}.txt"
 		file_bytes = generated_md.encode("utf-8")
-		return filename, file_bytes, "text/markdown", resolved_title, resolved_description
+		return filename, file_bytes, "text/plain", resolved_title, resolved_description
 
 
 def _extract_chat_history_boundary_metadata(context: ProjectContext) -> dict:
@@ -742,6 +733,7 @@ def create_batch_contexts_with_files(
 						"canvas_filename": doc.get("filename"),
 						"canvas_minio_path": canvas_minio_paths.get(doc_idx),
 						"status": doc.get("status"),
+						"source_id": em_project_id or "",
 					})
 			
 			# Create ProjectContext entry
@@ -1129,6 +1121,8 @@ def update_project_context(
 
             # EXISTING FILE
             if document_id:
+                print("Case: EXISTING FILE")
+
                 matched = next(
                     (
                         a for a in context.attachments
@@ -1140,11 +1134,7 @@ def update_project_context(
                 if not matched:
                     raise ValidationError(f"File '{filename}' not found in attachments")
 
-                # Only re-ingest to EM when the user is uploading a replacement file.
-                # Unchanged existing files are kept in context.attachments as-is and
-                # do NOT need an EM round-trip; re-sending them causes EM to return
-                # incomplete document fields for certain file types (e.g. chat history
-                # boundary transcripts), triggering a validation error.
+                # Replacement logic
                 if filename in uploaded_file_map:
                     file_bytes = uploaded_file_map[filename]
 
@@ -1155,13 +1145,20 @@ def update_project_context(
                         logger.error("MinIO replace failed for '%s': %s", filename, e, exc_info=True)
                         raise
 
-                    final_files.append((filename, file_bytes))
+                else:
+                    minio_path = matched.get("canvas_minio_path")
+                    try:
+                        file_bytes = minio_client.download_bytes(bucket, minio_path)
+                    except Exception as e:
+                        logger.error("MinIO download failed for '%s': %s", filename, e, exc_info=True)
+                        raise
 
-                    sanitized_document_list.append({
-                        "filename": filename,
-                        "document_id": str(document_id),
-                    })
-                # else: existing unchanged file — skip EM re-ingestion
+                final_files.append((filename, file_bytes))
+
+                sanitized_document_list.append({
+                    "filename": filename,
+                    "document_id": str(document_id),
+                })
 
             # NEW FILE
             else:
@@ -1214,10 +1211,7 @@ def update_project_context(
             now = datetime.now(timezone.utc)
             context.context_title = resolved_context_title
             context.context_description = resolved_context_description
-            # Preserve special statuses (e.g. chat_history_boundary) — only switch
-            # to active/inactive for regular contexts.
-            if context.status != CHAT_HISTORY_CONTEXT_STATUS:
-                context.status = "inactive" if all_inactive else "active"
+            context.status = "inactive" if all_inactive else "active"
             context.attachments = retained_attachments
             context.updated_at = now
             project.updated_at = now
@@ -1305,8 +1299,7 @@ def update_project_context(
                 "inactive" if status_text in {"disable", "disabled", "inactive"} else "active"
             )
 
-        # Merge MinIO paths and apply requested status to EM-updated attachments
-        em_updated_filenames: set[str] = set()
+        # Merge MinIO paths and apply requested status
         for attachment in updated_attachments:
             filename = attachment.get("canvas_filename")
 
@@ -1333,25 +1326,10 @@ def update_project_context(
                     filename.strip(),
                     str(attachment.get("status") or "active").strip().lower() or "active",
                 )
-                em_updated_filenames.add(filename.strip())
 
-        # Retain existing attachments that were NOT replaced/added via EM (unchanged
-        # files were not re-ingested, so they are missing from updated_attachments).
-        retained_existing = []
-        for att in (context.attachments or []):
-            fname = str(att.get("canvas_filename") or "").strip()
-            if fname in em_updated_filenames:
-                continue  # superseded by the EM-updated version
-            att_copy = dict(att)
-            if fname and fname in requested_status_by_filename:
-                att_copy["status"] = requested_status_by_filename[fname]
-            retained_existing.append(att_copy)
-
-        merged_attachments = retained_existing + updated_attachments
-
-        all_inactive = bool(merged_attachments) and all(
+        all_inactive = bool(updated_attachments) and all(
             str(att.get("status") or "").strip().lower() == "inactive"
-            for att in merged_attachments
+            for att in updated_attachments
         )
 
         # DB UPDATE
@@ -1359,11 +1337,8 @@ def update_project_context(
 
         context.context_title = resolved_context_title
         context.context_description = resolved_context_description
-        # Preserve special statuses (e.g. chat_history_boundary) — only switch
-        # to active/inactive for regular contexts.
-        if context.status != CHAT_HISTORY_CONTEXT_STATUS:
-            context.status = "inactive" if all_inactive else "active"
-        context.attachments = merged_attachments
+        context.status = "inactive" if all_inactive else "active"
+        context.attachments = updated_attachments
         context.presigned_urls = _extract_presigned_urls_from_em_documents(documents)
         context.updated_at = now
 
@@ -1375,7 +1350,7 @@ def update_project_context(
 
         document_ids = [
             str(a.get("em_document_id"))
-            for a in merged_attachments
+            for a in updated_attachments
             if a.get("em_document_id")
         ]
 

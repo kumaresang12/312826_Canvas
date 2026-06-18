@@ -185,6 +185,7 @@ class ProjectContext(SQLModel, table=True):
     chat_session_id: Optional[uuid.UUID] = Field(default=None)
     boundary_message_id: Optional[str] = Field(default=None)
     attachments: list[dict] = Field(sa_column=Column(JSONB), default_factory=list)
+    presigned_urls: list = Field(sa_column=Column(JSONB, server_default="'[]'::jsonb"), default_factory=list)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
