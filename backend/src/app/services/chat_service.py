@@ -2206,7 +2206,34 @@ async def stream_and_log_chat_completion(
                                 except Exception:
                                     logger.exception("Pre-handler journey_source processing failed")
 
-                                sse_events, _stream_state = await handle_stream_event(event_type, event_data, _stream_state, _stream_context)
+                                stream_result = await handle_stream_event(event_type, event_data, _stream_state, _stream_context)
+                                if asyncio.iscoroutine(stream_result):
+                                    logger.error("")
+                                    logger.error(
+                                        "handle_stream_event returned coroutine for chat=%s event_type=%s resolved_event=%s ih_type=%s ih_eventName=%s ih_status=%s object=%s keys=%s",
+                                        chat_id,
+                                        event_type,
+                                        resolved_event_name,
+                                        event_data.get("type") if isinstance(event_data, dict) else None,
+                                        event_data.get("eventName") if isinstance(event_data, dict) else None,
+                                        event_data.get("eventStatus") if isinstance(event_data, dict) else None,
+                                        event_data.get("object") if isinstance(event_data, dict) else None,
+                                        sorted(list(event_data.keys()))[:25] if isinstance(event_data, dict) else None,
+                                    )
+                                    logger.error("")
+                                    stream_result = await stream_result
+                                if not isinstance(stream_result, tuple) or len(stream_result) != 2:
+                                    logger.error("")
+                                    logger.error(
+                                        "handle_stream_event returned unexpected result for chat=%s event_type=%s resolved_event=%s result_type=%s result_repr=%r",
+                                        chat_id,
+                                        event_type,
+                                        resolved_event_name,
+                                        type(stream_result).__name__,
+                                        stream_result,
+                                    )
+                                    logger.error("")
+                                sse_events, _stream_state = stream_result
                                 if sse_events:
                                     emit_events = _filter_deferred_sse_events(
                                         sse_events,
