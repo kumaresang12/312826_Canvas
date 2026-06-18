@@ -65,6 +65,7 @@ import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
 import JourneyFlowEmptyState from "./journey-flow/JourneyFlowEmptyState";
+import JourneyFlowTextEmptyState from "./journey-flow/JourneyFlowTextEmptyState";
 import HierarchicalJourneyFlowView from "./journey-flow/HierarchicalJourneyFlowView";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
@@ -147,6 +148,9 @@ const CONTENT_PANEL_HEIGHT_DEFAULT_VH = 20;
 /** In Preview mode, content panel opens at min height (35vh) and can be extended up to 75vh via drag. */
 const CONTENT_PANEL_HEIGHT_MIN_VH = 35;
 const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
+
+/** Stable empty array for Zustand selectors — `?? []` creates a new reference each run and loops. */
+const EMPTY_TAB_CHAT_HISTORY: readonly never[] = [];
 
 const openVideoInNewTab = (url: string) => {
   if (!url.trim()) return;
@@ -540,6 +544,12 @@ const Canvas: React.FC<CanvasProps> = ({
   const isPendingBindingActiveTab =
     pendingChatBindingTabRef.current === activeDocTabId &&
     activeDocTabChatSessionId == null;
+  const activeTabChatHistory = useTabContentStore((state) => {
+    if (!activeDocTabChatSessionId) return EMPTY_TAB_CHAT_HISTORY;
+    const history =
+      state.contentByChatId[activeDocTabChatSessionId]?.chatHistory;
+    return history ?? EMPTY_TAB_CHAT_HISTORY;
+  });
   const effectiveJourneyContextChatSessionId =
     activeDocTabChatSessionId ??
     (isPendingBindingActiveTab ? undefined : activeChatSessionId);
@@ -571,20 +581,54 @@ const Canvas: React.FC<CanvasProps> = ({
 
   // Keep journey id isolated per chat tab and reactive for first-load rendering.
   useEffect(() => {
-    if (!activeChatSessionId || !sessionJourneyId) return;
-    setTabSessionSnapshot(activeChatSessionId, {
+    if (pendingChatBindingTabRef.current || isPendingBindingActiveTab) return;
+    const canvasChatSessionId = activeDocTabChatSessionId ?? activeChatSessionId;
+    if (!canvasChatSessionId || !sessionJourneyId) return;
+    if (
+      activeDocTabChatSessionId != null &&
+      activeDocTabChatSessionId !== activeChatSessionId
+    ) {
+      return;
+    }
+    const existingSnapshot = getCachedSessionSnapshot(canvasChatSessionId);
+    if (existingSnapshot?.journeyId === sessionJourneyId) return;
+    setTabSessionSnapshot(canvasChatSessionId, {
       journeyId: sessionJourneyId,
     });
-  }, [activeChatSessionId, sessionJourneyId, setTabSessionSnapshot]);
+  }, [
+    activeChatSessionId,
+    activeDocTabChatSessionId,
+    isPendingBindingActiveTab,
+    sessionJourneyId,
+    getCachedSessionSnapshot,
+    setTabSessionSnapshot,
+  ]);
 
   // Persist journeyStatus in tab snapshot so it survives tab switches and
   // left-rail re-opens.
   useEffect(() => {
-    if (!activeChatSessionId || journeyStatus == null) return;
-    setTabSessionSnapshot(activeChatSessionId, {
+    if (pendingChatBindingTabRef.current || isPendingBindingActiveTab) return;
+    const canvasChatSessionId = activeDocTabChatSessionId ?? activeChatSessionId;
+    if (!canvasChatSessionId || journeyStatus == null) return;
+    if (
+      activeDocTabChatSessionId != null &&
+      activeDocTabChatSessionId !== activeChatSessionId
+    ) {
+      return;
+    }
+    const existingSnapshot = getCachedSessionSnapshot(canvasChatSessionId);
+    if (existingSnapshot?.journeyStatus === journeyStatus) return;
+    setTabSessionSnapshot(canvasChatSessionId, {
       journeyStatus,
     });
-  }, [activeChatSessionId, journeyStatus, setTabSessionSnapshot]);
+  }, [
+    activeChatSessionId,
+    activeDocTabChatSessionId,
+    isPendingBindingActiveTab,
+    journeyStatus,
+    getCachedSessionSnapshot,
+    setTabSessionSnapshot,
+  ]);
 
   // Load hierarchical journey data (V3) from /drafts API only.
   // journeyId is undefined for pending tabs → hook returns null
@@ -599,7 +643,12 @@ const Canvas: React.FC<CanvasProps> = ({
       useSampleData: false, // Never use sample data - wait for API response only
     });
 
-
+  const shouldShowNewTabWelcome =
+    isPendingBindingActiveTab ||
+    (!resolvedJourneyId &&
+      !isHierarchicalLoading &&
+      !hierarchicalDocument &&
+      activeTabChatHistory.length === 0);
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -2130,6 +2179,23 @@ const Canvas: React.FC<CanvasProps> = ({
 
     const isJourneyEvent =
       meta.event === "journey_created" || meta.event === "journey_updated";
+
+    // Ignore journey side-effects while a "+" tab is waiting for its chat session.
+    if (
+      isJourneyEvent &&
+      (isPendingBindingActiveTab || pendingChatBindingTabRef.current)
+    ) {
+      return;
+    }
+
+    const eventChatSessionId = meta.chatSessionId ?? meta.chat_id;
+    const activeCanvasChatSessionId =
+      activeDocTabChatSessionId ?? activeChatSessionId;
+    const isJourneyChatMismatch =
+      eventChatSessionId != null &&
+      activeCanvasChatSessionId != null &&
+      eventChatSessionId !== activeCanvasChatSessionId;
+
     const isChatMismatch =
       meta.chatSessionId != null &&
       activeChatSessionId != null &&
@@ -2157,10 +2223,20 @@ const Canvas: React.FC<CanvasProps> = ({
       const journeyId = meta.journey_id ?? meta.journeyId;
       const effectiveProjectId =
         meta.project_id ?? meta.projectId ?? sessionProjectId;
-      const targetChatSessionId = meta.chatSessionId ?? activeChatSessionId;
+      const targetChatSessionId =
+        eventChatSessionId ?? activeCanvasChatSessionId;
       const shouldRenderInActiveCanvas =
-        targetChatSessionId == null ||
-        targetChatSessionId === activeChatSessionId;
+        activeCanvasChatSessionId != null &&
+        targetChatSessionId != null &&
+        targetChatSessionId === activeCanvasChatSessionId;
+
+      if (isJourneyChatMismatch) {
+        if (journeyId && eventChatSessionId) {
+          setTabSessionSnapshot(eventChatSessionId, { journeyId });
+        }
+        return;
+      }
+
       const alreadyShowingJourney =
         meta.event === "journey_created" &&
         typeof journeyId === "string" &&
@@ -2206,8 +2282,10 @@ const Canvas: React.FC<CanvasProps> = ({
             journeyId,
           });
         }
-        // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
-        useCanvasSessionStore.getState().setJourneyId(journeyId);
+        if (shouldRenderInActiveCanvas) {
+          // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
+          useCanvasSessionStore.getState().setJourneyId(journeyId);
+        }
         if (!alreadyShowingJourney || meta.event === "journey_updated") {
           getJourneyDetails(journeyId, effectiveProjectId)
             .then((doc) => {
@@ -2735,6 +2813,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleNewDocTab = () => {
     const id = `tab-${Date.now()}`;
     pendingChatBindingTabRef.current = id;
+    setJourneyRunStarted(false);
     setDocTabs((prev) => [...prev, { id, title: "New tab" }]);
     setActiveDocTabId(id);
     onRequestNewChatTab?.();
@@ -3367,7 +3446,9 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {(askModeItems.length > 0 || activeSelectedAgent === "Ask") && (
+                        {!shouldShowNewTabWelcome &&
+                          (askModeItems.length > 0 ||
+                            activeSelectedAgent === "Ask") && (
                           <div className={askModeItems.length > 0 ? "app-canvas__ask-mode-panel" : undefined}>
                             <AskModeToolbar
                               isCopied={askModeCopied}
@@ -3465,13 +3546,11 @@ const Canvas: React.FC<CanvasProps> = ({
                             )}
                           </div>
                         )}
-                        {isPendingBindingActiveTab ? (
-                          <div className="flex min-h-0 flex-1 items-center justify-center">
-                            <Typography color="secondary">
-                              Loading journey flow...
-                            </Typography>
+                        {shouldShowNewTabWelcome ? (
+                          <div className="flex min-h-0 flex-1">
+                            <JourneyFlowTextEmptyState />
                           </div>
-                        ) : pendingChatBindingTabRef.current ? null : isAskModeSession ? (
+                        ) : isAskModeSession ? (
                           <div className="flex min-h-0 flex-1" />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
