@@ -255,7 +255,14 @@ def _extract_step_name(step: dict) -> str:
 def _extract_step_description(step: dict) -> str:
     if not isinstance(step, dict):
         return ""
-    return step.get("stepDescription") or step.get("description") or ""
+    # Prefer canonical editable field first; legacy aliases can be stale copies.
+    return (
+        step.get("description")
+        or step.get("stepDescription")
+        or step.get("step_description")
+        or step.get("Description")
+        or ""
+    )
 
 
 def _extract_step_phase(step: dict) -> str:
