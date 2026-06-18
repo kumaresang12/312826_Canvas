@@ -104,7 +104,7 @@ interface StepOverviewProps {
   formData: StepOverviewFormData;
   onFormChange: (data: StepOverviewFormData) => void;
   steps?: Step[];
-  step?: { mapStepId?: string | null; order?: number; documents?: Array<{ id: string; name: string; type?: string; url?: string; [key: string]: unknown }> } | null;
+  step?: { mapStepId?: string | null; order?: number; documents?: Step["documents"] } | null;
   stepExecutionStartedAt?: string | null;
   onRemoveDocument?: (docId: string) => void;
 }

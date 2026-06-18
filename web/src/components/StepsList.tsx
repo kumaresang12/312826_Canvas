@@ -687,6 +687,9 @@ const StepsList: FC<StepsListProps> = ({
         // Clear the selected file after save attempt
         setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
       }
+    } else {
+      // No save operation triggered; still clear selectedFile to prevent stale state
+      setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
     }
 
     setContentProps?.(undefined);
