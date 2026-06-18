@@ -760,3 +760,69 @@ def is_chat_session_in_ask_mode(chat_session_id: UUID, tenant_id: str) -> bool:
             tenant_id,
         )
         return False
+
+
+ITSM_PROJECT_NAME = "ITSM Remediation"
+
+
+def get_itsm_github_config_for_project(project_id: UUID) -> dict | None:
+    """Return {github_url, github_branch, github_token} from
+    Project.external_config['itsm'], or None when absent.
+    """
+    try:
+        with Session(engine) as session:
+            project = session.get(Project, project_id)
+            if project is None:
+                return None
+
+            ext = project.external_config or {}
+            itsm = ext.get("itsm") if isinstance(ext, dict) else None
+            if not isinstance(itsm, dict):
+                return None
+
+            return {
+                "github_url": itsm.get("github_url") or itsm.get("repo_url") or "",
+                "github_branch": itsm.get("github_branch") or itsm.get("branch") or "",
+                "github_token": _decrypt_pat_token(
+                    str(itsm.get("github_token") or itsm.get("token") or "")
+                ),
+            }
+    except Exception as e:
+        logger.error("get_itsm_github_config_for_project failed for project %s: %s", project_id, e, exc_info=True)
+        return None
+
+
+def get_user_itsm_project(
+    tenant_id: str,
+    user_id: str,
+) -> UUID:
+    """Return the latest non-deleted ITSM project accessible to the user.
+
+    Checks ownership, the team_members JSONB array (primary store), and the
+    ProjectTeamMember relational table so any project member can trigger
+    remediation.
+    """
+    with Session(engine) as session:
+        all_stmt = (
+            select(Project)
+            .where(Project.tenant_id == tenant_id)
+            .where(func.lower(Project.project_type) == "itsm")
+            .where(Project.deleted_at.is_(None))
+        )
+        projects = session.exec(all_stmt).all()
+
+        accessible = [
+            p for p in projects
+            if _project_has_access(session, p, tenant_id, user_id)
+        ]
+        if accessible:
+            accessible.sort(key=lambda p: p.created_at or datetime.min, reverse=True)
+            return accessible[0].project_id
+
+    raise NotFoundError(
+        message=(
+            "No ITSM project found for this user. "
+            "Please create a project with type 'itsm' before running remediation."
+        ),
+        resource="itsm_project",
+    )

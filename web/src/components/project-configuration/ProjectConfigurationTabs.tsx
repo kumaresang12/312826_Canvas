@@ -915,6 +915,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       .then((project: GetProjectResponse) => {
         if (isCancelled) return;
         setSaveError(null);
+        const itsmCfg = project.external_config?.itsm ?? null;
         setEditProjectId(project.project_id);
         setIsEditMode(true);
         const nextProjectName = project.project_name ?? "";
@@ -1433,7 +1434,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_end_date: formData.endDate
             ? toIsoDateTimeOrNull(formData.endDate)
             : null,
-        });
+        };
+
+        if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
+          updatePayload.itsm_config = {
+            github_url: (formData.githubRepoLink || "").trim(),
+            github_branch: (formData.branchName || "").trim(),
+            github_token: (formData.patToken || "").trim(),
+          };
+        }
+
+        await updateProject(editProjectId, updatePayload);
         await deleteRemovedContexts(editProjectId, formData.context);
         await syncEditedContexts(
           editProjectId,
