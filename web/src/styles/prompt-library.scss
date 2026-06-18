@@ -706,6 +706,7 @@ body:has(.prompt-library-page) {
   gap: var(--spacing-md);
   grid-auto-rows: auto;
   align-items: start;
+  align-content: start;
   min-height: 0;
   flex: 1;
   overflow-y: auto;
