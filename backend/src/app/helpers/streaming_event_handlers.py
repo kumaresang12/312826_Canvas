@@ -948,6 +948,22 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
     return events, state
 
 
+async def _intercept_tabular_content(
+    content_str: str,
+    state: Dict[str, Any],
+    event_data: Dict[str, Any],
+    context: Dict[str, Any],
+) -> Tuple[List[str], str]:
+    """Compatibility shim for content interception during streaming.
+
+    The dev branch routes structured content through additional canvas/MCP UI
+    helpers that are not present in this branch. Keep the async interception
+    hook so streaming remains functional without altering the content payload.
+    """
+    _ = state, event_data, context
+    return [], content_str
+
+
 async def handle_step_completed_visualization(
     event_data: Dict[str, Any],
     state: Dict,
@@ -2319,6 +2335,7 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
                 chat_id=cast(UUID, chat_id_param),
                 project_id=context.get("project_id"),
                 flow_json=flow,
+                execution_payload=exec_payload,
                 existing_journey_id=existing_jid_uuid,
                 draft_update_context=context.get("draft_update_context"),
                 tenant_id=context.get("tenant_id"),
@@ -2532,7 +2549,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         return handle_workflow_step_generation_complete(work_data, state, context)
     
     if event_name_str == "content":
-        return handle_content_event(work_data, state, context)
+        return await handle_content_event(work_data, state, context)
 
     if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="started"):
         return handle_step_started(work_data, state, context, event_name=event_name_str)
