@@ -305,8 +305,7 @@ function normalizeProjectContextItems(
           typeof titleRaw === "string" && titleRaw.trim().length > 0
             ? titleRaw.trim()
             : `Context ${index + 1}`,
-        description:
-          typeof descRaw === "string" ? normalizeContextDescriptionText(descRaw.trim()) : "",
+        description: typeof descRaw === "string" ? normalizeContextDescriptionText(descRaw.trim()) : "",
         dateLabel: formatContextDate(dateRaw),
         attachmentLabels,
         status:
@@ -361,11 +360,6 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const getArchivedProjectDetail = useGetArchivedProjectDetail();
   const navigate = useNavigate();
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
-  // The backend embeds the caller's role + capability flags on the project
-  // response (see ProjectEntityResponse.permissions in the BFF).  We use
-  // `can_edit` to *disable* — not hide — write affordances so non-editors
-  // still see the action exists, just visibly inactive.
-  const canEdit = project?.permissions?.capabilities?.can_edit ?? false;
 
   // Shared cancellation ref so both the initial load and event-triggered reloads
   // can be aborted when the component unmounts or projectId changes.
@@ -994,7 +988,6 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 type="button"
                 onClick={() => onEdit?.(activeTab)}
                 aria-label="Edit project"
-                title={canEdit ? 'Edit project' : "You don't have permission to edit this project"}
                 className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
               >
                 <FiEdit2 className="h-3.5 w-3.5 text-[color:var(--color-text-primary)]" />

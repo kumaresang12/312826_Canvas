@@ -862,3 +862,25 @@ async def build_ih_payload_context_with_summary(
         "messages": messages,
         "conversation_summary": conversation_summary,
     }
+
+
+def _strip_project_context_comment(text: str) -> str:
+    """Remove ``<!-- PROJECT_CONTEXT -->\u2026<!-- PROJECT_CONTEXT_END -->`` blocks for display.
+
+    The PROJECT_CONTEXT block carries project metadata for IH and should not be
+    shown in the user-visible transcript. Uses a linear scan (not regex) to
+    avoid ReDoS risk on untrusted content.
+    """
+    if not text:
+        return text
+    end_marker = "<!-- project_context_end -->"
+    while True:
+        lower = text.lower()
+        start_idx = lower.find("<!-- project_context -->")
+        if start_idx == -1:
+            break
+        end_idx = lower.find(end_marker, start_idx)
+        if end_idx == -1:
+            break
+        text = text[:start_idx] + text[end_idx + len(end_marker):]
+    return text.strip()

@@ -283,7 +283,11 @@ def _normalize_and_validate_team_member_roles(*, tenant_id: str, team_members: l
             current_role = getattr(member, "role", None)
 
         normalized = normalize_role(current_role)
-        if normalized is None or normalized not in _INTERNAL_ALLOWED_PROJECT_ROLES:
+        # Default empty/missing roles to "owner" — legacy projects created before
+        # RBAC was introduced may have role stored as empty string or None.
+        if normalized is None:
+            normalized = "owner"
+        if normalized not in _INTERNAL_ALLOWED_PROJECT_ROLES:
             invalid_entries.append(
                 f"[{index}] {str(current_role).strip() or 'missing'}"
             )

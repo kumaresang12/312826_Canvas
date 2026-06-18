@@ -5,11 +5,12 @@ import logging
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status, Form, UploadFile, File
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status, Form, UploadFile, File
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import NotFoundError, ValidationError
+from app.core.config import settings
 from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
 from app.models.project_context import (
 	ProjectContextCreateRequest,
@@ -17,14 +18,22 @@ from app.models.project_context import (
 	ProjectContextResponse,
 	BatchContextCreateResponse,
 	ProjectContextUpdateResponse,
+	ChatHistoryContextToggleResponse,
+	ChatHistoryContextRemoveResponse,
 )
 from app.services.project_context_service import (
+	_get_canvas_minio_client,
 	create_project_context,
 	get_project_context,
 	list_all_project_contexts,
 	list_project_contexts,
 	create_batch_contexts_with_files,
 	update_project_context,
+	delete_project_context,
+	clear_existing_chat_history_boundary,
+	patch_context_chat_boundary_metadata,
+	remove_chat_history_from_project_context,
+	generate_chat_history_transcript,
 )
 from app.services.audit_service import emit_audit_event
 from app.utils.file_validation import (
@@ -486,6 +495,262 @@ async def get_context_by_id(
 			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
 			detail="Failed to fetch project context",
 		) from e
+
+@router.post(
+	"/{project_id}/context/from-chat/{chat_id}/{message_id}",
+	response_model=ChatHistoryContextToggleResponse,
+	status_code=status.HTTP_201_CREATED,
+)
+async def toggle_chat_history_context_boundary(
+	project_id: UUID,
+	chat_id: UUID,
+	message_id: UUID,
+	context_title: Optional[str] = Form(None),
+	context_description: Optional[str] = Form(None),
+	file: Optional[UploadFile] = File(None),
+	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+	"""Add chat history up to a message boundary into project context via the EM pipeline."""
+	try:
+		tenant_id, user_id = extract_tenant_and_user(credentials)
+
+		access_token = credentials.credentials if credentials else None
+		if not access_token:
+			raise HTTPException(
+				status_code=status.HTTP_401_UNAUTHORIZED,
+				detail="Missing authorization credentials",
+			)
+
+		# Generate conversation transcript from DB messages up to boundary_message_id.
+		# The file sent by the frontend (canvas markdown) is intentionally ignored here.
+		filename, raw_bytes, content_type, resolved_title, resolved_desc = await run_in_threadpool(
+			generate_chat_history_transcript,
+			tenant_id=tenant_id,
+			project_id=project_id,
+			chat_id=chat_id,
+			boundary_message_id=message_id,
+			context_title=(context_title or "").strip() or None,
+		)
+
+		clear_existing_chat_history_boundary(
+			tenant_id=tenant_id,
+			project_id=project_id,
+			chat_id=chat_id,
+		)
+
+		contexts_data = [{"name": resolved_title, "desc": resolved_desc}]
+		files_by_context = {0: [(filename, raw_bytes, content_type)]}
+
+		result_project_id, ingestion_id = create_batch_contexts_with_files(
+			tenant_id=tenant_id,
+			project_id=project_id,
+			contexts_data=contexts_data,
+			files_by_context=files_by_context,
+			access_token=access_token,
+		)
+
+		context_id = patch_context_chat_boundary_metadata(
+			tenant_id=tenant_id,
+			project_id=project_id,
+			ingestion_id=ingestion_id,
+			chat_id=chat_id,
+			boundary_message_id=message_id,
+		)
+
+		_emit_context_audit(
+			tenant_id=tenant_id,
+			user_id=str(user_id),
+			project_id=project_id,
+			context_id=context_id,
+			event_type="project.context.chat_boundary_set",
+			message="Chat history boundary set for project context.",
+			extra={
+				"chat_id": str(chat_id),
+				"boundary_message_id": str(message_id),
+				"ingestion_id": ingestion_id,
+			},
+		)
+
+		return ChatHistoryContextToggleResponse(
+			context_id=context_id,
+			project_id=project_id,
+			chat_id=chat_id,
+			boundary_message_id=message_id,
+			messages_included=0,
+			is_active=True,
+		)
+	except ValidationError as e:
+		raise HTTPException(
+			status_code=status.HTTP_400_BAD_REQUEST,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else str(e)),
+		) from e
+	except NotFoundError as e:
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else "Not found"),
+		) from e
+	except HTTPException:
+		raise
+	except Exception as e:
+		logger.error("Unexpected error while toggling chat context boundary: %s", e, exc_info=True)
+		raise HTTPException(
+			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+			detail="Failed to add chat history to project context",
+		) from e
+
+
+@router.delete(
+	"/{project_id}/context/from-chat/{chat_id}",
+	response_model=ChatHistoryContextRemoveResponse,
+)
+async def remove_chat_history_context_boundary(
+	project_id: UUID,
+	chat_id: UUID,
+	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+	"""Remove the chat-history boundary context from project context."""
+	try:
+		tenant_id, user_id = extract_tenant_and_user(credentials)
+		result = remove_chat_history_from_project_context(
+			tenant_id=tenant_id,
+			project_id=project_id,
+			chat_id=chat_id,
+		)
+
+		_emit_context_audit(
+			tenant_id=tenant_id,
+			user_id=str(user_id),
+			project_id=project_id,
+			context_id=UUID(result["context_id"]),
+			event_type="project.context.chat_boundary_removed",
+			message="Chat history boundary removed from project context.",
+			extra={"chat_id": str(chat_id)},
+		)
+
+		return ChatHistoryContextRemoveResponse(
+			success=bool(result["success"]),
+			context_id=UUID(result["context_id"]),
+			project_id=project_id,
+			chat_id=chat_id,
+			removed_at=result["removed_at"],
+		)
+	except ValidationError as e:
+		raise HTTPException(
+			status_code=status.HTTP_400_BAD_REQUEST,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else str(e)),
+		) from e
+	except NotFoundError as e:
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else "Not found"),
+		) from e
+	except HTTPException:
+		raise
+	except Exception as e:
+		logger.error("Unexpected error while removing chat context boundary: %s", e, exc_info=True)
+		raise HTTPException(
+			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+			detail="Failed to remove chat history from project context",
+		) from e
+
+
+@router.delete(
+	"/{project_id}/context/{context_id}",
+	status_code=status.HTTP_200_OK,
+)
+async def delete_project_context_by_id(
+	project_id: UUID,
+	context_id: UUID,
+	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+	"""Delete a project context by context_id."""
+	try:
+		tenant_id, user_id = extract_tenant_and_user(credentials)
+		result = await run_in_threadpool(
+			delete_project_context,
+			tenant_id=tenant_id,
+			project_id=project_id,
+			context_id=context_id,
+		)
+
+		_emit_context_audit(
+			tenant_id=tenant_id,
+			user_id=str(user_id),
+			project_id=project_id,
+			context_id=context_id,
+			event_type="project.context.deleted",
+			message="Project context deleted.",
+		)
+
+		return result
+	except NotFoundError as e:
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else "Not found"),
+		) from e
+	except HTTPException:
+		raise
+	except Exception as e:
+		logger.error("Unexpected error while deleting project context: %s", e, exc_info=True)
+		raise HTTPException(
+			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+			detail="Failed to delete project context",
+		) from e
+
+
+@router.get(
+	"/{project_id}/context/{context_id}/attachment-url",
+	status_code=status.HTTP_200_OK,
+)
+async def get_context_attachment_presigned_url(
+	project_id: UUID,
+	context_id: UUID,
+	object_path: str = Query(..., description="MinIO object_path of the canvas attachment"),
+	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+	"""Return a short-lived presigned download URL for a canvas-only context attachment."""
+	try:
+		tenant_id, _user_id = extract_tenant_and_user(credentials)
+		context = get_project_context(
+			tenant_id=tenant_id,
+			project_id=project_id,
+			context_id=context_id,
+		)
+		# Security: verify the requested object_path belongs to this context.
+		# Attachments may store the path under "canvas_minio_path" or legacy "object_path".
+		attachment_paths = {
+			str(att.get("canvas_minio_path") or att.get("object_path") or "").strip()
+			for att in (context.attachments or [])
+			if att.get("canvas_minio_path") or att.get("object_path")
+		}
+		if object_path not in attachment_paths:
+			raise HTTPException(
+				status_code=status.HTTP_404_NOT_FOUND,
+				detail="Attachment not found in this context",
+			)
+		bucket = settings.minio_bucket_name or "canvas-bucket"
+		minio_client = _get_canvas_minio_client()
+		presigned_url = await run_in_threadpool(
+			minio_client.generate_presigned_url,
+			bucket,
+			object_path,
+			3600,
+		)
+		return {"presigned_url": presigned_url, "object_name": object_path}
+	except HTTPException:
+		raise
+	except NotFoundError as e:
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail=_humanize_error_detail(e.message if hasattr(e, "message") else "Not found"),
+		) from e
+	except Exception as e:
+		logger.error("Unexpected error generating context attachment URL: %s", e, exc_info=True)
+		raise HTTPException(
+			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+			detail="Failed to generate download URL",
+		) from e
+
 
 @router.put("/context/edit/{context_id}", response_model=ProjectContextUpdateResponse)
 async def edit_context(

@@ -1,7 +1,5 @@
 """Service layer for project creation (POST /v1/projects/)."""
 
-import base64
-import hashlib
 import logging
 import os
 import re
@@ -10,7 +8,6 @@ from typing import Optional
 from uuid import UUID, uuid4
 
 import requests
-from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
@@ -51,83 +48,6 @@ logger = logging.getLogger(__name__)
 PROJECT_ACCESS_TOUCH_DEBOUNCE_SECONDS = 60
 
 _EM_PROJECT_ID_PATTERN = re.compile(r"^PR_\d{6}_\d{2}$")
-_ENCRYPTED_SECRET_PREFIX = "enc:v1:"
-_PAT_CIPHER_UNINITIALIZED = object()
-_pat_cipher: Fernet | None | object = _PAT_CIPHER_UNINITIALIZED
-
-
-def _get_pat_cipher() -> Fernet | None:
-    """Return PAT encryption cipher from env, or None if not configured.
-    
-    Tries PROJECT_TOKEN_ENCRYPTION_KEY first; if not available, derives a key from
-    KEYCLOAK_CLIENT_SECRET. Both must be valid Fernet keys or derivable to one.
-    """
-    global _pat_cipher
-    if _pat_cipher is not _PAT_CIPHER_UNINITIALIZED:
-        return _pat_cipher  # type: ignore[return-value]
-
-    key = (os.getenv("PROJECT_TOKEN_ENCRYPTION_KEY", "") or "").strip()
-    
-    if not key:
-        keycloak_secret = (os.getenv("KEYCLOAK_CLIENT_SECRET", "") or "").strip()
-        if keycloak_secret:
-            digest = hashlib.sha256(keycloak_secret.encode("utf-8")).digest()
-            key = base64.urlsafe_b64encode(digest).decode("utf-8")
-    
-    if not key:
-        _pat_cipher = None
-        return None
-
-    try:
-        _pat_cipher = Fernet(key.encode("utf-8"))
-    except Exception as exc:
-        logger.error(
-            "Invalid encryption key; PAT encryption/decryption disabled: %s",
-            exc,
-        )
-        _pat_cipher = None
-
-    return _pat_cipher  # type: ignore[return-value]
-
-
-def _encrypt_pat_token(token: str) -> str:
-    """Encrypt PAT token before persistence."""
-    raw = (token or "").strip()
-    if not raw:
-        return ""
-    if raw.startswith(_ENCRYPTED_SECRET_PREFIX):
-        return raw
-
-    cipher = _get_pat_cipher()
-    if cipher is None:
-        raise ValidationError(
-            "PAT token encryption key is not configured on the server"
-        )
-
-    encrypted = cipher.encrypt(raw.encode("utf-8")).decode("utf-8")
-    return f"{_ENCRYPTED_SECRET_PREFIX}{encrypted}"
-
-
-def _decrypt_pat_token(token: str) -> str:
-    """Decrypt PAT token at runtime for internal service use only."""
-    raw = (token or "").strip()
-    if not raw:
-        return ""
-    if not raw.startswith(_ENCRYPTED_SECRET_PREFIX):
-        # Backward compatibility for legacy plaintext rows.
-        return raw
-
-    cipher = _get_pat_cipher()
-    if cipher is None:
-        logger.error("PAT token is encrypted but PROJECT_TOKEN_ENCRYPTION_KEY is missing")
-        return ""
-
-    encrypted_payload = raw[len(_ENCRYPTED_SECRET_PREFIX) :]
-    try:
-        return cipher.decrypt(encrypted_payload.encode("utf-8")).decode("utf-8")
-    except InvalidToken:
-        logger.error("Failed to decrypt PAT token: invalid token payload")
-        return ""
 
 
 def _ensure_tenant_exists(session: Session, tenant_id: str) -> None:
@@ -276,51 +196,6 @@ def list_project_chat_sessions_for_project(
     return items
 
 
-def list_project_journeys_for_project(
-    session: Session,
-    project_id: UUID,
-    *,
-    visible_to_user_id: str | None = None,
-) -> list[ProjectJourneyInfo]:
-    """List journeys for a project.
-
-    When `visible_to_user_id` is None, every journey on the project is returned
-    (AC5 — Project Owner governance view).
-
-    When `visible_to_user_id` is a user id, only journeys the user is explicitly
-    assigned to via `journey_collaborator` are returned (AC6 — Editor/Member
-    visibility is restricted to their assigned journeys).
-    """
-    stmt = select(Journey).where(Journey.project_id == project_id)
-    if visible_to_user_id is not None:
-        assigned_journey_ids = session.exec(
-            select(JourneyCollaborator.journey_id).where(
-                JourneyCollaborator.project_id == project_id,
-                JourneyCollaborator.user_id == visible_to_user_id,
-            )
-        ).all()
-        ids = {jid for jid in assigned_journey_ids if jid is not None}
-        if not ids:
-            return []
-        stmt = stmt.where(Journey.journey_id.in_(ids))
-
-    journeys = list(session.exec(stmt).all())
-    journeys.sort(
-        key=lambda j: (j.updated_at or j.created_at or datetime.min.replace(tzinfo=timezone.utc)),
-        reverse=True,
-    )
-    return [
-        ProjectJourneyInfo(
-            journey_id=j.journey_id,
-            status=j.status,
-            summary=j.summary,
-            created_at=j.created_at,
-            updated_at=j.updated_at,
-        )
-        for j in journeys
-    ]
-
-
 def _build_project_context_entities(session: Session, project: Project) -> list[ProjectContextEntityResponse]:
     """Return project contexts as full entities, preserving project.context order when possible."""
     context_rows = session.exec(
@@ -362,31 +237,6 @@ def _extract_em_project_id(em_response: dict) -> str:
         )
 
     return em_project_id
-
-
-def _sanitize_external_config_for_response(external_config: object) -> dict | None:
-    """Return external_config safe for API responses (never expose secrets)."""
-    if not isinstance(external_config, dict):
-        return None
-
-    safe_external_config = dict(external_config)
-    itsm_config = safe_external_config.get("itsm")
-    if isinstance(itsm_config, dict):
-        safe_itsm_config = dict(itsm_config)
-        raw_token = (
-            safe_itsm_config.get("github_token")
-            or safe_itsm_config.get("token")
-            or safe_itsm_config.get("pat_token")
-            or ""
-        )
-        has_github_token = bool(str(raw_token).strip())
-        safe_itsm_config.pop("github_token", None)
-        safe_itsm_config.pop("token", None)
-        safe_itsm_config.pop("pat_token", None)
-        safe_itsm_config["has_github_token"] = has_github_token
-        safe_external_config["itsm"] = safe_itsm_config
-
-    return safe_external_config
 
 
 def _initialize_em_project(
@@ -528,17 +378,14 @@ def create_project(
         if is_duplicate_project_name(tenant_id, normalized_project_name):
             raise ValidationError("A project with the same name already exists.")
 
-        is_itsm = (request.project_type or "").strip().lower() == "itsm"
-        if is_itsm:
-            em_project_id = f"ITSM:{tenant_id}:{user_id}"
-        else:
-            em_response = _initialize_em_project(
-                access_token=access_token,
-                project_name=normalized_project_name,
-                project_description=request.project_description,
-                x_api_key=x_api_key,
-            )
-            em_project_id = _extract_em_project_id(em_response)
+        # Initialize the project in EM before persisting local project data.
+        em_response = _initialize_em_project(
+            access_token=access_token,
+            project_name=normalized_project_name,
+            project_description=request.project_description,
+            x_api_key=x_api_key,
+        )
+        em_project_id = _extract_em_project_id(em_response)
         
         with Session(engine) as session:
             # Validate dates
@@ -629,19 +476,6 @@ def create_project(
                         journey.project_id = project_id
                         session.add(journey)
 
-            if is_itsm and request.itsm_config is not None:
-                project.external_config = {
-                    **(project.external_config or {}),
-                    "itsm": {
-                        "github_url": request.itsm_config.github_url,
-                        "github_branch": request.itsm_config.github_branch,
-                        "github_token": _encrypt_pat_token(
-                            request.itsm_config.github_token
-                        ),
-                    },
-                }
-                session.add(project)
-
             session.commit()
             chat_sessions = list_project_chat_sessions_for_project(session, project_id, tenant_id)
             return project_id, em_project_id, chat_sessions
@@ -718,65 +552,9 @@ def update_project(
                 project.agent_selection_policy = request.agent_selection_policy
 
             if "team_members" in provided:
-                project.team_members = _build_team_members_jsonb( 
+                project.team_members = _build_team_members_jsonb(
                     [member.model_dump() for member in request.team_members]
                 )
-
-            if "itsm_config" in provided and request.itsm_config is not None:
-                existing_itsm_config = {}
-                if isinstance(project.external_config, dict):
-                    maybe_itsm = project.external_config.get("itsm")
-                    if isinstance(maybe_itsm, dict):
-                        existing_itsm_config = maybe_itsm
-
-                incoming_token = (request.itsm_config.github_token or "").strip()
-                preserved_token = (
-                    _encrypt_pat_token(incoming_token)
-                    if incoming_token
-                    else str(
-                        existing_itsm_config.get("github_token")
-                        or existing_itsm_config.get("token")
-                        or existing_itsm_config.get("pat_token")
-                        or ""
-                    )
-                )
-
-                project.external_config = {
-                    **(project.external_config or {}),
-                    "itsm": {
-                        "github_url": request.itsm_config.github_url,
-                        "github_branch": request.itsm_config.github_branch,
-                        "github_token": preserved_token,
-                    },
-                }
-
-            if "itsm_config" in provided and request.itsm_config is not None:
-                existing_itsm_config = {}
-                if isinstance(project.external_config, dict):
-                    maybe_itsm = project.external_config.get("itsm")
-                    if isinstance(maybe_itsm, dict):
-                        existing_itsm_config = maybe_itsm
-
-                incoming_token = (request.itsm_config.github_token or "").strip()
-                preserved_token = (
-                    _encrypt_pat_token(incoming_token)
-                    if incoming_token
-                    else str(
-                        existing_itsm_config.get("github_token")
-                        or existing_itsm_config.get("token")
-                        or existing_itsm_config.get("pat_token")
-                        or ""
-                    )
-                )
-
-                project.external_config = {
-                    **(project.external_config or {}),
-                    "itsm": {
-                        "github_url": request.itsm_config.github_url,
-                        "github_branch": request.itsm_config.github_branch,
-                        "github_token": preserved_token,
-                    },
-                }
 
             project.updated_at = datetime.now(timezone.utc)
 
@@ -808,6 +586,72 @@ def update_project(
     except Exception as e:
         logger.error("Error updating project: %s", e, exc_info=True)
         raise ValidationError("Unable to update project due to an internal error")
+
+
+def list_project_journeys_for_project(
+    session: Session,
+    project_id: UUID,
+    *,
+    visible_to_user_id: str | None = None,
+) -> list[ProjectJourneyInfo]:
+    """List journeys for a project.
+
+    When `visible_to_user_id` is None, every journey on the project is returned.
+    When provided, only journeys the user is explicitly assigned to are returned.
+    """
+    stmt = select(Journey).where(Journey.project_id == project_id)
+    if visible_to_user_id is not None:
+        assigned_journey_ids = session.exec(
+            select(JourneyCollaborator.journey_id).where(
+                JourneyCollaborator.project_id == project_id,
+                JourneyCollaborator.user_id == visible_to_user_id,
+            )
+        ).all()
+        ids = {jid for jid in assigned_journey_ids if jid is not None}
+        if not ids:
+            return []
+        stmt = stmt.where(Journey.journey_id.in_(ids))
+
+    journeys = list(session.exec(stmt).all())
+    journeys.sort(
+        key=lambda j: (j.updated_at or j.created_at or datetime.min.replace(tzinfo=timezone.utc)),
+        reverse=True,
+    )
+    return [
+        ProjectJourneyInfo(
+            journey_id=j.journey_id,
+            status=j.status,
+            summary=j.summary,
+            created_at=j.created_at,
+            updated_at=j.updated_at,
+        )
+        for j in journeys
+    ]
+
+
+def _sanitize_external_config_for_response(external_config: object) -> dict | None:
+    """Return external_config safe for API responses (never expose secrets)."""
+    if not isinstance(external_config, dict):
+        return None
+
+    safe_external_config = dict(external_config)
+    itsm_config = safe_external_config.get("itsm")
+    if isinstance(itsm_config, dict):
+        safe_itsm_config = dict(itsm_config)
+        raw_token = (
+            safe_itsm_config.get("github_token")
+            or safe_itsm_config.get("token")
+            or safe_itsm_config.get("pat_token")
+            or ""
+        )
+        has_github_token = bool(str(raw_token).strip())
+        safe_itsm_config.pop("github_token", None)
+        safe_itsm_config.pop("token", None)
+        safe_itsm_config.pop("pat_token", None)
+        safe_itsm_config["has_github_token"] = has_github_token
+        safe_external_config["itsm"] = safe_itsm_config
+
+    return safe_external_config
 
 
 def get_project_entity(
@@ -936,7 +780,7 @@ def get_project_context_for_ih(
                 return {}
 
             # Build documents list from project contexts
-            documents: list[dict] = []
+            documents = []
             context_rows = session.exec(
                 select(ProjectContext).where(ProjectContext.project_id == project_id)
             ).all()
@@ -1049,9 +893,6 @@ def get_user_itsm_project(
     remediation.
     """
     with Session(engine) as session:
-        # Fetch all non-deleted ITSM projects for the tenant, then filter
-        # by access in Python — mirrors _project_has_access and handles the
-        # team_members JSONB store that is the primary membership mechanism.
         all_stmt = (
             select(Project)
             .where(Project.tenant_id == tenant_id)
