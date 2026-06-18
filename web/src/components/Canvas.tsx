@@ -128,6 +128,8 @@ type DocTab = {
   isProjects?: boolean;
   isFavorites?: boolean;
   isDashboard?: boolean;
+  isAmsDashboard?: boolean;
+  isUserDashboard?: boolean;
   isAgentCreation?: boolean;
   isAgents?: boolean;
 };
@@ -3284,9 +3286,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               Loading journey flow...
                             </Typography>
                           </div>
-                        ) : pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
-                          <CanvasWorkspaceView />
-                        ) : isAskModeSession ? (
+                        ) : pendingChatBindingTabRef.current ? null : isAskModeSession ? (
                           <div className="flex min-h-0 flex-1" />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView

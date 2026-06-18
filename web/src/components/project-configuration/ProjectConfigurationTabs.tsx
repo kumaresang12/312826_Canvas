@@ -1434,17 +1434,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_end_date: formData.endDate
             ? toIsoDateTimeOrNull(formData.endDate)
             : null,
-        };
-
-        if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
-          updatePayload.itsm_config = {
-            github_url: (formData.githubRepoLink || "").trim(),
-            github_branch: (formData.branchName || "").trim(),
-            github_token: (formData.patToken || "").trim(),
-          };
-        }
-
-        await updateProject(editProjectId, updatePayload);
+        });
         await deleteRemovedContexts(editProjectId, formData.context);
         await syncEditedContexts(
           editProjectId,
