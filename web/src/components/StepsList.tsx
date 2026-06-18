@@ -24,6 +24,7 @@ import {
   useDraftStreamStore,
   useRightPanel,
   useStrategyFlowStore,
+  useTabContentStore,
 } from "../stores";
 import { useIsStepLocked } from "../stores/stepProgressStore";
 import type {
@@ -170,6 +171,9 @@ const StepsList: FC<StepsListProps> = ({
   } = useStrategyFlowStore();
   const { hasCreatedProject: _hasCreatedProject, projects } = useProjects();
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const journeyStatusForChat = useTabContentStore((s) =>
+    chatSessionId ? (s.contentByChatId[chatSessionId]?.journeyStatus ?? null) : null,
+  );
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
   const getJourneyDraft = useGetJourneyDraft();
@@ -227,9 +231,12 @@ const StepsList: FC<StepsListProps> = ({
     const fromStore = storeDocument?.steps?.find((s) => s.id === resolvedActiveStepId) ?? null;
     return fromStore ?? stepFallback ?? null;
   }, [storeDocument, resolvedActiveStepId, stepFallback]);
+  const isJourneyExecutionCompleted =
+    String(journeyStatusForChat ?? "").trim().toLowerCase() === "execution_completed";
   const isStepLocked = useIsStepLocked(
     step ? { stepUuid: step.stepUuid, id: step.id, stepIndex: step.stepIndex, status: step.status } : null,
   );
+  const isReadOnly = isStepLocked || isJourneyExecutionCompleted;
   const stepDraftKey = useMemo(
     () => withSelectionToken(getStepDraftKey(step), selectionToken),
     [step, selectionToken],
@@ -405,13 +412,13 @@ const StepsList: FC<StepsListProps> = ({
   // A pending (un-committed) agent selection also counts as an unsaved change.
   // Locked steps are read-only, so they can never be dirty.
   const hasUnsavedChanges = useMemo(() => {
-    if (!step || isStepLocked) return false;
+    if (!step || isReadOnly) return false;
     if (pendingMappedAgent !== undefined) return true;
     return !isStepOverviewFormDataEqual(
       overviewFormData,
       buildStepOverviewFormData(step),
     );
-  }, [step, isStepLocked, overviewFormData, pendingMappedAgent]);
+  }, [step, isReadOnly, overviewFormData, pendingMappedAgent]);
 
   // If executionMode switches to human, ensure agent tab is not active
   useEffect(() => {
@@ -457,6 +464,7 @@ const StepsList: FC<StepsListProps> = ({
             step={step}
             steps={availableSteps}
             stepExecutionStartedAt={selectedStepExecution?.execution_started_at}
+            isReadOnly={isReadOnly}
           />
         );
       case "agent":
@@ -483,6 +491,7 @@ const StepsList: FC<StepsListProps> = ({
             onMembersChange={(m) =>
               handleStepUsersUpdate(m as StrategyFlowStep["users"])
             }
+            isReadOnly={isReadOnly}
             onRegisterSave={(fn) => {
               assignSaveRef.current = fn;
               console.debug(
@@ -524,6 +533,7 @@ const StepsList: FC<StepsListProps> = ({
   };
 
   const handleSave = useCallback(async () => {
+    if (isReadOnly) return;
     const stepId = step?.id;
     if (!stepId) return;
 
@@ -656,6 +666,7 @@ const StepsList: FC<StepsListProps> = ({
     getJourneyDraft,
     setContentProps,
     postCustomMessage,
+    isReadOnly,
   ]);
 
   // Close (X) handler: if there are unsaved edits, ask for confirmation first;
@@ -780,9 +791,9 @@ const StepsList: FC<StepsListProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSave()}
-                disabled={isSaving || isStepLocked}
-                aria-label={isStepLocked ? "Step is locked (completed or in-progress)" : isSaving ? "Saving step" : "Save step"}
-                title={isStepLocked ? "Cannot edit a completed or in-progress step" : undefined}
+                disabled={isSaving || isReadOnly}
+                aria-label={isReadOnly ? "Step is locked (completed or in-progress)" : isSaving ? "Saving step" : "Save step"}
+                title={isReadOnly ? "Cannot edit a completed or in-progress step" : undefined}
                 className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed mr-3"
               >
                 <img

@@ -105,6 +105,7 @@ interface StepOverviewProps {
   steps?: Step[];
   step?: { id?: string; mapStepId?: string | null; order?: number } | null;
   stepExecutionStartedAt?: string | null;
+  isReadOnly?: boolean;
 }
 
 const StepOverview: FC<StepOverviewProps> = ({
@@ -113,6 +114,7 @@ const StepOverview: FC<StepOverviewProps> = ({
   steps = [],
   step,
   stepExecutionStartedAt,
+  isReadOnly = false,
 }) => {
   const { stepName, description, stepType, selectedFile } = formData;
   const execution_mode = formData.execution_mode ?? 'agent';
@@ -140,44 +142,52 @@ const StepOverview: FC<StepOverviewProps> = ({
 
   const handleStepNameChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (isReadOnly) return;
       onFormChange({ ...formData, stepName: e.target.value });
     },
-    [formData, onFormChange]
+    [formData, isReadOnly, onFormChange]
   );
 
   const handleDescriptionChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+      if (isReadOnly) return;
       onFormChange({ ...formData, description: e.target.value });
     },
-    [formData, onFormChange]
+    [formData, isReadOnly, onFormChange]
   );
 
   const handleStepTypeChange = useCallback(
     (value: string, _option: DropdownOption) => {
+      if (isReadOnly) return;
       onFormChange({ ...formData, stepType: value });
     },
-    [formData, onFormChange]
+    [formData, isReadOnly, onFormChange]
   );
 
   const handleMappedStepChange = useCallback(
     (value: string, _option: DropdownOption) => {
+      if (isReadOnly) return;
       onFormChange({
         ...formData,
         mappedStepId: value.trim().length > 0 ? value : undefined,
       });
     },
-    [formData, onFormChange]
+    [formData, isReadOnly, onFormChange]
   );
 
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (isReadOnly) {
+        e.target.value = '';
+        return;
+      }
       const files = e.target.files ? Array.from(e.target.files) : [];
       if (files.length) {
         onFormChange({ ...formData, selectedFile: files[0] });
       }
       e.target.value = '';
     },
-    [formData, onFormChange]
+    [formData, isReadOnly, onFormChange]
   );
 
   const handleDrop = useCallback(
@@ -185,12 +195,13 @@ const StepOverview: FC<StepOverviewProps> = ({
       e.preventDefault();
       e.stopPropagation();
       setIsDragOver(false);
+      if (isReadOnly) return;
       const files = getFilesFromDataTransfer(e.dataTransfer);
       if (files.length) {
         onFormChange({ ...formData, selectedFile: files[0] });
       }
     },
-    [formData, onFormChange]
+    [formData, isReadOnly, onFormChange]
   );
 
   const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
@@ -204,8 +215,9 @@ const StepOverview: FC<StepOverviewProps> = ({
   const handleDragEnter = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isReadOnly) return;
     setIsDragOver(true);
-  }, []);
+  }, [isReadOnly]);
 
   const handleDragLeave = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -219,12 +231,14 @@ const StepOverview: FC<StepOverviewProps> = ({
   }, []);
 
   const handleBrowseClick = useCallback(() => {
+    if (isReadOnly) return;
     fileInputRef.current?.click();
-  }, []);
+  }, [isReadOnly]);
 
   const handleRemoveFile = useCallback(() => {
+    if (isReadOnly) return;
     onFormChange({ ...formData, selectedFile: null });
-  }, [formData, onFormChange]);
+  }, [formData, isReadOnly, onFormChange]);
 
   useEffect(() => {
     const preventFileDropDefault = (e: DragEvent) => {
@@ -302,6 +316,7 @@ const StepOverview: FC<StepOverviewProps> = ({
               type="text"
               value={stepName}
               onChange={handleStepNameChange}
+              disabled={isReadOnly}
               aria-required
               className="w-full h-10 rounded-md border border-border-default bg-bg-white text-body-sm text-text-primary"
             />
@@ -318,6 +333,7 @@ const StepOverview: FC<StepOverviewProps> = ({
                   name="execution-mode"
                   value="agent"
                   checked={execution_mode === 'agent'}
+                  disabled={isReadOnly}
                   onChange={() => onFormChange({ ...formData, execution_mode: 'agent' })}
                 />
                 <span className="select-none">Agent</span>
@@ -328,6 +344,7 @@ const StepOverview: FC<StepOverviewProps> = ({
                   name="execution-mode"
                   value="human"
                   checked={execution_mode === 'human'}
+                  disabled={isReadOnly}
                   onChange={() => onFormChange({ ...formData, execution_mode: 'human' })}
                 />
                 <span className="select-none">Human</span>
@@ -346,6 +363,7 @@ const StepOverview: FC<StepOverviewProps> = ({
           className={`${inputLikeClass} min-h-[5rem] resize-y`}
           value={description}
           onChange={handleDescriptionChange}
+          disabled={isReadOnly}
           rows={3}
         />
       </div>
@@ -361,6 +379,7 @@ const StepOverview: FC<StepOverviewProps> = ({
             value={stepType}
             placeholder=""
             onChange={handleStepTypeChange}
+            disabled={isReadOnly}
             className="[&>div>div]:bg-bg-white [&>div>div]:text-body-sm [&>div>div]:text-text-primary [&>div>div]:font-normal [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
           />
         </div>
@@ -374,6 +393,7 @@ const StepOverview: FC<StepOverviewProps> = ({
             value={mappedStepId}
             placeholder="None"
             onChange={handleMappedStepChange}
+            disabled={isReadOnly}
             className="[&>div>div]:bg-bg-white [&>div>div]:text-body-sm [&>div>div]:text-text-primary [&>div>div]:font-normal [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
           />
         </div>
@@ -411,13 +431,16 @@ const StepOverview: FC<StepOverviewProps> = ({
           className="hidden"
           accept={ACCEPT_PLACEHOLDER}
           onChange={handleFileSelect}
+          disabled={isReadOnly}
           aria-label="Upload documents"
         />
         <div
           role="button"
-          tabIndex={0}
+          tabIndex={isReadOnly ? -1 : 0}
+          aria-disabled={isReadOnly}
           onClick={handleBrowseClick}
           onKeyDown={(e) => {
+            if (isReadOnly) return;
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               handleBrowseClick();
@@ -425,9 +448,9 @@ const StepOverview: FC<StepOverviewProps> = ({
           }}
           className={`
             flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-bg-white px-4 py-6 min-h-[4.5rem]
-            transition-colors duration-150 cursor-pointer
+            transition-colors duration-150
             ${isDragOver ? 'border-border-focus bg-bg-hover-light' : ''}
-            hover:bg-bg-hover-light
+            ${isReadOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-bg-hover-light'}
           `}
           aria-label="Drag and drop files or click to browse"
         >
@@ -460,6 +483,7 @@ const StepOverview: FC<StepOverviewProps> = ({
                 size="xs"
                 variant="minimal"
                 shape="rounded"
+                disabled={isReadOnly}
                 className="ml-1 text-text-secondary hover:bg-bg-hover-light"
                 onClick={(e) => {
                   e.stopPropagation();

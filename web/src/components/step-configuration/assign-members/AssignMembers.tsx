@@ -13,6 +13,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   taskMeta,
   onSaveSuccess,
   onRegisterSave,
+  isReadOnly = false,
 }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const {
@@ -54,6 +55,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
 
   const teamMembers = members;
   const isProjectMissing = !hasProjectContext;
+  const isInteractionDisabled = isProjectMissing || isReadOnly;
 
   return (
     <div className="flex flex-col bg-[var(--color-bg-white)] font-sans">
@@ -75,7 +77,11 @@ const AssignMembers: FC<AssignMembersProps> = ({
             </div>
             <button
               type="button"
-              onClick={openCreateProjectConfiguration}
+              onClick={() => {
+                if (isInteractionDisabled) return;
+                openCreateProjectConfiguration();
+              }}
+              disabled={isInteractionDisabled}
               className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-3 text-helper font-medium text-white transition-opacity hover:opacity-90"
             >
               Create Project
@@ -99,14 +105,14 @@ const AssignMembers: FC<AssignMembersProps> = ({
             <input
               id={inputId}
               value={query}
-              disabled={isProjectMissing}
+              disabled={isInteractionDisabled}
               onChange={(event) => {
-                if (isProjectMissing) return;
+                if (isInteractionDisabled) return;
                 setQuery(event.target.value);
                 if (event.target.value.trim() !== '') setShowDropdown(true);
               }}
               onFocus={() => {
-                if (isProjectMissing) return;
+                if (isInteractionDisabled) return;
                 if (query.trim() !== '' || filteredUsers.length > 0) setShowDropdown(true);
               }}
               placeholder="Search by name or email"
@@ -114,7 +120,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
             />
           </div>
 
-          {!isProjectMissing && showDropdown && (
+          {!isInteractionDisabled && showDropdown && (
             <div className="absolute top-full left-0 right-0 z-50 mt-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-lg overflow-hidden">
               <div className="flex max-h-48 flex-col gap-1 overflow-y-auto p-2">
                 {filteredUsers.length === 0 ? (
@@ -165,7 +171,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                 <button
                   type="button"
                   onClick={handleAdd}
-                  disabled={selectedIds.length === 0}
+                  disabled={isInteractionDisabled || selectedIds.length === 0}
                   className="rounded bg-[var(--color-primary)] px-4 py-1 text-sm font-medium text-white hover:bg-[var(--color-primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                 >
                   Add
@@ -206,13 +212,13 @@ const AssignMembers: FC<AssignMembersProps> = ({
                       onChange={(value) => handleRoleChange(member.id, value as MemberRole)}
                       className="w-full"
                       placeholder="Select Role"
-                      disabled={isProjectMissing}
+                      disabled={isInteractionDisabled}
                     />
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={isProjectMissing}
+                      disabled={isInteractionDisabled}
                       aria-label={`Set due date for ${member.name}`}
                       onClick={(event) => openDatePicker(event, member)}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-[var(--color-bg-muted-alt)] hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
@@ -222,7 +228,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                   </div>
                   <button
                     type="button"
-                    disabled={isProjectMissing}
+                    disabled={isInteractionDisabled}
                     onClick={() => handleRemove(member.id)}
                     aria-label={`Remove ${member.name}`}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-[var(--color-bg-muted-alt)] hover:text-danger disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
