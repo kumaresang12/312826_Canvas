@@ -158,3 +158,9 @@ docker-compose.override.yml
 # ─────────────────────────────────────────────────────────────────────────────
 # .github/ is tracked (not ignored) to preserve remote workflows
 
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Claude Code — ignore local state, but track shared slash commands
+# ─────────────────────────────────────────────────────────────────────────────
+.claude/*
+!.claude/commands/
