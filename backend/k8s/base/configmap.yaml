@@ -150,6 +150,7 @@ data:
   ASK_MODE_ICON_BASE_PATH: "/riai/canvas-assets"
   GITLAB_PRIVATE_TOKEN: "${GITLAB_PRIVATE_TOKEN}"
   GITHUB_URL: "${GITHUB_URL}"
+  GIT_PAT_TOKEN: "${GIT_PAT_TOKEN}"
 
   # ==========================================================================
   # Help & Support asset storage (uses MinIO for S3-compatible storage)
