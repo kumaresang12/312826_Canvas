@@ -21,7 +21,7 @@ export type { LandingPageProps } from './components/LandingPage';
 
 // Sidebar — dumb presentational sidebar chrome with collapse logic.
 // Shell consumers: feed nav items via the nav prop using @riai/canvas-shell SidebarNavItem.
-// riai-ui: wrap this and add a children slot for projects/chats.
+// construct-ui: wrap this and add a children slot for projects/chats.
 export { Sidebar } from './components/Sidebar';
 export type { SidebarProps, SidebarUser } from './components/Sidebar';
 

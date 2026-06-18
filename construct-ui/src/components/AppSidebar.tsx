@@ -5,7 +5,7 @@ import { SidebarNavItem } from '@riai/canvas-shell';
 import { useAuth } from '@riai/canvas-contracts';
 
 /**
- * riai-ui's smart sidebar — uses the dumb @riai/canvas-ui Sidebar for the chrome
+ * construct-ui's smart sidebar — uses the dumb @riai/canvas-ui Sidebar for the chrome
  * and wires it to real auth + router. Nav items are defined here (not driven
  * by the plugin registry, unlike the shell's default Sidebar).
  *

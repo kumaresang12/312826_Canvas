@@ -3,7 +3,7 @@ import { Layout } from '@riai/canvas-shell';
 import { AppSidebar } from './AppSidebar';
 
 /**
- * riai-ui's layout — the shell's chrome with the riai-specific AppSidebar.
+ * construct-ui's layout — the shell's chrome with the riai-specific AppSidebar.
  * Pass this to <AppRoutes layout={AppLayout} /> so plugin pages render inside
  * the correct chrome.
  */

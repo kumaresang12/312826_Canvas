@@ -1,7 +1,7 @@
 import sharedTailwindConfig from '../web/library/tailwind.config.js';
 
 /**
- * Tailwind config for riai-ui.
+ * Tailwind config for construct-ui.
  *
  * INTERIM: the legacy `web` app is referenced from ../web (the source of truth), so
  * Tailwind must scan ../web/src + ../web/library/components for classes, using the

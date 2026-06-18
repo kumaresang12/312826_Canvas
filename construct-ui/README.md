@@ -1,4 +1,4 @@
-# Riai Ui
+# Construct UI
 
 A Canvas shell application. **Full docs in [`docs/`](./docs/README.md)** —
 architecture, building a plugin, and customising the shell.
@@ -30,6 +30,6 @@ plugin-driven sidebar, and page layouts — out of the box.
 - **Pick a page style** per route with `RouteDefinition.layout`:
   `'standard'` (white card) | `'centered'` | `'full-bleed'`.
 - **Override a page style** globally:
-  `componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'riai-ui')`.
+  `componentOverrideRegistry.register('StandardPageLayout', MyPanel, 'construct-ui')`.
 - **Replace the whole chrome**: write a component that renders `<Outlet />`
   and pass it — `<AppRoutes layout={MyLayout} />`.

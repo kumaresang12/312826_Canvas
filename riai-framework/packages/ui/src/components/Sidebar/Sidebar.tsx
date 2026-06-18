@@ -17,7 +17,7 @@ export interface SidebarProps {
    */
   nav?: React.ReactNode;
   /**
-   * Scrollable middle content — riai-ui uses this for projects/chats lists.
+   * Scrollable middle content — construct-ui uses this for projects/chats lists.
    * When provided, the nav section stays at natural height and this section
    * fills the remaining space with overflow-y: auto.
    */
@@ -28,7 +28,7 @@ export interface SidebarProps {
   onProfileClick?: () => void;
   /**
    * localStorage key for collapse state persistence.
-   * Override per-app so shell and riai-ui don't share the same key.
+   * Override per-app so shell and construct-ui don't share the same key.
    */
   storageKey?: string;
 }

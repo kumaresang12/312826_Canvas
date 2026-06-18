@@ -1,6 +1,6 @@
 /**
  * Co-located test for the legacy ProtectedRoute shim (seed test that also validates the
- * riai-ui jsdom + React Testing Library + react-router setup). The shim gates on the
+ * construct-ui jsdom + React Testing Library + react-router setup). The shim gates on the
  * shell's auth: render children when authenticated, redirect to the login landing ('/')
  * when not, render nothing while loading.
  */

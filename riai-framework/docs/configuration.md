@@ -20,7 +20,7 @@ const apiUrl   = getConfig('VITE_CANVAS_API_URL');
 > **Legacy RIAI fallback.** For keys that have a RIAI equivalent (currently
 > `VITE_CANVAS_API_URL` ← `VITE_API_BASE_URL`), `getConfig` also falls back to the
 > legacy `window.__RIAI_CONFIG__` / `import.meta.env` value. This lets a single
-> deployment ConfigMap feed both the old `web` app and the new `riai-ui` product during the transition.
+> deployment ConfigMap feed both the old `web` app and the new `construct-ui` product during the transition.
 
 ---
 
