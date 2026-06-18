@@ -256,13 +256,19 @@ def _extract_step_description(step: dict) -> str:
     if not isinstance(step, dict):
         return ""
     # Prefer canonical editable field first; legacy aliases can be stale copies.
-    return (
-        step.get("description")
-        or step.get("stepDescription")
-        or step.get("step_description")
-        or step.get("Description")
-        or ""
-    )
+    for field_name in ("description", "stepDescription", "step_description", "Description"):
+        if field_name in step and step.get(field_name) is not None:
+            return step.get(field_name)
+    return ""
+
+
+def _step_description_present(step: dict) -> bool:
+    if not isinstance(step, dict):
+        return False
+    for field_name in ("description", "stepDescription", "step_description", "Description"):
+        if field_name in step:
+            return True
+    return False
 
 
 def _extract_step_phase(step: dict) -> str:
@@ -500,11 +506,14 @@ def _merge_generated_step_into_requested_step(
         or _extract_step_name(existing)
         or f"Step {step_index}"
     )
-    description = (
-        _extract_step_description(base)
-        or _extract_step_description(generated)
-        or _extract_step_description(existing)
-    )
+    if _step_description_present(base):
+        description = _extract_step_description(base)
+    elif _step_description_present(generated):
+        description = _extract_step_description(generated)
+    elif _step_description_present(existing):
+        description = _extract_step_description(existing)
+    else:
+        description = ""
 
     base["id"] = resolved_id
     base["title"] = title
