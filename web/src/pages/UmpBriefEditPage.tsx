@@ -1724,7 +1724,7 @@ export default function UmpBriefEditPage() {
                       </div>
                     </div>
                   ) : done ? (
-                    <p className="text-sm text-ink-700 leading-relaxed">{objective}</p>
+                    <p className="text-sm text-ink-700 leading-relaxed break-words">{objective}</p>
                   ) : isStreaming ? (
                     <div className="space-y-2">
                       <div className="h-3 w-full shimmer rounded" />
@@ -2212,7 +2212,7 @@ export default function UmpBriefEditPage() {
                        it directly with dangerouslySetInnerHTML. */
                     <div>
                       <div
-                        className="tiptap-rendered text-sm text-ink-700 leading-relaxed"
+                        className="tiptap-rendered text-sm text-ink-700 leading-relaxed break-words"
                         dangerouslySetInnerHTML={{ __html: competitiveContext }}
                       />
                       {attachments.competitiveContext.length > 0 && (
@@ -2318,7 +2318,7 @@ export default function UmpBriefEditPage() {
                        directly via dangerouslySetInnerHTML. */
                     <div>
                       <div
-                        className="tiptap-rendered text-sm text-ink-700 leading-relaxed"
+                        className="tiptap-rendered text-sm text-ink-700 leading-relaxed break-words"
                         dangerouslySetInnerHTML={{ __html: messaging }}
                       />
                       {attachments.messaging.length > 0 && (
