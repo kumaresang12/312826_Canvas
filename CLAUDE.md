@@ -7,23 +7,24 @@ This is the **Canvas web** repo — the browser-facing surface of the RIAI platf
 
 ---
 
-## Agentic workflow commands
+## ⚠️ UMP frontend has carved out of Canvas (RIAI-6534)
 
-This repo carries the team's Claude Code slash commands in `.claude/commands/`, so they work when you run `claude` from **inside this repo** — no workspace-root symlink needed.
+The UMP brief/insights frontend **has carved out of this repo** into its own Canvas-shell
+**guest plugin**, `@riai/ump-web`, which now lives in the **`312826_ump` monorepo** under
+[`web/`](https://github.com/Accenture-NEU/312826_ump/tree/dev/web) (alongside the FastAPI
+backend under `backend/`). Carve-out branch: `feat/RIAI-6534-ump-frontend-carve-out`
+([312826_ump#53](https://github.com/Accenture-NEU/312826_ump/pull/53)).
 
-> **Source of truth is the PM repo** (`312826_ump-productmanagement/.claude/commands/`). These are synced copies — to change a command, edit it there and run `node agentic-workflow/sync-commands.mjs` from the PM repo. Don't edit the copies here; they'll be overwritten on the next sync.
-
-| Command | What it does |
-|---|---|
-| `/story RIAI-XXX` | Load full Jira + cross-repo context for a story before starting dev work |
-| `/fix-bug RIAI-XXX` | End-to-end single-bug fix: load ticket → branch → fix → verify → transition → hand off to `/open-pr` + `/review-fix` |
-| `/open-pr` | Branch-name check → secret scan → push → create PR → request Copilot review |
-| `/review-fix <pr>` | Fetch Copilot + human review comments, fix the valid ones, reply, resolve threads |
-| `/story-review RIAI-XXX` | PM / tech-lead acceptance review of a dev's branch against the AC |
-
-**Prerequisites:** the commands shell out to the PM repo's PAT-based Jira scripts (`<workspace>/312826_ump-productmanagement/tools/jira-mcp-server/`, MCP is blocked by enterprise policy) and grep sibling repos — so clone the workspace side-by-side per the PM repo's `agentic-workflow/SETUP.md`.
-
-**Repo-specific verify (this repo):** UI / right-rail / card bugs verify in the **preview browser** (`pnpm --filter @reinvention-ai/canvas-web dev`, :3000) — drive `/brief/pending?prompt=<encoded>` to exercise the stream without native typing. Most UMP brief-flow work targets the shared integration branch `feat/RIAI-0000-ump-dev`, **not** `dev` — `/open-pr` defaults to `dev`, so override the base when working brief-flow tickets.
+**For agentic work, this means:**
+- **Do new UMP brief/insights UI work in `312826_ump/web`, not here.** Read its
+  [`web/CLAUDE.md`](https://github.com/Accenture-NEU/312826_ump/blob/dev/web/CLAUDE.md)
+  for the guest-plugin rules (shell-stubs seam, `/ump` basePath, harness-is-not-the-shell).
+- The UMP files in **this** repo (`web/src/pages/Ump*.tsx`, `web/src/components/brief/*`,
+  `web/src/features/agui/*`, `web/src/api/ump-api*`) are the **legacy in-Canvas copy**,
+  **pending decommission** once the guest runs in the real shell. Don't start new feature
+  work against them — changes should land in `312826_ump/web` and be ported, not the reverse.
+- Canvas remains the **host shell** UMP renders inside, and still **calls the UMP API**
+  over HTTP — that integration is unchanged.
 
 ---
 
@@ -41,7 +42,7 @@ This repo carries the team's Claude Code slash commands in `.claude/commands/`, 
 
 | Repo | Local path | Role |
 |---|---|---|
-| [`312826_ump`](https://github.com/Accenture-NEU/312826_ump) | `<workspace>/312826_ump` (run from `dev`) | UMP API (FastAPI) — backend that Canvas calls. The AG-UI streaming work (PR #20, `feat/RIAI-4161-agui-on-sheel`) is merged into `dev`, so `dev` now serves `/v1/briefs:stream` + section-chat directly — no separate worktree needed. |
+| [`312826_ump`](https://github.com/Accenture-NEU/312826_ump) | `<workspace>/312826_ump` (run from `dev`) | **Monorepo** — `backend/` = UMP API (FastAPI) Canvas calls; `web/` = `@riai/ump-web`, the carved-out UMP guest frontend (RIAI-6534, see banner above). `dev` serves `/v1/briefs:stream` + section-chat directly. |
 | [`312826_ump-productmanagement`](https://github.com/Accenture-NEU/312826_ump-productmanagement) | `<workspace>/312826_ump-productmanagement` | Backlog, decisions, design references, planning |
 
 > Local paths above use `<workspace>` as a placeholder — substitute the parent directory where you've cloned the RIAI repos (e.g. `~/code/riai`, `~/work/riai`, etc.).
@@ -93,7 +94,12 @@ The same header is forwarded to the AG-UI stream subscription via `web/src/featu
 
 ---
 
-## Brief flow file map (RIAI-4963 implementation)
+## Brief flow file map (RIAI-4963 implementation) — ⚠️ LEGACY (pending decommission)
+
+> **These files are the in-Canvas copy of the UMP brief flow, now superseded by the
+> carve-out (RIAI-6534).** The canonical home is `312826_ump/web/src` (`@riai/ump-web`).
+> This map is kept for reference until the in-Canvas routes are decommissioned — do **new**
+> brief/insights work in `312826_ump/web`, not against the paths below.
 
 | Path | Responsibility |
 |---|---|
