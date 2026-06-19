@@ -2672,9 +2672,14 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
 
             {/* Expand/Collapse Button */}
             <button
+              type="button"
               className="w-[26px] h-[26px] p-0 rounded-[4px] border hover:bg-[var(--color-bg-muted)] transition-colors flex items-center justify-center"
               style={{ borderColor: phaseStyles.strokeColor }}
               aria-label={isExpanded ? "Collapse phase" : "Expand phase"}
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleExpand();
+              }}
             >
               <img
                 src={img("journey-phase-arrow.svg")}
@@ -2965,10 +2970,13 @@ const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
 const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 180;
 const SECTION_SUBPHASE_COLUMNS = 3;
 
-// Module-level ref to hold the latest onRunStep callback.
-// Needed because React Flow doesn't re-render SectionPhaseNode when node data changes by reference.
+// Module-level refs for callbacks passed into React Flow node data.
+// React Flow may not re-render custom nodes when only function refs in data change.
 const sectionOnRunStepRef: { current: (step: StrategyFlowStep) => void | Promise<void> } = {
   current: (_step: StrategyFlowStep): void => undefined,
+};
+const sectionTogglePhaseExpandRef: { current: (phaseId: string) => void } = {
+  current: (_phaseId: string): void => undefined,
 };
 
 function rectanglesIntersect(
@@ -3137,7 +3145,7 @@ const SectionPhaseNode: React.FC<
         containerRef={(node) => {
           sectionData.phaseCardRefs.current[sectionData.phase.id] = node;
         }}
-        onToggleExpand={() => sectionData.togglePhaseExpand(sectionData.phase.id)}
+        onToggleExpand={() => sectionTogglePhaseExpandRef.current(sectionData.phase.id)}
         onStepClick={sectionData.onStepClick}
         onSubStepClick={sectionData.onSubStepClick}
         onDeleteStep={sectionData.onDeleteStep}
@@ -3542,7 +3550,11 @@ const JourneySectionReactFlowView: React.FC<
     return totalHeight + 96;
   }, [document.phases, expandedPhases, measuredPhaseHeights]);
 
-  const sectionPanHandlers = useDragToPan(sectionContainerRef, isPanModeActive);
+  const sectionPanHandlers = useDragToPan(sectionContainerRef, isPanModeActive, {
+    forwardWheel: true,
+  });
+
+  sectionTogglePhaseExpandRef.current = onToggleExpand;
 
   useEffect(() => {
     if (fitViewRequest <= 0) {
@@ -3810,8 +3822,16 @@ const JourneySectionReactFlowView: React.FC<
           scrollbarWidth: "thin",
           userSelect: marqueeRect ? "none" : undefined,
         }}
-        {...(isPanModeActive ? sectionPanHandlers.overlayProps : {})}
       >
+        {isPanModeActive ? (
+          <div
+            aria-hidden="true"
+            className={`absolute inset-0 z-[20] ${
+              sectionPanHandlers.isDragging ? "cursor-grabbing" : "cursor-grab"
+            }`}
+            {...sectionPanHandlers.overlayProps}
+          />
+        ) : null}
         {marqueeRect && (
           <div
             className="absolute z-50 pointer-events-none"
@@ -3826,9 +3846,7 @@ const JourneySectionReactFlowView: React.FC<
           />
         )}
         <div
-          className={`origin-top-left transition-transform duration-200 px-6 pt-6 pb-24${
-            isPanModeActive ? " pointer-events-none" : ""
-          }`}
+          className="origin-top-left transition-transform duration-200 px-6 pt-6 pb-24"
           style={{
             transform: `scale(${zoomLevel / 100})`,
             transformOrigin: "top left",
@@ -3843,7 +3861,7 @@ const JourneySectionReactFlowView: React.FC<
               onNodeDragStart={onSectionNodeDragStart}
               onNodeDragStop={onSectionNodeDragStop}
               nodeTypes={sectionNodeTypes}
-              nodesDraggable={!isPanModeActive}
+              nodesDraggable={false}
               nodesConnectable={false}
               selectionOnDrag={false}
               selectionMode={SelectionMode.Partial}

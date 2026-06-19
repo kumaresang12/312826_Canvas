@@ -1938,10 +1938,21 @@ $journey-flow-step-label-color: var(--color-text-primary);
 /* Section mode: content grows inside a native scroll container (matches flow mode). */
 .journey-flow-react-flow--section {
   overflow: visible !important;
+  /* Let phase/step cards receive hover and click; RF pane/renderer are pass-through. */
+  pointer-events: none !important;
 }
 
-.journey-flow-react-flow--section .react-flow__renderer {
+.journey-flow-react-flow--section .react-flow__renderer,
+.journey-flow-react-flow--section .react-flow__pane,
+.journey-flow-react-flow--section .react-flow__background {
   overflow: visible !important;
+  pointer-events: none !important;
+}
+
+.journey-flow-react-flow--section .react-flow__viewport,
+.journey-flow-react-flow--section .react-flow__nodes,
+.journey-flow-react-flow--section .react-flow__node {
+  pointer-events: auto !important;
 }
 
 .dark .journey-dotted-surface {
