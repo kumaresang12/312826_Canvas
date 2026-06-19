@@ -1434,28 +1434,12 @@ def update_journey_draft_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            chat_id, resolved_project_id, _ = _resolve_journey_draft_access_context(
+            _, resolved_project_id, _ = _resolve_journey_draft_access_context(
                 session,
                 journey_uuid,
                 tenant_id,
                 user_id,
             )
-
-            # AC5: Project Owner may view all journeys, but draft edits are
-            # allowed only when the user is Journey Owner.
-            owner_link_stmt = (
-                select(JourneyChatSession)
-                .where(JourneyChatSession.journey_id == journey_uuid)
-                .where(JourneyChatSession.chat_id == chat_id)
-                .where(JourneyChatSession.user_id == user_id)
-                .where(JourneyChatSession.tenant_id == tenant_id)
-            )
-            is_journey_owner = session.exec(owner_link_stmt).first() is not None
-            if not is_journey_owner:
-                raise NotFoundError(
-                    message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft",
-                )
 
             statement = (
                 select(JourneyDraft)

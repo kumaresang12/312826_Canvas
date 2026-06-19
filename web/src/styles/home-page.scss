@@ -575,13 +575,12 @@
 
 .home-project-chip {
   display: inline-flex;
-  align-items: center;
+    font-family: Inter, var(--font-family-primary, system-ui), sans-serif;
   gap: 6px;
-  height: 32px;
-  padding: 0 10px 0 12px;
+  height: 32px; /* h-8, same as dropdown sm */
+    font-weight: 200;
   background: var(--color-bg-hover, #f3f4f6);
-  border-radius: 18px;
-  font-family: Inter, var(--font-family-primary, system-ui), sans-serif;
+  border-radius: 18px; /* rounded-[18px], same as dropdown sm */
   font-size: var(--font-size-body-sm, 13px);
   font-weight: 400;
   line-height: 1;

@@ -402,9 +402,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const getCanvasDocument = useTabContentStore(
     (state) => state.getCanvasDocument,
   );
-  const getTabSessionSnapshot = useTabContentStore(
-    (state) => state.getSessionSnapshot,
-  );
   const setCanvasDocument = useTabContentStore(
     (state) => state.setCanvasDocument,
   );
@@ -609,25 +606,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         : initialAskMode === false
           ? "Agent"
           : undefined;
-  const effectiveRightPanelProjectId = useMemo(() => {
-    if (session?.projectId) {
-      return session.projectId;
-    }
-    if (sessionProjectId) {
-      return sessionProjectId;
-    }
-    const activeChatId = session?.sessionId ?? currentChatIDState ?? null;
-    if (!activeChatId) {
-      return undefined;
-    }
-    return getTabSessionSnapshot(activeChatId)?.projectId ?? undefined;
-  }, [
-    currentChatIDState,
-    getTabSessionSnapshot,
-    sessionProjectId,
-    session?.projectId,
-    session?.sessionId,
-  ]);
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
   const sendMessage = activeWorkerActions?.sendMessage;
@@ -995,11 +973,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
   ]);
 
-  // When project config is saved, send success message to chat with project context injected.
+  // When project config is saved, send success message to chat (render in UI + stream API)
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
-        e as CustomEvent<{ message: string; ihMessage?: string; chatSessionId?: string }>
+        e as CustomEvent<{ message: string; chatSessionId?: string }>
       ).detail;
       if (
         detail?.chatSessionId != null &&
@@ -1008,17 +986,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       ) {
         return;
       }
-      const displayMessage = detail?.message;
-      const apiMessage = detail?.ihMessage ?? displayMessage;
-      if (typeof apiMessage === "string" && apiMessage.trim() && sendMessage) {
-        const targetChatId = detail?.chatSessionId ?? currentChatIDState ?? null;
-        const selectedAgent = targetChatId
-          ? useTabUiStore.getState().getSelectedAgent(targetChatId)
-          : null;
-        const isAskMode = selectedAgent === "Ask";
-        sendMessage(apiMessage.trim(), undefined, {
-          askMode: isAskMode,
-          displayContent: displayMessage?.trim(),
+      const message = detail?.message;
+      if (typeof message === "string" && message.trim() && sendMessage) {
+        sendMessage(message.trim(), undefined, {
           shareProjectContext: true,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
@@ -1344,7 +1314,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onSendMessage: sendMessage,
                       onCloseChat: handleCloseChat,
                       onMetadataSubmit: handleMetadataSubmit,
-                      projectId: effectiveRightPanelProjectId,
+                      projectId: session?.projectId,
                       chatSessionId: session?.sessionId,
                       onAddFileUploadMessages: addFileUploadMessages,
                       startTextStreamOnly,
@@ -1358,7 +1328,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       initialAgent: historyAgentValue,
                       initialModel: initialModel,
                       isReadOnly,
-                      initialBoundaryMessageId: session?.boundaryMessageId,
                     }}
                   />
                 </div>
