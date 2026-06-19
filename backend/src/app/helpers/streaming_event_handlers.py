@@ -424,6 +424,57 @@ def _persist_step_execution_status(
         return None
 
 
+def _resolve_step_uuid_and_title(
+    step_identifier: str | int | None,
+    state: Dict,
+) -> Tuple[str | None, str | None]:
+    """Resolve step_uuid and step_title from journey_building_flow.
+    
+    Returns (step_uuid, step_title) tuple with None values if not found.
+    """
+    step_uuid = None
+    step_title = None
+    
+    if step_identifier is None:
+        return step_uuid, step_title
+    
+    try:
+        flow = state.get("journey_building_flow") or {}
+        steps = list(flow.get("steps") or []) if isinstance(flow, dict) else []
+        
+        for s in steps:
+            if not isinstance(s, dict):
+                continue
+            
+            # Try matching by various identifier fields
+            try:
+                if (
+                    str(s.get("step_id") or "").strip() == str(step_identifier).strip()
+                    or str(s.get("step_full_name") or "").strip() == str(step_identifier).strip()
+                    or str(s.get("stepName") or "").strip() == str(step_identifier).strip()
+                ):
+                    step_uuid = s.get("id")
+                    step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
+                    return step_uuid, step_title
+            except Exception:
+                pass
+            
+            # Try matching by numeric index/order
+            try:
+                si = _to_int(step_identifier)
+                s_index = _to_int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
+                if si is not None and s_index is not None and si == s_index:
+                    step_uuid = s.get("id")
+                    step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
+                    return step_uuid, step_title
+            except Exception:
+                pass
+    except Exception:
+        logger.debug("Failed to resolve step_uuid and step_title for step_identifier=%s", step_identifier, exc_info=True)
+    
+    return step_uuid, step_title
+
+
 def _append_journey_run_content(state: Dict[str, Any], content: Any) -> None:
     if not state.get("journey_run_accumulation_active"):
         return
@@ -1031,6 +1082,11 @@ async def handle_step_completed_visualization(
                         try:
                             # prefer explicit event type if present (e.g., "Step: 5_completed")
                             resolved_event_name = event_name or event_data.get("type") or event_data.get("event") or f"{event_data.get('step_id')}_completed"
+                            step_identifier = event_data.get("step_id") or _extract_step_identifier(resolved_event_name, event_data)
+                            
+                            # Resolve step_title from journey_building_flow (we already have uuid_step from visualization helper)
+                            _, step_title = _resolve_step_uuid_and_title(step_identifier, state)
+                            
                             created_event = {
                                 "type": "system_generated",
                                 "metadata": {
@@ -1038,6 +1094,7 @@ async def handle_step_completed_visualization(
                                     "message_id": str(message_id),
                                     "step_uuid": str(uuid_step) if uuid_step is not None else None,
                                     "step_id": event_data.get("step_id"),
+                                    "step_title": step_title,
                                     "message": f"Step {event_data.get('step_id')} completed",
                                 },
                             }
@@ -1056,6 +1113,10 @@ async def handle_step_completed_visualization(
         try:
             step_event = event_name or event_data.get("event") or event_data.get("type")
             step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
+            
+            # Resolve step_uuid and step_title from journey_building_flow
+            step_uuid, step_title = _resolve_step_uuid_and_title(step_identifier, state)
+            
             events.append(
                 _make_sse(
                     {
@@ -1063,6 +1124,8 @@ async def handle_step_completed_visualization(
                         "metadata": {
                             "event": step_event,
                             "step_id": step_identifier,
+                            "step_uuid": step_uuid,
+                            "step_title": step_title,
                             "message": f"{step_identifier} completed",
                         },
                     }
@@ -1100,41 +1163,8 @@ def handle_step_started(
         step_event = event_name or event_data.get("event") or event_data.get("type")
         step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
 
-        # Try to resolve a UUID for the step from in-memory journey_building_flow
-        step_uuid = None
-        try:
-            step_identifier = event_data.get("step_id") or event_data.get("stepName") or event_data.get("stepIndex")
-
-            flow = state.get("journey_building_flow") or {}
-            # ensure we have a concrete list for iteration to satisfy type checkers
-            steps = list(flow.get("steps") or []) if isinstance(flow, dict) else []
-            for s in steps:
-                if not isinstance(s, dict):
-                    continue
-                # match by known keys
-                if step_identifier is not None:
-                    try:
-                        if (
-                            str(s.get("step_id")) == str(step_identifier)
-                            or str(s.get("step_full_name")) == str(step_identifier)
-                            or str(s.get("stepName")) == str(step_identifier)
-                        ):
-                            step_uuid = s.get("id")
-                            break
-                    except Exception:
-                        pass
-                # numeric match on stepIndex/order
-                try:
-                    if step_identifier is not None:
-                        si = _to_int(step_identifier)
-                        s_index = _to_int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
-                        if si is not None and s_index is not None and si == s_index:
-                            step_uuid = s.get("id")
-                            break
-                except Exception:
-                    pass
-        except Exception:
-            logger.debug("Failed to lookup step UUID for step_started event", exc_info=True)
+        # Resolve step_uuid and step_title from journey_building_flow
+        step_uuid, step_title = _resolve_step_uuid_and_title(step_identifier, state)
 
         sse_payload = {
             "type": "system_generated",
@@ -1143,6 +1173,7 @@ def handle_step_started(
                 "content": f"{step_identifier} has started",
                 "step_id": step_identifier,
                 "step_uuid": step_uuid,
+                "step_title": step_title,
             },
         }
 
@@ -1173,6 +1204,10 @@ def handle_step_failed(
         step_event = event_name or event_data.get("event") or event_data.get("type")
         content = event_data.get("message") or event_data.get("content") or ""
         step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
+        
+        # Resolve step_uuid and step_title from journey_building_flow
+        step_uuid, step_title = _resolve_step_uuid_and_title(step_identifier, state)
+        
         events.append(
             _make_sse(
                 {
@@ -1181,6 +1216,8 @@ def handle_step_failed(
                         "event": step_event,
                         "content": content,
                         "step_id": step_identifier,
+                        "step_uuid": step_uuid,
+                        "step_title": step_title,
                     },
                 }
             )
