@@ -21,7 +21,6 @@ from app.db.models import (
     Favorite,
     Journey,
     JourneyChatSession,
-    JourneyCollaborator,
     Project,
     ProjectContext,
     ProjectTeamMember as ProjectTeamMemberRecord,
@@ -33,7 +32,6 @@ from app.models.project_new import (
     CreateProjectRequest,
     ProjectContextEntityResponse,
     ProjectEntityResponse,
-    ProjectJourneyInfo,
     UpdateProjectRequest,
 )
 from app.services.project_service import (
@@ -588,89 +586,12 @@ def update_project(
         raise ValidationError("Unable to update project due to an internal error")
 
 
-def list_project_journeys_for_project(
-    session: Session,
-    project_id: UUID,
-    *,
-    visible_to_user_id: str | None = None,
-) -> list[ProjectJourneyInfo]:
-    """List journeys for a project.
-
-    When `visible_to_user_id` is None, every journey on the project is returned.
-    When provided, only journeys the user is explicitly assigned to are returned.
-    """
-    stmt = select(Journey).where(Journey.project_id == project_id)
-    if visible_to_user_id is not None:
-        assigned_journey_ids = session.exec(
-            select(JourneyCollaborator.journey_id).where(
-                JourneyCollaborator.project_id == project_id,
-                JourneyCollaborator.user_id == visible_to_user_id,
-            )
-        ).all()
-        ids = {jid for jid in assigned_journey_ids if jid is not None}
-        if not ids:
-            return []
-        stmt = stmt.where(Journey.journey_id.in_(ids))
-
-    journeys = list(session.exec(stmt).all())
-    journeys.sort(
-        key=lambda j: (j.updated_at or j.created_at or datetime.min.replace(tzinfo=timezone.utc)),
-        reverse=True,
-    )
-    return [
-        ProjectJourneyInfo(
-            journey_id=j.journey_id,
-            status=j.status,
-            summary=j.summary,
-            created_at=j.created_at,
-            updated_at=j.updated_at,
-        )
-        for j in journeys
-    ]
-
-
-def _sanitize_external_config_for_response(external_config: object) -> dict | None:
-    """Return external_config safe for API responses (never expose secrets)."""
-    if not isinstance(external_config, dict):
-        return None
-
-    safe_external_config = dict(external_config)
-    itsm_config = safe_external_config.get("itsm")
-    if isinstance(itsm_config, dict):
-        safe_itsm_config = dict(itsm_config)
-        raw_token = (
-            safe_itsm_config.get("github_token")
-            or safe_itsm_config.get("token")
-            or safe_itsm_config.get("pat_token")
-            or ""
-        )
-        has_github_token = bool(str(raw_token).strip())
-        safe_itsm_config.pop("github_token", None)
-        safe_itsm_config.pop("token", None)
-        safe_itsm_config.pop("pat_token", None)
-        safe_itsm_config["has_github_token"] = has_github_token
-        safe_external_config["itsm"] = safe_itsm_config
-
-    return safe_external_config
-
-
 def get_project_entity(
     project_id: UUID,
     tenant_id: str,
     user_id: str,
-    filter_sessions_to_user_id: str | None = None,
-    filter_journeys_to_user_id: str | None = None,
 ) -> ProjectEntityResponse:
-    """Return the complete project entity for an authorized user.
-
-    `filter_sessions_to_user_id` — when provided (non-owner role), only chat sessions owned by
-    that user are included in the response, enforcing AC7 (session privacy). Pass None for
-    Project Owners to receive all sessions (AC5 governance view).
-
-    `filter_journeys_to_user_id` — when provided (non-owner role), only journeys the user is
-    explicitly assigned to via `journey_collaborator` are included (AC6). Pass None for
-    Project Owners to receive every journey on the project (AC5).
-    """
+    """Return the complete project entity for an authorized user."""
     try:
         with Session(engine) as session:
             statement = select(Project).where(
@@ -701,20 +622,9 @@ def get_project_entity(
                     payload["chat_session_id"] = None
             norm_team = _normalize_team_members_for_response(payload.get("team_members"))
             payload["team_members"] = [m.model_dump() for m in norm_team]
-            payload["external_config"] = _sanitize_external_config_for_response(
-                payload.get("external_config")
-            )
             payload["context"] = _build_project_context_entities(session, project)
             payload["chat_sessions"] = list_project_chat_sessions_for_project(
-                session,
-                project.project_id,
-                tenant_id,
-                filter_sessions_to_user_id,
-            )
-            payload["journeys"] = list_project_journeys_for_project(
-                session,
-                project.project_id,
-                visible_to_user_id=filter_journeys_to_user_id,
+                session, project.project_id, tenant_id, user_id
             )
 
             if should_touch_recency:
@@ -785,32 +695,9 @@ def get_project_context_for_ih(
                 select(ProjectContext).where(ProjectContext.project_id == project_id)
             ).all()
             
-            chat_history_contexts: list[dict] = []
             for ctx in context_rows:
-                # A chat-history context has status="active" and attachments[0] contains chat_id.
-                attachments = ctx.attachments or []
-                first_attachment = attachments[0] if isinstance(attachments, list) and attachments else {}
-                is_chat_history = (
-                    isinstance(first_attachment, dict)
-                    and bool(first_attachment.get("chat_id"))
-                )
                 if ctx.ingestion_id:
-                    documents.append(
-                        {
-                            "ingestion_id": ctx.ingestion_id,
-                            "presigned_urls": list(ctx.presigned_urls or []),
-                        }
-                    )
-                if is_chat_history:
-                    chat_history_contexts.append(
-                        {
-                            "context_id": str(ctx.context_id),
-                            "title": ctx.context_title or "Chat History Context",
-                            "content": ctx.context_description or "",
-                            "ingestion_id": ctx.ingestion_id or "",
-                            "chat_id": str(first_attachment.get("chat_id") or ""),
-                        }
-                    )
+                    documents.append({"ingestion_id": ctx.ingestion_id})
 
             # Build response with project context
             return {
@@ -820,99 +707,8 @@ def get_project_context_for_ih(
                 "client": project.client or "",
                 "industry": project.industry or [],
                 "documents": documents,
-                "chat_history_contexts": chat_history_contexts,
             }
 
     except Exception as e:
         logger.error("Error fetching project context for IH %s: %s", project_id, e, exc_info=True)
         return {}
-
-
-def is_chat_session_in_ask_mode(chat_session_id: UUID, tenant_id: str) -> bool:
-    """Return True when the chat session has ask-mode conversation entries."""
-    try:
-        with Session(engine) as session:
-            statement = (
-                select(ConversationHistory.message_id)
-                .where(
-                    ConversationHistory.chat_id == chat_session_id,
-                    ConversationHistory.tenant_id == tenant_id,
-                    ConversationHistory.is_deleted.is_(False),
-                    func.lower(func.coalesce(ConversationHistory.mode, "")) == "ask",
-                )
-                .limit(1)
-            )
-            return session.exec(statement).first() is not None
-    except Exception:
-        logger.exception(
-            "Failed to evaluate ask mode for chat_session_id=%s tenant_id=%s",
-            chat_session_id,
-            tenant_id,
-        )
-        return False
-
-
-ITSM_PROJECT_NAME = "ITSM Remediation"
-
-
-def get_itsm_github_config_for_project(project_id: UUID) -> dict | None:
-    """Return {github_url, github_branch, github_token} from
-    Project.external_config['itsm'], or None when absent.
-    """
-    try:
-        with Session(engine) as session:
-            project = session.get(Project, project_id)
-            if project is None:
-                return None
-
-            ext = project.external_config or {}
-            itsm = ext.get("itsm") if isinstance(ext, dict) else None
-            if not isinstance(itsm, dict):
-                return None
-
-            return {
-                "github_url": itsm.get("github_url") or itsm.get("repo_url") or "",
-                "github_branch": itsm.get("github_branch") or itsm.get("branch") or "",
-                "github_token": _decrypt_pat_token(
-                    str(itsm.get("github_token") or itsm.get("token") or "")
-                ),
-            }
-    except Exception as e:
-        logger.error("get_itsm_github_config_for_project failed for project %s: %s", project_id, e, exc_info=True)
-        return None
-
-
-def get_user_itsm_project(
-    tenant_id: str,
-    user_id: str,
-) -> UUID:
-    """Return the latest non-deleted ITSM project accessible to the user.
-
-    Checks ownership, the team_members JSONB array (primary store), and the
-    ProjectTeamMember relational table so any project member can trigger
-    remediation.
-    """
-    with Session(engine) as session:
-        all_stmt = (
-            select(Project)
-            .where(Project.tenant_id == tenant_id)
-            .where(func.lower(Project.project_type) == "itsm")
-            .where(Project.deleted_at.is_(None))
-        )
-        projects = session.exec(all_stmt).all()
-
-        accessible = [
-            p for p in projects
-            if _project_has_access(session, p, tenant_id, user_id)
-        ]
-        if accessible:
-            accessible.sort(key=lambda p: p.created_at or datetime.min, reverse=True)
-            return accessible[0].project_id
-
-    raise NotFoundError(
-        message=(
-            "No ITSM project found for this user. "
-            "Please create a project with type 'itsm' before running remediation."
-        ),
-        resource="itsm_project",
-    )

@@ -150,7 +150,6 @@ def _is_xml(data: bytes) -> bool:
 
 
 _MIME_VALIDATORS["text/plain"] = _is_plain_text
-_MIME_VALIDATORS["text/markdown"] = _is_plain_text
 _MIME_VALIDATORS["text/html"] = _is_html
 _MIME_VALIDATORS["application/xml"] = _is_xml
 _MIME_VALIDATORS["text/xml"] = _is_xml
@@ -184,8 +183,6 @@ _EXTENSION_TO_VALIDATION_MIME: dict[str, str] = {
     ".bpmn": "application/xml",
     # Plain text
     ".txt": "text/plain",
-    # Markdown
-    ".md": "text/markdown",
 }
 
 

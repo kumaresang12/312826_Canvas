@@ -12,14 +12,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
     environment:
       NOTIFICATION_ENABLED: 'true'
       NOTIFICATION_SERVICE_BASE_URL: 'http://host.docker.internal:8001'
-      # OPA_URL: leave unset to use the in-process fallback policy, or
-      # point at the centralized OPA decision service (312826_OPA).
-      # OPA_URL: 'http://host.docker.internal:8181'
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     networks:

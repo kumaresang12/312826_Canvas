@@ -202,7 +202,7 @@ export const ALLOWED_FILE_TYPES = {
   powerpoint: [".ppt", ".pptx"],
   web: [".html", ".htm"],
   bpmn: [".bpmn"],
-  text: [".csv", ".txt", ".md"],
+  text: [".csv", ".txt"],
 } as const;
 
 export const ALLOWED_FILE_EXTENSIONS = [
