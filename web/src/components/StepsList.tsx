@@ -9,6 +9,7 @@ import React, {
 
 import {
   type JourneyExecutionTimingResponse,
+  useGetJourneyDraft,
   useGetJourneyExecutionTiming,
   useUpdateJourneyDraft,
 } from "../api/session-api";
@@ -200,6 +201,7 @@ const StepsList: FC<StepsListProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
+  const getJourneyDraft = useGetJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const [isSaving, setIsSaving] = useState(false);
@@ -458,17 +460,18 @@ const StepsList: FC<StepsListProps> = ({
         return;
       }
 
-      const nextDoc = {
-        ...storeDocument,
-        steps: storeDocument.steps.map((s) =>
-          s.id === stepId
-            ? {
-                ...s,
-                documents: nextDocuments,
-              }
-            : s,
-        ),
-      };
+      const nextDoc = applyStepConfigUpdateToDocument(storeDocument, stepId, {
+        title: getStepDisplayTitle(step),
+        description: getStepDisplayDescription(step),
+        stepType: step.stepType || "",
+        execution_mode:
+          (step.execution_mode as "agent" | "human" | undefined) ??
+          (step.executionMode === "human" ? "human" : "agent"),
+        mapStepId: step.mapStepId ?? null,
+        users: step.users ?? [],
+        agent: step.agent ?? null,
+        documents: nextDocuments,
+      });
 
       updateDocument(() => nextDoc as StrategyFlowDocument);
 

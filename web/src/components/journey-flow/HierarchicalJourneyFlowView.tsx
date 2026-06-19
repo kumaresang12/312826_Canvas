@@ -3077,6 +3077,7 @@ interface SectionPhaseNodeData {
 }
 
 const SECTION_DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
+const SECTION_PHASE_NODE_WIDTH = 1200;
 const SECTION_PHASE_NODE_X = 24;
 const SECTION_PHASE_NODE_GAP = 16;
 const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
@@ -3234,7 +3235,6 @@ function buildSectionPhaseNodes({
       style: {
         height: phaseNodeHeight,
       },
-      height: phaseNodeHeight,
     };
 
     nextY += phaseNodeHeight + SECTION_PHASE_NODE_GAP;
@@ -5380,8 +5380,55 @@ const HierarchicalJourneyFlowView: React.FC<
           );
         }
 
-        const executeStepsErrorMessage =
-          await consumeExecuteStepsSse(response, draftStreamHandlers);
+        const { errorMessage: executeStepsErrorMessage, journeyCompleted } =
+          await consumeExecuteStepsSse(
+            response,
+            (payload) => {
+              const mcpContent =
+                payload.type === "hitl-mcp-ui" && payload.content
+                  ? String(payload.content)
+                  : null;
+              const pending = {
+                request_id: String(payload.request_id ?? ""),
+                message: String(
+                  payload.message ?? "An action is required to continue.",
+                ),
+                options: Array.isArray(payload.options)
+                  ? (payload.options as string[])
+                  : ["retry", "skip", "abort"],
+                input_type: String(payload.input_type ?? ""),
+                scenario: String(payload.scenario ?? ""),
+                step_id: payload.step_id != null ? String(payload.step_id) : null,
+                step_name:
+                  payload.stepName != null ? String(payload.stepName) : null,
+                tool_name:
+                  payload.tool_name != null ? String(payload.tool_name) : null,
+                workflow_id:
+                  payload.workflow_id != null
+                    ? String(payload.workflow_id)
+                    : null,
+                mcpContent,
+              };
+              setPendingHitl(pending);
+
+              if (mcpContent) {
+                window.dispatchEvent(
+                  new CustomEvent("hitl-mcp-message", {
+                    detail: { content: mcpContent },
+                  }),
+                );
+              }
+            },
+            draftStreamHandlers,
+            chatSessionId,
+          );
+
+        if (journeyCompleted) {
+          setJourneyInterrupted(false);
+        } else if (!executeStepsErrorMessage) {
+          setJourneyInterrupted(true);
+        }
+
         if (executeStepsErrorMessage) {
           onShowNotificationToast?.({
             title: "Run failed",
@@ -5412,6 +5459,8 @@ const HierarchicalJourneyFlowView: React.FC<
       onShowNotificationToast,
       draftStreamHandlers,
       selectedStepNumberById,
+      setJourneyInterrupted,
+      setPendingHitl,
     ],
   );
 

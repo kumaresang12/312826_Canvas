@@ -127,8 +127,6 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
-type MicroFrontendId = string;
-
 type DocTab = {
   id: string;
   title: string;
@@ -445,6 +443,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isRestoringStepPanelRef = useRef(false);
   const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
   const fetchedJourneyTimingIdsRef = useRef<Set<string>>(new Set());
+  const autoReloadedJourneyKeyRef = useRef<string | null>(null);
   const dragStartRef = useRef<
     | { panel: "content"; y: number; heightVh: number }
     | { panel: "step"; y: number; heightVh: number }
