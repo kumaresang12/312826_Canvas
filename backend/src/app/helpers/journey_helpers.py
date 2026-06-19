@@ -2504,11 +2504,12 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
 
     def _build_phase_subphase_lookup(
         flow: dict | None,
-    ) -> tuple[dict[str, tuple[str, str]], dict[int, tuple[str, str]]]:
+    ) -> tuple[dict[str, tuple[str, str]], dict[int, tuple[str, str]], dict[str, tuple[str, str]]]:
         by_id: dict[str, tuple[str, str]] = {}
         by_index: dict[int, tuple[str, str]] = {}
+        by_subphase_id: dict[str, tuple[str, str]] = {}
         if not isinstance(flow, dict):
-            return by_id, by_index
+            return by_id, by_index, by_subphase_id
 
         raw_phases = [p for p in list(flow.get("phases") or []) if isinstance(p, dict)]
         for phase in raw_phases:
@@ -2537,6 +2538,13 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
                     or "Unspecified Subphase"
                 )
 
+                # Map subphase.id → (phase_name, subphase_name) so steps that only
+                # carry a subPhaseId field (e.g. sanitized newly-added steps) can be
+                # resolved without relying on the collision-prone order-index lookup.
+                sp_id = subphase.get("id")
+                if sp_id and str(sp_id).strip():
+                    by_subphase_id[str(sp_id)] = (phase_name, subphase_name)
+
                 for step in [s for s in list(subphase.get("steps") or []) if isinstance(s, dict)]:
                     sid = step.get("id")
                     if sid is not None and str(sid).strip():
@@ -2551,25 +2559,39 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
                     except Exception:
                         pass
 
-        return by_id, by_index
+        return by_id, by_index, by_subphase_id
 
-    existing_phase_by_id, existing_phase_by_index = _build_phase_subphase_lookup(existing_flow)
-    incoming_phase_by_id, incoming_phase_by_index = _build_phase_subphase_lookup(incoming_flow)
+    existing_phase_by_id, existing_phase_by_index, existing_phase_by_subphase_id = _build_phase_subphase_lookup(existing_flow)
+    incoming_phase_by_id, incoming_phase_by_index, incoming_phase_by_subphase_id = _build_phase_subphase_lookup(incoming_flow)
 
     def _lookup_phase_subphase(
         s: dict | None,
         by_id: dict[str, tuple[str, str]],
         by_index: dict[int, tuple[str, str]],
+        by_subphase_id: dict[str, tuple[str, str]] | None = None,
     ) -> tuple[str, str]:
         if not isinstance(s, dict):
             return "", ""
 
+        # Primary: match by step id
         sid = s.get("id")
         if sid is not None and str(sid).strip():
             found = by_id.get(str(sid))
             if found:
                 return found
 
+        # Secondary: match by subPhaseId — reliable for sanitized new steps that carry
+        # only {title, description, phaseId, subPhaseId, order} without a step id.
+        # This avoids the collision-prone order-index lookup when multiple subphases
+        # each start their local order at 1.
+        if by_subphase_id:
+            sp_id = s.get("subPhaseId") or s.get("subphase_id") or s.get("sub_phase_id")
+            if sp_id and str(sp_id).strip():
+                found = by_subphase_id.get(str(sp_id))
+                if found:
+                    return found
+
+        # Fallback: order/stepIndex index (may collide when local vs global order differ)
         try:
             idx = int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
         except Exception:
@@ -2590,6 +2612,7 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
                 s,
                 incoming_phase_by_id,
                 incoming_phase_by_index,
+                incoming_phase_by_subphase_id,
             )
             if not phase:
                 phase = lookup_phase
@@ -2601,6 +2624,7 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
                 fallback,
                 existing_phase_by_id,
                 existing_phase_by_index,
+                existing_phase_by_subphase_id,
             )
             if not phase:
                 phase = fallback_lookup_phase
