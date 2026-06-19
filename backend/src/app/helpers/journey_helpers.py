@@ -266,7 +266,7 @@ def _step_description_present(step: dict) -> bool:
     if not isinstance(step, dict):
         return False
     for field_name in ("description", "stepDescription", "step_description", "Description"):
-        if field_name in step:
+        if field_name in step and step.get(field_name) is not None:
             return True
     return False
 
@@ -521,6 +521,12 @@ def _merge_generated_step_into_requested_step(
     base["description"] = description or ""
     if "stepDescription" in base or "stepDescription" in generated:
         base["stepDescription"] = description or ""
+    if (
+        "step_description" in base
+        or "step_description" in generated
+        or "step_description" in existing
+    ):
+        base["step_description"] = description or ""
     if "Description" in base or "Description" in generated:
         base["Description"] = description or ""
 

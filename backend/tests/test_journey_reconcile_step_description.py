@@ -64,6 +64,7 @@ class JourneyReconcileStepDescriptionTests(unittest.TestCase):
         step = reconciled["steps"][0]
         self.assertEqual(step.get("description"), edited_description)
         self.assertEqual(step.get("stepDescription"), edited_description)
+        self.assertEqual(step.get("step_description"), edited_description)
 
     def test_requested_empty_description_is_preserved(self):
         step_id = "b54d1de3-fea2-4c0e-9469-acbf130b2c60"
@@ -124,6 +125,7 @@ class JourneyReconcileStepDescriptionTests(unittest.TestCase):
         step = reconciled["steps"][0]
         self.assertEqual(step.get("description"), "")
         self.assertEqual(step.get("stepDescription"), "")
+        self.assertEqual(step.get("step_description"), "")
 
 
 if __name__ == "__main__":
