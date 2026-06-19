@@ -673,7 +673,6 @@ const Canvas: React.FC<CanvasProps> = ({
       isHierarchicalLoading,
       phasesCount: hierarchicalDocument?.phases?.length ?? 0,
       isPendingBindingActiveTab,
-      isCanvasWorkspace,
       isAskModeSession,
       pendingChatBindingTab: !!pendingChatBindingTabRef.current,
     });
@@ -684,7 +683,6 @@ const Canvas: React.FC<CanvasProps> = ({
     hierarchicalDocument,
     isHierarchicalLoading,
     isPendingBindingActiveTab,
-    isCanvasWorkspace,
     isAskModeSession,
   ]);
 
