@@ -1283,6 +1283,7 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
             continue
 
         step_number_str = match.get("stepNumber") or match.get("step_number") or ""
+        ih_step_id = str(step_number_str).strip() if step_number_str is not None else ""
         step_order = None
         if isinstance(step_number_str, str) and step_number_str:
             try:
@@ -1405,6 +1406,7 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
             "id": step_id,
             "order": subphase_step_sequence,
             "step_id": f"Step: {step_order}",
+            "ih_step_id": ih_step_id or f"Step: {step_order}",
             "title": step_title,
             "status": "pending",
             "stepType": "task",

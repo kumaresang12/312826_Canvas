@@ -267,6 +267,30 @@ def _extract_step_phase(step: dict) -> str:
     return step.get("phaseTitle") or ""
 
 
+def _step_identity_token(step: dict) -> str:
+    if not isinstance(step, dict):
+        return ""
+
+    raw = (
+        step.get("ih_step_id")
+        or step.get("step_id")
+        or step.get("stepNumber")
+        or step.get("step_number")
+        or step.get("Step No.")
+    )
+    if raw is None:
+        return ""
+
+    token = _normalize_text(raw)
+    if not token:
+        return ""
+
+    match = re.search(r"(\d+)", token)
+    if match:
+        return f"step:{match.group(1)}"
+    return token
+
+
 def _extract_agent_signature(step: dict) -> tuple[str, str, str]:
     if not isinstance(step, dict):
         return "", "", ""
@@ -464,9 +488,22 @@ def _merge_generated_step_into_requested_step(
     step_index: int,
     phase_info: dict,
 ) -> dict:
-    base = copy.deepcopy(requested_step) if isinstance(requested_step, dict) else {}
+    base = copy.deepcopy(generated_step) if isinstance(generated_step, dict) else {}
     generated = copy.deepcopy(generated_step) if isinstance(generated_step, dict) else {}
+    requested = copy.deepcopy(requested_step) if isinstance(requested_step, dict) else {}
     existing = copy.deepcopy(existing_step) if isinstance(existing_step, dict) else {}
+
+    # Preserve UI context from request/existing while keeping IH-generated data canonical.
+    for ui_key in ("users", "documents", "layout", "mapStepId", "parentStepId", "subPhaseId"):
+        if ui_key in requested and requested.get(ui_key) is not None:
+            base[ui_key] = copy.deepcopy(requested.get(ui_key))
+        elif ui_key in existing and existing.get(ui_key) is not None and ui_key not in base:
+            base[ui_key] = copy.deepcopy(existing.get(ui_key))
+
+    if isinstance(requested.get("dependsOn"), list):
+        base["dependsOn"] = copy.deepcopy(requested.get("dependsOn"))
+    elif "dependsOn" not in base and isinstance(existing.get("dependsOn"), list):
+        base["dependsOn"] = copy.deepcopy(existing.get("dependsOn"))
 
     for key in (
         "agent",
@@ -488,14 +525,14 @@ def _merge_generated_step_into_requested_step(
         base[key] = copy.deepcopy(generated_value)
 
     title = (
-        _extract_step_name(base)
-        or _extract_step_name(generated)
+        _extract_step_name(generated)
+        or _extract_step_name(requested)
         or _extract_step_name(existing)
         or f"Step {step_index}"
     )
     description = (
-        _extract_step_description(base)
-        or _extract_step_description(generated)
+        _extract_step_description(generated)
+        or _extract_step_description(requested)
         or _extract_step_description(existing)
     )
 
@@ -508,13 +545,12 @@ def _merge_generated_step_into_requested_step(
     if "Description" in base or "Description" in generated:
         base["Description"] = description or ""
 
-    status = base.get("status")
+    status = generated.get("status")
     if status is None or (isinstance(status, str) and not status.strip()):
-        existing_status = existing.get("status")
-        if existing_status is not None and str(existing_status).strip():
-            base["status"] = existing_status
-        elif status is None:
-            base["status"] = ""
+        status = requested.get("status")
+    if status is None or (isinstance(status, str) and not status.strip()):
+        status = existing.get("status")
+    base["status"] = status or ""
 
     layout = copy.deepcopy(base.get("layout") or generated.get("layout") or existing.get("layout") or {})
     if not isinstance(layout, dict):
@@ -526,19 +562,52 @@ def _merge_generated_step_into_requested_step(
         base["users"] = copy.deepcopy(existing.get("users") or [])
     if base.get("documents") is None:
         base["documents"] = copy.deepcopy(existing.get("documents") or [])
-    if "count" not in base and existing.get("count") is not None:
-        base["count"] = copy.deepcopy(existing.get("count"))
+    if "count" not in base:
+        if requested.get("count") is not None:
+            base["count"] = copy.deepcopy(requested.get("count"))
+        elif existing.get("count") is not None:
+            base["count"] = copy.deepcopy(existing.get("count"))
 
     base["order"] = step_index
     base["stepIndex"] = step_index
-    base["Step No."] = f"Step {step_index}"
+
+    generated_ih_step_id = (
+        generated.get("ih_step_id")
+        or generated.get("step_id")
+        or generated.get("stepNumber")
+        or generated.get("step_number")
+    )
+    if generated_ih_step_id is not None and str(generated_ih_step_id).strip():
+        base["ih_step_id"] = str(generated_ih_step_id).strip()
+    elif existing.get("ih_step_id") is not None:
+        base["ih_step_id"] = copy.deepcopy(existing.get("ih_step_id"))
+
+    if generated.get("step_id") is not None and str(generated.get("step_id")).strip():
+        base["step_id"] = str(generated.get("step_id")).strip()
+    elif base.get("step_id") is None and base.get("ih_step_id") is not None:
+        base["step_id"] = copy.deepcopy(base.get("ih_step_id"))
+
+    step_number = generated.get("stepNumber")
+    if step_number is None:
+        step_number = generated.get("step_number")
+    if step_number is not None:
+        base["stepNumber"] = step_number
+        base["Step No."] = f"Step {step_number}"
+    elif base.get("Step No.") is None:
+        base["Step No."] = f"Step {step_index}"
+
     base["phaseId"] = phase_info["id"]
     base["phaseTitle"] = phase_info["title"]
     base["phase"] = {
         "phaseNum": phase_info["phaseIndex"],
         "phaseName": phase_info["title"],
     }
-    base["stepType"] = base.get("stepType") or existing.get("stepType") or "independent"
+    base["stepType"] = (
+        generated.get("stepType")
+        or requested.get("stepType")
+        or existing.get("stepType")
+        or "independent"
+    )
 
     return base
 
@@ -585,21 +654,24 @@ def _build_reconciled_execution(
 
     existing_states = dict(existing_execution.get("stepStates") or {})
     requested_states = dict(requested_execution.get("stepStates") or {})
+    generated_states = dict(generated_execution.get("stepStates") or {})
     final_step_states: dict[str, dict] = {}
 
     for step in final_steps:
         step_id = step.get("id")
         if not step_id:
             continue
-        if step_id in requested_states:
+        if step_id in generated_states:
+            final_step_states[str(step_id)] = copy.deepcopy(generated_states[step_id])
+        elif step_id in requested_states:
             final_step_states[str(step_id)] = copy.deepcopy(requested_states[step_id])
         elif step_id in existing_states:
             final_step_states[str(step_id)] = copy.deepcopy(existing_states[step_id])
 
     progress = copy.deepcopy(
-        requested_execution.get("progress")
+        generated_execution.get("progress")
+        or requested_execution.get("progress")
         or existing_execution.get("progress")
-        or generated_execution.get("progress")
         or {
             "failed": 0,
             "success": 0,
@@ -609,9 +681,9 @@ def _build_reconciled_execution(
         }
     )
     status = (
-        requested_execution.get("status")
+        generated_execution.get("status")
+        or requested_execution.get("status")
         or existing_execution.get("status")
-        or generated_execution.get("status")
         or "paused"
     )
 
@@ -642,9 +714,9 @@ def reconcile_put_draft_update_flow(
 ) -> dict:
     """Reconcile PUT draft updates against IH-generated flow.
 
-    The request payload is treated as the canonical edit intent for structure and
-    step identity. IH output supplies refreshed step content, agent metadata, and
-    icons. Existing draft state is used only to preserve retained execution state.
+    IH-generated flow is treated as canonical for step content and ordering.
+    Requested flow is used only to preserve UI context fields for matched steps.
+    Existing draft state is used to preserve retained execution state.
     """
     if not isinstance(requested_flow, dict):
         return merge_incoming_flow_with_existing_step_state(existing_flow, generated_flow)
@@ -661,35 +733,98 @@ def reconcile_put_draft_update_flow(
     except Exception:
         generated_norm = copy.deepcopy(generated_flow or {"steps": []})
 
-    requested_steps = _ordered_steps(requested_norm)
-    if not requested_steps:
+    generated_steps = _ordered_steps(generated_norm)
+    if not generated_steps:
         return merge_incoming_flow_with_existing_step_state(existing_norm, generated_norm)
 
-    generated_steps = _ordered_steps(generated_norm)
-    if len(requested_steps) != len(generated_steps):
+    requested_steps = _ordered_steps(requested_norm)
+    if requested_steps and len(requested_steps) != len(generated_steps):
         logger.info(
             "PUT draft reconciliation step count mismatch: requested=%s generated=%s",
             len(requested_steps),
             len(generated_steps),
         )
 
+    existing_steps = _ordered_steps(existing_norm)
     existing_steps_by_id = {
         str(step.get("id")): step
-        for step in _ordered_steps(existing_norm)
+        for step in existing_steps
         if step.get("id") is not None
     }
 
-    phases, phase_by_source, phase_by_title = _normalize_requested_phases(requested_norm, requested_steps)
+    existing_steps_by_token: dict[str, dict] = {}
+    existing_steps_by_title: dict[str, dict] = {}
+    for step in existing_steps:
+        token = _step_identity_token(step)
+        if token and token not in existing_steps_by_token:
+            existing_steps_by_token[token] = step
+        title_key = _normalize_text(_extract_step_name(step))
+        if title_key and title_key not in existing_steps_by_title:
+            existing_steps_by_title[title_key] = step
+
+    phases, phase_by_source, phase_by_title = _normalize_requested_phases(generated_norm, generated_steps)
     final_steps: list[dict] = []
     request_id_to_final_id: dict[str, str] = {}
+    generated_id_to_final_id: dict[str, str] = {}
+    matched_requested_pairs: list[tuple[dict, dict]] = []
+    used_requested_indices: set[int] = set()
 
-    for index, requested_step in enumerate(requested_steps, start=1):
-        generated_step = generated_steps[index - 1] if index - 1 < len(generated_steps) else None
+    requested_by_token: dict[str, list[int]] = {}
+    requested_by_title: dict[str, list[int]] = {}
+    for idx, step in enumerate(requested_steps):
+        token = _step_identity_token(step)
+        if token:
+            requested_by_token.setdefault(token, []).append(idx)
+        title_key = _normalize_text(_extract_step_name(step))
+        if title_key:
+            requested_by_title.setdefault(title_key, []).append(idx)
+
+    for index, generated_step in enumerate(generated_steps, start=1):
+        requested_step: dict = {}
+        requested_match_index: int | None = None
+
+        generated_token = _step_identity_token(generated_step)
+        generated_title_key = _normalize_text(_extract_step_name(generated_step))
+
+        for candidate_index in requested_by_token.get(generated_token, []):
+            if candidate_index not in used_requested_indices:
+                requested_match_index = candidate_index
+                break
+
+        if requested_match_index is None:
+            for candidate_index in requested_by_title.get(generated_title_key, []):
+                if candidate_index not in used_requested_indices:
+                    requested_match_index = candidate_index
+                    break
+
+        if requested_match_index is None:
+            fallback_index = index - 1
+            if fallback_index < len(requested_steps) and fallback_index not in used_requested_indices:
+                requested_match_index = fallback_index
+
+        if requested_match_index is not None:
+            requested_step = requested_steps[requested_match_index]
+            used_requested_indices.add(requested_match_index)
+
         requested_id = requested_step.get("id")
         resolved_id = str(requested_id).strip() if requested_id is not None and str(requested_id).strip() else ""
+
+        existing_step = None
+        if generated_token:
+            existing_step = existing_steps_by_token.get(generated_token)
+        if existing_step is None and generated_title_key:
+            existing_step = existing_steps_by_title.get(generated_title_key)
+
         if not resolved_id:
-            generated_id = generated_step.get("id") if isinstance(generated_step, dict) else None
-            resolved_id = str(generated_id).strip() if generated_id is not None and str(generated_id).strip() else str(uuid.uuid4())
+            if isinstance(existing_step, dict) and existing_step.get("id") is not None:
+                resolved_id = str(existing_step.get("id")).strip()
+            else:
+                generated_id = generated_step.get("id") if isinstance(generated_step, dict) else None
+                resolved_id = (
+                    str(generated_id).strip()
+                    if generated_id is not None and str(generated_id).strip()
+                    else str(uuid.uuid4())
+                )
             logger.debug(
                 "Assigned new backend step id for PUT draft update: position=%s id=%s",
                 index,
@@ -697,14 +832,14 @@ def reconcile_put_draft_update_flow(
             )
 
         phase_info = _resolve_requested_phase(
-            requested_step,
+            generated_step,
             index,
             phases,
             phase_by_source,
             phase_by_title,
         )
 
-        existing_step = existing_steps_by_id.get(resolved_id)
+        existing_step = existing_steps_by_id.get(resolved_id) or existing_step
         reconciled_step = _merge_generated_step_into_requested_step(
             requested_step=requested_step,
             generated_step=generated_step,
@@ -718,7 +853,14 @@ def reconcile_put_draft_update_flow(
         if requested_id is not None and str(requested_id).strip():
             request_id_to_final_id[str(requested_id)] = resolved_id
 
-    for requested_step, final_step in zip(requested_steps, final_steps):
+        generated_id = generated_step.get("id") if isinstance(generated_step, dict) else None
+        if generated_id is not None and str(generated_id).strip():
+            generated_id_to_final_id[str(generated_id)] = resolved_id
+
+        if requested_step:
+            matched_requested_pairs.append((requested_step, reconciled_step))
+
+    for requested_step, final_step in matched_requested_pairs:
         requested_parent = requested_step.get("parentStepId")
         final_step["parentStepId"] = (
             request_id_to_final_id.get(str(requested_parent)) if requested_parent is not None else None
@@ -739,10 +881,10 @@ def reconcile_put_draft_update_flow(
                 remapped_depends.append(request_id_to_final_id.get(dep_text, dep_text))
             final_step["dependsOn"] = remapped_depends
 
-    # Preserve nested phase/subPhase structure from requested payload when present.
+    # Preserve nested phase/subPhase structure from generated payload when present.
     requested_phases = [
         copy.deepcopy(phase)
-        for phase in list(requested_norm.get("phases") or [])
+        for phase in list(generated_norm.get("phases") or [])
         if isinstance(phase, dict)
     ]
     has_any_subphases = any(
@@ -822,7 +964,7 @@ def reconcile_put_draft_update_flow(
                     requested_nested_id = requested_nested_step.get("id")
                     if requested_nested_id is None:
                         continue
-                    mapped_id = request_id_to_final_id.get(
+                    mapped_id = generated_id_to_final_id.get(str(requested_nested_id)) or request_id_to_final_id.get(
                         str(requested_nested_id), str(requested_nested_id)
                     )
                     final_step = final_by_id.get(mapped_id)
@@ -2244,10 +2386,10 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
     - If no title-like label is available, fall back to "Unspecified Phase" / "Unspecified Subphase".
 
     Returns a list of strings like:
-        - Add step {Step Name} at {Step Number} position in phase "{Phase Title}" / subphase "{Subphase Title}" with description as {Step Description}
-        - Delete step {Step Name} at {Step Number} in phase "{Phase Title}" / subphase "{Subphase Title}"
-        - Edit step {Step Name} at {Step Number} in phase "{Phase Title}" / subphase "{Subphase Title}": changed description from "..." to "..."
-        - Reorder step {Step Name} from {OldPos} to {NewPos} in phase "{Phase Title}" / subphase "{Subphase Title}"
+        - Add step "{Step Name}" at {Step Number} position in phase "{Phase Title}" / subphase "{Subphase Title}" with description as {Step Description}
+        - Delete step "{Step Name}" at {Step Number} in phase "{Phase Title}" / subphase "{Subphase Title}"
+        - Edit step "{Step Name}" at {Step Number} in phase "{Phase Title}" / subphase "{Subphase Title}": changed description from "..." to "..."
+        - Reorder step "{Step Name}" from {OldPos} to {NewPos} in phase "{Phase Title}" / subphase "{Subphase Title}"
     """
     try:
         existing_steps = list((existing_flow or {}).get("steps") or [])
@@ -2512,12 +2654,12 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
                 pos_in = None
             if pos_ex is not None and pos_in is not None and pos_ex != pos_in:
                 location = step_location(ins, ex)
-                changes.append(f"Reorder step {name_in or sid} from {pos_ex} to {pos_in}{location}")
+                changes.append(f"Reorder step \"{name_in or sid}\" from {pos_ex} to {pos_in}{location}")
 
             if edits:
                 pos = step_pos(ins) or step_pos(ex)
                 location = step_location(ins, ex)
-                changes.append(f"Edit step {name_in or sid} at {pos}{location}: {', '.join(edits)}")
+                changes.append(f"Edit step \"{name_in or sid}\" at {pos}{location}: {', '.join(edits)}")
 
     # 2) Match by numeric index for those without ids
     # Look for incoming entries that match existing_by_index
@@ -2544,7 +2686,7 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
                 edits.append(f"changed description from \"{desc_ex}\" to \"{desc_in}\"")
             if edits:
                 location = step_location(ins, ex)
-                changes.append(f"Edit step {name_in or idx} at {idx}{location}: {', '.join(edits)}")
+                changes.append(f"Edit step \"{name_in or idx}\" at {idx}{location}: {', '.join(edits)}")
             # mark matched
             if ex.get("id"):
                 matched_existing_keys.add(str(ex.get("id")))
@@ -2561,9 +2703,9 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
         desc = step_desc(ins)
         location = step_location(ins)
         if desc:
-            changes.append(f"Add step {name} at {pos} position{location} with description as {desc}")
+            changes.append(f"Add step \"{name}\" at {pos} position{location} with description as {desc}")
         else:
-            changes.append(f"Add step {name} at {pos} position{location}")
+            changes.append(f"Add step \"{name}\" at {pos} position{location}")
 
     # 4) Detect Deletes: existing items not present in incoming
     for ex in existing_steps:
@@ -2585,6 +2727,6 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
         name = step_name(ex) or key
         pos = step_pos(ex)
         location = step_location(ex)
-        changes.append(f"Delete step {name} at {pos}{location}")
+        changes.append(f"Delete step \"{name}\" at {pos}{location}")
 
     return changes
