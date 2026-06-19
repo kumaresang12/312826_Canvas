@@ -386,7 +386,7 @@ def _resolve_step_uuid_and_title(
     step_title = None
     
     if step_identifier is None:
-        logger.debug("_resolve_step_uuid_and_title: step_identifier is None", step_uuid, "step_title", step_title)
+        logger.debug("_resolve_step_uuid_and_title: step_identifier is None, step_uuid=%s, step_title=%s", step_uuid, step_title)
         return step_uuid, step_title
     
     try:
