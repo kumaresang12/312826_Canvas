@@ -35,9 +35,12 @@ from app.services.chat_service import (
     update_chat_session,
     create_chat_session,
     should_inject_project_context,
+    _log_project_context_message,
+    _format_message_with_project_context,
 )
 from app.helpers.conversation_helpers import get_conversation_history_with_raw_content
 from app.services.project_service_new import get_project_context_for_ih
+from app.services.project_context_service import get_chat_history_boundary
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
@@ -103,16 +106,18 @@ def _filter_history_for_remediate_ui(
 def _prepare_message_for_ih_with_optional_project_context(
     chat_id: UUID,
     tenant_id: str,
+    user_id: str,
     project_id: UUID | str | None,
+    user_message: str,
     share_project_context: bool = False,
 ) -> tuple[str, str]:
-    """Prepare optional PROJECT_CONTEXT block for outbound IH message.
+    """Prepare outbound IH message with optional project context injection.
 
-    When share_project_context is True, project context is always considered for
-    injection (used e.g. after a project save event).
+    When share_project_context is True the first-message gate is bypassed and
+    project context is always injected (used e.g. after a project save event).
 
     Returns:
-        Tuple of (project_context_block, trigger_reason).
+        Tuple of (message_to_send, trigger_reason).
     """
     if share_project_context and project_id:
         trigger_reason = "share_project_context_requested"
@@ -123,17 +128,28 @@ def _prepare_message_for_ih_with_optional_project_context(
             project_id=project_id,
         )
         if not should_inject:
-            return "", trigger_reason
+            return user_message, trigger_reason
 
     project_context = get_project_context_for_ih(project_id, tenant_id)
     if not project_context:
-        return "", "empty_project_context"
+        return user_message, "empty_project_context"
 
-    project_context_json = json.dumps(project_context, ensure_ascii=False)
-    project_context_block = (
-        f"<!-- PROJECT_CONTEXT -->\n{project_context_json}\n<!-- PROJECT_CONTEXT_END -->"
+    resolved_project_id = (
+        project_id if isinstance(project_id, UUID) else UUID(str(project_id))
     )
-    return project_context_block, trigger_reason
+    _log_project_context_message(
+        chat_id=chat_id,
+        project_id=resolved_project_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        project_context=project_context,
+    )
+
+    message_to_send = _format_message_with_project_context(
+        user_message,
+        project_context,
+    )
+    return message_to_send, trigger_reason
 
 
 @router.post(
@@ -772,12 +788,14 @@ async def stream_chat_handler(
         project_id = chat_session.get("project_id")
         ask_mode = bool(payload.ask_mode)
 
-        # Evaluate trigger conditions and optionally build PROJECT_CONTEXT block.
+        # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
-        project_context_block, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
+        message_to_send, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
             chat_id=chat_id,
             tenant_id=tenant_id,
+            user_id=user_id,
             project_id=project_id,
+            user_message=payload.message,
             share_project_context=payload.share_project_context,
         )
         logger.info(
@@ -812,32 +830,20 @@ async def stream_chat_handler(
                 _new_docs = [d for d in chat_documents if d.get("ingestion_id") in _new_iids]
                 doc_context_block = f"<!-- CHAT_CONTEXT -->\n{{'documents': {_new_docs}}}\n<!-- CHAT_CONTEXT_END -->"
 
-        # Build outbound and persisted message content with inline context blocks.
-        message_to_send = payload.message
+        # Build the message to persist, including CHAT_CONTEXT when new docs are present.
         message_to_log = payload.message
-
-        if project_context_block and doc_context_block:
-            context_blocks = f"{project_context_block}\n\n{doc_context_block}"
-            message_to_send = (
-                f"{payload.message}\n\n{context_blocks}"
-                if payload.message.strip()
-                else f"Here is the reference context. {context_blocks}"
-            )
-            message_to_log = message_to_send
-        elif project_context_block:
-            message_to_send = (
-                f"{payload.message}\n\n{project_context_block}"
-                if payload.message.strip()
-                else f"Here is the project context for reference. {project_context_block}"
-            )
-            message_to_log = message_to_send
-        elif doc_context_block:
-            message_to_send = (
+        if doc_context_block:
+            message_to_log = (
                 f"{payload.message}\n\n{doc_context_block}"
                 if payload.message.strip()
                 else f"Here is the document for reference. {doc_context_block}"
             )
-            message_to_log = message_to_send
+            # Also append to message_to_send so IH receives it on this turn.
+            message_to_send = (
+                f"{message_to_send}\n\n{doc_context_block}"
+                if message_to_send.strip()
+                else f"Here is the document for reference. {doc_context_block}"
+            )
 
         # Log user message to conversation history
         user_message_id = log_conversation_message(
@@ -969,7 +975,22 @@ async def get_chat_history_handler(
             for msg in messages_data
         ]
 
-        return ConversationHistoryResponse(messages=messages)
+        # Include the chat-history context boundary if one has been set for this chat.
+        boundary_message_id: str | None = None
+        project_id_str = chat_session.get("project_id")
+        if project_id_str:
+            try:
+                boundary = get_chat_history_boundary(
+                    tenant_id=str(tenant_id),
+                    project_id=UUID(str(project_id_str)),
+                    chat_id=chat_id,
+                )
+                if boundary:
+                    boundary_message_id = boundary.get("boundary_message_id")
+            except Exception:
+                pass  # Non-fatal — icon just won't restore
+
+        return ConversationHistoryResponse(messages=messages, boundary_message_id=boundary_message_id)
 
     except HTTPException:
         # Re-raise HTTPException as-is

@@ -44,6 +44,7 @@ export interface StepConfigUpdatePatch {
   agent?: StrategyFlowStep['agent'] | null;
   status?: string;
   definitionStatus?: string;
+  documents?: StrategyFlowStep['documents'];
 }
 
 function hasHierarchicalPhases(doc: StrategyFlowDocument): boolean {
@@ -83,6 +84,9 @@ function applyPatchToStepRecord(
   if (patch.definitionStatus !== undefined) {
     next.definitionStatus = patch.definitionStatus;
     next.definition_status = patch.definitionStatus;
+  }
+  if (patch.documents !== undefined) {
+    next.documents = patch.documents;
   }
   if (trimmedTitle.length > 0) {
     next['Step Name'] = trimmedTitle;
