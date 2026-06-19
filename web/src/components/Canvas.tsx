@@ -36,6 +36,7 @@ import {
   useStrategyFlowChannel,
   useStrategyFlowStore,
   useTabContentStore,
+  useTabUiStore,
 } from "../stores";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import type { TabMetadataStore } from "../stores/useTabMetadataStore";
@@ -537,6 +538,17 @@ const Canvas: React.FC<CanvasProps> = ({
       state.contentByChatId[activeDocTabChatSessionId]?.chatHistory;
     return history ?? EMPTY_TAB_CHAT_HISTORY;
   });
+  const agentContextChatSessionId =
+    activeDocTabChatSessionId ??
+    (isPendingBindingActiveTab ? undefined : activeChatSessionId);
+  const activeSelectedAgent = useTabUiStore((state) =>
+    agentContextChatSessionId
+      ? (state.uiByChatId[agentContextChatSessionId]?.selectedAgent ?? null)
+      : null,
+  );
+  const isAskModeSession =
+    activeSelectedAgent === "Ask" ||
+    (activeSelectedAgent == null && askModeItems.length > 0);
   const effectiveJourneyContextChatSessionId =
     activeDocTabChatSessionId ??
     (isPendingBindingActiveTab ? undefined : activeChatSessionId);
@@ -629,6 +641,13 @@ const Canvas: React.FC<CanvasProps> = ({
       contextKey: effectiveJourneyContextChatSessionId,
       useSampleData: false, // Never use sample data - wait for API response only
     });
+
+  const shouldShowNewTabWelcome =
+    isPendingBindingActiveTab ||
+    (!resolvedJourneyId &&
+      !isHierarchicalLoading &&
+      !hierarchicalDocument &&
+      activeTabChatHistory.length === 0);
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -3232,7 +3251,9 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {(askModeItems.length > 0 || activeSelectedAgent === "Ask") && (
+                        {!shouldShowNewTabWelcome &&
+                          (askModeItems.length > 0 ||
+                            activeSelectedAgent === "Ask") && (
                           <div className={askModeItems.length > 0 ? "app-canvas__ask-mode-panel" : undefined}>
                             <AskModeToolbar
                               isCopied={askModeCopied}
@@ -3330,13 +3351,11 @@ const Canvas: React.FC<CanvasProps> = ({
                             )}
                           </div>
                         )}
-                        {isPendingBindingActiveTab ? (
-                          <div className="flex min-h-0 flex-1 items-center justify-center">
-                            <Typography color="secondary">
-                              Loading journey flow...
-                            </Typography>
+                        {shouldShowNewTabWelcome ? (
+                          <div className="flex min-h-0 flex-1">
+                            <JourneyFlowTextEmptyState />
                           </div>
-                        ) : pendingChatBindingTabRef.current ? null : isAskModeSession ? (
+                        ) : isAskModeSession ? (
                           <div className="flex min-h-0 flex-1" />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
