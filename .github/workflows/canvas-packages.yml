@@ -1,5 +1,5 @@
 # =============================================================================
-# Canvas Framework — Build & Publish npm Packages
+# RIAI Framework — Build & Publish npm Packages
 # =============================================================================
 # Builds, tests, and publishes the four core @riai/canvas-* packages:
 #   @riai/canvas-contracts  @riai/canvas-ui  @riai/canvas-federation  @riai/canvas-shell
@@ -11,32 +11,32 @@
 # Authentication uses OIDC — no long-lived AWS credentials are stored as secrets.
 #
 # Triggers:
-#   - Push / PR touching canvas-framework/** → runs install + test + build (no publish)
+#   - Push / PR touching riai-framework/** → runs install + test + build (no publish)
 #   - workflow_dispatch → runs everything; defaults to dry-run for safety
 #
 # To publish for real:
-#   1. Trigger manually via Actions → Canvas Framework Packages → Run workflow
+#   1. Trigger manually via Actions → RIAI Framework Packages → Run workflow
 #   2. Set dry-run = false and supply the target version (e.g. 0.2.0)
 # =============================================================================
 
-name: Canvas Framework Packages
+name: RIAI Framework Packages
 
 on:
   push:
     branches: [main, dev]
     paths:
-      - 'canvas-framework/**'
-      - '!canvas-framework/**/*.md'
-      - '!canvas-framework/docs/**'
-      - '!canvas-framework/questions/**'
+      - 'riai-framework/**'
+      - '!riai-framework/**/*.md'
+      - '!riai-framework/docs/**'
+      - '!riai-framework/questions/**'
 
   pull_request:
     branches: [dev]
     paths:
-      - 'canvas-framework/**'
-      - '!canvas-framework/**/*.md'
-      - '!canvas-framework/docs/**'
-      - '!canvas-framework/questions/**'
+      - 'riai-framework/**'
+      - '!riai-framework/**/*.md'
+      - '!riai-framework/docs/**'
+      - '!riai-framework/questions/**'
 
   workflow_dispatch:
     inputs:
@@ -59,7 +59,7 @@ permissions:
 env:
   NODE_VERSION: '20'
   PNPM_VERSION: '9'
-  WORKING_DIR: 'canvas-framework'
+  WORKING_DIR: 'riai-framework'
   CODEARTIFACT_DOMAIN: 'riai'
   CODEARTIFACT_DOMAIN_OWNER: '952787156724'
   CODEARTIFACT_REPOSITORY: 'npm-internal'
@@ -98,7 +98,7 @@ jobs:
           path: |
             ${{ env.WORKING_DIR }}/node_modules
             ${{ env.WORKING_DIR }}/packages/*/node_modules
-          key: canvas-fw-${{ runner.os }}-${{ hashFiles('canvas-framework/pnpm-lock.yaml') }}
+          key: canvas-fw-${{ runner.os }}-${{ hashFiles('riai-framework/pnpm-lock.yaml') }}
 
   # ============================================
   # JOB: TYPE CHECK  (parallel with test)
@@ -127,7 +127,7 @@ jobs:
           path: |
             ${{ env.WORKING_DIR }}/node_modules
             ${{ env.WORKING_DIR }}/packages/*/node_modules
-          key: canvas-fw-${{ runner.os }}-${{ hashFiles('canvas-framework/pnpm-lock.yaml') }}
+          key: canvas-fw-${{ runner.os }}-${{ hashFiles('riai-framework/pnpm-lock.yaml') }}
 
       - name: Type check all packages
         working-directory: ${{ env.WORKING_DIR }}
@@ -160,7 +160,7 @@ jobs:
           path: |
             ${{ env.WORKING_DIR }}/node_modules
             ${{ env.WORKING_DIR }}/packages/*/node_modules
-          key: canvas-fw-${{ runner.os }}-${{ hashFiles('canvas-framework/pnpm-lock.yaml') }}
+          key: canvas-fw-${{ runner.os }}-${{ hashFiles('riai-framework/pnpm-lock.yaml') }}
 
       - name: Run test suite
         working-directory: ${{ env.WORKING_DIR }}
@@ -205,7 +205,7 @@ jobs:
           path: |
             ${{ env.WORKING_DIR }}/node_modules
             ${{ env.WORKING_DIR }}/packages/*/node_modules
-          key: canvas-fw-${{ runner.os }}-${{ hashFiles('canvas-framework/pnpm-lock.yaml') }}
+          key: canvas-fw-${{ runner.os }}-${{ hashFiles('riai-framework/pnpm-lock.yaml') }}
 
       - name: Sync version across all core packages
         if: inputs.version != ''
