@@ -768,6 +768,7 @@ def reconcile_put_draft_update_flow(
     generated_id_to_final_id: dict[str, str] = {}
     matched_requested_pairs: list[tuple[dict, dict]] = []
     used_requested_indices: set[int] = set()
+    used_final_step_ids: set[str] = set()
 
     requested_by_token: dict[str, list[int]] = {}
     requested_by_title: dict[str, list[int]] = {}
@@ -807,7 +808,9 @@ def reconcile_put_draft_update_flow(
             used_requested_indices.add(requested_match_index)
 
         requested_id = requested_step.get("id")
-        resolved_id = str(requested_id).strip() if requested_id is not None and str(requested_id).strip() else ""
+        requested_id_text = (
+            str(requested_id).strip() if requested_id is not None and str(requested_id).strip() else ""
+        )
 
         existing_step = None
         if generated_token:
@@ -815,21 +818,44 @@ def reconcile_put_draft_update_flow(
         if existing_step is None and generated_title_key:
             existing_step = existing_steps_by_title.get(generated_title_key)
 
-        if not resolved_id:
-            if isinstance(existing_step, dict) and existing_step.get("id") is not None:
-                resolved_id = str(existing_step.get("id")).strip()
-            else:
-                generated_id = generated_step.get("id") if isinstance(generated_step, dict) else None
-                resolved_id = (
-                    str(generated_id).strip()
-                    if generated_id is not None and str(generated_id).strip()
-                    else str(uuid.uuid4())
-                )
-            logger.debug(
-                "Assigned new backend step id for PUT draft update: position=%s id=%s",
+        existing_id_text = (
+            str(existing_step.get("id")).strip()
+            if isinstance(existing_step, dict)
+            and existing_step.get("id") is not None
+            and str(existing_step.get("id")).strip()
+            else ""
+        )
+        generated_id = generated_step.get("id") if isinstance(generated_step, dict) else None
+        generated_id_text = (
+            str(generated_id).strip() if generated_id is not None and str(generated_id).strip() else ""
+        )
+
+        is_new_requested_step = bool(requested_step) and not requested_id_text
+
+        resolved_id = ""
+        if is_new_requested_step:
+            resolved_id = str(uuid.uuid4())
+            logger.info(
+                "Generated new backend step id for newly added requested step: position=%s id=%s",
                 index,
                 resolved_id,
             )
+        elif requested_id_text and requested_id_text not in used_final_step_ids:
+            resolved_id = requested_id_text
+        elif existing_id_text and existing_id_text not in used_final_step_ids:
+            resolved_id = existing_id_text
+        elif generated_id_text and generated_id_text not in used_final_step_ids:
+            resolved_id = generated_id_text
+        else:
+            if requested_id_text and requested_id_text in used_final_step_ids:
+                logger.warning(
+                    "Duplicate requested step id detected during PUT draft reconciliation: position=%s requested_id=%s; generating replacement id",
+                    index,
+                    requested_id_text,
+                )
+            resolved_id = str(uuid.uuid4())
+
+        used_final_step_ids.add(resolved_id)
 
         phase_info = _resolve_requested_phase(
             generated_step,
@@ -850,12 +876,11 @@ def reconcile_put_draft_update_flow(
         )
         final_steps.append(reconciled_step)
 
-        if requested_id is not None and str(requested_id).strip():
-            request_id_to_final_id[str(requested_id)] = resolved_id
+        if requested_id_text:
+            request_id_to_final_id.setdefault(requested_id_text, resolved_id)
 
-        generated_id = generated_step.get("id") if isinstance(generated_step, dict) else None
-        if generated_id is not None and str(generated_id).strip():
-            generated_id_to_final_id[str(generated_id)] = resolved_id
+        if generated_id_text:
+            generated_id_to_final_id.setdefault(generated_id_text, resolved_id)
 
         if requested_step:
             matched_requested_pairs.append((requested_step, reconciled_step))

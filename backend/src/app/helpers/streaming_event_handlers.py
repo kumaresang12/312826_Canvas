@@ -436,17 +436,58 @@ def _resolve_step_uuid_and_title(
     step_title = None
     
     if step_identifier is None:
+        logger.debug("_resolve_step_uuid_and_title: step_identifier is None", step_uuid, "step_title", step_title)
         return step_uuid, step_title
     
     try:
         flow = state.get("journey_building_flow") or {}
         steps = list(flow.get("steps") or []) if isinstance(flow, dict) else []
         
-        for s in steps:
+        if not steps:
+            logger.debug(
+                "_resolve_step_uuid_and_title: journey_building_flow has no steps "
+                "(flow=%s, has_flow=%s)",
+                "present" if flow else "missing",
+                bool(state.get("journey_building_flow"))
+            )
+            return step_uuid, step_title
+        
+        # Extract numeric portion from step_identifier (e.g., "Step: 1" -> "1")
+        numeric_id = _to_int(step_identifier)
+        if numeric_id is None:
+            # Try regex extraction if not directly convertible
+            m = re.search(r"(\d+)", str(step_identifier))
+            if m:
+                numeric_id = int(m.group(1))
+        
+        logger.debug(
+            "_resolve_step_uuid_and_title: looking for step_identifier=%s numeric_id=%s in %d steps",
+            step_identifier,
+            numeric_id,
+            len(steps)
+        )
+        
+        for idx, s in enumerate(steps):
             if not isinstance(s, dict):
                 continue
             
-            # Try matching by various identifier fields
+            # Try matching by numeric stepIndex/order first (most reliable)
+            try:
+                s_index = _to_int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
+                if numeric_id is not None and s_index is not None and numeric_id == s_index:
+                    step_uuid = s.get("id")
+                    step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
+                    logger.debug(
+                        "_resolve_step_uuid_and_title: matched by numeric index (step %d): uuid=%s title=%s",
+                        idx,
+                        step_uuid,
+                        step_title
+                    )
+                    return step_uuid, step_title
+            except Exception:
+                pass
+            
+            # Try matching by various identifier fields as fallback
             try:
                 if (
                     str(s.get("step_id") or "").strip() == str(step_identifier).strip()
@@ -455,20 +496,17 @@ def _resolve_step_uuid_and_title(
                 ):
                     step_uuid = s.get("id")
                     step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
+                    logger.debug(
+                        "_resolve_step_uuid_and_title: matched by field comparison (step %d): uuid=%s title=%s",
+                        idx,
+                        step_uuid,
+                        step_title
+                    )
                     return step_uuid, step_title
             except Exception:
                 pass
-            
-            # Try matching by numeric index/order
-            try:
-                si = _to_int(step_identifier)
-                s_index = _to_int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
-                if si is not None and s_index is not None and si == s_index:
-                    step_uuid = s.get("id")
-                    step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
-                    return step_uuid, step_title
-            except Exception:
-                pass
+        
+        logger.debug("_resolve_step_uuid_and_title: no match found for step_identifier=%s", step_identifier)
     except Exception:
         logger.debug("Failed to resolve step_uuid and step_title for step_identifier=%s", step_identifier, exc_info=True)
     
