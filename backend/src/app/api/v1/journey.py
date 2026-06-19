@@ -510,7 +510,7 @@ async def api_create_journey(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Chat session not found",
             )
-        
+
         # Create journey with the provided chat_id and flow_json
         journey = create_journey(
             chat_id=request.chat_id,

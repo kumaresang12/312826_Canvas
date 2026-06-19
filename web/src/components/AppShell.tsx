@@ -406,6 +406,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const getChatHistory = useTabContentStore((state) => state.getChatHistory);
   const setChatHistory = useTabContentStore((state) => state.setChatHistory);
+  const setTabSessionSnapshot = useTabContentStore(
+    (state) => state.setSessionSnapshot,
+  );
   const removeTabContent = useTabContentStore(
     (state) => state.removeTabContent,
   );
@@ -749,6 +752,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
       // Ensure this tab starts with isolated empty state.
       ensureTabContent(newChatId);
+      setTabSessionSnapshot(newChatId, {
+        journeyId: null,
+        journeyStatus: null,
+      });
       setChatHistory(newChatId, []);
       setCanvasDocument(newChatId, null);
       setPendingNewChatId(newChatId);
@@ -779,6 +786,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     // separately in useTabContentStore and are restored when those tabs are
     // reselected.
     clearCanvasSession();
+    setStrategyFlowDocument(null);
+    useStrategyFlowStore.getState().setDocumentFreeze(false);
     setIsCreatingChatSession(true);
     setPendingNewChatId(null);
   };

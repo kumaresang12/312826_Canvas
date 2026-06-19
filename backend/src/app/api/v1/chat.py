@@ -89,13 +89,6 @@ def _prepare_message_for_ih_with_optional_project_context(
         if not should_inject:
             return user_message, trigger_reason
 
-    logger.info(
-        "Project context trigger matched for chat %s (reason=%s, project_id=%s)",
-        chat_id,
-        trigger_reason,
-        project_id,
-    )
-
     project_context = get_project_context_for_ih(project_id, tenant_id)
     if not project_context:
         return user_message, "empty_project_context"
@@ -107,19 +100,10 @@ def _prepare_message_for_ih_with_optional_project_context(
         user_id=user_id,
         project_context=project_context,
     )
-    logger.debug(
-        "Logged project context for chat %s: %s",
-        chat_id,
-        json.dumps(project_context, default=str),
-    )
 
     message_to_send = _format_message_with_project_context(
         user_message,
         project_context,
-    )
-    logger.debug(
-        "Formatted message with project context for IH: %s",
-        message_to_send[:200],
     )
     return message_to_send, trigger_reason
 

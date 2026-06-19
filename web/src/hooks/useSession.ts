@@ -820,7 +820,7 @@ export const useSession = (
 
         const hydratedSession: SessionData = {
           sessionId: sessionIdParam,
-          journeyId: cachedTab.journeyId ?? journeyId,
+          journeyId: cachedTab.journeyId ?? undefined,
           // Keep cached tab project isolation; do not re-inject route projectId.
           projectId: cachedTab.projectId ?? undefined,
           chatType: cachedTab.chatType ?? undefined,
@@ -3119,6 +3119,18 @@ export const useSession = (
     }
 
     if (sessionId) {
+      // Background workers should not replay history when another tab navigates
+      // (e.g. "+" new tab) — that re-dispatches journey_created into the canvas.
+      if (locationChanged && !isPrimarySession) {
+        return () => {
+          if (
+            currentSessionIdRef.current !== effectSessionId ||
+            currentLocationKeyRef.current !== effectLocationKey
+          ) {
+            cancelRequest();
+          }
+        };
+      }
       // Always load from history when we have a sessionId (playground URL).
       // - Refresh or sidebar: history returns messages, we show them; initial message effect does not resend (guard).
       // - New chat from home: history returns empty, we set empty session, then initial message effect sends once.

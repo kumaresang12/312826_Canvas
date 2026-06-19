@@ -40,7 +40,7 @@ class ProjectTeamMemberInput(BaseModel):
 class CreateProjectRequest(BaseModel):
     """Request body for POST /v1/projects/"""
     model_config = ConfigDict(populate_by_name=True)
-    
+
     project_name: str = Field(alias="projectName")
     project_type: str = Field(alias="projectType")
     project_description: Optional[str] = Field(default=None, alias="projectDescription")

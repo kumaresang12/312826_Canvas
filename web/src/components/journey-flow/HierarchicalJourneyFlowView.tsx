@@ -241,6 +241,7 @@ interface PhaseCardProps {
     title: string,
     description: string,
   ) => void | Promise<void>;
+  onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
 }
 
@@ -278,6 +279,7 @@ interface SubPhaseCardProps {
     title: string,
     description: string,
   ) => void | Promise<void>;
+  onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
 }
 
@@ -310,6 +312,7 @@ interface StepItemProps {
     title: string,
     description: string,
   ) => void | Promise<void>;
+  onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
 }
 
@@ -1647,6 +1650,7 @@ const StepItem: React.FC<StepItemProps> = ({
   onSubStepClick,
   onDeleteStep,
   onAddStep,
+  onRunStep,
   liveStatusByStepId,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -1787,6 +1791,11 @@ const StepItem: React.FC<StepItemProps> = ({
     (action: string) => {
       console.log(`Step action: ${action} for step: ${step.title}`);
 
+      if (action === "run") {
+        void onRunStep?.(step);
+        return;
+      }
+
       if (action === "configure" || action === "edit") {
         onStepClick?.(step, subPhase, phase);
         return;
@@ -1795,9 +1804,8 @@ const StepItem: React.FC<StepItemProps> = ({
       if (action === "delete") {
         void onDeleteStep?.(step, subPhase, phase);
       }
-      // Other actions are intentionally disabled in the menu.
     },
-    [step.title, step, subPhase, phase, onStepClick, onDeleteStep],
+    [step, subPhase, phase, onStepClick, onDeleteStep, onRunStep],
   );
 
   const getSubStepMenuRef = useCallback(
@@ -2222,6 +2230,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
   onSubStepClick,
   onDeleteStep,
   onAddStep,
+  onRunStep,
   liveStatusByStepId,
 }) => {
   const [isCardFocused, setIsCardFocused] = useState(false);
@@ -2395,6 +2404,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                           onSubStepClick={onSubStepClick}
                           onDeleteStep={onDeleteStep}
                           onAddStep={onAddStep}
+                          onRunStep={onRunStep}
                           liveStatusByStepId={liveStatusByStepId}
                         />
                       ))}
@@ -2421,6 +2431,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                           onSubStepClick={onSubStepClick}
                           onDeleteStep={onDeleteStep}
                           onAddStep={onAddStep}
+                          onRunStep={onRunStep}
                           liveStatusByStepId={liveStatusByStepId}
                         />
                       ))}
@@ -2459,6 +2470,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   onSubStepClick,
   onDeleteStep,
   onAddStep,
+  onRunStep,
   liveStatusByStepId,
 }) => {
   const [isCardFocused, setIsCardFocused] = useState(false);
@@ -2704,6 +2716,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     onSubStepClick={onSubStepClick}
                     onDeleteStep={onDeleteStep}
                     onAddStep={onAddStep}
+                    onRunStep={onRunStep}
                     liveStatusByStepId={liveStatusByStepId}
                   />
                 ))}
@@ -2941,6 +2954,7 @@ interface SectionPhaseNodeData {
     title: string,
     description: string,
   ) => void | Promise<void>;
+  onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
 }
 
@@ -2950,6 +2964,12 @@ const SECTION_PHASE_NODE_GAP = 16;
 const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
 const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 180;
 const SECTION_SUBPHASE_COLUMNS = 3;
+
+// Module-level ref to hold the latest onRunStep callback.
+// Needed because React Flow doesn't re-render SectionPhaseNode when node data changes by reference.
+const sectionOnRunStepRef: { current: (step: StrategyFlowStep) => void | Promise<void> } = {
+  current: (_step: StrategyFlowStep): void => undefined,
+};
 
 function rectanglesIntersect(
   firstRect: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
@@ -3011,6 +3031,7 @@ function buildSectionPhaseNodes({
   onSubStepClick,
   onDeleteStep,
   onAddStep,
+  onRunStep,
   liveStatusByStepId,
 }: {
   document: StrategyFlowDocumentV3;
@@ -3046,6 +3067,7 @@ function buildSectionPhaseNodes({
     title: string,
     description: string,
   ) => void | Promise<void>;
+  onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
 }): ReactFlowNode[] {
   let nextY = 24;
@@ -3082,6 +3104,7 @@ function buildSectionPhaseNodes({
         onSubStepClick,
         onDeleteStep,
         onAddStep,
+        onRunStep,
         liveStatusByStepId,
       },
       style: {
@@ -3119,6 +3142,7 @@ const SectionPhaseNode: React.FC<
         onSubStepClick={sectionData.onSubStepClick}
         onDeleteStep={sectionData.onDeleteStep}
         onAddStep={sectionData.onAddStep}
+        onRunStep={(step) => sectionOnRunStepRef.current(step)}
         liveStatusByStepId={sectionData.liveStatusByStepId}
       />
     </div>
@@ -3188,6 +3212,7 @@ interface JourneySectionReactFlowViewProps {
     title: string,
     description: string,
   ) => void | Promise<void>;
+  onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
   onSelectedStepCountChange?: (count: number) => void;
   onSelectedStepIdsChange?: (stepIds: string[]) => void;
@@ -3213,10 +3238,15 @@ const JourneySectionReactFlowView: React.FC<
   onSubStepClick,
   onDeleteStep,
   onAddStep,
+  onRunStep,
   liveStatusByStepId,
   onSelectedStepCountChange,
   onSelectedStepIdsChange,
 }) => {
+  // Keep module-level ref in sync so SectionPhaseNode always calls the latest callback
+  // (React Flow doesn't re-render custom nodes when data changes by reference only).
+  sectionOnRunStepRef.current = onRunStep ?? ((_step: StrategyFlowStep): void => undefined);
+
   const sectionContainerRef = useRef<HTMLDivElement>(null);
   const [selectedSubPhaseIds, setSelectedSubPhaseIds] = useState<Set<string>>(
     new Set(),
@@ -3406,6 +3436,7 @@ const JourneySectionReactFlowView: React.FC<
         onSubStepClick,
         onDeleteStep,
         onAddStep,
+        onRunStep,
         liveStatusByStepId,
       }),
     [
@@ -3425,6 +3456,7 @@ const JourneySectionReactFlowView: React.FC<
       onSubStepClick,
       onDeleteStep,
       onAddStep,
+      onRunStep,
       liveStatusByStepId,
     ],
   );
@@ -4401,6 +4433,126 @@ const HierarchicalJourneyFlowView: React.FC<
     selectedStepNumberById,
   ]);
 
+  const handleRunSingleStep = useCallback(
+    async (step: StrategyFlowStep) => {
+      if (!isJourneyApproved) {
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message: "Run is enabled only after journey approval.",
+          variant: "error",
+        });
+        return;
+      }
+
+      if (isExecutingRun || !isStreamCheckPassed) {
+        return;
+      }
+
+      const stepNumber = selectedStepNumberById.get(step.id);
+      if (!stepNumber) {
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message: "Step number not found for this step.",
+          variant: "error",
+        });
+        return;
+      }
+
+      const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
+      if (liveStatusRecord[step.id] === "completed") {
+        onShowNotificationToast?.({
+          title: "Already executed",
+          message: "This step has already been executed.",
+          variant: "error",
+        });
+        return;
+      }
+
+      if (!chatSessionId || !journeyId) {
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message: "Missing session context. Please refresh and open the journey again.",
+          variant: "error",
+        });
+        return;
+      }
+
+      try {
+        setIsExecutingRun(true);
+        const response = await authFetch(
+          `${API_BASE_URL}/v1/journeys/execute/step`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              chat_id: chatSessionId,
+              journey_id: journeyId,
+              steps: [stepNumber],
+            }),
+          },
+        );
+
+        if (!response.ok) {
+          let responsePayload: unknown = null;
+          try {
+            responsePayload = await response.json();
+          } catch {
+            responsePayload = null;
+          }
+
+          const apiMessage = parseApiErrorDetail(responsePayload);
+
+          if (response.status === 422) {
+            onShowNotificationToast?.({
+              title: "Run failed",
+              message: apiMessage ?? "Unable to run step due to validation errors.",
+              variant: "error",
+            });
+            return;
+          }
+
+          throw new Error(
+            apiMessage ?? `Execute step request failed with status ${response.status}`,
+          );
+        }
+
+        const executeStepsErrorMessage =
+          await consumeExecuteStepsSse(response, draftStreamHandlers);
+        if (executeStepsErrorMessage) {
+          onShowNotificationToast?.({
+            title: "Run failed",
+            message: executeStepsErrorMessage,
+            variant: "error",
+          });
+        }
+      } catch (error) {
+        console.error("[HierarchicalJourneyFlowView] Failed to execute step", error);
+        onShowNotificationToast?.({
+          title: "Run failed",
+          message:
+            error instanceof Error && error.message
+              ? error.message
+              : "Unable to run step. Please try again.",
+          variant: "error",
+        });
+      } finally {
+        setIsExecutingRun(false);
+      }
+    },
+    [
+      chatSessionId,
+      isStreamCheckPassed,
+      isExecutingRun,
+      isJourneyApproved,
+      journeyId,
+      onShowNotificationToast,
+      draftStreamHandlers,
+      selectedStepNumberById,
+    ],
+  );
+
   const togglePhaseExpand = useCallback((phaseId: string) => {
     setExpandedPhases((prev) => {
       const next = new Set(prev);
@@ -5142,6 +5294,7 @@ const HierarchicalJourneyFlowView: React.FC<
           onSubStepClick={onSubStepClick}
           onDeleteStep={handleDeleteStep}
           onAddStep={handleAddStep}
+          onRunStep={handleRunSingleStep}
           liveStatusByStepId={liveStatusByStepId}
           onSelectedStepIdsChange={setSelectedGroupedStepIds}
         />

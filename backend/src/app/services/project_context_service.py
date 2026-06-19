@@ -298,7 +298,7 @@ def create_batch_contexts_with_files(
 		files_form = []
 		for filename, file_content, content_type in all_files:
 			files_form.append(("files", (filename, file_content, content_type)))
-		
+
 		# Log outbound request (with redacted token)
 		redacted_headers = dict(headers)
 		if "Authorization" in redacted_headers:
@@ -311,10 +311,10 @@ def create_batch_contexts_with_files(
 					"headers": redacted_headers,
 					"files": [f[1][0] for f in files_form],
 					"contexts_count": len(contexts_data),
-				}
+				},
 			),
 		)
-		
+
 		try:
 			response = requests.post(
 				ingestions_endpoint,

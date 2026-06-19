@@ -133,7 +133,7 @@ class Settings(BaseSettings):
         default="",
         description="Comma-separated API keys allowed for docs and OpenAPI access",
     )
-    
+
     # MinIO settings
     minio_endpoint: str = Field(
         default="", description="MinIO server endpoint"

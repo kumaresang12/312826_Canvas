@@ -767,36 +767,37 @@ const PromptLibrary: React.FC = () => {
       debouncedSelectedBuyerPersonas.length > 0 &&
       debouncedSelectedBuyerPersonas.length !== buyerPersonaPartners.length
     ) {
-      // Check if any selected values are groups
-      const selectedGroups = debouncedSelectedBuyerPersonas.filter((p) =>
-        buyerPersonaGroups.some((g) => g.partner === p),
+      const buyerPersonaGroupNames = new Set<string>(buyerPersonaPartners);
+      const cxoPersonaValues = new Set(
+        buyerPersonaGroups.flatMap((group) => group.levels["CxO Level"]),
+      );
+      const vpPersonaValues = new Set(
+        buyerPersonaGroups.flatMap((group) => group.levels["VP Level"]),
+      );
+
+      const selectedGroups = debouncedSelectedBuyerPersonas.filter((value) =>
+        buyerPersonaGroupNames.has(value),
       );
       const selectedPersonas = debouncedSelectedBuyerPersonas.filter(
-        (p) => !buyerPersonaGroups.some((g) => g.partner === p),
+        (value) => !buyerPersonaGroupNames.has(value),
+      );
+      const selectedCxoLevels = selectedPersonas.filter((value) =>
+        cxoPersonaValues.has(value),
+      );
+      const selectedVpLevels = selectedPersonas.filter((value) =>
+        vpPersonaValues.has(value),
       );
 
       if (selectedGroups.length > 0) {
-        params.buyerPersonaGroup = selectedGroups[0];
+        params.buyerPersonaGroup = selectedGroups;
       }
 
-      if (selectedPersonas.length > 0) {
-        const persona = selectedPersonas[0];
-        // Try to infer if it's CxO or VP level
-        const groupForPersona = buyerPersonaGroups.find((g) =>
-          g.levels["CxO Level"].includes(persona),
-        );
-        if (groupForPersona) {
-          params.cxoLevel = persona;
-          params.buyerPersonaGroup = groupForPersona.partner;
-        } else {
-          params.vpLevel = persona;
-          const groupForVp = buyerPersonaGroups.find((g) =>
-            g.levels["VP Level"].includes(persona),
-          );
-          if (groupForVp) {
-            params.buyerPersonaGroup = groupForVp.partner;
-          }
-        }
+      if (selectedCxoLevels.length > 0) {
+        params.cxoLevel = selectedCxoLevels;
+      }
+
+      if (selectedVpLevels.length > 0) {
+        params.vpLevel = selectedVpLevels;
       }
     }
 
