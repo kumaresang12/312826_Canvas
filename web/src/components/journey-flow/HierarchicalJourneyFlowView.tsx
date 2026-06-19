@@ -483,16 +483,12 @@ function buildDraftAfterStepAdd(
 
       const newStep = {
         id: nextStepId,
-        subPhaseId,
-        phaseId: matchedPhaseId ?? phaseId,
-        parentStepId: null,
         title: normalizedTitle,
         description: normalizedDescription,
+        phaseId: matchedPhaseId ?? phaseId,
+        subPhaseId,
         order: nextStepOrderWithinSubPhase,
-        status: "pending",
-        stepType: "task",
-        definitionStatus: "draft",
-      };
+      } as unknown as StrategyFlowStep;
 
       const reorderedSteps = [
         ...currentSteps.slice(0, insertAtIndex),
@@ -563,7 +559,75 @@ function buildDraftAfterStepAdd(
   return {
     ...draft,
     phases: nextPhases,
-    steps: nextFlatSteps,
+    steps: nextFlatSteps as unknown as typeof draft.steps,
+  };
+}
+
+function buildDraftPayloadForNewlyAddedSteps(
+  previousDraft: StrategyFlowDocument,
+  nextDraft: StrategyFlowDocument,
+): StrategyFlowDocument {
+  const previousStepIds = new Set<string>(
+    (previousDraft.steps ?? [])
+      .map((step) => (typeof step.id === "string" ? step.id : null))
+      .filter((id): id is string => id !== null),
+  );
+
+  const newlyAddedStepIds = new Set<string>(
+    (nextDraft.steps ?? [])
+      .map((step) => (typeof step.id === "string" ? step.id : null))
+      .filter((id): id is string => id !== null)
+      .filter((id) => !previousStepIds.has(id)),
+  );
+
+  if (newlyAddedStepIds.size === 0) {
+    return nextDraft;
+  }
+
+  const sanitizeStep = (step: Record<string, unknown>): Record<string, unknown> => ({
+    title: (step.title as string) ?? "",
+    description: (step.description as string) ?? "",
+    phaseId: (step.phaseId as string) ?? "",
+    subPhaseId: (step.subPhaseId as string) ?? "",
+    order: (step.order as number) ?? 0,
+  });
+
+  return {
+    ...nextDraft,
+    steps: (nextDraft.steps ?? []).map((step) => {
+      if (!step || typeof step !== "object") return step;
+      if (!newlyAddedStepIds.has(step.id)) return step;
+      return sanitizeStep(step as Record<string, unknown>) as unknown as typeof step;
+    }),
+    phases: (nextDraft.phases ?? []).map((phase) => {
+      const phaseRecord = phase as StrategyFlowDocument["phases"][number] & {
+        subPhases?: Array<Record<string, unknown>>;
+      };
+
+      if (!Array.isArray(phaseRecord.subPhases)) {
+        return phase;
+      }
+
+      return {
+        ...phase,
+        subPhases: phaseRecord.subPhases.map((subPhase) => {
+          const subPhaseSteps = Array.isArray(subPhase.steps)
+            ? (subPhase.steps as Array<Record<string, unknown>>)
+            : [];
+
+          return {
+            ...subPhase,
+            steps: subPhaseSteps.map((step) => {
+              const stepId = typeof step.id === "string" ? step.id : null;
+              if (!stepId || !newlyAddedStepIds.has(stepId)) {
+                return step;
+              }
+              return sanitizeStep(step);
+            }),
+          };
+        }),
+      };
+    }),
   };
 }
 
@@ -4930,9 +4994,11 @@ const HierarchicalJourneyFlowView: React.FC<
         });
         setCurrentDocument(nextDoc);
 
+        const payloadDraft = buildDraftPayloadForNewlyAddedSteps(flatDraft, nextDraft);
+
         await updateJourneyDraft(
           journeyId,
-          nextDraft as unknown as Record<string, unknown>,
+          payloadDraft as unknown as Record<string, unknown>,
           undefined,
           draftStreamHandlers ?? undefined,
         );
