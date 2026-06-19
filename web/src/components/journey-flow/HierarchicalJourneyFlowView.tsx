@@ -4801,7 +4801,7 @@ const HierarchicalJourneyFlowView: React.FC<
       setStatusByUuid(currentStartedStepKey, "active");
     }
 
-    const sortedPhases = [...document.phases].sort(
+    const sortedPhases = [...currentDocument.phases].sort(
       (a, b) =>
         (a.layout?.columnIndex ?? a.order ?? 0) -
         (b.layout?.columnIndex ?? b.order ?? 0),
