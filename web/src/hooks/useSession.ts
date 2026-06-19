@@ -39,7 +39,6 @@ import {
   extractConversationTitleValues,
   extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
-  getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
   stripConversationTitleFields,
@@ -81,8 +80,6 @@ export interface SessionData {
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;
-  /** DB UUID of the chat-history context boundary message, if one has been set. */
-  boundaryMessageId?: string | null;
 }
 
 export interface StepItem {
@@ -151,7 +148,7 @@ export interface ChatMessage {
     mode?: string;
     model?: string;
     links?: LinkItem[];
-    eventSource?: string;
+    eventSource?: string | null;
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {
@@ -167,8 +164,6 @@ export interface SendMessageOptions {
   askMode?: boolean | null;
   overrideUrl?: string;
   overrideBody?: Record<string, unknown>;
-  /** Override the text shown in the chat bubble (API still receives the `content` argument). */
-  displayContent?: string;
 }
 
 interface UseSessionOptions {
@@ -630,7 +625,6 @@ export const useSession = (
         //   });
         // }
 
-        const derivedAgentValue = getLatestHistoryAgentValue(historyRaw);
         const resumedSession: SessionData = {
           sessionId: sessionIdParam,
           journeyId,
@@ -642,8 +636,6 @@ export const useSession = (
           title: sessionResponse?.title ?? undefined,
           messages,
           canvasState: currentSession?.canvasState || null,
-          ...(derivedAgentValue ? { metadata: { historyAgentValue: derivedAgentValue } } : {}),
-          boundaryMessageId: historyResponse.boundary_message_id ?? null,
         };
 
         setSession(resumedSession);
@@ -843,7 +835,6 @@ export const useSession = (
             sessionRef.current?.sessionId === sessionIdParam
               ? (sessionRef.current.canvasState ?? null)
               : null,
-          boundaryMessageId: cachedTab.boundaryMessageId ?? null,
         };
 
         setSession(hydratedSession);
@@ -883,30 +874,6 @@ export const useSession = (
         } else {
           useStepProgressStore.getState().resetProgress(sessionIdParam);
         }
-
-        // Restore ask-mode canvas markdown from cached history.
-        // runResumeSession does this via the API response, but the cached path
-        // skips it, leaving askModeItemsByChatSession empty on revisits.
-        const cachedMsgs = cachedTab.chatHistory ?? [];
-        for (let i = cachedMsgs.length - 1; i >= 0; i--) {
-          const msg = cachedMsgs[i];
-          // A journey message is the most-recent canvas — skip markdown restore
-          if (msg.canvasData?.kind === "journey") break;
-          if (msg.canvasData?.kind === "ask" && msg.canvasData.markdown) {
-            window.dispatchEvent(
-              new CustomEvent("llm-system-event", {
-                detail: {
-                  event: "ask_mode_context",
-                  markdown: msg.canvasData.markdown,
-                  title: msg.canvasData.title ?? "Details",
-                  chatSessionId: sessionIdParam,
-                },
-              }),
-            );
-            break;
-          }
-        }
-
         return;
       }
 
@@ -971,7 +938,6 @@ export const useSession = (
         session.metadata?.historyAgentValue === "Agent"
           ? session.metadata.historyAgentValue
           : null,
-      boundaryMessageId: session.boundaryMessageId ?? null,
       historyHydrated: true,
     });
   }, [
@@ -1024,7 +990,7 @@ export const useSession = (
         ? session.title.trim()
         : getConversationTitleFromSessionMessages(session.messages);
     if (journeyTitle != null && journeyTitle !== "") {
-      setConversationTitle(journeyTitle, session.sessionId);
+      setConversationTitle(journeyTitle);
     }
     // When journeyTitle is null/empty but session exists, leave existing store value (set by stream) unchanged
   }, [session?.sessionId, session?.title, session?.messages, isPrimarySession]);
@@ -1919,7 +1885,7 @@ export const useSession = (
                   kind: "journey_source" as const,
                   mode,
                   model,
-                  eventSource: eventSource ?? undefined,
+                  eventSource,
                   links: [],
                 },
               ];
@@ -2618,7 +2584,7 @@ export const useSession = (
       const userMessage: ChatMessage = {
         id: `user-${Date.now()}`,
         role: "user",
-        content: (options?.displayContent ?? content).trim(),
+        content: content.trim(),
         timestamp: new Date(),
       };
 

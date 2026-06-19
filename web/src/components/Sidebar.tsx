@@ -40,7 +40,6 @@ import { ROUTE_PATHS } from "../router/paths";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
-import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useFavoritesStore } from "../stores/useFavoritesStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -234,14 +233,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isCreatingProjectSession, setIsCreatingProjectSession] =
     useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const {
-    projects,
-    refreshProjects,
-    removeProject,
-    updateProjectName,
-    createdByMeProjectIds,
-    editableProjectIds,
-  } = useProjects();
+  const { projects, refreshProjects, removeProject, updateProjectName, createdByMeProjectIds } =
+    useProjects();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const getArchiveProjects = useGetArchiveProjects();
@@ -444,27 +437,13 @@ const Sidebar: React.FC<SidebarProps> = ({
         : undefined;
       const activeSessionId = currentState?.sessionId ?? pathSessionId;
 
-      // Remove from persisted tabs store (keeps storage consistent when Canvas
-      // is not mounted; when mounted, Canvas re-syncs this from docTabs anyway).
-      useCanvasSessionStore.getState().removePersistedTab(`chat:${chatDeleteTarget.chatId}`);
-
-      // Canvas is the single source of truth for tab removal + fallback selection.
-      // It listens for this event, removes the tab, switches to the previous tab,
-      // or navigates home when it was the last tab. The Sidebar must NOT navigate
-      // here — doing so races with Canvas and causes an infinite update loop.
-      window.dispatchEvent(
-        new CustomEvent("canvas-chat-session-deleted", {
-          detail: { chatSessionId: chatDeleteTarget.chatId },
-        }),
-      );
-
-      // Safety net: if the deleted chat is the active route session but Canvas is
-      // NOT mounted to handle it (e.g. an unexpected state), fall back to home.
-      const isCanvasMounted =
-        pathname === ROUTE_PATHS.PLAYGROUND ||
-        pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
-      if (activeSessionId === chatDeleteTarget.chatId && !isCanvasMounted) {
-        navigate(ROUTE_PATHS.HOME, { replace: true });
+      if (activeSessionId === chatDeleteTarget.chatId) {
+        // Leave the deleted chat route immediately (avoids error boundary),
+        // then send user home after the toast has been visible briefly.
+        navigate(ROUTE_PATHS.PLAYGROUND, { replace: true });
+        setTimeout(() => {
+          navigate(ROUTE_PATHS.HOME, { replace: true });
+        }, 1200);
       }
     } catch (err) {
       console.error("Failed to delete chat", err);
@@ -1207,14 +1186,6 @@ const Sidebar: React.FC<SidebarProps> = ({
     sidebarContextMenu?.kind !== "project" ||
     createdByMeProjectIds.has(sidebarContextMenu.projectId);
 
-  // Rename requires `project.metadata.edit` (owner OR editor). Members must
-  // see the row disabled. Mirrors OPA `role_permissions` in
-  // 312826_OPA/opa/policies/authz/v1/access/canvas_project.rego — keeping the UI
-  // in sync avoids a 403 round-trip after the user clicks through.
-  const isContextMenuProjectEditable =
-    sidebarContextMenu?.kind !== "project" ||
-    editableProjectIds.has(sidebarContextMenu.projectId);
-
   // Restore is owner-only: check team_members role for archived projects.
   const isArchivedContextMenuProjectOwner = (() => {
     if (!archivedProjectContextMenu) return true;
@@ -1223,10 +1194,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     );
     return (
       project?.team_members?.some(
-        (m) =>
-          m.id === user?.id &&
-          typeof m.role === 'string' &&
-          m.role.trim().toLowerCase() === 'owner',
+        (m) => m.id === user?.id && m.role === 'Sub Journey Owner',
       ) ?? false
     );
   })();
@@ -2534,15 +2502,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             </button>
             {(
               [
-                {
-                  label: "Rename",
-                  disabled:
-                    sidebarContextMenu.kind === "project" &&
-                    !isContextMenuProjectEditable,
-                  muted:
-                    sidebarContextMenu.kind === "project" &&
-                    !isContextMenuProjectEditable,
-                },
+                { label: "Rename" },
                 { label: "Share", muted: true, disabled: true },
                 {
                   label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete",
@@ -2583,11 +2543,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                     label === "Rename" &&
                     sidebarContextMenu.kind === "project"
                   ) {
-                    if (!isContextMenuProjectEditable) {
-                      // Defense in depth — the row is also `disabled`, but
-                      // bail explicitly so a stale click can't sneak past.
-                      return;
-                    }
                     const { projectId, projectName } = sidebarContextMenu;
                     setSidebarContextMenu(null);
                     setProjectRename({

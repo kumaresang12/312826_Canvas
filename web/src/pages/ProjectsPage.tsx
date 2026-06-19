@@ -1,33 +1,32 @@
-import { Toast } from '@reinvention-ai/canvas-core';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Toast } from "@reinvention-ai/canvas-core";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
-import type { ListProjectItemWithMetadata } from '../api/session-api';
+import type { ListProjectItemWithMetadata } from "../api/session-api";
 import {
   useCreateChatSession,
   useDeleteProject,
   useListFavorites,
   useListProjects,
-} from '../api/session-api';
-import { useAuth } from '../auth/hooks/useAuth';
-import AppTooltip from '../components/AppTooltip';
-import TransparentSection from '../components/TransparentSection';
-import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
-import { useFavoriteActions } from '../hooks/useFavoriteActions';
-import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
-import { useEntitySyncStore } from '../stores/useEntitySyncStore';
-import { syncDeletionSuccess } from '../utils/deletionWorkflow';
-import BookmarkCheckIcon from '../icons/bookmark-check.svg';
-import BookmarkIcon from '../icons/bookmark.svg';
-import CalendarIcon from '../icons/calendar.svg';
-import DotsVerticalIcon from '../icons/dots-vertical.svg';
-import EyeIcon from '../icons/eye.svg';
-import FolderOpenIcon from '../icons/folder-green.svg';
-import FolderIcon from '../icons/folder.svg';
-import ArrowRightIcon from '../icons/right-arrow.svg';
-import SearchSvg from '../icons/search.svg';
-import noActivityLogIcon from '../icons/No_activity_log.svg';
-import { ROUTE_PATHS } from '../router/paths';
+} from "../api/session-api";
+import AppTooltip from "../components/AppTooltip";
+import TransparentSection from "../components/TransparentSection";
+import ProjectDeleteConfirmationDialog from "../components/ProjectDeleteConfirmationDialog";
+import { useFavoriteActions } from "../hooks/useFavoriteActions";
+import { useProjectDeleteConfirmation } from "../hooks/useProjectDeleteConfirmation";
+import { useEntitySyncStore } from "../stores/useEntitySyncStore";
+import { syncDeletionSuccess } from "../utils/deletionWorkflow";
+import BookmarkCheckIcon from "../icons/bookmark-check.svg";
+import BookmarkIcon from "../icons/bookmark.svg";
+import CalendarIcon from "../icons/calendar.svg";
+import DotsVerticalIcon from "../icons/dots-vertical.svg";
+import EyeIcon from "../icons/eye.svg";
+import FolderOpenIcon from "../icons/folder-green.svg";
+import FolderIcon from "../icons/folder.svg";
+import ArrowRightIcon from "../icons/right-arrow.svg";
+import SearchSvg from "../icons/search.svg";
+import noActivityLogIcon from "../icons/No_activity_log.svg";
+import { ROUTE_PATHS } from "../router/paths";
 
 interface TeamMember {
   id: string;
@@ -39,87 +38,90 @@ interface Project {
   id: string;
   title: string;
   description: string;
+  industry: string;
   associatedEntity: string;
   date: string;
   teamMembers: TeamMember[];
   createdByMe?: boolean;
   assignedToMe?: boolean;
-  // Derived from the caller's team_member.role on the project. Mirrors the
-  // OPA capability `project.metadata.edit` (owner + editor only). Used to
-  // gate the card's "Edit" action so Members don't get a 403 from the
-  // backend after clicking through. See LOCAL_KEYCLOAK_SETUP.md / Rego
-  // policy at 312826_OPA/opa/policies/authz/v1/access/canvas_project.rego.
-  canEdit: boolean;
 }
 
 function formatDate(dateString: string | null | undefined): string {
-  if (!dateString) return '';
+  if (!dateString) return "";
   try {
     const date = new Date(dateString);
-    const month = date.toLocaleDateString('en-US', { month: 'short' });
+    const month = date.toLocaleDateString("en-US", { month: "short" });
     const year = date.getFullYear();
     return `${month} ${year}`;
   } catch {
-    return '';
+    return "";
   }
 }
 
 function formatTabCount(count: number): string {
-  return count === 0 ? '0' : String(count).padStart(2, '0');
+  return count === 0 ? "0" : String(count).padStart(2, "0");
+}
+
+function normalizeIndustryValue(value: unknown): string {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .filter(Boolean)
+      .join(", ");
+  }
+  if (typeof value === "string") {
+    return value.trim();
+  }
+  return "";
+}
+
+function normalizeSearchText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
 function mapApiProjectToProject(
   apiProject: ListProjectItemWithMetadata,
-  currentUserId: string | null,
 ): Project {
   const teamMembers: TeamMember[] =
     apiProject.team_members?.map((member) => ({
       id: member.id,
-      initials: (member.first_name || '').charAt(0).toUpperCase() || '',
-      name: member.first_name || 'Unknown',
+      initials: (member.first_name || "").charAt(0).toUpperCase() || "",
+      name: member.first_name || "Unknown",
     })) || [];
-
-  // Derive can_edit from the caller's role on the project. Match OPA's
-  // role_permissions: only `owner` and `editor` carry project.metadata.edit.
-  // Falls back to `createdByMe` when team_members is missing (e.g. just-
-  // created projects), since the creator is always the owner.
-  const myMembership = currentUserId
-    ? apiProject.team_members?.find((m) => m.id === currentUserId)
-    : undefined;
-  const myRole = (myMembership?.role || '').toLowerCase();
-  const canEdit =
-    Boolean(apiProject.createdByMe) || myRole === 'owner' || myRole === 'editor';
 
   return {
     id: apiProject.project_id,
-    title: apiProject.project_name || '',
-    description: apiProject.description || '',
-    associatedEntity: apiProject.client || '',
+    title: apiProject.project_name || "",
+    description: apiProject.description || "",
+    industry: normalizeIndustryValue(apiProject.industry),
+    associatedEntity: apiProject.client || "",
     date: formatDate(apiProject.project_end_date),
     teamMembers,
     createdByMe: apiProject.createdByMe,
     assignedToMe: apiProject.assignedToMe,
-    canEdit,
   };
 }
 
 export default function ProjectsPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [activeFilter, setActiveFilter] = useState<'all' | 'created-by-me' | 'assigned-to-me'>(
-    'all'
-  );
-  const [searchQuery, setSearchQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState<
+    "all" | "created-by-me" | "assigned-to-me"
+  >("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isCreatingProjectSession, setIsCreatingProjectSession] = useState(false);
+  const [isCreatingProjectSession, setIsCreatingProjectSession] =
+    useState(false);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
-    variant: 'success' | 'error' | 'info';
+    variant: "success" | "error" | "info";
   } | null>(() => {
-    const s = location.state as { archiveToast?: { title: string; variant: 'success' | 'error' | 'info' } } | null;
+    const s = location.state as {
+      archiveToast?: { title: string; variant: "success" | "error" | "info" };
+    } | null;
     return s?.archiveToast ?? null;
   });
   const dropdownRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -127,31 +129,33 @@ export default function ProjectsPage() {
   const listFavorites = useListFavorites();
   const archiveProject = useDeleteProject();
   const createChatSession = useCreateChatSession();
-  const { user: authUser } = useAuth();
-  const currentUserId = authUser?.id ?? null;
-  const { favoritedProjectIds, hydrateFavorites, toggleFavorite } = useFavoriteActions();
+  const { favoritedProjectIds, hydrateFavorites, toggleFavorite } =
+    useFavoriteActions();
   const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
 
   const handleOpenProjectPanel = async (projectId?: string) => {
     if (isCreatingProjectSession) return;
-    const projectConfigMode = projectId ? 'view' : 'save';
+    const projectConfigMode = projectId ? "view" : "save";
     setIsCreatingProjectSession(true);
     try {
       const created = await createChatSession();
       const chatId = created.chat_id;
-      if (!chatId) throw new Error('Chat session id missing in create response');
+      if (!chatId)
+        throw new Error("Chat session id missing in create response");
       navigate(ROUTE_PATHS.PLAYGROUND, {
         replace: true,
         state: {
           sessionId: chatId,
-          chatInitiator: 'journey-page',
+          chatInitiator: "journey-page",
           openProjectConfiguration: true,
           projectConfigMode,
-          ...(projectId ? { projectId, project_id: projectId } : { initialMessage: 'Hello' }),
+          ...(projectId
+            ? { projectId, project_id: projectId }
+            : { initialMessage: "Hello" }),
         },
       });
     } catch (error) {
-      console.error('[ProjectsPage] Failed to open project panel:', error);
+      console.error("[ProjectsPage] Failed to open project panel:", error);
     } finally {
       setIsCreatingProjectSession(false);
     }
@@ -164,22 +168,22 @@ export default function ProjectsPage() {
       try {
         const [projectsResult, favoriteItems] = await Promise.all([
           listProjects(),
-          listFavorites('project'),
+          listFavorites("project"),
         ]);
         hydrateFavorites(favoriteItems);
-        setProjects(
-          projectsResult.all.map((p) => mapApiProjectToProject(p, currentUserId)),
-        );
+        setProjects(projectsResult.all.map(mapApiProjectToProject));
       } catch (err) {
-        console.error('Failed to fetch projects:', err);
-        setError(err instanceof Error ? err.message : 'Failed to load projects');
+        console.error("Failed to fetch projects:", err);
+        setError(
+          err instanceof Error ? err.message : "Failed to load projects",
+        );
       } finally {
         setLoading(false);
       }
     };
 
     void fetchProjects();
-  }, [hydrateFavorites, listFavorites, listProjects, projectSyncVersion, currentUserId]);
+  }, [hydrateFavorites, listFavorites, listProjects, projectSyncVersion]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -191,11 +195,11 @@ export default function ProjectsPage() {
     };
 
     if (openDropdownId) {
-      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener("mousedown", handleClickOutside);
     }
 
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener("mousedown", handleClickOutside);
     };
   }, [openDropdownId]);
 
@@ -203,21 +207,33 @@ export default function ProjectsPage() {
     let filtered = [...projects];
 
     // Apply filter
-    if (activeFilter === 'created-by-me') {
+    if (activeFilter === "created-by-me") {
       filtered = filtered.filter((p) => p.createdByMe);
-    } else if (activeFilter === 'assigned-to-me') {
+    } else if (activeFilter === "assigned-to-me") {
       filtered = filtered.filter((p) => p.assignedToMe);
     }
 
     // Apply search
-    const q = searchQuery.trim().toLowerCase();
+    const rawQuery = searchQuery.trim();
+    const q = normalizeSearchText(rawQuery);
+
+    // If user typed only punctuation/symbols (e.g. "---"), treat it as an explicit query with no matches.
+    if (rawQuery.length > 0 && q.length === 0) {
+      return [];
+    }
+
     if (q) {
-      filtered = filtered.filter(
-        (p) =>
-          p.title.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
-          p.associatedEntity.toLowerCase().includes(q)
-      );
+      filtered = filtered.filter((p) => {
+        const searchableFields = [
+          p.title,
+          p.description,
+          p.industry,
+          p.associatedEntity,
+        ];
+        return searchableFields.some((field) =>
+          normalizeSearchText(field).includes(q),
+        );
+      });
     }
 
     return filtered;
@@ -230,56 +246,68 @@ export default function ProjectsPage() {
 
   // Avatar background colors matching the design
   const avatarColors = [
-    'bg-emerald-300/20', // Mint green
-    'bg-blue-100', // Light blue
-    'bg-yellow-100', // Light yellow
-    'bg-pink-300/20', // Light pink
-    'bg-purple-300/20', // Light purple
+    "bg-emerald-300/20", // Mint green
+    "bg-blue-100", // Light blue
+    "bg-yellow-100", // Light yellow
+    "bg-pink-300/20", // Light pink
+    "bg-purple-300/20", // Light purple
   ];
 
   const getAvatarColor = (index: number) => {
     return avatarColors[index % avatarColors.length];
   };
 
-  const handleFavoriteToggle = useCallback(async (projectId: string) => {
-    const targetProject = projects.find((p) => p.id === projectId);
-    if (!targetProject) return;
+  const handleFavoriteToggle = useCallback(
+    async (projectId: string) => {
+      const targetProject = projects.find((p) => p.id === projectId);
+      if (!targetProject) return;
 
-    const result = await toggleFavorite({
-      entityType: 'project',
-      entityId: projectId,
-      currentIsFavorite: favoritedProjectIds.has(projectId),
-      title: targetProject.title ?? 'Project',
-    });
+      const result = await toggleFavorite({
+        entityType: "project",
+        entityId: projectId,
+        currentIsFavorite: favoritedProjectIds.has(projectId),
+        title: targetProject.title ?? "Project",
+      });
 
-    if (!result.ok) {
-      console.error('Failed to update favorite: project', projectId);
-    }
-    setFavoriteToast(result.toast);
-  }, [favoritedProjectIds, projects, toggleFavorite]);
+      if (!result.ok) {
+        console.error("Failed to update favorite: project", projectId);
+      }
+      setFavoriteToast(result.toast);
+    },
+    [favoritedProjectIds, projects, toggleFavorite],
+  );
 
   const performProjectArchive = useCallback(
-    async ({ projectId, projectName }: { projectId: string; projectName?: string | null }) => {
+    async ({
+      projectId,
+      projectName,
+    }: {
+      projectId: string;
+      projectName?: string | null;
+    }) => {
       try {
         await archiveProject(projectId);
-        syncDeletionSuccess({ entityType: 'project', entityId: projectId });
+        syncDeletionSuccess({ entityType: "project", entityId: projectId });
         setProjects((prev) => prev.filter((p) => p.id !== projectId));
         setFavoriteToast({
-          title: `${projectName?.trim() || 'Untitled'} project moved to archive.`,
-          variant: 'info',
+          title: `${projectName?.trim() || "Untitled"} project moved to archive.`,
+          variant: "info",
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'failed to move project to archive.';
+        const message =
+          err instanceof Error
+            ? err.message
+            : "failed to move project to archive.";
         setFavoriteToast({
           title: message,
-          variant: 'error',
+          variant: "error",
         });
         throw err;
       } finally {
         setOpenDropdownId(null);
       }
     },
-    [archiveProject]
+    [archiveProject],
   );
 
   const {
@@ -306,7 +334,7 @@ export default function ProjectsPage() {
           </header>
           <button
             className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{ background: 'var(--gradient-reinvent)' }}
+            style={{ background: "var(--gradient-reinvent)" }}
             disabled={isCreatingProjectSession}
             onClick={() => void handleOpenProjectPanel()}
           >
@@ -340,56 +368,56 @@ export default function ProjectsPage() {
         {/* Filter Tabs */}
         <div className="flex items-center gap-8 px-8">
           <button
-            onClick={() => setActiveFilter('all')}
+            onClick={() => setActiveFilter("all")}
             className={`relative pb-4 text-[15px] font-medium transition-colors ${
-              activeFilter === 'all'
-                ? 'text-text-primary'
-                : 'text-text-secondary hover:text-text-primary'
+              activeFilter === "all"
+                ? "text-text-primary"
+                : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            All{' '}
+            All{" "}
             <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
               <span className="text-center text-text-secondary text-xs font-medium leading-4">
                 {formatTabCount(allCount)}
               </span>
             </span>
-            {activeFilter === 'all' && (
+            {activeFilter === "all" && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
           </button>
           <button
-            onClick={() => setActiveFilter('created-by-me')}
+            onClick={() => setActiveFilter("created-by-me")}
             className={`relative pb-4 text-[15px] font-medium transition-colors ${
-              activeFilter === 'created-by-me'
-                ? 'text-text-primary'
-                : 'text-text-secondary hover:text-text-primary'
+              activeFilter === "created-by-me"
+                ? "text-text-primary"
+                : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            Created by Me{' '}
+            Created by Me{" "}
             <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
               <span className="text-center text-text-secondary text-xs font-medium leading-4">
                 {formatTabCount(createdByMeCount)}
               </span>
             </span>
-            {activeFilter === 'created-by-me' && (
+            {activeFilter === "created-by-me" && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
           </button>
           <button
-            onClick={() => setActiveFilter('assigned-to-me')}
+            onClick={() => setActiveFilter("assigned-to-me")}
             className={`relative pb-4 text-[15px] font-medium transition-colors ${
-              activeFilter === 'assigned-to-me'
-                ? 'text-text-primary'
-                : 'text-text-secondary hover:text-text-primary'
+              activeFilter === "assigned-to-me"
+                ? "text-text-primary"
+                : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            Assigned to Me{' '}
+            Assigned to Me{" "}
             <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
               <span className="text-center text-text-secondary text-xs font-medium leading-4">
                 {formatTabCount(assignedToMeCount)}
               </span>
             </span>
-            {activeFilter === 'assigned-to-me' && (
+            {activeFilter === "assigned-to-me" && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
           </button>
@@ -416,9 +444,12 @@ export default function ProjectsPage() {
                     height={80}
                     className="mb-6 mx-auto"
                   />
-                  <p className="text-[15px] font-semibold text-text-primary">No results found!</p>
+                  <p className="text-[15px] font-semibold text-text-primary">
+                    No results found!
+                  </p>
                   <p className="mt-1 text-sm text-text-secondary">
-                    We couldn&apos;t find any results for &apos;{searchQuery.trim()}&apos;
+                    We couldn&apos;t find any results for &apos;
+                    {searchQuery.trim()}&apos;
                   </p>
                 </>
               ) : (
@@ -430,8 +461,12 @@ export default function ProjectsPage() {
                     height={80}
                     className="mb-6 mx-auto"
                   />
-                  <p className="text-[15px] font-semibold text-text-primary">No projects yet</p>
-                  <p className="mt-1 text-sm text-text-secondary">Create a new project to get started</p>
+                  <p className="text-[15px] font-semibold text-text-primary">
+                    No projects yet
+                  </p>
+                  <p className="mt-1 text-sm text-text-secondary">
+                    Create a new project to get started
+                  </p>
                 </>
               )}
             </div>
@@ -455,12 +490,20 @@ export default function ProjectsPage() {
                         navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`);
                       }}
                     >
-                      <img src={EyeIcon} className="w-4 h-4" alt="View project" />
+                      <img
+                        src={EyeIcon}
+                        className="w-4 h-4"
+                        alt="View project"
+                      />
                     </button>
                     <button
                       type="button"
                       className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                      aria-label={favoritedProjectIds.has(project.id) ? 'Remove from favorites' : 'Add to favorites'}
+                      aria-label={
+                        favoritedProjectIds.has(project.id)
+                          ? "Remove from favorites"
+                          : "Add to favorites"
+                      }
                       onClick={(e) => {
                         e.stopPropagation();
                         e.preventDefault();
@@ -468,12 +511,23 @@ export default function ProjectsPage() {
                       }}
                     >
                       <img
-                        src={favoritedProjectIds.has(project.id) ? BookmarkCheckIcon : BookmarkIcon}
+                        src={
+                          favoritedProjectIds.has(project.id)
+                            ? BookmarkCheckIcon
+                            : BookmarkIcon
+                        }
                         className="w-4 h-4"
-                        alt={favoritedProjectIds.has(project.id) ? 'Remove from favorites' : 'Add to favorites'}
+                        alt={
+                          favoritedProjectIds.has(project.id)
+                            ? "Remove from favorites"
+                            : "Add to favorites"
+                        }
                       />
                     </button>
-                    <div className="relative" ref={(el) => (dropdownRefs.current[project.id] = el)}>
+                    <div
+                      className="relative"
+                      ref={(el) => (dropdownRefs.current[project.id] = el)}
+                    >
                       <button
                         type="button"
                         className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
@@ -481,46 +535,46 @@ export default function ProjectsPage() {
                         onClick={(e) => {
                           e.stopPropagation();
                           e.preventDefault();
-                          setOpenDropdownId(openDropdownId === project.id ? null : project.id);
+                          setOpenDropdownId(
+                            openDropdownId === project.id ? null : project.id,
+                          );
                         }}
                       >
-                        <img src={DotsVerticalIcon} className="w-4 h-4" alt="More options" />
+                        <img
+                          src={DotsVerticalIcon}
+                          className="w-4 h-4"
+                          alt="More options"
+                        />
                       </button>
                       {openDropdownId === project.id && (
                         <div
                           className="absolute right-0 top-9 w-28 rounded bg-bg-white shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] outline outline-1 outline-offset-[-1px] outline-border-default"
-                          style={{ zIndex: 'var(--z-dropdown)' }}
+                          style={{ zIndex: "var(--z-dropdown)" }}
                         >
                           <div className="flex flex-col gap-0.5 p-1.5">
                             <button
                               type="button"
-                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
-                                if (!project.canEdit) return;
                                 setOpenDropdownId(null);
-                                navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`, {
-                                  state: { shouldEditOnLoad: true },
-                                });
+                                navigate(
+                                  `${ROUTE_PATHS.HOME}/projects/${project.id}`,
+                                  {
+                                    state: { shouldEditOnLoad: true },
+                                  },
+                                );
                               }}
-                              disabled={!project.canEdit}
-                              aria-disabled={!project.canEdit}
-                              title={
-                                project.canEdit
-                                  ? undefined
-                                  : 'Only the Owner or an Editor can edit this project'
-                              }
                             >
                               Edit
                             </button>
                             <button
                               type="button"
-                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
-                                if (!project.createdByMe) return;
                                 setOpenDropdownId(null);
                                 requestProjectArchiveConfirmation({
                                   projectId: project.id,
@@ -528,22 +582,14 @@ export default function ProjectsPage() {
                                 });
                               }}
                               disabled={
-                                !project.createdByMe ||
-                                (isDeletingProject && projectDeleteTarget?.projectId === project.id)
-                              }
-                              aria-disabled={
-                                !project.createdByMe ||
-                                (isDeletingProject && projectDeleteTarget?.projectId === project.id)
-                              }
-                              title={
-                                project.createdByMe
-                                  ? undefined
-                                  : 'Only the Project Owner can archive this project'
+                                isDeletingProject &&
+                                projectDeleteTarget?.projectId === project.id
                               }
                             >
-                              {isDeletingProject && projectDeleteTarget?.projectId === project.id
-                                ? 'Archiving...'
-                                : 'Archive'}
+                              {isDeletingProject &&
+                              projectDeleteTarget?.projectId === project.id
+                                ? "Archiving..."
+                                : "Archive"}
                             </button>
                           </div>
                         </div>
@@ -554,7 +600,11 @@ export default function ProjectsPage() {
                   {/* Folder Icon - Top Left */}
                   <div className="mb-4 flex items-start">
                     <div className="flex size-11 items-center justify-center rounded-lg bg-bg-muted">
-                      <img src={FolderOpenIcon} className="w-5 h-5" alt="folder" />
+                      <img
+                        src={FolderOpenIcon}
+                        className="w-5 h-5"
+                        alt="folder"
+                      />
                     </div>
                   </div>
 
@@ -576,10 +626,16 @@ export default function ProjectsPage() {
                         <span>{project.associatedEntity}</span>
                       )}
                       {project.associatedEntity.trim().length > 0 &&
-                        project.date.trim().length > 0 && <span className="mx-1">•</span>}
+                        project.date.trim().length > 0 && (
+                          <span className="mx-1">•</span>
+                        )}
                       {project.date.trim().length > 0 && (
                         <>
-                          <img src={CalendarIcon} className="w-3.5 h-3.5" alt="calendar" />
+                          <img
+                            src={CalendarIcon}
+                            className="w-3.5 h-3.5"
+                            alt="calendar"
+                          />
                           <span>{project.date}</span>
                         </>
                       )}
