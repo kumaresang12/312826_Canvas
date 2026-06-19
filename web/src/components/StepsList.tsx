@@ -9,7 +9,6 @@ import React, {
 
 import {
   type JourneyExecutionTimingResponse,
-  useGetJourneyDraft,
   useGetJourneyExecutionTiming,
   useUpdateJourneyDraft,
 } from "../api/session-api";
@@ -109,6 +108,41 @@ function formatElapsedMilliseconds(value?: number | null): string | null {
 }
 
 /**
+ * Builds the pristine (unedited) overview form data for a step, mirroring how the
+ * config panel initializes the form from live step data. Used both to seed the form
+ * and as the baseline for detecting unsaved changes.
+ */
+function buildStepOverviewFormData(step: StrategyFlowStep): StepOverviewFormData {
+  const executionModeValue =
+    (step.execution_mode as string) ?? (step.executionMode as string);
+  const validExecutionMode: "agent" | "human" =
+    executionModeValue === "human" ? "human" : "agent";
+
+  return {
+    stepName: getStepDisplayTitle(step),
+    description: getStepDisplayDescription(step),
+    stepType: step.stepType || "",
+    execution_mode: validExecutionMode,
+    mappedStepId: step.mapStepId || undefined,
+    selectedFile: null,
+  };
+}
+
+function isStepOverviewFormDataEqual(
+  a: StepOverviewFormData,
+  b: StepOverviewFormData,
+): boolean {
+  return (
+    a.stepName === b.stepName &&
+    a.description === b.description &&
+    a.stepType === b.stepType &&
+    (a.execution_mode ?? "agent") === (b.execution_mode ?? "agent") &&
+    (a.mappedStepId ?? undefined) === (b.mappedStepId ?? undefined) &&
+    a.selectedFile === b.selectedFile
+  );
+}
+
+/**
  * Extract MIME type from filename extension
  */
 function getFileType(filename: string): string {
@@ -166,7 +200,6 @@ const StepsList: FC<StepsListProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
-  const getJourneyDraft = useGetJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const [isSaving, setIsSaving] = useState(false);
@@ -395,6 +428,18 @@ const StepsList: FC<StepsListProps> = ({
     setOverviewFormData(data);
   }, []);
 
+  // Detect unsaved edits by comparing the live form against the step's pristine values.
+  // A pending (un-committed) agent selection also counts as an unsaved change.
+  // Locked steps are read-only, so they can never be dirty.
+  const hasUnsavedChanges = useMemo(() => {
+    if (!step || isStepLocked) return false;
+    if (pendingMappedAgent !== undefined) return true;
+    return !isStepOverviewFormDataEqual(
+      overviewFormData,
+      buildStepOverviewFormData(step),
+    );
+  }, [step, isStepLocked, overviewFormData, pendingMappedAgent]);
+
   const handleRemoveDocument = useCallback(
     (docId: string) => {
       if (!step?.id || !storeDocument) {
@@ -621,28 +666,13 @@ const StepsList: FC<StepsListProps> = ({
                   agent: resolvedAgent,
                   status: nextStatus,
                   documents: nextDocuments,
-                  ...(nextDefinitionStatus !== undefined ? { definitionStatus: nextDefinitionStatus } : {}),
+                  ...(nextDefinitionStatus !== undefined
+                    ? { definitionStatus: nextDefinitionStatus }
+                    : {}),
                 }
               : s,
           ),
         }
-      }
-    }
-
-    const nextDoc = baseDoc
-      ? applyStepConfigUpdateToDocument(baseDoc, stepId, {
-          title: overviewFormData.stepName,
-          description: overviewFormData.description,
-          stepType: overviewFormData.stepType,
-          execution_mode: overviewFormData.execution_mode,
-          mapStepId: resolvedMapStepId,
-          users: stepUsers ?? [],
-          agent: resolvedAgent,
-          status: nextStatus,
-          ...(nextDefinitionStatus !== undefined
-            ? { definitionStatus: nextDefinitionStatus }
-            : {}),
-        })
       : null;
 
     if (nextDoc) {
@@ -719,7 +749,6 @@ const StepsList: FC<StepsListProps> = ({
     activeTab,
     updateDocument,
     updateJourneyDraft,
-    getJourneyDraft,
     setContentProps,
     postCustomMessage,
   ]);

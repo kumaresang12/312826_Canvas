@@ -104,7 +104,7 @@ interface StepOverviewProps {
   formData: StepOverviewFormData;
   onFormChange: (data: StepOverviewFormData) => void;
   steps?: Step[];
-  step?: { mapStepId?: string | null; order?: number; documents?: Array<{ id: string; name: string; type?: string; url?: string; [key: string]: unknown }> } | null;
+  step?: { id?: string; mapStepId?: string | null; order?: number; documents?: Step["documents"] } | null;
   stepExecutionStartedAt?: string | null;
   onRemoveDocument?: (docId: string) => void;
 }
@@ -118,13 +118,14 @@ const StepOverview: FC<StepOverviewProps> = ({
   onRemoveDocument,
 }) => {
   const { stepName, description, stepType, selectedFile } = formData;
+  const _step = step as { id?: string; documents?: Step["documents"] } | null | undefined;
   const execution_mode = formData.execution_mode ?? 'agent';
   const mappedStepId = formData.mappedStepId ?? '';
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const mapStepOptions: DropdownOption[] = useMemo(() => {
-    const currentStepId = step?.id;
+    const currentStepId = _step?.id;
     return [
       { id: 'map-step-none', label: 'None', value: '' },
       ...steps
@@ -135,7 +136,7 @@ const StepOverview: FC<StepOverviewProps> = ({
           value: candidate.id,
         })),
     ];
-  }, [step?.id, steps]);
+  }, [_step?.id, steps]);
   const executionStartDisplay = useMemo(
     () => formatExecutionDateTime(stepExecutionStartedAt),
     [stepExecutionStartedAt],
@@ -479,7 +480,7 @@ const StepOverview: FC<StepOverviewProps> = ({
               Saved Documents
             </Typography>
             <div className="flex flex-col gap-1">
-              {_step.documents.map((doc) => (
+              {_step.documents.map((doc: { id: string; name: string }) => (
                 <div key={doc.id} className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/50 rounded-full border border-border-muted max-w-full">
                   <RiAttachment2 className="w-4 h-4 text-text-secondary flex-shrink-0" />
                   <AppTooltip content={doc.name} multiline>
