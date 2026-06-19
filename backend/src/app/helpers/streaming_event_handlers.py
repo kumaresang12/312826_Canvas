@@ -328,40 +328,139 @@ def _persist_step_execution_status(
     state: Dict,
     context: Dict,
     status: str,
-) -> UUID | None:
+) -> Tuple[str | None, str | None]:
+    """Persist step execution status and return (step_uuid, step_title) from the matched draft step."""
     update_fn = context.get("update_journey_step_status")
     if not callable(update_fn):
-        return None
+        return None, None
 
     step_identifier = _extract_step_identifier(event_type, event_data)
     if step_identifier is None:
         logger.debug("Could not resolve step identifier for status=%s event=%s", status, event_type)
-        return None
+        return None, None
 
     try:
         journey_id = _extract_journey_id_from_state_or_event(state, event_data)
         chat_id = _to_uuid(context.get("chat_id"))
         if chat_id is None:
-            return None
-        persisted_journey_id = update_fn(
+            return None, None
+        result = update_fn(
             chat_id=chat_id,
             step_identifier=step_identifier,
             status=status,
             journey_id=journey_id,
         )
+        # update_journey_step_status returns (journey_id, step_uuid, step_title)
+        persisted_journey_id = None
+        step_uuid = None
+        step_title = None
+        if isinstance(result, tuple) and len(result) >= 3:
+            persisted_journey_id, step_uuid, step_title = result[0], result[1], result[2]
+        else:
+            # fallback: old callers returning just journey_id
+            persisted_journey_id = result
         if persisted_journey_id:
             try:
                 state["journey_building_journey_id"] = str(persisted_journey_id)
             except Exception:
                 pass
-        return persisted_journey_id
+        return step_uuid, step_title
     except Exception:
         logger.exception(
             "Failed to persist step status=%s for step_identifier=%s",
             status,
             step_identifier,
         )
-        return None
+        return None, None
+
+
+def _resolve_step_uuid_and_title(
+    step_identifier: str | int | None,
+    state: Dict,
+) -> Tuple[str | None, str | None]:
+    """Resolve step_uuid and step_title from journey_building_flow.
+    
+    Returns (step_uuid, step_title) tuple with None values if not found.
+    """
+    step_uuid = None
+    step_title = None
+    
+    if step_identifier is None:
+        logger.debug("_resolve_step_uuid_and_title: step_identifier is None, step_uuid=%s, step_title=%s", step_uuid, step_title)
+        return step_uuid, step_title
+    
+    try:
+        flow = state.get("journey_building_flow") or {}
+        steps = list(flow.get("steps") or []) if isinstance(flow, dict) else []
+        
+        if not steps:
+            logger.debug(
+                "_resolve_step_uuid_and_title: journey_building_flow has no steps "
+                "(flow=%s, has_flow=%s)",
+                "present" if flow else "missing",
+                bool(state.get("journey_building_flow"))
+            )
+            return step_uuid, step_title
+        
+        # Extract numeric portion from step_identifier (e.g., "Step: 1" -> "1")
+        numeric_id = _to_int(step_identifier)
+        if numeric_id is None:
+            # Try regex extraction if not directly convertible
+            m = re.search(r"(\d+)", str(step_identifier))
+            if m:
+                numeric_id = int(m.group(1))
+        
+        logger.debug(
+            "_resolve_step_uuid_and_title: looking for step_identifier=%s numeric_id=%s in %d steps",
+            step_identifier,
+            numeric_id,
+            len(steps)
+        )
+        
+        for idx, s in enumerate(steps):
+            if not isinstance(s, dict):
+                continue
+            
+            # Try matching by numeric stepIndex/order first (most reliable)
+            try:
+                s_index = _to_int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
+                if numeric_id is not None and s_index is not None and numeric_id == s_index:
+                    step_uuid = s.get("id")
+                    step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
+                    logger.debug(
+                        "_resolve_step_uuid_and_title: matched by numeric index (step %d): uuid=%s title=%s",
+                        idx,
+                        step_uuid,
+                        step_title
+                    )
+                    return step_uuid, step_title
+            except Exception:
+                pass
+            
+            # Try matching by various identifier fields as fallback
+            try:
+                if (
+                    str(s.get("step_id") or "").strip() == str(step_identifier).strip()
+                    or str(s.get("step_full_name") or "").strip() == str(step_identifier).strip()
+                    or str(s.get("stepName") or "").strip() == str(step_identifier).strip()
+                ):
+                    step_uuid = s.get("id")
+                    step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
+                    logger.debug(
+                        "_resolve_step_uuid_and_title: matched by field comparison (step %d): uuid=%s title=%s",
+                        idx,
+                        step_uuid,
+                        step_title
+                    )
+                    return step_uuid, step_title
+            except Exception:
+                pass
+        
+        logger.debug("_resolve_step_uuid_and_title: no match found for step_identifier=%s", step_identifier)
+    except Exception:
+        logger.debug("Failed to resolve step_uuid and step_title for step_identifier=%s", step_identifier, exc_info=True)
+    
+    return step_uuid, step_title
 
 
 def _append_journey_run_content(state: Dict[str, Any], content: Any) -> None:
@@ -890,7 +989,8 @@ async def handle_step_completed_visualization(
     events: List[str] = []
     emitted_completion_event = False
     event_data = await handle_tool_response(event_data)
-    _persist_step_execution_status(
+    # Persist status and capture step_uuid/step_title from the matched draft step (DB lookup)
+    _db_step_uuid, _db_step_title = _persist_step_execution_status(
         event_type=event_name or event_data.get("type") or event_data.get("event"),
         event_data=event_data,
         state=state,
@@ -948,13 +1048,16 @@ async def handle_step_completed_visualization(
                         try:
                             # prefer explicit event type if present (e.g., "Step: 5_completed")
                             resolved_event_name = event_name or event_data.get("type") or event_data.get("event") or f"{event_data.get('step_id')}_completed"
+                            # use uuid_step from visualization helper if available, else fall back to DB lookup result
+                            final_step_uuid = str(uuid_step) if uuid_step is not None else _db_step_uuid
                             created_event = {
                                 "type": "system_generated",
                                 "metadata": {
                                     "event": resolved_event_name,
                                     "message_id": str(message_id),
-                                    "step_uuid": str(uuid_step) if uuid_step is not None else None,
+                                    "step_uuid": final_step_uuid,
                                     "step_id": event_data.get("step_id"),
+                                    "step_title": _db_step_title,
                                     "message": f"Step {event_data.get('step_id')} completed",
                                 },
                             }
@@ -980,6 +1083,8 @@ async def handle_step_completed_visualization(
                         "metadata": {
                             "event": step_event,
                             "step_id": step_identifier,
+                            "step_uuid": _db_step_uuid,
+                            "step_title": _db_step_title,
                             "message": f"{step_identifier} completed",
                         },
                     }
@@ -1004,54 +1109,17 @@ def handle_step_started(
     """
     events: List[str] = []
     try:
-        _persist_step_execution_status(
+        step_event = event_name or event_data.get("event") or event_data.get("type")
+        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
+
+        # Persist status and get step_uuid/step_title from the matched draft step (DB lookup)
+        step_uuid, step_title = _persist_step_execution_status(
             event_type=event_name or event_data.get("type") or event_data.get("event"),
             event_data=event_data,
             state=state,
             context=context,
             status="started",
         )
-
-        # Prefer a human readable message field if present
-        content = event_data.get("message") or event_data.get("content") or ""
-        step_event = event_name or event_data.get("event") or event_data.get("type")
-        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
-
-        # Try to resolve a UUID for the step from in-memory journey_building_flow
-        step_uuid = None
-        try:
-            step_identifier = event_data.get("step_id") or event_data.get("stepName") or event_data.get("stepIndex")
-
-            flow = state.get("journey_building_flow") or {}
-            # ensure we have a concrete list for iteration to satisfy type checkers
-            steps = list(flow.get("steps") or []) if isinstance(flow, dict) else []
-            for s in steps:
-                if not isinstance(s, dict):
-                    continue
-                # match by known keys
-                if step_identifier is not None:
-                    try:
-                        if (
-                            str(s.get("step_id")) == str(step_identifier)
-                            or str(s.get("step_full_name")) == str(step_identifier)
-                            or str(s.get("stepName")) == str(step_identifier)
-                        ):
-                            step_uuid = s.get("id")
-                            break
-                    except Exception:
-                        pass
-                # numeric match on stepIndex/order
-                try:
-                    if step_identifier is not None:
-                        si = _to_int(step_identifier)
-                        s_index = _to_int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
-                        if si is not None and s_index is not None and si == s_index:
-                            step_uuid = s.get("id")
-                            break
-                except Exception:
-                    pass
-        except Exception:
-            logger.debug("Failed to lookup step UUID for step_started event", exc_info=True)
 
         sse_payload = {
             "type": "system_generated",
@@ -1060,11 +1128,11 @@ def handle_step_started(
                 "content": f"{step_identifier} has started",
                 "step_id": step_identifier,
                 "step_uuid": step_uuid,
+                "step_title": step_title,
             },
         }
 
         events.append(_make_sse(sse_payload))
-        # flag that UI may want to run post-processing (optional)
         state["last_step_started"] = step_event
     except Exception:
         logger.exception("Error handling step started event")
@@ -1079,7 +1147,12 @@ def handle_step_failed(
 ) -> Tuple[List[str], Dict]:
     events: List[str] = []
     try:
-        _persist_step_execution_status(
+        step_event = event_name or event_data.get("event") or event_data.get("type")
+        content = event_data.get("message") or event_data.get("content") or ""
+        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
+
+        # Persist status and get step_uuid/step_title from the matched draft step (DB lookup)
+        step_uuid, step_title = _persist_step_execution_status(
             event_type=event_name or event_data.get("type") or event_data.get("event"),
             event_data=event_data,
             state=state,
@@ -1087,9 +1160,6 @@ def handle_step_failed(
             status="failed",
         )
 
-        step_event = event_name or event_data.get("event") or event_data.get("type")
-        content = event_data.get("message") or event_data.get("content") or ""
-        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
         events.append(
             _make_sse(
                 {
@@ -1098,6 +1168,8 @@ def handle_step_failed(
                         "event": step_event,
                         "content": content,
                         "step_id": step_identifier,
+                        "step_uuid": step_uuid,
+                        "step_title": step_title,
                     },
                 }
             )
@@ -1200,6 +1272,7 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
             continue
 
         step_number_str = match.get("stepNumber") or match.get("step_number") or ""
+        ih_step_id = str(step_number_str).strip() if step_number_str is not None else ""
         step_order = None
         if isinstance(step_number_str, str) and step_number_str:
             try:
@@ -1321,7 +1394,10 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
         step = {
             "id": step_id,
             "order": subphase_step_sequence,
+            "phaseId": phase_id,
+            "subPhaseId": subphase_id,
             "step_id": f"Step: {step_order}",
+            "ih_step_id": ih_step_id or f"Step: {step_order}",
             "title": step_title,
             "status": "pending",
             "stepType": "task",

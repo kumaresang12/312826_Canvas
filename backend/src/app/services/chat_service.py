@@ -779,11 +779,11 @@ def update_journey_step_status(
     step_identifier: str | int | None,
     status: str,
     journey_id: UUID | None = None,
-) -> UUID | None:
+) -> Tuple[UUID | None, str | None, str | None]:
     """Persist per-step execution status in latest draft flow_json, and additionally in JourneyStepExecution."""
     if status not in _VALID_STEP_EXECUTION_STATUSES:
         logger.warning("Ignoring invalid step status: %s", status)
-        return None
+        return None, None, None
 
     try:
         with Session(engine) as session:
@@ -795,7 +795,7 @@ def update_journey_step_status(
                     status,
                     step_identifier,
                 )
-                return None
+                return None, None, None
 
             draft_stmt = (
                 select(JourneyDraft)
@@ -805,7 +805,7 @@ def update_journey_step_status(
             draft = session.exec(draft_stmt).first()
             if not draft:
                 logger.info("No draft found for journey %s while setting step status", target_journey_id)
-                return target_journey_id
+                return target_journey_id, None, None
 
             flow = _coerce_flow_dict(draft.flow_json)
             steps = list(flow.get("steps") or [])
@@ -856,7 +856,7 @@ def update_journey_step_status(
                     target_journey_id,
                     step_identifier,
                 )
-                return target_journey_id
+                return target_journey_id, None, None
 
             now = datetime.now(timezone.utc)
             matched_step["status"] = status
@@ -920,7 +920,12 @@ def update_journey_step_status(
                 )
 
             session.commit()
-            return target_journey_id
+            step_title = (
+                matched_step.get("title")
+                or matched_step.get("stepName")
+                or matched_step.get("Step Name")
+            )
+            return target_journey_id, str(step_uuid_val) if step_uuid_val else None, step_title
     except Exception:
         logger.exception(
             "Failed to update step status for chat=%s step=%s status=%s",
@@ -928,7 +933,7 @@ def update_journey_step_status(
             step_identifier,
             status,
         )
-        return None
+        return None, None, None
 
 
 def create_chat_session(
