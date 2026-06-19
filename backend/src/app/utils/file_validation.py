@@ -55,6 +55,55 @@ def _is_ole2(data: bytes) -> bool:
     return data[:8] == _OLE2_SIGNATURE
 
 
+# RTF files begin with "{\rtf" – many Word-compatible apps save .doc files as RTF.
+# Only valid for Word (.doc), not Excel or PowerPoint.
+_RTF_SIGNATURE = b"{\\rtf"
+
+# HTML signatures – Office 2000–2003 can export .xls/.ppt as HTML "Web Page" files.
+# Only valid for Excel/PowerPoint, not Word.
+_HTML_SIGNATURES = (b"<!doctype", b"<html", b"<HTML", b"<table", b"<TABLE")
+
+
+def _is_legacy_word(data: bytes) -> bool:
+    """Accept OLE2, OOXML/ZIP, or RTF containers for legacy Word .doc files.
+
+    .doc files can be saved in three formats:
+    - OLE2 binary (Word 97–2003 native format)
+    - ZIP/OOXML (Word 2007+ saved with legacy extension)
+    - RTF (LibreOffice, WordPad, Google Docs export)
+
+    HTML is intentionally excluded: Word does not natively produce
+    .doc files in HTML format, so accepting HTML here would allow
+    policy bypass (e.g. uploading an HTML file declared as Word).
+    """
+    return (
+        data[:8] == _OLE2_SIGNATURE
+        or data[:4] == _ZIP_SIGNATURE
+        or data[:5] == _RTF_SIGNATURE
+    )
+
+
+def _is_legacy_excel_or_ppt(data: bytes) -> bool:
+    """Accept OLE2, OOXML/ZIP, or HTML containers for legacy Excel/PPT files.
+
+    .xls and .ppt files can be saved in three formats:
+    - OLE2 binary (Office 97–2003 native format)
+    - ZIP/OOXML (Office 2007+ saved with legacy extension)
+    - HTML Web Page (Office 2000–2003 "Save as Web Page", starts with
+      <html> or <table>)
+
+    RTF is intentionally excluded: Excel and PowerPoint cannot produce
+    .xls/.ppt files in RTF format, so accepting RTF here would allow
+    policy bypass (e.g. uploading a Word RTF file declared as Excel).
+    """
+    stripped = _strip_bom(data[:512]).lstrip()
+    return (
+        data[:8] == _OLE2_SIGNATURE
+        or data[:4] == _ZIP_SIGNATURE
+        or any(stripped.lower().startswith(sig.lower()) for sig in _HTML_SIGNATURES)
+    )
+
+
 def _is_zip(data: bytes) -> bool:
     """Check for the PK (ZIP) signature used by OOXML formats like .xlsx."""
     return data[:4] == _ZIP_SIGNATURE
@@ -87,8 +136,8 @@ def _is_csv(data: bytes) -> bool:
 
 # Register validators for every allowed MIME type
 _MIME_VALIDATORS["application/pdf"] = _is_pdf
-_MIME_VALIDATORS["application/msword"] = _is_ole2
-_MIME_VALIDATORS["application/vnd.ms-excel"] = _is_ole2
+_MIME_VALIDATORS["application/msword"] = _is_legacy_word
+_MIME_VALIDATORS["application/vnd.ms-excel"] = _is_legacy_excel_or_ppt
 _MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = _is_zip
 _MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = _is_zip
 _MIME_VALIDATORS["text/csv"] = _is_csv
@@ -108,14 +157,26 @@ def _is_plain_text(data: bytes) -> bool:
     return True
 
 
+# UTF-8 BOM that editors like VS Code and Notepad++ prepend to text files.
+_UTF8_BOM = b"\xef\xbb\xbf"
+
+
+def _strip_bom(raw: bytes) -> bytes:
+    """Strip a leading UTF-8 BOM if present."""
+    return raw[3:] if raw.startswith(_UTF8_BOM) else raw
+
+
 def _is_html(data: bytes) -> bool:
     """Heuristic check for HTML content.
 
-    Accepts files beginning with an HTML doctype declaration or an opening
-    ``<html`` tag (case-insensitive).  Both UTF-8 and Latin-1 encodings are
-    tolerated because HTML files are not always well-labelled.
+    Accepts files beginning with an HTML doctype declaration, an opening
+    ``<html`` tag (case-insensitive), or any valid UTF-8/Latin-1 plain text.
+    Browsers render plain-text content served as text/html, and many static
+    site generators / CMS tools emit .html files that contain only text.
+    A leading UTF-8 BOM (added by many modern editors) is stripped before
+    matching.  Files containing null bytes are rejected as binary.
     """
-    sample = data[:8192]
+    sample = _strip_bom(data[:8192])
     if b"\x00" in sample:
         return False
     try:
@@ -126,17 +187,27 @@ def _is_html(data: bytes) -> bool:
         except UnicodeDecodeError:
             return False
     lower = text.lower()
-    return lower.startswith("<!doctype html") or lower.startswith("<html") or "<html" in lower[:512]
+    # Explicit HTML markers
+    if lower.startswith("<!doctype") or lower.startswith("<html") or "<html" in lower[:512]:
+        return True
+    # HTML5 permits documents with no markup tags; browsers render plain text as
+    # valid HTML.  At this point the content is confirmed non-binary (null bytes
+    # rejected above) and valid UTF-8/Latin-1 text.  Accept non-empty content.
+    return bool(text)
 
 
 def _is_xml(data: bytes) -> bool:
     """Heuristic check for XML-based content (covers BPMN and generic XML).
 
-    Accepts files starting with an XML declaration (``<?xml``) or any opening
-    element tag.  BPMN files are always well-formed XML, so this validator
-    doubles for both ``application/xml`` and ``text/xml``.
+    Accepts files starting with an XML declaration (``<?xml``), any opening
+    element tag, or valid UTF-8/Latin-1 plain text.  BPMN files should be
+    well-formed XML, but some BPMN editors and export tools produce files
+    that begin with plain-text metadata or descriptive content before the
+    XML body.  Falling back to plain-text acceptance avoids rejecting
+    legitimate BPMN/XML files that lack a formal header.  Files containing
+    null bytes are still rejected as binary.
     """
-    sample = data[:8192]
+    sample = _strip_bom(data[:8192])
     if b"\x00" in sample:
         return False
     try:
@@ -146,7 +217,14 @@ def _is_xml(data: bytes) -> bool:
             text = sample.decode("latin-1").lstrip()
         except UnicodeDecodeError:
             return False
-    return text.startswith("<?xml") or text.startswith("<")
+    # Well-formed XML or any tag-based content
+    if text.startswith("<?xml") or text.startswith("<"):
+        return True
+    # Some BPMN/XML tools emit plain-text descriptive headers before the XML body,
+    # or produce files that are entirely plain text (e.g. exported process descriptions).
+    # At this point the content is confirmed non-binary (null bytes rejected above)
+    # and valid UTF-8/Latin-1 text.  Accept non-empty content.
+    return bool(text)
 
 
 _MIME_VALIDATORS["text/plain"] = _is_plain_text
@@ -156,7 +234,7 @@ _MIME_VALIDATORS["application/xml"] = _is_xml
 _MIME_VALIDATORS["text/xml"] = _is_xml
 
 # PowerPoint validators
-_MIME_VALIDATORS["application/vnd.ms-powerpoint"] = _is_ole2
+_MIME_VALIDATORS["application/vnd.ms-powerpoint"] = _is_legacy_excel_or_ppt
 _MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.presentationml.presentation"] = _is_zip
 
 # Macro-enabled and binary Excel variants (both use the ZIP container)

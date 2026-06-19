@@ -9,7 +9,6 @@ import React, {
 
 import {
   type JourneyExecutionTimingResponse,
-  useGetJourneyDraft,
   useGetJourneyExecutionTiming,
   useUpdateJourneyDraft,
 } from "../api/session-api";
@@ -201,7 +200,6 @@ const StepsList: FC<StepsListProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
-  const getJourneyDraft = useGetJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const [isSaving, setIsSaving] = useState(false);
@@ -431,10 +429,11 @@ const StepsList: FC<StepsListProps> = ({
   }, []);
 
   // Detect unsaved edits by comparing the live form against the step's pristine values.
-  // A pending (un-committed) agent selection also counts as an unsaved change.
+  // A selected upload file or pending (un-committed) agent selection also counts as unsaved.
   // Locked steps are read-only, so they can never be dirty.
   const hasUnsavedChanges = useMemo(() => {
     if (!step || isStepLocked) return false;
+    if (overviewFormData.selectedFile !== null) return true;
     if (pendingMappedAgent !== undefined) return true;
     return !isStepOverviewFormDataEqual(
       overviewFormData,
@@ -634,6 +633,24 @@ const StepsList: FC<StepsListProps> = ({
           : 'draft'
         : undefined;
 
+    // Process selected file and create documents array
+    let nextDocuments = step.documents ?? [];
+    if (overviewFormData.selectedFile) {
+      const file = overviewFormData.selectedFile;
+      const documentId = crypto.randomUUID();
+      const documentType = file.type || getFileType(file.name);
+      
+      const newDocument = {
+        id: documentId,
+        name: file.name,
+        type: documentType,
+        url: undefined, // URL will be set after file upload if needed
+      };
+      
+      // Add new document to existing documents
+      nextDocuments = [...nextDocuments, newDocument];
+    }
+
     let baseDoc = storeDocument;
     if (
       !baseDoc ||
@@ -646,23 +663,6 @@ const StepsList: FC<StepsListProps> = ({
           console.warn("[StepsList] Failed to load draft before save:", err);
         }
       }
-    }
-
-    // Process selected file and create documents array
-    let nextDocuments = step.documents ?? [];
-    if (overviewFormData.selectedFile) {
-      const file = overviewFormData.selectedFile;
-      const documentId = crypto.randomUUID();
-      const documentType = file.type || getFileType(file.name);
-
-      const newDocument = {
-        id: documentId,
-        name: file.name,
-        type: documentType,
-        url: undefined, // URL will be set after file upload if needed
-      };
-
-      nextDocuments = [...nextDocuments, newDocument];
     }
 
     const nextDoc = baseDoc
