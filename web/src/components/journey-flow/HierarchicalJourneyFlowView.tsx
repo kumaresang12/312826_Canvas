@@ -4821,9 +4821,9 @@ const HierarchicalJourneyFlowView: React.FC<
           const subSteps = step.subSteps ?? [];
           const isContainer =
             step.stepType === "container" && subSteps.length > 0;
-          const stepUuid = (step as { stepUuid?: string }).stepUuid;
-          const stepStatusFromUuid = stepUuid
-            ? statusByUuid.get(stepUuid)
+          // Match by step.id == event step_uuid (primary) then fall back to step-N key
+          const stepStatusFromUuid = step.id
+            ? statusByUuid.get(step.id)
             : undefined;
 
           if (!isContainer) {
@@ -4842,9 +4842,9 @@ const HierarchicalJourneyFlowView: React.FC<
             for (const subStep of subSteps) {
               globalStepIndex++;
               const childKey = `step-${globalStepIndex}`;
-              const subStepUuid = (subStep as { stepUuid?: string }).stepUuid;
-              const childStatusFromUuid = subStepUuid
-                ? statusByUuid.get(subStepUuid)
+              // Match by subStep.id == event step_uuid (primary) then fall back to step-N key
+              const childStatusFromUuid = subStep.id
+                ? statusByUuid.get(subStep.id)
                 : undefined;
               if (childStatusFromUuid) {
                 statusMap.set(subStep.id, childStatusFromUuid);
@@ -4973,10 +4973,32 @@ const HierarchicalJourneyFlowView: React.FC<
       const previousDoc = currentDocument;
 
       try {
-        const flatDraft =
-          storeDocument && (storeDocument.phases?.length ?? 0) > 0
-            ? (storeDocument as StrategyFlowDocument)
-            : ((await getJourneyDraft(journeyId)) as StrategyFlowDocument);
+        // Always derive flatDraft from currentDocument (the optimistic display state)
+        // rather than storeDocument. After a PUT, useUpdateJourneyDraft refetches the
+        // draft and overwrites storeDocument with backend data. The backend can return
+        // phases where newly-added steps are absent (only in the flat steps array),
+        // so using storeDocument as the anchor-lookup base causes the next insertion
+        // to fall back to "append at end" instead of the requested position.
+        const flatStepsFromCurrentDoc = (currentDocument.phases ?? []).flatMap(
+          (p) =>
+            (
+              (p as unknown as { subPhases?: StrategyFlowSubPhase[] }).subPhases ?? []
+            ).flatMap((sp) =>
+              (sp.steps ?? []).map((s) => ({
+                ...s,
+                phaseId: p.id,
+                subPhaseId: sp.id,
+              })),
+            ),
+        );
+        const flatDraft = {
+          phases: currentDocument.phases as unknown as StrategyFlowDocument["phases"],
+          steps: flatStepsFromCurrentDoc,
+          edges: currentDocument.edges ?? [],
+          workflow: currentDocument.workflow ?? { id: "", title: "" },
+          execution: currentDocument.execution,
+          journey_description: currentDocument.journey_description,
+        } as unknown as StrategyFlowDocument;
         const nextDraft = buildDraftAfterStepAdd(
           flatDraft,
           {
@@ -5017,8 +5039,6 @@ const HierarchicalJourneyFlowView: React.FC<
     [
       journeyId,
       currentDocument,
-      storeDocument,
-      getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
     ],
