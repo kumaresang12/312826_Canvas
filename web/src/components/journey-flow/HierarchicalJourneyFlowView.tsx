@@ -12,12 +12,9 @@ import { useLocation } from "react-router-dom";
 import {
   Background,
   BackgroundVariant,
-  Controls,
-  PanOnScrollMode,
   ReactFlow,
   ReactFlowProvider,
   SelectionMode,
-  useReactFlow,
   useUpdateNodeInternals,
   type Node as ReactFlowNode,
   type NodeChange as ReactFlowNodeChange,
@@ -45,6 +42,7 @@ import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
 import { removeStep } from "../../utils/journeyFlowCrud";
 import { img } from "../../utils/assets";
 import HierarchicalJourneyFlowMode from "./HierarchicalJourneyFlowMode";
+import { useDragToPan } from "./useDragToPan";
 import FullScreenMarkdownPreview from "../FullScreenMarkdownPreview";
 import agentIcon from "../../icons/agent.svg";
 import definedIcon from "../../icons/defined.svg";
@@ -2947,7 +2945,6 @@ interface SectionPhaseNodeData {
 }
 
 const SECTION_DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
-const SECTION_PHASE_NODE_WIDTH = 1200;
 const SECTION_PHASE_NODE_X = 24;
 const SECTION_PHASE_NODE_GAP = 16;
 const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
@@ -3064,8 +3061,7 @@ function buildSectionPhaseNodes({
       id: `section-phase-${phase.id}`,
       type: "sectionPhase",
       position: { x: SECTION_PHASE_NODE_X, y: nextY },
-      draggable: !isPanModeActive,
-      dragHandle: ".journey-section-reactflow-phase__drag-handle",
+      draggable: false,
       selectable: false,
       deletable: false,
       data: {
@@ -3089,10 +3085,8 @@ function buildSectionPhaseNodes({
         liveStatusByStepId,
       },
       style: {
-        width: SECTION_PHASE_NODE_WIDTH,
         height: phaseNodeHeight,
       },
-      width: SECTION_PHASE_NODE_WIDTH,
       height: phaseNodeHeight,
     };
 
@@ -3107,23 +3101,7 @@ const SectionPhaseNode: React.FC<
   const sectionData = data as unknown as SectionPhaseNodeData;
 
   return (
-    <div
-      className="journey-section-reactflow-phase nodrag"
-      style={{
-        width: `${SECTION_PHASE_NODE_WIDTH}px`,
-        pointerEvents: sectionData.isPanModeActive ? "none" : "auto",
-      }}
-    >
-      <div className="flex justify-end mb-2">
-        <button
-          type="button"
-          className="journey-section-reactflow-phase__drag-handle"
-          aria-label={`Move ${sectionData.phase.title}`}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <img src={img("journey-move.svg")} alt="" className="w-4 h-4" aria-hidden />
-        </button>
-      </div>
+    <div className="journey-section-reactflow-phase nodrag w-full">
       <PhaseCard
         phase={sectionData.phase}
         phaseIndex={sectionData.phaseIndex}
@@ -3149,46 +3127,6 @@ const SectionPhaseNode: React.FC<
 
 const sectionNodeTypes: ReactFlowNodeTypes = {
   sectionPhase: SectionPhaseNode,
-};
-
-const SectionViewportController: React.FC<{
-  zoomLevel: number;
-  fitViewRequest: number;
-}> = ({ zoomLevel, fitViewRequest }) => {
-  const { setViewport } = useReactFlow();
-  const lastFitViewRequestRef = useRef(0);
-
-  useEffect(() => {
-    void setViewport(
-      {
-        x: SECTION_DEFAULT_VIEWPORT.x,
-        y: SECTION_DEFAULT_VIEWPORT.y,
-        zoom: zoomLevel / 100,
-      },
-      { duration: 150 },
-    );
-  }, [zoomLevel, setViewport]);
-
-  useEffect(() => {
-    if (
-      fitViewRequest <= 0 ||
-      fitViewRequest === lastFitViewRequestRef.current
-    ) {
-      return;
-    }
-
-    lastFitViewRequestRef.current = fitViewRequest;
-    void setViewport(
-      {
-        x: SECTION_DEFAULT_VIEWPORT.x,
-        y: SECTION_DEFAULT_VIEWPORT.y,
-        zoom: zoomLevel / 100,
-      },
-      { duration: 200 },
-    );
-  }, [fitViewRequest, zoomLevel, setViewport]);
-
-  return null;
 };
 
 /** Re-measure section nodes after layout changes so React Flow clears visibility:hidden. */
@@ -3549,6 +3487,39 @@ const JourneySectionReactFlowView: React.FC<
     [sectionNodes],
   );
 
+  const sectionContentHeight = useMemo(() => {
+    const phases = document.phases ?? [];
+    if (phases.length === 0) {
+      return 400;
+    }
+
+    let totalHeight = 24;
+    phases.forEach((phase, index) => {
+      const measured = measuredPhaseHeights[phase.id];
+      const isExpanded = expandedPhases.has(phase.id);
+      const phaseHeight =
+        typeof measured === "number" && measured > 0
+          ? measured
+          : estimateSectionPhaseNodeHeight(phase, isExpanded);
+      totalHeight += phaseHeight;
+      if (index < phases.length - 1) {
+        totalHeight += SECTION_PHASE_NODE_GAP;
+      }
+    });
+
+    return totalHeight + 96;
+  }, [document.phases, expandedPhases, measuredPhaseHeights]);
+
+  const sectionPanHandlers = useDragToPan(sectionContainerRef, isPanModeActive);
+
+  useEffect(() => {
+    if (fitViewRequest <= 0) {
+      return;
+    }
+
+    sectionContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [fitViewRequest]);
+
   const onSectionNodesChange = useCallback(
     (changes: ReactFlowNodeChange[]) => {
       if (isMarqueeSelectingRef.current) {
@@ -3633,7 +3604,7 @@ const JourneySectionReactFlowView: React.FC<
       const target = event.target as HTMLElement | null;
       if (
         target?.closest(
-          "button, input, textarea, select, a, [role='button'], .journey-section-reactflow-phase__drag-handle",
+          "button, input, textarea, select, a, [role='button']",
         )
       ) {
         return;
@@ -3790,68 +3761,91 @@ const JourneySectionReactFlowView: React.FC<
   );
 
   return (
-    <div
-      ref={sectionContainerRef}
-      className="flex-1 relative journey-dotted-surface"
-      onMouseDownCapture={handleSectionMouseDownCapture}
-      style={{ userSelect: marqueeRect ? "none" : undefined }}
-    >
-      {marqueeRect && (
+    <div className="flex flex-col flex-1 min-h-0 relative">
+      <div
+        ref={sectionContainerRef}
+        className={`flex-1 min-h-0 overflow-auto relative journey-dotted-surface journey-section-scroll-surface${
+          isPanModeActive
+            ? sectionPanHandlers.isDragging
+              ? " cursor-grabbing"
+              : " cursor-grab"
+            : ""
+        }`}
+        onMouseDownCapture={
+          isPanModeActive ? undefined : handleSectionMouseDownCapture
+        }
+        style={{
+          scrollbarWidth: "thin",
+          userSelect: marqueeRect ? "none" : undefined,
+        }}
+        {...(isPanModeActive ? sectionPanHandlers.overlayProps : {})}
+      >
+        {marqueeRect && (
+          <div
+            className="absolute z-50 pointer-events-none"
+            style={{
+              left: marqueeRect.left,
+              top: marqueeRect.top,
+              width: marqueeRect.width,
+              height: marqueeRect.height,
+              border: "1px solid #409eff",
+              background: "rgba(64, 158, 255, 0.15)",
+            }}
+          />
+        )}
         <div
-          className="absolute z-50 pointer-events-none"
+          className={`origin-top-left transition-transform duration-200 px-6 pt-6 pb-24${
+            isPanModeActive ? " pointer-events-none" : ""
+          }`}
           style={{
-            left: marqueeRect.left,
-            top: marqueeRect.top,
-            width: marqueeRect.width,
-            height: marqueeRect.height,
-            border: "1px solid #409eff",
-            background: "rgba(64, 158, 255, 0.15)",
+            transform: `scale(${zoomLevel / 100})`,
+            transformOrigin: "top left",
+            width: `${10000 / zoomLevel}%`,
           }}
-        />
-      )}
-      <ReactFlowProvider>
-        <ReactFlow
-          nodes={sectionNodes}
-          edges={[]}
-          onNodesChange={onSectionNodesChange}
-          onNodeDragStart={onSectionNodeDragStart}
-          onNodeDragStop={onSectionNodeDragStop}
-          nodeTypes={sectionNodeTypes}
-          nodesDraggable={!isPanModeActive}
-          nodesConnectable={false}
-          selectionOnDrag={false}
-          selectionMode={SelectionMode.Partial}
-          panOnDrag={isPanModeActive ? [0] : false}
-          panOnScroll
-          panOnScrollMode={PanOnScrollMode.Vertical}
-          zoomOnScroll={false}
-          zoomOnPinch={false}
-          zoomOnDoubleClick={false}
-          preventScrolling
-          defaultViewport={SECTION_DEFAULT_VIEWPORT}
-          minZoom={minZoom / 100}
-          maxZoom={maxZoom / 100}
-          fitView={false}
-          proOptions={{ hideAttribution: true }}
-          className="journey-flow-react-flow journey-flow-react-flow--section"
         >
-          <SectionViewportController
-            zoomLevel={zoomLevel}
-            fitViewRequest={fitViewRequest}
-          />
-          <SectionNodeInternalsSync
-            nodeIds={sectionNodes.map((node) => node.id)}
-            layoutKey={sectionNodesLayoutKey}
-          />
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={16}
-            size={1}
-            color="rgba(156, 163, 175, 0.4)"
-          />
-          <Controls showInteractive={false} />
-        </ReactFlow>
-      </ReactFlowProvider>
+          <ReactFlowProvider>
+            <ReactFlow
+              nodes={sectionNodes}
+              edges={[]}
+              onNodesChange={onSectionNodesChange}
+              onNodeDragStart={onSectionNodeDragStart}
+              onNodeDragStop={onSectionNodeDragStop}
+              nodeTypes={sectionNodeTypes}
+              nodesDraggable={!isPanModeActive}
+              nodesConnectable={false}
+              selectionOnDrag={false}
+              selectionMode={SelectionMode.Partial}
+              panOnDrag={false}
+              panOnScroll={false}
+              zoomOnScroll={false}
+              zoomOnPinch={false}
+              zoomOnDoubleClick={false}
+              preventScrolling={false}
+              defaultViewport={SECTION_DEFAULT_VIEWPORT}
+              minZoom={1}
+              maxZoom={1}
+              fitView={false}
+              proOptions={{ hideAttribution: true }}
+              className="journey-flow-react-flow journey-flow-react-flow--section"
+              style={{
+                width: "100%",
+                height: sectionContentHeight,
+              }}
+            >
+              <SectionNodeInternalsSync
+                nodeIds={sectionNodes.map((node) => node.id)}
+                layoutKey={sectionNodesLayoutKey}
+              />
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={16}
+                size={1}
+                color="rgba(156, 163, 175, 0.4)"
+              />
+            </ReactFlow>
+          </ReactFlowProvider>
+        </div>
+      </div>
     </div>
   );
 };
