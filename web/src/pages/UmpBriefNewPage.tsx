@@ -315,6 +315,7 @@ export default function UmpBriefNewPage() {
             <div className="mt-10 w-full bg-white rounded-2xl border border-ink-200 shadow-sm flex items-center gap-2 px-5 py-3">
               <input
                 value={prompt}
+                maxLength={2000}
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
