@@ -1823,7 +1823,9 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 
 	const zoomLevel = zoomLevelProp ?? 100;
 	const contentRef = useRef<HTMLDivElement>(null);
-	const flowPanHandlers = useDragToPan(contentRef, isPanModeActive);
+	const flowPanHandlers = useDragToPan(contentRef, isPanModeActive, {
+		forwardWheel: true,
+	});
 
 	const [marqueeRect, setMarqueeRect] = useState<{
 		left: number;
