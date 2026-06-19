@@ -13,7 +13,6 @@ import {
   fetchGetArchiveProjects,
   useCreateBatchContexts,
   useCreateProjectCreate,
-  useDeleteProjectContext,
   useEditProjectContext,
   useGetAgentSelectionPolicies,
   useGetProject,
@@ -21,7 +20,6 @@ import {
   useGetProjectIndustries,
   useGetProjectModels,
   useGetProjectTypes,
-  useRemoveChatHistoryProjectContext,
   useUpdateProject,
   type CreateProjectCreateRequest,
   type GetProjectResponse,
@@ -597,8 +595,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const createProjectCreate = useCreateProjectCreate();
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
-  const deleteProjectContext = useDeleteProjectContext();
-  const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
   const getProjectClients = useGetProjectClients();
@@ -1241,32 +1237,12 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   );
 
   const deleteRemovedContexts = useCallback(
-    async (projectId: string, currentContexts: ProjectContextPayloadItem[]) => {
-      const currentIds = new Set(
-        currentContexts
-          .filter((c) => typeof c.contextId === "string" && c.contextId.trim().length > 0)
-          .map((c) => c.contextId as string),
-      );
-
-      const removed = loadedContextsRef.current.filter(
-        (c) => typeof c.contextId === "string" && c.contextId.trim().length > 0 && !currentIds.has(c.contextId as string),
-      );
-
-      for (const ctx of removed) {
-        const contextId = ctx.contextId as string;
-        if (ctx.chatSessionId) {
-          await removeChatHistoryProjectContext(projectId, ctx.chatSessionId);
-          window.dispatchEvent(
-            new CustomEvent("project-context-boundary-removed", {
-              detail: { chatSessionId: ctx.chatSessionId, projectId },
-            }),
-          );
-        } else {
-          await deleteProjectContext(projectId, contextId);
-        }
-      }
+    async (_projectId: string, _currentContexts: ProjectContextPayloadItem[]) => {
+      // Release branch: context delete endpoints are not available in session-api.
+      // Keep save flow functional by skipping delete sync here.
+      return;
     },
-    [deleteProjectContext, removeChatHistoryProjectContext],
+    [],
   );
 
   const handleSaveClick = async () => {

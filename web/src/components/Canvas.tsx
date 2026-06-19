@@ -61,21 +61,11 @@ import type { ImageItem } from "../mcp/components/McpImageRenderer";
 import AgentMarketplacePanel from "./AgentMarketplacePanel";
 import AppTooltip from "./AppTooltip";
 import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
-import { AmsIncidentDashboard } from "./dashboard/AmsIncidentDashboard";
-import { DashboardGallery } from "./dashboard/DashboardGallery";
-import { MicroFrontendHost } from "../micro-frontends/MicroFrontendHost";
-import {
-  registerMicroFrontendTabListeners,
-  type MicroFrontendId,
-} from "../micro-frontends/registry";
 import { MarketplaceDashboard } from "./dashboard/MarketplaceDashboard";
 import ErrorState from "./ErrorState";
 import FullScreenMarkdownPreview from "./FullScreenMarkdownPreview";
 import JourneyFlowEmptyState from "./journey-flow/JourneyFlowEmptyState";
 import HierarchicalJourneyFlowView from "./journey-flow/HierarchicalJourneyFlowView";
-import CanvasWorkspaceView from "./canvas-workspace/CanvasWorkspaceView";
-import { useFlowKindStore } from "../stores/useFlowKindStore";
-import { useCanvasStore } from "../stores/useCanvasStore";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
 import Preview from "./Preview";
@@ -127,6 +117,8 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
+type MicroFrontendId = string;
+
 type DocTab = {
   id: string;
   title: string;
@@ -281,9 +273,6 @@ const Canvas: React.FC<CanvasProps> = ({
     Record<string, JourneyExecutionTimingResponse | null>
   >({});
   const defaultTitle = sessionTitle || "New tab";
-  const isCanvasWorkspaceFlow = useFlowKindStore((s) => s.isCanvasWorkspace);
-  const hasCanvasViews = useCanvasStore((s) => s.views.length > 0);
-  const isCanvasWorkspace = isCanvasWorkspaceFlow || hasCanvasViews;
   const [docTabs, setDocTabs] = useState<DocTab[]>(() => {
     // Read route state synchronously so the correct tab is active on the very
     // first render (avoids a flash of the journey canvas before the effect fires).
@@ -3386,11 +3375,6 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("open-favorites", handleOpenFavorites);
     window.addEventListener("open-dashboard", handleOpenDashboard);
     window.addEventListener("open-legacy-dashboard", handleOpenLegacyDashboard);
-    const unregisterMicroFrontendTabs = registerMicroFrontendTabListeners({
-      docTabsRef,
-      setDocTabs,
-      setActiveDocTabId,
-    });
 
     window.addEventListener("open-ams-dashboard", handleOpenAmsDashboard);
     window.addEventListener("open-chat-tab", handleOpenChatTab);
@@ -3407,7 +3391,6 @@ const Canvas: React.FC<CanvasProps> = ({
         "open-legacy-dashboard",
         handleOpenLegacyDashboard,
       );
-      unregisterMicroFrontendTabs();
       window.removeEventListener("open-ams-dashboard", handleOpenAmsDashboard);
       window.removeEventListener("open-chat-tab", handleOpenChatTab);
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
@@ -3615,7 +3598,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
               }}
             >
-              <DashboardGallery isCanvasEmbedded />
+              <MarketplaceDashboard />
             </div>
           ) : isUserDashboardActive ? (
             <div
@@ -3635,7 +3618,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
               }}
             >
-              <MicroFrontendHost appId={activeMicroFrontendId} />
+              <MarketplaceDashboard />
             </div>
           ) : isAmsDashboardActive ? (
             <div
@@ -3645,14 +3628,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
               }}
             >
-              <AmsIncidentDashboard
-                key={activeTab?.id}
-                initialChatSessionId={activeTab?.amsInitialChatSessionId}
-                forceAskAiTab={activeTab?.amsForceAskAi}
-                disableDashboardTab={activeTab?.amsDisableDashboardTab}
-                onActiveTabChange={handleAmsDashboardActiveTabChange}
-                onSelectChatSession={handleAmsIncidentChatSessionChange}
-              />
+              <MarketplaceDashboard />
             </div>
           ) : isAgentsActive ? (
             <div
@@ -3822,9 +3798,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               Loading journey flow...
                             </Typography>
                           </div>
-                        ) : pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
-                          <CanvasWorkspaceView />
-                        ) : isAskModeSession ? (
+                        ) : pendingChatBindingTabRef.current ? null : isAskModeSession ? (
                           <div className="flex min-h-0 flex-1">
                             <JourneyFlowEmptyState />
                           </div>

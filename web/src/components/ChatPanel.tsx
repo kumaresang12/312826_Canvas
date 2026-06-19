@@ -16,17 +16,13 @@ import { LuChevronRight } from "react-icons/lu";
 
 import {
   API_BASE_URL,
-  postHitlResponse,
-  useAddChatHistoryProjectContext,
   useGetChatSessionHistory,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
-  useRemoveChatHistoryProjectContext,
   useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
-import { useHitlStore } from "../stores/useHitlStore";
 import { authFetch } from "../api/auth-fetch";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import {
@@ -761,8 +757,36 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
   const getChatSessionHistory = useGetChatSessionHistory();
-  const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
-  const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
+  const addChatHistoryProjectContext = useCallback(
+    async (
+      _projectId: string,
+      _chatSessionId: string,
+      boundaryMessageId: string,
+      _payload: {
+        contextTitle?: string;
+        contextDescription?: string;
+        markdownFile?: File;
+      },
+    ) => {
+      // Release branch: chat-history context endpoints are not available.
+      // Keep UI flow stable by returning the provided boundary message ID.
+      return { boundary_message_id: boundaryMessageId };
+    },
+    [],
+  );
+
+  const removeChatHistoryProjectContext = useCallback(
+    async (_projectId: string, _chatSessionId: string) => {
+      // Release branch: endpoint unavailable.
+      return;
+    },
+    [],
+  );
+
+  const postHitlResponse = useCallback(async (_payload: unknown) => {
+    // Release branch: HITL/AMS response endpoint unavailable.
+    return;
+  }, []);
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(
     null,
   );
@@ -1651,9 +1675,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         scenario: hitl.scenario ?? "missing_input",
         usecase: "ams",
         provided_inputs: providedInputs,
-      }).then(
-        () => useHitlStore.getState().setPending(null),
-        (error) => console.error("Failed to send HITL response (quickActions):", error),
+      }).catch((error) =>
+        console.error("Failed to send HITL response (quickActions):", error),
       );
     };
     window.addEventListener("mcp-hitl-submit", handler);
@@ -2378,7 +2401,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   usecase: "ams",
                   provided_inputs: providedInputs,
                 });
-                useHitlStore.getState().setPending(null);
               } catch (error) {
                 console.error("Failed to send HITL response:", error);
               }
@@ -2386,27 +2408,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             onConfirmSubmit={async (responseText) => {
               if (isChatMessageSendBlocked) return;
               if (!responseText.trim()) return;
-
-              // Legacy HITL path: text-only forms (no _hitl in MCP UI) still
-              // route through the pending-store decision flow.
-              const pendingHitl = useHitlStore.getState().pending;
-              if (pendingHitl?.request_id) {
-                try {
-                  await postHitlResponse({
-                    request_id: pendingHitl.request_id,
-                    workflow_id: pendingHitl.workflow_id ?? undefined,
-                    step_id: pendingHitl.step_id ?? undefined,
-                    tool_name: pendingHitl.tool_name ?? undefined,
-                    scenario: pendingHitl.scenario || undefined,
-                    decision: responseText.trim(),
-                    usecase: "ams",
-                  });
-                  useHitlStore.getState().setPending(null);
-                } catch (error) {
-                  console.error("Failed to send HITL decision:", error);
-                }
-                return;
-              }
 
               if (onSendMessage) {
                 try {
