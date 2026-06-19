@@ -104,7 +104,12 @@ interface StepOverviewProps {
   formData: StepOverviewFormData;
   onFormChange: (data: StepOverviewFormData) => void;
   steps?: Step[];
-  step?: { id?: string; mapStepId?: string | null; order?: number; documents?: Step["documents"] } | null;
+  step?: {
+    id?: string;
+    mapStepId?: string | null;
+    order?: number;
+    documents?: Step["documents"];
+  } | null;
   stepExecutionStartedAt?: string | null;
   onRemoveDocument?: (docId: string) => void;
 }
@@ -118,14 +123,13 @@ const StepOverview: FC<StepOverviewProps> = ({
   onRemoveDocument,
 }) => {
   const { stepName, description, stepType, selectedFile } = formData;
-  const _step = step as { id?: string; documents?: Step["documents"] } | null | undefined;
   const execution_mode = formData.execution_mode ?? 'agent';
   const mappedStepId = formData.mappedStepId ?? '';
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const mapStepOptions: DropdownOption[] = useMemo(() => {
-    const currentStepId = _step?.id;
+    const currentStepId = step?.id;
     return [
       { id: 'map-step-none', label: 'None', value: '' },
       ...steps
@@ -136,7 +140,7 @@ const StepOverview: FC<StepOverviewProps> = ({
           value: candidate.id,
         })),
     ];
-  }, [_step?.id, steps]);
+  }, [step?.id, steps]);
   const executionStartDisplay = useMemo(
     () => formatExecutionDateTime(stepExecutionStartedAt),
     [stepExecutionStartedAt],
@@ -474,13 +478,13 @@ const StepOverview: FC<StepOverviewProps> = ({
           </div>
         )}
 
-        {_step?.documents && _step.documents.length > 0 && (
+        {step?.documents && step.documents.length > 0 && (
           <div className="mt-3 flex flex-col gap-2">
             <Typography variant="body-sm" className="text-text-secondary text-xs font-medium">
               Saved Documents
             </Typography>
             <div className="flex flex-col gap-1">
-              {_step.documents.map((doc: { id: string; name: string }) => (
+              {step.documents.map((doc: { id: string; name: string }) => (
                 <div key={doc.id} className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/50 rounded-full border border-border-muted max-w-full">
                   <RiAttachment2 className="w-4 h-4 text-text-secondary flex-shrink-0" />
                   <AppTooltip content={doc.name} multiline>

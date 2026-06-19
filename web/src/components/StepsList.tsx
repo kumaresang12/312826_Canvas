@@ -429,10 +429,11 @@ const StepsList: FC<StepsListProps> = ({
   }, []);
 
   // Detect unsaved edits by comparing the live form against the step's pristine values.
-  // A pending (un-committed) agent selection also counts as an unsaved change.
+  // A selected upload file or pending (un-committed) agent selection also counts as unsaved.
   // Locked steps are read-only, so they can never be dirty.
   const hasUnsavedChanges = useMemo(() => {
     if (!step || isStepLocked) return false;
+    if (overviewFormData.selectedFile !== null) return true;
     if (pendingMappedAgent !== undefined) return true;
     return !isStepOverviewFormDataEqual(
       overviewFormData,
