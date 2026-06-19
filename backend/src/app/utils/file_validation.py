@@ -55,28 +55,51 @@ def _is_ole2(data: bytes) -> bool:
     return data[:8] == _OLE2_SIGNATURE
 
 
-# RTF files begin with "{\rtf" – many Word-compatible apps save .doc files as RTF
+# RTF files begin with "{\rtf" – many Word-compatible apps save .doc files as RTF.
+# Only valid for Word (.doc), not Excel or PowerPoint.
 _RTF_SIGNATURE = b"{\\rtf"
 
-# HTML signature – Office can export .xls and .ppt as HTML (Web Page format)
+# HTML signatures – Office 2000–2003 can export .xls/.ppt as HTML "Web Page" files.
+# Only valid for Excel/PowerPoint, not Word.
 _HTML_SIGNATURES = (b"<!doctype", b"<html", b"<HTML", b"<table", b"<TABLE")
 
 
-def _is_ole2_or_zip(data: bytes) -> bool:
-    """Accept OLE2, OOXML/ZIP, RTF, or HTML containers for legacy Office formats.
+def _is_legacy_word(data: bytes) -> bool:
+    """Accept OLE2, OOXML/ZIP, or RTF containers for legacy Word .doc files.
 
-    Modern Office applications (2007+) can save .doc, .xls, and .ppt files
-    using the ZIP-based OOXML container even though the extension and MIME type
-    remain the legacy ones.  Many other editors save .doc in RTF format.
-    Microsoft Office (2000–2003) can also export .xls and .ppt as HTML
-    "Web Page" files — the content starts with <html> or <table> but retains
-    the legacy extension and MIME type.  This validator allows all four.
+    .doc files can be saved in three formats:
+    - OLE2 binary (Word 97–2003 native format)
+    - ZIP/OOXML (Word 2007+ saved with legacy extension)
+    - RTF (LibreOffice, WordPad, Google Docs export)
+
+    HTML is intentionally excluded: Word does not natively produce
+    .doc files in HTML format, so accepting HTML here would allow
+    policy bypass (e.g. uploading an HTML file declared as Word).
+    """
+    return (
+        data[:8] == _OLE2_SIGNATURE
+        or data[:4] == _ZIP_SIGNATURE
+        or data[:5] == _RTF_SIGNATURE
+    )
+
+
+def _is_legacy_excel_or_ppt(data: bytes) -> bool:
+    """Accept OLE2, OOXML/ZIP, or HTML containers for legacy Excel/PPT files.
+
+    .xls and .ppt files can be saved in three formats:
+    - OLE2 binary (Office 97–2003 native format)
+    - ZIP/OOXML (Office 2007+ saved with legacy extension)
+    - HTML Web Page (Office 2000–2003 "Save as Web Page", starts with
+      <html> or <table>)
+
+    RTF is intentionally excluded: Excel and PowerPoint cannot produce
+    .xls/.ppt files in RTF format, so accepting RTF here would allow
+    policy bypass (e.g. uploading a Word RTF file declared as Excel).
     """
     stripped = _strip_bom(data[:512]).lstrip()
     return (
         data[:8] == _OLE2_SIGNATURE
         or data[:4] == _ZIP_SIGNATURE
-        or data[:5] == _RTF_SIGNATURE
         or any(stripped.lower().startswith(sig.lower()) for sig in _HTML_SIGNATURES)
     )
 
@@ -113,8 +136,8 @@ def _is_csv(data: bytes) -> bool:
 
 # Register validators for every allowed MIME type
 _MIME_VALIDATORS["application/pdf"] = _is_pdf
-_MIME_VALIDATORS["application/msword"] = _is_ole2_or_zip
-_MIME_VALIDATORS["application/vnd.ms-excel"] = _is_ole2_or_zip
+_MIME_VALIDATORS["application/msword"] = _is_legacy_word
+_MIME_VALIDATORS["application/vnd.ms-excel"] = _is_legacy_excel_or_ppt
 _MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = _is_zip
 _MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = _is_zip
 _MIME_VALIDATORS["text/csv"] = _is_csv
@@ -165,10 +188,12 @@ def _is_html(data: bytes) -> bool:
             return False
     lower = text.lower()
     # Explicit HTML markers
-    if lower.startswith("<!doctype html") or lower.startswith("<html") or "<html" in lower[:512]:
+    if lower.startswith("<!doctype") or lower.startswith("<html") or "<html" in lower[:512]:
         return True
-    # Fall back: valid text content is acceptable for .html/.htm files
-    return True
+    # HTML5 permits documents with no markup tags; browsers render plain text as
+    # valid HTML.  At this point the content is confirmed non-binary (null bytes
+    # rejected above) and valid UTF-8/Latin-1 text.  Accept non-empty content.
+    return bool(text)
 
 
 def _is_xml(data: bytes) -> bool:
@@ -195,8 +220,11 @@ def _is_xml(data: bytes) -> bool:
     # Well-formed XML or any tag-based content
     if text.startswith("<?xml") or text.startswith("<"):
         return True
-    # Fall back: valid text content (some BPMN/XML tools emit descriptive headers)
-    return True
+    # Some BPMN/XML tools emit plain-text descriptive headers before the XML body,
+    # or produce files that are entirely plain text (e.g. exported process descriptions).
+    # At this point the content is confirmed non-binary (null bytes rejected above)
+    # and valid UTF-8/Latin-1 text.  Accept non-empty content.
+    return bool(text)
 
 
 _MIME_VALIDATORS["text/plain"] = _is_plain_text
@@ -206,7 +234,7 @@ _MIME_VALIDATORS["application/xml"] = _is_xml
 _MIME_VALIDATORS["text/xml"] = _is_xml
 
 # PowerPoint validators
-_MIME_VALIDATORS["application/vnd.ms-powerpoint"] = _is_ole2_or_zip
+_MIME_VALIDATORS["application/vnd.ms-powerpoint"] = _is_legacy_excel_or_ppt
 _MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.presentationml.presentation"] = _is_zip
 
 # Macro-enabled and binary Excel variants (both use the ZIP container)
