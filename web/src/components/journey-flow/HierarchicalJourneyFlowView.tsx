@@ -1739,7 +1739,11 @@ const StepItem: React.FC<StepItemProps> = ({
   const hasSubSteps = false;
 
   // Resolve live execution status (overrides static status during execution)
-  const effectiveStatus = liveStatusByStepId.get(step.id) ?? step.status;
+  const stepStatus =
+    typeof step.status === "string" && step.status.trim().length > 0
+      ? step.status
+      : "pending";
+  const effectiveStatus = liveStatusByStepId.get(step.id) ?? stepStatus;
   const definitionStatus =
     ((step as Record<string, unknown>).definition_status as
       | string
