@@ -5,7 +5,6 @@ import {
   Input,
   Typography,
 } from '@reinvention-ai/canvas-core';
-import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
@@ -60,11 +59,22 @@ export interface StepOverviewFormData {
   selectedFile: File | null;
 }
 
+export type StepDocument = {
+  id: string;
+  name: string;
+  type?: string;
+  url?: string;
+  [key: string]: unknown;
+};
+
 export interface Step {
   id: string;
   name: string;
   order: number;
+  documents?: StepDocument[];
 }
+
+const EMPTY_STEPS: Step[] = [];
 
 export const getInitialStepOverviewFormData = (): StepOverviewFormData => ({
   stepName: '',
@@ -103,17 +113,24 @@ interface StepOverviewProps {
   formData: StepOverviewFormData;
   onFormChange: (data: StepOverviewFormData) => void;
   steps?: Step[];
-  step?: { id?: string; mapStepId?: string | null; order?: number } | null;
+  step?: {
+    id?: string;
+    mapStepId?: string | null;
+    order?: number;
+    documents?: StepDocument[];
+  } | null;
   stepExecutionStartedAt?: string | null;
+  onRemoveDocument?: (docId: string) => void;
 }
 
-const StepOverview: FC<StepOverviewProps> = ({
+function StepOverview({
   formData,
   onFormChange,
-  steps = [],
+  steps = EMPTY_STEPS,
   step,
   stepExecutionStartedAt,
-}) => {
+  onRemoveDocument,
+}: StepOverviewProps) {
   const { stepName, description, stepType, selectedFile } = formData;
   const execution_mode = formData.execution_mode ?? 'agent';
   const mappedStepId = formData.mappedStepId ?? '';
@@ -171,7 +188,7 @@ const StepOverview: FC<StepOverviewProps> = ({
 
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = e.target.files ? Array.from(e.target.files) : [];
+      const files: File[] = e.target.files ? Array.from(e.target.files) : [];
       if (files.length) {
         onFormChange({ ...formData, selectedFile: files[0] });
       }
@@ -469,9 +486,43 @@ const StepOverview: FC<StepOverviewProps> = ({
             </div>
           </div>
         )}
+
+        {step?.documents && step.documents.length > 0 && (
+          <div className="mt-3 flex flex-col gap-2">
+            <Typography variant="body-sm" className="text-text-secondary text-xs font-medium">
+              Saved Documents
+            </Typography>
+            <div className="flex flex-col gap-1">
+              {step.documents.map((doc: StepDocument) => (
+                <div key={doc.id} className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/50 rounded-full border border-border-muted max-w-full">
+                  <RiAttachment2 className="w-4 h-4 text-text-secondary flex-shrink-0" />
+                  <AppTooltip content={doc.name} multiline>
+                    <Typography variant="body-sm" as="span" className="truncate">
+                      {doc.name}
+                    </Typography>
+                  </AppTooltip>
+                  {onRemoveDocument && (
+                    <IconButton
+                      icon={MdClose}
+                      aria-label={`Remove ${doc.name}`}
+                      size="xs"
+                      variant="minimal"
+                      shape="rounded"
+                      className="ml-1 text-text-secondary hover:bg-bg-hover-light"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveDocument(doc.id);
+                      }}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
-};
+}
 
 export default StepOverview;

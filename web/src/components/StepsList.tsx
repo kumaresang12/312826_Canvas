@@ -144,6 +144,35 @@ function isStepOverviewFormDataEqual(
 }
 
 /**
+ * Extract MIME type from filename extension
+ */
+function getFileType(filename: string): string {
+  const lastDotIndex = filename.lastIndexOf('.');
+  if (lastDotIndex <= 0 || lastDotIndex === filename.length - 1) {
+    return 'application/octet-stream';
+  }
+
+  const ext = filename.slice(lastDotIndex + 1).toLowerCase();
+  const mimeTypes: Record<string, string> = {
+    'pdf': 'application/pdf',
+    'doc': 'application/msword',
+    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'txt': 'text/plain',
+    'csv': 'text/csv',
+    'xls': 'application/vnd.ms-excel',
+    'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'ppt': 'application/vnd.ms-powerpoint',
+    'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'png': 'image/png',
+    'gif': 'image/gif',
+    'zip': 'application/zip',
+  };
+  return mimeTypes[ext] || 'application/octet-stream';
+}
+
+/**
  * StepsList Component
  *
  * Displays a list of all steps from the central store (same journey JSON as the flowchart).
@@ -214,17 +243,17 @@ const StepsList: FC<StepsListProps> = ({
   // Resolve current step from central store (mirrors StepConfigPanel behavior).
   //
   // Priority rules:
-  // 1. If stepFallback is provided and matches resolvedActiveStepId, prefer it — it carries
-  //    the full V3 hierarchical step built at click-time, including all extra fields such as
-  //    agent_matches, agentId, primaryAgent, etc. that StepAgent needs to render.
-  //    (createPanelStepFromHierarchicalStep now spreads all V3 step fields to ensure this.)
-  // 2. Fall back to storeDocument for classic (non-V3) journeys where no fallback is given.
+  // 1. Start from the hierarchical fallback when it matches the active step so we keep
+  //    V3-only fields such as agent_matches, primaryAgent, etc.
+  // 2. Overlay the live store step when it exists so document edits and other saves render
+  //    immediately instead of staying on a stale snapshot.
   // 3. If neither matches, return null.
   const step = useMemo(() => {
     if (!resolvedActiveStepId) return stepFallback ?? null;
-    // Prefer stepFallback when it targets the active step (V3 hierarchical path).
-    if (stepFallback && stepFallback.id === resolvedActiveStepId) return stepFallback;
     const fromStore = storeDocument?.steps?.find((s) => s.id === resolvedActiveStepId) ?? null;
+    if (stepFallback && stepFallback.id === resolvedActiveStepId) {
+      return fromStore ? { ...stepFallback, ...fromStore } : stepFallback;
+    }
     return fromStore ?? stepFallback ?? null;
   }, [storeDocument, resolvedActiveStepId, stepFallback]);
   const isStepLocked = useIsStepLocked(
@@ -402,16 +431,68 @@ const StepsList: FC<StepsListProps> = ({
   }, []);
 
   // Detect unsaved edits by comparing the live form against the step's pristine values.
-  // A pending (un-committed) agent selection also counts as an unsaved change.
+  // A selected upload file or pending (un-committed) agent selection also counts as unsaved.
   // Locked steps are read-only, so they can never be dirty.
   const hasUnsavedChanges = useMemo(() => {
     if (!step || isStepLocked) return false;
+    if (overviewFormData.selectedFile !== null) return true;
     if (pendingMappedAgent !== undefined) return true;
     return !isStepOverviewFormDataEqual(
       overviewFormData,
       buildStepOverviewFormData(step),
     );
   }, [step, isStepLocked, overviewFormData, pendingMappedAgent]);
+
+  const handleRemoveDocument = useCallback(
+    (docId: string) => {
+      if (!step?.id || !storeDocument) {
+        console.warn("[StepsList] Cannot remove document: step or storeDocument is missing");
+        return;
+      }
+
+      const stepId = step.id;
+      const currentDocuments = step.documents ?? [];
+      const nextDocuments = currentDocuments.filter((doc) => doc.id !== docId);
+
+      // If no documents were actually removed, return early
+      if (nextDocuments.length === currentDocuments.length) {
+        console.warn("[StepsList] Document not found, nothing to remove");
+        return;
+      }
+
+      const nextDoc = applyStepConfigUpdateToDocument(storeDocument, stepId, {
+        title: getStepDisplayTitle(step),
+        description: getStepDisplayDescription(step),
+        stepType: step.stepType || "",
+        execution_mode:
+          (step.execution_mode as "agent" | "human" | undefined) ??
+          (step.executionMode === "human" ? "human" : "agent"),
+        mapStepId: step.mapStepId ?? null,
+        users: step.users ?? [],
+        agent: step.agent ?? null,
+        documents: nextDocuments,
+      });
+
+      updateDocument(() => nextDoc as StrategyFlowDocument);
+
+      if (journeyId) {
+        setIsSaving(true);
+        updateJourneyDraft(
+          journeyId,
+          nextDoc as unknown as Record<string, unknown>,
+          undefined,
+          draftStreamHandlers ?? undefined,
+        )
+          .catch((err) => {
+            console.warn("[StepsList] Failed to remove document from journey draft:", err);
+          })
+          .finally(() => {
+            setIsSaving(false);
+          });
+      }
+    },
+    [step, storeDocument, journeyId, draftStreamHandlers, updateDocument, updateJourneyDraft],
+  );
 
   // If executionMode switches to human, ensure agent tab is not active
   useEffect(() => {
@@ -457,6 +538,7 @@ const StepsList: FC<StepsListProps> = ({
             step={step}
             steps={availableSteps}
             stepExecutionStartedAt={selectedStepExecution?.execution_started_at}
+            onRemoveDocument={handleRemoveDocument}
           />
         );
       case "agent":
@@ -554,6 +636,24 @@ const StepsList: FC<StepsListProps> = ({
           : 'draft'
         : undefined;
 
+    // Process selected file and create documents array
+    let nextDocuments = step.documents ?? [];
+    if (overviewFormData.selectedFile) {
+      const file = overviewFormData.selectedFile;
+      const documentId = crypto.randomUUID();
+      const documentType = file.type || getFileType(file.name);
+      
+      const newDocument = {
+        id: documentId,
+        name: file.name,
+        type: documentType,
+        url: undefined, // URL will be set after file upload if needed
+      };
+      
+      // Add new document to existing documents
+      nextDocuments = [...nextDocuments, newDocument];
+    }
+
     let baseDoc = storeDocument;
     if (
       !baseDoc ||
@@ -578,6 +678,7 @@ const StepsList: FC<StepsListProps> = ({
           users: stepUsers ?? [],
           agent: resolvedAgent,
           status: nextStatus,
+          documents: nextDocuments,
           ...(nextDefinitionStatus !== undefined
             ? { definitionStatus: nextDefinitionStatus }
             : {}),
@@ -608,7 +709,7 @@ const StepsList: FC<StepsListProps> = ({
       try {
         const draftPromise = updateJourneyDraft(
           journeyId,
-          nextDoc as Record<string, unknown>,
+          nextDoc as unknown as Record<string, unknown>,
           undefined,
           draftStreamHandlers ?? undefined,
         );
@@ -626,6 +727,8 @@ const StepsList: FC<StepsListProps> = ({
         console.warn("[StepsList] Failed to save journey draft:", err);
       } finally {
         setIsSaving(false);
+        // Clear the selected file after the save attempt
+        setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
       }
     } else if (activeTab === "assign-members" && assignSaveRef.current) {
       // No journey draft to save but still fire assign-members POST
@@ -636,13 +739,19 @@ const StepsList: FC<StepsListProps> = ({
         console.error("[StepsList] assign-members save failed", err);
       } finally {
         setIsSaving(false);
+        // Clear the selected file after save attempt
+        setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
       }
+    } else {
+      // No save operation triggered; still clear selectedFile to prevent stale state
+      setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
     }
 
     setContentProps?.(undefined);
   }, [
     step?.id,
     step?.agent,
+    step?.documents,
     overviewFormData,
     stepUsers,
     pendingMappedAgent,
