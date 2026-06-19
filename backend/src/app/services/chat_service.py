@@ -922,7 +922,12 @@ def update_journey_step_status(
                 )
 
             session.commit()
-            return target_journey_id
+            step_title = (
+                matched_step.get("title")
+                or matched_step.get("stepName")
+                or matched_step.get("Step Name")
+            )
+            return target_journey_id, str(step_uuid_val) if step_uuid_val else None, step_title
     except Exception:
         logger.exception(
             "Failed to update step status for chat=%s step=%s status=%s",
@@ -930,7 +935,7 @@ def update_journey_step_status(
             step_identifier,
             status,
         )
-        return None
+        return None, None, None
 
 
 def create_chat_session(

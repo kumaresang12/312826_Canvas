@@ -1714,6 +1714,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
                     compat["Step No."] = compat.get("Step No.") or f"Step: {step_number}"
                     compat["step_id"] = compat.get("step_id") or compat["Step No."]
                     compat["phaseId"] = compat.get("phaseId") or phase_id
+                    compat["subPhaseId"] = compat.get("subPhaseId") or subphase.get("id")
                     compat["phaseTitle"] = compat.get("phaseTitle") or phase_title
                     compat["phaseDescription"] = compat.get("phaseDescription") or phase.get("description") or ""
                     compat["subPhaseDescription"] = compat.get("subPhaseDescription") or subphase.get("description") or ""
