@@ -305,14 +305,6 @@ const Canvas: React.FC<CanvasProps> = ({
       (routeState?.openAmsRemediateChat === true ||
         isQueryAmsRemediateIntent) &&
       bootstrapAmsChatSessionId.length > 0;
-    // const shouldResumeAgentCreation =
-    //   sessionStorage.getItem("agentCreationActive") === "true";
-    // const isAgentCreation =
-    //   routeState?.openAgentCreation === true || shouldResumeAgentCreation;
-
-    // if (shouldResumeAgentCreation) {
-    //   sessionStorage.removeItem("agentCreationActive");
-    // }
     const isAgentCreation = routeState?.openAgentCreation === true;
 
     if (isAgentCreation) {
@@ -451,6 +443,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isRestoringStepPanelRef = useRef(false);
   const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
   const fetchedJourneyTimingIdsRef = useRef<Set<string>>(new Set());
+  const autoReloadedJourneyKeyRef = useRef<string | null>(null);
   const dragStartRef = useRef<
     | { panel: "content"; y: number; heightVh: number }
     | { panel: "step"; y: number; heightVh: number }
@@ -2249,6 +2242,47 @@ const Canvas: React.FC<CanvasProps> = ({
     resolvedJourneyStatusForActiveTab,
   ]);
 
+  // Recovery path: if a journey id is resolved but the hierarchical document is still
+  // null after loading, trigger a one-time reload (plus one delayed retry).
+  // This closes the race window where journey_created arrives before tab snapshot
+  // and hook state fully align, leaving the canvas blank until a manual toggle.
+  useEffect(() => {
+    if (!activeChatSessionId || !resolvedJourneyId) {
+      autoReloadedJourneyKeyRef.current = null;
+      return;
+    }
+
+    if (hierarchicalDocument) {
+      autoReloadedJourneyKeyRef.current = null;
+      return;
+    }
+
+    if (isHierarchicalLoading) {
+      return;
+    }
+
+    const reloadKey = `${activeChatSessionId}:${resolvedJourneyId}`;
+    if (autoReloadedJourneyKeyRef.current === reloadKey) {
+      return;
+    }
+
+    autoReloadedJourneyKeyRef.current = reloadKey;
+    reloadHierarchicalJourney();
+    const retryTimer = window.setTimeout(() => {
+      reloadHierarchicalJourney();
+    }, 600);
+
+    return () => {
+      window.clearTimeout(retryTimer);
+    };
+  }, [
+    activeChatSessionId,
+    hierarchicalDocument,
+    isHierarchicalLoading,
+    reloadHierarchicalJourney,
+    resolvedJourneyId,
+  ]);
+
   // Keep a ref to the latest handler logic so the event listener never needs to be
   // re-registered when dependencies (e.g. activeChatSessionId) change.
   // Re-registering the listener caused a brief gap where events fired between the
@@ -2471,7 +2505,11 @@ const Canvas: React.FC<CanvasProps> = ({
         getJourneyDetails(journeyId, effectiveProjectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
-            if (parsed) {
+            if (
+              parsed &&
+              ((parsed.phases?.length ?? 0) > 0 ||
+                (parsed.steps?.length ?? 0) > 0)
+            ) {
               if (targetChatSessionId) {
                 setCanvasDocument(targetChatSessionId, parsed);
               }

@@ -516,7 +516,7 @@ async def api_create_journey(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Chat session not found",
             )
-        
+
         # Create journey with the provided chat_id and flow_json
         journey = create_journey(
             chat_id=request.chat_id,
@@ -1599,7 +1599,7 @@ async def stream_execute_steps(
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
-    timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
+    timeout = httpx.Timeout(connect=10.0, read=1800.0, write=30.0, pool=30.0)
 
     # Emit stream_start so the frontend knows streaming began
     try:
