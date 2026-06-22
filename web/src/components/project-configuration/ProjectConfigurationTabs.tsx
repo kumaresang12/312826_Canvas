@@ -13,7 +13,6 @@ import {
   fetchGetArchiveProjects,
   useCreateBatchContexts,
   useCreateProjectCreate,
-  useDeleteProjectContext,
   useEditProjectContext,
   useGetAgentSelectionPolicies,
   useGetProject,
@@ -21,8 +20,8 @@ import {
   useGetProjectIndustries,
   useGetProjectModels,
   useGetProjectTypes,
-  useRemoveChatHistoryProjectContext,
   useUpdateProject,
+  type CreateProjectCreateRequest,
   type GetProjectResponse,
   type ProjectAgentSelectionPolicyOption,
   type ProjectClientOption,
@@ -590,8 +589,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const createProjectCreate = useCreateProjectCreate();
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
-  const deleteProjectContext = useDeleteProjectContext();
-  const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
   const getProjectClients = useGetProjectClients();
@@ -645,6 +642,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     models: "",
     agentSelectionPolicy: "",
   });
+  const [githubRepoLink, setGithubRepoLink] = useState("");
+  const [branchName, setBranchName] = useState("");
+  const [patToken, setPatToken] = useState("");
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
@@ -922,6 +922,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         setDescription(nextDescription);
         setStartDate(nextStartDate);
         setEndDate(nextEndDate);
+        setGithubRepoLink((itsmCfg?.github_url ?? "").toString());
+        setBranchName((itsmCfg?.github_branch ?? "").toString());
+        setPatToken((itsmCfg?.github_token ?? "").toString());
         const initialContexts = apiContextToPayloadItems(project);
         loadedContextsRef.current = initialContexts;
         setContextData({
@@ -953,6 +956,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           agentSelectionPolicy: (
             firstStringValue(project.agent_selection_policy) ?? ""
           ).trim(),
+          githubRepoLink: ((itsmCfg?.github_url ?? "") as string).trim(),
+          branchName: ((itsmCfg?.github_branch ?? "") as string).trim(),
+          patToken: ((itsmCfg?.github_token ?? "") as string).trim(),
           contexts: serializeContexts(initialContexts),
           teamMembers: serializeTeamMembers(resolvedTeamMembers),
         });
@@ -1018,6 +1024,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       models: "",
       agentSelectionPolicy: "",
     });
+    setGithubRepoLink("");
+    setBranchName("");
+    setPatToken("");
     setGeneralErrors({});
   }, [existingProjectId]);
 
@@ -1222,32 +1231,12 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   );
 
   const deleteRemovedContexts = useCallback(
-    async (projectId: string, currentContexts: ProjectContextPayloadItem[]) => {
-      const currentIds = new Set(
-        currentContexts
-          .filter((c) => typeof c.contextId === "string" && c.contextId.trim().length > 0)
-          .map((c) => c.contextId as string),
-      );
-
-      const removed = loadedContextsRef.current.filter(
-        (c) => typeof c.contextId === "string" && c.contextId.trim().length > 0 && !currentIds.has(c.contextId as string),
-      );
-
-      for (const ctx of removed) {
-        const contextId = ctx.contextId as string;
-        if (ctx.chatSessionId) {
-          await removeChatHistoryProjectContext(projectId, ctx.chatSessionId);
-          window.dispatchEvent(
-            new CustomEvent("project-context-boundary-removed", {
-              detail: { chatSessionId: ctx.chatSessionId, projectId },
-            }),
-          );
-        } else {
-          await deleteProjectContext(projectId, contextId);
-        }
-      }
+    async (_projectId: string, _currentContexts: ProjectContextPayloadItem[]) => {
+      // Release branch: context delete endpoints are not available in session-api.
+      // Keep save flow functional by skipping delete sync here.
+      return;
     },
-    [deleteProjectContext, removeChatHistoryProjectContext],
+    [],
   );
 
   const handleSaveClick = async () => {
@@ -1279,6 +1268,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       teamMembers: teamMembersForApi,
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
+      githubRepoLink: githubRepoLink.trim(),
+      branchName: branchName.trim(),
+      patToken: patToken.trim(),
     };
     let finalProjectName = formData.projectName;
     // Use pendingAttachmentsRef as the authoritative source — it accumulates File objects
@@ -1407,7 +1399,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
-        await updateProject(editProjectId, {
+        const updatePayload: Parameters<typeof updateProject>[1] = {
           project_name: finalProjectName,
           project_type: formData.projectType || null,
           client: formData.client || null,
@@ -1428,7 +1420,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_end_date: formData.endDate
             ? toIsoDateTimeOrNull(formData.endDate)
             : null,
-        });
+        };
+
+        if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
+          updatePayload.itsm_config = {
+            github_url: (formData.githubRepoLink || "").trim(),
+            github_branch: (formData.branchName || "").trim(),
+            github_token: (formData.patToken || "").trim(),
+          };
+        }
+
+        await updateProject(editProjectId, updatePayload);
         await deleteRemovedContexts(editProjectId, formData.context);
         await syncEditedContexts(
           editProjectId,
@@ -1557,7 +1559,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               .filter(Boolean)
           : [];
 
-        const res = await createProjectCreate({
+        const createPayload: CreateProjectCreateRequest = {
           project_name: finalProjectName,
           project_type: formData.projectType ?? "",
           chat_session_id: resolvedChatSessionId,
@@ -1584,7 +1586,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_end_date: formData.endDate
             ? toIsoDateTimeOrNull(formData.endDate)
             : null,
-        });
+        };
+
+        if ((formData.projectType ?? "").trim().toUpperCase() === "ITSM") {
+          createPayload.itsm_config = {
+            github_url: (formData.githubRepoLink || "").trim(),
+            github_branch: (formData.branchName || "").trim(),
+            github_token: (formData.patToken || "").trim(),
+          };
+        }
+
+        const res = await createProjectCreate(createPayload);
         const createContextsRequest = buildBatchContextsPayload(
           formData.context,
           contextAttachments,
@@ -1896,6 +1908,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 endDate={endDate}
                 client={contextData.client}
                 industry={contextData.industry}
+                githubRepoLink={githubRepoLink}
+                branchName={branchName}
+                patToken={patToken}
                 projectTypeOptions={projectTypeOptions}
                 clientOptions={clientOptions}
                 industryOptions={industryOptions}
@@ -1929,6 +1944,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                     industry: v,
                   }))
                 }
+                onGithubRepoLinkChange={(v) => setGithubRepoLink(v)}
+                onBranchNameChange={(v) => setBranchName(v)}
+                onPatTokenChange={(v) => setPatToken(v)}
               />
             )}
             <div

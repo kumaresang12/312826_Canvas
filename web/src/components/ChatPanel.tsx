@@ -16,18 +16,18 @@ import { LuChevronRight } from "react-icons/lu";
 
 import {
   API_BASE_URL,
-  useAddChatHistoryProjectContext,
   useGetChatSessionHistory,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
-  useRemoveChatHistoryProjectContext,
   useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
 import { authFetch } from "../api/auth-fetch";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import {
+  emitAssistantThinkingStart,
+  emitAssistantThinkingStop,
   isEventForActiveChat,
   type ChatScopedEventDetail,
 } from "../events/chatEvents";
@@ -633,8 +633,6 @@ interface ChatPanelProps {
   initialModel?: string;
   /** Canvas read-only mode: block all chat interactions. */
   isReadOnly?: boolean;
-  /** Boundary message DB UUID from history load — restores the context-added icon without a second API call. */
-  initialBoundaryMessageId?: string | null;
 }
 
 /**
@@ -672,7 +670,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   initialAgent,
   initialModel,
   isReadOnly = false,
-  initialBoundaryMessageId,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -719,8 +716,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // page session. Used to restore the correct button state when coming back to a
   // cached session whose messages still carry temporary frontend IDs.
   const boundaryUiIdCacheRef = useRef<Record<string, string>>({});
-  // Pending boundary DB UUID awaiting UI-ID resolution (messages not yet loaded).
-  const pendingBoundaryIdRef = useRef<{ chatSessionId: string; boundaryId: string } | null>(null);
   // Always-current snapshot of the messages prop, readable inside async callbacks
   // without adding messages to effect/callback dependency arrays.
   const messagesRef = useRef(messages);
@@ -762,8 +757,36 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
   const getChatSessionHistory = useGetChatSessionHistory();
-  const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
-  const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
+  const addChatHistoryProjectContext = useCallback(
+    async (
+      _projectId: string,
+      _chatSessionId: string,
+      boundaryMessageId: string,
+      _payload: {
+        contextTitle?: string;
+        contextDescription?: string;
+        markdownFile?: File;
+      },
+    ) => {
+      // Release branch: chat-history context endpoints are not available.
+      // Keep UI flow stable by returning the provided boundary message ID.
+      return { boundary_message_id: boundaryMessageId };
+    },
+    [],
+  );
+
+  const removeChatHistoryProjectContext = useCallback(
+    async (_projectId: string, _chatSessionId: string) => {
+      // Release branch: endpoint unavailable.
+      return;
+    },
+    [],
+  );
+
+  const postHitlResponse = useCallback(async (_payload: unknown) => {
+    // Release branch: HITL/AMS response endpoint unavailable.
+    return;
+  }, []);
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(
     null,
   );
@@ -805,7 +828,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const setMetadataFormValues = useTabContentStore(
     (s) => s.setMetadataFormValues,
   );
-  const setBoundaryMessageId = useTabContentStore((s) => s.setBoundaryMessageId);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -1049,6 +1071,80 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return () => window.removeEventListener("llm-system-event", handler);
   }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking]);
 
+  // Auto-trigger PPT generation when IH signals a completed generate_ppt task.
+  // Reuses the manual "Generate PPT" button path (same /v1/tools/invoke call,
+  // loading indicator, artifact tile and error toast) — no user click required.
+  const autoPptInFlightRef = useRef(false);
+  useEffect(() => {
+    autoPptInFlightRef.current = false;
+  }, [chatSessionId]);
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ev = e as CustomEvent<
+        Record<string, unknown> & {
+          chatSessionId?: string;
+          event?: string;
+          eventName?: string;
+          tool_name?: string;
+        }
+      >;
+      const d = ev.detail;
+      // Other system_generated events key off `event`; accept either for resilience.
+      const eventName = d?.event ?? d?.eventName;
+      if (!d || eventName !== "auto_generate_ppt") return;
+      if (
+        d.chatSessionId != null &&
+        chatSessionId != null &&
+        d.chatSessionId !== chatSessionId
+      ) {
+        return;
+      }
+      if (!chatSessionId || autoPptInFlightRef.current) return;
+
+      const toolName =
+        typeof d.tool_name === "string" && d.tool_name.trim()
+          ? d.tool_name
+          : "generate-ppt";
+
+      autoPptInFlightRef.current = true;
+      emitAssistantThinkingStart(chatSessionId, { toolName });
+      void (async () => {
+        try {
+          const params = new URLSearchParams();
+          params.set("tool_name", toolName);
+          params.set("chat_id", chatSessionId);
+          if (projectId) params.set("project_id", projectId);
+          const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
+          const res = await authFetch(url, { method: "POST" });
+          if (!res.ok) {
+            setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+            return;
+          }
+          const data = (await res.json()) as {
+            presigned_url?: string;
+            presignedUrl?: string;
+            key?: string;
+            tools_response?: { key?: string };
+          };
+          const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+          const key = data?.key ?? data?.tools_response?.key;
+          if (presignedUrl && onAppendPPTArtifact) {
+            onAppendPPTArtifact(presignedUrl, key);
+          } else {
+            setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+          }
+        } catch {
+          setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+        } finally {
+          emitAssistantThinkingStop(chatSessionId, { toolName });
+          autoPptInFlightRef.current = false;
+        }
+      })();
+    };
+    window.addEventListener("llm-system-event", handler);
+    return () => window.removeEventListener("llm-system-event", handler);
+  }, [chatSessionId, projectId, onAppendPPTArtifact]);
+
   const prevActiveStreamsRef = useRef<number>(0);
   useEffect(() => {
     if (
@@ -1130,58 +1226,53 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setChatContextBoundaryMessageId(null);
     setChatContextBoundaryUiMessageId(null);
     setChatContextUpdatingMessageId(null);
-    pendingBoundaryIdRef.current = null;
 
     if (!chatSessionId || !projectId) return;
 
-    const applyBoundaryId = (boundaryId: string) => {
-      // Always persist to store so reopen-tab path can read it from cache.
-      setBoundaryMessageId(chatSessionId, boundaryId);
-      // Direct UUID match — history messages always use real UUIDs as ids.
+    // Restore the persisted boundary from the history response (boundary_message_id is
+    // included directly so no separate chat-boundary API call is needed).
+    void getChatSessionHistory(chatSessionId).then((historyResult) => {
+      const boundaryId = historyResult.boundary_message_id;
+      if (!boundaryId) return;
+
+      // If the DB UUID directly matches a loaded message (API-loaded session
+      // with real UUIDs), use it straight away.
       const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
       if (directMatch) {
         setChatContextBoundaryMessageId(boundaryId);
         setChatContextBoundaryUiMessageId(boundaryId);
         return;
       }
-      // Cached UI ID from same-page session (temp frontend IDs path).
+
+      // Messages still have temporary frontend IDs (cached live-stream path).
+      // Use the UI ID recorded when the user first clicked the button in this
+      // page session (covers same-tab navigation within seconds).
       const cachedUiId = boundaryUiIdCacheRef.current[chatSessionId];
       if (cachedUiId) {
         setChatContextBoundaryMessageId(boundaryId);
         setChatContextBoundaryUiMessageId(cachedUiId);
         return;
       }
-      // Messages not yet loaded — defer UUID direct match.
+
+      // Fresh page load: resolve temp-ID → DB-UUID mapping by position.
       setChatContextBoundaryMessageId(boundaryId);
-      pendingBoundaryIdRef.current = { chatSessionId, boundaryId };
-    };
-
-    // Use boundary ID passed from history load when available (no extra API call needed).
-    if (initialBoundaryMessageId) {
-      applyBoundaryId(initialBoundaryMessageId);
-      return;
-    }
-
-    // Fallback: fetch history to get boundary_message_id.
-    void getChatSessionHistory(chatSessionId).then((historyResult) => {
-      const boundaryId = historyResult.boundary_message_id;
-      if (!boundaryId) return;
-      applyBoundaryId(boundaryId);
+      const dbAssistants = (historyResult.messages ?? []).filter(
+        (m) => m.role === "assistant" && isUuid(m.message_id),
+      );
+      const boundaryIndex = dbAssistants.findIndex(
+        (m) => m.message_id === boundaryId,
+      );
+      if (boundaryIndex < 0) return;
+      const uiAssistants = messagesRef.current.filter(
+        (m) => m.role === "assistant",
+      );
+      const uiMsg = uiAssistants[boundaryIndex];
+      if (uiMsg) {
+        setChatContextBoundaryUiMessageId(uiMsg.id);
+        boundaryUiIdCacheRef.current[chatSessionId] = uiMsg.id;
+      }
     });
-  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory]);
-
-  // Resolve the pending boundary UI-ID once messages have loaded.
-  useEffect(() => {
-    const pending = pendingBoundaryIdRef.current;
-    if (!pending || pending.chatSessionId !== chatSessionId) return;
-    if (messages.length === 0) return;
-    pendingBoundaryIdRef.current = null;
-    const directMatch = messages.some((m) => m.id === pending.boundaryId);
-    if (directMatch) {
-      setChatContextBoundaryUiMessageId(pending.boundaryId);
-      boundaryUiIdCacheRef.current[pending.chatSessionId] = pending.boundaryId;
-    }
-  }, [messages, chatSessionId]);
+  }, [chatSessionId, projectId, getChatSessionHistory]);
 
   useEffect(() => {
     const handleBoundaryRemoved = (e: Event) => {
@@ -1191,7 +1282,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setChatContextBoundaryMessageId(null);
         setChatContextBoundaryUiMessageId(null);
         delete boundaryUiIdCacheRef.current[detail.chatSessionId];
-        setBoundaryMessageId(detail.chatSessionId, null);
       }
     };
     window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
@@ -1432,7 +1522,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           // Clear the cached UI ID so the button resets on navigation too.
           if (chatSessionId) {
             delete boundaryUiIdCacheRef.current[chatSessionId];
-            setBoundaryMessageId(chatSessionId, null);
           }
           window.dispatchEvent(new CustomEvent("project-saved", { detail: { projectId } }));
           if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
@@ -1499,7 +1588,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         // to this session (where messages may still have temp frontend IDs).
         if (chatSessionId) {
           boundaryUiIdCacheRef.current[chatSessionId] = assistantMsg.id;
-          setBoundaryMessageId(chatSessionId, response.boundary_message_id);
         }
         // Notify the Project Details panel to re-fetch so the new context appears.
         window.dispatchEvent(
@@ -1536,6 +1624,64 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       removeChatHistoryProjectContext,
     ],
   );
+
+  // Listen for `send-user-prompt` events fired by canvas quickActions /
+  // recordView primaryAction. Click submits the prompt as if the user typed it.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ prompt?: string }>).detail;
+      const prompt = (detail?.prompt ?? "").trim();
+      if (!prompt) return;
+      if (isReadOnly || isCollabChat) return;
+      if (isLoading || isActivelyStreaming) return;
+      if (!onSendMessage) return;
+      void onSendMessage(prompt, selectedModel, { askMode: isAskModeSelected });
+    };
+    window.addEventListener("send-user-prompt", handler);
+    return () => window.removeEventListener("send-user-prompt", handler);
+  }, [
+    isReadOnly,
+    isCollabChat,
+    isLoading,
+    isActivelyStreaming,
+    onSendMessage,
+    selectedModel,
+    isAskModeSelected,
+  ]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          provided_inputs?: Record<string, unknown>;
+          hitl?: {
+            request_id?: string | null;
+            workflow_id?: string | null;
+            step_id?: string | null;
+            tool_name?: string | null;
+            scenario?: string | null;
+          };
+        }>
+      ).detail;
+      const providedInputs = detail?.provided_inputs;
+      const hitl = detail?.hitl;
+      if (!providedInputs || !hitl?.request_id) return;
+      if (isChatMessageSendBlocked) return;
+      void postHitlResponse({
+        request_id: hitl.request_id,
+        workflow_id: hitl.workflow_id ?? undefined,
+        step_id: hitl.step_id ?? undefined,
+        tool_name: hitl.tool_name ?? undefined,
+        scenario: hitl.scenario ?? "missing_input",
+        usecase: "ams",
+        provided_inputs: providedInputs,
+      }).catch((error) =>
+        console.error("Failed to send HITL response (quickActions):", error),
+      );
+    };
+    window.addEventListener("mcp-hitl-submit", handler);
+    return () => window.removeEventListener("mcp-hitl-submit", handler);
+  }, [isChatMessageSendBlocked]);
 
   const uploadFiles = useCallback(
     async (files: File[], message?: string) => {
@@ -2232,6 +2378,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             response={{ type: "MCP_UI", content: message.content }}
             chatSessionId={chatSessionId}
             projectId={projectId}
+            initialValues={message.submittedInputs}
             onAppendPPTArtifact={onAppendPPTArtifact}
             onGeneratePPTFailed={() =>
               setPptErrorToast({
@@ -2241,9 +2388,28 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
             onAddUserMessageOnly={onAddUserMessageOnly}
             onAddAssistantMessageOnly={onAddAssistantMessageOnly}
+            onHitlSubmit={async (providedInputs, hitlMeta) => {
+              if (isChatMessageSendBlocked) return;
+              if (!hitlMeta?.request_id) return;
+              try {
+                await postHitlResponse({
+                  request_id: hitlMeta.request_id,
+                  workflow_id: hitlMeta.workflow_id ?? undefined,
+                  step_id: hitlMeta.step_id ?? undefined,
+                  tool_name: hitlMeta.tool_name ?? undefined,
+                  scenario: hitlMeta.scenario ?? "missing_input",
+                  usecase: "ams",
+                  provided_inputs: providedInputs,
+                });
+              } catch (error) {
+                console.error("Failed to send HITL response:", error);
+              }
+            }}
             onConfirmSubmit={async (responseText) => {
               if (isChatMessageSendBlocked) return;
-              if (onSendMessage && responseText.trim()) {
+              if (!responseText.trim()) return;
+
+              if (onSendMessage) {
                 try {
                   await onSendMessage(
                     responseText,

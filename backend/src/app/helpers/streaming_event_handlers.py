@@ -14,66 +14,6 @@ logger = logging.getLogger(__name__)
 
 
 _ASK_MODE_ICON_BASE_PATH = os.getenv("ASK_MODE_ICON_BASE_PATH", "/assets").strip() or "/assets"
-
-_PROJECT_SAVE_CANNED_RESPONSE = (
-    "Got it, converting your ongoing sessions into a project.\n\n"
-    "Please add the required details to create your project."
-)
-
-_PROJECT_ALREADY_EXISTS_CANNED_RESPONSE = (
-    "It looks like this conversation already has a project — opening it for you now."
-)
-
-# Confirmation messages sent back to IH after project save/update.
-# These should never trigger canvas generation.
-_PROJECT_SAVED_CONFIRMATION = "The project has been successfully saved."
-_PROJECT_UPDATED_CONFIRMATION = "The project has been successfully updated."
-# Matches dynamic forms: "The project 'Foo Bar' has been successfully saved/updated."
-_PROJECT_CONFIRMATION_RE = re.compile(
-    r"^the project .+ has been successfully (?:saved|updated)\.$",
-    re.IGNORECASE,
-)
-
-
-async def _is_project_save_intent_llm(user_question: str) -> bool:
-    """LLM-based classifier to detect project-save intent.
-
-    Uses a tiny classification prompt (max 5 tokens) with a 3-second timeout so
-    it adds minimal latency.  Returns False on any failure so the caller always
-    degrades gracefully to the normal Ask Mode flow.
-    """
-    from app.core.llm_client import LLMClient  # local import avoids circular deps
-    try:
-        client = LLMClient(timeout=3)
-        if not client._is_configured():
-            return False
-        result = await client.complete(
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "You are a binary classifier. "
-                        "Reply with exactly YES if the user wants to save, create the current chat/conversation as a project. "
-                        "Reply with exactly NO otherwise."
-                    ),
-                },
-                {"role": "user", "content": user_question},
-            ],
-            extra_body={"max_tokens": 5},
-        )
-        intent = (result or "").strip().upper().startswith("YES")
-        logger.info(
-            "LLM project-intent classifier: question=%r  raw_response=%r  intent=%s",
-            user_question[:120],
-            (result or "").strip(),
-            intent,
-        )
-        return intent
-    except Exception:
-        logger.debug("_is_project_save_intent_llm failed, skipping", exc_info=True)
-        return False
-
-
 if not _ASK_MODE_ICON_BASE_PATH.startswith("/"):
     _ASK_MODE_ICON_BASE_PATH = f"/{_ASK_MODE_ICON_BASE_PATH}"
 _ASK_MODE_ICON_BASE_PATH = _ASK_MODE_ICON_BASE_PATH.rstrip("/")
@@ -388,40 +328,139 @@ def _persist_step_execution_status(
     state: Dict,
     context: Dict,
     status: str,
-) -> UUID | None:
+) -> Tuple[str | None, str | None]:
+    """Persist step execution status and return (step_uuid, step_title) from the matched draft step."""
     update_fn = context.get("update_journey_step_status")
     if not callable(update_fn):
-        return None
+        return None, None
 
     step_identifier = _extract_step_identifier(event_type, event_data)
     if step_identifier is None:
         logger.debug("Could not resolve step identifier for status=%s event=%s", status, event_type)
-        return None
+        return None, None
 
     try:
         journey_id = _extract_journey_id_from_state_or_event(state, event_data)
         chat_id = _to_uuid(context.get("chat_id"))
         if chat_id is None:
-            return None
-        persisted_journey_id = update_fn(
+            return None, None
+        result = update_fn(
             chat_id=chat_id,
             step_identifier=step_identifier,
             status=status,
             journey_id=journey_id,
         )
+        # update_journey_step_status returns (journey_id, step_uuid, step_title)
+        persisted_journey_id = None
+        step_uuid = None
+        step_title = None
+        if isinstance(result, tuple) and len(result) >= 3:
+            persisted_journey_id, step_uuid, step_title = result[0], result[1], result[2]
+        else:
+            # fallback: old callers returning just journey_id
+            persisted_journey_id = result
         if persisted_journey_id:
             try:
                 state["journey_building_journey_id"] = str(persisted_journey_id)
             except Exception:
                 pass
-        return persisted_journey_id
+        return step_uuid, step_title
     except Exception:
         logger.exception(
             "Failed to persist step status=%s for step_identifier=%s",
             status,
             step_identifier,
         )
-        return None
+        return None, None
+
+
+def _resolve_step_uuid_and_title(
+    step_identifier: str | int | None,
+    state: Dict,
+) -> Tuple[str | None, str | None]:
+    """Resolve step_uuid and step_title from journey_building_flow.
+    
+    Returns (step_uuid, step_title) tuple with None values if not found.
+    """
+    step_uuid = None
+    step_title = None
+    
+    if step_identifier is None:
+        logger.debug("_resolve_step_uuid_and_title: step_identifier is None, step_uuid=%s, step_title=%s", step_uuid, step_title)
+        return step_uuid, step_title
+    
+    try:
+        flow = state.get("journey_building_flow") or {}
+        steps = list(flow.get("steps") or []) if isinstance(flow, dict) else []
+        
+        if not steps:
+            logger.debug(
+                "_resolve_step_uuid_and_title: journey_building_flow has no steps "
+                "(flow=%s, has_flow=%s)",
+                "present" if flow else "missing",
+                bool(state.get("journey_building_flow"))
+            )
+            return step_uuid, step_title
+        
+        # Extract numeric portion from step_identifier (e.g., "Step: 1" -> "1")
+        numeric_id = _to_int(step_identifier)
+        if numeric_id is None:
+            # Try regex extraction if not directly convertible
+            m = re.search(r"(\d+)", str(step_identifier))
+            if m:
+                numeric_id = int(m.group(1))
+        
+        logger.debug(
+            "_resolve_step_uuid_and_title: looking for step_identifier=%s numeric_id=%s in %d steps",
+            step_identifier,
+            numeric_id,
+            len(steps)
+        )
+        
+        for idx, s in enumerate(steps):
+            if not isinstance(s, dict):
+                continue
+            
+            # Try matching by numeric stepIndex/order first (most reliable)
+            try:
+                s_index = _to_int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
+                if numeric_id is not None and s_index is not None and numeric_id == s_index:
+                    step_uuid = s.get("id")
+                    step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
+                    logger.debug(
+                        "_resolve_step_uuid_and_title: matched by numeric index (step %d): uuid=%s title=%s",
+                        idx,
+                        step_uuid,
+                        step_title
+                    )
+                    return step_uuid, step_title
+            except Exception:
+                pass
+            
+            # Try matching by various identifier fields as fallback
+            try:
+                if (
+                    str(s.get("step_id") or "").strip() == str(step_identifier).strip()
+                    or str(s.get("step_full_name") or "").strip() == str(step_identifier).strip()
+                    or str(s.get("stepName") or "").strip() == str(step_identifier).strip()
+                ):
+                    step_uuid = s.get("id")
+                    step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
+                    logger.debug(
+                        "_resolve_step_uuid_and_title: matched by field comparison (step %d): uuid=%s title=%s",
+                        idx,
+                        step_uuid,
+                        step_title
+                    )
+                    return step_uuid, step_title
+            except Exception:
+                pass
+        
+        logger.debug("_resolve_step_uuid_and_title: no match found for step_identifier=%s", step_identifier)
+    except Exception:
+        logger.debug("Failed to resolve step_uuid and step_title for step_identifier=%s", step_identifier, exc_info=True)
+    
+    return step_uuid, step_title
 
 
 def _append_journey_run_content(state: Dict[str, Any], content: Any) -> None:
@@ -826,7 +865,7 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
     return events, state
 
 
-async def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     content = event_data.get("content")
     # Return early if there's no content; avoid emitting "None" to the stream
@@ -918,29 +957,6 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
         logger.debug("Deferred post-journey narrative content: accumulated but not emitted")
         return events, state
 
-    # In ask-mode streams the IH content is processed by generate_ask_mode_output
-    # at stream end. We must not forward it to the frontend here (that would show
-    # raw IH text as a second agent-style response) and we must not run
-    # _intercept_tabular_content (that would emit quickActions / canvas primitives
-    # as accordion items in the chat). Just accumulate and return nothing.
-    # Check both state["ask_mode"] (set from the request parameter) and
-    # state["ask_mode_context_data"] (set when IH sends the ask_mode_context event)
-    # so that the guard fires even when IH omits ask_mode_context (e.g. project-save intent).
-    if state.get("ask_mode") or state.get("ask_mode_context_data"):
-        _append_chat_response_content(state, content_str)
-        return events, state
-
-    intercepted_events, replacement_content = await _intercept_tabular_content(
-        content_str, state, event_data, context
-    )
-    if intercepted_events:
-        events.extend(intercepted_events)
-        content_str = replacement_content
-        if not content_str.strip():
-            _append_chat_response_content(state, "")
-            return events, state
-
-
     _append_chat_response_content(state, content_str)
     stream_content_event = {"type": "content", "content": f"{content_str}"}
     _append_journey_run_content(state, stream_content_event.get("content"))
@@ -973,7 +989,8 @@ async def handle_step_completed_visualization(
     events: List[str] = []
     emitted_completion_event = False
     event_data = await handle_tool_response(event_data)
-    _persist_step_execution_status(
+    # Persist status and capture step_uuid/step_title from the matched draft step (DB lookup)
+    _db_step_uuid, _db_step_title = _persist_step_execution_status(
         event_type=event_name or event_data.get("type") or event_data.get("event"),
         event_data=event_data,
         state=state,
@@ -1031,13 +1048,16 @@ async def handle_step_completed_visualization(
                         try:
                             # prefer explicit event type if present (e.g., "Step: 5_completed")
                             resolved_event_name = event_name or event_data.get("type") or event_data.get("event") or f"{event_data.get('step_id')}_completed"
+                            # use uuid_step from visualization helper if available, else fall back to DB lookup result
+                            final_step_uuid = str(uuid_step) if uuid_step is not None else _db_step_uuid
                             created_event = {
                                 "type": "system_generated",
                                 "metadata": {
                                     "event": resolved_event_name,
                                     "message_id": str(message_id),
-                                    "step_uuid": str(uuid_step) if uuid_step is not None else None,
+                                    "step_uuid": final_step_uuid,
                                     "step_id": event_data.get("step_id"),
+                                    "step_title": _db_step_title,
                                     "message": f"Step {event_data.get('step_id')} completed",
                                 },
                             }
@@ -1063,6 +1083,8 @@ async def handle_step_completed_visualization(
                         "metadata": {
                             "event": step_event,
                             "step_id": step_identifier,
+                            "step_uuid": _db_step_uuid,
+                            "step_title": _db_step_title,
                             "message": f"{step_identifier} completed",
                         },
                     }
@@ -1087,54 +1109,17 @@ def handle_step_started(
     """
     events: List[str] = []
     try:
-        _persist_step_execution_status(
+        step_event = event_name or event_data.get("event") or event_data.get("type")
+        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
+
+        # Persist status and get step_uuid/step_title from the matched draft step (DB lookup)
+        step_uuid, step_title = _persist_step_execution_status(
             event_type=event_name or event_data.get("type") or event_data.get("event"),
             event_data=event_data,
             state=state,
             context=context,
             status="started",
         )
-
-        # Prefer a human readable message field if present
-        content = event_data.get("message") or event_data.get("content") or ""
-        step_event = event_name or event_data.get("event") or event_data.get("type")
-        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
-
-        # Try to resolve a UUID for the step from in-memory journey_building_flow
-        step_uuid = None
-        try:
-            step_identifier = event_data.get("step_id") or event_data.get("stepName") or event_data.get("stepIndex")
-
-            flow = state.get("journey_building_flow") or {}
-            # ensure we have a concrete list for iteration to satisfy type checkers
-            steps = list(flow.get("steps") or []) if isinstance(flow, dict) else []
-            for s in steps:
-                if not isinstance(s, dict):
-                    continue
-                # match by known keys
-                if step_identifier is not None:
-                    try:
-                        if (
-                            str(s.get("step_id")) == str(step_identifier)
-                            or str(s.get("step_full_name")) == str(step_identifier)
-                            or str(s.get("stepName")) == str(step_identifier)
-                        ):
-                            step_uuid = s.get("id")
-                            break
-                    except Exception:
-                        pass
-                # numeric match on stepIndex/order
-                try:
-                    if step_identifier is not None:
-                        si = _to_int(step_identifier)
-                        s_index = _to_int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
-                        if si is not None and s_index is not None and si == s_index:
-                            step_uuid = s.get("id")
-                            break
-                except Exception:
-                    pass
-        except Exception:
-            logger.debug("Failed to lookup step UUID for step_started event", exc_info=True)
 
         sse_payload = {
             "type": "system_generated",
@@ -1143,11 +1128,11 @@ def handle_step_started(
                 "content": f"{step_identifier} has started",
                 "step_id": step_identifier,
                 "step_uuid": step_uuid,
+                "step_title": step_title,
             },
         }
 
         events.append(_make_sse(sse_payload))
-        # flag that UI may want to run post-processing (optional)
         state["last_step_started"] = step_event
     except Exception:
         logger.exception("Error handling step started event")
@@ -1162,7 +1147,12 @@ def handle_step_failed(
 ) -> Tuple[List[str], Dict]:
     events: List[str] = []
     try:
-        _persist_step_execution_status(
+        step_event = event_name or event_data.get("event") or event_data.get("type")
+        content = event_data.get("message") or event_data.get("content") or ""
+        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
+
+        # Persist status and get step_uuid/step_title from the matched draft step (DB lookup)
+        step_uuid, step_title = _persist_step_execution_status(
             event_type=event_name or event_data.get("type") or event_data.get("event"),
             event_data=event_data,
             state=state,
@@ -1170,9 +1160,6 @@ def handle_step_failed(
             status="failed",
         )
 
-        step_event = event_name or event_data.get("event") or event_data.get("type")
-        content = event_data.get("message") or event_data.get("content") or ""
-        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
         events.append(
             _make_sse(
                 {
@@ -1181,6 +1168,8 @@ def handle_step_failed(
                         "event": step_event,
                         "content": content,
                         "step_id": step_identifier,
+                        "step_uuid": step_uuid,
+                        "step_title": step_title,
                     },
                 }
             )
@@ -1283,6 +1272,7 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
             continue
 
         step_number_str = match.get("stepNumber") or match.get("step_number") or ""
+        ih_step_id = str(step_number_str).strip() if step_number_str is not None else ""
         step_order = None
         if isinstance(step_number_str, str) and step_number_str:
             try:
@@ -1404,7 +1394,10 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
         step = {
             "id": step_id,
             "order": subphase_step_sequence,
+            "phaseId": phase_id,
+            "subPhaseId": subphase_id,
             "step_id": f"Step: {step_order}",
+            "ih_step_id": ih_step_id or f"Step: {step_order}",
             "title": step_title,
             "status": "pending",
             "stepType": "task",
@@ -1498,8 +1491,6 @@ async def generate_ask_mode_output(
     ih_content: str,
     model: str | None = None,
     ask_mode_context_data: Dict[str, Any] | None = None,
-    project_already_exists: bool = False,
-    skip_canvas: bool = False,
 ) -> AsyncIterator[tuple[str, str]]:
     """Stream ask-mode output using two parallel LLM calls.
 
@@ -1507,19 +1498,11 @@ async def generate_ask_mode_output(
     - Canvas call: full structured document, runs in parallel as a background task
 
     Yields:
-      ("chat", chunk)          — chat tokens streamed to UI as generated (~5s)
-      ("canvas", full_md)      — canvas document once complete (~12s, runs in parallel)
-      ("project_init", text)   — project-save intent detected; caller should emit project_init_response SSE
+      ("chat", chunk)        — chat tokens streamed to UI as generated (~5s)
+      ("canvas", full_md)    — canvas document once complete (~12s, runs in parallel)
     """
     from app.core.llm_client import LLMClient  # local import avoids circular deps
     import asyncio
-
-    # Short-circuit: if the user's message is a project-save intent, emit a canned
-    # acknowledgement + signal the caller to open the project config panel.
-    if await _is_project_save_intent_llm(user_question):
-        canned = _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE if project_already_exists else _PROJECT_SAVE_CANNED_RESPONSE
-        yield "project_init", canned
-        return
 
     system_prompt = (
         "You are a business intelligence assistant for Accenture's sales and advisory teams. "
@@ -1540,8 +1523,7 @@ Reply with the chat response only, no section headers:
 Line 1-2: Start with Yes/No, give a concise 1-2 sentence answer using specific names and terms from the content.
 Line 3: A blank line, then the label: "Here are a few questions to help me assist you further:"
 Lines 4+: A numbered list of short follow-up questions (max 10 words each). Generate only genuinely relevant questions — minimum 1, maximum 4.
-Do NOT mention any canvas, panel, or document.
-Do NOT include internal project IDs or technical codes (e.g. PR_123456_78 or any PR_ prefixed identifier) in your response."""
+Do NOT mention any canvas, panel, or document."""
 
     canvas_prompt = f"""Given the retrieved information below, produce a comprehensive structured Markdown document.
 
@@ -1560,28 +1542,23 @@ Extract all relevant detail from the retrieved information."""
 
     client = LLMClient()
 
-    # Start canvas generation immediately as a background task (skipped for
-    # project confirmation messages which need no canvas document).
-    canvas_task = None
-    if not skip_canvas:
-        async def _generate_canvas() -> str:
-            try:
-                result = await client.complete(
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": canvas_prompt},
-                    ]
-                )
-                return (result or "").strip() or ih_content.strip()
-            except Exception:
-                logger.exception("generate_ask_mode_output: canvas generation failed")
-                return ih_content.strip()
+    # Start canvas generation immediately as a background task
+    async def _generate_canvas() -> str:
+        try:
+            result = await client.complete(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": canvas_prompt},
+                ]
+            )
+            return (result or "").strip() or ih_content.strip()
+        except Exception:
+            logger.exception("generate_ask_mode_output: canvas generation failed")
+            return ih_content.strip()
 
-        canvas_task = asyncio.create_task(_generate_canvas())
+    canvas_task = asyncio.create_task(_generate_canvas())
 
     # Stream chat response immediately while canvas generates in parallel
-    # Regex used to scrub any project IDs that slip through to the LLM output.
-    _proj_id_re = re.compile(r"\bPR_[A-Za-z0-9_]+\b")
     streamed_chat_parts: List[str] = []
     try:
         async for chunk in client.stream_complete(
@@ -1591,7 +1568,6 @@ Extract all relevant detail from the retrieved information."""
             ]
         ):
             if not any(kw in chunk.lower().replace("'", "'") for kw in _canvas_hint_keywords):
-                chunk = _proj_id_re.sub("", chunk)
                 streamed_chat_parts.append(chunk)
                 yield "chat", chunk
 
@@ -1609,9 +1585,6 @@ Extract all relevant detail from the retrieved information."""
         if isinstance(ask_mode_context_data, dict):
             fallback_state["ask_mode_context_data"] = ask_mode_context_data
         yield "chat", condense_ask_mode_chat_response(ih_content, fallback_state)
-
-    if skip_canvas:
-        return
 
     # Chat done — notify UI that canvas is still being prepared
     yield "status", "Generating Canvas"
@@ -2264,10 +2237,6 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
     """
     events: List[str] = []
     try:
-        # Ask-mode streams never create journeys — skip entirely.
-        if state.get("ask_mode"):
-            return events, state
-
         exec_payload = event_data.get("execution_payload")
         if exec_payload is None:
             logger.info("Ignoring event as execution_payload is None")
@@ -2409,42 +2378,6 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         work_data = _merge_ih_wrapped_event_payload(event_data)
         ih_en = str(event_data.get("eventName") or "").strip().lower()
         ih_estatus = str(event_data.get("eventStatus") or "").strip().lower()
-
-        # Ask-mode streams must never create or update journeys / steps / workflows.
-        # Drop all journey-flow related events at the dispatcher level so handlers
-        # like handle_agentic_metadata, handle_journey_source, handle_journey_run_*,
-        # handle_step_*, handle_workflow_step_generation_complete are never invoked.
-        if state.get("ask_mode"):
-            _ASK_MODE_DROPPED_IH_EVENTS = {
-                "journey_lifecycle",
-                "stream_lifecycle",
-                "step_lifecycle",
-                "journey_source",
-                "agentic_metadata",
-                "journey_building_context",
-                "journey_run_started",
-                "journey_run_completed",
-                "journey_run_failed",
-                "workflow_step_generation_complete",
-                "canvas_view",
-            }
-            _ASK_MODE_DROPPED_EVENT_NAMES = {
-                "journey_run_started",
-                "journey_run_completed",
-                "journey_run_failed",
-                "journey_building_context",
-                "agentic_metadata",
-                "workflow_step_generation_complete",
-                "journey_source",
-                "canvas_view",
-            }
-            if ih_en in _ASK_MODE_DROPPED_IH_EVENTS or event_name_lc in _ASK_MODE_DROPPED_EVENT_NAMES:
-                logger.debug(
-                    "Dropping journey/flow event in ask-mode: ih_en=%s event_name=%s",
-                    ih_en,
-                    event_name_str,
-                )
-                return [], state
 
         if ih_en == "journey_lifecycle":
             if ih_estatus == "journey_run_started":
