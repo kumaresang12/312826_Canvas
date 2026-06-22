@@ -38,6 +38,9 @@ FROM dependencies AS build
 
 ARG VITE_BASE_PATH=/riai/construct-ui
 ENV VITE_BASE_PATH=${VITE_BASE_PATH}
+# Legacy web/ source pulled in via Vite path aliases adds significant module graph size.
+# Without this, Node's default ~2GB V8 heap is exhausted during Rollup bundling.
+ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN echo "VITE_BASE_PATH=${VITE_BASE_PATH}"
 
 # riai-framework sources — resolved via Vite path aliases at build time
