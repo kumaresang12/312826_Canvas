@@ -62,6 +62,7 @@ export interface CanvasSessionStore {
   persistedTabs: string[];
   addPersistedTab: (entry: string) => void;
   removePersistedTab: (entry: string) => void;
+  setPersistedTabs: (entries: string[]) => void;
   clearPersistedTabs: () => void;
   /** Clear all session identifiers (e.g. when starting new chat or navigating away) */
   clearSession: () => void;
@@ -118,6 +119,7 @@ export const useCanvasSessionStore = create<CanvasSessionStore>()(
         set((s) => ({
           persistedTabs: s.persistedTabs.filter((x) => x !== entry),
         })),
+      setPersistedTabs: (entries: string[]) => set({ persistedTabs: entries }),
       clearPersistedTabs: () => set({ persistedTabs: [] }),
       setJourneyId: (id) => set({ journeyId: id }),
       setDraftId: (id) => set({ draftId: id }),

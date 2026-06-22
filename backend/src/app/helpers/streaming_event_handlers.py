@@ -1064,6 +1064,7 @@ async def _intercept_tabular_content(
             lead_in=lead_in,
             journey_id=journey_id,
             context=context,
+            state=state,
             raw_source={
                 "source": "content_classifier_llm",
                 "kind": classified.get("kind"),
@@ -1108,6 +1109,7 @@ async def _intercept_tabular_content(
         lead_in=split.before,
         journey_id=journey_id,
         context=context,
+        state=state,
         raw_source={
             "source": "content_markdown_table_fallback",
             "before": split.before,
@@ -1124,6 +1126,7 @@ def _emit_canvas_primitive(
     lead_in: str,
     journey_id: Any,
     context: Dict[str, Any],
+    state: Dict[str, Any],
     raw_source: dict,
 ) -> Tuple[List[str], str]:
     """Persist + emit a canvas-placed primitive and chat-placed quickActions."""
@@ -1228,6 +1231,7 @@ def flush_deferred_chat_mcp_ui(
             )
         except Exception:
             logger.exception("flush_deferred_chat_mcp_ui: persist failed")
+
 
 async def handle_step_completed_visualization(
     event_data: Dict[str, Any],

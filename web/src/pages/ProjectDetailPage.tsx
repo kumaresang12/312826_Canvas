@@ -1035,6 +1035,7 @@ export default function ProjectDetailPage() {
     setEditingContextId(item.id);
     setIsAddContextModalOpen(true);
     setSaveError(null);
+    setContextFormErrors({});
   }, []);
 
   const handleCopyContext = useCallback((item: ContextItem) => {

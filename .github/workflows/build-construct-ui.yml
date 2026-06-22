@@ -2,8 +2,11 @@ name: Build Construct UI
 
 on:
   push:
-    branches: [main, dev]
-    tags: ['v*']
+    branches:
+      - main
+      - dev
+    tags:
+      - 'v*'
     paths:
       - 'construct-ui/**'
       - 'riai-framework/**'
@@ -11,7 +14,9 @@ on:
       - '!docs/**'
 
   pull_request:
-    branches: [main, dev]
+    branches:
+      - main
+      - dev
     paths:
       - 'construct-ui/**'
       - 'riai-framework/**'
@@ -26,7 +31,8 @@ on:
         type: string
 
   repository_dispatch:
-    types: [build]
+    types:
+      - build
 
 permissions:
   contents: read
@@ -35,7 +41,7 @@ permissions:
 jobs:
   build:
     name: Build & Publish
-    uses: Accenture-NEU/312826_ci-cd/.github/workflows/pnpm-build-publish.yml@feat/RIAI-0000-construct-ui-deploy
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/pnpm-build-publish.yml@dev
     with:
       app-name: construct-ui
       ecr-repository: reinvention-ai/construct-ui
@@ -46,7 +52,7 @@ jobs:
       dockerfile: 'Dockerfile'
       docker-context: '..'
       docker-build-args: |
-        VITE_BASE_PATH=/riai/construct-ui
+        VITE_BASE_PATH=/riai/canvas-web
       deployment-type: kustomize
       manifests-path: 'k8s/'
       deploy-values-path: 'deploy/'

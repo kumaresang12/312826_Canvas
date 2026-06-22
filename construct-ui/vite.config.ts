@@ -163,7 +163,7 @@ export default defineConfig({
     // node_modules. Without dedupe, their `import 'react'`/'react-router-dom' would
     // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
     // single instance from construct-ui's node_modules.
-    dedupe: ['react', 'react-dom', 'react-router-dom'],
+    dedupe: ['react', 'react-dom', 'react-router-dom', '@module-federation/runtime'],
   },
   optimizeDeps: {
     // canvas-core is source-aliased (don't pre-bundle); y-monaco is ESM-finicky.

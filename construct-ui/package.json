@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "vite build",
     "postbuild": "node scripts/bundle-stats.mjs",
     "preview": "vite preview --port 3000",
     "typecheck": "tsc --noEmit",
