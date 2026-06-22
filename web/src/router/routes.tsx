@@ -2,7 +2,6 @@ import { lazy, useEffect } from 'react';
 import type { RouteObject } from 'react-router-dom';
 
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
-import AmsDashboardPage from '../pages/AmsDashboardPage';
 import Layout from '../components/Layout';
 import { ROUTE_PATHS, type RoutePath } from './paths';
 
@@ -78,6 +77,11 @@ const WorklistPage = lazy(() => import('../pages/WorklistPage'));
 const EnterpriseMemoryAdminPage = lazy(() =>
   import('../micro-frontends/MicroFrontendHost').then((module) => ({
     default: module.EnterpriseMemoryAdminPage,
+  })),
+);
+const AmsDashboardPage = lazy(() =>
+  import('../micro-frontends/MicroFrontendHost').then((module) => ({
+    default: module.AmsDashboardPage,
   })),
 );
 const FavoritesPage = lazy(() => import('../pages/FavoritesPage'));

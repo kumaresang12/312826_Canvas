@@ -3,7 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import type { DashboardGalleryItem } from '../components/dashboard/DashboardGallery';
 
-export type MicroFrontendId = 'enterprise-memory-admin';
+export type MicroFrontendId = 'enterprise-memory-admin' | 'ams-dashboard';
 
 export type MicroFrontendOpenEvent = `open-${MicroFrontendId}`;
 
@@ -61,6 +61,25 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
       group: 'recent',
     },
   },
+  {
+    id: 'ams-dashboard',
+    remoteName: 'amsDashboard',
+    exposedModule: 'plugin',
+    dev: {
+      proxyPath: '/riai/ams-dashboard',
+      previewOrigin: 'http://localhost:5175',
+      remoteEntryPath: '/remoteEntry.js',
+      packagePath: 'ams-dashboard/ams-dashboard-plugin',
+    },
+    tabTitle: 'AMS Incident management',
+    openEvent: 'open-ams-dashboard',
+    route: '/home/ams-incidents',
+    gallery: {
+      title: 'AMS Incident management',
+      thumbnailKind: 'ams',
+      group: 'recent',
+    },
+  },
 ];
 
 const appsById = new Map(MICRO_FRONTEND_APPS.map((app) => [app.id, app]));
@@ -104,6 +123,7 @@ type MicroFrontendLoader = () => Promise<{ default: ComponentType }>;
 /** One static import per app (resolved via module federation at runtime). */
 export const MICRO_FRONTEND_LOADERS: Record<MicroFrontendId, MicroFrontendLoader> = {
   'enterprise-memory-admin': () => import('canvasEmWeb/EnterpriseMemoryAdminApp'),
+  'ams-dashboard': () => import('amsDashboard/plugin'),
 };
 
 export function registerMicroFrontendTabListeners<T extends { id: string; title: string; microFrontendId?: MicroFrontendId }>({
@@ -118,6 +138,9 @@ export function registerMicroFrontendTabListeners<T extends { id: string; title:
   const handleOpen = (event: Event) => {
     const app = getMicroFrontendByOpenEvent(event.type);
     if (!app) return;
+
+    // AMS open events carry chat-session detail — handled by Canvas.openAmsDashboardTab.
+    if (app.id === 'ams-dashboard') return;
 
     const tabId = (event as CustomEvent<{ tabId: string }>).detail?.tabId ?? `${app.id}-${Date.now()}`;
     const existingTab = docTabsRef.current.find((tab) => tab.microFrontendId === app.id);

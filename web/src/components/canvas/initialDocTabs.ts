@@ -43,10 +43,8 @@ export function getInitialDocTabs(options: {
       {
         id: 'default',
         title: 'AMS Dashboard',
-        isAmsDashboard: true,
+        microFrontendId: 'ams-dashboard',
         chatSessionId: bootstrapAmsChatSessionId,
-        amsInitialChatSessionId: bootstrapAmsChatSessionId,
-        amsForceAskAi: true,
       },
     ];
   }

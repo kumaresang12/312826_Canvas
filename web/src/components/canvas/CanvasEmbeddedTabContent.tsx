@@ -8,7 +8,6 @@ import FavoritesPage from '../../pages/FavoritesPage';
 import AgentsPage from '../../pages/AgentsPage';
 import ProjectsPage from '../../pages/ProjectsPage';
 import AgentMarketplacePanel from '../AgentMarketplacePanel';
-import { AmsIncidentDashboard } from '../dashboard/AmsIncidentDashboard';
 import { DashboardGallery } from '../dashboard/DashboardGallery';
 import { MarketplaceDashboard } from '../dashboard/MarketplaceDashboard';
 import Worklist from '../WorklistView';
@@ -25,13 +24,10 @@ export interface CanvasEmbeddedTabContentProps {
   isDashboardActive: boolean;
   isUserDashboardActive: boolean;
   activeMicroFrontendId?: MicroFrontendId;
-  isAmsDashboardActive: boolean;
   isAgentsActive: boolean;
   isAgentCreationActive: boolean;
   onCloseMarketplaceTab: () => void;
   onCloseAgentCreationTab: (tabId: string) => void;
-  onAmsDashboardActiveTabChange: (tab: 'dashboard' | 'ask-ai') => void;
-  onAmsIncidentChatSessionChange: (chatSessionId: string) => void;
   children: React.ReactNode;
 }
 
@@ -47,13 +43,10 @@ export const CanvasEmbeddedTabContent: React.FC<CanvasEmbeddedTabContentProps> =
   isDashboardActive,
   isUserDashboardActive,
   activeMicroFrontendId,
-  isAmsDashboardActive,
   isAgentsActive,
   isAgentCreationActive,
   onCloseMarketplaceTab,
   onCloseAgentCreationTab,
-  onAmsDashboardActiveTabChange,
-  onAmsIncidentChatSessionChange,
   children,
 }) => {
   if (isMarketplaceActive) {
@@ -130,24 +123,6 @@ export const CanvasEmbeddedTabContent: React.FC<CanvasEmbeddedTabContentProps> =
         style={CANVAS_EMBEDDED_PANEL_HEIGHT}
       >
         <MicroFrontendHost appId={activeMicroFrontendId} />
-      </div>
-    );
-  }
-
-  if (isAmsDashboardActive) {
-    return (
-      <div
-        className={`${embeddedPanelClass} bg-bg-default px-[var(--spacing-xl)]`}
-        style={CANVAS_EMBEDDED_PANEL_HEIGHT}
-      >
-        <AmsIncidentDashboard
-          key={activeTab?.id}
-          initialChatSessionId={activeTab?.amsInitialChatSessionId}
-          forceAskAiTab={activeTab?.amsForceAskAi}
-          disableDashboardTab={activeTab?.amsDisableDashboardTab}
-          onActiveTabChange={onAmsDashboardActiveTabChange}
-          onSelectChatSession={onAmsIncidentChatSessionChange}
-        />
       </div>
     );
   }

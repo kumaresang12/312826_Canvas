@@ -91,7 +91,7 @@ function legacyMicroFrontendShim() {
 // resolves cleanly. The enterprise-memory-admin feature simply won't render in
 // construct-ui (expected — that micro-frontend is developed separately).
 // ─────────────────────────────────────────────────────────────────────────────
-const FEDERATION_REMOTES = ['canvasEmWeb'];
+const FEDERATION_REMOTES = ['canvasEmWeb', 'amsDashboard'];
 function stubFederationRemotes() {
   return {
     name: 'stub-federation-remotes',

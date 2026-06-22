@@ -52,12 +52,9 @@ export function CanvasView(props: CanvasViewModel) {
     isDashboardActive,
     isUserDashboardActive,
     activeMicroFrontendId,
-    isAmsDashboardActive,
     isAgentsActive,
     isAgentCreationActive,
     handleCloseMarketplaceTab,
-    handleAmsDashboardActiveTabChange,
-    handleAmsIncidentChatSessionChange,
     isMonacoExplorerOpen,
     activeChatSessionId,
     monacoExplorerSource,
@@ -150,7 +147,6 @@ export function CanvasView(props: CanvasViewModel) {
             isDashboardActive={isDashboardActive}
             isUserDashboardActive={isUserDashboardActive}
             activeMicroFrontendId={activeMicroFrontendId}
-            isAmsDashboardActive={isAmsDashboardActive}
             isAgentsActive={isAgentsActive}
             isAgentCreationActive={isAgentCreationActive}
             onCloseMarketplaceTab={handleCloseMarketplaceTab}
@@ -160,8 +156,6 @@ export function CanvasView(props: CanvasViewModel) {
                 tabId,
               )
             }
-            onAmsDashboardActiveTabChange={handleAmsDashboardActiveTabChange}
-            onAmsIncidentChatSessionChange={handleAmsIncidentChatSessionChange}
           >
               {error ? (
                 <div className="app-canvas__content-body app-canvas__content-body--error">

@@ -40,7 +40,7 @@ export const CanvasDocTabBar: React.FC<CanvasDocTabBarProps> = ({
                 ? tabConversationTitle
                 : null;
             const tabDisplayTitle =
-              tab.isAmsDashboard === true ||
+              tab.microFrontendId === 'ams-dashboard' ||
               tab.isDashboard === true ||
               tab.isUserDashboard === true ||
               tab.microFrontendId != null
