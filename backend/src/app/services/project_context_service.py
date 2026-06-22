@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
 from app.db.models import ChatSession, ConversationHistory, Project, ProjectContext
+from app.helpers.conversation_helpers import _strip_chat_context_comment, _strip_project_context_comment
 from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
@@ -282,7 +283,10 @@ def _render_chat_history_markdown(
 		timestamp = (
 			message.created_at.isoformat(timespec="seconds") if message.created_at else ""
 		)
-		content = str(message.content or "").strip()
+		raw = str(message.content or "")
+		raw = _strip_chat_context_comment(raw)
+		raw = _strip_project_context_comment(raw)
+		content = raw.strip()
 		if not content:
 			continue
 		lines.append(f"**[{timestamp}] {role}**")
