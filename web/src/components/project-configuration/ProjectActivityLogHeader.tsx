@@ -272,6 +272,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
   const [isSectionExpanded, setIsSectionExpanded] = useState(true);
   const [isUsersExpanded, setIsUsersExpanded] = useState(false);
   const [isActivityTypeExpanded, setIsActivityTypeExpanded] = useState(false);
+  const [filterSearchQuery, setFilterSearchQuery] = useState("");
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
@@ -320,6 +321,12 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     setIsSortMenuOpen(false);
     setIsFilterMenuOpen(false);
   }, [isReadOnly]);
+
+  useEffect(() => {
+    if (!isFilterMenuOpen) {
+      setFilterSearchQuery("");
+    }
+  }, [isFilterMenuOpen]);
   // Calculate filter button position for portal rendering
   useEffect(() => {
     if (!isFilterMenuOpen || !filterButtonRef.current) {
@@ -334,7 +341,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
       const MENU_WIDTH = 330;
       const MENU_MAX_HEIGHT = 360;
       const VIEWPORT_GUTTER = 12;
-      const TRIGGER_GAP = 4;
+      const TRIGGER_GAP = 8;
       const MIN_VISIBLE_HEIGHT = 120;
 
       const viewportWidth = window.innerWidth;
@@ -353,16 +360,17 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
         ),
       );
 
-      // Anchor popup to the trigger's left edge so it stays visually close to the icon.
+      // Anchor popup to the trigger's right edge for better alignment with design
+      const rightAlignedLeft = rect.right - MENU_WIDTH;
       const left = Math.min(
-        Math.max(VIEWPORT_GUTTER, rect.left),
+        Math.max(VIEWPORT_GUTTER, rightAlignedLeft),
         viewportWidth - MENU_WIDTH - VIEWPORT_GUTTER,
       );
 
       const placement: "above" | "below" = renderBelow ? "below" : "above";
       const top = renderBelow
         ? rect.bottom + TRIGGER_GAP
-        : Math.max(VIEWPORT_GUTTER, rect.top - TRIGGER_GAP);
+        : Math.max(VIEWPORT_GUTTER, rect.top - TRIGGER_GAP - MENU_MAX_HEIGHT);
 
       setFilterMenuPosition({
         top,
@@ -517,6 +525,8 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     setDraftFilters(selectedFilters);
     setDraftSelectedUsers(selectedUsers ?? []);
     setDraftSelectedActivityTypes(selectedActivityTypes ?? []);
+    setIsExportMenuOpen(false);
+    setIsSortMenuOpen(false);
     setIsFilterMenuOpen((currentValue) => {
       const next = !currentValue;
       if (!next) {
@@ -543,6 +553,38 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
     onFilterApply(draftFilters, draftSelectedUsers, draftSelectedActivityTypes);
     setIsFilterMenuOpen(false);
   };
+
+  const handleSortMenuClick = (): void => {
+    setIsExportMenuOpen(false);
+    setIsFilterMenuOpen(false);
+    setIsSortMenuOpen((currentValue) => !currentValue);
+  };
+
+  const handleDateClick = (): void => {
+    setIsExportMenuOpen(false);
+    setIsSortMenuOpen(false);
+    setIsFilterMenuOpen(false);
+    onDateClick?.();
+  };
+
+  const handleDownloadMenuClick = (): void => {
+    setIsFilterMenuOpen(false);
+    setIsSortMenuOpen(false);
+    setIsExportMenuOpen((currentValue) => !currentValue);
+  };
+
+  // Filter options based on search query
+  const filteredSectionOptions = availableSectionOptions.filter((category) =>
+    category.toLowerCase().includes(filterSearchQuery.toLowerCase())
+  );
+
+  const filteredUsers = (users ?? []).filter((u) =>
+    u.username.toLowerCase().includes(filterSearchQuery.toLowerCase())
+  );
+
+  const filteredActivityTypes = activityTypeOptions.filter((option) =>
+    option.label.toLowerCase().includes(filterSearchQuery.toLowerCase())
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -572,22 +614,24 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
 
         <div className="flex items-center gap-2 self-end lg:self-auto">
           <div ref={filterMenuRef} className="relative">
-            <button
-              ref={filterButtonRef}
-              type="button"
-              aria-label="Filter"
-              onClick={handleFilterButtonClick}
-              className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
-                isFilterMenuOpen
-                  ? "border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]"
-                  : "border-[var(--color-border-default)]"
-              }`}
-            >
-              <FilterIcon />
-              {hasFilterApplied ? (
-                <span className="pointer-events-none absolute right-0 top-0 h-2.5 w-2.5 -translate-y-1 translate-x-1 rounded-full bg-[#46AFB8] ring-2 ring-white" />
-              ) : null}
-            </button>
+            <AppTooltip content="Filter">
+              <button
+                ref={filterButtonRef}
+                type="button"
+                aria-label="Filter"
+                onClick={handleFilterButtonClick}
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-[8px] border bg-[var(--color-bg-white)] text-[var(--color-icon-default)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
+                  isFilterMenuOpen
+                    ? "border-[#1B203C] text-[#1B203C] shadow-[0px_1px_2px_rgba(16,24,40,0.04)]"
+                    : "border-[var(--color-border-default)]"
+                }`}
+              >
+                <FilterIcon />
+                {hasFilterApplied ? (
+                  <span className="pointer-events-none absolute right-0 top-0 h-2.5 w-2.5 -translate-y-1 translate-x-1 rounded-full bg-[#46AFB8] ring-2 ring-white" />
+                ) : null}
+              </button>
+            </AppTooltip>
 
             {isFilterMenuOpen && !isReadOnly && filterMenuPosition
               ? createPortal(
@@ -611,6 +655,22 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                   Select Filters
                 </p>
 
+                <div className="mb-[12px] px-[8px]">
+                  <label className="flex h-9 items-center gap-3 rounded-[6px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-3 text-[color:var(--color-text-tertiary)] transition-colors focus-within:border-[var(--color-border-default)] focus-within:text-[color:var(--color-icon-default)]">
+                    <span className="text-[color:var(--color-icon-default)]">
+                      <SearchIcon />
+                    </span>
+                    <input
+                      type="search"
+                      value={filterSearchQuery}
+                      onChange={(event) => setFilterSearchQuery(event.target.value)}
+                      placeholder="Search filters"
+                      aria-label="Search filters"
+                      className="h-full flex-1 bg-transparent font-['Graphik'] text-[13px] font-normal leading-4 text-[color:var(--color-text-primary)] outline-none placeholder:text-[color:var(--color-text-tertiary)]"
+                    />
+                  </label>
+                </div>
+
                 <div className="flex flex-1 flex-col gap-[8px] px-[8px]">
                   {/* Section group */}
                   <div>
@@ -629,7 +689,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                       <div className="flex items-center gap-[10px]">
                         <span
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
-                            availableSectionOptions.length > 0 && draftFilters.length === availableSectionOptions.length
+                            filteredSectionOptions.length > 0 && draftFilters.length === availableSectionOptions.length
                               ? "border-[#1B203C] bg-[#1B203C] text-white"
                               : draftFilters.length > 0
                               ? "border-[#1B203C] bg-[#1B203C] text-white"
@@ -648,7 +708,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
                             }
                           }}
                         >
-                          {availableSectionOptions.length > 0 && draftFilters.length === availableSectionOptions.length ? (
+                          {filteredSectionOptions.length > 0 && draftFilters.length === availableSectionOptions.length ? (
                             <CheckIcon />
                           ) : draftFilters.length > 0 ? (
                             <DashIcon />
@@ -665,7 +725,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
 
                     {isSectionExpanded ? (
                       <div className="mt-2 flex flex-col gap-[8px] pl-7">
-                        {availableSectionOptions.map((category) => {
+                        {filteredSectionOptions.map((category) => {
                           const isSelected = draftFilters.includes(category);
 
                           return (
@@ -749,7 +809,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
 
                     {isUsersExpanded ? (
                       <div className="mt-2 flex max-h-[160px] flex-col gap-[8px] overflow-auto pl-7 pr-2">
-                        {(users ?? []).map((u) => {
+                        {filteredUsers.map((u) => {
                           const isSelected = draftSelectedUsers.includes(
                             u.username,
                           );
@@ -846,7 +906,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
 
                       {isActivityTypeExpanded ? (
                         <div className="mt-2 flex flex-col gap-[8px] pl-7">
-                          {activityTypeOptions.map((activityType) => {
+                          {filteredActivityTypes.map((activityType) => {
                             const isSelected =
                               draftSelectedActivityTypes.includes(
                                 activityType.value,
@@ -905,7 +965,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
           </div>
           <ActionButton
             label="Date"
-            onClick={onDateClick}
+            onClick={handleDateClick}
             isActive={hasDateFilter}
             showIndicator={hasDateFilter}
             disabled={isReadOnly}
@@ -915,7 +975,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
           <div ref={sortMenuRef} className="relative">
             <ActionButton
               label="Sort"
-              onClick={() => setIsSortMenuOpen((currentValue) => !currentValue)}
+              onClick={handleSortMenuClick}
               showIndicator={hasSortApplied}
               disabled={isReadOnly}
             >
@@ -955,9 +1015,7 @@ const ProjectActivityLogHeader: FC<ProjectActivityLogHeaderProps> = ({
           <div ref={exportMenuRef} className="relative">
             <ActionButton
               label="Download"
-              onClick={() =>
-                setIsExportMenuOpen((currentValue) => !currentValue)
-              }
+              onClick={handleDownloadMenuClick}
               disabled={disableExport || isReadOnly}
             >
               <DownloadIcon />
