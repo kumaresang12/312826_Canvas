@@ -89,6 +89,7 @@ def _soft_delete_invalid_tasks_for_user(
             WHERE wt.tenant_id = %s
               AND wt.assignee_user_id = %s
               AND wt.is_deleted = FALSE
+              AND COALESCE(wt.task_category, 'step') != 'template_approval'
               AND (
                   p.project_id IS NULL
                   OR p.deleted_at IS NOT NULL

@@ -9,6 +9,7 @@ import { Toast } from '@reinvention-ai/canvas-core';
 import { useLocation } from "react-router-dom";
 
 import {
+  cancelTemplateReview,
   useCreateChatSession,
   useGetJourneyDetails,
   usePostCustomChatMessage,
@@ -56,6 +57,7 @@ import RightPanel from "./RightPanel";
 import Sidebar from "./Sidebar";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
+import TemplateStatusBar, { type TemplateContext } from "./TemplateStatusBar";
 import UserMenu from "./UserMenu";
 
 /** Breakpoint by viewport width (px). >= 1440: large desktop; 1200–<1440: desktop. */
@@ -447,6 +449,30 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         isReadOnly?: boolean;
       } | null
     )?.isReadOnly === true;
+
+  const templateContext = (
+    location.state as { templateContext?: TemplateContext } | null
+  )?.templateContext ?? null;
+
+  const [activeTemplateContext, setActiveTemplateContext] =
+    useState<TemplateContext | null>(templateContext);
+
+  useEffect(() => {
+    setActiveTemplateContext(
+      (location.state as { templateContext?: TemplateContext } | null)
+        ?.templateContext ?? null,
+    );
+  }, [location.state]);
+
+  const handleWithdrawApproval = useCallback(async () => {
+    if (!activeTemplateContext?.templateId) return;
+    try {
+      await cancelTemplateReview(activeTemplateContext.templateId);
+      setActiveTemplateContext(null);
+    } catch (err) {
+      console.error("Failed to withdraw approval:", err);
+    }
+  }, [activeTemplateContext]);
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
@@ -1237,74 +1263,89 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           <div
             ref={mainContentRef}
             className="app-shell__main"
-            style={isExpanded ? { display: "none" } : undefined}
+            style={{
+              ...(isExpanded ? { display: "none" } : {}),
+              ...(activeTemplateContext ? { flexDirection: "column" } : {}),
+            }}
           >
-            <div
-              className="app-canvas-wrapper"
-              style={{ position: "relative", display: "flex", flex: "1 1 auto", minWidth: 0 }}
-            >
-              <Canvas
-                isLoading={isChatLoading}
-                error={error}
-                onRetry={retry}
-                onFullscreenToggle={handleFullscreenToggle}
-                canvasState={canvasHasResolvedActiveSession ? session?.canvasState : null}
-                sessionTitle={canvasHasResolvedActiveSession ? session?.title ?? undefined : undefined}
-                sessionJourneyId={canvasHasResolvedActiveSession ? session?.journeyId : undefined}
-                sessionProjectId={canvasHasResolvedActiveSession ? session?.projectId : undefined}
-                activeChatSessionId={canvasActiveChatSessionId}
-                allChatSessionIds={activeChatIDs}
-                onRequestNewChatTabStart={handleStartNewChatTab}
-                onRequestNewChatTab={() => {
-                  void handleCreateNewChatTab();
-                }}
-                onSelectChatTab={handleSelectChatTab}
-                onCloseChatTab={handleCloseChatTab}
-                journeyStatus={canvasHasResolvedActiveSession ? session?.journeyStatus : undefined}
-                onActiveTabChange={handleActiveTabChange}
-              />
-            </div>
-            {typeof rightPanelWrapperWidth === "number" && (
+            <div style={{ display: "flex", flex: "1 1 auto", minWidth: 0, minHeight: 0, overflow: "hidden" }}>
               <div
-                className="app-right-panel-resize-wrapper"
-                style={{ width: rightPanelWrapperWidth }}
+                className="app-canvas-wrapper"
+                style={{ position: "relative", display: "flex", flex: "1 1 auto", minWidth: 0 }}
               >
-                <div
-                  className="app-right-panel-resize-handle"
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label="Resize chat panel"
-                  onMouseDown={handleResizeStart}
+                <Canvas
+                  isLoading={isChatLoading}
+                  error={error}
+                  onRetry={retry}
+                  onFullscreenToggle={handleFullscreenToggle}
+                  canvasState={canvasHasResolvedActiveSession ? session?.canvasState : null}
+                  sessionTitle={canvasHasResolvedActiveSession ? session?.title ?? undefined : undefined}
+                  sessionJourneyId={canvasHasResolvedActiveSession ? session?.journeyId : undefined}
+                  sessionProjectId={canvasHasResolvedActiveSession ? session?.projectId : undefined}
+                  activeChatSessionId={canvasActiveChatSessionId}
+                  allChatSessionIds={activeChatIDs}
+                  onRequestNewChatTabStart={handleStartNewChatTab}
+                  onRequestNewChatTab={() => {
+                    void handleCreateNewChatTab();
+                  }}
+                  onSelectChatTab={handleSelectChatTab}
+                  onCloseChatTab={handleCloseChatTab}
+                  journeyStatus={canvasHasResolvedActiveSession ? session?.journeyStatus : undefined}
+                  onActiveTabChange={handleActiveTabChange}
                 />
-                <div className="app-right-panel-resize-panel">
-                  <RightPanel
-                    chatProps={{
-                      messages: messagesToRender,
-                      isLoading: isChatLoading,
-                      isAgentCreationTab: isAgentCreationTabActive,
-                      isStreaming,
-                      activeStreams: activeStreams,
-                      onSendMessage: sendMessage,
-                      onCloseChat: handleCloseChat,
-                      onMetadataSubmit: handleMetadataSubmit,
-                      projectId: session?.projectId,
-                      chatSessionId: session?.sessionId,
-                      onAddFileUploadMessages: addFileUploadMessages,
-                      startTextStreamOnly,
-                      onStartUploadStream: startUploadStream,
-                      processSSEMessage,
-                      clearUploadStreaming,
-                      onFailUploadStream: failUploadStream,
-                      onAppendPPTArtifact: appendPPTArtifactMessage,
-                      onAddUserMessageOnly: addUserMessageOnly,
-                      onAddAssistantMessageOnly: addAssistantMessageOnly,
-                      initialAgent: historyAgentValue,
-                      initialModel: initialModel,
-                      isReadOnly,
-                    }}
-                  />
-                </div>
               </div>
+              {typeof rightPanelWrapperWidth === "number" && (
+                <div
+                  className="app-right-panel-resize-wrapper"
+                  style={{ width: rightPanelWrapperWidth }}
+                >
+                  <div
+                    className="app-right-panel-resize-handle"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize chat panel"
+                    onMouseDown={handleResizeStart}
+                  />
+                  <div className="app-right-panel-resize-panel">
+                    <RightPanel
+                      chatProps={{
+                        messages: messagesToRender,
+                        isLoading: isChatLoading,
+                        isAgentCreationTab: isAgentCreationTabActive,
+                        isStreaming,
+                        activeStreams: activeStreams,
+                        onSendMessage: sendMessage,
+                        onCloseChat: handleCloseChat,
+                        onMetadataSubmit: handleMetadataSubmit,
+                        projectId: session?.projectId,
+                        chatSessionId: session?.sessionId,
+                        onAddFileUploadMessages: addFileUploadMessages,
+                        startTextStreamOnly,
+                        onStartUploadStream: startUploadStream,
+                        processSSEMessage,
+                        clearUploadStreaming,
+                        onFailUploadStream: failUploadStream,
+                        onAppendPPTArtifact: appendPPTArtifactMessage,
+                        onAddUserMessageOnly: addUserMessageOnly,
+                        onAddAssistantMessageOnly: addAssistantMessageOnly,
+                        initialAgent: historyAgentValue,
+                        initialModel: initialModel,
+                        isReadOnly,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+            {activeTemplateContext && (
+              <TemplateStatusBar
+                context={activeTemplateContext}
+                onWithdrawApproval={
+                  activeTemplateContext.templateStatus === "Pending Approval"
+                    ? handleWithdrawApproval
+                    : undefined
+                }
+              />
             )}
           </div>
           {/* Slot for expanded notification view (NotificationCenter portals into here). */}

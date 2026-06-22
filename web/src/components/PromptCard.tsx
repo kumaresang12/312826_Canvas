@@ -27,6 +27,8 @@ interface PromptCardProps {
     | "Disabled";
   menuActions?: PromptCardMenuItem[];
   onClick: () => void;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 const toText = (value: unknown, fallback = ""): string => {
@@ -48,6 +50,8 @@ const PromptCard: React.FC<PromptCardProps> = ({
   status,
   menuActions = [],
   onClick,
+  disabled = false,
+  disabledReason,
 }) => {
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [isTemplateMenuOpen, setIsTemplateMenuOpen] = React.useState(false);
@@ -286,13 +290,18 @@ const PromptCard: React.FC<PromptCardProps> = ({
   const shouldShowSeeMore = isOverflowing;
 
   return (
-    <article className={`prompt-card-shell is-${variant}`}>
+    <article
+      className={`prompt-card-shell is-${variant}${disabled ? " is-disabled" : ""}`}
+      title={disabled && disabledReason ? disabledReason : undefined}
+    >
       <div
         role="button"
-        tabIndex={0}
+        tabIndex={disabled ? -1 : 0}
         className="prompt-card h-full"
-        onClick={onClick}
-        onKeyDown={handleCardKeyDown}
+        onClick={disabled ? undefined : onClick}
+        onKeyDown={disabled ? undefined : handleCardKeyDown}
+        aria-disabled={disabled}
+        style={disabled ? { cursor: "not-allowed", opacity: 0.5, pointerEvents: "none" } : undefined}
       >
         {hasTemplateMeta ? (
           <div className="prompt-card-template-meta">

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import desc, func, or_
+from sqlalchemy import desc, func, or_, update
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
@@ -17,6 +17,7 @@ from app.db.models import (
     JourneyDraft,
     JourneyChatSession,
     ChatSession,
+    ConversationHistory,
     Journey,
     JourneyChatSession,
     JourneyDraft,
@@ -2333,6 +2334,29 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
         )
 
 
+def _mark_all_chat_messages_as_template_context(chat_id: UUID) -> None:
+    """Retype all ConversationHistory rows for *chat_id* to template_context.
+
+    Called after the IH background stream finishes so that the internal
+    journey-creation messages are hidden from the creator's chat view.
+    """
+    try:
+        with Session(engine) as session:
+            session.exec(
+                update(ConversationHistory)
+                .where(ConversationHistory.chat_id == chat_id)
+                .values(type=TEMPLATE_CONTEXT_MESSAGE_TYPE)
+            )
+            session.commit()
+            logger.info(
+                "Marked all messages in chat=%s as template_context", chat_id
+            )
+    except Exception:
+        logger.exception(
+            "Failed to mark messages as template_context for chat=%s", chat_id
+        )
+
+
 async def run_template_journey_background(
     *,
     message: str,
@@ -2394,6 +2418,10 @@ async def run_template_journey_background(
             chat_id_uuid,
             template_id_str,
         )
+
+    # Mark all messages in this chat as template_context so they are hidden from
+    # the creator when they navigate to the template chat session.
+    await asyncio.to_thread(_mark_all_chat_messages_as_template_context, chat_id_uuid)
 
     # After the stream completes, resolve the newly created journey_id from the
     # JourneyChatSession link and persist it back onto the JourneyTemplate row.
@@ -2796,6 +2824,18 @@ def get_journey_template_for_user(
             template_result = session.exec(template_statement)
             templates = template_result.all()
 
+            # Resolve chat_id via: new_journey_id → JourneyChatSession → chat_id
+            new_journey_ids = [
+                t.new_journey_id for t in templates if t.new_journey_id is not None
+            ]
+            journey_chat_map: dict = {}
+            if new_journey_ids:
+                chat_rows = session.exec(
+                    select(JourneyChatSession.journey_id, JourneyChatSession.chat_id)
+                    .where(JourneyChatSession.journey_id.in_(new_journey_ids))
+                ).all()
+                journey_chat_map = {str(row[0]): str(row[1]) for row in chat_rows}
+
             items = [
                 {
                     "template_id": template.template_id,
@@ -2818,6 +2858,9 @@ def get_journey_template_for_user(
                     "approver_comments": template.approver_comments,
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
+                    "chat_id": journey_chat_map.get(str(template.new_journey_id))
+                    if template.new_journey_id
+                    else None,
                 }
                 for template in templates
             ]

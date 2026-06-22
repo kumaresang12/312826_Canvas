@@ -266,6 +266,11 @@ const buyerPersonaPartners: ReinventionPartnerFilter[] = buyerPersonaGroups.map(
 type PromptLibraryCardItem = {
   promptId: string;
   templateId?: string;
+  templateName?: string;
+  chatId?: string;
+  newJourneyId?: string;
+  creatorName?: string;
+  createdAt?: string;
   promptName: string;
   prompt: string;
   mode: "ask" | "agent";
@@ -358,6 +363,11 @@ const mapJourneyTemplateToCardItem = (
   return {
     promptId: resolveStringValue(item.template_id, ""),
     templateId: resolveStringValue(item.template_id, ""),
+    templateName: item.template_name,
+    chatId: item.chat_id,
+    newJourneyId: item.new_journey_id,
+    creatorName: item.creator_name,
+    createdAt: item.created_at,
     promptName,
     prompt,
     mode,
@@ -1199,6 +1209,31 @@ const PromptLibrary: React.FC = () => {
     setIsCreatingSession(true);
     setErrorToast(null);
     try {
+      // Journey template: navigate to the pre-created template chat session.
+      // Canvas loads the existing journey from HTML; no IH stream is triggered.
+      // templateContext is passed so the status bar renders at the bottom.
+      if (prompt.variant === "journey" && prompt.chatId) {
+        const asMyTemplate = prompt as Partial<MyTemplateCardItem>;
+        const templateContext = asMyTemplate.status
+          ? {
+              templateId: prompt.templateId,
+              templateName: prompt.templateName ?? prompt.promptName,
+              templateStatus: asMyTemplate.status,
+              creatorName: prompt.creatorName,
+              createdAt: prompt.createdAt,
+            }
+          : undefined;
+        navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
+          state: {
+            sessionId: prompt.chatId,
+            welcomeMessage: `Welcome! You are exploring "${prompt.templateName ?? prompt.promptName}"`,
+            ...(templateContext && { templateContext }),
+          },
+        });
+        setIsCreatingSession(false);
+        return;
+      }
+
       const response = await createChatSession();
       const navState = {
         sessionId: response.chat_id,
@@ -1206,6 +1241,9 @@ const PromptLibrary: React.FC = () => {
         askMode: prompt.mode === "ask",
         ...(prompt.variant === "journey" &&
           prompt.templateId && { templateId: prompt.templateId }),
+        ...(prompt.variant === "journey" && {
+          welcomeMessage: `Welcome! You are exploring "${prompt.templateName ?? prompt.promptName}"`,
+        }),
       };
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {
         state: navState,
@@ -1589,19 +1627,28 @@ const PromptLibrary: React.FC = () => {
                 </div>
               )}
               {activeLibraryView === "my" &&
-                filteredMyTemplates.map((prompt) => (
-                  <PromptCard
-                    key={prompt.promptId}
-                    variant={prompt.variant}
-                    title={prompt.promptName}
-                    description={prompt.prompt}
-                    chips={getPromptCardChips(prompt)}
-                    visibility={prompt.visibility}
-                    status={prompt.status}
-                    menuActions={getMyTemplateMenuActions(prompt)}
-                    onClick={() => handlePromptClick(prompt)}
-                  />
-                ))}
+                filteredMyTemplates.map((prompt) => {
+                  const isReady = Boolean(prompt.chatId);
+                  return (
+                    <PromptCard
+                      key={prompt.promptId}
+                      variant={prompt.variant}
+                      title={prompt.promptName}
+                      description={prompt.prompt}
+                      chips={getPromptCardChips(prompt)}
+                      visibility={prompt.visibility}
+                      status={prompt.status}
+                      menuActions={getMyTemplateMenuActions(prompt)}
+                      onClick={() => handlePromptClick(prompt)}
+                      disabled={!isReady}
+                      disabledReason={
+                        !isReady
+                          ? "Journey is still being generated, please check back shortly."
+                          : undefined
+                      }
+                    />
+                  );
+                })}
               {activeLibraryView === "template" && isLoading && isInitialLoad && (
                 <div
                   style={{

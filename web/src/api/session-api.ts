@@ -4179,6 +4179,11 @@ export interface JourneyTemplateItem {
     vp_level: string[];
   }>;
   industry: string[];
+  chat_id?: string;
+  new_journey_id?: string;
+  source_journey_id?: string;
+  creator_name?: string;
+  created_at?: string;
 }
 
 export interface JourneyTemplatesResponse {
@@ -4462,6 +4467,19 @@ export async function saveJourneyTemplate(
   }
 
   return responseBody as unknown as SaveJourneyTemplateResponse;
+}
+
+export async function cancelTemplateReview(templateId: string): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/cancel-review`,
+    { method: "POST", headers: { Accept: "application/json" } },
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const detail = body?.detail;
+    const message = typeof detail === "string" ? detail : `Failed to cancel review (HTTP ${response.status})`;
+    throw new Error(message);
+  }
 }
 
 // ============================================================================
