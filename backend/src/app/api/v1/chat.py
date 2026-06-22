@@ -39,6 +39,7 @@ from app.services.chat_service import (
 )
 from app.helpers.conversation_helpers import (
     get_conversation_history_with_raw_content,
+    get_latest_context_reset_at,
     update_conversation_system_event,
 )
 from app.guardrails.reason_sanitizer import sanitize_user_visible_reason
