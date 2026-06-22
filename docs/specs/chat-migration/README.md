@@ -66,13 +66,20 @@ reactions.
 
 ---
 
-## The canonical documents (sources of truth)
+## The documents in this folder (sources of truth)
 
-All live OUTSIDE this repo, in the workspace:
+This folder (`docs/specs/chat-migration/`) is the single home for the chat
+migration. Read in this order:
 
-- **Spec 1 (this branch implements it):** `/Documents/Reinvention AI/spec/riai-framework-integration-plan.md`
-- **Spec 2 (the migration — not started):** `/Documents/Reinvention AI/spec/journey-migration-playbook.md`
-- **Runnable POC (the proven pattern, 22 tests):** `/Documents/Reinvention AI/chat-journey-reference/` — its `docs/01..06` explain the pattern + how the real `web/` feature works today.
+1. **This file (`README.md`)** — status & handoff (where we are, what's left).
+2. **Part 1 — Framework integration plan (this branch implements it):** [`riai-framework-integration-plan.md`](./riai-framework-integration-plan.md)
+3. **Part 2 — Migration playbook (not started):** [`journey-migration-playbook.md`](./journey-migration-playbook.md)
+
+- **Runnable POC (the proven pattern, 22 tests):** a separate project at
+  `chat-journey-reference/` — a **local reference implementation, not in this
+  repo** (ask Billy for access). Its `docs/01..06` explain the pattern + how the
+  real `web/` feature works today. The in-repo realisation of it is the chat
+  tree on this branch (`riai-framework/packages/shell/src/chat/`).
 
 ---
 
