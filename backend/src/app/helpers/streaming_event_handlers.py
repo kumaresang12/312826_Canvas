@@ -73,8 +73,11 @@ async def _is_project_save_intent_llm(user_question: str) -> bool:
                     "role": "system",
                     "content": (
                         "You are a binary classifier. "
-                        "Reply with exactly YES if the user wants to save, create the current chat/conversation as a project. "
-                        "Reply with exactly NO otherwise."
+                        "Reply with exactly YES only if the user is explicitly and unambiguously asking to save or create a project from this chat/conversation "
+                        "(e.g. 'save this as a project', 'create a project from this', 'I want to save this project', 'turn this into a project', "
+                        "'create a project', 'create project', 'save as project', 'make a project'). "
+                        "Reply with exactly NO for generic or ambiguous words like 'create' alone, vague requests, questions about other topics, "
+                        "or anything not specifically about creating or saving a project."
                     ),
                 },
                 {"role": "user", "content": user_question},
