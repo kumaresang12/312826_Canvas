@@ -262,6 +262,8 @@ section.d pre{background:rgba(255,255,255,.07);border-left-color:var(--lp);color
     <a href="#implementation">Implementation</a>
     <div class="nsep"></div>
     <a href="#criteria">Acceptance</a>
+    <div class="nsep"></div>
+    <a href="#federation-tokens">Federation</a>
   </div>
 </nav>
 
@@ -362,6 +364,11 @@ section.d pre{background:rgba(255,255,255,.07);border-left-color:var(--lp);color
         <div class="abn">Part 4</div>
         <div class="abt">Notes for Andris</div>
         <div class="abd">Hard rules, gotchas, and coordination points to keep in mind throughout.</div>
+      </a>
+      <a class="ab" href="#federation-tokens">
+        <div class="abn">Part 5</div>
+        <div class="abt">External Repos &amp; Federation</div>
+        <div class="abd">How CSS tokens reach federated components, the tailwind-theme export, and scoped plugin overrides via themeTokens.</div>
       </a>
     </div>
   </div>
@@ -1401,6 +1408,345 @@ export default defineConfig({
     <div class="co am mb24"><strong>The dark mode class is .dark-mode, not .dark.</strong> New Untitled UI components use <code>.dark-mode</code> as the dark mode selector convention. The ThemeProvider toggles <em>both</em> <code>.dark-mode</code> and <code>.dark</code> during the migration period so legacy components keep working. When writing new CSS, always use <code>.dark-mode { ... }</code> — not <code>.dark { ... }</code> or <code>[data-theme="dark"] { ... }</code>.</div>
 
     <div class="co gn"><strong>What doesn't change.</strong> The <code>&lt;ThemeProvider&gt;</code> wrapper requirement stays — still mandatory. The <code>useTheme()</code> hook public API stays compatible. The plugin architecture is untouched. Storybook setup remains vitest + co-located tests. Nothing about how plugins consume <code>@riai/canvas-ui</code> changes.</div>
+  </div>
+</section>
+
+<!-- PART 5 -->
+<div class="partbar">
+  <div class="i">
+    <div class="pk">Part 5</div>
+    <div class="pt">External Repos &amp; Module Federation</div>
+    <div class="pd">How the design system reaches federated components in separate repos — without duplicating CSS or coupling to the shell's build. The tailwind-theme export, token flow, and scoped plugin overrides.</div>
+  </div>
+</div>
+
+<!-- SECTION 12: CSS TOKEN FLOW TO FEDERATED COMPONENTS -->
+<section id="federation-tokens">
+  <div class="ey"><span class="en">12</span>CSS Tokens in Federated Components</div>
+  <h2 class="sh">CSS custom properties on :root are global. Federated components get tokens for free.</h2>
+  <p class="ss">No extra setup. No CSS import in the plugin. When the Canvas shell mounts, ThemeProvider activates the design system — and every DOM element in the page inherits those variables, including components loaded via Module Federation.</p>
+
+  <div class="body-copy">
+    <p>When the shell loads, <code>ThemeProvider</code> sets <code>data-theme="reinvention"</code> and <code>data-mode="light"</code> on <code>&lt;html&gt;</code>. This activates the CSS cascade: the <code>[data-theme="reinvention"]</code> block fires, <code>--color-brand-*</code> variables are set on <code>:root</code>, semantic tokens resolve through them, and the full design system is active on the document root.</p>
+    <p>When Module Federation loads a remote plugin's JavaScript bundle, React renders the plugin's components into the existing DOM. Those components are just DOM elements — and DOM elements inherit CSS custom properties from their ancestors. <code>var(--color-fg-brand-primary)</code> in any plugin's CSS resolves to the shell's active brand colour automatically. When the tenant theme switches, the plugin updates too.</p>
+  </div>
+
+  <div class="mt24">
+    <div class="vs">
+      <div class="vsc now">
+        <div class="vsk">What a plugin needs for theming</div>
+        <div class="vsn">Just use the CSS vars</div>
+        <div class="vsd">
+          <p>Any component in a federated plugin that references design system CSS custom properties gets full theming automatically. No install, no import, no build change.</p>
+          <pre><code>/* plugin component CSS */
+.my-button {
+  background: var(--color-bg-brand-solid);
+  color: var(--color-text-primary_on-brand);
+  border: 1px solid var(--color-border-brand);
+}
+
+/* Dark mode: the shell toggles .dark-mode
+   on &lt;html&gt;, this rule activates everywhere */
+.dark-mode .my-button {
+  /* or just: the semantic tokens already
+     remap themselves in semantic-dark.css */
+}</code></pre>
+        </div>
+      </div>
+      <div class="vsc need">
+        <div class="vsk">What a plugin needs for Tailwind utilities</div>
+        <div class="vsn">Import the tailwind-theme export</div>
+        <div class="vsd">
+          <p>If the plugin wants to write <code>className="bg-brand-600 text-text-primary"</code> using Tailwind utility classes, it needs one extra import in its own CSS entry point. The <code>tailwind-theme</code> export tells Tailwind what utility classes exist — the actual values still come from the shell at runtime.</p>
+          <pre><code>/* plugin/src/styles/globals.css */
+@import "tailwindcss";
+@import "@riai/canvas-ui/tailwind-theme";
+
+/* plugin-specific styles below */</code></pre>
+          <p style="margin-top:10px;font-size:13px;color:var(--ts);">Do NOT import <code>@riai/canvas-ui</code>'s full stylesheet. See Section 13.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt24">
+    <div class="co gn"><strong>ThemeProvider is the shell's responsibility, not the plugin's.</strong> External plugins must never render their own <code>&lt;ThemeProvider&gt;</code>. There is one ThemeProvider per page — in the shell. Plugins inherit the active theme through the DOM and CSS variable cascade.</div>
+  </div>
+</section>
+
+<!-- SECTION 13: TAILWIND-THEME EXPORT -->
+<section class="t" id="tailwind-theme-export">
+  <div class="i">
+    <div class="ey"><span class="en">13</span>The <code>@riai/canvas-ui/tailwind-theme</code> Export</div>
+    <h2 class="sh">A new second export from @riai/canvas-ui. Tailwind config only — no CSS values.</h2>
+    <p class="ss">This is the shareable Tailwind configuration artefact. It tells an external repo's Tailwind build what utility classes exist. The actual colour values are deferred to runtime via CSS variable resolution — so the shell's active tenant theme always wins.</p>
+
+    <div class="body-copy">
+      <p>The critical detail is <strong><code>@theme inline</code></strong>. In Tailwind v4, a regular <code>@theme</code> block inlines values at build time (<code>background-color: #38a3a5</code>). An <code>@theme inline</code> block compiles utilities to CSS variable references (<code>background-color: var(--color-brand-600)</code>). The variable is resolved at runtime from whatever the shell's ThemeProvider has activated on <code>:root</code>.</p>
+      <p>This means a plugin built with <code>bg-brand-600</code> renders in RIAI teal when mounted in the Reinvention shell, and renders in Accenture purple when mounted in an Accenture-configured shell — with zero changes to the plugin's code.</p>
+    </div>
+
+    <hr class="rl">
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;">
+      <div>
+        <div class="pre-label">src/styles/tailwind-theme.css — new file in @riai/canvas-ui</div>
+        <pre><code>/* @riai/canvas-ui — tailwind-theme.css
+   ─────────────────────────────────────
+   Import this in external repos that want
+   Tailwind utility classes referencing the
+   design system tokens.
+
+   @theme inline means utilities compile to
+   var() references, not inlined hex values.
+   Actual colours come from the shell's
+   ThemeProvider at runtime.
+
+   Usage:
+     @import "tailwindcss";
+     @import "@riai/canvas-ui/tailwind-theme";
+
+   DO NOT import globals.css or the full
+   @riai/canvas-ui stylesheet — those are
+   the shell's responsibility.
+   ─────────────────────────────────────── */
+
+@theme inline {
+  /* Brand palette — deferred to runtime */
+  --color-brand-25:  var(--color-brand-25);
+  --color-brand-50:  var(--color-brand-50);
+  --color-brand-100: var(--color-brand-100);
+  --color-brand-200: var(--color-brand-200);
+  --color-brand-300: var(--color-brand-300);
+  --color-brand-400: var(--color-brand-400);
+  --color-brand-500: var(--color-brand-500);
+  --color-brand-600: var(--color-brand-600);
+  --color-brand-700: var(--color-brand-700);
+  --color-brand-800: var(--color-brand-800);
+  --color-brand-900: var(--color-brand-900);
+  --color-brand-950: var(--color-brand-950);
+
+  /* Neutral palette */
+  --color-neutral-50:  var(--color-neutral-50);
+  --color-neutral-100: var(--color-neutral-100);
+  --color-neutral-200: var(--color-neutral-200);
+  --color-neutral-300: var(--color-neutral-300);
+  --color-neutral-400: var(--color-neutral-400);
+  --color-neutral-500: var(--color-neutral-500);
+  --color-neutral-600: var(--color-neutral-600);
+  --color-neutral-700: var(--color-neutral-700);
+  --color-neutral-800: var(--color-neutral-800);
+  --color-neutral-900: var(--color-neutral-900);
+  --color-neutral-950: var(--color-neutral-950);
+
+  /* Semantic tokens */
+  --color-text-primary:
+    var(--color-text-primary);
+  --color-text-secondary:
+    var(--color-text-secondary);
+  --color-text-tertiary:
+    var(--color-text-tertiary);
+  --color-bg-primary:
+    var(--color-bg-primary);
+  --color-bg-secondary:
+    var(--color-bg-secondary);
+  --color-bg-brand-solid:
+    var(--color-bg-brand-solid);
+  --color-fg-brand-primary:
+    var(--color-fg-brand-primary);
+  --color-fg-brand-secondary:
+    var(--color-fg-brand-secondary);
+  --color-fg-secondary:
+    var(--color-fg-secondary);
+  --color-fg-tertiary:
+    var(--color-fg-tertiary);
+  --color-border-primary:
+    var(--color-border-primary);
+  --color-border-secondary:
+    var(--color-border-secondary);
+  --color-border-brand:
+    var(--color-border-brand);
+  --color-text-error-primary:
+    var(--color-text-error-primary);
+  --color-text-warning-primary:
+    var(--color-text-warning-primary);
+  --color-text-success-primary:
+    var(--color-text-success-primary);
+  --color-bg-error-primary:
+    var(--color-bg-error-primary);
+  --color-bg-warning-primary:
+    var(--color-bg-warning-primary);
+  --color-bg-success-primary:
+    var(--color-bg-success-primary);
+}</code></pre>
+      </div>
+
+      <div>
+        <div class="pre-label">package.json — add the new export</div>
+        <pre><code>{
+  "name": "@riai/canvas-ui",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./styles": {
+      "import": "./dist/styles.css"
+    },
+    "./tailwind-theme": {
+      "import": "./src/styles/tailwind-theme.css"
+    }
+  },
+  "files": ["dist", "src/styles/tailwind-theme.css"]
+}</code></pre>
+
+        <div class="co mt16"><strong>This file is shipped raw, not built.</strong> Unlike <code>globals.css</code> (which tsup compiles into a CSS bundle), <code>tailwind-theme.css</code> exports the source file directly. It contains Tailwind <code>@theme</code> directives that are meant to be processed by the <em>consumer's</em> Tailwind build — not <code>@riai/canvas-ui</code>'s build. No tsup config change needed.</div>
+
+        <div class="mt24">
+          <div class="pre-label">Why @theme inline and not @theme</div>
+          <table class="tbl">
+            <thead><tr><th>Directive</th><th>Utility compiles to</th><th>Result</th></tr></thead>
+            <tbody>
+              <tr>
+                <td class="fn">@theme</td>
+                <td><code>background: #38a3a5</code></td>
+                <td><span class="st partial">Wrong</span> — bakes in RIAI teal at build time. Accenture theme has no effect.</td>
+              </tr>
+              <tr>
+                <td class="fn">@theme inline</td>
+                <td><code>background: var(--color-brand-600)</code></td>
+                <td><span class="st real">Correct</span> — CSS var resolved at runtime. Shell's active theme always wins.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mt24">
+          <div class="pre-label">Updating @riai/canvas-federation's tailwind-theme export list</div>
+          <p style="font-size:13px;color:var(--ts);margin-bottom:8px;">When semantic tokens are added to the design system, add them to <code>tailwind-theme.css</code> at the same time. External repos re-install the package to pick up the new utility class names.</p>
+          <div class="co am"><strong>Keep tailwind-theme.css in sync with semantic-light.css.</strong> Every token in <code>semantic-light.css</code> should have a corresponding <code>@theme inline</code> entry in <code>tailwind-theme.css</code>. If a token is in one but not the other, Tailwind utilities for that token won't work in external repos.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 14: THEMTOKENS AND SCOPED OVERRIDES -->
+<section id="theme-tokens-plugin">
+  <div class="ey"><span class="en">14</span>themeTokens on PluginModule — Scoped Plugin Overrides</div>
+  <h2 class="sh">Plugins can declare their own CSS custom properties, scoped to their container. This is not for overriding the design system.</h2>
+  <p class="ss">The <code>themeTokens</code> field on <code>PluginModule</code> (from <code>@riai/canvas-contracts</code>) exists for plugin-specific values that have no equivalent in the framework token set. The shell applies these scoped to the plugin's root element only.</p>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;">
+    <div>
+      <div class="co am mb24"><strong>themeTokens is NOT for overriding global design system tokens.</strong> Do not put <code>--color-fg-brand-primary</code> or any other Untitled UI semantic token in <code>themeTokens</code>. Those are global — overriding them in one plugin would affect the entire shell. The design system tokens are the shell's responsibility.</div>
+
+      <div class="pre-label">What themeTokens IS for</div>
+      <pre><code>// plugin.ts
+const plugin: PluginModule = {
+  id: 'enterprise-memory-admin',
+  routeManifest: { ... },
+
+  // Plugin-specific tokens not in the
+  // framework design system. Applied scoped
+  // to this plugin's container element only.
+  themeTokens: {
+    '--em-graph-node-primary':   '#46afb8',
+    '--em-graph-node-secondary': '#e5c990',
+    '--em-graph-edge-colour':    '#dfe7e8',
+    '--em-canvas-min-height':    '600px',
+  },
+};</code></pre>
+
+      <div class="pre-label mt16">How the shell applies them</div>
+      <pre><code>/* Shell wraps the plugin route in a container
+   and applies themeTokens as scoped CSS vars */
+&lt;div
+  id="plugin-enterprise-memory-admin"
+  style={{
+    '--em-graph-node-primary': '#46afb8',
+    '--em-graph-node-secondary': '#e5c990',
+    /* ... */
+  }}
+&gt;
+  {/* plugin component renders here */}
+&lt;/div&gt;</code></pre>
+    </div>
+
+    <div>
+      <div class="pre-label">Decision guide: themeTokens vs design system tokens</div>
+      <table class="tbl">
+        <thead><tr><th>Scenario</th><th>Use</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="fn">Button background colour</td>
+            <td><code>var(--color-bg-brand-solid)</code> — design system token. Same across all plugins.</td>
+          </tr>
+          <tr>
+            <td class="fn">Graph node fill colour, specific to enterprise-memory's visualisation</td>
+            <td><code>themeTokens</code> + <code>var(--em-graph-node-primary)</code> — plugin-scoped, not global.</td>
+          </tr>
+          <tr>
+            <td class="fn">Text colour on primary buttons</td>
+            <td><code>var(--color-text-primary_on-brand)</code> — design system token.</td>
+          </tr>
+          <tr>
+            <td class="fn">Min-height of a plugin-specific canvas area</td>
+            <td><code>themeTokens</code> — structural sizing specific to this plugin's layout.</td>
+          </tr>
+          <tr>
+            <td class="fn">Error state colour</td>
+            <td><code>var(--color-text-error-primary)</code> — design system token. Consistent everywhere.</td>
+          </tr>
+          <tr>
+            <td class="fn">A custom brand accent used only in this plugin's charts</td>
+            <td><code>themeTokens</code> — not part of the shared vocabulary.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="mt24">
+        <div class="co gn"><strong>Naming convention for themeTokens keys.</strong> Always prefix plugin-specific tokens with the plugin ID: <code>--em-*</code> for enterprise-memory, <code>--ump-*</code> for UMP, etc. This prevents accidental collisions with framework tokens and makes the origin obvious when reading component CSS.</div>
+      </div>
+
+      <div class="mt16">
+        <div class="co"><strong>Dark mode in themeTokens.</strong> The shell does not automatically remap <code>themeTokens</code> values for dark mode — that is the plugin's responsibility. If a plugin-specific token needs a dark variant, the plugin's CSS should declare <code>.dark-mode { --em-graph-node-primary: #5ac1c9; }</code> alongside its <code>themeTokens</code> light-mode default.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 15: SUMMARY OF WHAT CHANGES IN @riai/canvas-ui -->
+<section class="d" id="federation-changes-summary">
+  <div class="i">
+    <div class="ey"><span class="en">15</span>Summary — Changes Required for Federation Support</div>
+    <h2 class="sh">One new file. One package.json update. No build config change.</h2>
+    <p class="ss">The design system's federation story requires minimal code change. The CSS variable model already handles the hard part — globals are global.</p>
+
+    <div class="layers" style="background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.15);">
+      <div class="layer" style="border-right-color:rgba(255,255,255,.15);border-top:4px solid var(--core);">
+        <div class="layer-n" style="color:var(--lp);">New file</div>
+        <div class="layer-t" style="color:var(--white);">tailwind-theme.css</div>
+        <div class="layer-s" style="color:var(--lp);">Create <code>src/styles/tailwind-theme.css</code> with the <code>@theme inline</code> block covering all brand + neutral + semantic tokens. This is the only deliverable required for Tailwind support in external repos.</div>
+      </div>
+      <div class="layer" style="border-right-color:rgba(255,255,255,.15);border-top:4px solid var(--dark);">
+        <div class="layer-n" style="color:var(--lp);">package.json</div>
+        <div class="layer-t" style="color:var(--white);">Add export + files entry</div>
+        <div class="layer-s" style="color:var(--lp);">Add <code>"./tailwind-theme": "./src/styles/tailwind-theme.css"</code> to exports and <code>"src/styles/tailwind-theme.css"</code> to files. No tsup change — the raw source file is shipped directly.</div>
+      </div>
+      <div class="layer" style="border-top:4px solid var(--green);">
+        <div class="layer-n" style="color:var(--lp);">Already works</div>
+        <div class="layer-t" style="color:var(--white);">CSS token inheritance</div>
+        <div class="layer-s" style="color:var(--lp);">Federated components using raw <code>var(--color-*)</code> CSS custom properties already get full theme support with no changes. This is how DOM inheritance works — document this for external teams, no code needed.</div>
+      </div>
+    </div>
+
+    <div class="mt32">
+      <div class="smb">
+        <strong>What is explicitly out of scope here.</strong> The full migration of <code>312826_canvas-enterprise-memory</code> to use <code>@riai/canvas-federation</code> (protocol switch, plugin contract, event bus) is covered in <code>docs/specs/EnterpriseMemory-Federation-Migration-Spec.md</code>. This section covers only the design-system surface of that migration — specifically what <code>@riai/canvas-ui</code> needs to export and how external repos consume it. Any external team following the federation migration spec should also apply the CSS guidance in Sections 12–14 of this document.
+      </div>
+    </div>
   </div>
 </section>
 
