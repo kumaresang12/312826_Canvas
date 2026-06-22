@@ -162,3 +162,19 @@ class BackfillCompletedStepsResponse(BaseModel):
     backfilled_steps: list[str] = Field(default_factory=list)
     remaining_steps: list[str] = Field(default_factory=list)
     ih_status: str
+
+
+class JourneyActionEnum(str, Enum):
+    PAUSE = "pause"
+    RESUME = "resume"
+
+
+class JourneyActionRequest(BaseModel):
+    action: JourneyActionEnum
+
+
+class JourneyActionResponse(BaseModel):
+    journey_id: str
+    action: str
+    accepted: bool
+    message: str

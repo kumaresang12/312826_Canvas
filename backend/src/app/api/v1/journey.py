@@ -23,6 +23,7 @@ from app.models.journey import (
     JourneyStepExecutionRequest,
     IHJourneyStatusResponse,
     BackfillCompletedStepsResponse,
+    JourneyActionRequest,
 )
 from app.core.config import settings
 
@@ -1908,4 +1909,218 @@ async def api_backfill_completed_steps(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to backfill completed steps",
-        ) from e      
+        ) from e
+
+
+async def stream_journey_input(
+    access_token: str,
+    workflow_id: str,
+    journey_id: str,
+    signal: str,
+    tenant_id: str,
+    user_id: str,
+) -> AsyncGenerator[str, None]:
+    """Stream the SSE response from IH /input, parse events, and yield to the frontend.
+
+    Mirrors the streaming pattern used by stream_execute_steps.
+    """
+    _stream_start_time = time.monotonic()
+    _stream_state: dict = {
+        "stream_started": False,
+        "stream_ended": False,
+        "journey_building_journey_id": journey_id,
+    }
+    _stream_context: dict = {
+        "tenant_id": tenant_id,
+        "user_id": user_id,
+        "update_journey_execution_status": update_journey_execution_status,
+        "update_journey_step_status": update_journey_step_status,
+    }
+
+    ih_access_token = None
+    if access_token:
+        ih_access_token = await exchange_token_for_access(access_token, audience=settings.ih_audience)
+    if not ih_access_token:
+        logger.warning("Could not obtain IH access token for journey input; proceeding without Authorization header.")
+
+    headers = {
+        "accept": "text/event-stream",
+        "tenant-id": settings.ih_tenant_id,
+        "Content-Type": "application/json",
+    }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
+
+    payload = {"signal": signal, "payload": {"type": "manual"}}
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/journeys/{workflow_id}/input"
+    timeout = httpx.Timeout(connect=10.0, read=300.0, write=10.0, pool=10.0)
+
+    try:
+        yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+        _stream_state["stream_started"] = True
+    except Exception:
+        logger.debug("Failed to yield initial stream_start event")
+
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream("POST", url, json=payload, headers=headers) as response:
+                if response.status_code >= 400:
+                    await response.aread()
+                    error_text = (response.text or "").strip()
+                    if len(error_text) > 500:
+                        error_text = error_text[:500]
+                    logger.error(
+                        "IH journey input returned %s for workflow_id=%s signal=%s: %s",
+                        response.status_code,
+                        workflow_id,
+                        signal,
+                        error_text,
+                    )
+                    error_message = f"IH journey input API returned {response.status_code}"
+                    try:
+                        error_data = json.loads(error_text)
+                        ih_msg = (
+                            error_data.get("error", {}).get("message", "")
+                            if isinstance(error_data, dict)
+                            else ""
+                        )
+                        if ih_msg:
+                            error_message = ih_msg
+                    except Exception:
+                        pass
+                    yield "data: " + json.dumps({
+                        "type": "error",
+                        "metadata": {
+                            "event": "journey_input_error",
+                            "message": error_message,
+                            "status_code": response.status_code,
+                        },
+                    }) + "\n\n"
+                    return
+
+                async for line in response.aiter_lines():
+                    if not line.startswith("data: "):
+                        continue
+                    data_str = line[6:]
+                    if data_str.strip() == "[DONE]":
+                        break
+                    try:
+                        event_data = json.loads(data_str)
+                    except Exception:
+                        yield line + "\n\n"
+                        continue
+                    event_type = event_data.get("type")
+                    try:
+                        sse_events, _stream_state = await handle_stream_event(
+                            event_type, event_data, _stream_state, _stream_context,
+                        )
+                        if sse_events:
+                            for ev in sse_events:
+                                yield ev
+                        else:
+                            yield "data: " + json.dumps(event_data) + "\n\n"
+                    except Exception:
+                        logger.debug("handle_stream_event failed for journey input; forwarding raw event", exc_info=True)
+                        yield "data: " + json.dumps(event_data) + "\n\n"
+
+    except httpx.TimeoutException as e:
+        logger.error("Timeout calling IH journey input API for workflow_id=%s: %s", workflow_id, e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "journey_input_error",
+                "message": "IH journey input API request timed out",
+                "status_code": 504,
+            },
+        }) + "\n\n"
+    except httpx.RequestError as e:
+        logger.error("HTTP error calling IH journey input API for workflow_id=%s: %s", workflow_id, e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "journey_input_error",
+                "message": "Failed to communicate with IH journey input API",
+                "status_code": 502,
+            },
+        }) + "\n\n"
+    except Exception as e:
+        logger.error("Unexpected error in stream_journey_input for workflow_id=%s: %s", workflow_id, e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "journey_input_error",
+                "message": "Failed to send journey input signal",
+                "status_code": 500,
+            },
+        }) + "\n\n"
+    finally:
+        try:
+            if not _stream_state.get("stream_ended"):
+                _total_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _total_ms}) + "\n\n"
+                yield "data: [DONE]\n\n"
+                _stream_state["stream_ended"] = True
+        except Exception:
+            logger.debug("Failed to yield final stream_end/[DONE]")
+
+
+@router.post("/{journey_id}/actions")
+async def api_journey_action(
+    journey_id: str,
+    body: JourneyActionRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> StreamingResponse:
+    """Send a control action (pause/resume) to a running Journey.
+
+    Translates the requested action into the corresponding IH signal and
+    streams the SSE response from the IH /v1/journeys/{workflow_id}/input endpoint.
+    """
+    try:
+        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
+
+        workflow_id, _flow_json = get_workflowid_for_journey(
+            journey_id=journey_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        signal = body.action.value
+
+        logger.info(
+            "Streaming journey action: journey_id=%s action=%s workflow_id=%s",
+            journey_id,
+            signal,
+            workflow_id,
+        )
+
+        stream = stream_journey_input(
+            access_token=credentials.credentials,
+            workflow_id=workflow_id,
+            journey_id=journey_id,
+            signal=signal,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        return StreamingResponse(
+            stream,
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error sending journey action: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to send journey action",
+        ) from e
