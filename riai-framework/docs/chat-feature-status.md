@@ -2,7 +2,7 @@
 
 > Durable context for the chat+journey rearchitecture. Read this first if you're
 > picking the work back up (human or AI). Last updated on branch
-> `feat/RIAI-canvas-chat-integration`.
+> `feat/RIAI-0000-canvas-chat-integration`.
 
 ---
 
