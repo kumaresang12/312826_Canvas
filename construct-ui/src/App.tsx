@@ -20,6 +20,11 @@ function handleAuthenticated() {
 
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
 
+// Vite sets BASE_URL from the `base` config option (driven by VITE_BASE_PATH env var).
+// Strip the trailing slash React Router doesn't want; leave undefined when at root.
+const baseUrl = import.meta.env.BASE_URL ?? '/';
+const routerBasename = baseUrl === '/' ? undefined : baseUrl.replace(/\/$/, '');
+
 export function App() {
   return (
     <ThemeProvider initialTenant="default" initialMode="light">
@@ -36,7 +41,7 @@ export function App() {
         }}
       >
         <CanvasAuthBridge />
-        <BrowserRouter>
+        <BrowserRouter basename={routerBasename}>
           {/* The legacy plugin's catch-all `*` route currently owns the whole space
               (bypassLayout — it brings its own chrome). As pages become real plugins,
               their specific paths win over `*` and start rendering inside this shell. */}
