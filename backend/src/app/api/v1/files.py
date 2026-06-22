@@ -73,14 +73,31 @@ def _resolve_gitlab_pat(step_id: str | None, db: Session) -> str:
     )
 
 
-def _resolve_github_pat() -> str:
-	"""Resolve the GitHub PAT from backend configuration only."""
+def _resolve_github_pat(step_id: str | None = None, db: Session | None = None) -> str:
+	"""Resolve a GitHub PAT for use in repository API calls.
+
+	Resolution order:
+	1. PAT stored in the visualization ``raw_output.pat_token`` for the given step
+	   (set for reverse-engineering steps where IH supplied the token).
+	2. Backend environment variable ``GIT_PAT_TOKEN`` (``settings.git_pat_token``).
+	   This is the only source for forward-engineering steps.
+
+	Raises ``ValueError`` with a descriptive message if no token is available.
+	"""
+	# 1. Step-scoped token from the viz table (reverse-engineering case)
+	if step_id and db is not None:
+		token = _resolve_pat_token(step_id, db)
+		if token:
+			return token
+
+	# 2. Environment-level config (forward-engineering and default case)
 	env_token = (settings.git_pat_token or "").strip()
 	if env_token:
 		return env_token
 
 	raise ValueError(
-		"GitHub integration is not configured: GIT_PAT_TOKEN is missing."
+		"GitHub integration is not configured: GIT_PAT_TOKEN is missing and no "
+		"PAT is stored for this step."
 	)
 
 
@@ -185,7 +202,7 @@ async def list_files(
 
 			await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
 
-			github_pat = _resolve_github_pat()
+			github_pat = _resolve_github_pat(step_id, db)
 			github_service = FilesService(pat_token=github_pat)
 			return await github_service.list_files_from_github(repo_id=repo_id, ref=ref)
 
@@ -287,7 +304,7 @@ async def get_file_content(
 
 			await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
 
-			github_pat = _resolve_github_pat()
+			github_pat = _resolve_github_pat(step_id, db)
 			github_service = FilesService(pat_token=github_pat)
 			return await github_service.get_file_content_from_github(
 				repo_id=repo_id,
