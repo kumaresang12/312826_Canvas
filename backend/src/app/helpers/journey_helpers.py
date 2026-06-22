@@ -1,7 +1,7 @@
 import logging
 import json
 import copy
-from typing import Any
+from typing import Any, Optional
 from uuid import UUID
 import uuid
 from datetime import datetime, timezone
@@ -10,9 +10,213 @@ import re
 from sqlmodel import Session, select, desc
 
 from app.db.engine import engine
-from app.db.models import JourneyDraft
+from app.db.models import JourneyDraft, JourneyCollaborator
 
 logger = logging.getLogger(__name__)
+
+
+def ensure_owner_registered_as_step_collaborator(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+    user_id: str,
+    journey_id: Optional[UUID] = None,
+    project_id: Optional[UUID] = None,
+) -> bool:
+    """Ensure journey owner has a collaborator entry for the given step.
+
+    Behavior:
+    - If requester is not the journey owner for the step, do nothing.
+    - If owner already exists in journey_collaborator for the step, do nothing.
+    - Otherwise add an owner row with role=editor and status=accepted.
+
+    The function mutates the active session (adds a pending row) but does not commit.
+    Returns True only when a new row was added.
+    """
+    step_id_text = str(step_id or "").strip()
+    if not step_id_text or not tenant_id or not user_id:
+        return False
+
+    try:
+        step_uuid = UUID(step_id_text)
+    except Exception:
+        return False
+
+    # Keep import local to avoid circular import at module load time.
+    from app.helpers.authorization_helpers import (
+        get_journey_id_linked_to_step,
+        get_project_id_linked_to_step,
+        is_user_journey_owner,
+    )
+
+    if journey_id is None:
+        journey_id = get_journey_id_linked_to_step(
+            db,
+            step_id=step_uuid,
+            tenant_id=tenant_id,
+        )
+    if journey_id is None:
+        return False
+
+    if not is_user_journey_owner(
+        db,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        journey_id=journey_id,
+    ):
+        return False
+
+    existing = db.exec(
+        select(JourneyCollaborator).where(
+            JourneyCollaborator.journey_id == journey_id,
+            JourneyCollaborator.step_id == step_uuid,
+            JourneyCollaborator.user_id == user_id,
+        )
+    ).first()
+    if existing is not None:
+        return False
+
+    if project_id is None:
+        project_id = get_project_id_linked_to_step(
+            db,
+            step_id=step_uuid,
+            tenant_id=tenant_id,
+        )
+
+    db.add(
+        JourneyCollaborator(
+            journey_id=journey_id,
+            step_id=step_uuid,
+            user_id=user_id,
+            project_id=project_id,
+            collab_role="owner",
+            collab_status="accepted",
+            invited_by=None,
+            invited_at=datetime.now(timezone.utc),
+        )
+    )
+    return True
+
+
+def invite_step_collaborators(
+    db: Session,
+    *,
+    step_id: UUID | str,
+    tenant_id: str,
+    invited_by: str,
+    invitees: list[dict],
+    journey_id: Optional[UUID] = None,
+    project_id: Optional[UUID] = None,
+) -> list[dict]:
+    """Upsert invite state for each invitee in journey_collaborator.
+
+    Each invitee dict must contain 'user_id' and optionally 'collab_role' (default 'viewer').
+    Returns a list of result dicts: {user_id, collab_role, collab_status, detail, action}.
+    Action values: invited_new | already_invited | already_accepted | reinvited | error.
+    """
+    from app.helpers.authorization_helpers import (
+        get_journey_id_linked_to_step,
+        get_project_id_linked_to_step,
+    )
+
+    step_id_text = str(step_id or "").strip()
+    if not step_id_text:
+        return [{"collab_id": None, "user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
+                 "collab_status": "error", "detail": "Invalid step_id", "action": "error"} for i in invitees]
+
+    try:
+        step_uuid = UUID(step_id_text)
+    except Exception:
+        return [{"collab_id": None, "user_id": i.get("user_id", ""), "collab_role": i.get("collab_role", "viewer"),
+                 "collab_status": "error", "detail": "Invalid step_id format", "action": "error"} for i in invitees]
+
+    if journey_id is None:
+        journey_id = get_journey_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
+    if project_id is None and journey_id is not None:
+        project_id = get_project_id_linked_to_step(db, step_id=step_uuid, tenant_id=tenant_id)
+
+    results = []
+    for invitee in invitees:
+        user_id = str(invitee.get("user_id") or "").strip()
+        collab_role = str(invitee.get("collab_role") or "viewer").strip()
+        if not user_id:
+            results.append({"collab_id": None, "user_id": user_id, "collab_role": collab_role,
+                             "collab_status": "error", "detail": "user_id is required", "action": "error"})
+            continue
+        if journey_id is None:
+            results.append({"collab_id": None, "user_id": user_id, "collab_role": collab_role,
+                             "collab_status": "error", "detail": "Could not resolve journey for step", "action": "error"})
+            continue
+
+        existing = db.exec(
+            select(JourneyCollaborator).where(
+                JourneyCollaborator.journey_id == journey_id,
+                JourneyCollaborator.step_id == step_uuid,
+                JourneyCollaborator.user_id == user_id,
+            )
+        ).first()
+
+        if existing is not None:
+            existing_status = str(getattr(existing, "collab_status", "") or "").strip().lower()
+
+            if existing_status == "accepted":
+                results.append(
+                    {
+                        "collab_id": getattr(existing, "id", None),
+                        "user_id": user_id,
+                        "collab_role": str(getattr(existing, "collab_role", collab_role) or collab_role),
+                        "collab_status": "accepted",
+                        "detail": "User is already invited and has accepted the invitation.",
+                        "action": "already_accepted",
+                    }
+                )
+                continue
+
+            if existing_status == "invited":
+                results.append(
+                    {
+                        "collab_id": getattr(existing, "id", None),
+                        "user_id": user_id,
+                        "collab_role": str(getattr(existing, "collab_role", collab_role) or collab_role),
+                        "collab_status": "invited",
+                        "detail": "User is already invited.",
+                        "action": "already_invited",
+                    }
+                )
+                continue
+
+            existing.collab_status = "invited"
+            existing.invited_by = invited_by
+            existing.invited_at = datetime.now(timezone.utc)
+            results.append(
+                {
+                    "collab_id": getattr(existing, "id", None),
+                    "user_id": user_id,
+                    "collab_role": str(getattr(existing, "collab_role", collab_role) or collab_role),
+                    "collab_status": "invited",
+                    "detail": f"Existing collaborator status changed from '{existing_status or 'unknown'}' to 'invited'.",
+                    "action": "reinvited",
+                }
+            )
+            continue
+
+        collaborator = JourneyCollaborator(
+            journey_id=journey_id,
+            step_id=step_uuid,
+            user_id=user_id,
+            project_id=project_id,
+            collab_role=collab_role,
+            collab_status="invited",
+            invited_by=invited_by,
+            invited_at=datetime.now(timezone.utc),
+        )
+        db.add(collaborator)
+        results.append({"collab_id": getattr(collaborator, "id", None), "user_id": user_id, "collab_role": collab_role,
+                         "collab_status": "invited", "detail": None, "action": "invited_new"})
+
+    db.commit()
+    return results
 
 
 def _normalize_text(value: Any) -> str:
@@ -143,10 +347,19 @@ def _normalize_requested_phases(
     indexed_phases = list(enumerate(raw_phases))
     indexed_phases.sort(
         key=lambda item: (
-            _to_int_or_none(item[1].get("order"))
-            or _to_int_or_none(item[1].get("phaseIndex"))
-            or (_to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) or -1) + 1
-            or (item[0] + 1),
+            (
+                _to_int_or_none(item[1].get("order"))
+                if _to_int_or_none(item[1].get("order")) is not None
+                else (
+                    _to_int_or_none(item[1].get("phaseIndex"))
+                    if _to_int_or_none(item[1].get("phaseIndex")) is not None
+                    else (
+                        (_to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) + 1)
+                        if _to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) is not None
+                        else (item[0] + 1)
+                    )
+                )
+            ),
             item[0],
         )
     )
@@ -255,7 +468,18 @@ def _merge_generated_step_into_requested_step(
     generated = copy.deepcopy(generated_step) if isinstance(generated_step, dict) else {}
     existing = copy.deepcopy(existing_step) if isinstance(existing_step, dict) else {}
 
-    for key in ("title", "Step Name", "description", "stepDescription", "agent", "agent_matches", "icon"):
+    for key in (
+        "agent",
+        "agent_matches",
+        "icon",
+        "primaryAgent",
+        "primaryScore",
+        "secondaryAgents",
+        "toolMetadata",
+        "justification",
+        "skills",
+        "isParallelizable",
+    ):
         generated_value = generated.get(key)
         if generated_value is None:
             continue
@@ -505,6 +729,169 @@ def reconcile_put_draft_update_flow(
             request_id_to_final_id.get(str(requested_map_step)) if requested_map_step is not None else None
         )
 
+        depends_on = requested_step.get("dependsOn")
+        if isinstance(depends_on, list):
+            remapped_depends: list[str] = []
+            for dep in depends_on:
+                if dep is None:
+                    continue
+                dep_text = str(dep)
+                remapped_depends.append(request_id_to_final_id.get(dep_text, dep_text))
+            final_step["dependsOn"] = remapped_depends
+
+    # Preserve nested phase/subPhase structure from requested payload when present.
+    requested_phases = [
+        copy.deepcopy(phase)
+        for phase in list(requested_norm.get("phases") or [])
+        if isinstance(phase, dict)
+    ]
+    has_any_subphases = any(
+        isinstance(phase.get("subPhases"), list) and len(phase.get("subPhases")) > 0
+        for phase in requested_phases
+    )
+    if requested_phases and has_any_subphases:
+        final_by_id = {
+            str(step.get("id")): step
+            for step in final_steps
+            if step.get("id") is not None
+        }
+
+        preserved_phases: list[dict] = []
+        preserved_phase_by_source: dict[str, dict] = {}
+        preserved_phase_by_title: dict[str, dict] = {}
+        used_final_ids: set[str] = set()
+
+        indexed_phases = list(enumerate(requested_phases))
+        indexed_phases.sort(
+            key=lambda item: (
+                (
+                    _to_int_or_none(item[1].get("order"))
+                    if _to_int_or_none(item[1].get("order")) is not None
+                    else (
+                        _to_int_or_none(item[1].get("phaseIndex"))
+                        if _to_int_or_none(item[1].get("phaseIndex")) is not None
+                        else (
+                            (_to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) + 1)
+                            if _to_int_or_none((item[1].get("layout") or {}).get("columnIndex")) is not None
+                            else (item[0] + 1)
+                        )
+                    )
+                ),
+                item[0],
+            )
+        )
+
+        for phase_index, (_, phase_source) in enumerate(indexed_phases, start=1):
+            phase_id = str(phase_source.get("id") or f"phase-{phase_index}")
+            phase_title = _extract_phase_title_from_phase(phase_source) or f"Phase {phase_index}"
+            phase_out = {
+                "id": phase_id,
+                "order": phase_index,
+                "title": phase_title,
+                "phaseIndex": phase_index,
+                "layout": {"columnIndex": phase_index - 1},
+            }
+            if phase_source.get("description") is not None:
+                phase_out["description"] = phase_source.get("description")
+            if phase_source.get("color") is not None:
+                phase_out["color"] = phase_source.get("color")
+
+            subphases_out: list[dict] = []
+            for subphase_index, subphase_source in enumerate(
+                [sp for sp in list(phase_source.get("subPhases") or []) if isinstance(sp, dict)],
+                start=1,
+            ):
+                subphase_id = str(
+                    subphase_source.get("id") or f"subphase-{phase_index}-{subphase_index}"
+                )
+                subphase_out = {
+                    "id": subphase_id,
+                    "parentPhaseId": phase_id,
+                    "order": subphase_index,
+                    "title": subphase_source.get("title")
+                    or subphase_source.get("subPhaseTitle")
+                    or f"Subphase {subphase_index}",
+                    "description": subphase_source.get("description") or "",
+                    "steps": [],
+                }
+
+                for nested_order, requested_nested_step in enumerate(
+                    [s for s in list(subphase_source.get("steps") or []) if isinstance(s, dict)],
+                    start=1,
+                ):
+                    requested_nested_id = requested_nested_step.get("id")
+                    if requested_nested_id is None:
+                        continue
+                    mapped_id = request_id_to_final_id.get(
+                        str(requested_nested_id), str(requested_nested_id)
+                    )
+                    final_step = final_by_id.get(mapped_id)
+                    if not final_step:
+                        continue
+                    nested_step_out = copy.deepcopy(final_step)
+                    nested_step_out["order"] = nested_order
+                    subphase_out["steps"].append(nested_step_out)
+                    used_final_ids.add(str(mapped_id))
+
+                subphases_out.append(subphase_out)
+
+            phase_out["subPhases"] = subphases_out
+            preserved_phases.append(phase_out)
+            preserved_phase_by_source[phase_id] = phase_out
+            normalized_title = _normalize_text(phase_title)
+            if normalized_title and normalized_title not in preserved_phase_by_title:
+                preserved_phase_by_title[normalized_title] = phase_out
+
+        # Keep unmatched flat steps visible in nested tree.
+        for step in final_steps:
+            step_id = str(step.get("id") or "")
+            if not step_id or step_id in used_final_ids:
+                continue
+            phase_id = str(step.get("phaseId") or "")
+            phase_target = preserved_phase_by_source.get(phase_id)
+            if not phase_target:
+                continue
+            subphases = phase_target.get("subPhases") or []
+            if not subphases:
+                subphases = [
+                    {
+                        "id": f"subphase-{phase_target.get('phaseIndex', 1)}-1",
+                        "parentPhaseId": phase_target["id"],
+                        "order": 1,
+                        "title": "Unspecified Subphase",
+                        "description": "",
+                        "steps": [],
+                    }
+                ]
+                phase_target["subPhases"] = subphases
+
+            nested_step_out = copy.deepcopy(step)
+            nested_step_out["order"] = len(subphases[0].get("steps") or []) + 1
+            subphases[0]["steps"].append(nested_step_out)
+
+        phases = preserved_phases
+        phase_by_source = preserved_phase_by_source
+        phase_by_title = preserved_phase_by_title
+
+        # Reflect subphase assignment on flat steps for UI consumers that rely on
+        # top-level step fields in workflow-definition shape.
+        step_subphase_id: dict[str, str] = {}
+        for phase in phases:
+            for subphase in list(phase.get("subPhases") or []):
+                subphase_id = subphase.get("id")
+                for nested_step in list(subphase.get("steps") or []):
+                    sid = nested_step.get("id")
+                    if sid is not None and subphase_id is not None:
+                        step_subphase_id[str(sid)] = str(subphase_id)
+
+        for step in final_steps:
+            sid = step.get("id")
+            if sid is None:
+                continue
+            resolved_subphase_id = step_subphase_id.get(str(sid))
+            if resolved_subphase_id:
+                step["subPhaseId"] = resolved_subphase_id
+
     workflow_source = copy.deepcopy(requested_norm.get("workflow") or {})
     if not workflow_source and requested_norm.get("workflow_title"):
         workflow_source = {"title": requested_norm.get("workflow_title")}
@@ -525,7 +912,12 @@ def reconcile_put_draft_update_flow(
         "edges": _build_edges_from_step_relationships(final_steps),
         "steps": final_steps,
         "phases": phases,
-        "$schema": "workflow-definition",
+        "$schema": str(
+            requested_norm.get("$schema")
+            or existing_norm.get("$schema")
+            or generated_norm.get("$schema")
+            or "workflow-definition"
+        ),
         "version": str(
             requested_norm.get("version")
             or existing_norm.get("version")
@@ -578,6 +970,101 @@ def _step_definitions_match(existing_step: dict, incoming_step: dict) -> bool:
     return True
 
 
+def normalize_flow_indexing(flow: dict | None) -> dict:
+    """Renumber phases, subphases, and steps contiguously across both flow shapes.
+
+    A flow can carry two parallel representations: the nested
+    ``phases -> subPhases -> steps`` tree and a flat top-level ``steps`` array.
+    This is the single source of truth for ordering/numbering so the two cannot
+    drift and a deleted middle step never leaves a gap. It:
+
+    - renumbers ``phases`` -> ``order``/``phaseIndex`` = 1..N by sorted position;
+    - renumbers each phase's ``subPhases`` -> ``order`` = 1..M;
+    - assigns steps a global ``stepNumber``/``stepIndex`` (and ``step_id`` /
+      ``Step No.`` labels + ``layout.rowIndex``), with nested ``order`` kept as the
+      per-subphase sequence;
+    - reorders/renumbers the flat array to match the nested numbering by step id.
+
+    All ids are preserved, so ``phaseId`` / ``parentPhaseId`` / step-id references
+    stay valid. The function is idempotent — running it twice is a no-op.
+    """
+    if not isinstance(flow, dict):
+        return {"steps": []}
+
+    flow_out = dict(flow)
+
+    step_number_by_id: dict[str, int] = {}
+    nested_order: list[str] = []  # step ids in canonical nested order
+
+    phases = flow_out.get("phases")
+    if isinstance(phases, list) and phases:
+        sorted_phases = sorted(
+            [p for p in phases if isinstance(p, dict)],
+            key=lambda p: (_to_int_or_none(p.get("order")) or _to_int_or_none(p.get("phaseIndex")) or 0),
+        )
+        global_step = 0
+        for phase_index, phase in enumerate(sorted_phases, start=1):
+            phase["order"] = phase_index
+            phase["phaseIndex"] = phase_index
+
+            subphases = phase.get("subPhases")
+            if not isinstance(subphases, list) or not subphases:
+                continue
+            sorted_subphases = sorted(
+                [sp for sp in subphases if isinstance(sp, dict)],
+                key=lambda sp: _to_int_or_none(sp.get("order")) or 0,
+            )
+            phase["subPhases"] = sorted_subphases
+            for subphase_index, subphase in enumerate(sorted_subphases, start=1):
+                subphase["order"] = subphase_index
+                steps = subphase.get("steps")
+                if not isinstance(steps, list):
+                    continue
+                seq = 0
+                for step in steps:
+                    if not isinstance(step, dict):
+                        continue
+                    global_step += 1
+                    seq += 1
+                    _apply_step_numbering(step, global_number=global_step, nested_order=seq)
+                    sid = step.get("id")
+                    if sid is not None:
+                        step_number_by_id[str(sid)] = global_step
+                        nested_order.append(str(sid))
+        flow_out["phases"] = sorted_phases
+
+    flat_steps = flow_out.get("steps")
+    if isinstance(flat_steps, list) and flat_steps:
+        valid_flat = [s for s in flat_steps if isinstance(s, dict)]
+        if step_number_by_id:
+            # Align the flat array with the canonical nested numbering and order.
+            order_index = {sid: i for i, sid in enumerate(nested_order)}
+            valid_flat.sort(key=lambda s: order_index.get(str(s.get("id")), len(order_index)))
+            for step in valid_flat:
+                number = step_number_by_id.get(str(step.get("id")))
+                if number is not None:
+                    _apply_step_numbering(step, global_number=number, nested_order=number)
+        else:
+            # Flat-only (legacy) flow with no nested phases: renumber by position.
+            for position, step in enumerate(valid_flat, start=1):
+                _apply_step_numbering(step, global_number=position, nested_order=position)
+        flow_out["steps"] = valid_flat
+
+    return flow_out
+
+
+def _apply_step_numbering(step: dict, *, global_number: int, nested_order: int) -> None:
+    """Write contiguous numbering fields onto a single step dict in place."""
+    step["order"] = nested_order
+    step["stepIndex"] = global_number
+    step["stepNumber"] = global_number
+    step["step_id"] = f"Step: {global_number}"
+    step["Step No."] = f"Step {global_number}"
+    layout = step.get("layout")
+    if isinstance(layout, dict):
+        layout["rowIndex"] = global_number
+
+
 def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, incoming_flow: dict | None) -> dict:
     """Merge incoming flow with existing draft step identity/state.
 
@@ -628,43 +1115,62 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
         if key != ("", ""):
             existing_by_signature[key] = existing_step
 
-    merged_steps: list[dict] = []
-    id_remap: dict[str, str] = {}
-    for incoming_step in incoming_steps:
-        if not isinstance(incoming_step, dict):
+    consumed_existing: set[int] = set()
+
+    def _claim(candidate: dict | None) -> dict | None:
+        if not isinstance(candidate, dict) or id(candidate) in consumed_existing:
+            return None
+        consumed_existing.add(id(candidate))
+        return candidate
+
+    incoming_dicts = [s for s in incoming_steps if isinstance(s, dict)]
+    matches: list[dict | None] = [None] * len(incoming_dicts)
+
+    # Pass 1 — content signature (stable across regenerated ids and deletes).
+    for i, incoming_step in enumerate(incoming_dicts):
+        key = (
+            _normalize_text(_extract_step_name(incoming_step)),
+            _normalize_text(_extract_step_description(incoming_step)),
+        )
+        if key == ("", ""):
+            continue
+        candidate = existing_by_signature.get(key)
+        if candidate is not None and _step_definitions_match(candidate, incoming_step):
+            matches[i] = _claim(candidate)
+
+    # Pass 2 — positional fallback (label → number → index) for still-unmatched
+    # incoming steps, claiming only existing records not already consumed above.
+    for i, incoming_step in enumerate(incoming_dicts):
+        if matches[i] is not None:
             continue
 
-        merged_step = dict(incoming_step)
-        matched_existing: dict | None = None
-
-        incoming_label = str(merged_step.get("step_id") or merged_step.get("Step No.") or "").strip()
-        if incoming_label:
-            matched_existing = existing_by_step_label.get(_normalize_text(incoming_label))
-
-        incoming_number = _to_int_or_none(merged_step.get("stepNumber") or merged_step.get("step_number"))
+        incoming_label = str(incoming_step.get("step_id") or incoming_step.get("Step No.") or "").strip()
+        incoming_number = _to_int_or_none(incoming_step.get("stepNumber") or incoming_step.get("step_number"))
         if incoming_number is None and incoming_label:
             try:
                 m = re.search(r"(\d+)", incoming_label)
                 incoming_number = _to_int_or_none(m.group(1)) if m else None
             except Exception:
                 incoming_number = None
-        if matched_existing is None and incoming_number is not None:
-            matched_existing = existing_by_step_number.get(incoming_number)
 
-        idx = _extract_step_index(merged_step)
-        if matched_existing is None and idx is not None:
-            candidate = existing_by_index.get(idx)
-            if candidate and _step_definitions_match(candidate, merged_step):
-                matched_existing = candidate
+        candidate = None
+        if incoming_label:
+            candidate = _claim(existing_by_step_label.get(_normalize_text(incoming_label)))
+        if candidate is None and incoming_number is not None:
+            candidate = _claim(existing_by_step_number.get(incoming_number))
+        if candidate is None:
+            idx = _extract_step_index(incoming_step)
+            if idx is not None:
+                idx_candidate = existing_by_index.get(idx)
+                if idx_candidate is not None and _step_definitions_match(idx_candidate, incoming_step):
+                    candidate = _claim(idx_candidate)
+        matches[i] = candidate
 
-        if matched_existing is None:
-            key = (
-                _normalize_text(_extract_step_name(merged_step)),
-                _normalize_text(_extract_step_description(merged_step)),
-            )
-            candidate = existing_by_signature.get(key)
-            if candidate and _step_definitions_match(candidate, merged_step):
-                matched_existing = candidate
+    merged_steps: list[dict] = []
+    id_remap: dict[str, str] = {}
+    for i, incoming_step in enumerate(incoming_dicts):
+        merged_step = dict(incoming_step)
+        matched_existing = matches[i]
 
         if matched_existing:
             original_incoming_id = merged_step.get("id")
@@ -679,7 +1185,7 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
             if existing_status and (incoming_status is None or str(incoming_status).strip() == ""):
                 merged_step["status"] = existing_status
 
-            for passthrough_key in ("step_id", "step_full_name", "updated_at"):
+            for passthrough_key in ("step_full_name", "updated_at"):
                 if matched_existing.get(passthrough_key) and not merged_step.get(passthrough_key):
                     merged_step[passthrough_key] = matched_existing.get(passthrough_key)
 
@@ -688,23 +1194,33 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
     flow_out = dict(incoming_flow)
     flow_out["steps"] = merged_steps
 
-    # Keep nested v2.5 phase/subPhase step ids aligned with preserved top-level ids.
-    if id_remap:
-        try:
-            for phase in list(flow_out.get("phases") or []):
-                if not isinstance(phase, dict):
+    # Keep nested v2.5 phase/subPhase steps aligned with the preserved top-level
+    # steps: remap regenerated ids back to preserved ids and carry preserved status
+    # so the nested tree (which the frontend renders) cannot drift from the flat array.
+    preserved_status_by_id = {
+        str(step.get("id")): step.get("status")
+        for step in merged_steps
+        if step.get("id") is not None and step.get("status")
+    }
+    try:
+        for phase in list(flow_out.get("phases") or []):
+            if not isinstance(phase, dict):
+                continue
+            for subphase in list(phase.get("subPhases") or []):
+                if not isinstance(subphase, dict):
                     continue
-                for subphase in list(phase.get("subPhases") or []):
-                    if not isinstance(subphase, dict):
+                for step in list(subphase.get("steps") or []):
+                    if not isinstance(step, dict):
                         continue
-                    for step in list(subphase.get("steps") or []):
-                        if not isinstance(step, dict):
-                            continue
-                        current_id = step.get("id")
-                        if current_id is not None and str(current_id) in id_remap:
-                            step["id"] = id_remap[str(current_id)]
-        except Exception:
-            logger.debug("Failed to remap nested phase step ids", exc_info=True)
+                    current_id = step.get("id")
+                    if current_id is not None and str(current_id) in id_remap:
+                        current_id = id_remap[str(current_id)]
+                        step["id"] = current_id
+                    nested_status = step.get("status")
+                    if (nested_status is None or str(nested_status).strip() == "") and str(current_id) in preserved_status_by_id:
+                        step["status"] = preserved_status_by_id[str(current_id)]
+    except Exception:
+        logger.debug("Failed to sync nested phase steps with preserved top-level steps", exc_info=True)
 
     # Carry journey_description: prefer incoming, fall back to existing.
     incoming_desc = incoming_flow.get("journey_description")
@@ -744,7 +1260,9 @@ def merge_incoming_flow_with_existing_step_state(existing_flow: dict | None, inc
     except Exception:
         logger.debug("Failed to merge execution.stepStates for incoming flow", exc_info=True)
 
-    return flow_out
+    # Final pass: renumber phases/subphases/steps contiguously across both the
+    # nested and flat representations so a deleted middle step leaves no gap.
+    return normalize_flow_indexing(flow_out)
 
 
 def patch_draft_top_level_fields(journey_id: UUID, fields: dict) -> bool:
@@ -809,6 +1327,69 @@ def patch_draft_top_level_fields(journey_id: UUID, fields: dict) -> bool:
         return False
 
 
+def patch_draft_flow_metadata(journey_id: UUID, fields: dict) -> bool:
+    """Merge ``fields`` into the latest draft's ``flow_metadata`` and save a new draft row.
+
+    Same in-place-via-new-row pattern as :func:`patch_draft_top_level_fields`, but
+    targets the ``flow_metadata`` JSONB column. Only the provided keys are written;
+    existing keys are preserved. ``None`` values are skipped.
+    """
+    if not fields:
+        return False
+    try:
+        _jid = UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id
+    except Exception:
+        return False
+
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == _jid)
+                .order_by(
+                    desc(JourneyDraft.updated_at),
+                    desc(JourneyDraft.draft_id),
+                )
+            )
+            draft = session.exec(stmt).first()
+            if not draft:
+                return False
+
+            existing_meta = draft.flow_metadata or {}
+            if isinstance(existing_meta, str):
+                try:
+                    existing_meta = json.loads(existing_meta)
+                except Exception:
+                    existing_meta = {}
+
+            updated_meta = dict(existing_meta)
+            for k, v in fields.items():
+                if v is not None:
+                    updated_meta[k] = v
+
+            if updated_meta == existing_meta:
+                return True
+
+            new_draft = JourneyDraft(
+                journey_id=_jid,
+                project_id=draft.project_id,
+                flow_json=draft.flow_json or {},
+                execution_payload=draft.execution_payload,
+                flow_metadata=updated_meta,
+                version=1,
+                status="ACTIVE",
+                is_auto_save=True,
+                updated_at=datetime.now(timezone.utc),
+            )
+            session.add(new_draft)
+            session.commit()
+            logger.debug("patch_draft_flow_metadata: patched journey %s with keys %s", _jid, list(fields.keys()))
+            return True
+    except Exception:
+        logger.debug("patch_draft_flow_metadata failed for journey %s", journey_id, exc_info=True)
+        return False
+
+
 def persist_flow_json_and_emit_event(
     chat_id: UUID,
     project_id: UUID | None,
@@ -818,6 +1399,7 @@ def persist_flow_json_and_emit_event(
     draft_update_context: dict | None = None,
     tenant_id: str | None = None,
     ih_workflow_id: str | None = None,
+    external_ref: dict | None = None,
 ) -> tuple[UUID | None, dict | None]:
     """Create or update a journey's flow_json and return (journey_id, system_event).
 
@@ -905,7 +1487,7 @@ def persist_flow_json_and_emit_event(
                 "metadata": {
                     "event": "journey_created",
                     "journey_id": str(existing_journey_id),
-                    "message": "Journey updated successfully and event sent to browser",
+                    "message": "Journey updated successfully",
                 },
             }
             return existing_journey_id, system_event
@@ -931,9 +1513,10 @@ def persist_flow_json_and_emit_event(
             execution_payload=execution_payload,
             project_id=str(project_id) if project_id else None,
             tenant_id=tenant_id,
-            source_type="gitlab",
+            source_type=None,
             repo_config=None,
             ih_workflow_id=ih_workflow_id,
+            external_ref=external_ref,
         )
 
         new_jid = UUID(journey_dict["journey_id"])
@@ -943,7 +1526,7 @@ def persist_flow_json_and_emit_event(
             "metadata": {
                 "event": "journey_created",
                 "journey_id": str(new_jid),
-                "message": "Journey created successfully and event sent to browser",
+                "message": "Journey created successfully",
             },
         }
 
@@ -963,7 +1546,7 @@ def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: 
         flow_json=flow_json,
         project_id=str(project_id) if project_id else None,
         tenant_id=tenant_id,
-        source_type="gitlab",
+        source_type=None,
         repo_config=None,
     )
     return UUID(journey_dict["journey_id"])
@@ -1720,12 +2303,16 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
     Rules:
     - Match steps by `id` when present, otherwise by numeric `stepIndex`/`order`.
     - Classify operations into: Add, Delete, Edit, Reorder.
+        - Phase/subphase labels in output prefer human-readable *_title/title/name fields
+            (e.g., `phaseTitle`, `phase_name`, `phase.phaseName`, `subPhaseTitle`, `subphaseTitle`, `subPhase.subPhaseName`).
+    - Numeric-only and id-like phase/subphase values are not used as display labels.
+    - If no title-like label is available, fall back to "Unspecified Phase" / "Unspecified Subphase".
 
     Returns a list of strings like:
-    - Add step {Step Name} at {Step Number} position with description as {Step Description}
-    - Delete step {Step Name} at {Step Number}
-    - Edit step {Step Name} at {Step Number}: changed description from "..." to "..."
-    - Reorder step {Step Name} from {OldPos} to {NewPos}
+        - Add step {Step Name} at {Step Number} position in phase "{Phase Title}" / subphase "{Subphase Title}" with description as {Step Description}
+        - Delete step {Step Name} at {Step Number} in phase "{Phase Title}" / subphase "{Subphase Title}"
+        - Edit step {Step Name} at {Step Number} in phase "{Phase Title}" / subphase "{Subphase Title}": changed description from "..." to "..."
+        - Reorder step {Step Name} from {OldPos} to {NewPos} in phase "{Phase Title}" / subphase "{Subphase Title}"
     """
     try:
         existing_steps = list((existing_flow or {}).get("steps") or [])
@@ -1751,6 +2338,180 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
             return ""
         pos = s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order")
         return str(pos) if pos is not None else "?"
+
+    def _clean_title(v) -> str:
+        """Return human-readable title text and ignore numeric/id-like values."""
+        if v is None:
+            return ""
+        text = str(v).strip()
+        if not text:
+            return ""
+        # Skip pure numeric values like "1" or "2.0".
+        if re.fullmatch(r"\d+(?:\.\d+)?", text):
+            return ""
+        # Skip UUID-like identifiers.
+        if re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", text):
+            return ""
+        return text
+
+    def step_phase(s: dict | None) -> str:
+        if not isinstance(s, dict):
+            return ""
+        phase = s.get("phase")
+        if isinstance(phase, dict):
+            phase_name = _clean_title(phase.get("phaseName") or phase.get("title") or phase.get("name"))
+            if phase_name:
+                return phase_name
+        if isinstance(phase, str):
+            phase_name = _clean_title(phase)
+            if phase_name:
+                return phase_name
+        phase_name = _clean_title(s.get("phaseTitle") or s.get("phase_name") or s.get("phaseName"))
+        if phase_name:
+            return phase_name
+        return ""
+
+    def step_subphase(s: dict | None) -> str:
+        if not isinstance(s, dict):
+            return ""
+        subphase_obj = s.get("subPhase") or s.get("subphase")
+        if isinstance(subphase_obj, dict):
+            subphase_name = _clean_title(
+                subphase_obj.get("title")
+                or subphase_obj.get("name")
+                or subphase_obj.get("subPhaseName")
+            )
+            if subphase_name:
+                return subphase_name
+        if isinstance(subphase_obj, str):
+            subphase_name = _clean_title(subphase_obj)
+            if subphase_name:
+                return subphase_name
+
+        subphase_name = _clean_title(
+            s.get("subPhaseTitle")
+            or s.get("sub_phase_title")
+            or s.get("subPhaseName")
+            or s.get("subphaseTitle")
+            or s.get("subphase_name")
+        )
+        if subphase_name:
+            return subphase_name
+        return ""
+
+    def _build_phase_subphase_lookup(
+        flow: dict | None,
+    ) -> tuple[dict[str, tuple[str, str]], dict[int, tuple[str, str]]]:
+        by_id: dict[str, tuple[str, str]] = {}
+        by_index: dict[int, tuple[str, str]] = {}
+        if not isinstance(flow, dict):
+            return by_id, by_index
+
+        raw_phases = [p for p in list(flow.get("phases") or []) if isinstance(p, dict)]
+        for phase in raw_phases:
+            phase_name = (
+                _clean_title(
+                    phase.get("title")
+                    or phase.get("phaseTitle")
+                    or phase.get("phaseName")
+                )
+                or "Unspecified Phase"
+            )
+
+            subphases = [sp for sp in list(phase.get("subPhases") or []) if isinstance(sp, dict)]
+            if not subphases:
+                fallback_steps = [s for s in list(phase.get("steps") or []) if isinstance(s, dict)]
+                subphases = [{"title": "Unspecified Subphase", "steps": fallback_steps}]
+
+            for subphase in subphases:
+                subphase_name = (
+                    _clean_title(
+                        subphase.get("title")
+                        or subphase.get("subPhaseTitle")
+                        or subphase.get("name")
+                        or subphase.get("subPhaseName")
+                    )
+                    or "Unspecified Subphase"
+                )
+
+                for step in [s for s in list(subphase.get("steps") or []) if isinstance(s, dict)]:
+                    sid = step.get("id")
+                    if sid is not None and str(sid).strip():
+                        by_id[str(sid)] = (phase_name, subphase_name)
+                    try:
+                        idx = int(
+                            step.get("stepIndex")
+                            if step.get("stepIndex") is not None
+                            else step.get("order")
+                        )
+                        by_index[idx] = (phase_name, subphase_name)
+                    except Exception:
+                        pass
+
+        return by_id, by_index
+
+    existing_phase_by_id, existing_phase_by_index = _build_phase_subphase_lookup(existing_flow)
+    incoming_phase_by_id, incoming_phase_by_index = _build_phase_subphase_lookup(incoming_flow)
+
+    def _lookup_phase_subphase(
+        s: dict | None,
+        by_id: dict[str, tuple[str, str]],
+        by_index: dict[int, tuple[str, str]],
+    ) -> tuple[str, str]:
+        if not isinstance(s, dict):
+            return "", ""
+
+        sid = s.get("id")
+        if sid is not None and str(sid).strip():
+            found = by_id.get(str(sid))
+            if found:
+                return found
+
+        try:
+            idx = int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
+        except Exception:
+            idx = None
+        if idx is not None:
+            found = by_index.get(idx)
+            if found:
+                return found
+
+        return "", ""
+
+    def step_location(s: dict | None, fallback: dict | None = None) -> str:
+        phase = step_phase(s)
+        subphase = step_subphase(s)
+
+        if not phase or not subphase:
+            lookup_phase, lookup_subphase = _lookup_phase_subphase(
+                s,
+                incoming_phase_by_id,
+                incoming_phase_by_index,
+            )
+            if not phase:
+                phase = lookup_phase
+            if not subphase:
+                subphase = lookup_subphase
+
+        if (not phase or not subphase) and fallback is not None:
+            fallback_lookup_phase, fallback_lookup_subphase = _lookup_phase_subphase(
+                fallback,
+                existing_phase_by_id,
+                existing_phase_by_index,
+            )
+            if not phase:
+                phase = fallback_lookup_phase
+            if not subphase:
+                subphase = fallback_lookup_subphase
+
+        if not phase and fallback is not None:
+            phase = step_phase(fallback)
+        if not subphase and fallback is not None:
+            subphase = step_subphase(fallback)
+
+        phase = phase or "Unspecified Phase"
+        subphase = subphase or "Unspecified Subphase"
+        return f' in phase "{phase}" / subphase "{subphase}"'
 
     # Index existing and incoming by id where available
     existing_by_id: dict[str, dict] = {}
@@ -1815,11 +2576,13 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
             except Exception:
                 pos_in = None
             if pos_ex is not None and pos_in is not None and pos_ex != pos_in:
-                changes.append(f"Reorder step {name_in or sid} from {pos_ex} to {pos_in}")
+                location = step_location(ins, ex)
+                changes.append(f"Reorder step {name_in or sid} from {pos_ex} to {pos_in}{location}")
 
             if edits:
                 pos = step_pos(ins) or step_pos(ex)
-                changes.append(f"Edit step {name_in or sid} at {pos}: {', '.join(edits)}")
+                location = step_location(ins, ex)
+                changes.append(f"Edit step {name_in or sid} at {pos}{location}: {', '.join(edits)}")
 
     # 2) Match by numeric index for those without ids
     # Look for incoming entries that match existing_by_index
@@ -1845,7 +2608,8 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
             if desc_ex != desc_in:
                 edits.append(f"changed description from \"{desc_ex}\" to \"{desc_in}\"")
             if edits:
-                changes.append(f"Edit step {name_in or idx} at {idx}: {', '.join(edits)}")
+                location = step_location(ins, ex)
+                changes.append(f"Edit step {name_in or idx} at {idx}{location}: {', '.join(edits)}")
             # mark matched
             if ex.get("id"):
                 matched_existing_keys.add(str(ex.get("id")))
@@ -1860,10 +2624,11 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
         name = step_name(ins) or key
         pos = step_pos(ins)
         desc = step_desc(ins)
+        location = step_location(ins)
         if desc:
-            changes.append(f"Add step {name} at {pos} position with description as {desc}")
+            changes.append(f"Add step {name} at {pos} position{location} with description as {desc}")
         else:
-            changes.append(f"Add step {name} at {pos} position")
+            changes.append(f"Add step {name} at {pos} position{location}")
 
     # 4) Detect Deletes: existing items not present in incoming
     for ex in existing_steps:
@@ -1884,6 +2649,7 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
             continue
         name = step_name(ex) or key
         pos = step_pos(ex)
-        changes.append(f"Delete step {name} at {pos}")
+        location = step_location(ex)
+        changes.append(f"Delete step {name} at {pos}{location}")
 
     return changes

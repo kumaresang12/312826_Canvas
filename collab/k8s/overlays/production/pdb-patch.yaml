@@ -1,0 +1,7 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: canvas-collab
+  namespace: canvas
+spec:
+  minAvailable: 2

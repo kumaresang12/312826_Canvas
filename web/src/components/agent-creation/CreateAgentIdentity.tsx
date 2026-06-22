@@ -46,7 +46,7 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
 
   const PROTOCOL_OPTIONS: { value: AgentProtocol; label: string; description: string }[] = [
     { value: "http", label: "HTTP", description: "REST-based invocation" },
-    { value: "sdk", label: "SDK", description: "Bedrock Agent SDK" },
+    { value: "a2a", label: "A2A", description: "Agent-to-Agent" },
   ];
 
   return (
@@ -88,7 +88,8 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
               htmlFor="agent-description"
               className="agent-creation-identity__label"
             >
-              Agent Description
+              Agent Description{" "}
+              <span className="agent-creation-identity__required">*</span>
             </label>
             <div className="group relative">
               <button
@@ -124,21 +125,25 @@ const CreateAgentIdentity: React.FC<CreateAgentIdentityProps> = ({
             Select Agent Icon
           </label>
           <div className="agent-creation-identity__icons">
-            {AGENT_ICONS.map((icon) => (
-              <button
-                key={icon}
-                type="button"
-                className={`agent-creation-identity__icon-btn ${
-                  selectedIcon === icon
-                    ? "agent-creation-identity__icon-btn--selected"
-                    : ""
-                }`}
-                onClick={() => handleIconSelect(icon)}
-                aria-pressed={selectedIcon === icon}
-              >
-                <span className="agent-creation-identity__icon">{icon}</span>
-              </button>
-            ))}
+            {AGENT_ICONS.map((icon, index) => {
+              const iconName = icon.split("/").pop()?.replace(".svg", "") ?? `icon-${index + 1}`;
+              return (
+                <button
+                  key={icon}
+                  type="button"
+                  className={`agent-creation-identity__icon-btn ${
+                    selectedIcon === icon
+                      ? "agent-creation-identity__icon-btn--selected"
+                      : ""
+                  }`}
+                  onClick={() => handleIconSelect(icon)}
+                  aria-pressed={selectedIcon === icon}
+                  aria-label={`Select ${iconName} icon`}
+                >
+                  <img src={icon} alt="" aria-hidden="true" className="agent-creation-identity__icon-img" />
+                </button>
+              );
+            })}
           </div>
         </div>
 

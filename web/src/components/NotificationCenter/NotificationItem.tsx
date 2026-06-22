@@ -2,13 +2,14 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
-import { exportAndDownloadArtifact } from '../../api/artifacts-api';
-import { useCreateChatSession, useUpdateWorklistTask } from '../../api/session-api';
-import { ROUTE_PATHS } from '../../router/routes';
+import { downloadNotificationArtifact } from '../../api/artifacts-api';
+import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
+import { ROUTE_PATHS } from '../../router/paths';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
 import AppTooltip from '../AppTooltip';
 
+import { handleNotificationInviteResponse } from './inviteResponse';
 import { NotificationIcon } from './notificationIcons';
 
 /** Max description length for 2-line clamp at 14px in notification panel (~48 chars/line). */
@@ -39,15 +40,20 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const markAsUnread = useNotificationStore((s) => s.markAsUnread);
   const closePanel = useNotificationStore((s) => s.closePanel);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
+  const markInviteResponded = useNotificationStore((s) => s.markInviteResponded);
+  const respondedInviteIds = useNotificationStore((s) => s.respondedInviteIds);
   // Hide/Delete: commented per design (menu shows only Mark as read/unread). Uncomment when needed.
   // const hideNotification = useNotificationStore((s) => s.hideNotification);
   // const deleteNotification = useNotificationStore((s) => s.deleteNotification);
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const respondToCollabInvite = useRespondToCollabInvite();
   const patchWorklistTask = useUpdateWorklistTask();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isSubmittingInviteResponse, setIsSubmittingInviteResponse] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuPortalRef = useRef<HTMLDivElement>(null);
 
@@ -55,6 +61,24 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
   const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
+  const keyDetails = notification.keyDetails ?? [];
+  const keyDetailValue = (label: string): string => {
+    const target = label.trim().toLowerCase();
+    return keyDetails.find((detail) => detail.label.trim().toLowerCase() === target)?.value?.trim() ?? '';
+  };
+  const collabInviteStepId =
+    String(notification.raw?.step_id ?? '').trim() ||
+    keyDetailValue('Step ID') ||
+    keyDetailValue('Step') ||
+    String(notification.relatedObject?.id ?? '').trim();
+  const collabInviteCollabId =
+    String(notification.raw?.collab_id ?? '').trim() ||
+    keyDetailValue('Collaboration') ||
+    keyDetailValue('Collab ID');
+  const hasCollabInviteAction =
+    notification.type === 'collaboration_invited' &&
+    Boolean(collabInviteStepId && collabInviteCollabId) &&
+    !respondedInviteIds.has(notification.id);
 
   const handleClick = () => {
     if (onSelect) {
@@ -124,24 +148,20 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const handleDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!notification.exportContext) return;
-    const { artifactId, fileName, exportFormat } = notification.exportContext;
+    const { artifactId, fileName, exportFormat, bucket, storageKey } = notification.exportContext;
 
     try {
       setIsDownloading(true);
-      const format = exportFormat ?? 'json';
+      const format = exportFormat ?? 'pptx';
       const downloadFileName = fileName || `document.${format}`;
 
-      await exportAndDownloadArtifact(
+      await downloadNotificationArtifact({
         artifactId,
-        downloadFileName,
-        {
-          format,
-          options: {
-            watermark: true,
-            include_metadata: true,
-          },
-        }
-      );
+        fileName: downloadFileName,
+        exportFormat: format,
+        bucket,
+        storageKey,
+      });
 
       if (isUnread) {
         markAsRead(notification.id);
@@ -150,6 +170,30 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
       console.error('Failed to download document:', error);
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleInviteResponse = async (e: React.MouseEvent, _action: 'accept' | 'decline') => {
+    e.stopPropagation();
+    if (!hasCollabInviteAction) return;
+
+    try {
+      setIsSubmittingInviteResponse(true);
+      await handleNotificationInviteResponse({
+        action: _action,
+        hasCollabInviteAction,
+        collabInviteStepId,
+        collabInviteCollabId,
+        notificationId: notification.id,
+        isUnread,
+        respondToCollabInvite,
+        setInviteResponseToast,
+        markInviteResponded,
+        markAsRead,
+        onSuccess: () => setMenuOpen(false),
+      });
+    } finally {
+      setIsSubmittingInviteResponse(false);
     }
   };
 
@@ -304,6 +348,26 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
           >
             {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
           </button>
+        )}
+        {hasCollabInviteAction && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => handleInviteResponse(e, 'accept')}
+              disabled={isSubmittingInviteResponse}
+              className="notification-view-task-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSubmittingInviteResponse ? 'Processing…' : 'Accept'}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => handleInviteResponse(e, 'decline')}
+              disabled={isSubmittingInviteResponse}
+              className="notification-view-task-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSubmittingInviteResponse ? 'Processing…' : 'Decline'}
+            </button>
+          </div>
         )}
       </div>
     </div>

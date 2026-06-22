@@ -76,6 +76,47 @@ const INPUT_FORM_PAYLOAD = {
   },
 };
 
+const DOCUMENT_PAYLOAD = {
+  responseType: "ui",
+  uiKind: "inputForm",
+  title: "Document Preview",
+  data: {
+    fields: [
+      {
+        type: "documentViewer",
+        label: "Proposal Document",
+        url: "https://example.com/docs/sample.pdf",
+        fileName: "sample.pdf",
+      },
+    ],
+  },
+};
+
+const MULTI_DOCUMENT_PAYLOAD = {
+  responseType: "ui",
+  uiKind: "inputForm",
+  title: "Multi Document Preview",
+  data: {
+    fields: [
+      {
+        type: "documentViewer",
+        label: "Supporting Files",
+        documents: [
+          {
+            url: "https://example.com/docs/first.pdf",
+            fileName: "first.pdf",
+          },
+          {
+            url: "https://example.com/docs/second.docx",
+            fileName: "second.docx",
+            viewer: "office",
+          },
+        ],
+      },
+    ],
+  },
+};
+
 // ---------------------------------------------------------------------------
 // Parser tests
 // ---------------------------------------------------------------------------
@@ -90,7 +131,11 @@ describe("MCP parser – valid payloads", () => {
     // Button array is normalised into a single field of type "button"
     expect(parsed!.fields).toHaveLength(1);
     expect(parsed!.fields![0].type).toBe("button");
-    const buttons = parsed!.fields![0].buttons as Array<{ label?: string; action?: string; value?: string }>;
+    const buttons = parsed!.fields![0].buttons as Array<{
+      label?: string;
+      action?: string;
+      value?: string;
+    }>;
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).toMatchObject({
       label: "Generate ppt",
@@ -124,6 +169,17 @@ describe("MCP parser – valid payloads", () => {
     expect(parsed!.fields![2].type).toBe("text");
   });
 
+  it("parses document viewer fields for inline document rendering", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(toContent(DOCUMENT_PAYLOAD));
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.uiKind).toBe("inputForm");
+    expect(parsed!.fields).toHaveLength(1);
+    expect(parsed!.fields![0].type).toBe("documentViewer");
+    expect(parsed!.fields![0].url).toBe("https://example.com/docs/sample.pdf");
+  });
+
   it("treats responseType=ui + uiKind=inputForm together as inputForm", async () => {
     const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
     const parsed = parseMcpMessageContent(
@@ -149,7 +205,11 @@ describe("MCP parser – valid payloads", () => {
     );
     expect(parsed).not.toBeNull();
     expect(parsed!.uiKind).toBe("button");
-    const buttons = parsed!.fields![0].buttons as Array<{ label?: string; action?: string; value?: string }>;
+    const buttons = parsed!.fields![0].buttons as Array<{
+      label?: string;
+      action?: string;
+      value?: string;
+    }>;
     expect(buttons[0].label).toBe("Go");
   });
 
@@ -201,6 +261,35 @@ describe("MCP parser – valid payloads", () => {
     );
     expect(parsed).not.toBeNull();
     expect(getMcpFieldKey(parsed!.fields![0])).toBe("Version");
+    expect(parsed!.fields![0].required).toBe(false);
+  });
+
+  it("normalizes required to false for multiselect and checkbox fields", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+
+    const parsed = parseMcpMessageContent(
+      toContent({
+        uiKind: "inputForm",
+        data: {
+          fields: [
+            {
+              type: "multiselect",
+              label: "Drivers",
+              required: true,
+              data: [
+                { value: "0", label: "Option A" },
+                { value: "1", label: "Option B" },
+              ],
+            },
+            { type: "checkbox", label: "Accept terms", required: true },
+          ],
+        },
+      }),
+    );
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.fields![0].required).toBe(false);
+    expect(parsed!.fields![1].required).toBe(false);
   });
 
   it("rejects type=button inside inputForm fields (formField enum only allows text|multiselect)", async () => {
@@ -212,7 +301,10 @@ describe("MCP parser – valid payloads", () => {
         data: {
           fields: [
             { type: "text", label: "Topic" },
-            { type: "button", buttons: [{ label: "Submit", action: "invokeTool" }] },
+            {
+              type: "button",
+              buttons: [{ label: "Submit", action: "invokeTool" }],
+            },
           ],
         },
       }),
@@ -347,7 +439,7 @@ describe("MCP parser – invalid / rejected payloads", () => {
 // ---------------------------------------------------------------------------
 
 describe("useMcpValidator – form data validation", () => {
-  it("validates form data and reports field-level errors for required fields", async () => {
+  it("treats form input fields as optional even when upstream marks them required", async () => {
     const { useMcpValidator } = await import("../hooks/useMcpValidator");
 
     function Harness({ parsed }: { parsed: McpParsedContent | null }) {
@@ -362,13 +454,6 @@ describe("useMcpValidator – form data validation", () => {
             onClick={() => setLastValid(String(validate({ Title: "X" })))}
           >
             validate-title
-          </button>
-          <button
-            onClick={() =>
-              setLastValid(String(validate({ Title: "X", Version: "1.0" })))
-            }
-          >
-            validate-both
           </button>
           <div data-testid="errors">{JSON.stringify(fieldErrors)}</div>
           <div data-testid="lastValid">{lastValid}</div>
@@ -389,13 +474,54 @@ describe("useMcpValidator – form data validation", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: "validate-empty" }));
-    expect(screen.getByTestId("errors").textContent).toMatch(/Version|Title/i);
+    expect(screen.getByTestId("lastValid").textContent).toBe("true");
+    expect(screen.getByTestId("errors").textContent).toBe("{}");
 
     await user.click(screen.getByRole("button", { name: "validate-title" }));
-    expect(screen.getByTestId("errors").textContent).toMatch(/Version/i);
-
-    await user.click(screen.getByRole("button", { name: "validate-both" }));
     expect(screen.getByTestId("lastValid").textContent).toBe("true");
+  });
+
+  it("treats multiselect and checkbox as optional when upstream marks them required", async () => {
+    const { useMcpValidator } = await import("../hooks/useMcpValidator");
+
+    function Harness({ parsed }: { parsed: McpParsedContent | null }) {
+      const { validate, fieldErrors } = useMcpValidator(parsed);
+      const [lastValid, setLastValid] = React.useState<string>("null");
+      return (
+        <div>
+          <button onClick={() => setLastValid(String(validate({})))}>
+            validate-empty
+          </button>
+          <div data-testid="errors">{JSON.stringify(fieldErrors)}</div>
+          <div data-testid="lastValid">{lastValid}</div>
+        </div>
+      );
+    }
+
+    render(
+      <Harness
+        parsed={{
+          fields: [
+            {
+              type: "multiselect",
+              label: "Drivers",
+              required: true,
+              options: ["Option A", "Option B"],
+            },
+            {
+              type: "checkbox",
+              label: "Accept terms",
+              required: true,
+            },
+          ],
+        }}
+      />,
+    );
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "validate-empty" }));
+    expect(screen.getByTestId("lastValid").textContent).toBe("true");
+    expect(screen.getByTestId("errors").textContent).toBe("{}");
   });
 
   it("returns true (allow) when parsed is null (no schema to validate against)", async () => {
@@ -431,9 +557,7 @@ describe("McpRenderer – button-only payload", () => {
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
-          response={
-            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }
-          }
+          response={{ type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }}
         />
       </CustomMessageProvider>,
     );
@@ -454,9 +578,7 @@ describe("McpRenderer – button-only payload", () => {
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
-          response={
-            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }
-          }
+          response={{ type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }}
           onAddUserMessageOnly={onAddUserMessage}
           chatSessionId="sess-1"
           onAppendPPTArtifact={vi.fn()}
@@ -480,9 +602,7 @@ describe("McpRenderer – inputForm payload", () => {
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
-          response={
-            { type: "MCP_UI", content: toContent(INPUT_FORM_PAYLOAD) }
-          }
+          response={{ type: "MCP_UI", content: toContent(INPUT_FORM_PAYLOAD) }}
           onConfirmSubmit={vi.fn()}
         />
       </CustomMessageProvider>,
@@ -498,7 +618,7 @@ describe("McpRenderer – inputForm payload", () => {
     ).toBeTruthy();
   });
 
-  it("blocks submit when required fields are empty and shows inline errors", async () => {
+  it("allows submit when only some text inputs are filled (text fields are optional)", async () => {
     const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
       import("../components/McpRenderer"),
       import("../../contexts/CustomMessageContext"),
@@ -528,13 +648,61 @@ describe("McpRenderer – inputForm payload", () => {
     await user.type(screen.getByLabelText("Title"), "HDFC");
     await user.click(await screen.findByRole("button", { name: "Continue" }));
 
-    expect(onConfirmSubmit).not.toHaveBeenCalled();
-    expect(screen.getByText(/must have required property/i)).toBeTruthy();
-
-    await user.type(screen.getByLabelText("Version"), "1.0");
-    await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(onConfirmSubmit).toHaveBeenCalledTimes(1);
-    expect(onConfirmSubmit).toHaveBeenCalledWith("Title: HDFC\nVersion: 1.0");
+    expect(onConfirmSubmit).toHaveBeenCalledWith("Title: HDFC");
+  });
+
+  it("renders an inline iframe preview and download link for documentViewer fields", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer
+          response={{ type: "MCP_UI", content: toContent(DOCUMENT_PAYLOAD) }}
+          onConfirmSubmit={vi.fn()}
+        />
+      </CustomMessageProvider>,
+    );
+
+    const iframe = screen.getByTitle("sample.pdf") as HTMLIFrameElement;
+    expect(iframe).toBeTruthy();
+    expect(iframe.src).toContain("https://example.com/docs/sample.pdf");
+    expect(screen.getByRole("link", { name: "Download" })).toBeTruthy();
+  });
+
+  it("renders multiple documents stacked in a single viewer", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer
+          response={{
+            type: "MCP_UI",
+            content: toContent(MULTI_DOCUMENT_PAYLOAD),
+          }}
+          onConfirmSubmit={vi.fn()}
+        />
+      </CustomMessageProvider>,
+    );
+
+    const firstFrame = screen.getByTitle("first.pdf") as HTMLIFrameElement;
+    expect(firstFrame.src).toContain("https://example.com/docs/first.pdf");
+
+    const secondFrame = screen.getByTitle("second.docx") as HTMLIFrameElement;
+    expect(secondFrame.src).toContain(
+      "https://view.officeapps.live.com/op/embed.aspx?src=",
+    );
+    expect(secondFrame.src).toContain(
+      encodeURIComponent("https://example.com/docs/second.docx"),
+    );
+
+    expect(screen.queryByLabelText("File")).toBeNull();
   });
 });
 

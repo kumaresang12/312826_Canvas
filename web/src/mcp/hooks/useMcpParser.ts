@@ -23,10 +23,36 @@ export interface McpFieldConfig {
   /** API may send !placeholder for text fields */
   placeholder?: string;
   /** Button field may have data = array of { label, action, value } */
-  data?: Array<{
+  data?:
+    | Array<{
+        label?: string;
+        action?: string;
+        value?: string;
+        [key: string]: unknown;
+      }>
+    | Record<string, unknown>;
+  buttons?: Array<{
     label?: string;
     action?: string;
     value?: string;
+    [key: string]: unknown;
+  }>;
+  url?: string;
+  src?: string;
+  fileName?: string;
+  fileType?: string;
+  viewer?: "auto" | "office" | "google";
+  height?: number;
+  downloadUrl?: string;
+  documents?: Array<{
+    label?: string;
+    url?: string;
+    src?: string;
+    fileName?: string;
+    fileType?: string;
+    viewer?: "auto" | "office" | "google";
+    height?: number;
+    downloadUrl?: string;
     [key: string]: unknown;
   }>;
   [key: string]: unknown;
@@ -40,6 +66,19 @@ type ButtonItem = {
   "tool-name"?: string;
   [key: string]: unknown;
 };
+
+const OPTIONAL_FORM_FIELD_TYPES = new Set([
+  "text",
+  "password",
+  "checkbox",
+  "multiselect",
+]);
+
+/** FE always treats form input fields as optional, regardless of upstream required. */
+function clearInputFieldRequired(field: McpFieldConfig): McpFieldConfig {
+  if (!OPTIONAL_FORM_FIELD_TYPES.has(field.type)) return field;
+  return { ...field, required: false };
+}
 
 function toButtonArray(data: unknown): ButtonItem[] {
   if (Array.isArray(data)) {
@@ -93,6 +132,39 @@ function normalizeApiPayload(
     return { uiKind, fields: [], markdown, ...parsed };
   }
 
+  if (uiKind === "videoRenderer") {
+    const videos = Array.isArray((data as Record<string, unknown>)?.videos)
+      ? ((data as Record<string, unknown>).videos as Array<{
+          heading?: string;
+          url: string;
+        }>)
+      : [];
+    return { uiKind, fields: [], videos, ...parsed };
+  }
+
+  if (uiKind === "imageRenderer") {
+    const images = Array.isArray((data as Record<string, unknown>)?.images)
+      ? ((data as Record<string, unknown>).images as Array<{
+          heading?: string;
+          url: string;
+          alt?: string;
+        }>)
+      : [];
+    return { uiKind, fields: [], images, ...parsed };
+  }
+
+  // Canvas primitives — renderer reads `data` directly. Pass-through with fields=[].
+  if (
+    uiKind === "recordView" ||
+    uiKind === "table" ||
+    uiKind === "keyValueGrid" ||
+    uiKind === "composite" ||
+    uiKind === "quickActions" ||
+    uiKind === "amsticketdetails"
+  ) {
+    return { uiKind, fields: [], ...parsed };
+  }
+
   if (uiKind === "button" && data != null) {
     const buttons = toButtonArray(data);
     fields = buttons.length > 0 ? [{ type: "button", buttons }] : [];
@@ -110,16 +182,16 @@ function normalizeApiPayload(
                 f.data as Array<{ value?: string; label?: string }>
               ).map((d) => d.label ?? d.value ?? "");
             } else if (Array.isArray(f.options)) {
-              options = (f.options as Array<string | { value?: string; label?: string }>).map(
-                (o) => {
-                  if (typeof o === "string") return o;
-                  return o.label ?? o.value ?? "";
-                },
-              );
+              options = (
+                f.options as Array<string | { value?: string; label?: string }>
+              ).map((o) => {
+                if (typeof o === "string") return o;
+                return o.label ?? o.value ?? "";
+              });
             } else {
-              return f;
+              return clearInputFieldRequired(f);
             }
-            return { ...f, options };
+            return clearInputFieldRequired({ ...f, options });
           }
           if (f.type === "button" && Array.isArray(f.data)) {
             const buttons = (
@@ -140,14 +212,14 @@ function normalizeApiPayload(
             f.type === "text" &&
             (f as Record<string, unknown>)["!placeholder"] != null
           ) {
-            return {
+            return clearInputFieldRequired({
               ...f,
               placeholder: (f as Record<string, unknown>)[
                 "!placeholder"
               ] as string,
-            };
+            });
           }
-          return f;
+          return clearInputFieldRequired(f);
         })
       : [];
   }
@@ -197,7 +269,19 @@ export function isHydratedMcpAssistantPayload(content: string): boolean {
   const parsed = parseMcpMessageContent(content);
   if (!parsed) return false;
   const ui = parsed.uiKind;
-  if (ui === "inputForm" || ui === "button" || ui === "mdRenderer") return true;
+  if (
+    ui === "inputForm" ||
+    ui === "button" ||
+    ui === "mdRenderer" ||
+    ui === "recordView" ||
+    ui === "table" ||
+    ui === "keyValueGrid" ||
+    ui === "composite" ||
+    ui === "quickActions" ||
+    ui === "amsticketdetails"
+  ) {
+    return true;
+  }
   return Array.isArray(parsed.fields) && parsed.fields.length > 0;
 }
 

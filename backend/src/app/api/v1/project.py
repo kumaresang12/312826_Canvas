@@ -68,6 +68,7 @@ from app.services.project_service_new import (
     create_project,
     get_project_entity,
     is_duplicate_project_name,
+    is_chat_session_in_ask_mode,
     update_project as update_project_new,
 )
 from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse, ProjectAuditUser
@@ -121,7 +122,8 @@ PROJECT_TYPE_DROPDOWN_VALUES = [
     "Research",
     "Pre Opportunity",
     "Opportunity",
-    "Delivery"
+    "Delivery",
+    "ITSM"
 ]
 
 TEAM_MEMBERS_DROPDOWN_VALUES = [
@@ -336,9 +338,13 @@ def _emit_project_field_level_audits(
     project_id: UUID,
     current_fields: dict[str, object],
     previous_fields: dict[str, object] | None = None,
+    provided_fields: set[str] | None = None,
 ) -> None:
     is_creation = previous_fields is None
     for field_name, new_value in current_fields.items():
+        if previous_fields is not None and provided_fields is not None and field_name not in provided_fields:
+            continue
+
         if is_creation and new_value is None:
             continue
 
@@ -669,6 +675,9 @@ async def create(
     files: list[UploadFile] | None = File(None),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
+    tenant_id = ""
+    user_id = ""
+    actor_name = ""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
@@ -730,6 +739,15 @@ async def create(
             event_data={
                 "message": "Project created.",
             },
+        )
+        event_helper.fire_project_created(
+            tenant_id=tenant_id,
+            project_id=str(created_project_id),
+            project_name=payload.project_name,
+            actor_id=str(user_id),
+            actor_name=actor_name,
+            owner_user_id=str(user_id),
+            access_token=credentials.credentials if credentials else None,
         )
         _emit_project_field_level_audits(
             tenant_id=tenant_id,
@@ -827,6 +845,20 @@ async def create(
         raise
     except Exception as e:
         logger.error("Unexpected error in create project: %s", e, exc_info=True)
+        if tenant_id and user_id:
+            try:
+                event_helper.fire_project_failed(
+                    tenant_id=tenant_id,
+                    project_id="",
+                    project_name=project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    owner_user_id=str(user_id),
+                    error_message=str(e),
+                    access_token=credentials.credentials if credentials else None,
+                )
+            except Exception:
+                logger.debug("Failed to fire project.failed event for /create endpoint", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to create project",
@@ -852,6 +884,7 @@ async def create_project_handler(
     x_api_key: str | None = Header(default=None, alias="x-api-key"),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
     chat_session_id: str | None = Form(None),
+    itsm_config: str | None = Form(None),
 ):
     """Create a new project with team members.
     
@@ -871,6 +904,9 @@ async def create_project_handler(
         credentials: Authorization token
     
     """
+    tenant_id = ""
+    user_id = ""
+    actor_name = ""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         
@@ -917,6 +953,15 @@ async def create_project_handler(
             except json.JSONDecodeError as e:
                 raise ValidationError(f"team_members must be valid JSON: {str(e)}") from e
         
+        parsed_itsm_config = None
+        if itsm_config and str(itsm_config).strip():
+            try:
+                parsed_itsm_config = json.loads(itsm_config)
+                if not isinstance(parsed_itsm_config, dict):
+                    raise ValidationError("itsm_config must be a JSON object")
+            except json.JSONDecodeError as e:
+                raise ValidationError(f"itsm_config must be valid JSON: {e}") from e
+
         # Build request object
         request = CreateProjectRequest(
             project_name=project_name,
@@ -930,6 +975,7 @@ async def create_project_handler(
             models=parsed_models,
             agent_selection_policy=agent_selection_policy,
             chat_session_id=UUID(chat_session_id) if chat_session_id else None,
+            itsm_config=parsed_itsm_config,
         )
         
         # Create project
@@ -951,6 +997,15 @@ async def create_project_handler(
             event_data={
                 "message": "Project created.",
             },
+        )
+        event_helper.fire_project_created(
+            tenant_id=tenant_id,
+            project_id=str(project_id),
+            project_name=request.project_name,
+            actor_id=str(user_id),
+            actor_name=actor_name,
+            owner_user_id=str(user_id),
+            access_token=credentials.credentials if credentials else None,
         )
         _emit_project_field_level_audits(
             tenant_id=tenant_id,
@@ -1018,6 +1073,20 @@ async def create_project_handler(
                     "message": "Chat session linked to project.",
                 },
             )
+            if is_chat_session_in_ask_mode(request.chat_session_id, tenant_id):
+                emit_audit_event(
+                    event_type="project.created.from_ask_mode_session",
+                    resource_type="project",
+                    resource_id=str(project_id),
+                    tenant_id=tenant_id,
+                    user_id=str(user_id),
+                    project_id=project_id,
+                    event_data={
+                        "chat_session_id": str(request.chat_session_id),
+                        "action_type": "ask_mode_session_conversion",
+                        "message": "Project created from ask-mode session.",
+                    },
+                )
 
         return CreateProjectResponse(
             project_id=project_id,
@@ -1036,6 +1105,20 @@ async def create_project_handler(
         raise
     except Exception as e:
         logger.error("Unexpected error in create project: %s", e, exc_info=True)
+        if tenant_id and user_id:
+            try:
+                event_helper.fire_project_failed(
+                    tenant_id=tenant_id,
+                    project_id="",
+                    project_name=project_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    owner_user_id=str(user_id),
+                    error_message=str(e),
+                    access_token=credentials.credentials if credentials else None,
+                )
+            except Exception:
+                logger.debug("Failed to fire project.failed event for / endpoint", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to create project",
@@ -1189,6 +1272,7 @@ async def edit_project_handler(
     team_members: str | None = Form(None),
     models: str | None = Form(None),
     agent_selection_policy: str | None = Form(None),
+    itsm_config: str | None = Form(None),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     """Edit an existing project without context updates.
@@ -1220,6 +1304,8 @@ async def edit_project_handler(
             provided_fields.add("models")
         if agent_selection_policy is not None:
             provided_fields.add("agent_selection_policy")
+        if itsm_config is not None:
+            provided_fields.add("itsm_config")
 
         previous_team_members = (
             existing_project.get("team_members")
@@ -1289,6 +1375,15 @@ async def edit_project_handler(
                 except json.JSONDecodeError as e:
                     raise ValidationError(f"team_members must be valid JSON: {str(e)}")
 
+        parsed_itsm_config = None
+        if itsm_config is not None and str(itsm_config).strip():
+            try:
+                parsed_itsm_config = json.loads(itsm_config)
+                if not isinstance(parsed_itsm_config, dict):
+                    raise ValidationError("itsm_config must be a JSON object")
+            except json.JSONDecodeError as e:
+                raise ValidationError(f"itsm_config must be valid JSON: {e}") from e
+
         request = UpdateProjectRequest(
             project_name=normalized_project_name,
             project_type=normalized_project_type,
@@ -1300,6 +1395,7 @@ async def edit_project_handler(
             team_members=parsed_team_members,
             models=parsed_models,
             agent_selection_policy=normalized_agent_selection_policy,
+            itsm_config=parsed_itsm_config,
         )
 
         updated_project_id = update_project_new(
@@ -1326,6 +1422,7 @@ async def edit_project_handler(
             user_id=str(user_id),
             project_id=updated_project_id,
             previous_fields=previous_fields,
+            provided_fields=provided_fields,
             current_fields={
                 "project_name": request.project_name,
                 "project_type": request.project_type,
@@ -1497,9 +1594,13 @@ async def get_archived_projects(
 ):
     """Return archived (soft-deleted) projects that belong to the authenticated tenant."""
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
 
-        return list_archived_projects_for_tenant(tenant_id, project_id=project_id)
+        return list_archived_projects_for_tenant(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=project_id,
+        )
 
     except HTTPException:
         raise
@@ -1518,8 +1619,12 @@ async def get_archived_project_by_id(
 ):
     """Return a specific archived (soft-deleted) project for the authenticated tenant."""
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
-        projects = list_archived_projects_for_tenant(tenant_id=tenant_id, project_id=project_id)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+        projects = list_archived_projects_for_tenant(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=project_id,
+        )
         if not projects:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -1809,7 +1914,10 @@ async def get_project_audit_events(
     Entries are ordered most-recent first within each category.
     """
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+
+        # Reuse canonical project access checks so only project members can read audit logs.
+        get_project_entity(project_id, tenant_id, str(user_id))
 
         events_sql = """
             SELECT
@@ -2143,11 +2251,18 @@ async def update_project_by_id(
             "status": getattr(existing_project, "status", None),
         }
 
+        provided_fields = {
+            field_name
+            for field_name in request.model_fields_set
+            if field_name in previous_fields and getattr(request, field_name) is not None
+        }
+
         _emit_project_field_level_audits(
             tenant_id=tenant_id,
             user_id=str(user_id),
             project_id=updated_project_id,
             previous_fields=previous_fields,
+            provided_fields=provided_fields,
             current_fields={
                 "project_name": request.project_name,
                 "client": request.client,

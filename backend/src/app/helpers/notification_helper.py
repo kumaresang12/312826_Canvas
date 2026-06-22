@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 # Cache user lookups within a request to avoid repeated DB queries
 _user_cache: dict[tuple[str, str], Optional[str]] = {}
+_project_name_cache: dict[tuple[str, str], Optional[str]] = {}
 
 
 class Priority:
@@ -172,6 +173,48 @@ def _get_user_name(user_id: str, tenant_id: str) -> str:
         return user_id
 
 
+def _first_non_empty_string(*values: object) -> str:
+    for value in values:
+        if value is None:
+            continue
+        text = str(value).strip()
+        if text:
+            return text
+    return ""
+
+
+def _get_project_name(project_id: str, tenant_id: str) -> str:
+    cache_key = (project_id, tenant_id)
+    if cache_key in _project_name_cache:
+        return _project_name_cache[cache_key] or project_id
+
+    try:
+        from sqlmodel import select
+        from app.db.models import Project
+        from app.db.postgres import SessionLocal
+
+        session = SessionLocal()
+        try:
+            project = session.exec(
+                select(Project).where(
+                    (Project.project_id == project_id) & (Project.tenant_id == tenant_id)
+                )
+            ).first()
+            if project is not None:
+                project_name = _first_non_empty_string(getattr(project, "project_name", None))
+                if project_name:
+                    _project_name_cache[cache_key] = project_name
+                    return project_name
+            _project_name_cache[cache_key] = None
+            return project_id
+        finally:
+            session.close()
+    except Exception as e:
+        logger.debug(f"Failed to resolve project name for {project_id}: {type(e).__name__}: {e}")
+        _project_name_cache[cache_key] = None
+        return project_id
+
+
 # ---------------------------------------------------------------------------
 # Internal plumbing
 # ---------------------------------------------------------------------------
@@ -208,6 +251,19 @@ async def _publish(notifications: list, access_token: str | None = None) -> None
                         "Notification sent: type=%s recipient=%s",
                         getattr(notif, "type", "?"),
                         getattr(notif, "recipient_user_id", "?"),
+                    )
+                except httpx.HTTPStatusError as exc:
+                    logger.warning(
+                        "Notification publish failed with status type=%s status=%s url=%s",
+                        getattr(notif, "type", "?"),
+                        exc.response.status_code,
+                        str(exc.request.url),
+                    )
+                except httpx.RequestError as exc:
+                    logger.warning(
+                        "Notification publish request failed type=%s error=%s",
+                        getattr(notif, "type", "?"),
+                        str(exc),
                     )
                 except Exception:
                     logger.exception(
@@ -649,6 +705,130 @@ def fire_project_restored(
             actor_name=resolved_actor_name,
             owner_user_id=owner_user_id,
             all_member_user_ids=all_member_user_ids,
+            access_token=access_token,
+        )
+    )
+
+
+async def _notify_collaboration_invited(
+    *,
+    tenant_id: str,
+    project_id: str,
+    journey_id: str,
+    step_id: str,
+    collab_id: str | None = None,
+    invited_user_id: str,
+    inviter_user_id: str,
+    inviter_name: str,
+    project_name: str,
+    chat_title: str,
+    step_name: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        action_params = [f"project_id={project_id}"]
+        if journey_id:
+            action_params.append(f"journey_id={journey_id}")
+        if step_id:
+            action_params.append(f"step_id={step_id}")
+        if collab_id:
+            action_params.append(f"collab_id={collab_id}")
+
+        # Build detail body, handling empty strings gracefully
+        if inviter_name and project_name and step_name and chat_title:
+            detail_body = (
+                f'{inviter_name} invited you to collaborate on step "{step_name}" '
+                f'for project "{project_name}" in chat "{chat_title}". '
+            )
+        elif inviter_name and project_name and step_name:
+            detail_body = (
+                f'{inviter_name} invited you to collaborate on step "{step_name}" '
+                f'for project "{project_name}". '
+            )
+        elif inviter_name:
+            detail_body = f'{inviter_name} invited you to collaborate on a canvas step.'
+        else:
+            detail_body = "You have been invited to collaborate on a canvas step."
+
+        # Build key details, only including non-empty values
+        key_details = []
+        if project_name:
+            key_details.append(KeyDetail(label="Project", value=project_name))
+        if step_name:
+            key_details.append(KeyDetail(label="Step", value=step_name))
+        if inviter_name:
+            key_details.append(KeyDetail(label="Invited by", value=inviter_name))
+        key_details.append(KeyDetail(label="Step ID", value=step_id or ""))
+        key_details.append(KeyDetail(label="Collab ID", value=collab_id or ""))
+
+        notif = Notification(
+            title="Collaboration invitation",
+            description="You have been invited to collaborate on a canvas step.",
+            priority=Priority.HIGH,
+            type="collaboration_invited",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=invited_user_id,
+            action_url=f"/canvas/playground?{'&'.join(action_params)}",
+            action_label="Open canvas",
+            detail_body=detail_body,
+            key_details=key_details,
+            actor_name=inviter_name if inviter_name else None,
+            actor_id=inviter_user_id,
+            entity_id=step_id,
+            entity_type="journey_step",
+            tags=["collaboration", "invite"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building collaboration_invited notification")
+
+
+def fire_collaboration_invited(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    journey_id: str,
+    step_id: str,
+    step_name: str,
+    chat_title: str = "",
+    collab_id: str | None = None,
+    invited_user_id: str,
+    inviter_user_id: str,
+    inviter_name: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a collaboration_invited notification to the invited user.
+    
+    Args:
+        project_name: Resolved project name (never UUID)
+        step_name: Resolved step name (never UUID)
+        inviter_name: Resolved inviter name (never UUID)
+        
+    Note: Caller is responsible for resolving all names. If lookup fails,
+    pass a meaningful fallback like "Unknown project" rather than UUID.
+    """
+    if not _is_enabled():
+        return
+    logger.debug(
+        f"fire_collaboration_invited: inviter={inviter_name} project={project_name} "
+        f"step={step_name} chat_title={chat_title} collab_id={collab_id}"
+    )
+    _fire(
+        _notify_collaboration_invited(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            journey_id=journey_id,
+            step_id=step_id,
+            collab_id=collab_id,
+            invited_user_id=invited_user_id,
+            inviter_user_id=inviter_user_id,
+            inviter_name=inviter_name,
+            project_name=project_name,
+            chat_title=chat_title,
+            step_name=step_name,
             access_token=access_token,
         )
     )

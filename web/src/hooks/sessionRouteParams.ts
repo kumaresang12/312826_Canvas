@@ -1,12 +1,13 @@
 import type { Location, Params } from 'react-router-dom';
 
-import { ROUTE_PATHS } from '../router/routes';
+import { ROUTE_PATHS } from '../router/paths';
 
 export interface SessionLocationState {
   sessionId?: string;
   initialMessage?: string;
   initialFiles?: File[];
   combinedUserMessage?: boolean;
+  chatInitiator?: 'home' | 'new-tab' | 'journey-page';
   projectId?: string;
   project_id?: string | null;
   journey_ids?: string[];
@@ -27,12 +28,7 @@ export interface SessionRouteParams {
  */
 export function getSessionRouteParams(
   location: Location,
-  params: Params<{
-    sessionId?: string;
-    journeyId?: string;
-    projectId?: string;
-    chatSessionId?: string;
-  }>,
+  params: Params<'sessionId' | 'journeyId' | 'projectId' | 'chatSessionId'>,
   searchParams: URLSearchParams
 ): SessionRouteParams {
   const locationState = location.state as SessionLocationState | null;

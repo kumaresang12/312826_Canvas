@@ -9,6 +9,10 @@ import threading
 import time
 from functools import partial
 
+# Strong references to background build tasks — prevents asyncio GC mid-build.
+# Tasks remove themselves on completion via the done callback.
+_background_tasks: set[asyncio.Task] = set()
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -57,6 +61,121 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 security = HTTPBearer()
+
+
+_STALE_BUILD_MINUTES = 15
+
+
+def _maybe_mark_stale_build_failed(agent: dict) -> None:
+    """
+    If an agent is stuck in CREATING/PREPARING for more than _STALE_BUILD_MINUTES,
+    check whether the Lambda function was actually deployed:
+      - Active Lambda found  → recover as PREPARED (deploy succeeded, DB update was lost)
+      - No Lambda / inactive → mark as FAILED so the user can retry
+    """
+    from datetime import datetime, timedelta, timezone
+    from uuid import UUID
+    from sqlmodel import Session
+    from app.db.engine import engine
+    from app.db.models import Agent as AgentModel
+    from botocore.exceptions import ClientError
+
+    rc = agent.get("runtime_config") or {}
+    bp = rc.get("build_progress") or {}
+    updated_at_str = bp.get("updated_at") or agent.get("updated_at")
+
+    if not updated_at_str:
+        return
+
+    try:
+        updated_at = datetime.fromisoformat(str(updated_at_str))
+        if updated_at.tzinfo is None:
+            updated_at = updated_at.replace(tzinfo=timezone.utc)
+    except (ValueError, TypeError):
+        return
+
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=_STALE_BUILD_MINUTES)
+    if updated_at >= cutoff:
+        return
+
+    agent_id = agent["agent_id"]
+    function_name = f"canvas-agent-{agent_id[:8]}"
+    new_status = "FAILED"
+    deploy_url = None
+    build_error = "Build process was interrupted — please retry."
+
+    # Check Lambda — if the function is Active the deploy completed successfully.
+    try:
+        from app.services.lambda_agent_service import _get_lambda_client
+        lambda_client = _get_lambda_client()
+        config = lambda_client.get_function(FunctionName=function_name)["Configuration"]
+
+        if config.get("State") == "Active":
+            # Retrieve the function URL.
+            try:
+                url_resp = lambda_client.get_function_url_config(FunctionName=function_name)
+                deploy_url = url_resp.get("FunctionUrl")
+            except ClientError:
+                pass
+
+            if deploy_url:
+                new_status = "PREPARED"
+                build_error = None
+                logger.info(
+                    "Stale build recovered: agent %s Lambda is Active → PREPARED (url: %s)",
+                    agent_id, deploy_url,
+                )
+            else:
+                logger.warning(
+                    "Stale build: agent %s Lambda is Active but no function URL found → FAILED",
+                    agent_id,
+                )
+        else:
+            logger.warning(
+                "Stale build: agent %s Lambda state=%s → FAILED",
+                agent_id, config.get("State"),
+            )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ResourceNotFoundException":
+            logger.warning("Stale build: agent %s Lambda not found → FAILED", agent_id)
+        else:
+            logger.warning("Stale build: Lambda check failed for %s (%s) → FAILED", agent_id, exc)
+    except Exception as exc:
+        logger.warning("Stale build: Lambda check error for %s (%s) → FAILED", agent_id, exc)
+
+    try:
+        with Session(engine) as session:
+            row = session.get(AgentModel, UUID(agent_id))
+            if row and row.status in ("CREATING", "PREPARING", "UPDATING"):
+                row.status = new_status
+                row.build_error = build_error
+                row.updated_at = datetime.now(timezone.utc)
+                if deploy_url:
+                    row.deploy_url = deploy_url
+                    existing_rc = dict(row.runtime_config or {})
+                    protocol = row.protocol or existing_rc.get("protocol", "http")
+                    if protocol == "a2a":
+                        existing_rc["protocol"] = "a2a"
+                        existing_rc["type"] = "a2a"
+                        existing_rc["a2a_config"] = {
+                            "url": deploy_url,
+                            "agent_name": row.name or "",
+                        }
+                    else:
+                        existing_rc["http_config"] = {
+                            "url": f"{deploy_url}execute",
+                            "http_method": "POST",
+                            "auth": {"type": "none"},
+                            "headers": {},
+                            "timeout": 60,
+                            "message_field": "query",
+                            "response_field": "response",
+                        }
+                    row.runtime_config = existing_rc
+                session.add(row)
+                session.commit()
+    except Exception as exc:
+        logger.warning("_maybe_mark_stale_build_failed DB update failed for %s: %s", agent_id, exc)
 
 
 def _require_tenant_and_user(
@@ -193,14 +312,16 @@ async def build_agent(
             detail="Failed to initiate agent build",
         )
 
-    # Fire-and-forget — same asyncio.create_task() pattern used in notification_helper.py
-    asyncio.create_task(
+    # Fire-and-forget — keep a strong reference so the task isn't GC'd mid-build.
+    _task = asyncio.create_task(
         run_build_deploy_test_pipeline(
             agent_id=str(agent["agent_id"]),
             payload=body,
             access_token=credentials.credentials,
         )
     )
+    _background_tasks.add(_task)
+    _task.add_done_callback(_background_tasks.discard)
     return agent
 
 
@@ -235,13 +356,15 @@ async def rebuild_agent(
             detail="Failed to initiate agent rebuild",
         )
 
-    asyncio.create_task(
+    _task = asyncio.create_task(
         run_build_deploy_test_pipeline(
             agent_id=agent_id,
             payload=payload,
             access_token=credentials.credentials,
         )
     )
+    _background_tasks.add(_task)
+    _task.add_done_callback(_background_tasks.discard)
     return agent
 
 
@@ -291,6 +414,11 @@ async def build_status_stream(
                 yield f"data: {json.dumps({'type': 'failed', 'status': 'FAILED', 'error': agent.get('build_error') or 'Build failed'})}\n\n"
                 return
 
+            rc = agent.get("runtime_config") or {}
+            bp = rc.get("build_progress") or {}
+            if bp.get("step") and bp.get("message"):
+                yield f"data: {json.dumps({'type': 'status', 'step': bp['step'], 'message': bp['message']})}\n\n"
+
         q = build_events.subscribe(agent_id)
         try:
             while True:
@@ -305,6 +433,74 @@ async def build_status_stream(
             build_events.unsubscribe(agent_id, q)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@router.get(
+    "/{agent_id}/warmup",
+    summary="Ping the agent Lambda to pre-warm it before first chat",
+)
+async def agent_warmup_check(
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Sends a lightweight GET request to the agent's Lambda function URL.
+    Any HTTP response (even 404) means the Lambda container is warm and ready.
+    Lambda container images can take 10-30 s on first invocation — this endpoint
+    lets the frontend poll until the container is up before showing the chat UI.
+
+    Returns {"ready": true} when warm, {"ready": false, "reason": "..."} if still cold.
+    """
+    try:
+        tenant_id, _ = _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
+    if not agent:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+
+    rc_full = agent.get("runtime_config") or {}
+    protocol = rc_full.get("protocol", "")
+
+    # A2A agents expose a dedicated /ping health endpoint.
+    # HTTP agents: warmup via root URL.
+    # SDK/Bedrock agents: no Lambda cold-start — allow chat immediately.
+    ping_url: str | None = None
+
+    if protocol == "a2a":
+        a2a_config = rc_full.get("a2a_config") or {}
+        base_url = a2a_config.get("url") or agent.get("deploy_url") or ""
+        if base_url:
+            ping_url = base_url.rstrip("/") + "/ping"
+    else:
+        # HTTP: prefer deploy_url (base Lambda URL), fall back to stripping /execute
+        ping_url = agent.get("deploy_url")
+        if not ping_url:
+            http_config = rc_full.get("http_config") or {}
+            raw = http_config.get("url", "")
+            if raw.endswith("/execute"):
+                ping_url = raw[: -len("/execute")] + "/"
+            elif raw:
+                ping_url = raw.rstrip("/") + "/"
+
+    if not ping_url:
+        # SDK/Bedrock agent or no URL yet — no Lambda warmup needed.
+        return {"ready": True, "reason": "no_warmup_needed"}
+
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=35.0, follow_redirects=True) as client:
+            await client.get(
+                ping_url,
+                headers={"Authorization": f"Bearer {credentials.credentials}"},
+            )
+        return {"ready": True}
+    except httpx.TimeoutException:
+        return {"ready": False, "reason": "timeout"}
+    except Exception as exc:
+        logger.warning("Warmup ping failed for agent %s: %s", agent_id, exc)
+        return {"ready": False, "reason": "error"}
 
 
 @router.post(
@@ -333,7 +529,18 @@ async def execute_agent(
     session_id = body.session_id or f"canvas-{agent_id[:8]}"
 
     try:
-        if rc.get("protocol") == "http":
+        protocol = rc.get("protocol")
+        if protocol == "a2a":
+            result = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: http_agent_service.invoke_a2a_agent_sync(
+                    url=rc["a2a_config"]["url"],
+                    message=body.message,
+                    session_id=session_id,
+                    access_token=credentials.credentials,
+                ),
+            )
+        elif protocol == "http":
             result = await asyncio.get_event_loop().run_in_executor(
                 None,
                 lambda: http_agent_service.invoke_http_agent_sync(
@@ -344,6 +551,7 @@ async def execute_agent(
                 ),
             )
         else:
+            # SDK / Bedrock (legacy)
             result = await asyncio.get_event_loop().run_in_executor(
                 None,
                 lambda: sdk_agent_service.invoke_bedrock_agent_sync(
@@ -359,6 +567,7 @@ async def execute_agent(
             status="success",
             output=result["output"],
             execution_time=result["elapsed"],
+            tool_calls=result.get("tool_calls") or [],
         )
     except Exception as exc:
         logger.error("Agent execute error [%s]: %s", agent_id, exc, exc_info=True)
@@ -396,14 +605,30 @@ async def chat_with_agent(
     session_id = body.session_id or f"canvas-{agent_id[:8]}"
     result_queue: queue.Queue = queue.Queue()
 
-    if rc.get("protocol") == "http":
+    protocol = rc.get("protocol")
+    if protocol == "a2a":
+        threading.Thread(
+            target=http_agent_service.invoke_a2a_agent_streaming,
+            args=(rc["a2a_config"]["url"], body.message, session_id, result_queue),
+            kwargs={
+                "access_token": credentials.credentials,
+                "context_id": body.a2a_context_id,
+                "history": [{"role": m.role, "content": m.content} for m in body.history],
+            },
+            daemon=True,
+        ).start()
+    elif protocol == "http":
         threading.Thread(
             target=http_agent_service.invoke_http_agent_streaming,
             args=(rc["http_config"], body.message, session_id, result_queue),
-            kwargs={"access_token": credentials.credentials},
+            kwargs={
+                "access_token": credentials.credentials,
+                "history": [{"role": m.role, "content": m.content} for m in body.history],
+            },
             daemon=True,
         ).start()
     else:
+        # SDK / Bedrock (legacy)
         threading.Thread(
             target=sdk_agent_service.invoke_bedrock_agent_streaming,
             args=(
@@ -428,6 +653,12 @@ async def chat_with_agent(
                     logger.error("Agent chat stream error [%s]: %s", agent_id, item)
                     yield f"data: {json.dumps({'type': 'error', 'content': str(item)})}\n\n"
                     break
+                if isinstance(item, dict) and "__a2a_context_id__" in item:
+                    yield f"data: {json.dumps({'type': 'a2a_context', 'context_id': item['__a2a_context_id__']})}\n\n"
+                    continue
+                if isinstance(item, dict) and "__tool_calls__" in item:
+                    yield f"data: {json.dumps({'type': 'tool_calls', 'tool_calls': item['__tool_calls__']})}\n\n"
+                    continue
                 yield f"data: {json.dumps({'type': 'content', 'content': item})}\n\n"
         finally:
             yield "data: [DONE]\n\n"
@@ -462,7 +693,7 @@ def publish_agent(
             detail=f"Agent is not ready to publish (status={agent.get('status')})",
         )
     mark_agent_published(agent_id)
-    agent["status"] = "published"
+    agent["status"] = "PUBLISHED"
     return agent
 
 
@@ -538,6 +769,13 @@ def get_agent(
     agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
     if agent is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+
+    # If the agent is stuck in a building state with stale progress, mark it failed
+    # so the frontend can surface a meaningful error rather than spinning forever.
+    if agent.get("status") in ("CREATING", "PREPARING", "UPDATING"):
+        _maybe_mark_stale_build_failed(agent)
+        agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id) or agent
+
     return agent
 
 
@@ -557,6 +795,15 @@ def list_agents(
 
     try:
         agents = list_agents_for_tenant(tenant_id=tenant_id, user_id=user_id)
+
+        # Resolve any agents stuck in a building state before returning.
+        building_statuses = {"CREATING", "PREPARING", "UPDATING"}
+        stuck = [a for a in agents if a.get("status") in building_statuses]
+        if stuck:
+            for agent in stuck:
+                _maybe_mark_stale_build_failed(agent)
+            agents = list_agents_for_tenant(tenant_id=tenant_id, user_id=user_id)
+
         return agents
     except AppException as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message)
@@ -586,7 +833,6 @@ async def upload_knowledge_file(
     try:
         artifact_service = ArtifactService()
 
-        # Validate file type and count
         content_type = file.content_type or "application/octet-stream"
         validation_content_type = resolve_content_type_for_validation(
             file.filename,
@@ -595,16 +841,14 @@ async def upload_knowledge_file(
         validate_file_count(1)
         validate_file_type_allowed(file.filename, content_type)
 
-        # Read and validate file content
         file_content = await read_upload_file_bytes(file)
         validate_file_content(file_content, validation_content_type)
 
-        # Upload to MinIO with agent knowledge base path (no chat_id)
         filename = file.filename or "unnamed"
         object_path = build_object_path(
             tenant_id,
-            None,  # No project_id
-            f"agent-knowledge-base/{user_id}",  # Use agent-specific path
+            None,
+            f"agent-knowledge-base/{user_id}",
             filename,
         )
 
@@ -615,7 +859,6 @@ async def upload_knowledge_file(
             len(file_content),
         )
 
-        # Upload to MinIO
         loop = asyncio.get_running_loop()
         tmp_file = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)
         tmp_file.write(file_content)
@@ -634,7 +877,6 @@ async def upload_knowledge_file(
                 ),
             )
 
-            # Upload to Enterprise Memory
             tmp_file.seek(0)
             em_response = await artifact_service._send_to_enterprise_memory(
                 access_token=credentials.credentials,
@@ -642,7 +884,6 @@ async def upload_knowledge_file(
                 files=[(tmp_file, filename, content_type)],
             )
 
-            # Extract ingestion_id from EM response
             ingestion_id = artifact_service._extract_ingestion_id(em_response) if em_response else None
 
             if not ingestion_id:

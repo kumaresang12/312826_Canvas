@@ -16,7 +16,7 @@ import {
   useCreateChatSession,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from '../router/paths';
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 
@@ -239,12 +239,20 @@ const industryOptions: MultiSelectOption<IndustryFilter>[] = industries.map(
 const sellerRoleOptions: MultiSelectOption<SellerRoleFilter>[] =
   sellerRoles.map((role) => ({ value: role, label: role }));
 
+const buyerPersonaPartners: ReinventionPartnerFilter[] = buyerPersonaGroups.map(
+  (group) => group.partner,
+);
+
 // Card item type for prompt library cards (both prompt and journey)
 type PromptLibraryCardItem = {
   promptId: string;
   templateId?: string;
   promptName: string;
   prompt: string;
+  mode: "ask" | "agent";
+  industryChips: string[];
+  sellerRoleChips: string[];
+  buyerPersonaChips: string[];
   industry: IndustryFilter;
   reinventionPartner: ReinventionPartnerFilter;
   sellerRole: SellerRoleFilter;
@@ -254,7 +262,12 @@ type PromptLibraryCardItem = {
 };
 
 const getPromptCardChips = (item: PromptLibraryCardItem): string[] => {
-  return [item.reinventionPartner, item.sellerRole, item.industry];
+  const chips = [
+    ...item.sellerRoleChips,
+    ...item.industryChips,
+    ...item.buyerPersonaChips,
+  ];
+  return Array.from(new Set(chips));
 };
 
 const isIndustryFilter = (value: string): value is IndustryFilter =>
@@ -283,31 +296,54 @@ const _resolveFirstString = (value: unknown): string => {
   return resolveStringValue(value[0], "");
 };
 
+const getUniqueNonEmpty = (values: Array<string | null | undefined>): string[] => {
+  const normalizedValues = values
+    .map((value) => value?.trim() ?? "")
+    .filter((value) => value.length > 0);
+  return Array.from(new Set(normalizedValues));
+};
+
 const mapJourneyTemplateToCardItem = (
   item: JourneyTemplateItem,
 ): PromptLibraryCardItem => {
-  const industry = item.industry[0];
-  const buyerPersonaData = item.buyer_persona?.[0];
-  const reinventionPartner = buyerPersonaData?.group || "";
-  const sellerRole = item.role[0];
-  const cxoPersonas = buyerPersonaData?.cxo_level || [];
-  const vpPersonas = buyerPersonaData?.vp_level || [];
+  const normalizedRoles = getUniqueNonEmpty(item.role);
+  const normalizedIndustries = getUniqueNonEmpty(item.industry);
+  const normalizedBuyerPersonaGroups = getUniqueNonEmpty(
+    (item.buyer_persona || []).map((persona) => persona.group),
+  );
+  const normalizedCxoPersonas = getUniqueNonEmpty(
+    (item.buyer_persona || []).flatMap((persona) => persona.cxo_level || []),
+  );
+  const normalizedVpPersonas = getUniqueNonEmpty(
+    (item.buyer_persona || []).flatMap((persona) => persona.vp_level || []),
+  );
+
+  const industry = normalizedIndustries.find(isIndustryFilter) || "Others";
+  const reinventionPartner =
+    normalizedBuyerPersonaGroups.find(isReinventionPartnerFilter) ||
+    "Industry and Enterprise";
+  const sellerRole = normalizedRoles.find(isSellerRoleFilter) || "CAL";
+  const variant = item.template_type === "prompt" ? "prompt" : "journey";
+  const mode = item.mode === "ask" ? "ask" : "agent";
 
   return {
     promptId: resolveStringValue(item.template_id, ""),
     templateId: resolveStringValue(item.template_id, ""),
     promptName: item.title,
     prompt: item.template_prompt,
-    industry: industry && isIndustryFilter(industry) ? industry : "Others",
-    reinventionPartner:
-      reinventionPartner && isReinventionPartnerFilter(reinventionPartner)
-        ? reinventionPartner
-        : "Industry and Enterprise",
-    sellerRole:
-      sellerRole && isSellerRoleFilter(sellerRole) ? sellerRole : "CAL",
-    cxoPersonas: cxoPersonas,
-    vpPersonas: vpPersonas,
-    variant: item.template_type === "prompt" ? "prompt" : "journey",
+    mode,
+    industryChips: normalizedIndustries.length > 0 ? normalizedIndustries : [industry],
+    sellerRoleChips: normalizedRoles.length > 0 ? normalizedRoles : [sellerRole],
+    buyerPersonaChips:
+      normalizedBuyerPersonaGroups.length > 0
+        ? normalizedBuyerPersonaGroups
+        : [reinventionPartner],
+    industry,
+    reinventionPartner,
+    sellerRole,
+    cxoPersonas: normalizedCxoPersonas,
+    vpPersonas: normalizedVpPersonas,
+    variant,
   };
 };
 
@@ -465,7 +501,13 @@ const BuyerPersonaDropdown = ({
     };
   }, []);
 
-  const selectedCount = selectedValues.length;
+  const selectedPartnerCount = buyerPersonaPartners.filter((partner) =>
+    selectedValues.includes(partner),
+  ).length;
+  const selectedChildCount = selectedValues.length - selectedPartnerCount;
+  const allPartnersSelected = selectedPartnerCount === buyerPersonaPartners.length;
+  const activeSelectedCount =
+    allPartnersSelected && selectedChildCount === 0 ? 0 : selectedValues.length;
 
   const toggleValue = (value: string): void => {
     const nextValues = selectedValues.includes(value)
@@ -488,12 +530,12 @@ const BuyerPersonaDropdown = ({
           <span className="prompt-library-multiselect-label">
             Buyer Persona
           </span>
-          {selectedCount > 0 && (
+          {activeSelectedCount > 0 && (
             <span
               className="prompt-library-multiselect-count"
               aria-hidden="true"
             >
-              {formatFilterCount(selectedCount)}
+              {formatFilterCount(activeSelectedCount)}
             </span>
           )}
         </span>
@@ -502,6 +544,25 @@ const BuyerPersonaDropdown = ({
 
       {isOpen && (
         <div className="prompt-library-multiselect-menu" role="listbox">
+          <button
+            type="button"
+            className="prompt-library-multiselect-option"
+            onClick={() =>
+              onApply(
+                allPartnersSelected && selectedChildCount === 0
+                  ? []
+                  : buyerPersonaPartners,
+              )
+            }
+          >
+            <span
+              className={`prompt-library-option-checkbox ${allPartnersSelected && selectedChildCount === 0 ? "is-checked" : ""}`}
+            >
+              {allPartnersSelected && selectedChildCount === 0 ? "✓" : ""}
+            </span>
+            <span>All</span>
+          </button>
+
           {buyerPersonaGroups.map((group) => {
             const activeLevel = levelByPartner[group.partner];
             const levelOptions = group.levels[activeLevel];
@@ -609,7 +670,7 @@ const PromptLibrary: React.FC = () => {
     React.useState<IndustryFilter[]>(industries);
   const [selectedBuyerPersonas, setSelectedBuyerPersonas] = React.useState<
     string[]
-  >([]);
+  >(buyerPersonaPartners);
   const [selectedSellerRoles, setSelectedSellerRoles] =
     React.useState<SellerRoleFilter[]>(sellerRoles);
   const [debouncedActiveTab, setDebouncedActiveTab] =
@@ -617,7 +678,7 @@ const PromptLibrary: React.FC = () => {
   const [debouncedSelectedIndustries, setDebouncedSelectedIndustries] =
     React.useState<IndustryFilter[]>(industries);
   const [debouncedSelectedBuyerPersonas, setDebouncedSelectedBuyerPersonas] =
-    React.useState<string[]>([]);
+    React.useState<string[]>(buyerPersonaPartners);
   const [debouncedSelectedSellerRoles, setDebouncedSelectedSellerRoles] =
     React.useState<SellerRoleFilter[]>(sellerRoles);
   const [searchValue, setSearchValue] = React.useState("");
@@ -703,37 +764,41 @@ const PromptLibrary: React.FC = () => {
     }
 
     // Add buyer persona filters
-    if (debouncedSelectedBuyerPersonas.length > 0) {
-      // Check if any selected values are groups
-      const selectedGroups = debouncedSelectedBuyerPersonas.filter((p) =>
-        buyerPersonaGroups.some((g) => g.partner === p),
+    if (
+      debouncedSelectedBuyerPersonas.length > 0 &&
+      debouncedSelectedBuyerPersonas.length !== buyerPersonaPartners.length
+    ) {
+      const buyerPersonaGroupNames = new Set<string>(buyerPersonaPartners);
+      const cxoPersonaValues = new Set(
+        buyerPersonaGroups.flatMap((group) => group.levels["CxO Level"]),
+      );
+      const vpPersonaValues = new Set(
+        buyerPersonaGroups.flatMap((group) => group.levels["VP Level"]),
+      );
+
+      const selectedGroups = debouncedSelectedBuyerPersonas.filter((value) =>
+        buyerPersonaGroupNames.has(value),
       );
       const selectedPersonas = debouncedSelectedBuyerPersonas.filter(
-        (p) => !buyerPersonaGroups.some((g) => g.partner === p),
+        (value) => !buyerPersonaGroupNames.has(value),
+      );
+      const selectedCxoLevels = selectedPersonas.filter((value) =>
+        cxoPersonaValues.has(value),
+      );
+      const selectedVpLevels = selectedPersonas.filter((value) =>
+        vpPersonaValues.has(value),
       );
 
       if (selectedGroups.length > 0) {
-        params.buyerPersonaGroup = selectedGroups[0];
+        params.buyerPersonaGroup = selectedGroups;
       }
 
-      if (selectedPersonas.length > 0) {
-        const persona = selectedPersonas[0];
-        // Try to infer if it's CxO or VP level
-        const groupForPersona = buyerPersonaGroups.find((g) =>
-          g.levels["CxO Level"].includes(persona),
-        );
-        if (groupForPersona) {
-          params.cxoLevel = persona;
-          params.buyerPersonaGroup = groupForPersona.partner;
-        } else {
-          params.vpLevel = persona;
-          const groupForVp = buyerPersonaGroups.find((g) =>
-            g.levels["VP Level"].includes(persona),
-          );
-          if (groupForVp) {
-            params.buyerPersonaGroup = groupForVp.partner;
-          }
-        }
+      if (selectedCxoLevels.length > 0) {
+        params.cxoLevel = selectedCxoLevels;
+      }
+
+      if (selectedVpLevels.length > 0) {
+        params.vpLevel = selectedVpLevels;
       }
     }
 
@@ -802,9 +867,13 @@ const PromptLibrary: React.FC = () => {
     selectedIndustries.length === industries.length
       ? 0
       : selectedIndustries.length;
+  const activeBuyerPersonaFilterCount =
+    selectedBuyerPersonas.length === buyerPersonaPartners.length
+      ? 0
+      : selectedBuyerPersonas.length;
 
   const totalSelectedFilters =
-    selectedBuyerPersonas.length +
+    activeBuyerPersonaFilterCount +
     activeRoleFilterCount +
     activeIndustryFilterCount;
   const hasActiveSearch = searchValue.trim().length > 0;
@@ -844,7 +913,7 @@ const PromptLibrary: React.FC = () => {
       const navState = {
         sessionId: response.chat_id,
         initialMessage: prompt.prompt,
-        askMode: false,
+        askMode: prompt.mode === "ask",
         ...(prompt.variant === "journey" &&
           prompt.templateId && { templateId: prompt.templateId }),
       };
@@ -861,10 +930,10 @@ const PromptLibrary: React.FC = () => {
   };
 
   const handleClearAllFilters = (): void => {
-    setSelectedBuyerPersonas([]);
+    setSelectedBuyerPersonas(buyerPersonaPartners);
     setSelectedSellerRoles(sellerRoles);
     setSelectedIndustries(industries);
-    setDebouncedSelectedBuyerPersonas([]);
+    setDebouncedSelectedBuyerPersonas(buyerPersonaPartners);
     setDebouncedSelectedSellerRoles(sellerRoles);
     setDebouncedSelectedIndustries(industries);
     setDebouncedActiveTab(activeTab);

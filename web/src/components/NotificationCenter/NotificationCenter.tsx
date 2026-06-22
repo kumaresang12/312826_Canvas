@@ -347,7 +347,9 @@ export function NotificationCenter() {
               )}
             </div>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col self-stretch bg-[var(--color-bg-white)]">
-              <NotificationDetail notification={selectedNotification} />
+              <NotificationDetail
+                notification={selectedNotification}
+              />
             </div>
           </div>
       </div>
@@ -499,7 +501,10 @@ export function NotificationCenter() {
           <div className="pt-1 pb-0">
             <div className="notification-center-card">
               {notifications.map((n) => (
-                <NotificationItem key={n.id} notification={n} />
+                <NotificationItem
+                  key={n.id}
+                  notification={n}
+                />
               ))}
               {hasMore && (
                 <button

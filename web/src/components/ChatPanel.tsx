@@ -16,19 +16,29 @@ import { LuChevronRight } from "react-icons/lu";
 
 import {
   API_BASE_URL,
+  postHitlResponse,
+  useAddChatHistoryProjectContext,
+  useGetChatSessionHistory,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
+  useRemoveChatHistoryProjectContext,
   useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
+import { useHitlStore } from "../stores/useHitlStore";
+import { authFetch } from "../api/auth-fetch";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
-import { getAccessToken } from "../auth/authUtils";
 import {
+  emitAssistantThinkingStart,
+  emitAssistantThinkingStop,
   isEventForActiveChat,
   type ChatScopedEventDetail,
 } from "../events/chatEvents";
 import type { ChatMessage, FileUploadItem } from "../hooks/useSession";
+import { maskSecrets } from "../chat/utils/secretMasking";
+import { useSecureChatInput } from "../chat/hooks/useSecureChatInput";
+import SecretMaskedNotification from "./chat/SecretMaskedNotification";
 import arrowClose from "../icons/arrow-close.svg";
 import thumbsDownFilledIcon from "../icons/thumbs-down-filled.svg";
 import thumbsDownIcon from "../icons/thumbs-down.svg";
@@ -37,7 +47,10 @@ import thumbsUpIcon from "../icons/thumbs-up.svg";
 import copyIcon from "../icons/copy.svg";
 import downloadIcon from "../icons/download.svg";
 import fileIcon from "../icons/file.svg";
+import correctIcon from "../icons/correct.svg";
+import folderCheckIcon from "../icons/folder-check.svg";
 import loaderIcon from "../icons/loader.svg";
+import startNewChatIcon from "../icons/StartNewChat.svg";
 import plusIcon from "../icons/plus.svg";
 import sendIcon from "../icons/send.svg";
 // import sendIcon from '../icons/send.svg';
@@ -49,6 +62,7 @@ import { FormMessagePlugin } from "../llm-form-engine/FormMessagePlugin";
 import { GlobalMetadataSubmit } from "../llm-form-engine/GlobalMetadataSubmit";
 import { isMetadataSingleHiddenOnly } from "../llm-form-engine/streamMetadataDetector";
 import { useMetadataFormStore } from "../llm-form-engine/useMetadataFormStore";
+import { handleCanvasPayload } from "../mcp/utils/canvasOrchestrator";
 import { McpRenderer } from "../mcp/components/McpRenderer";
 import {
   useCanvasSessionStore,
@@ -66,6 +80,7 @@ import {
 
 import BrainModelMenu from "./BrainModelMenu";
 import AppTooltip from "./AppTooltip";
+import { LinkCard } from "./chat/LinkCard";
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
@@ -122,6 +137,39 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
+
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
+function normalizeMessageText(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
+}
+
+const COLLAB_CHAT_LOCK_REASON =
+  "This chat is collaboration-only. Sending messages is disabled for collab-chat sessions.";
+const COLLAB_CHAT_LOCK_PLACEHOLDER =
+  "Messaging is disabled for collaboration chat";
+
+function resolveDocExportTool(toolName?: string): "ppt" | "word" | null {
+  if (!toolName) return null;
+  const lower = toolName.toLowerCase();
+  if (/(word|docx|generate-word|generate-doc)/.test(lower)) return "word";
+  if (/(ppt|powerpoint|generate-ppt)/.test(lower)) return "ppt";
+  return null;
+}
+
+function getDocExportThinkingText(toolName?: string): string {
+  const exportTool = resolveDocExportTool(toolName);
+  if (exportTool === "word") {
+    return "Your Document is getting ready. Once it's done, we'll notify you.";
+  }
+  return "Your PPT is getting ready. Once it's done, we'll notify you.";
+}
+
 function getFileTypeLabel(ext: string): string {
   const lower = ext.toLowerCase();
   if (["pdf"].includes(lower)) return "PDF";
@@ -141,12 +189,43 @@ function getArtifactTypeLabel(artifactType: string): string {
   return lower.toUpperCase();
 }
 
+function isWordArtifactType(artifactType: string): boolean {
+  const lower = artifactType.toLowerCase();
+  return ["doc", "docx", "word"].includes(lower);
+}
+
+const VIEWABLE_FILE_EXTENSIONS = new Set([
+  "pdf",
+  "doc",
+  "docx",
+  "xls",
+  "xlsx",
+  "xlsm",
+  "xlsb",
+  "csv",
+  "ppt",
+  "pptx",
+  "html",
+  "htm",
+  "bpmn",
+  "txt",
+]);
+
+function isViewableFileType(fileType?: string): boolean {
+  if (!fileType) return false;
+  return VIEWABLE_FILE_EXTENSIONS.has(fileType.toLowerCase());
+}
+
+function resolveDocumentViewerMode(fileType?: string): "auto" | "office" {
+  return isWordArtifactType(fileType ?? "") ? "office" : "auto";
+}
+
 /** Trigger force-download from a URL (fetch → blob → object URL) so file downloads to PC instead of opening in new tab */
 async function forceDownloadFromUrl(
   url: string,
   fileName: string,
 ): Promise<void> {
-  const res = await fetch(url, { mode: "cors" });
+  const res = await fetch(url, { mode: "cors", credentials: "include" });
   if (!res.ok) throw new Error(`Download failed: ${res.status}`);
   const blob = await res.blob();
   const blobUrl = URL.createObjectURL(blob);
@@ -182,31 +261,25 @@ const ArtifactCard: React.FC<{
 }) => {
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
+  const [openingViewer, setOpeningViewer] = useState(false);
 
   const displayName =
     fileName || `Generated ${getArtifactTypeLabel(artifactType)}`;
   const typeLabel = getArtifactTypeLabel(artifactType);
+  const normalizedArtifactType = artifactType.toLowerCase();
+  const canViewFile = isViewableFileType(normalizedArtifactType);
 
-  const handleDownload = useCallback(async () => {
-    setDownloading(true);
-    try {
-      let downloadUrl = url;
-      if (!downloadUrl && minioBucketName && documentPath && chatSessionId) {
-        const { presigned_url } = await getPresignedArtifactUrl({
-          chat_id: chatSessionId,
-          bucket_name: minioBucketName,
-          document_path: documentPath,
-          ...(projectId ? { project_id: projectId } : {}),
-        });
-        downloadUrl = presigned_url;
-      }
-      if (!downloadUrl) return;
-      window.open(downloadUrl, "_blank", "noopener,noreferrer");
-    } catch {
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
-    } finally {
-      setDownloading(false);
-    }
+  const resolveArtifactUrl = useCallback(async (): Promise<string | null> => {
+    if (url) return url;
+    if (!minioBucketName || !documentPath || !chatSessionId) return null;
+
+    const { presigned_url } = await getPresignedArtifactUrl({
+      chat_id: chatSessionId,
+      bucket_name: minioBucketName,
+      document_path: documentPath,
+      ...(projectId ? { project_id: projectId } : {}),
+    });
+    return presigned_url;
   }, [
     url,
     minioBucketName,
@@ -216,17 +289,84 @@ const ArtifactCard: React.FC<{
     getPresignedArtifactUrl,
   ]);
 
+  const handleDownload = useCallback(async () => {
+    setDownloading(true);
+    try {
+      const downloadUrl = await resolveArtifactUrl();
+      if (!downloadUrl) return;
+      try {
+        await forceDownloadFromUrl(downloadUrl, displayName);
+      } catch {
+        window.open(downloadUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch {
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+    } finally {
+      setDownloading(false);
+    }
+  }, [resolveArtifactUrl, url, displayName]);
+
+  const handleCardClick = useCallback(async () => {
+    if (!canViewFile) return;
+    setOpeningViewer(true);
+    try {
+      const resolvedUrl = await resolveArtifactUrl();
+      if (!resolvedUrl) return;
+      if (!chatSessionId) {
+        window.open(resolvedUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+      handleCanvasPayload(chatSessionId, {
+        uiKind: "documentViewer",
+        id: `mcp-document-viewer-${messageId}`,
+        title: displayName,
+        tabMode: "new",
+        data: {
+          label: displayName,
+          url: resolvedUrl,
+          fileName: displayName,
+          fileType: normalizedArtifactType,
+          viewer: resolveDocumentViewerMode(normalizedArtifactType),
+          downloadUrl: resolvedUrl,
+          height: 560,
+        },
+      });
+    } finally {
+      setOpeningViewer(false);
+    }
+  }, [
+    canViewFile,
+    resolveArtifactUrl,
+    chatSessionId,
+    messageId,
+    displayName,
+    normalizedArtifactType,
+  ]);
+
   return (
     <div
       className="app-chat__message app-chat__message--assistant"
       role="article"
       key={messageId}
     >
-      <div className="pptCard">
+      <div className={`pptCard ${canViewFile ? "pptCard--with-link" : ""}`}>
         <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
         <div className="pptCard__text">
           <div className="pptTitle">{displayName}</div>
           <div className="pptSub">{typeLabel}</div>
+          {canViewFile && (
+            <button
+              type="button"
+              className="fileBubble__link"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleCardClick();
+              }}
+              disabled={openingViewer}
+            >
+              {openingViewer ? "Opening..." : "View file"}
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -235,7 +375,7 @@ const ArtifactCard: React.FC<{
             e.stopPropagation();
             void handleDownload();
           }}
-          disabled={downloading}
+          disabled={downloading || openingViewer}
         >
           {downloading ? (
             <div className="pptCard__download-loader">
@@ -273,11 +413,36 @@ const FileBubbleWithDownload: React.FC<{
 }> = ({ file: f, chatSessionId, projectId }) => {
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
+  const [openingViewer, setOpeningViewer] = useState(false);
 
   const hasDirectDownload = Boolean(f.downloadUrl);
   const hasMinioDownload = Boolean(
     f.minioBucketName && f.documentPath && chatSessionId,
   );
+  const fileExt = f.fileName.split(".").pop()?.toLowerCase() ?? "";
+  const canViewFile = isViewableFileType(fileExt);
+  const canViewInDocViewer =
+    !f.uploading && (hasDirectDownload || hasMinioDownload);
+
+  const resolveFileUrl = useCallback(async (): Promise<string | null> => {
+    if (f.downloadUrl) return f.downloadUrl;
+    if (!chatSessionId || !f.minioBucketName || !f.documentPath) return null;
+
+    const { presigned_url } = await getPresignedArtifactUrl({
+      chat_id: chatSessionId,
+      bucket_name: f.minioBucketName,
+      document_path: f.documentPath,
+      ...(projectId ? { project_id: projectId } : {}),
+    });
+    return presigned_url;
+  }, [
+    f.downloadUrl,
+    chatSessionId,
+    f.minioBucketName,
+    f.documentPath,
+    getPresignedArtifactUrl,
+    projectId,
+  ]);
 
   const runMinioDownload = useCallback(async () => {
     if (!chatSessionId || !f.minioBucketName || !f.documentPath) return;
@@ -307,8 +472,52 @@ const FileBubbleWithDownload: React.FC<{
     void runMinioDownload();
   }, [runMinioDownload]);
 
+  const handleViewFile = useCallback(async () => {
+    if (!canViewInDocViewer || !canViewFile) return;
+
+    setOpeningViewer(true);
+    try {
+      const resolvedUrl = await resolveFileUrl();
+      if (!resolvedUrl) return;
+      if (!chatSessionId) {
+        window.open(resolvedUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+
+      handleCanvasPayload(chatSessionId, {
+        uiKind: "documentViewer",
+        id: `mcp-document-viewer-upload-${Date.now()}`,
+        title: f.fileName,
+        tabMode: "new",
+        data: {
+          label: f.fileName,
+          url: resolvedUrl,
+          fileName: f.fileName,
+          fileType: fileExt,
+          viewer: resolveDocumentViewerMode(fileExt),
+          downloadUrl: resolvedUrl,
+          height: 560,
+        },
+      });
+    } catch (err) {
+      console.warn("[FileBubbleWithDownload] View failed:", err);
+    } finally {
+      setOpeningViewer(false);
+    }
+  }, [
+    canViewFile,
+    canViewInDocViewer,
+    resolveFileUrl,
+    chatSessionId,
+    f.fileName,
+    fileExt,
+  ]);
+
   return (
-    <div className="fileBubble" key={`${f.fileName}`}>
+    <div
+      className={`fileBubble ${canViewFile && canViewInDocViewer ? "fileBubble--with-link" : ""}`}
+      key={`${f.fileName}`}
+    >
       <img
         className="fileBubble__icon"
         src={fileIcon}
@@ -325,6 +534,19 @@ const FileBubbleWithDownload: React.FC<{
           <span className="fileBubble__type">
             {getFileTypeLabel(f.fileName.split(".").pop() || "")}
           </span>
+        )}
+        {canViewFile && canViewInDocViewer && (
+          <button
+            type="button"
+            className="fileBubble__link"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleViewFile();
+            }}
+            disabled={openingViewer}
+          >
+            {openingViewer ? "Opening..." : "View file"}
+          </button>
         )}
       </div>
       {hasDirectDownload && (
@@ -415,6 +637,8 @@ interface ChatPanelProps {
   initialModel?: string;
   /** Canvas read-only mode: block all chat interactions. */
   isReadOnly?: boolean;
+  /** Boundary message DB UUID from history load — restores the context-added icon without a second API call. */
+  initialBoundaryMessageId?: string | null;
 }
 
 /**
@@ -446,11 +670,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
+  onAddAssistantMessageOnly,
   isAgentCreationTab = false,
   previewEmptyState,
   initialAgent,
   initialModel,
   isReadOnly = false,
+  initialBoundaryMessageId,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -466,6 +692,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renameChatSession = useRenameChatSession();
   const markChatUpdated = useEntitySyncStore((s) => s.markChatUpdated);
   const strategyFlowDocument = useStrategyFlowStore((s) => s.document);
+  const tabChatType = useTabContentStore((state) =>
+    chatSessionId
+      ? (state.contentByChatId[chatSessionId]?.chatType ?? null)
+      : null,
+  );
   const setDocument = useStrategyFlowStore((s) => s.setDocument);
   const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
   const storeDocument = strategyFlowDocument;
@@ -485,9 +716,37 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     variant: "success" | "error" | "info";
   } | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [, setChatContextBoundaryMessageId] = useState<string | null>(null);
+  const [chatContextBoundaryUiMessageId, setChatContextBoundaryUiMessageId] =
+    useState<string | null>(null);
+  // Maps chatSessionId → the UI message ID the user last set as boundary in this
+  // page session. Used to restore the correct button state when coming back to a
+  // cached session whose messages still carry temporary frontend IDs.
+  const boundaryUiIdCacheRef = useRef<Record<string, string>>({});
+  // Pending boundary DB UUID awaiting UI-ID resolution (messages not yet loaded).
+  const pendingBoundaryIdRef = useRef<{ chatSessionId: string; boundaryId: string } | null>(null);
+  // Always-current snapshot of the messages prop, readable inside async callbacks
+  // without adding messages to effect/callback dependency arrays.
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const [chatContextUpdatingMessageId, setChatContextUpdatingMessageId] =
+    useState<string | null>(null);
+  const [contextActionToast, setContextActionToast] = useState<{
+    messageId: string;
+    type: "added" | "removed";
+  } | null>(null);
+  const contextActionToastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copySuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  useEffect(() => {
+    return () => {
+      if (contextActionToastTimeoutRef.current) {
+        clearTimeout(contextActionToastTimeoutRef.current);
+        contextActionToastTimeoutRef.current = null;
+      }
+    };
+  }, []);
   /** Local-only feedback until feedback API exists: 'up' | 'down' per assistant message id */
   const [thumbVoteByMessageId, setThumbVoteByMessageId] = useState<
     Record<string, "up" | "down">
@@ -496,10 +755,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     messageId: string;
     toolName: string;
   } | null>(null);
-  const [downloadingPptMessageId, setDownloadingPptMessageId] = useState<
-    string | null
-  >(null);
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
+  const [isDocExportThinking, setIsDocExportThinking] = useState(false);
   const [thinkingLoaderText, setThinkingLoaderText] = useState("Thinking...");
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versions, setVersions] = useState<JourneyVersionItem[]>([]);
@@ -508,6 +765,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
+  const getChatSessionHistory = useGetChatSessionHistory();
+  const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
+  const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(
     null,
   );
@@ -519,7 +779,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const prevScrollSessionRef = useRef<string | undefined>(undefined);
 
-  const [inputText, setInputText] = useState("");
+  const {
+    displayValue: inputText,
+    setDisplayValue: setInputText,
+    resolveBeforeSend: resolveInputForSend,
+    reset: resetInputText,
+    notification: secretNotification,
+    dismissNotification: dismissSecretNotification,
+  } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
@@ -542,15 +809,29 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const setMetadataFormValues = useTabContentStore(
     (s) => s.setMetadataFormValues,
   );
+  const setBoundaryMessageId = useTabContentStore((s) => s.setBoundaryMessageId);
 
   useEffect(() => {
     if (!chatSessionId) {
-      setInputText("");
+      resetInputText();
       return;
     }
     ensureTabUi(chatSessionId);
     setInputText(getChatInputDraft(chatSessionId));
-  }, [chatSessionId, ensureTabUi, getChatInputDraft]);
+  }, [
+    chatSessionId,
+    ensureTabUi,
+    getChatInputDraft,
+    resetInputText,
+    setInputText,
+  ]);
+
+  // Persist the masked draft, never the raw text. `inputText` is always the
+  // post-mask string from the secure input hook.
+  useEffect(() => {
+    if (!chatSessionId) return;
+    setChatInputDraft(chatSessionId, inputText);
+  }, [chatSessionId, inputText, setChatInputDraft]);
 
   useEffect(() => {
     const nextAgent = initialAgent?.trim() || "Ask";
@@ -559,7 +840,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       return;
     }
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
-    setSelectedAgent(persistedAgent || nextAgent);
+    // When initialAgent is resolved from history (explicitly "Ask" or "Agent"), it takes
+    // precedence over the in-memory persisted value which may have been defaulted to "Ask"
+    // before history finished loading.
+    const resolvedAgent =
+      initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
+    setSelectedAgent(resolvedAgent);
   }, [chatSessionId, initialAgent, getTabSelectedAgent]);
 
   useEffect(() => {
@@ -698,12 +984,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const start = (event: Event) => {
       const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
+      const docExportTool = resolveDocExportTool(detail?.toolName);
       setIsThinkingFromTools(true);
+      setIsDocExportThinking(docExportTool != null);
+      if (docExportTool) {
+        setThinkingLoaderText(getDocExportThinkingText(detail?.toolName));
+      }
     };
     const stop = (event: Event) => {
       const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
       setIsThinkingFromTools(false);
+      setIsDocExportThinking(false);
     };
     window.addEventListener("assistant-thinking-start", start);
     window.addEventListener("assistant-thinking-stop", stop);
@@ -754,19 +1046,98 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return;
       }
       if (d.event !== "agent_activity") return;
+      if (isDocExportThinking) return;
       setThinkingLoaderText(formatThinkingLoaderLabel(d.eventStatus));
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, formatThinkingLoaderLabel]);
+  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking]);
+
+  // Auto-trigger PPT generation when IH signals a completed generate_ppt task.
+  // Reuses the manual "Generate PPT" button path (same /v1/tools/invoke call,
+  // loading indicator, artifact tile and error toast) — no user click required.
+  const autoPptInFlightRef = useRef(false);
+  useEffect(() => {
+    autoPptInFlightRef.current = false;
+  }, [chatSessionId]);
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ev = e as CustomEvent<
+        Record<string, unknown> & {
+          chatSessionId?: string;
+          event?: string;
+          eventName?: string;
+          tool_name?: string;
+        }
+      >;
+      const d = ev.detail;
+      // Other system_generated events key off `event`; accept either for resilience.
+      const eventName = d?.event ?? d?.eventName;
+      if (!d || eventName !== "auto_generate_ppt") return;
+      if (
+        d.chatSessionId != null &&
+        chatSessionId != null &&
+        d.chatSessionId !== chatSessionId
+      ) {
+        return;
+      }
+      if (!chatSessionId || autoPptInFlightRef.current) return;
+
+      const toolName =
+        typeof d.tool_name === "string" && d.tool_name.trim()
+          ? d.tool_name
+          : "generate-ppt";
+
+      autoPptInFlightRef.current = true;
+      emitAssistantThinkingStart(chatSessionId, { toolName });
+      void (async () => {
+        try {
+          const params = new URLSearchParams();
+          params.set("tool_name", toolName);
+          params.set("chat_id", chatSessionId);
+          if (projectId) params.set("project_id", projectId);
+          const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
+          const res = await authFetch(url, { method: "POST" });
+          if (!res.ok) {
+            setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+            return;
+          }
+          const data = (await res.json()) as {
+            presigned_url?: string;
+            presignedUrl?: string;
+            key?: string;
+            tools_response?: { key?: string };
+          };
+          const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+          const key = data?.key ?? data?.tools_response?.key;
+          if (presignedUrl && onAppendPPTArtifact) {
+            onAppendPPTArtifact(presignedUrl, key);
+          } else {
+            setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+          }
+        } catch {
+          setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+        } finally {
+          emitAssistantThinkingStop(chatSessionId, { toolName });
+          autoPptInFlightRef.current = false;
+        }
+      })();
+    };
+    window.addEventListener("llm-system-event", handler);
+    return () => window.removeEventListener("llm-system-event", handler);
+  }, [chatSessionId, projectId, onAppendPPTArtifact]);
 
   const prevActiveStreamsRef = useRef<number>(0);
   useEffect(() => {
-    if (prevActiveStreamsRef.current === 0 && activeStreamsProp > 0) {
+    if (
+      prevActiveStreamsRef.current === 0 &&
+      activeStreamsProp > 0 &&
+      !isDocExportThinking
+    ) {
       setThinkingLoaderText("Thinking...");
     }
     prevActiveStreamsRef.current = activeStreamsProp;
-  }, [activeStreamsProp]);
+  }, [activeStreamsProp, isDocExportThinking]);
 
   useEffect(() => {
     if (activeStreamsProp === 0 && !isThinkingFromTools) {
@@ -828,13 +1199,272 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   //   onCloseChat?.();
   // };
 
+  const isCollabChat = tabChatType === "collab-chat";
+  const isChatMessageSendBlocked = isReadOnly || isCollabChat;
+  const hasProjectCreated = Boolean(projectId);
+  const _hasProjectContextBinding = Boolean(projectId && chatSessionId);
+
+  useEffect(() => {
+    setChatContextBoundaryMessageId(null);
+    setChatContextBoundaryUiMessageId(null);
+    setChatContextUpdatingMessageId(null);
+    pendingBoundaryIdRef.current = null;
+
+    if (!chatSessionId || !projectId) return;
+
+    const applyBoundaryId = (boundaryId: string) => {
+      // Always persist to store so reopen-tab path can read it from cache.
+      setBoundaryMessageId(chatSessionId, boundaryId);
+      // Direct UUID match — history messages always use real UUIDs as ids.
+      const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
+      if (directMatch) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(boundaryId);
+        return;
+      }
+      // Cached UI ID from same-page session (temp frontend IDs path).
+      const cachedUiId = boundaryUiIdCacheRef.current[chatSessionId];
+      if (cachedUiId) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(cachedUiId);
+        return;
+      }
+      // Messages not yet loaded — defer UUID direct match.
+      setChatContextBoundaryMessageId(boundaryId);
+      pendingBoundaryIdRef.current = { chatSessionId, boundaryId };
+    };
+
+    // Use boundary ID passed from history load when available (no extra API call needed).
+    if (initialBoundaryMessageId) {
+      applyBoundaryId(initialBoundaryMessageId);
+      return;
+    }
+
+    // Fallback: fetch history to get boundary_message_id.
+    void getChatSessionHistory(chatSessionId).then((historyResult) => {
+      const boundaryId = historyResult.boundary_message_id;
+      if (!boundaryId) return;
+      applyBoundaryId(boundaryId);
+    });
+  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory]);
+
+  // Resolve the pending boundary UI-ID once messages have loaded.
+  useEffect(() => {
+    const pending = pendingBoundaryIdRef.current;
+    if (!pending || pending.chatSessionId !== chatSessionId) return;
+    if (messages.length === 0) return;
+    pendingBoundaryIdRef.current = null;
+    const directMatch = messages.some((m) => m.id === pending.boundaryId);
+    if (directMatch) {
+      setChatContextBoundaryUiMessageId(pending.boundaryId);
+      boundaryUiIdCacheRef.current[pending.chatSessionId] = pending.boundaryId;
+    }
+  }, [messages, chatSessionId]);
+
+  useEffect(() => {
+    const handleBoundaryRemoved = (e: Event) => {
+      const detail = (e as CustomEvent<{ chatSessionId: string; projectId: string }>).detail;
+      if (!detail?.chatSessionId) return;
+      if (detail.chatSessionId === chatSessionId) {
+        setChatContextBoundaryMessageId(null);
+        setChatContextBoundaryUiMessageId(null);
+        delete boundaryUiIdCacheRef.current[detail.chatSessionId];
+        setBoundaryMessageId(detail.chatSessionId, null);
+      }
+    };
+    window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+    return () => window.removeEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+  }, [chatSessionId]);
+
+  const resolvePersistedBoundaryMessageId = useCallback(
+    async (assistantMsg: ChatMessage): Promise<string | null> => {
+      if (!chatSessionId) return null;
+      if (assistantMsg.id && isUuid(assistantMsg.id)) {
+        return assistantMsg.id;
+      }
+
+      // Message has a temporary frontend ID (e.g. "assistant-1706000000000") — it is
+      // a freshly streamed message whose DB UUID was never pushed back to the UI.
+      const history = await getChatSessionHistory(chatSessionId);
+      const assistantHistory = history.messages.filter(
+        (message) => message.role === "assistant" && isUuid(message.message_id),
+      );
+      if (assistantHistory.length === 0) {
+        return null;
+      }
+
+      // 1. Match by position: the clicked assistant message's index among the UI's
+      //    assistant messages corresponds to the same index in the persisted
+      //    assistant history (both ordered chronologically). This preserves the
+      //    user's intent of "use THIS message as the boundary" — critical for
+      //    older messages where content matches multiple rows or where the user
+      //    explicitly wants an earlier message even though a newer one exists.
+      const uiAssistantMessages = messages.filter((m) => m.role === "assistant");
+      const clickedIndex = uiAssistantMessages.findIndex(
+        (m) => m.id === assistantMsg.id,
+      );
+      if (clickedIndex >= 0 && clickedIndex < assistantHistory.length) {
+        return assistantHistory[clickedIndex].message_id;
+      }
+
+      // 2. Try exact content match (most reliable when content is available).
+      const targetText = normalizeMessageText(
+        getAssistantMessageCopyText(assistantMsg),
+      );
+      const contentMatches =
+        targetText.length > 0
+          ? assistantHistory.filter(
+              (message) =>
+                normalizeMessageText(message.content ?? "") === targetText,
+            )
+          : [];
+
+      if (contentMatches.length > 0) {
+        return contentMatches[contentMatches.length - 1].message_id;
+      }
+
+      // 3. For a fresh streaming message, the correct DB entry is always the MOST
+      //    RECENT one.  Timestamp-based nearest-match is intentionally avoided here
+      //    because assistantMsg.timestamp captures when streaming STARTED while the
+      //    DB created_at is set when the message is SAVED (after streaming ends).
+      //    This delta causes the second-to-last message to be picked instead.
+      const lastAssistantMessage = assistantHistory[assistantHistory.length - 1];
+      return lastAssistantMessage?.message_id ?? null;
+    },
+    [chatSessionId, getChatSessionHistory, messages],
+  );
+
+  const getLatestAskCanvasMarkdownFromHistory = useCallback(async () => {
+    if (!chatSessionId) return null;
+
+    try {
+      const history = await getChatSessionHistory(chatSessionId);
+      const historyMsgs = history.messages ?? [];
+
+      for (let i = historyMsgs.length - 1; i >= 0; i--) {
+        const msg = historyMsgs[i];
+        const mcpRaw = (msg["mcp-ui"] ?? msg.mcp_ui ?? "").trim();
+        if (!mcpRaw) continue;
+
+        try {
+          const parsed = JSON.parse(mcpRaw) as {
+            uiKind?: string;
+            title?: string;
+            data?: { markdown?: string };
+          };
+          const md = parsed.data?.markdown;
+          if (parsed.uiKind !== "mdRenderer" || typeof md !== "string") {
+            continue;
+          }
+          const markdown = md.trim();
+          if (!markdown) continue;
+
+          return {
+            title: (parsed.title || "").trim() || "Canvas Document",
+            markdown,
+          };
+        } catch {
+          // Ignore malformed MCP payloads and keep scanning older rows.
+        }
+      }
+    } catch (error) {
+      console.warn("Failed to load ask-mode markdown from history", error);
+    }
+
+    return null;
+  }, [chatSessionId, getChatSessionHistory]);
+
+  const extractContextDescriptionFromMarkdown = useCallback(
+    (markdown: string): string | undefined => {
+      const lines = markdown.split("\n");
+      const metadataLineRegex = /^(project\s*name|project\s*id|status)\s*:/i;
+      const stripProjectIdFragments = (value: string): string =>
+        value
+          // Remove parenthesized project-id fragments, e.g. "(Project ID: PR_123)".
+          .replace(/\(\s*project\s*id\s*:[^)]+\)/gi, "")
+          // Remove inline project-id fragments, e.g. "Project ID: PR_123".
+          .replace(/\bproject\s*id\s*:\s*[^,.;)\]\n]+/gi, "")
+          .replace(/\s{2,}/g, " ")
+          .replace(/\s+([,.;:)])/g, "$1")
+          .trim();
+      const isHeadingLine = (line: string) => /^#{1,6}\s+/.test(line.trim());
+      const normalizeLineText = (line: string) =>
+        line
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\*\*/g, "")
+          .replace(/[*_`~]/g, "")
+          .replace(/\[(.*?)\]\((.*?)\)/g, "$1")
+          .replace(/\s+/g, " ")
+          .trim();
+      const isMetadataLine = (line: string) => {
+        const normalized = normalizeLineText(line);
+        return metadataLineRegex.test(normalized);
+      };
+      const normalizeHeading = (line: string) =>
+        line
+          .replace(/^#{1,6}\s+/, "")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/[*_`~]/g, "")
+          .trim()
+          .toLowerCase();
+
+      const overviewHeadingIdx = lines.findIndex((line) => {
+        if (!isHeadingLine(line)) return false;
+        return normalizeHeading(line).includes("overview");
+      });
+
+      const scanStart = overviewHeadingIdx >= 0 ? overviewHeadingIdx + 1 : 0;
+      const paragraphLines: string[] = [];
+      let inParagraph = false;
+
+      for (let i = scanStart; i < lines.length; i++) {
+        const line = lines[i].trim();
+
+        if (overviewHeadingIdx >= 0 && isHeadingLine(lines[i])) {
+          break;
+        }
+        if (!line) {
+          if (inParagraph) break;
+          continue;
+        }
+        if (isHeadingLine(lines[i])) {
+          continue;
+        }
+        if (isMetadataLine(line)) {
+          continue;
+        }
+
+        inParagraph = true;
+        paragraphLines.push(line);
+      }
+
+      if (paragraphLines.length > 0) {
+        const cleaned = stripProjectIdFragments(paragraphLines.join(" ").trim());
+        return cleaned || undefined;
+      }
+
+      // Fallback: first non-heading, non-metadata line in the full document.
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        if (isHeadingLine(rawLine)) continue;
+        if (isMetadataLine(line)) continue;
+        const cleaned = stripProjectIdFragments(normalizeLineText(line));
+        if (cleaned) return cleaned;
+      }
+
+      return undefined;
+    },
+    [],
+  );
+
   const handleFileUploadClick = () => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     fileInputRef.current?.click();
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     const files = Array.from(e.target.files || []);
     const validation = validateFiles([], files);
     if (!validation.valid) {
@@ -851,11 +1481,198 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleRemoveFile = (index: number) => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
   const isAskModeSelected = selectedAgent === "Ask";
+  const _isAskOriginSession = initialAgent?.trim() === "Ask";
+  const shouldShowProjectContextAction =
+    hasProjectCreated && isAskModeSelected;
+
+  const handleToggleChatHistoryContext = useCallback(
+    async (assistantMsg: ChatMessage) => {
+      if (!chatSessionId || !projectId) {
+        return;
+      }
+
+      if (!assistantMsg.id || chatContextUpdatingMessageId) {
+        return;
+      }
+
+      setChatContextUpdatingMessageId(assistantMsg.id);
+      try {
+        // If this message is already the boundary → toggle it off (DELETE).
+        if (chatContextBoundaryUiMessageId === assistantMsg.id) {
+          await removeChatHistoryProjectContext(projectId, chatSessionId);
+          setChatContextBoundaryMessageId(null);
+          setChatContextBoundaryUiMessageId(null);
+          // Clear the cached UI ID so the button resets on navigation too.
+          if (chatSessionId) {
+            delete boundaryUiIdCacheRef.current[chatSessionId];
+            setBoundaryMessageId(chatSessionId, null);
+          }
+          window.dispatchEvent(new CustomEvent("project-saved", { detail: { projectId } }));
+          if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
+          setContextActionToast({ messageId: assistantMsg.id, type: "removed" });
+          contextActionToastTimeoutRef.current = setTimeout(() => setContextActionToast(null), 1500);
+          return;
+        }
+
+        const boundaryMessageId = await resolvePersistedBoundaryMessageId(
+          assistantMsg,
+        );
+        if (!boundaryMessageId) {
+          setCopyToast({
+            title: "Message syncing",
+            message:
+              "This response is still syncing. Please try again in a moment.",
+            variant: "info",
+          });
+          return;
+        }
+
+        let markdownFile: File | undefined;
+        let contextTitle: string | undefined;
+        let contextDescription: string | undefined;
+
+        // Prefer persisted history (chat_id scoped) so the attachment survives reloads.
+        const historyCanvas = await getLatestAskCanvasMarkdownFromHistory();
+        const fallbackCanvasMsg = [...messages]
+          .reverse()
+          .find(
+            (m) =>
+              m.role === "assistant" &&
+              m.canvasData?.kind === "ask" &&
+              m.canvasData.markdown,
+          );
+
+        const markdownSource =
+          historyCanvas?.markdown ?? fallbackCanvasMsg?.canvasData?.markdown;
+
+        if (markdownSource) {
+          const md = markdownSource;
+          contextTitle =
+            historyCanvas?.title ||
+            fallbackCanvasMsg?.canvasData?.title ||
+            "Canvas Document";
+          contextDescription = extractContextDescriptionFromMarkdown(md);
+          const fileName = `${contextTitle.replace(/[^a-z0-9_\- ]/gi, "_")}.md`;
+          markdownFile = new File([md], fileName, { type: "text/markdown" });
+        }
+
+        const response = await addChatHistoryProjectContext(
+          projectId,
+          chatSessionId,
+          boundaryMessageId,
+          {
+            contextTitle: contextTitle ?? "Ask Mode Chat History",
+            contextDescription,
+            markdownFile,
+          },
+        );
+        setChatContextBoundaryMessageId(response.boundary_message_id);
+        setChatContextBoundaryUiMessageId(assistantMsg.id);
+        // Cache the UI message ID so the button state survives navigation back
+        // to this session (where messages may still have temp frontend IDs).
+        if (chatSessionId) {
+          boundaryUiIdCacheRef.current[chatSessionId] = assistantMsg.id;
+          setBoundaryMessageId(chatSessionId, response.boundary_message_id);
+        }
+        // Notify the Project Details panel to re-fetch so the new context appears.
+        window.dispatchEvent(
+          new CustomEvent("project-saved", { detail: { projectId } }),
+        );
+        if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
+        setContextActionToast({ messageId: assistantMsg.id, type: "added" });
+        contextActionToastTimeoutRef.current = setTimeout(() => setContextActionToast(null), 1500);
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Failed to update chat history context.";
+        setCopyToast({
+          title: "Context update failed",
+          message,
+          variant: "error",
+        });
+      } finally {
+        setChatContextUpdatingMessageId(null);
+      }
+    },
+    [
+      addChatHistoryProjectContext,
+      chatContextBoundaryUiMessageId,
+      chatContextUpdatingMessageId,
+      chatSessionId,
+      contextActionToast,
+      messages,
+      extractContextDescriptionFromMarkdown,
+      getLatestAskCanvasMarkdownFromHistory,
+      resolvePersistedBoundaryMessageId,
+      projectId,
+      removeChatHistoryProjectContext,
+    ],
+  );
+
+  // Listen for `send-user-prompt` events fired by canvas quickActions /
+  // recordView primaryAction. Click submits the prompt as if the user typed it.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ prompt?: string }>).detail;
+      const prompt = (detail?.prompt ?? "").trim();
+      if (!prompt) return;
+      if (isReadOnly || isCollabChat) return;
+      if (isLoading || isActivelyStreaming) return;
+      if (!onSendMessage) return;
+      void onSendMessage(prompt, selectedModel, { askMode: isAskModeSelected });
+    };
+    window.addEventListener("send-user-prompt", handler);
+    return () => window.removeEventListener("send-user-prompt", handler);
+  }, [
+    isReadOnly,
+    isCollabChat,
+    isLoading,
+    isActivelyStreaming,
+    onSendMessage,
+    selectedModel,
+    isAskModeSelected,
+  ]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          provided_inputs?: Record<string, unknown>;
+          hitl?: {
+            request_id?: string | null;
+            workflow_id?: string | null;
+            step_id?: string | null;
+            tool_name?: string | null;
+            scenario?: string | null;
+          };
+        }>
+      ).detail;
+      const providedInputs = detail?.provided_inputs;
+      const hitl = detail?.hitl;
+      if (!providedInputs || !hitl?.request_id) return;
+      if (isChatMessageSendBlocked) return;
+      void postHitlResponse({
+        request_id: hitl.request_id,
+        workflow_id: hitl.workflow_id ?? undefined,
+        step_id: hitl.step_id ?? undefined,
+        tool_name: hitl.tool_name ?? undefined,
+        scenario: hitl.scenario ?? "missing_input",
+        usecase: "ams",
+        provided_inputs: providedInputs,
+      }).then(
+        () => useHitlStore.getState().setPending(null),
+        (error) => console.error("Failed to send HITL response (quickActions):", error),
+      );
+    };
+    window.addEventListener("mcp-hitl-submit", handler);
+    return () => window.removeEventListener("mcp-hitl-submit", handler);
+  }, [isChatMessageSendBlocked]);
 
   const uploadFiles = useCallback(
     async (files: File[], message?: string) => {
@@ -870,7 +1687,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       for (const file of files) {
         formData.append("files", file);
       }
-      const token = getAccessToken();
       const params = new URLSearchParams();
       params.set("chat_id", chatSessionId);
       if (projectId) params.set("project_id", projectId);
@@ -878,10 +1694,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (message) params.set("message", message);
       params.set("model", selectedModel);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
-      const res = await fetch(url, {
+      const res = await authFetch(url, {
         method: "POST",
         body: formData,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
       if (!res.body) return;
@@ -919,13 +1734,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   );
 
   const startFileUploadFlow = useCallback(async () => {
-    if (isReadOnly) return;
+    if (isChatMessageSendBlocked) return;
     if (!chatSessionId || !onAddFileUploadMessages || !onStartUploadStream)
       return;
     const filesToUpload = [...selectedFiles];
     onAddFileUploadMessages(filesToUpload);
     setSelectedFiles([]);
-    setInputText("");
+    resetInputText();
     setChatInputDraft(chatSessionId, "");
     onStartUploadStream();
     try {
@@ -937,7 +1752,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       clearUploadStreaming?.();
     }
   }, [
-    isReadOnly,
+    isChatMessageSendBlocked,
     projectId,
     chatSessionId,
     selectedFiles,
@@ -1002,21 +1817,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       window.removeEventListener("step-agent-assigned-stream", handler);
   }, [onAddUserMessageOnly, chatSessionId]);
 
-  const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
+  const canSend =
+    !isCollabChat && (inputText.trim().length > 0 || selectedFiles.length > 0);
   const streamOptions = { askMode: isAskModeSelected } as const;
 
   const handleSend = async () => {
-    if (isReadOnly) return;
-    if (!canSend || isLoading || isActivelyStreaming) return;
+    if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
+      return;
+
+    const resolvedInput = resolveInputForSend(inputText).trim();
 
     // Ask mode + files: upload first (with SSE), then stream after upload completes
     if (selectedAgent === "Ask" && selectedFiles.length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = inputText.trim();
+        const content = resolvedInput;
         onAddFileUploadMessages(filesToUpload, content || undefined, false);
         setSelectedFiles([]);
-        setInputText("");
+        resetInputText();
         if (chatSessionId) setChatInputDraft(chatSessionId, "");
         onStartUploadStream();
         try {
@@ -1039,11 +1857,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
       if (onAddFileUploadMessages && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
-        const content = inputText.trim();
+        const content = resolvedInput;
 
         onAddFileUploadMessages(filesToUpload, content, false);
         setSelectedFiles([]);
-        setInputText("");
+        resetInputText();
         if (chatSessionId) {
           setChatInputDraft(chatSessionId, "");
         }
@@ -1121,8 +1939,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
 
-      await onSendMessage(inputText.trim(), selectedModel, streamOptions);
-      setInputText("");
+      await onSendMessage(
+        resolvedInput,
+        selectedModel,
+        streamOptions,
+      );
+      resetInputText();
       if (chatSessionId) {
         setChatInputDraft(chatSessionId, "");
       }
@@ -1131,7 +1953,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isReadOnly) {
+    if (isChatMessageSendBlocked) {
       e.preventDefault();
       return;
     }
@@ -1146,6 +1968,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
   };
   const isToolLockActive = activeToolLock?.toolName === "generate_ppt";
+  const areChatControlsDisabled =
+    isLoading || isActivelyStreaming || isToolLockActive || isCollabChat;
+  const isTextAreaDisabled = isLoading || isToolLockActive || isCollabChat;
 
   /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
   const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
@@ -1278,7 +2103,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const handleThumbVote = useCallback(
     (messageId: string, vote: "up" | "down") => {
-      if (isReadOnly) return;
+      if (isChatMessageSendBlocked) return;
       setThumbVoteByMessageId((prev) => {
         if (prev[messageId] === vote) {
           const next = { ...prev };
@@ -1294,10 +2119,30 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderAssistantReactionBar = (assistantMsg: ChatMessage) => {
     const showCopied = copiedMessageId === assistantMsg.id;
     const thumbVote = thumbVoteByMessageId[assistantMsg.id];
+    const isBoundarySelected = chatContextBoundaryUiMessageId === assistantMsg.id;
+    const isContextUpdating = chatContextUpdatingMessageId === assistantMsg.id;
+    const isContextJustAdded = contextActionToast?.messageId === assistantMsg.id && contextActionToast.type === "added";
+    const isContextJustRemoved = contextActionToast?.messageId === assistantMsg.id && contextActionToast.type === "removed";
+
+    // Icon: loader while API in flight → correct.svg briefly after add → folder-check.svg when selected → StartNewChat.svg by default
+    const contextIconSrc = isContextUpdating
+      ? loaderIcon
+      : isContextJustAdded
+        ? correctIcon
+        : isBoundarySelected
+          ? folderCheckIcon
+          : startNewChatIcon;
+
+    const contextTooltip = isContextUpdating
+      ? "Updating project context..."
+      : isBoundarySelected
+        ? "Remove from project context"
+        : "Add chat history to project context";
     const durationSeconds = assistantMsg.timeTakenSeconds;
     const showDuration =
       typeof durationSeconds === "number" && durationSeconds > 0;
     return (
+      <>
       <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
         <span
           className={`reactionTime${showDuration ? "" : " reactionTime--icon-only"}`}
@@ -1380,41 +2225,48 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             />
           </button>
         </AppTooltip>
+        {shouldShowProjectContextAction && (
+          <AppTooltip content={contextTooltip}>
+            <button
+              type="button"
+              className={`reactionBtn${isBoundarySelected ? " reactionBtn--context-selected" : ""}`}
+              aria-label={
+                isBoundarySelected
+                  ? "Remove chat history from project context"
+                  : "Add chat history to project context"
+              }
+              aria-pressed={isBoundarySelected}
+              disabled={isContextUpdating}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                void handleToggleChatHistoryContext(assistantMsg);
+              }}
+            >
+              <img
+                src={contextIconSrc}
+                alt=""
+                width={16}
+                height={16}
+                className={isContextUpdating ? "spin" : undefined}
+                aria-hidden
+              />
+            </button>
+          </AppTooltip>
+        )}
       </div>
+      {(isContextJustAdded || isContextJustRemoved) && (
+        <div className="reactionBar__contextToast">
+          {isContextJustAdded ? "✓ Added to project source" : "Removed from project source"}
+        </div>
+      )}
+      </>
     );
   };
 
   const showReactionsOnAssistantBubble = (assistantMsg: ChatMessage) =>
     shouldShowReactions(assistantMsg) &&
     !assistantIdsDeferMcpReactions.has(assistantMsg.id);
-
-  const handleDownloadArtifact = useCallback(
-    async (url: string, fileName: string, messageId: string) => {
-      setDownloadingPptMessageId(messageId);
-      try {
-        const res = await fetch(url, { mode: "cors" });
-        if (!res.ok) {
-          window.open(url, "_blank", "noopener,noreferrer");
-          return;
-        }
-        const blob = await res.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        const a = window.document.createElement("a");
-        a.href = blobUrl;
-        a.download = fileName;
-        a.rel = "noopener noreferrer";
-        window.document.body.appendChild(a);
-        a.click();
-        window.document.body.removeChild(a);
-        URL.revokeObjectURL(blobUrl);
-      } catch {
-        window.open(url, "_blank", "noopener,noreferrer");
-      } finally {
-        setDownloadingPptMessageId(null);
-      }
-    },
-    [],
-  );
 
   // Render the canvas reference button that appears below a message when it triggered a canvas update
   const renderCanvasButton = (message: ChatMessage) => {
@@ -1497,6 +2349,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderMessage = (message: ChatMessage) => {
     // MCP UI message (dynamic form from backend)
     if (message.type === "MCP_UI") {
+      // quickActions are ask-mode-only suggestions. Suppress them when the
+      // current session is in agent mode so they don't clutter the journey chat.
+      if (!isAskModeSelected) {
+        try {
+          const parsed = JSON.parse(message.content ?? "{}") as { uiKind?: string };
+          if (parsed.uiKind === "quickActions") return null;
+        } catch {
+          // ignore parse errors — fall through to normal rendering
+        }
+      }
       return (
         <div
           key={message.id}
@@ -1507,6 +2369,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             response={{ type: "MCP_UI", content: message.content }}
             chatSessionId={chatSessionId}
             projectId={projectId}
+            initialValues={message.submittedInputs}
             onAppendPPTArtifact={onAppendPPTArtifact}
             onGeneratePPTFailed={() =>
               setPptErrorToast({
@@ -1515,9 +2378,51 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               })
             }
             onAddUserMessageOnly={onAddUserMessageOnly}
+            onAddAssistantMessageOnly={onAddAssistantMessageOnly}
+            onHitlSubmit={async (providedInputs, hitlMeta) => {
+              if (isChatMessageSendBlocked) return;
+              if (!hitlMeta?.request_id) return;
+              try {
+                await postHitlResponse({
+                  request_id: hitlMeta.request_id,
+                  workflow_id: hitlMeta.workflow_id ?? undefined,
+                  step_id: hitlMeta.step_id ?? undefined,
+                  tool_name: hitlMeta.tool_name ?? undefined,
+                  scenario: hitlMeta.scenario ?? "missing_input",
+                  usecase: "ams",
+                  provided_inputs: providedInputs,
+                });
+                useHitlStore.getState().setPending(null);
+              } catch (error) {
+                console.error("Failed to send HITL response:", error);
+              }
+            }}
             onConfirmSubmit={async (responseText) => {
-              if (isReadOnly) return;
-              if (onSendMessage && responseText.trim()) {
+              if (isChatMessageSendBlocked) return;
+              if (!responseText.trim()) return;
+
+              // Legacy HITL path: text-only forms (no _hitl in MCP UI) still
+              // route through the pending-store decision flow.
+              const pendingHitl = useHitlStore.getState().pending;
+              if (pendingHitl?.request_id) {
+                try {
+                  await postHitlResponse({
+                    request_id: pendingHitl.request_id,
+                    workflow_id: pendingHitl.workflow_id ?? undefined,
+                    step_id: pendingHitl.step_id ?? undefined,
+                    tool_name: pendingHitl.tool_name ?? undefined,
+                    scenario: pendingHitl.scenario || undefined,
+                    decision: responseText.trim(),
+                    usecase: "ams",
+                  });
+                  useHitlStore.getState().setPending(null);
+                } catch (error) {
+                  console.error("Failed to send HITL decision:", error);
+                }
+                return;
+              }
+
+              if (onSendMessage) {
                 try {
                   await onSendMessage(
                     responseText,
@@ -1546,68 +2451,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         ? String(msgWithKey.key).split("/").pop()
         : message.fileName ||
           `Generated ${getArtifactTypeLabel(message.artifactType)}`;
-
-      // Live-generated artifact: url is already present — use inline renderer
-      if (message.url) {
-        const url = message.url;
-        const downloading = downloadingPptMessageId === message.id;
-        return (
-          <div
-            key={message.id}
-            className="app-chat__message app-chat__message--assistant"
-            role="article"
-          >
-            <div className="pptCard">
-              <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
-              <div className="pptCard__text">
-                <div className="pptTitle">{artifactName}</div>
-                <div className="pptSub">
-                  {getArtifactTypeLabel(message.artifactType)}
-                </div>
-              </div>
-              <button
-                type="button"
-                className={`pptCard__download ${downloading ? "pptCard__download--loading" : ""}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDownloadArtifact(
-                    url,
-                    artifactName || "download",
-                    message.id,
-                  );
-                }}
-                disabled={downloading}
-              >
-                {downloading ? (
-                  <div className="pptCard__download-loader">
-                    <div
-                      className="pptCard__download-spinner"
-                      role="status"
-                      aria-label="Downloading"
-                    />
-                  </div>
-                ) : (
-                  <img
-                    src={downloadIcon}
-                    alt=""
-                    width={18}
-                    height={18}
-                    aria-hidden
-                  />
-                )}
-              </button>
-            </div>
-          </div>
-        );
-      }
-
-      // History artifact: no url, fetch presigned URL from MinIO on download
       return (
         <ArtifactCard
           key={message.id}
           messageId={message.id}
           fileName={artifactName || "download"}
           artifactType={message.artifactType}
+          url={message.url}
           minioBucketName={message.minioBucketName}
           documentPath={message.documentPath}
           chatSessionId={chatSessionId}
@@ -1627,7 +2477,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           className={`app-chat__message app-chat__message--${message.role}`}
         >
           {hasContent && (
-            <p className="app-chat__message-text">{message.content}</p>
+            <p className="app-chat__message-text">
+              {maskSecrets(message.content)}
+            </p>
           )}
           {hasFileUploads && (
             <div className="fileBubbles">
@@ -1688,7 +2540,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }
           onConversationTitleDetected={handleConversationTitleDetected}
           onFormResponse={async (responseText) => {
-            if (isReadOnly) return;
+            if (isChatMessageSendBlocked) return;
             // Send form response directly to API as a user message
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
@@ -1759,12 +2611,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             const key =
               part.type === "metadata"
                 ? `meta-${message.id}-${part.value.instanceId || index}`
-                : `text-${message.id}-${index}`;
+                : `${part.type}-${message.id}-${index}`;
 
             if (part.type === "text") {
               return (
                 <div key={key} className="app-chat__message-content">
                   <MarkdownRenderer content={part.value || "\u00A0"} />
+                </div>
+              );
+            }
+
+            if (part.type === "link") {
+              return (
+                <div key={key} className="app-chat__message-content">
+                  <LinkCard links={part.value} />
                 </div>
               );
             }
@@ -1784,7 +2644,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     formId={formId}
                     messageId={message.id}
                     onFormSubmit={async (responseText) => {
-                      if (isReadOnly) return;
+                      if (isChatMessageSendBlocked) return;
                       if (onSendMessage && responseText.trim()) {
                         try {
                           await onSendMessage(
@@ -1834,7 +2694,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               <GlobalMetadataSubmit
                 allForms={visibleMessageForms}
                 onFormSubmit={async (responseText) => {
-                  if (isReadOnly) return;
+                  if (isChatMessageSendBlocked) return;
                   if (onSendMessage && responseText.trim()) {
                     try {
                       await onSendMessage(
@@ -1927,7 +2787,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }
           onConversationTitleDetected={handleConversationTitleDetected}
           onFormResponse={async (responseText) => {
-            if (isReadOnly) return;
+            if (isChatMessageSendBlocked) return;
             // Send form response directly to API as a user message
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
@@ -2017,7 +2877,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const handleRestoreVersion = useCallback(
     async (v: JourneyVersionItem) => {
-      if (isReadOnly) return;
+      if (isChatMessageSendBlocked) return;
       if (!journeyId || restoringVersionId) return;
       setRestoringVersionId(v.journey_version_id);
       try {
@@ -2032,7 +2892,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setRestoringVersionId(null);
       }
     },
-    [isReadOnly, journeyId, restoringVersionId, getJourneyVersion, setDocument],
+    [
+      isReadOnly,
+      isChatMessageSendBlocked,
+      journeyId,
+      restoringVersionId,
+      getJourneyVersion,
+      setDocument,
+    ],
   );
 
   const handleToggleVersionHistory = useCallback(async () => {
@@ -2229,9 +3096,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             hidden
             className="app-chat__file-input"
             onChange={handleFileSelect}
-            accept=".pdf,.xlsx,.xls,.csv,.txt"
+            accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
             aria-label="File upload"
-            disabled={isLoading || isActivelyStreaming || isToolLockActive}
+            disabled={areChatControlsDisabled}
           />
           {selectedFiles.length > 0 && (
             <div className="filePreviewContainer">
@@ -2253,9 +3120,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     className="filePreviewCard__remove"
                     onClick={() => handleRemoveFile(i)}
                     aria-label={`Remove ${file.name}`}
-                    disabled={
-                      isLoading || isActivelyStreaming || isToolLockActive
-                    }
+                    disabled={areChatControlsDisabled}
                   >
                     ×
                   </button>
@@ -2266,18 +3131,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <textarea
             ref={textareaRef}
             className="chatTextarea"
-            placeholder="Ask anything"
+            placeholder={
+              isCollabChat ? COLLAB_CHAT_LOCK_PLACEHOLDER : "Ask anything"
+            }
             value={inputText}
             onChange={(e) => {
-              const nextValue = e.target.value;
-              setInputText(nextValue);
-              if (chatSessionId) {
-                setChatInputDraft(chatSessionId, nextValue);
-              }
+              if (isTextAreaDisabled) return;
+              // The hook intercepts and masks any newly-typed credentials
+              // before storing — `inputText` is always safe to persist.
+              setInputText(e.target.value);
             }}
             onKeyDown={handleInputKeyDown}
-            disabled={isLoading || isToolLockActive}
+            disabled={isTextAreaDisabled}
             rows={1}
+          />
+          <SecretMaskedNotification
+            event={secretNotification}
+            onDismiss={dismissSecretNotification}
+            className="mx-3 mt-1 self-start"
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">
@@ -2285,7 +3156,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 options={AGENT_OPTIONS}
                 value={selectedAgent}
                 onChange={(value) => setSelectedAgent(value)}
-                disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                disabled={areChatControlsDisabled}
                 size="sm"
                 dropdownDirection="auto"
                 className="!w-auto chat-agent-dropdown"
@@ -2298,18 +3169,38 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
                 reinventionBrain={reinventionBrain}
                 onReinventionBrainChange={setReinventionBrain}
-                disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                disabled={areChatControlsDisabled}
                 dropdownDirection="auto"
               />
             </div>
             <div className="chatUtilityRow__spacer" aria-hidden="true" />
             <div className="rightUtilities">
+              {isCollabChat && (
+                <AppTooltip content={COLLAB_CHAT_LOCK_REASON}>
+                  <span
+                    aria-label="Why messaging is disabled"
+                    style={{
+                      fontSize: "11px",
+                      color: "var(--color-text-secondary)",
+                      border: "1px solid var(--color-border-default)",
+                      borderRadius: "9999px",
+                      padding: "2px 8px",
+                      lineHeight: 1.4,
+                      userSelect: "none",
+                      cursor: "help",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Collab chat locked
+                  </span>
+                </AppTooltip>
+              )}
               <button
                 type="button"
                 className="bubbleIcon"
                 aria-label="Attach file"
                 onClick={handleFileUploadClick}
-                disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                disabled={areChatControlsDisabled}
               >
                 <img src={plusIcon} alt="" width="18" height="18" />
               </button>
@@ -2318,12 +3209,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 className={`bubbleIcon sendBubble sendBtn ${canSend ? "active" : ""}`}
                 aria-label="Send"
                 onClick={handleSend}
-                disabled={
-                  isLoading ||
-                  isActivelyStreaming ||
-                  isToolLockActive ||
-                  !canSend
-                }
+                disabled={areChatControlsDisabled || !canSend}
               >
                 <img
                   src={sendIcon}

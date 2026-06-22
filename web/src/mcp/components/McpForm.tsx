@@ -4,6 +4,7 @@ import type { McpFieldConfig } from "../hooks/useMcpParser";
 import { getMcpFieldKey } from "../utils/fieldKey";
 
 import { McpButton } from "./McpButton";
+import { McpDocumentViewer } from "./McpDocumentViewer";
 import { McpFieldFallback } from "./McpFieldFallback";
 import { McpInput } from "./McpInput";
 import { McpMultiSelect } from "./McpMultiSelect";
@@ -19,7 +20,10 @@ export interface McpFormProps {
    * `isUserChange` is `true` only when the user actively modified a field
    * (false on initial hydration from sessionStorage).
    */
-  onFormDataChange?: (formData: Record<string, unknown>, isUserChange: boolean) => void;
+  onFormDataChange?: (
+    formData: Record<string, unknown>,
+    isUserChange: boolean,
+  ) => void;
   /** Called when a button with action=invokeTool is clicked */
   onButtonInvoke?: (toolName?: string, label?: string) => void;
   /** Called when a button with action=refresh ("No, Thanks") is clicked; value sent to APIs */
@@ -32,6 +36,7 @@ export interface McpFormProps {
    * Composed by McpRenderer as `mcp-form-{chatSessionId}-{messageId}`.
    */
   persistKey?: string;
+  initialValues?: Record<string, unknown>;
 }
 
 type FieldRenderContext = {
@@ -55,6 +60,107 @@ function getFieldRenderers(): Record<
     key: string,
   ) => React.ReactNode
 > {
+  const renderDocumentViewer = (
+    field: McpFieldConfig,
+    _ctx: FieldRenderContext,
+    key: string,
+  ) => {
+    const data =
+      field.data && !Array.isArray(field.data) && typeof field.data === "object"
+        ? (field.data as Record<string, unknown>)
+        : undefined;
+
+    const fileUrl =
+      (typeof field.url === "string" && field.url) ||
+      (typeof field.src === "string" && field.src) ||
+      (typeof data?.url === "string" && data.url) ||
+      (typeof data?.src === "string" && data.src) ||
+      "";
+
+    const rawDocuments = Array.isArray(field.documents)
+      ? field.documents
+      : Array.isArray(data?.documents)
+        ? (data?.documents as unknown[])
+        : [];
+
+    const documents = rawDocuments
+      .map((doc) => {
+        if (!doc || typeof doc !== "object") return null;
+        const item = doc as Record<string, unknown>;
+        const url =
+          (typeof item.url === "string" && item.url) ||
+          (typeof item.src === "string" && item.src) ||
+          "";
+        if (!url) return null;
+        return {
+          label: typeof item.label === "string" ? item.label : undefined,
+          url,
+          fileName:
+            typeof item.fileName === "string"
+              ? item.fileName
+              : typeof item.name === "string"
+                ? item.name
+                : undefined,
+          fileType:
+            typeof item.fileType === "string"
+              ? item.fileType
+              : typeof item.type === "string"
+                ? item.type
+                : undefined,
+          viewer:
+            item.viewer === "auto" ||
+            item.viewer === "office" ||
+            item.viewer === "google"
+              ? (item.viewer as "auto" | "office" | "google")
+              : undefined,
+          height: typeof item.height === "number" ? item.height : undefined,
+          downloadUrl:
+            typeof item.downloadUrl === "string" ? item.downloadUrl : undefined,
+        };
+      })
+      .filter((doc): doc is NonNullable<typeof doc> => doc !== null);
+
+    return (
+      <McpDocumentViewer
+        key={key}
+        label={field.label}
+        url={fileUrl}
+        documents={documents.length > 0 ? documents : undefined}
+        fileName={
+          (typeof field.fileName === "string" && field.fileName) ||
+          (typeof data?.fileName === "string" && data.fileName) ||
+          (typeof data?.name === "string" && data.name) ||
+          undefined
+        }
+        fileType={
+          (typeof field.fileType === "string" && field.fileType) ||
+          (typeof data?.fileType === "string" && data.fileType) ||
+          (typeof data?.type === "string" && data.type) ||
+          undefined
+        }
+        viewer={
+          (typeof field.viewer === "string" &&
+            (field.viewer as "auto" | "office" | "google")) ||
+          (typeof data?.viewer === "string"
+            ? (data.viewer as "auto" | "office" | "google")
+            : undefined)
+        }
+        height={
+          typeof field.height === "number"
+            ? field.height
+            : typeof data?.height === "number"
+              ? data.height
+              : undefined
+        }
+        downloadUrl={
+          (typeof field.downloadUrl === "string" && field.downloadUrl) ||
+          (typeof data?.downloadUrl === "string" && data.downloadUrl) ||
+          undefined
+        }
+      />
+    );
+  };
+
   return {
     text: (field, ctx, key) => {
       const fieldKey = ctx.getFieldKey(field);
@@ -68,6 +174,35 @@ function getFieldRenderers(): Record<
           error={ctx.fieldErrors[fieldKey]}
           onChange={ctx.onChange}
         />
+      );
+    },
+    password: (field, ctx, key) => {
+      const fieldKey = ctx.getFieldKey(field);
+      return (
+        <McpInput
+          key={key}
+          type="password"
+          label={field.label}
+          name={field.name}
+          placeholder={field.placeholder}
+          value={(ctx.formData[fieldKey] as string) ?? ""}
+          error={ctx.fieldErrors[fieldKey]}
+          onChange={ctx.onChange}
+        />
+      );
+    },
+    checkbox: (field, ctx, key) => {
+      const fieldKey = ctx.getFieldKey(field);
+      const checked = ctx.formData[fieldKey] === true || ctx.formData[fieldKey] === "true";
+      return (
+        <label key={key} className="mcp-field mcp-field--checkbox">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => ctx.onChange(fieldKey, e.target.checked ? "true" : "")}
+          />
+          <span>{field.label ?? field.name}</span>
+        </label>
       );
     },
     multiselect: (field, ctx, key) => {
@@ -104,6 +239,8 @@ function getFieldRenderers(): Record<
         />
       );
     },
+    documentViewer: renderDocumentViewer,
+    document: renderDocumentViewer,
   };
 }
 
@@ -116,12 +253,27 @@ export const McpForm: React.FC<McpFormProps> = ({
   onButtonRefresh,
   fieldErrors = {},
   persistKey,
+  initialValues,
 }) => {
   // True when the current formData came from sessionStorage on mount and the user
   // hasn't actively changed anything yet.  Resets to false on first user interaction.
   const isHydratedRef = useRef(false);
 
   const [formData, setFormData] = useState<Record<string, unknown>>(() => {
+    if (initialValues && config.fields) {
+      const seeded: Record<string, unknown> = {};
+      for (const field of config.fields) {
+        const name = field.name;
+        if (!name) continue;
+        if (name in initialValues) {
+          seeded[getMcpFieldKey(field)] = initialValues[name];
+        }
+      }
+      if (Object.keys(seeded).length > 0) {
+        isHydratedRef.current = true;
+        return seeded;
+      }
+    }
     if (!persistKey) return {};
     try {
       const raw = sessionStorage.getItem(persistKey);

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { getAccessToken } from '../auth/authUtils';
+import { useAuth } from '../auth/hooks/useAuth';
 import { getConfig } from '../config/runtime';
 import { useNotificationStore } from '../stores/notificationStore';
 import type {
   Notification,
+  NotificationExportContext,
   NotificationKeyDetail,
   NotificationPriority,
   NotificationStatus,
@@ -98,6 +99,38 @@ function buildTaskContext(
     taskStatus,
   };
 }
+function inferExportFormatFromKey(keyValue: string): NotificationExportContext['exportFormat'] | undefined {
+  const lower = keyValue.trim().toLowerCase();
+  if (!lower) return undefined;
+  if (lower.endsWith('.pptx')) return 'pptx';
+  if (lower.endsWith('.ppt')) return 'ppt';
+  if (lower.endsWith('.pdf')) return 'pdf';
+  if (lower.endsWith('.docx') || lower.endsWith('.doc')) return 'docx';
+  if (lower.endsWith('.json')) return 'json';
+  return undefined;
+}
+
+function buildExportContext(
+  raw: Record<string, unknown>,
+  keyDetails: NotificationKeyDetail[],
+  notificationType: NotificationType
+): NotificationExportContext | undefined {
+  if (notificationType !== 'tool_completed') return undefined;
+  const artifactId = String(
+    keyDetailValue(keyDetails, 'Artifact') || raw.artifact_id || ''
+  ).trim();
+  if (!artifactId) return undefined;
+  const keyPath = keyDetailValue(keyDetails, 'Key');
+  const bucket = keyDetailValue(keyDetails, 'Bucket') || String(raw.bucket ?? '').trim() || undefined;
+  return {
+    artifactId,
+    fileName: keyPath ? keyPath.split('/').pop() || undefined : undefined,
+    exportFormat: inferExportFormatFromKey(keyPath),
+    bucket: bucket || undefined,
+    storageKey: keyPath || undefined,
+  };
+}
+
 function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
   const id = String(raw.id ?? crypto.randomUUID());
   const projectId = String(raw.entity_id ?? raw.project_id ?? id);
@@ -115,6 +148,7 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
     raw.project_name ?? raw.entity_name ?? projectNameFromDetails ?? raw.org_name ?? 'Project'
   );
   const taskContext = buildTaskContext(raw, keyDetails, type, projectId, projectDisplayName);
+  const exportContext = buildExportContext(raw, keyDetails, type);
 
   return {
     id,
@@ -134,6 +168,7 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
     detailBody: String(raw.detail_body ?? ''),
     keyDetails,
     taskContext,
+    exportContext,
     projectId,
     icon: String(raw.type ?? 'alert'),
     raw,
@@ -164,17 +199,19 @@ function resolveWsUrl(): string {
   return 'ws://localhost:8001/ws/v1/notifications';
 }
 
-function normalizeSocketToken(value: string): string {
-  return value.replace(/^Bearer\s+/i, '').trim();
+function buildWebSocketUrl(baseUrl: string): URL {
+  const wsOrigin = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
+  return new URL(baseUrl, wsOrigin);
 }
 
 export function useNotificationRealtime() {
+  const { isAuthenticated } = useAuth();
   const [status, setStatus] = useState<NotificationSocketStatus>('idle');
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectAttemptsRef = useRef(0);
   const backfillRef = useRef(false);
-  const maxReconnectAttempts = 10;
+  const maxReconnectAttempts = 2;
 
   const wsUrl = useMemo(() => resolveWsUrl(), []);
 
@@ -258,20 +295,18 @@ export function useNotificationRealtime() {
       reconnectTimerRef.current = setTimeout(connect, delay);
     };
 
-    const connect = () => {
+    const connect = async () => {
       clearReconnectTimer();
       closeSocket();
 
-      const rawToken = getAccessToken();
-      const token = rawToken ? normalizeSocketToken(rawToken) : '';
-      if (!token) {
+      if (!isAuthenticated) {
+        reconnectAttemptsRef.current = 0;
         setStatus('idle');
         return;
       }
 
       setStatus('connecting');
-      const url = new URL(wsUrl);
-      url.searchParams.set('access_token', token);
+      const url = buildWebSocketUrl(wsUrl);
       const ws = new WebSocket(url.toString());
       wsRef.current = ws;
 
@@ -299,8 +334,14 @@ export function useNotificationRealtime() {
         setStatus('error');
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         setStatus('closed');
+        console.warn('Notification websocket closed', {
+          code: event.code,
+          reason: event.reason,
+          wasClean: event.wasClean,
+        });
+
         scheduleReconnect();
       };
     };
@@ -318,7 +359,7 @@ export function useNotificationRealtime() {
       clearReconnectTimer();
       closeSocket();
     };
-  }, [wsUrl]);
+  }, [wsUrl, isAuthenticated]);
 
   return { status };
 }

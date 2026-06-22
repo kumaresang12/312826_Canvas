@@ -10,10 +10,10 @@ export { useRightPanel, useRightPanelStore } from './rightPanelStore';
 
 export { useConversationTitle, useConversationTitleStore } from './conversationTitleStore';
 
-export { useStepProgress, useStepProgressStore } from './stepProgressStore';
+export { useStepProgress, useStepProgressStore, useIsStepLocked } from './stepProgressStore';
 export type { StepProgressStore } from './stepProgressStore';
 
-export { useCanvasSessionStore } from './canvasSessionStore';
+export { useCanvasSessionStore, getChatIdsFromPersistedTabs, getUiKindsFromPersistedTabs } from './canvasSessionStore';
 export type { CanvasSessionStore } from './canvasSessionStore';
 
 export { useDraftStreamStore } from './useDraftStreamStore';
@@ -32,3 +32,16 @@ export { useFavoritesStore } from './useFavoritesStore';
 export { usePlaygroundDashboardStore } from './playgroundDashboardStore';
 export { useNotificationStore } from './notificationStore';
 export type { NotificationStore, NotificationFiltersState } from './notificationStore';
+
+/** Clubbed snapshots for micro-frontends (federation expose: reinvent-canvas/canvasHostStore). */
+export {
+  canvasHostStore,
+  getCanvasHostSnapshots,
+  initCanvasHostStore,
+  useCanvasHostStore,
+  useCanvasHostStoreSlice,
+  type CanvasHostSnapshot,
+  type CanvasHostSnapshots,
+  type CanvasHostStoreKey,
+  type CanvasHostStoreState,
+} from './canvasHostStore';

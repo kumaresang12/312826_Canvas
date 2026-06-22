@@ -1,7 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
 import { API_BASE_URL } from "../api/session-api";
-import { getAccessToken } from "../auth/authUtils";
 import type { MetadataDetectionState } from "../llm-form-engine/streamMetadataDetector";
 import { resetMetadataDetector } from "../llm-form-engine/streamMetadataDetector";
 
@@ -170,7 +169,6 @@ export function createSessionUploadActions(
     for (const file of files) {
       formData.append("files", file);
     }
-    const token = getAccessToken();
     const params = new URLSearchParams();
     params.set("chat_id", chatSessionIdParam);
     if (projectIdParam) params.set("project_id", projectIdParam);
@@ -181,7 +179,7 @@ export function createSessionUploadActions(
     const res = await fetch(url, {
       method: "POST",
       body: formData,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "include",
     });
     if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
     if (!res.body) return;
@@ -213,20 +211,38 @@ export function createSessionUploadActions(
     const messageId = streamingMessageIdRef.current;
     streamingMessageIdRef.current = null;
     setIsUploadStreaming(false);
-    if (!messageId) return;
     setSession((prev) => {
       if (!prev) return prev;
-      const idx = prev.messages.findIndex((m) => m.id === messageId);
-      if (idx === -1) return prev;
       const updated = [...prev.messages];
-      updated[idx] = {
-        ...updated[idx],
-        isStreaming: false,
-        isFinal: true,
-        content: updated[idx].content?.trim()
-          ? updated[idx].content
-          : "File upload failed.",
-      };
+
+      // Clear the "Capturing..." state on the last user message with uploading files.
+      const lastUserIdx = [...updated].reverse().findIndex(
+        (m) => m.role === "user" && m.fileUploads?.some((f) => f.uploading),
+      );
+      if (lastUserIdx !== -1) {
+        const realIdx = updated.length - 1 - lastUserIdx;
+        updated[realIdx] = {
+          ...updated[realIdx],
+          fileUploads: updated[realIdx].fileUploads?.map((f) =>
+            f.uploading ? { ...f, uploading: false } : f,
+          ),
+        };
+      }
+
+      if (messageId) {
+        const idx = updated.findIndex((m) => m.id === messageId);
+        if (idx !== -1) {
+          updated[idx] = {
+            ...updated[idx],
+            isStreaming: false,
+            isFinal: true,
+            content: updated[idx].content?.trim()
+              ? updated[idx].content
+              : "File upload failed.",
+          };
+        }
+      }
+
       return { ...prev, messages: updated };
     });
   }

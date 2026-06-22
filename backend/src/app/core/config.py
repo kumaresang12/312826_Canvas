@@ -68,12 +68,60 @@ class Settings(BaseSettings):
     keycloak_admin_client_id: str = Field(default="", description="Keycloak admin client ID used for admin API calls")
     keycloak_admin_client_secret: str = Field(default="", description="Keycloak admin client secret used for admin API calls")
     keycloak_client_secret: str = Field(default="", description="Keycloak client secret")
+    keycloak_bff_client_id: str = Field(
+        default="",
+        description="Keycloak client ID used only for browser login/code exchange in the BFF",
+    )
+    keycloak_bff_client_secret: str = Field(
+        default="",
+        description="Optional Keycloak client secret used only for BFF login/code exchange",
+    )
+    keycloak_identity_provider: str = Field(
+        default="",
+        description="Optional Keycloak broker IdP alias passed as kc_idp_hint",
+    )
     keycloak_verify_ssl: bool = Field(
         default=True, description="Verify SSL when fetching Keycloak JWKS"
     )
     redirect_uri: str = Field(default="", description="OAuth redirect URI")
     post_logout_redirect_uri: str = Field(
         default="", description="Post-logout redirect URI"
+    )
+    frontend_app_url: str = Field(
+        default="http://localhost:3000",
+        description="Frontend base URL used after successful login/logout redirects",
+    )
+    redis_url: str = Field(
+        default="",
+        description="Optional Redis URL for server-side auth session storage",
+    )
+    auth_session_store_backend: str = Field(
+        default="memory",
+        description="Auth session store backend: memory or redis",
+    )
+    auth_session_cookie_name: str = Field(
+        default="canvas_bff_session",
+        description="HttpOnly cookie name for the BFF session",
+    )
+    auth_session_cookie_secure: bool = Field(
+        default=False,
+        description="Set true for HTTPS deployments so the session cookie is Secure",
+    )
+    auth_session_cookie_samesite: str = Field(
+        default="lax",
+        description="SameSite policy for the BFF session cookie",
+    )
+    auth_session_cookie_domain: str | None = Field(
+        default=None,
+        description="Optional cookie domain override",
+    )
+    auth_session_cookie_path: str = Field(
+        default="/",
+        description="Cookie path for the BFF session cookie (must match root_path in deployment)",
+    )
+    auth_pre_auth_ttl_seconds: int = Field(
+        default=600,
+        description="TTL for pre-auth PKCE/state transactions",
     )
 
     # Integration Hub settings
@@ -85,7 +133,7 @@ class Settings(BaseSettings):
         default="",
         description="Comma-separated API keys allowed for docs and OpenAPI access",
     )
-    
+
     # MinIO settings
     minio_endpoint: str = Field(
         default="", description="MinIO server endpoint"
@@ -161,10 +209,15 @@ class Settings(BaseSettings):
         default=(
             "application/pdf,application/msword,"
             "application/vnd.ms-excel,"
+            "application/vnd.ms-excel.sheet.macroenabled.12,"
+            "application/vnd.ms-excel.sheet.binary.macroenabled.12,"
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,"
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document,"
-            "text/csv,text/plain,"
-            ".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
+            "application/vnd.ms-powerpoint,"
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation,"
+            "application/xml,text/xml,"
+            "text/csv,text/plain,text/html,"
+            ".pdf,.doc,.docx,.xls,.xlsx,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
         ),
         description="Comma-separated allowed MIME types and/or extensions (e.g. application/pdf,.pdf)",
     )
@@ -183,7 +236,9 @@ class Settings(BaseSettings):
     em_api_key: str = Field(default="",description="Enterprise Memory API key")
     em_audience: str = Field(default="", description="Audience for Enterprise Memory access tokens")
     
+    # AWS Agent Build & Deployment settings
     s3_build_bucket: str = Field(default="riai-dev01-builder-agent-artifacts", description="S3 bucket name for CodeBuild agent source zips")
+    codebuild_project_name: str = Field(default="dev01-canvas-agent-builder", description="AWS CodeBuild project name for building agent Docker images")
     
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")
@@ -198,11 +253,17 @@ class Settings(BaseSettings):
     tool_extract_model: str = Field(default="gpt-5.1-chat", description="Model to use for information extraction in tools")
     tool_fallback_model: str = Field(default="gpt-5.1-chat", description="Fallback model to use in tools if primary models fail")
 
+    web_search_provider: str = Field(default="parallel", description="Web search provider for generated agents: 'tavily' or 'parallel'")
+    tavily_api_key: str = Field(default="", description="Tavily API key for agent web search (from SSM via the k8s ConfigMap)")
+    parallel_api_key: str = Field(default="", description="Parallel.ai API key for agent web search (from SSM via the k8s ConfigMap)")
+    agent_invoke_timeout: int = Field(default=300, description="Read timeout (s) when the backend invokes a deployed HTTP/A2A agent; also the floor applied to existing agents")
     # Canvas LLM layer — LiteLLM proxy (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
     llm_model_name: str = Field(default="bedrock-claude-sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
+
+    keep_build_dir: bool = Field(default=False, description="Preserve agent build directory on disk after deploy (local dev only)")
 
     # AWS Bedrock agent creation settings
     aws_region: str = Field(default="us-east-1", description="AWS region for Bedrock agent operations")
@@ -221,6 +282,11 @@ class Settings(BaseSettings):
     mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
     mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
     mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
+
+    # ServiceNow settings
+    servicenow_instance_url: str = Field(default="",description="ServiceNow instance base URL (e.g. https://<instance>.service-now.com)",)
+    servicenow_username: str = Field(default="",description="ServiceNow username for Basic authentication",)
+    servicenow_password: str = Field(default="",description="ServiceNow password for Basic authentication",)
 
     # Notification settings
     notification_enabled: bool = Field(

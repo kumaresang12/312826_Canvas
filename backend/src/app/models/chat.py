@@ -37,8 +37,16 @@ class ChatSessionResponse(BaseModel):
     journey_source_type: str | None = None
     """Repository configuration of the most recent linked journey."""
     journey_repo_config: dict | None = None
+    collaboration: list["ChatCollaborationInfo"] = Field(default_factory=list)
     created_at: datetime
     last_activity_at: datetime
+
+
+class ChatCollaborationInfo(BaseModel):
+    collab_id: UUID
+    step_id: UUID | None = None
+    collab_status: str
+    collab_role: str
 
 
 class ChatSessionGetResponse(BaseModel):
@@ -106,6 +114,7 @@ class ConversationHistoryResponse(BaseModel):
     """Response model for conversation history endpoint."""
 
     messages: list[ConversationMessage]
+    boundary_message_id: str | None = None
 
 
 class IntegrationHubRequest(BaseModel):
@@ -128,17 +137,3 @@ class IntegrationHubResponse(BaseModel):
 class ChatSessionTitleUpdateRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
 
-
-class CollabChatCreateRequest(BaseModel):
-    project_id: UUID
-    journey_id: UUID
-    step_id: UUID
-
-
-class CollabChatCreateResponse(BaseModel):
-    collab_id: UUID
-    user_id: str
-    project_id: UUID
-    chat_id: UUID
-    journey_id: UUID
-    step_id: UUID

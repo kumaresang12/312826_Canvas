@@ -20,6 +20,20 @@ services:
     networks:
       - backend-network
     restart: unless-stopped
+  
+  redis:
+    image: redis:7-alpine
+    container_name: canvas-redis
+    restart: unless-stopped
+    ports:
+      - '6380:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend-network
 
   postgres:
     image: postgres:15-alpine
@@ -65,4 +79,5 @@ volumes:
 
 networks:
   backend-network:
+    name: backend-network
     driver: bridge

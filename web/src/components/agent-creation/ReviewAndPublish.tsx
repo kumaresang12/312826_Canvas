@@ -4,6 +4,7 @@ import EditIcon from '../../icons/edit.svg';
 import BotIcon from '../../icons/bot.png';
 import type { AgentCreationState, AgentCreationStep } from './types';
 import type { AgentStatusResponse } from '../../api/agent-api';
+import { getAssetUrl } from '../../utils/assets';
 // import { LuDownload } from 'react-icons/lu';
 // import { downloadManifest } from './generateManifest';
 import { MODEL_OPTIONS } from './AgentIntelligence';
@@ -13,6 +14,7 @@ interface ReviewAndPublishProps {
   agentId?: string;
   agentResponse?: AgentStatusResponse;
   onNavigateTo: (step: AgentCreationStep) => void;
+  publishError?: string | null;
 }
 
 const SectionCard: React.FC<{
@@ -22,14 +24,14 @@ const SectionCard: React.FC<{
 }> = ({ title, onEdit, children }) => (
   <div className="w-full bg-white dark:bg-[#111827] rounded-xl border border-border-default dark:border-[#334155] p-4 md:p-5">
     <div className="flex items-center justify-between mb-2">
-      <h2 className="text-text-primary dark:text-[#E5E7EB] text-sm font-semibold font-['Inter']">
+      <h2 className="text-[#1F2937] dark:text-[#E5E7EB] text-[16px] font-medium font-['Inter'] leading-6 break-words">
         {title}
       </h2>
       <button
         onClick={onEdit}
-        className="flex items-center gap-1.5 text-text-secondary dark:text-[#94A3B8] text-xs font-medium font-['Inter'] hover:text-text-primary dark:hover:text-[#E5E7EB] transition-colors"
+        className="flex items-center gap-1.5 text-text-primary dark:text-[#E5E7EB] text-sm font-semibold font-['Inter'] hover:text-text-primary dark:hover:text-[#E5E7EB] transition-colors"
       >
-        <img src={EditIcon} alt="Edit" className="w-3.5 h-3.5 opacity-60" />
+        <img src={EditIcon} alt="Edit" className="w-[18px] h-[18px] opacity-60" />
         Edit
       </button>
     </div>
@@ -69,6 +71,7 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
   agentId: _agentId,
   agentResponse: _agentResponse,
   onNavigateTo,
+  publishError,
 }) => {
   const selectedModel = MODEL_OPTIONS.find(m => m.value === agentState.intelligenceModel);
   const knowledgeFiles = agentState.knowledgeFiles?.filter(f => f.status === 'success') ?? [];
@@ -76,6 +79,16 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
   return (
     <div className="w-full h-full overflow-y-auto px-1 py-4 bg-[var(--color-bg-canvas)]">
       <div className="w-full px-2 flex flex-col gap-3">
+
+        {/* Publish error banner */}
+        {publishError && (
+          <div className="flex items-start gap-2.5 px-3.5 py-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800">
+            <svg className="flex-shrink-0 mt-0.5 w-4 h-4 text-red-500 dark:text-red-400" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+            </svg>
+            <p className="text-red-700 dark:text-red-300 text-xs font-['Inter'] leading-relaxed">{publishError}</p>
+          </div>
+        )}
 
         {/* Header */}
         <div className="flex items-start justify-between gap-4">
@@ -104,7 +117,11 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-bg-muted rounded-lg inline-flex justify-center items-center text-2xl flex-shrink-0">
               {agentState.agentIcon ? (
-                <span>{agentState.agentIcon}</span>
+                agentState.agentIcon.endsWith('.svg') || agentState.agentIcon.includes('/images') ? (
+                  <img src={agentState.agentIcon.startsWith('http') || agentState.agentIcon.startsWith(import.meta.env.BASE_URL || '/') ? agentState.agentIcon : getAssetUrl(agentState.agentIcon.replace(/^\/+/, ''))} alt="" aria-hidden="true" className="w-6 h-6 object-contain" />
+                ) : (
+                  <span>{agentState.agentIcon}</span>
+                )
               ) : (
                 <img src={BotIcon} alt={agentState.agentName} className="w-6 h-6 object-contain" />
               )}

@@ -11,8 +11,9 @@ from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import Agent
+from app.db.models import Agent, Tenant, User
 from app.models.agent import AgentBuildRequest, AgentUpdateRequest
+from app.helpers.conversation_helpers import ensure_tenant_and_user
 from app.services import sdk_agent_service, http_agent_service
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ def create_agent_building(
         knowledge_files = [{"ingestion_id": iid} for iid in payload.em_config.ingestion_ids]
 
     with Session(engine) as session:
+        ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
         agent = Agent(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -63,13 +65,45 @@ async def run_build_deploy_test_pipeline(
     access_token: str | None = None,
 ) -> None:
     """
-    Build pipeline dispatcher — routes to HTTP or SDK (Bedrock) pipeline by protocol.
+    Build pipeline dispatcher — routes to HTTP, A2A, or SDK (Bedrock) pipeline by protocol.
     Runs via asyncio.create_task() — never blocks the request thread.
     """
-    if payload.protocol == "http":
+    if payload.protocol == "a2a":
+        await http_agent_service.run_a2a_build_pipeline(agent_id, payload, access_token)
+    elif payload.protocol == "http":
         await http_agent_service.run_http_build_pipeline(agent_id, payload, access_token)
     else:
+        # Legacy "sdk" / Bedrock Agent SDK path — kept for existing agents
         await sdk_agent_service.run_bedrock_build_pipeline(agent_id, payload)
+
+
+def set_build_progress(agent_id: str, step: str, message: str) -> None:
+    """
+    Persist the current build step into runtime_config.build_progress so that
+    DB-polling clients (e.g. after an SSE reconnect) know exactly which step
+    is running — not just that the status is 'CREATING'.
+
+    The field is stored as a sub-key of the existing runtime_config JSONB column
+    so no schema change is needed.  It is automatically cleared when the pipeline
+    writes the final runtime_config on success, or explicitly on reset/rebuild.
+    """
+    try:
+        with Session(engine) as session:
+            agent = session.get(Agent, uuid.UUID(agent_id))
+            if agent:
+                rc = dict(agent.runtime_config or {})
+                rc["build_progress"] = {
+                    "step": step,
+                    "message": message,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+                agent.runtime_config = rc
+                agent.updated_at = datetime.now(timezone.utc)
+                session.add(agent)
+                session.commit()
+    except Exception as exc:
+        # Non-fatal — progress tracking must never break the build pipeline
+        logger.warning("set_build_progress failed for %s: %s", agent_id, exc)
 
 
 def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentBuildRequest]:
@@ -88,19 +122,26 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
 
         agent.status = "CREATING"
         agent.build_error = None
+        # Clear stale build_progress so polling clients start fresh.
+        rc = dict(agent.runtime_config or {})
+        rc.pop("build_progress", None)
+        agent.runtime_config = rc or None
         agent.updated_at = datetime.now(timezone.utc)
         session.add(agent)
         session.commit()
         session.refresh(agent)
         agent_dict = agent.model_dump(mode="json")
 
-    # Reconstruct AgentBuildRequest from stored agent data
+    # Clear cached terminal event for this build so SSE late-joiners don't get stale results.
+    from app.services import build_events
+    build_events.clear(agent_id)
+
     from app.models.agent import AgentToolInput, AgentKnowledgeFileMetadata, EnterpriseMemoryConfig
     from app.core.config import settings
 
     tools = [AgentToolInput(**t) for t in (agent_dict.get("tools") or []) if isinstance(t, dict)]
 
-    # Only pass fields that AgentKnowledgeFileMetadata knows about to avoid Pydantic errors
+    # Exclude unknown keys to avoid Pydantic validation errors.
     knowledge_files_metadata = [
         AgentKnowledgeFileMetadata(
             ingestion_id=kf.get("ingestion_id"),
@@ -112,13 +153,12 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
         if isinstance(kf, dict) and kf.get("ingestion_id")
     ]
 
-    # Try runtime_config.em_config first (set on successful builds)
     em_config = None
     em_config_data = (agent_dict.get("runtime_config") or {}).get("em_config")
     if em_config_data and isinstance(em_config_data, dict):
         em_config = EnterpriseMemoryConfig(**em_config_data)
 
-    # Fallback: reconstruct from knowledge_files + app settings
+    # Fallback: reconstruct em_config from stored knowledge files.
     if em_config is None and knowledge_files_metadata:
         ingestion_ids = [kf.ingestion_id for kf in knowledge_files_metadata if kf.ingestion_id]
         if ingestion_ids:
@@ -170,13 +210,19 @@ def get_agent_runtime_config(agent_id: str, tenant_id: str) -> dict | None:
     rc = agent.get("runtime_config") or {}
     protocol = rc.get("protocol", "sdk")
 
+    if protocol == "a2a":
+        a2a_config = rc.get("a2a_config") or {}
+        if not a2a_config.get("url"):
+            return None
+        return {"protocol": "a2a", "a2a_config": a2a_config}
+
     if protocol == "http":
         http_config = rc.get("http_config")
         if not http_config or not http_config.get("url"):
             return None
         return {"protocol": "http", "http_config": http_config}
 
-    # Default: SDK / Bedrock
+    # Default: SDK / Bedrock (legacy)
     sdk = rc.get("sdk_config") or {}
     if not sdk.get("agent_id") or not sdk.get("agent_alias_id"):
         return None
@@ -223,8 +269,7 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
             protocol = agent.protocol or "sdk"
             rc = agent.runtime_config or {}
 
-            # Soft-delete now — do this before the AWS call so the record is
-            # gone from the user's perspective even if AWS cleanup is slow.
+            # Soft-delete first so the record is gone even if AWS cleanup is slow.
             agent.is_deleted = True
             agent.deleted_at = datetime.now(timezone.utc)
             agent.updated_at = datetime.now(timezone.utc)
@@ -234,12 +279,10 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
         logger.error("Failed to soft-delete agent %s: %s", agent_id, exc)
         raise
 
-    # Stop the local HTTP server subprocess if one is running for this agent
-    if protocol == "http":
-        http_agent_service.delete_http_server(agent_id)
+    if protocol in ("http", "a2a"):
+        http_agent_service.delete_http_server(agent_id, protocol=protocol)
         return True
 
-    # For SDK/Bedrock agents, clean up AWS resources
     bedrock_agent_id = agent.build_id if hasattr(agent, 'build_id') else None
     if not bedrock_agent_id:
         logger.info("Delete [%s]: no build_id, skipping AWS cleanup", agent_id)
@@ -251,12 +294,68 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
     return True
 
 
+_KF_PRESERVED_FIELDS = ("minio_bucket_name", "minio_object_path", "filename", "content_type", "size_bytes")
+
+
+def _merge_knowledge_files(existing: list[dict], incoming: list[dict]) -> list[dict]:
+    """Reconcile the stored knowledge_files list with a client-provided update.
+
+    The incoming list is authoritative for membership (additions and deletions),
+    but server-owned fields like minio_bucket_name/minio_object_path are
+    preserved from the existing row when the client omits them — clients
+    typically don't echo those back on update.
+
+    Deletions trigger MinIO cleanup so dropped files don't leak storage.
+    """
+    by_id: dict[str, dict] = {
+        kf["ingestion_id"]: kf
+        for kf in existing
+        if isinstance(kf, dict) and kf.get("ingestion_id")
+    }
+
+    incoming_ids: set[str] = set()
+    merged: list[dict] = []
+    for kf in incoming:
+        if not isinstance(kf, dict):
+            continue
+        ing_id = kf.get("ingestion_id")
+        prior = by_id.get(ing_id) if ing_id else None
+        if prior:
+            combined = dict(prior)
+            for k, v in kf.items():
+                if v is not None or k not in _KF_PRESERVED_FIELDS:
+                    combined[k] = v
+            merged.append(combined)
+        else:
+            merged.append(kf)
+        if ing_id:
+            incoming_ids.add(ing_id)
+
+    removed = [kf for ing_id, kf in by_id.items() if ing_id not in incoming_ids]
+    if removed:
+        try:
+            from app.services.agent_service import _get_canvas_minio_client
+            minio_client = _get_canvas_minio_client()
+            for kf in removed:
+                bucket = kf.get("minio_bucket_name")
+                path = kf.get("minio_object_path")
+                if bucket and path:
+                    try:
+                        minio_client.delete_object(bucket, path)
+                    except Exception as exc:
+                        logger.warning("Failed to delete MinIO object %s/%s: %s", bucket, path, exc)
+        except Exception as exc:
+            logger.warning("MinIO cleanup skipped for removed knowledge files: %s", exc)
+
+    return merged
+
+
 def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateRequest) -> dict | None:
     """Patch editable agent fields and return the updated record."""
     with Session(engine) as session:
         agent = session.exec(
             select(Agent).where(
-                Agent.agent_id == agent_id,
+                Agent.agent_id == uuid.UUID(agent_id),
                 Agent.tenant_id == tenant_id,
                 Agent.is_deleted == False,  # noqa: E712
             )
@@ -279,7 +378,12 @@ def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateReque
         if payload.catalog_config is not None:
             agent.catalog_config = payload.catalog_config
         if payload.knowledge_files is not None:
-            agent.knowledge_files = [kf.model_dump() for kf in payload.knowledge_files]
+            agent.knowledge_files = _merge_knowledge_files(
+                existing=agent.knowledge_files or [],
+                incoming=[kf.model_dump() for kf in payload.knowledge_files],
+            )
+        if payload.protocol is not None:
+            agent.protocol = payload.protocol
 
         agent.updated_at = datetime.now(timezone.utc)
         session.add(agent)
@@ -349,7 +453,7 @@ def get_agent_by_id(agent_id: str, tenant_id: str) -> dict | None:
                         data["status"] = "PREPARED"
                         data["runtime_config"] = runtime_config
                 except Exception as sync_exc:
-                    # Non-fatal — return whatever is in DB; polling will retry next tick
+                    # Non-fatal — DB value returned as-is; polling will retry.
                     logger.debug("Auto-sync check skipped for %s: %s", agent_id, sync_exc)
 
             return data

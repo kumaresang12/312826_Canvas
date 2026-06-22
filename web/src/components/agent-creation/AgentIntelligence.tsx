@@ -74,19 +74,22 @@ const SDK_MODEL_OPTIONS: ModelOption[] = [
 // HTTP models — fetched from Integration Hub API at runtime
 const HTTP_FALLBACK_MODELS: ModelOption[] = [];
 
-// Model name mapping for friendly display labels
+// Model name mapping for friendly display labels.
 const MODEL_NAME_MAPPING: Record<string, string> = {
-  'auto': 'Auto',
   'sonnet-4-6': 'Claude Sonnet 4.6',
-  'qwen.qwen3-next-80b-a3b': 'Qwen3-Next-80B-A3B-Instruct',
-  'gpt-4o': 'GPT-4o',
-  'gemini-2.5-pro': 'Gemini 2.5 Pro',
-  'gemini-1.5-ultra': 'Gemini 1.5 Ultra',
+  'bedrock-claude-sonnet-3-7': 'Claude Sonnet 3.7',
   'bedrock-claude-haiku-4-5': 'Claude Haiku 4.5',
   'bedrock-claude-sonnet-4-5': 'Claude Sonnet 4.5',
   'claude-sonnet-3.7': 'Claude Sonnet 3.7',
+  'gpt-4o': 'GPT-4o',
   'gpt-4o-mini': 'GPT-4o Mini',
+  'gemini-2.5-pro': 'Gemini 2.5 Pro',
+  'gemini-1.5-ultra': 'Gemini 1.5 Ultra',
+  'qwen.qwen3-next-80b-a3b': 'Qwen3-Next-80B-A3B-Instruct',
 };
+
+/** Default model used when no selection exists or the previous value was removed. */
+const HTTP_DEFAULT_MODEL = 'bedrock-claude-haiku-4-5';
 
 const getFriendlyModelName = (modelId: string): string => {
   return MODEL_NAME_MAPPING[modelId] || modelId;
@@ -129,11 +132,13 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
     [state.intelligenceModel, models],
   );
 
-  // Load models based on protocol: HTTP uses cached IH models, SDK uses static list
+  // Load models based on protocol:
+  //   HTTP / A2A → Integration Hub models (LangGraph + LiteLLM)
+  //   SDK (legacy) → static Bedrock model list
   useEffect(() => {
     let mounted = true;
 
-    if (state.protocol === "http") {
+    if (state.protocol === "http" || state.protocol === "a2a") {
       // HTTP agents: use cached models from parent (CreateAgentPage)
       if (ihModels && ihModels.length > 0) {
         setIsLoadingModels(false);
@@ -160,11 +165,18 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               };
             }
           })
-          .filter((model) => model.value); // Filter out empty entries
+          .filter((model) => model.value && model.value !== 'auto' && model.label !== model.value);
 
         if (mounted) {
-          console.log(`Using ${convertedModels.length} cached models from IH API`);
+          console.log(`Using ${convertedModels.length} mapped models from IH API`);
           setModels(convertedModels);
+
+          const currentValid = convertedModels.find(m => m.value === state.intelligenceModel);
+          if (!currentValid && convertedModels.length > 0) {
+            const fallback =
+              convertedModels.find(m => m.value === HTTP_DEFAULT_MODEL) ?? convertedModels[0];
+            onStateChange({ ...state, intelligenceModel: fallback.value });
+          }
         }
       } else {
         // Fallback: fetch if not provided (for backward compatibility)
@@ -196,10 +208,18 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
                     };
                   }
                 })
-                .filter((model) => model.value);
+                .filter((model) => model.value && model.value !== 'auto' && model.label !== model.value);
 
-              console.log(`Loaded ${convertedModels.length} models from IH API`);
+              console.log(`Loaded ${convertedModels.length} mapped models from IH API`);
               setModels(convertedModels);
+
+              // Auto-select fallback if no valid model is currently chosen.
+              const currentValid = convertedModels.find(m => m.value === state.intelligenceModel);
+              if (!currentValid && convertedModels.length > 0) {
+                const fallback =
+                  convertedModels.find(m => m.value === HTTP_DEFAULT_MODEL) ?? convertedModels[0];
+                onStateChange({ ...state, intelligenceModel: fallback.value });
+              }
           } else {
             console.warn("No models returned from IH API, using fallback");
             setModelsFetchError("No models available from Integration Hub");
@@ -219,7 +239,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
       loadIhModels();
       }
     } else {
-      // SDK (Bedrock) agents: use static model list
+      // Legacy SDK (Bedrock) agents: use static Bedrock model list
       setModels(SDK_MODEL_OPTIONS);
       setIsLoadingModels(false);
       setModelsFetchError(null);
@@ -316,7 +336,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
 
       <div className="flex flex-col gap-[6px]">
         <p className="m-0 inline-flex items-center gap-[6px] text-[12px] font-normal text-text-secondary">
-          Model Selection
+          Model Selection <span className="text-red-500">*</span>
           {modelsFetchError && (
             <span className="text-[10px] text-orange-600" title={modelsFetchError}>
               ⚠️ {modelsFetchError.includes("No models") ? "Using fallback" : "Error loading"}
@@ -328,7 +348,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
             type="button"
             className={`flex w-full justify-between gap-3 rounded-lg border border-border-default bg-bg-white text-left text-[14px] text-text-primary hover:border-accent-teal ${
               selectedModel
-                ? "min-h-14 items-start px-3 py-[10px]"
+                ? "min-h-14 items-start px-3 pt-[18px] pb-[10px]"
                 : "h-14 items-center px-3"
             }`}
             onClick={() => setIsModelMenuOpen((prev) => !prev)}
@@ -439,7 +459,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
         <p className="m-0 inline-flex items-center gap-[6px] text-[12px] font-normal text-text-secondary">
           <span className="text-[12px] font-normal text-text-secondary">Prompt Examples</span>
           <div className="group relative">
-            <img src={infoCircleIcon} alt="" className="h-[14px] w-[14px]" />
+            <img src={infoCircleIcon} alt="" className="h-[18px] w-[18px]" />
             <div className="absolute left-full top-0 ml-2 hidden group-hover:block w-48 bg-white dark:bg-[#1E293B] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-zinc-500 dark:border-[#334155] z-10">
               <div className="w-46 justify-start text-zinc-500 dark:text-[#94A3B8] text-xs font-normal font-['Graphik'] leading-4 pl-2 pt-2 pb-2 pr-2">
                 Test your agent with example prompts.
@@ -488,7 +508,7 @@ const AgentIntelligence: React.FC<AgentIntelligenceProps> = ({
               onClick={() => handleDeleteExample(example.id)}
               aria-label={`Delete prompt example ${index + 1}`}
             >
-              <img src={trashIcon} alt="" className="h-[14px] w-[14px]" />
+              <img src={trashIcon} alt="" className="h-5 w-5" />
             </button>
           </div>
         ))}

@@ -28,7 +28,7 @@ const avatarStyle: React.CSSProperties = {
   justifyContent: "center",
   fontSize: 10,
   fontWeight: 600,
-  color: "#fff",
+  color: "var(--color-text-inverse)",
   boxSizing: "border-box",
   marginLeft: -8,
 };
@@ -37,8 +37,8 @@ const liveDotStyle: React.CSSProperties = {
   width: 7,
   height: 7,
   borderRadius: "50%",
-  background: "#22c55e",
-  boxShadow: "0 0 0 4px rgba(34, 197, 94, 0.12)",
+  background: "var(--color-success)",
+  boxShadow: "0 0 0 4px color-mix(in srgb, var(--color-success) 20%, transparent)",
 };
 
 const compactPresenceBarStyle: React.CSSProperties = {
@@ -50,7 +50,7 @@ const compactPresenceBarStyle: React.CSSProperties = {
   borderRadius: 9999,
   border: "1px solid var(--color-border-default)",
   background: "var(--color-bg-card)",
-  boxShadow: "0 10px 28px rgba(0, 0, 0, 0.12)",
+  boxShadow: "var(--shadow-dropdown)",
   maxWidth: "min(100%, 520px)",
   whiteSpace: "nowrap",
 };
@@ -68,33 +68,6 @@ const statusPillStyle: React.CSSProperties = {
   whiteSpace: "nowrap",
 };
 
-const _locationPillStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  padding: "3px 8px",
-  borderRadius: 9999,
-  background: "var(--color-bg-muted)",
-  color: "var(--color-text-primary)",
-  fontSize: 10,
-  fontWeight: 700,
-  whiteSpace: "nowrap",
-  letterSpacing: "0",
-  border:
-    "1px solid color-mix(in srgb, var(--color-border-default) 55%, transparent)",
-};
-
-const _presenceChipStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  padding: "3px 7px 3px 3px",
-  borderRadius: 9999,
-  border: "1px solid var(--color-border-default)",
-  background: "var(--color-bg-card)",
-  boxShadow: "0 1px 2px rgba(0, 0, 0, 0.06)",
-  whiteSpace: "nowrap",
-};
-
 const presenceChipInitialsStyle: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
@@ -102,7 +75,7 @@ const presenceChipInitialsStyle: React.CSSProperties = {
   width: 20,
   height: 20,
   borderRadius: "50%",
-  color: "#fff",
+  color: "var(--color-text-inverse)",
   fontSize: 9,
   fontWeight: 700,
   flexShrink: 0,
@@ -211,13 +184,8 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
       typeof participant.cursorLine === "number" &&
       typeof participant.cursorColumn === "number",
   );
-  const primaryActiveParticipant = activeParticipants[0];
-  const _compactTitle = primaryActiveParticipant
-    ? `${participants.map((participant) => participant.userName).join(", ")} • ${primaryActiveParticipant.userName} ${formatPosition(primaryActiveParticipant)}`
-    : participants.map((participant) => participant.userName).join(", ");
   const activeCount = activeParticipants.length;
   const chipsToShow = activeParticipants.slice(0, 3);
-  const _isSyncingLocation = !primaryActiveParticipant;
   return (
     <div
       ref={containerRef}
@@ -245,14 +213,12 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
         onMouseEnter={(event) => {
           if (!compact) return;
           event.currentTarget.style.transform = "translateY(-1px)";
-          event.currentTarget.style.boxShadow =
-            "0 10px 28px rgba(0, 0, 0, 0.16)";
+          event.currentTarget.style.boxShadow = "var(--shadow-dropdown)";
         }}
         onMouseLeave={(event) => {
           if (!compact) return;
           event.currentTarget.style.transform = "translateY(0)";
-          event.currentTarget.style.boxShadow =
-            "0 8px 24px rgba(0, 0, 0, 0.12)";
+          event.currentTarget.style.boxShadow = "var(--shadow-card)";
         }}
       >
         {compact ? (
@@ -264,7 +230,7 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
                 gap: 8,
                 flexWrap: "nowrap",
                 padding: "6px 10px",
-                borderRadius: "6px",
+                borderRadius: "var(--radius-md)",
                 background: "var(--color-bg-card)",
                 border: "1px solid var(--color-border-default)",
               }}
@@ -277,7 +243,7 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
                     alignItems: "center",
                     gap: 6,
                     padding: "4px 8px",
-                    borderRadius: "4px",
+                    borderRadius: "var(--radius-sm)",
                     background:
                       "color-mix(in srgb, " +
                       participant.color +
@@ -339,7 +305,8 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
                   ...avatarStyle,
                   backgroundColor: participant.color,
                   marginLeft: index === 0 ? 0 : -8,
-                  boxShadow: "0 0 0 1px rgba(255,255,255,0.18)",
+                  boxShadow:
+                    "0 0 0 1px color-mix(in srgb, var(--color-bg-white) 18%, transparent)",
                 }}
                 title={`${participant.userName} • ${formatPosition(participant)}`}
                 aria-label={`${participant.userName} • ${formatPosition(participant)}`}
@@ -398,7 +365,7 @@ const CollaboratorCursors: React.FC<CollaboratorCursorsProps> = ({
             border: "1px solid var(--color-border-default)",
             background: "var(--color-bg-card)",
             borderRadius: 12,
-            boxShadow: "0 18px 48px rgba(0, 0, 0, 0.20)",
+            boxShadow: "var(--shadow-dropdown)",
             padding: 10,
           }}
         >

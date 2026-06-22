@@ -196,7 +196,7 @@ const PptxPreview: React.FC<PptxPreviewProps> = ({ src, title }) => {
       destroyPreview();
 
       try {
-        const fileBuffer = await fetch(src).then(async (response) => {
+        const fileBuffer = await fetch(src, { credentials: 'include' }).then(async (response) => {
           if (!response.ok) {
             throw new Error(`HTTP error ${response.status}`);
           }

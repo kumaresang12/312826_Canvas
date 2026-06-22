@@ -1,20 +1,389 @@
 
+import logging
+from datetime import datetime, timezone
 from typing import Optional, Any
 from uuid import UUID
 from sqlmodel import Session, select, or_
 from sqlalchemy import desc, text
-from app.db.models import Visualization, ConversationHistory, Journey
+from app.db.models import (
+    Visualization,
+    ConversationHistory,
+    Journey,
+    JourneyCollaborator,
+    ChatSession,
+    JourneyChatSession,
+)
 from app.helpers.authorization_helpers import (
     get_journey_id_linked_to_step,
     get_project_id_linked_to_step,
     is_user_journey_owner,
     is_user_in_project_team,
+    resolve_step_context,
 )
+from app.helpers.journey_helpers import (
+    ensure_owner_registered_as_step_collaborator,
+    invite_step_collaborators as invite_journey_step_collaborators,
+)
+from app.helpers.notification_helper import fire_collaboration_invited
+
+
+logger = logging.getLogger(__name__)
 
 
 class VisualizationService:
     def __init__(self, db_session: Session):
         self.db = db_session
+
+    def get_can_manage_for_step(
+        self,
+        *,
+        step_id: UUID,
+        tenant_id: str,
+        user_id: str,
+        journey_id: UUID | None = None,
+    ) -> bool:
+        """Return whether requester can manage collaborators for a step.
+
+        Only journey owners can manage.
+        """
+        if journey_id is None:
+            journey_id = get_journey_id_linked_to_step(
+                self.db,
+                step_id=step_id,
+                tenant_id=tenant_id,
+            )
+        if journey_id is None:
+            return False
+
+        owner_link = self.db.exec(
+            select(ChatSession.chat_id)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.tenant_id == tenant_id,
+                JourneyChatSession.user_id == user_id,
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == user_id,
+                ChatSession.is_deleted == False,
+                ChatSession.type == "standard-chat",
+            )
+        ).first()
+        return owner_link is not None
+
+    def get_edit_mode_for_step(
+        self,
+        *,
+        step_id: UUID,
+        tenant_id: str,
+        journey_id: UUID | None = None,
+    ) -> str:
+        """Return edit mode for a step: 'collab' or 'non-collab'."""
+        if journey_id is None:
+            journey_id = get_journey_id_linked_to_step(
+                self.db,
+                step_id=step_id,
+                tenant_id=tenant_id,
+            )
+        if journey_id is None:
+            return "non-collab"
+
+        collab_rows = self.db.exec(
+            select(JourneyCollaborator.collab_role, JourneyCollaborator.collab_status).where(
+                JourneyCollaborator.step_id == step_id,
+                JourneyCollaborator.journey_id == journey_id,
+            )
+        ).all()
+
+        if not collab_rows:
+            return "non-collab"
+
+        normalized_rows = [
+            (str(role or "").strip().lower(), str(status or "").strip().lower())
+            for role, status in collab_rows
+        ]
+
+        # Explicit rule: single owner collaborator is still non-collab.
+        if len(normalized_rows) == 1 and normalized_rows[0][0] == "owner":
+            return "non-collab"
+
+        # Rule: any owner presence means collab (except the single-owner case above).
+        if any(role == "owner" for role, _ in normalized_rows):
+            return "collab"
+
+        # Rule: non-owner must be accepted to count as collaborative.
+        if any(role != "owner" and status == "accepted" for role, status in normalized_rows):
+            return "collab"
+
+        return "non-collab"
+
+    def _get_inviter_chat_title(
+        self,
+        *,
+        tenant_id: str,
+        inviter_user_id: str,
+        journey_id: UUID,
+    ) -> str:
+        """Get the title from the inviter's chat session for the journey.
+        
+        Returns the latest chat session title created by inviter_user_id for the given journey.
+        Falls back to empty string if no chat session found.
+        """
+        statement = (
+            select(ChatSession.title)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == inviter_user_id,
+                ChatSession.is_deleted == False,
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.user_id == inviter_user_id,
+            )
+            .order_by(desc(ChatSession.created_at))
+        )
+        title = self.db.exec(statement).first()
+        return title if title else ""
+
+    def _ensure_collab_chat_session(
+        self,
+        *,
+        tenant_id: str,
+        project_id: UUID | None,
+        journey_id: UUID,
+        invited_user_id: str,
+        inviter_user_id: str | None = None,
+    ) -> UUID | None:
+        """Ensure an active collab-chat exists for journey/user and return chat_id."""
+        existing_statement = (
+            select(ChatSession.chat_id)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == invited_user_id,
+                ChatSession.type == "collab-chat",
+                ChatSession.is_deleted == False,
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.user_id == invited_user_id,
+            )
+            .order_by(desc(ChatSession.created_at))
+        )
+        existing_chat_id = self.db.exec(existing_statement).first()
+        if existing_chat_id is not None:
+            return existing_chat_id
+
+        # Get the inviter's chat title if inviter_user_id is provided
+        chat_title = ""
+        if inviter_user_id:
+            chat_title = self._get_inviter_chat_title(
+                tenant_id=tenant_id,
+                inviter_user_id=inviter_user_id,
+                journey_id=journey_id,
+            )
+
+        now = datetime.now(timezone.utc)
+        chat_session = ChatSession(
+            tenant_id=tenant_id,
+            user_id=invited_user_id,
+            title=chat_title,
+            status="Active",
+            type="collab-chat",
+            project_id=project_id,
+            created_at=now,
+            last_activity_at=now,
+        )
+        self.db.add(chat_session)
+        self.db.flush()
+
+        self.db.add(
+            JourneyChatSession(
+                journey_id=journey_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                user_id=invited_user_id,
+                chat_id=chat_session.chat_id,
+                status="LINKED",
+                created_at=now,
+                last_activity_at=now,
+            )
+        )
+        return chat_session.chat_id
+
+    def respond_to_collab_invite(
+        self,
+        *,
+        step_id: UUID,
+        collab_id: UUID,
+        tenant_id: str,
+        user_id: str,
+        response: str,
+    ) -> dict[str, Any]:
+        normalized = str(response or "").strip().lower()
+        if normalized not in {"accept", "decline"}:
+            raise ValueError("Invalid response. Use 'accept' or 'decline'.")
+
+        statement = (
+            select(JourneyCollaborator)
+            .join(Journey, JourneyCollaborator.journey_id == Journey.journey_id)
+            .where(
+                JourneyCollaborator.id == collab_id,
+                JourneyCollaborator.step_id == step_id,
+                Journey.tenant_id == tenant_id,
+            )
+        )
+        collaborator = self.db.exec(statement).first()
+        if collaborator is None:
+            raise LookupError("Collaborator invite not found for the provided step and collab_id.")
+
+        if str(collaborator.user_id) != str(user_id):
+            raise PermissionError("You can only respond to your own collaboration invite.")
+
+        target_status = "accepted" if normalized == "accept" else "declined"
+        collaborator.collab_status = target_status
+        if target_status == "accepted":
+            if collaborator.journey_id is not None:
+                self._ensure_collab_chat_session(
+                    tenant_id=tenant_id,
+                    project_id=collaborator.project_id,
+                    journey_id=collaborator.journey_id,
+                    invited_user_id=collaborator.user_id,
+                    inviter_user_id=collaborator.invited_by,
+                )
+            else:
+                logger.warning(
+                    "Accepted collab invite has no journey_id; chat session creation skipped for collab_id=%s",
+                    collab_id,
+                )
+        self.db.add(collaborator)
+        self.db.commit()
+        self.db.refresh(collaborator)
+
+        return {
+            "collab_id": collaborator.id,
+            "step_id": collaborator.step_id,
+            "journey_id": collaborator.journey_id,
+            "project_id": collaborator.project_id,
+            "user_id": collaborator.user_id,
+            "collab_status": collaborator.collab_status,
+            "message": "Invite accepted." if target_status == "accepted" else "Invite declined.",
+        }
+
+    def invite_step_collaborators(
+        self,
+        *,
+        step_id: UUID,
+        tenant_id: str,
+        invited_by: str,
+        invitees: list[dict],
+        access_token: str | None = None,
+        journey_id: UUID | None = None,
+        project_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        raw_results = invite_journey_step_collaborators(
+            self.db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+            invited_by=invited_by,
+            invitees=invitees,
+            journey_id=journey_id,
+            project_id=project_id,
+        )
+
+        if journey_id is None or project_id is None:
+            context = resolve_step_context(
+                self.db,
+                step_id=step_id,
+                tenant_id=tenant_id,
+            )
+            if journey_id is None and context is not None:
+                journey_id = context.journey_id
+            if project_id is None and context is not None:
+                project_id = context.project_id
+
+        if journey_id is not None and project_id is not None:
+            # Resolve names for notification (caller responsibility)
+            inviter_name = ""
+            project_name = ""
+            step_name = ""
+            
+            try:
+                from app.db.models import User, Project, Journey, JourneyDraft
+                from sqlmodel import desc
+                
+                # Get inviter name
+                inviter_user = self.db.exec(
+                    select(User).where((User.user_id == invited_by) & (User.tenant_id == tenant_id))
+                ).first()
+                if inviter_user:
+                    inviter_name = inviter_user.name or inviter_user.display_name or inviter_user.email or ""
+                
+                # Get project name
+                project = self.db.exec(
+                    select(Project).where((Project.project_id == project_id) & (Project.tenant_id == tenant_id))
+                ).first()
+                if project:
+                    project_name = project.project_name or ""
+                
+                # Get journey and step names
+                draft = self.db.exec(
+                    select(JourneyDraft)
+                    .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
+                    .where(
+                        Journey.journey_id == journey_id,
+                        Journey.tenant_id == tenant_id,
+                    )
+                    .order_by(desc(JourneyDraft.updated_at))
+                ).first()
+                
+                if draft:
+                    flow_json = draft.flow_json
+                    if isinstance(flow_json, dict):
+                        for step in (flow_json.get("steps") or []):
+                            if isinstance(step, dict) and step.get("id") == str(step_id):
+                                step_name = step.get("name") or step.get("title") or ""
+                                break
+
+                chat_title = self._get_inviter_chat_title(
+                    tenant_id=tenant_id,
+                    inviter_user_id=invited_by,
+                    journey_id=UUID(str(journey_id)),
+                )
+            except Exception as e:
+                logger.warning(f"Failed to resolve names for collaboration invite: {e}")
+                chat_title = ""
+            
+            for result in raw_results:
+                if result.get("action") not in {"invited_new", "reinvited"}:
+                    continue
+
+                invited_user_id = str(result.get("user_id") or "").strip()
+                if not invited_user_id:
+                    continue
+
+                fire_collaboration_invited(
+                    tenant_id=tenant_id,
+                    project_id=str(project_id),
+                    project_name=project_name,
+                    journey_id=str(journey_id),
+                    step_id=str(step_id),
+                    step_name=step_name,
+                    chat_title=chat_title,
+                    collab_id=str(result.get("collab_id")) if result.get("collab_id") else None,
+                    invited_user_id=invited_user_id,
+                    inviter_user_id=invited_by,
+                    inviter_name=inviter_name,
+                    access_token=access_token,
+                )
+        else:
+            logger.warning(
+                "Collab invite notification skipped because journey/project could not be resolved for step_id=%s",
+                step_id,
+            )
+
+        return {
+            "step_id": step_id,
+            "journey_id": journey_id,
+            "project_id": project_id,
+            "invitees": raw_results,
+        }
 
     @staticmethod
     def build_doc_id(step_id: UUID | str | None) -> Optional[str]:
@@ -74,7 +443,10 @@ class VisualizationService:
         if isinstance(visualization_output, dict):
             data_payload = visualization_output
         else:
-            data_payload = {"visualization_output": visualization_output}
+            data_payload = {
+                "visualization_output": visualization_output,
+                "content": visualization_output,
+            }
 
         visualization = Visualization(
             message_id=message_id,
@@ -139,9 +511,11 @@ class VisualizationService:
             "tenant_id": tenant_id,
             "client_version": client_version,
             "server_base_version": latest_version,
+            "version": next_version,
         }
         if doc_state:
             snapshot_raw_output["doc_state"] = doc_state
+            snapshot_raw_output["yjs_snapshot"] = doc_state
 
         visualization = Visualization(
             message_id=message_id,
@@ -151,10 +525,20 @@ class VisualizationService:
             visualization_type=visualization_type,
             version=next_version,
             edited_by=edited_by_uuid,
-            data={"visualization_output": content},
+            data={"visualization_output": content, "content": content},
             raw_output=snapshot_raw_output,
         )
         self.db.add(visualization)
+
+        # On successful save path, ensure owner is represented in journey_collaborator
+        # for this step (idempotent; adds only when missing).
+        ensure_owner_registered_as_step_collaborator(
+            self.db,
+            step_id=step_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
         self.db.commit()
         self.db.refresh(visualization)
 
@@ -176,13 +560,15 @@ class VisualizationService:
         self, 
         step_id: UUID, 
         tenant_id: Optional[str] = None,
-        user_id: Optional[str] = None
+        user_id: Optional[str] = None,
+        journey_id: Optional[UUID] = None,
+        project_id: Optional[UUID] = None,
     ):
         """
         Retrieve the latest visualization for each visualization_type for a given step_id.
         Returns at most one visualization per type (e.g., latest HTML, latest Markdown).
         Ordered by created_at descending.
-        
+
         If tenant_id and user_id are provided, scopes the query to ensure the step belongs
         to the authenticated user by joining through ConversationHistory.
 
@@ -196,16 +582,22 @@ class VisualizationService:
         """
         # Select all visualizations for the step, newest rows first so dedup keeps the latest per type.
         statement = select(Visualization).where(Visualization.step_id == step_id)
-        
+
         # If tenant_id and user_id are provided, enforce authorization:
         # - journey owners can read directly
         # - non-owners must be project team members for the step's project
         if tenant_id is not None and user_id is not None:
-            journey_id = get_journey_id_linked_to_step(
-                self.db,
-                step_id=step_id,
-                tenant_id=tenant_id,
-            )
+            if journey_id is None or project_id is None:
+                context = resolve_step_context(
+                    self.db,
+                    step_id=step_id,
+                    tenant_id=tenant_id,
+                )
+                if journey_id is None and context is not None:
+                    journey_id = context.journey_id
+                if project_id is None and context is not None:
+                    project_id = context.project_id
+
             is_owner = is_user_journey_owner(
                 self.db,
                 user_id=user_id,
@@ -214,11 +606,6 @@ class VisualizationService:
             )
 
             if not is_owner:
-                project_id = get_project_id_linked_to_step(
-                    self.db,
-                    step_id=step_id,
-                    tenant_id=tenant_id,
-                )
                 if not is_user_in_project_team(
                     self.db,
                     user_id=user_id,
@@ -239,19 +626,19 @@ class VisualizationService:
                     )
                 )
             )
-        
+
         statement = statement.order_by(
             desc(Visualization.created_at),
             desc(Visualization.version),
             desc(Visualization.visualization_id),
         )
-        
+
         result = self.db.exec(statement)
         all_visualizations = result.all()
-        
+
         if not all_visualizations:
             return []
-        
+
         # Deduplicate after ordering so each type keeps only its newest persisted snapshot.
         seen_types = set()
         latest_per_type = []
@@ -266,6 +653,119 @@ class VisualizationService:
                         "journey_id": getattr(viz, "journey_id", None)
                     }
                 )
-        
+
         return latest_per_type
 
+    def save_reverse_engineering_visualization(
+        self,
+        *,
+        step_id: UUID,
+        markdown_content: str,
+        source_type: str,
+        repo_id: Optional[str],
+        branch: str,
+        repo_url: str,
+        run_id: str,
+        tenant_id: str,
+        journey_id: Optional[UUID] = None,
+    ) -> "Visualization":
+        """Save reverse engineering markdown with metadata.
+
+        Args:
+            step_id: The step UUID to attach visualization to
+            markdown_content: LLM-converted markdown content
+            source_type: "gitlab" or "github"
+            repo_id: Repository ID or namespace/project
+            branch: Branch/ref name
+            repo_url: Full repository URL
+            run_id: Reverse engineering run ID for traceability
+            tenant_id: Tenant ID for audit metadata
+            journey_id: Optional journey ID
+
+        Returns:
+            Visualization: Saved visualization object
+        """
+        metadata = {
+            "source_type": source_type,
+            "repo_id": repo_id,
+            "branch": branch,
+            "repoUrl": repo_url,
+            "runId": run_id,
+        }
+
+        visualization = Visualization(
+            step_id=step_id,
+            journey_id=journey_id,
+            doc_id=self.build_doc_id(step_id),
+            visualization_type="reverse-engineering",
+            version=1,
+            data={"visualization_output": markdown_content},
+            raw_output={
+                "reverse_metadata": metadata,
+                "tenant_id": tenant_id,
+                "client_version": 0,
+            },
+        )
+        self.db.add(visualization)
+        self.db.commit()
+        self.db.refresh(visualization)
+        return visualization
+
+    # ------------------------------------------------------------------
+    # MCP UI visualizations (canvas_view events)
+    # ------------------------------------------------------------------
+    MCP_UI_VISUALIZATION_TYPE = "mcp-ui"
+
+    def save_mcp_ui_visualization(
+        self,
+        *,
+        ui_payload: dict,
+        raw_event: Optional[dict] = None,
+        journey_id: Optional[UUID] = None,
+        step_id: Optional[UUID] = None,
+        message_id: Optional[UUID] = None,
+    ) -> Visualization:
+        """Persist a single canvas MCP UI payload to the ``visualization`` table.
+
+        ``ui_payload`` is the rendered MCP UI dict (responseType/uiKind/data) the
+        FE will pass into :class:`McpPrimitiveDispatch`. ``raw_event`` is the
+        original agent ``canvas_view`` event preserved for debugging.
+
+        ``step_id`` is optional: not every canvas_view event corresponds to a
+        specific step (e.g. quickActions emitted between steps). The DB column
+        permits NULL.
+        """
+        visualization = Visualization(
+            message_id=message_id,
+            journey_id=journey_id,
+            step_id=step_id,
+            doc_id=self.build_doc_id(step_id) if step_id else None,
+            visualization_type=self.MCP_UI_VISUALIZATION_TYPE,
+            version=1,
+            data=ui_payload,
+            raw_output=raw_event or {},
+        )
+        self.db.add(visualization)
+        self.db.commit()
+        self.db.refresh(visualization)
+        return visualization
+
+    def list_mcp_ui_for_journey(
+        self,
+        *,
+        journey_id: UUID,
+    ) -> list[Visualization]:
+        """Return all mcp-ui visualizations for a journey, oldest first.
+
+        Used by the FE to hydrate ``useCanvasStore`` on session resume so the
+        canvas history (back/forward navigation) survives reloads.
+        """
+        statement = (
+            select(Visualization)
+            .where(
+                Visualization.journey_id == journey_id,
+                Visualization.visualization_type == self.MCP_UI_VISUALIZATION_TYPE,
+            )
+            .order_by(getattr(Visualization, "created_at"))
+        )
+        return list(self.db.exec(statement).all())

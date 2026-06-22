@@ -7,10 +7,16 @@ import React, {
   useState,
 } from "react";
 
-import { useUpdateJourneyDraft } from "../api/session-api";
+import {
+  type JourneyExecutionTimingResponse,
+  useGetJourneyDraft,
+  useGetJourneyExecutionTiming,
+  useUpdateJourneyDraft,
+} from "../api/session-api";
 import { usePostCustomMessage } from "../contexts/CustomMessageContext";
 import { useProjects } from "../contexts/ProjectsContext";
 import correctIcon from "../icons/correct.svg";
+import clockStopwatchIcon from "../icons/clock-stopwatch.svg";
 import gitMergeIcon from "../icons/git-merge.svg";
 import xIcon from "../icons/x.svg";
 import {
@@ -19,6 +25,7 @@ import {
   useRightPanel,
   useStrategyFlowStore,
 } from "../stores";
+import { useIsStepLocked } from "../stores/stepProgressStore";
 import type {
   StrategyFlowDocument,
   StrategyFlowStep,
@@ -27,6 +34,10 @@ import {
   getStepDisplayDescription,
   getStepDisplayTitle,
 } from "../utils/journeyFlowTypes";
+import {
+  applyStepConfigUpdateToDocument,
+  getAllStepsFromFlowDocument,
+} from "../utils/journeyFlowStepUpdates";
 
 import AgentMarketplaceGrid from "./AgentMarketplaceGrid";
 import StepAgent from "./StepAgent";
@@ -36,6 +47,7 @@ import StepOverview, {
   type Step as StepOverviewType,
 } from "./StepOverview";
 import StepTabs, { type StepTabId } from "./StepTabs";
+import UnsavedChangesDialog from "./UnsavedChangesDialog";
 import AssignMembers from "./step-configuration/assign-members/AssignMembers";
 import StepActivityLog from "./step-configuration/step-activity-log/StepActivityLog";
 
@@ -81,6 +93,85 @@ function withSelectionToken(baseKey: string | null, selectionToken?: string | nu
   return `${baseKey}::${selectionToken ?? ''}`;
 }
 
+function formatElapsedMilliseconds(value?: number | null): string | null {
+  if (value == null || Number.isNaN(Number(value))) {
+    return null;
+  }
+
+  const totalSeconds = Math.max(0, Math.floor(Number(value) / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  if (minutes > 0) {
+    return `${minutes}m ${seconds}s`;
+  }
+  return `${seconds}s`;
+}
+
+/**
+ * Builds the pristine (unedited) overview form data for a step, mirroring how the
+ * config panel initializes the form from live step data. Used both to seed the form
+ * and as the baseline for detecting unsaved changes.
+ */
+function buildStepOverviewFormData(step: StrategyFlowStep): StepOverviewFormData {
+  const executionModeValue =
+    (step.execution_mode as string) ?? (step.executionMode as string);
+  const validExecutionMode: "agent" | "human" =
+    executionModeValue === "human" ? "human" : "agent";
+
+  return {
+    stepName: getStepDisplayTitle(step),
+    description: getStepDisplayDescription(step),
+    stepType: step.stepType || "",
+    execution_mode: validExecutionMode,
+    mappedStepId: step.mapStepId || undefined,
+    selectedFile: null,
+  };
+}
+
+function isStepOverviewFormDataEqual(
+  a: StepOverviewFormData,
+  b: StepOverviewFormData,
+): boolean {
+  return (
+    a.stepName === b.stepName &&
+    a.description === b.description &&
+    a.stepType === b.stepType &&
+    (a.execution_mode ?? "agent") === (b.execution_mode ?? "agent") &&
+    (a.mappedStepId ?? undefined) === (b.mappedStepId ?? undefined) &&
+    a.selectedFile === b.selectedFile
+  );
+}
+
+/**
+ * Extract MIME type from filename extension
+ */
+function getFileType(filename: string): string {
+  const lastDotIndex = filename.lastIndexOf('.');
+  if (lastDotIndex <= 0 || lastDotIndex === filename.length - 1) {
+    return 'application/octet-stream';
+  }
+
+  const ext = filename.slice(lastDotIndex + 1).toLowerCase();
+  const mimeTypes: Record<string, string> = {
+    'pdf': 'application/pdf',
+    'doc': 'application/msword',
+    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'txt': 'text/plain',
+    'csv': 'text/csv',
+    'xls': 'application/vnd.ms-excel',
+    'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'ppt': 'application/vnd.ms-powerpoint',
+    'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'png': 'image/png',
+    'gif': 'image/gif',
+    'zip': 'application/zip',
+  };
+  return mimeTypes[ext] || 'application/octet-stream';
+}
+
 /**
  * StepsList Component
  *
@@ -110,31 +201,64 @@ const StepsList: FC<StepsListProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
+  const getJourneyDraft = useGetJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
+  const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const [isSaving, setIsSaving] = useState(false);
+  const [showUnsavedPrompt, setShowUnsavedPrompt] = useState(false);
   const postCustomMessage = usePostCustomMessage();
+  const [journeyTiming, setJourneyTiming] =
+    useState<JourneyExecutionTimingResponse | null>(null);
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const resolvedActiveStepId = selectedStepId ?? activeStepId;
 
+  useEffect(() => {
+    let isCancelled = false;
+
+    if (!journeyId) {
+      setJourneyTiming(null);
+      return;
+    }
+
+    void getJourneyExecutionTiming(journeyId)
+      .then((timing) => {
+        if (!isCancelled) {
+          setJourneyTiming(timing);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) {
+          setJourneyTiming(null);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [getJourneyExecutionTiming, journeyId]);
+
   // --- Begin embedded StepConfigPanel logic ---
   // Resolve current step from central store (mirrors StepConfigPanel behavior).
   //
   // Priority rules:
-  // 1. If stepFallback is provided and matches resolvedActiveStepId, prefer it — it carries
-  //    the full V3 hierarchical step built at click-time, including all extra fields such as
-  //    agent_matches, agentId, primaryAgent, etc. that StepAgent needs to render.
-  //    (createPanelStepFromHierarchicalStep now spreads all V3 step fields to ensure this.)
-  // 2. Fall back to storeDocument for classic (non-V3) journeys where no fallback is given.
+  // 1. Start from the hierarchical fallback when it matches the active step so we keep
+  //    V3-only fields such as agent_matches, primaryAgent, etc.
+  // 2. Overlay the live store step when it exists so document edits and other saves render
+  //    immediately instead of staying on a stale snapshot.
   // 3. If neither matches, return null.
   const step = useMemo(() => {
     if (!resolvedActiveStepId) return stepFallback ?? null;
-    // Prefer stepFallback when it targets the active step (V3 hierarchical path).
-    if (stepFallback && stepFallback.id === resolvedActiveStepId) return stepFallback;
     const fromStore = storeDocument?.steps?.find((s) => s.id === resolvedActiveStepId) ?? null;
+    if (stepFallback && stepFallback.id === resolvedActiveStepId) {
+      return fromStore ? { ...stepFallback, ...fromStore } : stepFallback;
+    }
     return fromStore ?? stepFallback ?? null;
   }, [storeDocument, resolvedActiveStepId, stepFallback]);
+  const isStepLocked = useIsStepLocked(
+    step ? { stepUuid: step.stepUuid, id: step.id, stepIndex: step.stepIndex, status: step.status } : null,
+  );
   const stepDraftKey = useMemo(
     () => withSelectionToken(getStepDraftKey(step), selectionToken),
     [step, selectionToken],
@@ -245,20 +369,23 @@ const StepsList: FC<StepsListProps> = ({
       }
 
       // No saved draft — first time seeing this step. Initialize from live step data.
-      const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
-      const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : 'agent';
-
-      setOverviewFormData({
-        stepName: getStepDisplayTitle(step),
-        description: getStepDisplayDescription(step),
-        stepType: step.stepType || "",
-        execution_mode: validExecutionMode,
-        mappedStepId: step.mapStepId || undefined,
-        selectedFile: null,
-      });
-      setStepUsers(step.users ?? []);
+      const initialFormData = buildStepOverviewFormData(step);
+      const initialUsers = step.users ?? [];
+      setOverviewFormData(initialFormData);
+      setStepUsers(initialUsers);
       setPendingMappedAgent(undefined);
       setShowAgentMarketplace(false);
+      // Sync currentDraftRef immediately so that if the effect re-fires (due to step
+      // object reference change) before the ref-sync effect runs, the "same-key save"
+      // path won't persist stale initial state (execution_mode: 'agent') over the
+      // correct value from the API.
+      currentDraftRef.current = {
+        overviewFormData: initialFormData,
+        stepUsers: initialUsers,
+        pendingMappedAgent: undefined,
+        activeTab,
+        showAgentMarketplace: false,
+      };
       initializedForKeyRef.current = currentStepKey;
     } else {
       initializedForKeyRef.current = null;
@@ -278,9 +405,94 @@ const StepsList: FC<StepsListProps> = ({
     };
   }, [step, pendingMappedAgent]);
 
+  const selectedStepExecution = useMemo(() => {
+    if (!step?.id) {
+      return null;
+    }
+
+    const stepExecutionList = journeyTiming?.step_execution;
+    if (!Array.isArray(stepExecutionList)) {
+      return null;
+    }
+
+    const matched = stepExecutionList.find((entry) => entry.step_id === step.id);
+    return matched ?? null;
+  }, [journeyTiming?.step_execution, step?.id]);
+
+  const isSelectedStepCompleted = selectedStepExecution?.status === "completed";
+
+  const selectedStepElapsedDisplay = useMemo(
+    () => formatElapsedMilliseconds(selectedStepExecution?.time_elapsed),
+    [selectedStepExecution?.time_elapsed],
+  );
+
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
+
+  // Detect unsaved edits by comparing the live form against the step's pristine values.
+  // A selected upload file or pending (un-committed) agent selection also counts as unsaved.
+  // Locked steps are read-only, so they can never be dirty.
+  const hasUnsavedChanges = useMemo(() => {
+    if (!step || isStepLocked) return false;
+    if (overviewFormData.selectedFile !== null) return true;
+    if (pendingMappedAgent !== undefined) return true;
+    return !isStepOverviewFormDataEqual(
+      overviewFormData,
+      buildStepOverviewFormData(step),
+    );
+  }, [step, isStepLocked, overviewFormData, pendingMappedAgent]);
+
+  const handleRemoveDocument = useCallback(
+    (docId: string) => {
+      if (!step?.id || !storeDocument) {
+        console.warn("[StepsList] Cannot remove document: step or storeDocument is missing");
+        return;
+      }
+
+      const stepId = step.id;
+      const currentDocuments = step.documents ?? [];
+      const nextDocuments = currentDocuments.filter((doc) => doc.id !== docId);
+
+      // If no documents were actually removed, return early
+      if (nextDocuments.length === currentDocuments.length) {
+        console.warn("[StepsList] Document not found, nothing to remove");
+        return;
+      }
+
+      const nextDoc = applyStepConfigUpdateToDocument(storeDocument, stepId, {
+        title: getStepDisplayTitle(step),
+        description: getStepDisplayDescription(step),
+        stepType: step.stepType || "",
+        execution_mode:
+          (step.execution_mode as "agent" | "human" | undefined) ??
+          (step.executionMode === "human" ? "human" : "agent"),
+        mapStepId: step.mapStepId ?? null,
+        users: step.users ?? [],
+        agent: step.agent ?? null,
+        documents: nextDocuments,
+      });
+
+      updateDocument(() => nextDoc as StrategyFlowDocument);
+
+      if (journeyId) {
+        setIsSaving(true);
+        updateJourneyDraft(
+          journeyId,
+          nextDoc as unknown as Record<string, unknown>,
+          undefined,
+          draftStreamHandlers ?? undefined,
+        )
+          .catch((err) => {
+            console.warn("[StepsList] Failed to remove document from journey draft:", err);
+          })
+          .finally(() => {
+            setIsSaving(false);
+          });
+      }
+    },
+    [step, storeDocument, journeyId, draftStreamHandlers, updateDocument, updateJourneyDraft],
+  );
 
   // If executionMode switches to human, ensure agent tab is not active
   useEffect(() => {
@@ -305,14 +517,14 @@ const StepsList: FC<StepsListProps> = ({
     [step?.id, updateDocument],
   );
 
-  // Prepare available steps for mapped-step dropdown
+  // Prepare available steps for step-type / map-step dropdowns (flat + hierarchical).
   const availableSteps: StepOverviewType[] = useMemo(() => {
     const doc = storeDocument ?? getDocumentOrEmpty();
-    return doc.steps
+    return getAllStepsFromFlowDocument(doc)
       .filter((s) => s.parentStepId === null || s.parentStepId === "")
       .sort((a, b) => a.order - b.order)
       .map((s) => ({ id: s.id, name: getStepDisplayTitle(s), order: s.order }));
-  }, [storeDocument]);
+  }, [storeDocument, getDocumentOrEmpty]);
 
   const assignSaveRef = useRef<(() => Promise<void>) | null>(null);
 
@@ -325,6 +537,8 @@ const StepsList: FC<StepsListProps> = ({
             onFormChange={handleOverviewFormChange}
             step={step}
             steps={availableSteps}
+            stepExecutionStartedAt={selectedStepExecution?.execution_started_at}
+            onRemoveDocument={handleRemoveDocument}
           />
         );
       case "agent":
@@ -422,26 +636,53 @@ const StepsList: FC<StepsListProps> = ({
           : 'draft'
         : undefined;
 
-    const nextDoc = storeDocument
-      ? {
-          ...storeDocument,
-          steps: storeDocument.steps.map((s) =>
-            s.id === stepId
-              ? {
-                  ...s,
-                  title: overviewFormData.stepName,
-                  description: overviewFormData.description,
-                  stepType: overviewFormData.stepType,
-                  execution_mode: overviewFormData.execution_mode,
-                  mapStepId: resolvedMapStepId,
-                  users: stepUsers ?? [],
-                  agent: resolvedAgent,
-                  status: nextStatus,
-                  ...(nextDefinitionStatus !== undefined ? { definitionStatus: nextDefinitionStatus } : {}),
-                }
-              : s,
-          ),
+    // Process selected file and create documents array
+    let nextDocuments = step.documents ?? [];
+    if (overviewFormData.selectedFile) {
+      const file = overviewFormData.selectedFile;
+      const documentId = crypto.randomUUID();
+      const documentType = file.type || getFileType(file.name);
+      
+      const newDocument = {
+        id: documentId,
+        name: file.name,
+        type: documentType,
+        url: undefined, // URL will be set after file upload if needed
+      };
+      
+      // Add new document to existing documents
+      nextDocuments = [...nextDocuments, newDocument];
+    }
+
+    let baseDoc = storeDocument;
+    if (
+      !baseDoc ||
+      ((baseDoc.phases?.length ?? 0) === 0 && (baseDoc.steps?.length ?? 0) === 0)
+    ) {
+      if (journeyId) {
+        try {
+          baseDoc = await getJourneyDraft(journeyId);
+        } catch (err) {
+          console.warn("[StepsList] Failed to load draft before save:", err);
         }
+      }
+    }
+
+    const nextDoc = baseDoc
+      ? applyStepConfigUpdateToDocument(baseDoc, stepId, {
+          title: overviewFormData.stepName,
+          description: overviewFormData.description,
+          stepType: overviewFormData.stepType,
+          execution_mode: overviewFormData.execution_mode,
+          mapStepId: resolvedMapStepId,
+          users: stepUsers ?? [],
+          agent: resolvedAgent,
+          status: nextStatus,
+          documents: nextDocuments,
+          ...(nextDefinitionStatus !== undefined
+            ? { definitionStatus: nextDefinitionStatus }
+            : {}),
+        })
       : null;
 
     if (nextDoc) {
@@ -468,7 +709,7 @@ const StepsList: FC<StepsListProps> = ({
       try {
         const draftPromise = updateJourneyDraft(
           journeyId,
-          nextDoc as Record<string, unknown>,
+          nextDoc as unknown as Record<string, unknown>,
           undefined,
           draftStreamHandlers ?? undefined,
         );
@@ -486,6 +727,8 @@ const StepsList: FC<StepsListProps> = ({
         console.warn("[StepsList] Failed to save journey draft:", err);
       } finally {
         setIsSaving(false);
+        // Clear the selected file after the save attempt
+        setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
       }
     } else if (activeTab === "assign-members" && assignSaveRef.current) {
       // No journey draft to save but still fire assign-members POST
@@ -496,13 +739,19 @@ const StepsList: FC<StepsListProps> = ({
         console.error("[StepsList] assign-members save failed", err);
       } finally {
         setIsSaving(false);
+        // Clear the selected file after save attempt
+        setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
       }
+    } else {
+      // No save operation triggered; still clear selectedFile to prevent stale state
+      setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
     }
 
     setContentProps?.(undefined);
   }, [
     step?.id,
     step?.agent,
+    step?.documents,
     overviewFormData,
     stepUsers,
     pendingMappedAgent,
@@ -513,9 +762,27 @@ const StepsList: FC<StepsListProps> = ({
     activeTab,
     updateDocument,
     updateJourneyDraft,
+    getJourneyDraft,
     setContentProps,
     postCustomMessage,
   ]);
+
+  // Close (X) handler: if there are unsaved edits, ask for confirmation first;
+  // otherwise close the panel immediately.
+  const handleRequestClose = useCallback(() => {
+    if (hasUnsavedChanges) {
+      setShowUnsavedPrompt(true);
+      return;
+    }
+    setContentProps?.(undefined);
+  }, [hasUnsavedChanges, setContentProps]);
+
+  // "Yes, Proceed" — discard the unsaved edits (no save) and close the panel.
+  // The edits live only in local form state, so closing the panel drops them.
+  const handleConfirmDiscardAndClose = useCallback(() => {
+    setShowUnsavedPrompt(false);
+    setContentProps?.(undefined);
+  }, [setContentProps]);
 
   const handleMapAgentFromMarketplace = useCallback(
     (agent: StrategyFlowStep["agent"]) => {
@@ -562,9 +829,10 @@ const StepsList: FC<StepsListProps> = ({
   }, [handlePointerMove, handlePointerUp]);
 
   const headerBlock = (
+    <>
     <div className="p-2 pb-3 border-b border-border-default bg-bg-white shrink-0 border-t-2 border-t-primary rounded-t-md">
       <div className="flex items-center justify-between gap-2 pt-2 px-[14px]">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3 min-w-0">
           <img
             src={gitMergeIcon}
             alt=""
@@ -584,6 +852,12 @@ const StepsList: FC<StepsListProps> = ({
                   : ""}
             </p>
           </div>
+          {isSelectedStepCompleted && (
+            <div className="h-8 px-4 py-[5px] bg-[#F5F8F8] rounded-[6px] justify-center items-center gap-[6px] inline-flex">
+              <div className="text-[#262626] text-[12px] font-normal">Completed</div>
+              <div className="w-4 h-4 bg-[#27D58F] rounded-full flex items-center justify-center text-white text-[10px] leading-none">✓</div>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center">
@@ -599,6 +873,12 @@ const StepsList: FC<StepsListProps> = ({
 
           {!collapsed && (
             <>
+              {isSelectedStepCompleted && selectedStepElapsedDisplay && (
+                <div className="w-[90px] h-8 bg-[#F5F8F8] rounded-[6px] justify-center items-center gap-2 inline-flex mr-3">
+                  <img src={clockStopwatchIcon} alt="" width={17} height={17} aria-hidden="true" />
+                  <div className="text-[#1B203C] text-[12px] font-medium">{selectedStepElapsedDisplay}</div>
+                </div>
+              )}
               {/* <button
                 type="button"
                 className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal"
@@ -609,8 +889,9 @@ const StepsList: FC<StepsListProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSave()}
-                disabled={isSaving}
-                aria-label={isSaving ? "Saving step" : "Save step"}
+                disabled={isSaving || isStepLocked}
+                aria-label={isStepLocked ? "Step is locked (completed or in-progress)" : isSaving ? "Saving step" : "Save step"}
+                title={isStepLocked ? "Cannot edit a completed or in-progress step" : undefined}
                 className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed mr-3"
               >
                 <img
@@ -626,9 +907,7 @@ const StepsList: FC<StepsListProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              setContentProps?.(undefined);
-            }}
+            onClick={handleRequestClose}
             aria-label="Close step list"
             className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
           >
@@ -643,6 +922,13 @@ const StepsList: FC<StepsListProps> = ({
         </div>
       </div>
     </div>
+
+    <UnsavedChangesDialog
+      isOpen={showUnsavedPrompt}
+      onCancel={() => setShowUnsavedPrompt(false)}
+      onConfirm={handleConfirmDiscardAndClose}
+    />
+    </>
   );
 
   if (collapsed) {
@@ -682,7 +968,7 @@ const StepsList: FC<StepsListProps> = ({
         <div className="flex-1 overflow-hidden flex flex-col">
           <div
             ref={scrollContainerRef}
-            className="h-full overflow-y-auto py-3 px-spacing-xxl [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border-default"
+            className="h-full overflow-y-auto py-3 px-spacing-md [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border-default"
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">

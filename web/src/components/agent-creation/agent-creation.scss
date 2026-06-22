@@ -1,8 +1,29 @@
+@keyframes text-shimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+
+.shimmer-text {
+  background: linear-gradient(
+    90deg,
+    #46AFB8 0%,
+    #D9A439 40%,
+    #46AFB8 60%,
+    #46AFB8 100%
+  );
+  background-size: 200% auto;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: text-shimmer 2.4s linear infinite;
+}
+
 .agent-creation-page {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--color-bg-canvas);
+  background: linear-gradient(155deg, white 2%, #F6F9F8 67%);
+  font-family: 'Inter', sans-serif;
 }
 
 .agent-creation-page__body {
@@ -24,6 +45,7 @@
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  border-bottom: none;
 }
 
 .agent-creation-sidebar__header {
@@ -143,8 +165,8 @@
 }
 
 .agent-creation-sidebar__step-radio-dot {
-  width: 6px;
-  height: 6px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--color-accent-teal, #46afb8);
 }
@@ -152,7 +174,7 @@
 .agent-creation-sidebar__step-label {
   flex: 1;
   font-family: var(--font-family-primary, Inter, sans-serif);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.4;
   color: var(--color-text-secondary, #6b7280);
@@ -173,7 +195,6 @@
   flex-direction: column;
   overflow-y: auto;
   padding: 10px 20px 20px 20px;
-  background: var(--color-bg-canvas);
 
   // When the preview step is active the full height must be usable
   &:has(.agent-preview) {
@@ -229,7 +250,7 @@
 }
 
 .agent-creation-identity__label {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 400;
   color: var(--color-text-secondary);
   display: flex;
@@ -248,8 +269,8 @@
 }
 
 .agent-creation-identity__info-button {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
   margin-bottom: 0;
@@ -261,8 +282,8 @@
   cursor: pointer;
 
   img {
-    width: 14px;
-    height: 14px;
+    width: 20px;
+    height: 20px;
     display: block;
   }
 }
@@ -325,6 +346,12 @@
 .agent-creation-identity__icon {
   font-size: 28px;
   display: block;
+}
+
+.agent-creation-identity__icon-img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
 }
 
 .agent-creation-identity__textarea {
@@ -407,6 +434,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height:100%;
 }
 
 .agent-creation-instructions__header {
@@ -459,6 +487,11 @@
   font-weight: 400;
   cursor: pointer;
 
+  img {
+    width: 20px;
+    height: 20px;
+  }
+
   &:hover {
     border-color: var(--color-accent-teal, #46afb8);
     color: var(--color-text-primary, #1f2937);
@@ -470,6 +503,7 @@
   border-radius: 10px;
   background: var(--color-bg-primary, #ffffff);
   overflow: hidden;
+  height: 100%;
 }
 
 .agent-creation-instructions__editor-top {
@@ -495,8 +529,8 @@
 }
 
 .agent-creation-instructions__info-btn {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -505,6 +539,8 @@
   background: transparent;
   color: var(--color-text-tertiary, #9ca3af);
   cursor: help;
+  position: relative;
+  top: 3px;
 }
 
 .agent-creation-instructions__tooltip {
@@ -550,6 +586,11 @@
   cursor: pointer;
   font-size: 14px;
 
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+
   &:hover {
     background: var(--color-bg-muted, #f3f4f6);
     color: var(--color-text-primary, #1f2937);
@@ -578,6 +619,7 @@
 
 .agent-creation-instructions__preview {
   width: 100%;
+  height:100%;
   min-height: 430px;
   padding: 16px;
   font-size: 13px;
@@ -799,9 +841,12 @@
   align-items: center;
   justify-content: space-between;
   padding: 16px 32px;
-  border-top: 1px solid var(--color-border-default, #e5e7eb);
-  background: var(--color-bg-primary, #ffffff);
-  box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.04);
+  /* width: 982px; */
+  height: 73px;
+  background: #FFFEFE;
+  box-shadow: 0px -2px 17px rgba(54.86, 99.35, 103, 0.08);
+  border-radius: 8px;
+  margin: 0 16px 16px 16px;
 }
 
 .agent-creation-bottom-nav__button {
@@ -983,9 +1028,7 @@
     border-top-color: var(--color-border-default);
   }
 
-  .agent-creation-main {
-    background: var(--color-bg-canvas);
-  }
+  
 }
 
 /* ===== KNOWLEDGE STEP ===== */

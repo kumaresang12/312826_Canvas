@@ -168,7 +168,8 @@ def _fetch_project_contexts(conn, context_raw: object, project_id: UUID | str) -
                     pc.status,
                     pc.attachments,
                     pc.created_at,
-                    pc.updated_at
+                    pc.updated_at,
+                    pc.chat_session_id::text AS chat_session_id
                 FROM project_context pc
                 WHERE pc.project_id::text = %s
                   AND pc.context_id::text = ANY(%s::text[])
@@ -591,7 +592,7 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                 ) ljcs ON TRUE
                 WHERE p.tenant_id = %s
                   AND p.deleted_at IS NULL
-                ORDER BY p.created_at DESC
+                ORDER BY p.updated_at DESC, p.created_at DESC
                 """,
                 (tenant_id, tenant_id),
             )
@@ -641,9 +642,10 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
 
 def list_archived_projects_for_tenant(
     tenant_id: str,
+    user_id: str,
     project_id: UUID | None = None,
 ) -> list[ProjectResponse]:
-    """Return archived (soft-deleted) projects for a tenant with related chat sessions."""
+    """Return archived (soft-deleted) projects for a user within a tenant."""
     results: list[ProjectResponse] = []
     conn = None
     try:
@@ -681,14 +683,33 @@ def list_archived_projects_for_tenant(
                     ORDER BY jcs.created_at DESC
                     LIMIT 1
                 ) ljcs ON TRUE
-                                WHERE p.tenant_id = %s
-                                    AND (p.deleted_at IS NOT NULL OR COALESCE(p.is_deleted, FALSE) = TRUE)
+                WHERE p.tenant_id = %s
+                  AND (p.deleted_at IS NOT NULL OR COALESCE(p.is_deleted, FALSE) = TRUE)
+                  AND (
+                      p.user_id = %s
+                      OR EXISTS (
+                          SELECT 1
+                          FROM project_team_member ptm
+                          WHERE ptm.project_id = p.project_id
+                            AND ptm.user_id = %s
+                      )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM jsonb_array_elements(
+                              CASE jsonb_typeof(p.team_members)
+                                  WHEN 'array' THEN p.team_members
+                                  ELSE '[]'::jsonb
+                              END
+                          ) tm
+                          WHERE COALESCE(tm->>'id', tm->>'user_id') = %s
+                      )
+                  )
             """
 
-            params: list[object] = [tenant_id, tenant_id]
+            params: list[object] = [tenant_id, tenant_id, user_id, user_id, user_id]
             if project_id is not None:
-                                query += " AND p.project_id::text = %s"
-                                params.append(str(project_id))
+                query += " AND p.project_id::text = %s"
+                params.append(str(project_id))
 
             query += " ORDER BY p.deleted_at DESC, p.created_at DESC"
 
@@ -795,7 +816,7 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                             AND ptm.user_id = %s
                       )
                   )
-                ORDER BY p.created_at DESC
+                ORDER BY p.updated_at DESC, p.created_at DESC
                 """,
                 (tenant_id, tenant_id, user_id, user_id),
             )
@@ -932,7 +953,7 @@ def list_projects_for_user_categorized(
                           WHERE COALESCE(tm->>'id', tm->>'user_id') = %s
                       )
                   )
-                ORDER BY p.created_at DESC
+                ORDER BY p.updated_at DESC, p.created_at DESC
                 """,
                 (
                     user_id,      # 1  is_created_by_me
@@ -1644,8 +1665,10 @@ def get_project_notification_data(
 ) -> tuple[str | None, str, list[str]]:
     """Return ``(creator_user_id, project_name, member_user_ids)`` for notification use.
 
-    Fetches project creator, title, and all ``project_team_member`` user IDs in
-    a single query.  Returns ``(None, "", [])`` when the project is not found.
+    Fetches project creator, title, and all associated member IDs from both the
+    dedicated ``project_team_member`` table and legacy/current ``project.team_members``
+    JSON payload in a single query. Returns ``(None, "", [])`` when the project
+    is not found.
     """
     conn = None
     try:
@@ -1658,9 +1681,22 @@ def get_project_notification_data(
                     p.title           AS project_name,
                     COALESCE(
                         (
-                            SELECT array_agg(ptm.user_id::text)
-                            FROM project_team_member ptm
-                            WHERE ptm.project_id = p.project_id
+                            SELECT array_agg(DISTINCT member_id) FILTER (WHERE member_id IS NOT NULL)
+                            FROM (
+                                SELECT ptm.user_id::text AS member_id
+                                FROM project_team_member ptm
+                                WHERE ptm.project_id = p.project_id
+
+                                UNION
+
+                                SELECT NULLIF(TRIM(COALESCE(tm->>'id', tm->>'user_id')), '') AS member_id
+                                FROM jsonb_array_elements(
+                                    CASE jsonb_typeof(COALESCE(p.team_members, '[]'::jsonb))
+                                        WHEN 'array' THEN COALESCE(p.team_members, '[]'::jsonb)
+                                        ELSE '[]'::jsonb
+                                    END
+                                ) tm
+                            ) all_members
                         ),
                         ARRAY[]::text[]
                     ) AS member_user_ids

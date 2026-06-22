@@ -1,4 +1,5 @@
 import type { FormMetadata } from "../llm-form-engine/types";
+import type { CollabStepAccessFromApi } from "../api/session-api";
 
 import type { SSEMessage } from "./useSSE";
 
@@ -10,6 +11,10 @@ export interface SessionData {
   sessionId: string;
   journeyId?: string;
   projectId?: string;
+  /** Chat session type (e.g. collab-chat) from chat session APIs. */
+  chatType?: string | null;
+  /** Per-step collaboration access for collab chats. */
+  collab?: CollabStepAccessFromApi[] | null;
   /** Journey/conversation title (e.g. from GET chat-session or draft); used for app-canvas__doc-tab-title. */
   title?: string | null;
   /** Journey status: journey_started, journey_completed, etc. */
@@ -26,9 +31,17 @@ export interface StepItem {
   "Pre-Requisite": string | null;
 }
 
+export interface LinkItem {
+  label: string;
+  url: string;
+  badge?: string;
+  description?: string;
+}
+
 export type MessagePart =
   | { type: "text"; value: string }
-  | { type: "metadata"; value: FormMetadata };
+  | { type: "metadata"; value: FormMetadata }
+  | { type: "link"; value: LinkItem[] };
 
 /** File upload item for user messages (file-only flow) */
 export interface FileUploadItem {
@@ -71,6 +84,7 @@ export interface ChatMessage {
   isFinal?: boolean; // Indicates if message is complete (streaming finished, no pending metadata)
   metadataSubmitted?: boolean; // Indicates if metadata form has been submitted
   hasMetadata?: boolean; // Indicates if message contains metadata forms
+  submittedInputs?: Record<string, unknown>;
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
@@ -78,6 +92,12 @@ export interface ChatMessage {
     subject: string;
     content: string;
     kind?: "journey_source";
+    /** For journey_source entries: mode from flow_name */
+    mode?: string;
+    /** For journey_source entries: model name */
+    model?: string;
+    /** For journey_source entries: links to show in expanded state */
+    links?: LinkItem[];
   }>;
   /** Canvas data attached to this message — present when message triggered a canvas update */
   canvasData?: {

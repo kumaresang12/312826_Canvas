@@ -9,7 +9,7 @@ import os
 from collections.abc import Iterable
 
 import requests
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from app.utils.keycloak import validate_access_token
 
@@ -131,6 +131,50 @@ def extract_tenant_and_user(
         )
 
     return tenant_id, user_id
+
+
+async def extract_tenant_and_user_from_cookie_or_bearer(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = None,
+) -> tuple[str, str]:
+    """Extract tenant_id and user_id preferring BFF session cookie.
+
+    Resolution order:
+    1) request.state.auth_session (set by BFF middleware when available)
+    2) session cookie via BFF session store lookup
+    3) optional Authorization: Bearer fallback for compatibility
+    """
+    session = getattr(request.state, "auth_session", None)
+
+    if session and getattr(session, "user", None):
+        tenant_id = getattr(session.user, "tenant", None)
+        user_id = getattr(session.user, "sub", None)
+        if tenant_id and user_id:
+            return str(tenant_id), str(user_id)
+
+    # Lazy import to avoid introducing an import cycle at module load time.
+    from app.services.bff_auth import load_session  # noqa: PLC0415
+
+    loaded_session = await load_session(request)
+    if loaded_session and loaded_session.user:
+        tenant_id = loaded_session.user.tenant
+        user_id = loaded_session.user.sub
+        if tenant_id and user_id:
+            return str(tenant_id), str(user_id)
+
+    if credentials:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="user_id not found in token payload",
+            )
+        return str(tenant_id), str(user_id)
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication required: missing session cookie or bearer token",
+    )
 
     
 def extract_tenant_user_and_info(
@@ -271,6 +315,75 @@ def require_any_role(
         )
 
     return tenant_id, user_id
+
+
+async def require_any_role_from_cookie_or_bearer(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None,
+    allowed_roles: set[str],
+) -> tuple[str, str]:
+    """Authorize a request using BFF session cookie or bearer token roles."""
+    normalized_allowed_roles = {
+        role.strip().lower() for role in allowed_roles if role and role.strip()
+    }
+
+    # Prefer BFF session when available.
+    session = getattr(request.state, "auth_session", None)
+
+    if not session:
+        from app.services.bff_auth import load_session  # noqa: PLC0415
+
+        session = await load_session(request)
+
+    if session and getattr(session, "user", None):
+        tenant_id = str(getattr(session.user, "tenant", "") or "")
+        user_id = str(getattr(session.user, "sub", "") or "")
+        if tenant_id and user_id:
+            session_roles = {
+                str(role).strip().lower()
+                for role in getattr(session.user, "roles", [])
+                if str(role).strip()
+            }
+
+            if not session_roles:
+                logger.info(
+                    "No roles in BFF session for user %s — falling back to Keycloak Admin API role lookup",
+                    user_id,
+                )
+                try:
+                    from app.services.keycloak_admin_service import get_user_roles_from_admin_api  # noqa: PLC0415
+
+                    session_roles = {
+                        str(role).strip().lower()
+                        for role in get_user_roles_from_admin_api(user_id)
+                        if str(role).strip()
+                    }
+                except Exception as exc:  # pragma: no cover
+                    logger.warning("Admin API role lookup failed: %s", exc)
+                    session_roles = set()
+
+            effective_roles = {_KEYCLOAK_ROLE_ALIASES.get(r, r) for r in session_roles}
+            if effective_roles.intersection(normalized_allowed_roles):
+                return tenant_id, user_id
+
+            logger.info(
+                "Access denied - required roles %s not in effective roles %s",
+                normalized_allowed_roles,
+                effective_roles,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions",
+            )
+
+    # Fallback to bearer token authorization.
+    tenant_id, user_id = require_any_role(credentials, allowed_roles)
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="user_id not found in token payload",
+        )
+    return str(tenant_id), str(user_id)
 
 
 def exchange_token_for_audience(

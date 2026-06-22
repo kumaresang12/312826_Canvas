@@ -152,6 +152,9 @@ async def create_worklists_handler(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     """Create one worklist entry per assignee and return the created tasks."""
+    tenant_id = ""
+    actor_user_id = ""
+    actor_name = ""
     try:
         tenant_id, actor_user_id, actor_name = extract_tenant_user_and_info(credentials)
 
@@ -380,6 +383,21 @@ async def create_worklists_handler(
                             "task_id": persisted_meta.get("task_id") or "",
                         },
                     },
+                )
+                event_helper.fire_journey_step_team_member_added(
+                    tenant_id=tenant_id,
+                    project_id=_project_id_audit,
+                    project_name=project_name,
+                    journey_id=_journey_id_audit,
+                    phase_id=persisted_meta.get("phase_id") or request.phase.phase_id,
+                    phase_name=persisted_meta.get("phase_name") or request.phase.phase_name,
+                    step_id=_step_id_audit,
+                    step_name=_step_name_audit,
+                    added_user_id=assignee.user_id,
+                    added_user_name=assignee.user_id,
+                    actor_id=str(actor_user_id),
+                    actor_name=actor_name,
+                    access_token=credentials.credentials if credentials else None,
                 )
 
         # Edge case: when task_type changes for an existing task, treat it as a new assignment.
@@ -612,9 +630,56 @@ async def create_worklists_handler(
                     },
                 },
             )
+            event_helper.fire_journey_step_team_member_removed(
+                tenant_id=tenant_id,
+                project_id=_project_id_rm,
+                project_name=request.project_name or ctx.get("project_name") or _project_id_rm,
+                journey_id=_journey_id_rm,
+                phase_id=ctx.get("phase_id") or request.phase.phase_id,
+                phase_name=ctx.get("phase_name") or request.phase.phase_name,
+                step_id=_step_id_rm,
+                step_name=_step_name_rm,
+                removed_user_id=ctx["assignee_user_id"],
+                removed_user_name=ctx["assignee_user_id"],
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+                access_token=credentials.credentials if credentials else None,
+            )
 
         return result
     except NotFoundError as e:
+        for failed_assignee in request.assignees:
+            event_helper.fire_task_assign_failed(
+                tenant_id=tenant_id,
+                project_id=str(request.project_id),
+                project_name=request.project_name or str(request.project_id),
+                journey_id=str(request.journey_id),
+                phase_id=request.phase.phase_id,
+                phase_name=request.phase.phase_name,
+                step_id=request.step_id,
+                step_name=request.step_name,
+                task_id=str(failed_assignee.task_id or ""),
+                task_type=failed_assignee.task_type.value,
+                target_user_id=failed_assignee.user_id,
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+                error_message=e.message,
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_journey_step_creation_failed(
+                tenant_id=tenant_id,
+                project_id=str(request.project_id),
+                project_name=request.project_name or str(request.project_id),
+                journey_id=str(request.journey_id),
+                phase_id=request.phase.phase_id,
+                phase_name=request.phase.phase_name,
+                step_id=request.step_id,
+                step_name=request.step_name,
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+                error_message=e.message,
+                access_token=credentials.credentials if credentials else None,
+            )
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=e.message
         ) from e
@@ -624,6 +689,38 @@ async def create_worklists_handler(
         logger.error(
             "Database error while creating worklists: %s", e.details, exc_info=True
         )
+        for failed_assignee in request.assignees:
+            event_helper.fire_task_assign_failed(
+                tenant_id=tenant_id,
+                project_id=str(request.project_id),
+                project_name=request.project_name or str(request.project_id),
+                journey_id=str(request.journey_id),
+                phase_id=request.phase.phase_id,
+                phase_name=request.phase.phase_name,
+                step_id=request.step_id,
+                step_name=request.step_name,
+                task_id=str(failed_assignee.task_id or ""),
+                task_type=failed_assignee.task_type.value,
+                target_user_id=failed_assignee.user_id,
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+                error_message=e.message,
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_journey_step_creation_failed(
+                tenant_id=tenant_id,
+                project_id=str(request.project_id),
+                project_name=request.project_name or str(request.project_id),
+                journey_id=str(request.journey_id),
+                phase_id=request.phase.phase_id,
+                phase_name=request.phase.phase_name,
+                step_id=request.step_id,
+                step_name=request.step_name,
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+                error_message=e.message,
+                access_token=credentials.credentials if credentials else None,
+            )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to create worklists. Please try again.",
@@ -632,6 +729,38 @@ async def create_worklists_handler(
         logger.error(
             "Unexpected error while creating worklists: %s", e, exc_info=True
         )
+        for failed_assignee in request.assignees:
+            event_helper.fire_task_assign_failed(
+                tenant_id=tenant_id,
+                project_id=str(request.project_id),
+                project_name=request.project_name or str(request.project_id),
+                journey_id=str(request.journey_id),
+                phase_id=request.phase.phase_id,
+                phase_name=request.phase.phase_name,
+                step_id=request.step_id,
+                step_name=request.step_name,
+                task_id=str(failed_assignee.task_id or ""),
+                task_type=failed_assignee.task_type.value,
+                target_user_id=failed_assignee.user_id,
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+                error_message=str(e),
+                access_token=credentials.credentials if credentials else None,
+            )
+            event_helper.fire_journey_step_creation_failed(
+                tenant_id=tenant_id,
+                project_id=str(request.project_id),
+                project_name=request.project_name or str(request.project_id),
+                journey_id=str(request.journey_id),
+                phase_id=request.phase.phase_id,
+                phase_name=request.phase.phase_name,
+                step_id=request.step_id,
+                step_name=request.step_name,
+                actor_id=str(actor_user_id),
+                actor_name=actor_name,
+                error_message=str(e),
+                access_token=credentials.credentials if credentials else None,
+            )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to create worklists. Please try again.",

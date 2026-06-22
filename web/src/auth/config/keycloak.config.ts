@@ -6,12 +6,12 @@
  * In production, /config.js is mounted from a Kubernetes ConfigMap.
  * For local development, use .env.local or .env.development files.
  */
-import { getConfig, getRequiredConfig } from '@/config/runtime';
+import { getConfig } from '@/config/runtime';
 
-const url = getRequiredConfig('VITE_KEYCLOAK_URL', 'Keycloak');
-const realm = getRequiredConfig('VITE_KEYCLOAK_REALM', 'Keycloak');
-const clientId = getRequiredConfig('VITE_KEYCLOAK_CLIENT_ID', 'Keycloak');
-const usePKCE = getRequiredConfig('VITE_USE_PKCE', 'Keycloak');
+const url = getConfig('VITE_KEYCLOAK_URL');
+const realm = getConfig('VITE_KEYCLOAK_REALM');
+const clientId = getConfig('VITE_KEYCLOAK_CLIENT_ID');
+const usePKCE = getConfig('VITE_USE_PKCE');
 /** Empty = no kc_idp_hint (Keycloak shows default login / IdP chooser). Required in prod when using a broker IdP (see k8s configmap). */
 const identityProvider = getConfig('VITE_KEYCLOAK_IDENTITY_PROVIDER').trim();
 

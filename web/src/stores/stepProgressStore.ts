@@ -17,6 +17,15 @@ export interface StepProgressStore {
   stepUuidByStepKey: Record<string, string>;
   currentStepId: string | null;
   currentStartedStepKey: string | null;
+  /**
+   * Maps step ID (step.id used in the flow document) → execution status
+   * ("completed" | "active" | "failed"). Updated by the flow view via
+   * setLiveStatusByStepId so config panels can check lock state.
+   */
+  liveStatusByStepId: Record<string, string>;
+  /** True when journey execution has been interrupted (e.g. user paused / HITL). */
+  journeyInterrupted: boolean;
+  setJourneyInterrupted: (interrupted: boolean) => void;
   /** Reset progress and optionally set new session ID */
   resetProgress: (sessionId?: string | null) => void;
   /**
@@ -34,6 +43,7 @@ export interface StepProgressStore {
   _setStepUuidByStepKey: (fn: (prev: Record<string, string>) => Record<string, string>) => void;
   _setCurrentStepId: (id: string | null) => void;
   _setCurrentStartedStepKey: (key: string | null) => void;
+  setLiveStatusByStepId: (map: Record<string, string>) => void;
 }
 
 export const useStepProgressStore = create<StepProgressStore>()((set) => ({
@@ -44,6 +54,10 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
   stepUuidByStepKey: {},
   currentStepId: null,
   currentStartedStepKey: null,
+  liveStatusByStepId: {},
+  journeyInterrupted: false,
+
+  setJourneyInterrupted: (interrupted) => set({ journeyInterrupted: Boolean(interrupted) }),
 
   resetProgress: (sessionId = null) => {
     const normalizedSessionId = sessionId ? String(sessionId).trim() : null;
@@ -55,6 +69,7 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
       stepUuidByStepKey: {},
       currentStepId: null,
       currentStartedStepKey: null,
+      liveStatusByStepId: {},
     });
   },
 
@@ -163,6 +178,7 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
   _setStepUuidByStepKey: (fn) => set((s) => ({ stepUuidByStepKey: fn(s.stepUuidByStepKey) })),
   _setCurrentStepId: (id) => set({ currentStepId: id }),
   _setCurrentStartedStepKey: (key) => set({ currentStartedStepKey: key }),
+  setLiveStatusByStepId: (map) => set({ liveStatusByStepId: map }),
 }));
 
 /** Hook that matches the previous useStepProgress API (no internal setters exposed). */
@@ -175,6 +191,8 @@ export function useStepProgress(): Pick<
   | 'currentStepId'
   | 'currentStartedStepKey'
   | 'resetProgress'
+  | 'journeyInterrupted'
+  | 'setJourneyInterrupted'
 > {
   return useStepProgressStore(
     useShallow((s) => ({
@@ -185,6 +203,66 @@ export function useStepProgress(): Pick<
       currentStepId: s.currentStepId,
       currentStartedStepKey: s.currentStartedStepKey,
       resetProgress: s.resetProgress,
+      journeyInterrupted: s.journeyInterrupted,
+      setJourneyInterrupted: s.setJourneyInterrupted,
     }))
+  );
+}
+
+/**
+ * Returns true when a step is locked for editing — i.e. it has been completed
+ * or is currently in-progress (executing).
+ *
+ * Matching strategy (in order):
+ * 1. Check `liveStatusByStepId` (the authoritative map computed by the flow view).
+ * 2. Check `currentStepId` against the step's UUID/id.
+ * 3. Reverse-lookup UUID through `stepUuidByStepKey`.
+ * 4. Direct `step-${stepIndex}` check in completedSteps/startedSteps.
+ */
+export function useIsStepLocked(
+  stepIdentifier: { stepUuid?: string; id?: string; stepIndex?: number; status?: string } | null | undefined,
+): boolean {
+  return useStepProgressStore(
+    useShallow((s) => {
+      if (!stepIdentifier) return false;
+
+      const { stepUuid, id, stepIndex } = stepIdentifier;
+
+      // Strategy 1: liveStatusByStepId (authoritative — computed by the flow view)
+      if (id && s.liveStatusByStepId[id]) {
+        const liveStatus = s.liveStatusByStepId[id];
+        if (liveStatus === 'completed' || liveStatus === 'active') {
+          return true;
+        }
+      }
+
+      const targetUuid = stepUuid || id;
+
+      // Strategy 2: currently executing step
+      if (targetUuid && s.currentStepId && s.currentStepId === targetUuid) {
+        return true;
+      }
+
+      // Strategy 3: reverse-lookup by UUID through stepUuidByStepKey
+      if (targetUuid) {
+        for (const [key, uuid] of Object.entries(s.stepUuidByStepKey)) {
+          if (uuid === targetUuid) {
+            if (s.completedSteps.includes(key) || s.startedSteps.includes(key)) {
+              return true;
+            }
+          }
+        }
+      }
+
+      // Strategy 4: direct stepIndex check
+      if (typeof stepIndex === 'number') {
+        const key = `step-${stepIndex}`;
+        if (s.completedSteps.includes(key) || s.startedSteps.includes(key)) {
+          return true;
+        }
+      }
+
+      return false;
+    })
   );
 }

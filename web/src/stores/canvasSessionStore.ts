@@ -55,6 +55,15 @@ export interface CanvasSessionStore {
     journeyId?: string | null;
     journeyIds?: string[];
   }) => void;
+  /**
+   * Ordered list of all open tabs — preserves tab order across refresh.
+   * Each entry is either "chat:{sessionId}" or "ui:{kind}" (e.g. "ui:marketplace").
+   */
+  persistedTabs: string[];
+  addPersistedTab: (entry: string) => void;
+  removePersistedTab: (entry: string) => void;
+  setPersistedTabs: (entries: string[]) => void;
+  clearPersistedTabs: () => void;
   /** Clear all session identifiers (e.g. when starting new chat or navigating away) */
   clearSession: () => void;
   /** Persisted UI state for the Activity Log (per-session) */
@@ -99,6 +108,19 @@ export const useCanvasSessionStore = create<CanvasSessionStore>()(
       cachedUsers: [],
       cachedAssignees: {},
       selfUserId: null,
+      persistedTabs: [],
+      addPersistedTab: (entry: string) =>
+        set((s) => ({
+          persistedTabs: s.persistedTabs.includes(entry)
+            ? s.persistedTabs
+            : [...s.persistedTabs, entry],
+        })),
+      removePersistedTab: (entry: string) =>
+        set((s) => ({
+          persistedTabs: s.persistedTabs.filter((x) => x !== entry),
+        })),
+      setPersistedTabs: (entries: string[]) => set({ persistedTabs: entries }),
+      clearPersistedTabs: () => set({ persistedTabs: [] }),
       setJourneyId: (id) => set({ journeyId: id }),
       setDraftId: (id) => set({ draftId: id }),
       setChatId: (id) => set({ chatId: id }),
@@ -174,3 +196,11 @@ export const useCanvasSessionStore = create<CanvasSessionStore>()(
     },
   ),
 );
+
+/** Extract chat session IDs from persistedTabs in order */
+export const getChatIdsFromPersistedTabs = (tabs: string[]): string[] =>
+  tabs.filter((e) => e.startsWith('chat:')).map((e) => e.slice(5));
+
+/** Extract UI tab kinds from persistedTabs in order */
+export const getUiKindsFromPersistedTabs = (tabs: string[]): string[] =>
+  tabs.filter((e) => e.startsWith('ui:')).map((e) => e.slice(3));

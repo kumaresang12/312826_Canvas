@@ -5,10 +5,13 @@ import type {
   ChatSessionResponse,
 } from "../api/session-api";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 
 import {
+  buildHitlSubmissionMap,
+  extractFlowNameFromHistory,
   getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
@@ -16,6 +19,21 @@ import {
   mergeHistoryChainOfThought,
 } from "./sessionHelpers";
 import type { SessionLocationState } from "./sessionRouteParams";
+
+function historyRawMessagesHaveJourneyCreated(
+  rawMessages: Array<{ system_event?: unknown }>,
+): boolean {
+  return rawMessages.some((raw) => {
+    const sysEv = raw.system_event;
+    if (!sysEv || typeof sysEv !== "object") return false;
+    return Object.values(sysEv).some(
+      (payload) =>
+        payload != null &&
+        typeof payload === "object" &&
+        (payload as Record<string, unknown>)["event"] === "journey_created",
+    );
+  });
+}
 import type { MessagePart, SessionData, SessionStatus } from "./sessionTypes";
 
 export interface SessionInitResumeContext {
@@ -221,6 +239,11 @@ export async function runResumeSession(
 
     const rawMsgs = historyResponse.messages ?? [];
     const historyAgentValue = getLatestHistoryAgentValue(rawMsgs);
+    const hitlSubmissions = buildHitlSubmissionMap(rawMsgs);
+    const flowNameFromHistory = extractFlowNameFromHistory(rawMsgs);
+    if (flowNameFromHistory) {
+      useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+    }
     const flatMessages = rawMsgs
       .filter(
         (msg) =>
@@ -228,19 +251,34 @@ export async function runResumeSession(
           msg.type !== "visualization" &&
           msg.type !== "system_generated",
       )
-      .flatMap(historyApiMessageToChatMessages);
+      .flatMap((m) => historyApiMessageToChatMessages(m, hitlSubmissions));
     const messages: SessionData["messages"] = mergeHistoryCanvasData(
       rawMsgs,
       mergeHistoryChainOfThought(rawMsgs, flatMessages),
     );
 
-    // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
+    // Only bind a journey when this chat actually created one in history.
+    // Do not inherit sessionResponse.journey_ids[0] for brand-new "+" tabs —
+    // that caused the previous tab's journey to appear in a blank new tab.
+    const isFreshNewTabSession =
+      locationState?.chatInitiator === "new-tab" &&
+      locationState?.sessionId === sessionIdParam;
+    const hasJourneyCreatedInHistory = historyRawMessagesHaveJourneyCreated(rawMsgs);
     const resolvedJourneyId =
-      journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;
+      journeyId ??
+      (isFreshNewTabSession || !hasJourneyCreatedInHistory
+        ? undefined
+        : sessionResponse?.journey_ids?.[0]) ??
+      undefined;
     const resumedSession: SessionData = {
       sessionId: sessionIdParam,
       journeyId: resolvedJourneyId,
       projectId: resolvedProjectId,
+      chatType:
+        typeof sessionResponse?.type === "string" ? sessionResponse.type : null,
+      collab: Array.isArray(sessionResponse?.collaboration)
+        ? sessionResponse.collaboration
+        : null,
       title: sessionResponse?.title ?? null,
       journeyStatus: sessionResponse?.journey_status,
       messages,
@@ -283,6 +321,14 @@ export async function runResumeSession(
     } else {
       useStepProgressStore.getState().resetProgress(sessionIdParam);
     }
+
+    // If the journey was started but never completed, mark it as interrupted so
+    // the Resume banner appears in PreviewMarkdown on page reload.
+    const journeyStatus = sessionResponse?.journey_status;
+    const isInterrupted =
+      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed';
+    useStepProgressStore.getState().setJourneyInterrupted(isInterrupted);
+
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
     useTabContentStore
       .getState()

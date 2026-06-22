@@ -17,7 +17,7 @@ import BrainModelMenu from "../components/BrainModelMenu";
 import HomePlusMenu from "../components/HomePlusMenu";
 import { useCreateChatSession } from "../api/session-api";
 import { useTheme } from "../contexts/ThemeProvider";
-import { ROUTE_PATHS } from "../router/routes";
+import { ROUTE_PATHS } from "../router/paths";
 import "../styles/home-page.scss";
 import { img } from "../utils/assets";
 import Stars from "/images/stars.svg";
@@ -34,9 +34,9 @@ const slides: Slide[] = [
     headline: "WHAT'S NEXT.",
     features: [
       {
-        text: 'Design an ',
-        highlight: 'enterprise resilience programme',
-        suffix: ' to restore forecast credibility',
+        text: "Design an ",
+        highlight: "enterprise resilience programme",
+        suffix: " to restore forecast credibility",
       },
       {
         text: "Surface ",
@@ -44,9 +44,9 @@ const slides: Slide[] = [
         suffix: "",
       },
       {
-        text: 'Identify ',
-        highlight: 'AI-driven cost takeout opportunities',
-        suffix: ' across enterprise functions',
+        text: "Identify ",
+        highlight: "AI-driven cost takeout opportunities",
+        suffix: " across enterprise functions",
       },
     ],
   },
@@ -151,7 +151,7 @@ const HomePage: React.FC = () => {
         initialFiles: hasFiles ? homeSelectedFiles : undefined,
         combinedUserMessage: !!(trimmedValue && hasFiles),
         chatInitiator: "home",
-        model: selectedModel || "bedrock-claude-sonnet-4-5",
+        model: selectedModel || "auto",
         askMode: selectedAgent === "Ask",
         ...(selectedProject
           ? { projectId: selectedProject.id, projectName: selectedProject.name }
@@ -169,7 +169,7 @@ const HomePage: React.FC = () => {
     navigate(ROUTE_PATHS.PLAYGROUND, {
       state: {
         initialMessage,
-        chatInitiator: 'home',
+        chatInitiator: "home",
         askMode: false,
       },
     });
@@ -463,30 +463,8 @@ const HomePage: React.FC = () => {
                           setIsCreatingProject(false);
                         }
                       }}
-                      onCreateAgent={async () => {
-                        if (isCreatingProject) return;
-                        setIsCreatingProject(true);
-                        try {
-                          const created = await createChatSession();
-                          const chatId = created.chat_id;
-                          if (!chatId)
-                            throw new Error("Chat session id missing");
-                          navigate(ROUTE_PATHS.PLAYGROUND, {
-                            replace: true,
-                            state: {
-                              sessionId: chatId,
-                              chatInitiator: "home",
-                              openAgentCreation: true,
-                            },
-                          });
-                        } catch (error) {
-                          console.error(
-                            "[HomePage] Failed to open agent creation:",
-                            error,
-                          );
-                        } finally {
-                          setIsCreatingProject(false);
-                        }
+                      onCreateAgent={() => {
+                        navigate(ROUTE_PATHS.STRATEGY, { state: { openAgentCreation: true } });
                       }}
                     />
                   ),

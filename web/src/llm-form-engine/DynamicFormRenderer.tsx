@@ -8,7 +8,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
-import { getAccessToken } from '../auth/authUtils';
 import { usePostCustomMessage } from '../contexts/CustomMessageContext';
 import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../events/chatEvents';
 
@@ -265,6 +264,9 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
           if (optionValue !== 'yes' || !chatSessionId || !onAppendPPTArtifact) {
             onReleaseToolLock?.();
+            if (chatSessionId) {
+              emitAssistantThinkingStop(chatSessionId, { toolName: 'generate-ppt' });
+            }
             return;
           }
 
@@ -275,12 +277,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           onReleaseToolLock?.();
 
           // 3) Then: trigger tools API directly (no stream)
-          const token = getAccessToken();
-          if (!token) {
-            onGeneratePPTFailed?.();
-            return;
-          }
-          emitAssistantThinkingStart(chatSessionId);
+          emitAssistantThinkingStart(chatSessionId, { toolName: 'generate-ppt' });
           try {
             const params = new URLSearchParams();
             params.set('tool_name', 'generate-ppt');
@@ -289,7 +286,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
             const response = await fetch(url, {
               method: 'POST',
-              headers: { Authorization: `Bearer ${token}` },
+              credentials: 'include',
             });
             if (!response.ok) {
               onGeneratePPTFailed?.();
@@ -311,7 +308,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           } catch {
             onGeneratePPTFailed?.();
           } finally {
-            emitAssistantThinkingStop(chatSessionId);
+            emitAssistantThinkingStop(chatSessionId, { toolName: 'generate-ppt' });
           }
         };
 

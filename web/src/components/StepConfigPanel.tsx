@@ -1,9 +1,15 @@
 import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { useStrategyFlowStore } from '../stores';
+import { useGetJourneyDraft, useUpdateJourneyDraft } from '../api/session-api';
+import { useCanvasSessionStore, useDraftStreamStore, useStrategyFlowStore } from '../stores';
+import { useIsStepLocked } from '../stores/stepProgressStore';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
+import {
+  applyStepConfigUpdateToDocument,
+  getAllStepsFromFlowDocument,
+} from '../utils/journeyFlowStepUpdates';
 
 import correctIcon from '../icons/correct.svg';
 import gitMergeIcon from '../icons/git-merge.svg';
@@ -34,11 +40,17 @@ interface StepConfigPanelProps {
 const StepConfigPanel: FC<StepConfigPanelProps> = ({
   stepId,
   phaseId: _phaseId,
+  journeyId: journeyIdProp,
   step: stepProp,
   onClose,
   onExploreMarketplace: _onExploreMarketplace,
 }) => {
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
+  const sessionJourneyId = useCanvasSessionStore((s) => s.journeyId);
+  const journeyId = journeyIdProp ?? sessionJourneyId;
+  const updateJourneyDraft = useUpdateJourneyDraft();
+  const getJourneyDraft = useGetJourneyDraft();
+  const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
 
   // Resolve current step from central store; fall back to the passed step prop (e.g. hierarchical V3 step)
   const step = useMemo(() => {
@@ -53,6 +65,9 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   );
   const [stepUsers, setStepUsers] = useState<StrategyFlowStep['users']>(() => []);
   const [isSaving, setIsSaving] = useState(false);
+  const isStepLocked = useIsStepLocked(
+    step ? { stepUuid: step.stepUuid, id: step.id, stepIndex: step.stepIndex, status: step.status } : null,
+  );
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Initialize form data from step when step changes (step comes from store)
@@ -98,7 +113,26 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
 
   const handleSaveStep = useCallback(async () => {
     const stepId = step?.id;
-    if (!stepId || !step || !storeDocument) {
+    if (!stepId || !step) {
+      onClose?.();
+      return;
+    }
+
+    let baseDoc = storeDocument;
+    if (
+      !baseDoc ||
+      ((baseDoc.phases?.length ?? 0) === 0 && (baseDoc.steps?.length ?? 0) === 0)
+    ) {
+      if (journeyId) {
+        try {
+          baseDoc = await getJourneyDraft(journeyId);
+        } catch (err) {
+          console.warn('[StepConfigPanel] Failed to load draft before save:', err);
+        }
+      }
+    }
+
+    if (!baseDoc) {
       onClose?.();
       return;
     }
@@ -118,31 +152,33 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         : undefined;
     const nextStatus = step.agent ? 'ready' : 'review';
 
-    const nextDoc = {
-      ...storeDocument,
-      steps: storeDocument.steps.map((s) =>
-        s.id === stepId
-          ? {
-              ...s,
-              title: overviewFormData.stepName,
-              description: overviewFormData.description,
-              stepType: overviewFormData.stepType,
-              execution_mode: overviewFormData.execution_mode,
-              mapStepId: isManuallyAddedStep ? null : resolvedMapStepId,
-              users: stepUsers ?? [],
-              status: nextStatus,
-              ...(nextDefinitionStatus !== undefined
-                ? { definitionStatus: nextDefinitionStatus }
-                : {}),
-            }
-          : s,
-      ),
-    };
+    const nextDoc = applyStepConfigUpdateToDocument(baseDoc, stepId, {
+      title: overviewFormData.stepName,
+      description: overviewFormData.description,
+      stepType: overviewFormData.stepType,
+      execution_mode: overviewFormData.execution_mode,
+      mapStepId: isManuallyAddedStep ? null : resolvedMapStepId,
+      users: stepUsers ?? [],
+      status: nextStatus,
+      ...(nextDefinitionStatus !== undefined
+        ? { definitionStatus: nextDefinitionStatus }
+        : {}),
+    });
 
     setIsSaving(true);
     try {
       updateDocument(() => nextDoc);
+      if (journeyId) {
+        await updateJourneyDraft(
+          journeyId,
+          nextDoc as Record<string, unknown>,
+          undefined,
+          draftStreamHandlers ?? undefined,
+        );
+      }
       onClose?.();
+    } catch (err) {
+      console.warn('[StepConfigPanel] Failed to save journey draft:', err);
     } finally {
       setIsSaving(false);
     }
@@ -151,14 +187,18 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     storeDocument,
     overviewFormData,
     stepUsers,
+    journeyId,
+    draftStreamHandlers,
+    getJourneyDraft,
     updateDocument,
+    updateJourneyDraft,
     onClose,
   ]);
 
   // Get all top-level steps for the Map Step dropdown from central store only
   const availableSteps: Step[] = useMemo(() => {
-    const doc = getDocumentOrEmpty();
-    return doc.steps
+    const doc = storeDocument ?? getDocumentOrEmpty();
+    return getAllStepsFromFlowDocument(doc)
       .filter((s) => s.parentStepId === null || s.parentStepId === '')
       .sort((a, b) => a.order - b.order)
       .map((s) => ({
@@ -166,7 +206,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         name: getStepDisplayTitle(s),
         order: s.order,
       }));
-  }, [storeDocument]);
+  }, [storeDocument, getDocumentOrEmpty]);
 
 
 
@@ -270,8 +310,9 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           <button
             type="button"
             onClick={() => void handleSaveStep()}
-            disabled={isSaving}
-            aria-label={isSaving ? 'Saving step' : 'Save step'}
+            disabled={isSaving || isStepLocked}
+            aria-label={isStepLocked ? 'Step is locked (completed or in-progress)' : isSaving ? 'Saving step' : 'Save step'}
+            title={isStepLocked ? 'Cannot edit a completed or in-progress step' : undefined}
             className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed"
           >
             <img

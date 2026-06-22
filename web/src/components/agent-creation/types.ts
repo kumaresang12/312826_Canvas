@@ -8,7 +8,7 @@ export type AgentCreationStep =
   | "preview"
   | "publish";
 
-export type AgentProtocol = "http" | "sdk";
+export type AgentProtocol = "http" | "a2a";
 
 export interface AgentCreationState {
   agentName: string;
@@ -62,4 +62,13 @@ export const AGENT_CREATION_STEPS: Record<
   publish: { label: "Publish", order: 7 },
 };
 
-export const AGENT_ICONS = ["😊", "🤖", "❤️", "⚡", "📊", "⭐"];
+import { img } from "../../utils/assets";
+
+export const AGENT_ICONS = [
+  img("robo.svg"),
+  img("brain.svg"),
+  img("heart.svg"),
+  img("thunder.svg"),
+  img("graph.svg"),
+  img("rain-cloud.svg"),
+];

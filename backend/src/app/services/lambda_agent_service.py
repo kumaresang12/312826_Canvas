@@ -24,30 +24,13 @@ def _aws_credential_kwargs() -> dict:
     Return boto3 credential kwargs.
 
     Priority:
-      1. Assume the role at AWS_ROLE_ARN (if set).
-      2. Use explicit AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (if set).
-      3. Fall back to the default boto3 chain (instance profile, IRSA, env vars, etc.).
-    """
-    if settings.aws_role_arn:
-        try:
-            response = boto3.client("sts").assume_role(
-                RoleArn=settings.aws_role_arn,
-                RoleSessionName="canvas-agent-builder",
-                DurationSeconds=3600,
-            )
-            creds = response["Credentials"]
-            logger.info("Assumed role: %s", settings.aws_role_arn)
-            return {
-                "aws_access_key_id": creds["AccessKeyId"],
-                "aws_secret_access_key": creds["SecretAccessKey"],
-                "aws_session_token": creds["SessionToken"],
-            }
-        except Exception as exc:
-            logger.warning(
-                "Could not assume role %s (%s). Falling back to default credential chain.",
-                settings.aws_role_arn, exc,
-            )
+      1. Use explicit AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (if set).
+      2. Fall back to the default boto3 chain (IRSA, instance profile, env vars, etc.).
 
+    Note: AssumeRole is intentionally skipped — the pod already runs with the
+    correct IAM role via IRSA (Kubernetes Service Account annotation), so
+    assuming the same role again causes an AccessDenied error.
+    """
     if settings.aws_access_key_id and settings.aws_secret_access_key:
         return {
             "aws_access_key_id": settings.aws_access_key_id,
@@ -57,28 +40,62 @@ def _aws_credential_kwargs() -> dict:
     return {}
 
 
+# Module-level boto3 client cache — avoids re-initialising credentials on every poll.
+_ecr_client = None
+_lambda_client = None
+_codebuild_client = None
+_s3_client = None
+
+
+def _reset_aws_clients() -> None:
+    """Invalidate cached boto3 clients so the next call gets fresh credentials."""
+    global _ecr_client, _lambda_client, _codebuild_client, _s3_client
+    _ecr_client = _lambda_client = _codebuild_client = _s3_client = None
+
+
+def _is_aws_credential_error(exc: Exception) -> bool:
+    """Return True if the exception is an AWS credential/auth failure."""
+    exc_type = type(exc).__name__
+    msg = str(exc)
+    return exc_type in ("LoginRefreshRequired", "NoCredentialsError", "PartialCredentialsError") or (
+        exc_type == "AccessDeniedException" and "refresh token" in msg.lower()
+    ) or "LoginRefreshRequired" in msg or "Please reauthenticate" in msg
+
+
 def _get_ecr_client():
-    """Return a boto3 ECR client using the resolved credentials."""
-    region = settings.aws_region or "us-east-1"
-    return boto3.client("ecr", region_name=region, **_aws_credential_kwargs())
+    """Return a cached boto3 ECR client."""
+    global _ecr_client
+    if _ecr_client is None:
+        region = settings.aws_region or "us-east-1"
+        _ecr_client = boto3.client("ecr", region_name=region, **_aws_credential_kwargs())
+    return _ecr_client
 
 
 def _get_lambda_client():
-    """Return a boto3 Lambda client using the resolved credentials."""
-    region = settings.aws_region or "us-east-1"
-    return boto3.client("lambda", region_name=region, **_aws_credential_kwargs())
+    """Return a cached boto3 Lambda client."""
+    global _lambda_client
+    if _lambda_client is None:
+        region = settings.aws_region or "us-east-1"
+        _lambda_client = boto3.client("lambda", region_name=region, **_aws_credential_kwargs())
+    return _lambda_client
 
 
 def _get_codebuild_client():
-    """Return a boto3 CodeBuild client using the resolved credentials."""
-    region = settings.aws_region or "us-east-1"
-    return boto3.client("codebuild", region_name=region, **_aws_credential_kwargs())
+    """Return a cached boto3 CodeBuild client."""
+    global _codebuild_client
+    if _codebuild_client is None:
+        region = settings.aws_region or "us-east-1"
+        _codebuild_client = boto3.client("codebuild", region_name=region, **_aws_credential_kwargs())
+    return _codebuild_client
 
 
 def _get_s3_client():
-    """Return a boto3 S3 client using the resolved credentials."""
-    region = settings.aws_region or "us-east-1"
-    return boto3.client("s3", region_name=region, **_aws_credential_kwargs())
+    """Return a cached boto3 S3 client."""
+    global _s3_client
+    if _s3_client is None:
+        region = settings.aws_region or "us-east-1"
+        _s3_client = boto3.client("s3", region_name=region, **_aws_credential_kwargs())
+    return _s3_client
 
 
 def _get_aws_account_id() -> str:
@@ -135,6 +152,7 @@ def _push_to_github(
     agent_name: str,
     tenant_id: str,
     is_update: bool = False,
+    protocol: str = "http",
 ) -> dict | None:
     """Push build files to the agent branch on GitHub using the REST API.
 
@@ -157,7 +175,7 @@ def _push_to_github(
 
     build_id = agent_id[:8]
     env_prefix = _parse_environment_from_keycloak_url(settings.keycloak_url or "")
-    branch_name = f"feat/RIAI-1111-{env_prefix}-build-{build_id}"
+    branch_name = f"feat/RIAI-1111-{env_prefix}-{protocol}-build-{build_id}"
     api_base = "https://api.github.com"
     headers = {
         "Authorization": f"Bearer {git_pat_token}",
@@ -180,9 +198,7 @@ def _push_to_github(
             repo_resp.raise_for_status()
             default_branch = repo_resp.json().get("default_branch", "main")
 
-            # If the agent branch already exists, base the new commit on its HEAD
-            # so the push is always a clean fast-forward (no delete/recreate needed).
-            # Fall back to main's HEAD for the very first push.
+            # Base on existing branch HEAD if present, otherwise default branch HEAD.
             branch_ref_resp = gh.get(
                 f"{api_base}/repos/{owner_repo}/git/refs/heads/{branch_name}"
             )
@@ -298,40 +314,13 @@ def _get_or_create_ecr_repository(repo_name: str) -> str:
 
 
 def _get_docker_command() -> list[str] | None:
-    """
-    Return the Docker CLI command prefix, or None if Docker is unavailable.
-
-    Checks native Docker first, then WSL Docker for Windows machines
-    where Docker Desktop runs inside WSL2.
-    """
-    if shutil.which("docker"):
-        return ["docker"]
-    try:
-        result = subprocess.run(
-            ["wsl", "docker", "--version"],
-            capture_output=True,
-            timeout=5,
-        )
-        if result.returncode == 0:
-            logger.debug("WSL Docker detected")
-            return ["wsl", "docker"]
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        pass
-    return None
+    """Return the Docker CLI command prefix, or None if Docker is unavailable."""
+    return ["docker"] if shutil.which("docker") else None
 
 
 def _docker_available() -> bool:
-    """Return True if Docker is reachable via native CLI or WSL."""
+    """Return True if Docker is reachable via the native CLI."""
     return _get_docker_command() is not None
-
-
-def _to_wsl_path(path: Path) -> str:
-    """Convert a Windows absolute path to a WSL /mnt/... path."""
-    drive, rest = os.path.splitdrive(str(path))
-    if drive:
-        drive_letter = drive[0].lower()
-        return f"/mnt/{drive_letter}{rest.replace(chr(92), '/')}"
-    return str(path).replace("\\", "/")
 
 
 def _build_and_push_local(build_dir: Path, repo_uri: str, image_tag: str) -> str:
@@ -341,10 +330,9 @@ def _build_and_push_local(build_dir: Path, repo_uri: str, image_tag: str) -> str
 
     docker_cmd = _get_docker_command()
     if not docker_cmd:
-        raise RuntimeError("Docker is not available (checked native CLI and WSL)")
+        raise RuntimeError("Docker is not available")
 
-    is_wsl = docker_cmd[0] == "wsl"
-    build_context = _to_wsl_path(build_dir) if is_wsl else str(build_dir)
+    build_context = str(build_dir)
 
     ecr_response = _get_ecr_client().get_authorization_token()
     auth_data = ecr_response["authorizationData"][0]
@@ -402,7 +390,7 @@ def _build_and_push_via_codebuild(
     env_vars: dict | None = None,
 ) -> str:
     """Trigger AWS CodeBuild to build and push the agent Docker image to ECR."""
-    project_name = "dev01-canvas-agent-builder"
+    project_name = settings.codebuild_project_name
     account_id = repo_uri.split(".")[0]
     region = settings.aws_region or "us-east-1"
 
@@ -466,8 +454,25 @@ def _build_and_push_via_codebuild(
                 return image_uri
 
             if status in ("FAILED", "FAULT", "TIMED_OUT", "STOPPED"):
-                error_msg = build.get("failureDetails", {}).get("message", status)
-                raise RuntimeError(f"CodeBuild {status}: {error_msg}")
+                failure_msg = build.get("failureDetails", {}).get("message", "")
+                logs = build.get("logs", {})
+                cw_link = logs.get("deepLink", "")
+                cw_group = logs.get("groupName", "")
+                cw_stream = logs.get("streamName", "")
+
+                detail_parts = [f"CodeBuild status: {status}"]
+                if failure_msg:
+                    detail_parts.append(f"Reason: {failure_msg}")
+                if cw_link:
+                    detail_parts.append(f"Logs: {cw_link}")
+                elif cw_group and cw_stream:
+                    region = settings.aws_region or "us-east-1"
+                    detail_parts.append(
+                        f"Logs: https://{region}.console.aws.amazon.com/cloudwatch/home"
+                        f"#logsV2:log-groups/log-group/{cw_group}/log-events/{cw_stream}"
+                    )
+
+                raise RuntimeError(" | ".join(detail_parts))
 
             logger.debug("CodeBuild in progress — status: %s", status)
             time.sleep(5)
@@ -483,30 +488,52 @@ def _build_and_push_to_ecr(
     build_dir: Path,
     image_name: str,
     repo_uri: str,
+    image_tag: str,
     env_vars: dict | None = None,
 ) -> tuple[str, str]:
     """
     Build and push the agent Docker image to ECR.
 
-    Uses local Docker (native or WSL) when available, otherwise falls back
-    to AWS CodeBuild. Returns (image_uri, build_method).
+    Uses local Docker when available, otherwise falls back to AWS CodeBuild.
+    Returns (image_uri, build_method).
+
+    image_tag must be unique per build (e.g. build-<id>-<epoch>) so that
+    rebuilds after code changes always produce a fresh image.
     """
+    image_uri = f"{repo_uri}:{image_tag}"
     agent_id = build_dir.name.split("-")[-1][:8] if "-" in build_dir.name else "unknown"
-    image_tag = f"build-{agent_id}"
+
+    # Skip only if this exact tag was already pushed (e.g. Lambda deploy failed
+    # after a successful ECR push in the same build run).
+    if _ecr_image_exists(repo_uri, image_tag):
+        logger.info("ECR image already exists for this build — skipping Docker build: %s", image_uri)
+        return image_uri, "ecr-cached"
 
     docker_cmd = _get_docker_command()
     if docker_cmd:
-        method = "wsl-docker" if docker_cmd[0] == "wsl" else "local"
-        logger.info(
-            "%s detected — building image locally",
-            "WSL Docker" if method == "wsl-docker" else "Docker",
-        )
+        logger.info("Docker detected — building image locally")
         image_uri = _build_and_push_local(build_dir, repo_uri, image_tag)
-        return image_uri, method
+        return image_uri, "local"
 
     logger.info("Docker not available — falling back to AWS CodeBuild")
     image_uri = _build_and_push_via_codebuild(build_dir, repo_uri, image_tag, agent_id, env_vars)
     return image_uri, "codebuild"
+
+
+def _ecr_image_exists(repo_uri: str, image_tag: str) -> bool:
+    """Return True if the image tag already exists in ECR — allows skipping Docker rebuild on retry."""
+    try:
+        repo_name = repo_uri.split("/", 1)[-1]
+        _get_ecr_client().describe_images(
+            repositoryName=repo_name,
+            imageIds=[{"imageTag": image_tag}],
+        )
+        return True
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ImageNotFoundException":
+            return False
+        logger.warning("ECR describe_images failed: %s", exc)
+        return False
 
 
 def _is_agent_already_deployed(agent_id: str) -> bool:
@@ -529,18 +556,128 @@ def _get_lambda_role_arn() -> str:
     return f"arn:aws:iam::{account_id}:role/lambdaExecutionRole"
 
 
+def _wait_for_lambda_last_update(function_name: str, timeout: int = 120) -> None:
+    """
+    Wait until Lambda LastUpdateStatus is no longer InProgress.
+    Call this between update_function_code and update_function_configuration
+    to avoid ResourceConflictException.
+    """
+    # Brief initial sleep — Lambda may not have flipped to InProgress yet.
+    time.sleep(3)
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            config = _get_lambda_client().get_function(FunctionName=function_name)["Configuration"]
+        except ClientError as exc:
+            logger.warning("get_function failed while waiting for last update: %s", exc)
+            time.sleep(3)
+            continue
+
+        status = config.get("LastUpdateStatus", "Successful")
+        if status != "InProgress":
+            return
+        logger.debug("Lambda %s LastUpdateStatus=InProgress — waiting…", function_name)
+        time.sleep(3)
+
+    raise RuntimeError(f"Lambda {function_name} LastUpdateStatus did not complete within {timeout}s")
+
+
+def _lambda_op_with_retry(fn, *args, max_retries: int = 5, **kwargs):
+    """
+    Call a Lambda mutating operation, retrying on ResourceConflictException.
+    Uses linear back-off: waits 15s, 30s, 45s, … between attempts.
+    """
+    for attempt in range(max_retries):
+        try:
+            return fn(*args, **kwargs)
+        except ClientError as exc:
+            code = exc.response["Error"]["Code"]
+            if code == "ResourceConflictException" and attempt < max_retries - 1:
+                wait = 15 * (attempt + 1)
+                logger.warning(
+                    "ResourceConflictException on attempt %d/%d — retrying in %ds",
+                    attempt + 1, max_retries, wait,
+                )
+                time.sleep(wait)
+            else:
+                raise
+
+
+def _wait_for_lambda_active(function_name: str, timeout: int = 600) -> None:
+    """
+    Poll Lambda until the function State=Active and LastUpdateStatus=Successful.
+    Container image Lambdas spend time in Pending while ECR image is pulled.
+    Raises RuntimeError if the function enters Failed state or timeout is exceeded.
+    """
+    deadline = time.time() + timeout
+    poll_interval = 5
+
+    while time.time() < deadline:
+        try:
+            config = _get_lambda_client().get_function(FunctionName=function_name)["Configuration"]
+        except ClientError as exc:
+            logger.warning("get_function failed while waiting for active: %s", exc)
+            time.sleep(poll_interval)
+            continue
+
+        state = config.get("State", "")
+        last_update_status = config.get("LastUpdateStatus", "Successful")
+
+        logger.debug(
+            "Lambda %s — State: %s, LastUpdateStatus: %s",
+            function_name, state, last_update_status,
+        )
+
+        if state == "Active" and last_update_status in ("Successful", ""):
+            logger.info("Lambda function is Active: %s", function_name)
+            return
+
+        if state == "Failed" or last_update_status == "Failed":
+            reason = config.get("StateReason") or config.get("LastUpdateStatusReason") or "unknown"
+            raise RuntimeError(f"Lambda function failed to activate: {reason}")
+
+        time.sleep(poll_interval)
+
+    raise RuntimeError(
+        f"Lambda function {function_name} did not become Active within {timeout}s"
+    )
+
+
 async def deploy_http_agent_to_lambda(
     agent_id: str,
     build_dir: Path,
     agent_name: str,
     tenant_id: str = "",
     em_config: dict | None = None,
+    protocol: str = "http",
 ) -> tuple[str, dict]:
-    """Deploy an HTTP agent to AWS Lambda via ECR. Returns (function_url, source_metadata)."""
+    """Deploy an agent to AWS Lambda via ECR. Returns (function_url, source_metadata)."""
     import asyncio
 
-    function_name = f"canvas-agent-{agent_id[:8]}"
-    image_name = f"canvas-agent-{agent_name.lower().replace(' ', '-')}"
+    function_name = f"canvas-{protocol}-agent-{agent_id[:8]}"
+    image_name = f"canvas-{protocol}-agent-{agent_name.lower().replace(' ', '-')}"
+
+    keycloak_url = (settings.keycloak_url or "").strip()
+    keycloak_realm = (settings.keycloak_realm or "").strip()
+
+    if not keycloak_url or not keycloak_realm:
+        raise RuntimeError(
+            "Keycloak settings (keycloak_url/keycloak_realm) must be configured to deploy authenticated agent endpoints"
+        )
+
+    auth_audiences = [
+        item for item in {
+            (settings.keycloak_client_id or "").strip(),
+            (settings.keycloak_bff_client_id or "").strip(),
+            (settings.agentcore_qa_client_id or "").strip(),
+        } if item
+    ]
+
+    if not auth_audiences:
+        raise RuntimeError(
+            "No auth audiences configured (keycloak_client_id/keycloak_bff_client_id/agentcore_qa_client_id)"
+        )
 
     env_variables = {
         "LLM_PROXY_URL": settings.llm_proxy_url or "http://localhost:4000",
@@ -550,7 +687,30 @@ async def deploy_http_agent_to_lambda(
         "AGENT_NAME": agent_name,
         "DEPLOYMENT_TYPE": "lambda",
         "DEPLOYMENT_METHOD": "ecr",
+        "KEYCLOAK_URL": keycloak_url,
+        "KEYCLOAK_REALM": keycloak_realm,
+        "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
+        "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
+        "AGENT_AUTH_AUDIENCES": ",".join(auth_audiences),
     }
+
+    # Web search — the web_search tool is bundled into every generated agent.
+    # Provider selected by WEB_SEARCH_PROVIDER ("parallel" default, or "tavily").
+    web_search_provider = settings.web_search_provider or "parallel"
+    effective_web_search_provider = (
+        "tavily" if web_search_provider.strip().lower() == "tavily" else "parallel"
+    )
+    env_variables.update({
+        "WEB_SEARCH_PROVIDER": web_search_provider,
+        "WEB_SEARCH_NUM_RESULTS": "5",
+        "TAVILY_API_KEY": settings.tavily_api_key or "",
+        "PARALLEL_API_KEY": settings.parallel_api_key or "",
+    })
+    logger.info(
+        "Lambda agent web search — configured=%r effective=%s",
+        web_search_provider,
+        effective_web_search_provider,
+    )
 
     if em_config:
         env_variables.update({
@@ -562,33 +722,33 @@ async def deploy_http_agent_to_lambda(
             "EM_CHUNK_LIMIT": str(em_config.get("chunk_limit", 10)),
             "EM_INGESTION_IDS": ",".join(em_config.get("ingestion_ids", [])),
             "EM_TOKEN_AUDIENCE": em_config.get("em_token_audience", "enterprise-memory-backend-core"),
-            "KEYCLOAK_URL": settings.keycloak_url or "",
-            "KEYCLOAK_REALM": settings.keycloak_realm or "",
-            "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
             "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret or "",
-            "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
             "KEYCLOAK_ENABLED": "true",
         })
 
     loop = asyncio.get_event_loop()
     is_update = _is_agent_already_deployed(agent_id)
     docker_cmd = _get_docker_command()
-    build_label = (
-        "wsl-docker" if (docker_cmd and docker_cmd[0] == "wsl")
-        else "local-docker" if docker_cmd
-        else "codebuild"
-    )
+    build_label = "local-docker" if docker_cmd else "codebuild"
+    # Unique per-build tag — ensures rebuilds after code changes never reuse a stale ECR image.
+    image_tag = f"build-{agent_id[:8]}-{int(time.time())}"
+
+    from app.services import build_events as _build_events
 
     logger.info(
         "Lambda deployment starting — function: %s, build: %s, mode: %s",
         function_name, build_label, "update" if is_update else "create",
     )
 
+    from app.services.agent_build_service import set_build_progress
+
     logger.info("[1/4] Pushing source code to GitHub")
+    _build_events.emit(agent_id, {"type": "status", "step": "1/4", "message": "Preparing your agent…"})
+    set_build_progress(agent_id, "1/4", "Preparing your agent…")
     try:
         source_meta = await loop.run_in_executor(
             None,
-            lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update),
+            lambda: _push_to_github(build_dir, agent_id, agent_name, tenant_id, is_update=is_update, protocol=protocol),
         )
     except Exception as gh_exc:
         logger.warning(
@@ -598,78 +758,118 @@ async def deploy_http_agent_to_lambda(
         source_meta = None
 
     logger.info("[2/4] Resolving ECR repository")
-    repo_uri = _get_or_create_ecr_repository("reinvention-ai/agent-source-code")
-
-    logger.info("[3/4] Building Docker image (%s)", build_label)
-    image_uri, _ = await loop.run_in_executor(
-        None,
-        lambda: _build_and_push_to_ecr(build_dir, image_name, repo_uri, env_vars=env_variables),
+    _build_events.emit(agent_id, {"type": "status", "step": "2/4", "message": "Getting things ready…"})
+    set_build_progress(agent_id, "2/4", "Getting things ready…")
+    # Run in executor — boto3 ECR call is blocking I/O.
+    repo_uri = await loop.run_in_executor(
+        None, lambda: _get_or_create_ecr_repository("reinvention-ai/agent-source-code")
     )
 
-    logger.info("[4/4] Deploying to Lambda")
-    role_arn = _get_lambda_role_arn()
+    logger.info("[3/4] Building Docker image (%s)", build_label)
+    _build_events.emit(agent_id, {"type": "status", "step": "3/4", "message": "Building your agent…"})
+    set_build_progress(agent_id, "3/4", "Building your agent…")
+    image_uri, build_method = await loop.run_in_executor(
+        None,
+        lambda: _build_and_push_to_ecr(build_dir, image_name, repo_uri, image_tag, env_vars=env_variables),
+    )
+    if build_method == "ecr-cached":
+        _build_events.emit(agent_id, {"type": "status", "step": "3/4", "message": "Using cached build…"})
+        set_build_progress(agent_id, "3/4", "Using cached build…")
 
-    try:
-        _get_lambda_client().update_function_code(FunctionName=function_name, ImageUri=image_uri)
-        _get_lambda_client().update_function_configuration(
-            FunctionName=function_name,
-            Environment={"Variables": env_variables},
-        )
-        logger.info("Lambda function updated: %s", function_name)
-    except ClientError as exc:
-        if exc.response["Error"]["Code"] == "ResourceNotFoundException":
-            _get_lambda_client().create_function(
+    logger.info("[4/4] Deploying to Lambda")
+    _build_events.emit(agent_id, {"type": "status", "step": "4/4", "message": "Deploying your agent…"})
+    set_build_progress(agent_id, "4/4", "Deploying your agent…")
+
+    # -----------------------------------------------------------------------
+    # All remaining Lambda operations are synchronous blocking calls (boto3 +
+    # time.sleep polling loops).  Run the whole block in a single thread-pool
+    # executor so the event loop stays free to flush SSE queues and send
+    # heartbeats while we wait for Lambda to settle.
+    # -----------------------------------------------------------------------
+    def _do_lambda_deploy() -> str:
+        """Create/update Lambda function and return its public function URL."""
+        role_arn = _get_lambda_role_arn()
+
+        try:
+            _lambda_op_with_retry(
+                _get_lambda_client().update_function_code,
                 FunctionName=function_name,
-                Role=role_arn,
-                Code={"ImageUri": image_uri},
-                PackageType="Image",
-                Timeout=900,
-                MemorySize=512,
-                Description=f"Canvas agent: {agent_name}",
+                ImageUri=image_uri,
+            )
+            # Wait for code update before updating config — avoids ResourceConflictException.
+            _wait_for_lambda_last_update(function_name)
+            _lambda_op_with_retry(
+                _get_lambda_client().update_function_configuration,
+                FunctionName=function_name,
                 Environment={"Variables": env_variables},
             )
-            logger.info("Lambda function created: %s", function_name)
-        else:
-            raise
-
-    try:
-        url_response = _get_lambda_client().get_function_url_config(FunctionName=function_name)
-        function_url = url_response["FunctionUrl"]
-        logger.debug("Function URL retrieved: %s", function_url)
-    except ClientError as exc:
-        if exc.response["Error"]["Code"] == "ResourceNotFoundException":
-            url_response = _get_lambda_client().create_function_url_config(
-                FunctionName=function_name,
-                AuthType="NONE",
-                Cors={
-                    "AllowOrigins": ["*"],
-                    "AllowMethods": ["*"],
-                    "AllowHeaders": ["*"],
-                },
-            )
-            function_url = url_response["FunctionUrl"]
-            logger.info("Function URL created: %s", function_url)
-        else:
-            raise
-
-    for statement_id, action, kwargs in [
-        ("FunctionURLAllowPublicAccess", "lambda:InvokeFunctionUrl", {"FunctionUrlAuthType": "NONE"}),
-        ("FunctionAllowPublicInvoke", "lambda:InvokeFunction", {}),
-    ]:
-        try:
-            _get_lambda_client().add_permission(
-                FunctionName=function_name,
-                StatementId=statement_id,
-                Action=action,
-                Principal="*",
-                **kwargs,
-            )
-            logger.info("Permission '%s' added for: %s", statement_id, function_name)
-        except ClientError as perm_exc:
-            if perm_exc.response["Error"]["Code"] == "ResourceConflictException":
-                logger.debug("Permission '%s' already exists for: %s", statement_id, function_name)
+            logger.info("Lambda function updated: %s", function_name)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ResourceNotFoundException":
+                # First deploy — create_function is atomic, no pre-wait needed.
+                _get_lambda_client().create_function(
+                    FunctionName=function_name,
+                    Role=role_arn,
+                    Code={"ImageUri": image_uri},
+                    PackageType="Image",
+                    Timeout=900,
+                    MemorySize=512,
+                    Description=f"Canvas agent: {agent_name}",
+                    Environment={"Variables": env_variables},
+                )
+                logger.info("Lambda function created: %s", function_name)
             else:
                 raise
+
+        logger.info("Waiting for Lambda function to become Active: %s", function_name)
+        _wait_for_lambda_active(function_name)
+
+        # Get or create function URL.
+        try:
+            url_response = _get_lambda_client().get_function_url_config(FunctionName=function_name)
+            _function_url = url_response["FunctionUrl"]
+            logger.debug("Function URL retrieved: %s", _function_url)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ResourceNotFoundException":
+                url_response = _get_lambda_client().create_function_url_config(
+                    FunctionName=function_name,
+                    AuthType="NONE",
+                    Cors={
+                        "AllowOrigins": ["*"],
+                        "AllowMethods": ["*"],
+                        "AllowHeaders": ["*"],
+                    },
+                )
+                _function_url = url_response["FunctionUrl"]
+                logger.info("Function URL created: %s", _function_url)
+            else:
+                raise
+
+        # Add invoke permissions (idempotent — ignore ResourceConflictException).
+        for statement_id, action, kwargs in [
+            ("FunctionURLAllowPublicAccess", "lambda:InvokeFunctionUrl", {"FunctionUrlAuthType": "NONE"}),
+            ("FunctionAllowPublicInvoke", "lambda:InvokeFunction", {}),
+        ]:
+            try:
+                _get_lambda_client().add_permission(
+                    FunctionName=function_name,
+                    StatementId=statement_id,
+                    Action=action,
+                    Principal="*",
+                    **kwargs,
+                )
+                logger.info("Permission '%s' added for: %s", statement_id, function_name)
+            except ClientError as perm_exc:
+                if perm_exc.response["Error"]["Code"] == "ResourceConflictException":
+                    logger.debug("Permission '%s' already exists for: %s", statement_id, function_name)
+                else:
+                    raise
+
+        return _function_url
+
+    _build_events.emit(agent_id, {"type": "status", "step": "4/4", "message": "Almost there…"})
+    set_build_progress(agent_id, "4/4", "Almost there…")
+    function_url = await loop.run_in_executor(None, _do_lambda_deploy)
 
     logger.info(
         "Lambda deployment complete — agent: %s, function: %s, url: %s",
@@ -678,9 +878,9 @@ async def deploy_http_agent_to_lambda(
     return function_url, source_meta
 
 
-def delete_lambda_function(agent_id: str) -> None:
+def delete_lambda_function(agent_id: str, protocol: str = "http") -> None:
     """Delete the Lambda function for the given agent."""
-    function_name = f"canvas-agent-{agent_id[:8]}"
+    function_name = f"canvas-{protocol}-agent-{agent_id[:8]}"
     try:
         _get_lambda_client().delete_function(FunctionName=function_name)
         logger.info("Lambda function deleted: %s", function_name)
