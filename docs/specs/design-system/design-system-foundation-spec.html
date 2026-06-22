@@ -1,0 +1,1414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RIAI Framework — Design System Foundation</title>
+<style>
+:root {
+  --dp:#460073;--dark:#7500C0;--core:#A100FF;--lp:#C2A3FF;--llp:#E6DCFF;
+  --black:#000;--tb:#333;--ts:#666;--mg:#818180;--lg:#CFCFCF;
+  --ow:#F1F1EF;--white:#FFF;--pink:#FF50A0;--green:#00A86B;--amber:#F59E0B;--blue:#224BFF;
+  --rule:#E5E5E3;--font:'Graphik','Graphik Web','Helvetica Neue',Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html{scroll-behavior:smooth;}
+body{font-family:var(--font);color:var(--tb);background:var(--white);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+p{margin-bottom:14px;}
+p:last-child{margin-bottom:0;}
+strong{font-weight:700;}
+code{font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:.85em;background:var(--llp);color:var(--dp);padding:1px 5px;border-radius:2px;}
+section.d code{background:rgba(255,255,255,.14);color:var(--white);}
+
+/* NAV */
+.nav{position:sticky;top:0;z-index:100;background:var(--white);border-bottom:1px solid var(--rule);padding:12px 48px;display:flex;align-items:center;justify-content:space-between;gap:20px;}
+.nb{display:flex;align-items:center;gap:10px;font-weight:700;font-size:13px;color:var(--dp);white-space:nowrap;}
+.nm{width:24px;height:24px;background:var(--dp);display:grid;place-items:center;color:var(--white);font-size:12px;font-weight:700;}
+.nmeta{font-size:11px;color:var(--ts);white-space:nowrap;}
+.nj{display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end;}
+.nj a{color:var(--ts);text-decoration:none;padding:4px 8px;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border:1px solid transparent;transition:all .15s;}
+.nj a:hover{background:var(--llp);color:var(--dp);}
+.nj .nsep{width:1px;background:var(--rule);margin:2px 4px;}
+
+/* SECTIONS */
+section{padding:68px 64px;max-width:1480px;margin:0 auto;}
+section.t{background:var(--ow);max-width:none;padding:68px 0;}
+section.t>.i{max-width:1480px;margin:0 auto;padding:0 64px;}
+section.d{background:var(--dp);color:var(--white);max-width:none;padding:68px 0;}
+section.d>.i{max-width:1480px;margin:0 auto;padding:0 64px;}
+section.d p{color:var(--llp);}
+section.d strong{color:var(--white);}
+
+.ey{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--dark);margin-bottom:14px;}
+.en{display:inline-grid;place-items:center;width:22px;height:22px;background:var(--dp);color:var(--white);font-size:10px;font-weight:700;}
+section.d .ey{color:var(--lp);}
+section.d .en{background:var(--white);color:var(--dp);}
+
+h2.sh{font-family:var(--font);font-weight:700;font-size:40px;line-height:1.05;letter-spacing:-.025em;color:var(--black);margin-bottom:12px;max-width:1100px;}
+section.d h2.sh{color:var(--white);}
+.ss{font-size:17px;color:var(--dark);font-weight:600;line-height:1.4;letter-spacing:-.01em;margin-bottom:40px;max-width:980px;}
+section.d .ss{color:var(--lp);}
+.body-copy{max-width:980px;font-size:16px;color:var(--tb);}
+section.d .body-copy{color:var(--llp);}
+
+/* PART DIVIDER */
+.partbar{background:var(--black);color:var(--white);max-width:none;padding:40px 0;}
+.partbar>.i{max-width:1480px;margin:0 auto;padding:0 64px;display:flex;align-items:baseline;gap:22px;flex-wrap:wrap;}
+.partbar .pk{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--core);}
+.partbar .pt{font-family:var(--font);font-size:34px;font-weight:700;letter-spacing:-.03em;color:var(--white);line-height:1;}
+.partbar .pd{font-size:14px;color:var(--lg);max-width:640px;}
+
+/* HERO */
+.hero{padding:76px 64px 88px;max-width:1480px;margin:0 auto;}
+.hk{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--core);margin-bottom:16px;}
+.hh{font-family:var(--font);font-weight:700;font-size:62px;line-height:.99;letter-spacing:-.04em;color:var(--black);max-width:1120px;margin-bottom:26px;}
+.hh em{font-style:normal;color:var(--dark);}
+.hd{font-size:18px;color:var(--tb);font-weight:500;line-height:1.45;max-width:880px;margin-bottom:40px;}
+.hd strong{color:var(--dp);font-weight:700;}
+.hmeta{display:flex;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);flex-wrap:wrap;}
+.hmi{flex:1;min-width:200px;padding:20px 22px;border-right:1px solid var(--rule);}
+.hmi:last-child{border-right:none;}
+.hml{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mg);margin-bottom:5px;}
+.hmv{font-family:var(--font);font-size:14px;font-weight:700;color:var(--dp);line-height:1.2;}
+.hmn{font-size:12px;color:var(--ts);margin-top:3px;}
+
+/* AGENDA */
+.agenda{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--rule);margin-top:8px;}
+.ab{padding:22px 20px;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);text-decoration:none;display:block;transition:background .15s;}
+.ab:hover{background:var(--ow);}
+.ab:nth-child(4n){border-right:none;}
+.abn{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--core);margin-bottom:7px;}
+.abt{font-family:var(--font);font-size:17px;font-weight:700;color:var(--dp);letter-spacing:-.015em;margin-bottom:5px;}
+.abd{font-size:13px;color:var(--ts);line-height:1.4;}
+
+/* CALLOUTS */
+.co{background:var(--llp);border-left:4px solid var(--core);padding:15px 20px;font-size:14px;line-height:1.55;color:var(--tb);margin-bottom:10px;}
+.co strong{color:var(--dp);}
+.co.am{background:#FFF8E7;border-color:var(--amber);}
+.co.am strong{color:#92400E;}
+.co.gn{background:#E8F7F0;border-color:var(--green);}
+.co.gn strong{color:#065F46;}
+.co.big{font-size:18px;padding:22px 26px;line-height:1.4;}
+.co.big strong{font-size:20px;}
+.co.lic{background:#FDECEC;border-color:#D32F2F;}
+.co.lic strong{color:#B71C1C;}
+
+/* SCOPE LIST */
+.scope-lbl{font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mg);margin:24px 0 12px;}
+.scope{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px;max-width:980px;}
+.scope li{position:relative;padding-left:22px;font-size:14px;line-height:1.55;color:var(--ts);}
+.scope li:before{content:"";position:absolute;left:0;top:7px;width:9px;height:9px;background:var(--lg);}
+.scope li b{color:var(--tb);font-weight:700;}
+
+/* SPACERS & DIVIDERS */
+.mt12{margin-top:12px;} .mt16{margin-top:16px;} .mt24{margin-top:24px;} .mt32{margin-top:32px;} .mt40{margin-top:40px;}
+.mb16{margin-bottom:16px;} .mb24{margin-bottom:24px;} .mb32{margin-bottom:32px;}
+.rl{border:none;border-top:1px solid var(--rule);margin:36px 0;}
+
+/* TWO-COLUMN COMPARE */
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--rule);border:1px solid var(--rule);margin-top:8px;}
+.vsc{padding:26px 24px;background:var(--white);}
+.vsc.now{border-top:4px solid var(--lg);}
+.vsc.need{border-top:4px solid var(--core);background:var(--ow);}
+.vsk{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;}
+.vsc.now .vsk{color:var(--mg);}
+.vsc.need .vsk{color:var(--core);}
+.vsn{font-family:var(--font);font-size:24px;font-weight:700;letter-spacing:-.02em;color:var(--dp);margin-bottom:10px;}
+.vsc.now .vsn{color:var(--mg);}
+.vsd{font-size:14px;line-height:1.55;color:var(--tb);}
+.vsd pre{margin-top:10px;}
+
+/* CAPABILITY CARDS */
+.cg{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin-top:8px;}
+.cg4{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-top:8px;}
+.cc{border:1px solid var(--rule);padding:22px 18px;border-top:3px solid var(--core);}
+.ci{width:34px;height:34px;background:var(--llp);display:grid;place-items:center;margin-bottom:13px;font-size:16px;}
+.ct{font-family:var(--font);font-size:15px;font-weight:700;color:var(--dp);margin-bottom:7px;line-height:1.2;}
+.cd{font-size:13px;line-height:1.5;color:var(--tb);}
+
+/* NUMBERED REVAMP CARDS */
+.rev{display:flex;flex-direction:column;gap:14px;margin-top:8px;}
+.rvc{border:1px solid var(--rule);display:grid;grid-template-columns:78px 1fr;overflow:hidden;}
+.rvn{background:var(--dp);color:var(--white);display:grid;place-items:center;font-family:var(--font);font-size:34px;font-weight:700;}
+.rvb{padding:24px 26px;}
+.rvt{font-family:var(--font);font-size:22px;font-weight:700;color:var(--dp);letter-spacing:-.02em;margin-bottom:10px;}
+.rvd{font-size:14px;line-height:1.6;color:var(--tb);}
+.rvd ul{margin:12px 0 0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:8px;}
+.rvd li{position:relative;padding-left:22px;font-size:13.5px;line-height:1.5;}
+.rvd li:before{content:"";position:absolute;left:0;top:7px;width:9px;height:9px;background:var(--core);}
+
+/* LANE ROWS */
+.lanes{display:flex;flex-direction:column;gap:10px;margin-top:8px;}
+.lane{border:1px solid var(--rule);display:grid;grid-template-columns:220px 1fr;overflow:hidden;}
+.lanehd{background:var(--dp);color:var(--white);padding:18px 18px;display:flex;flex-direction:column;justify-content:center;gap:6px;}
+.lanel{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--lp);}
+.lanen{font-family:var(--font);font-size:17px;font-weight:700;letter-spacing:-.015em;line-height:1.1;}
+.lanechips{padding:16px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;align-content:flex-start;}
+
+/* RISK / CHECKLIST ROWS */
+.risks{display:flex;flex-direction:column;gap:10px;margin-top:6px;}
+.risk{border:1px solid var(--rule);border-left:4px solid var(--mg);padding:14px 18px;display:grid;grid-template-columns:1fr auto;align-items:start;gap:14px;}
+.risk.done{border-left-color:var(--green);}
+.risk.med{border-left-color:var(--amber);}
+.risk .rtt{font-family:var(--font);font-size:14px;font-weight:700;color:var(--dp);margin-bottom:4px;}
+.risk .rdd{font-size:13px;line-height:1.5;color:var(--tb);}
+.risk .rsev{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;white-space:nowrap;align-self:start;}
+.rsev.done{background:#E8F7F0;color:#065F46;}
+.rsev.check{background:var(--llp);color:var(--dp);}
+
+/* TABLES */
+.tbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px;}
+.tbl th{background:var(--dp);color:var(--white);text-align:left;padding:9px 12px;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;}
+.tbl td{border-bottom:1px solid var(--rule);padding:9px 12px;vertical-align:top;line-height:1.45;}
+.tbl tr:nth-child(even) td{background:var(--ow);}
+.tbl .id{font-weight:700;color:var(--core);white-space:nowrap;font-size:11px;}
+.tbl .fn{font-weight:700;color:var(--dp);}
+.st{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;white-space:nowrap;}
+.st.real{background:#E8F7F0;color:#065F46;}
+.st.partial{background:#FFF8E7;color:#92400E;}
+.st.new{background:var(--llp);color:var(--dp);}
+.st.temp{background:#FDECEC;color:#B71C1C;}
+
+/* SUMMARY BOX (dark sections) */
+.smb{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);padding:30px 32px;font-size:17px;line-height:1.65;color:var(--llp);}
+.smb strong{color:var(--white);}
+
+/* STACK / TAG CHIPS */
+.stackgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-top:8px;}
+.stackcol{border:1px solid var(--rule);padding:18px 16px;border-top:3px solid var(--core);}
+.stacklbl{font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--core);margin-bottom:11px;}
+.tagrow{display:flex;flex-wrap:wrap;gap:6px;}
+.tag{display:inline-block;font-size:11.5px;font-weight:600;color:var(--dp);background:var(--llp);padding:4px 9px;border-radius:2px;line-height:1.2;}
+
+/* FOOTER */
+footer{border-top:1px solid var(--rule);padding:24px 64px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ts);flex-wrap:wrap;gap:10px;}
+.fm{width:20px;height:20px;background:var(--dp);display:inline-grid;place-items:center;color:var(--white);font-size:10px;font-weight:700;margin-right:9px;}
+
+/* PRE / CODE BLOCKS */
+pre{background:var(--llp);border-left:3px solid var(--core);padding:16px 20px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:12px;line-height:1.7;overflow-x:auto;margin:12px 0 0;color:var(--dp);}
+pre code{background:none;padding:0;font-size:inherit;color:inherit;}
+section.d pre{background:rgba(255,255,255,.07);border-left-color:var(--lp);color:var(--white);}
+.vsc pre{background:var(--white);border-color:var(--rule);}
+.vsc.now pre{background:var(--ow);}
+.pre-label{font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mg);margin-bottom:6px;margin-top:18px;}
+
+/* FILE TREE */
+.filetree{background:var(--ow);border:1px solid var(--rule);padding:20px 22px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:12px;line-height:1.9;overflow-x:auto;margin-top:8px;}
+.filetree .kw{color:var(--core);font-weight:700;}
+.filetree .cm{color:var(--ts);font-style:italic;}
+.filetree .path{color:var(--dp);font-weight:600;}
+.filetree .warn{color:#92400E;}
+
+/* LAYER CARDS (token architecture) */
+.layers{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--rule);margin-top:8px;}
+.layer{padding:26px 24px;border-right:1px solid var(--rule);}
+.layer:last-child{border-right:none;}
+.layer-n{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--core);margin-bottom:8px;}
+.layer-t{font-family:var(--font);font-size:20px;font-weight:700;color:var(--dp);letter-spacing:-.02em;margin-bottom:6px;}
+.layer-s{font-size:13px;color:var(--ts);margin-bottom:14px;line-height:1.45;}
+.layer.l1{border-top:4px solid var(--core);}
+.layer.l2{border-top:4px solid var(--dark);}
+.layer.l3{border-top:4px solid var(--amber);}
+
+/* STEP CARDS (add new theme) */
+.steps{display:flex;flex-direction:column;gap:10px;margin-top:8px;}
+.step{border:1px solid var(--rule);display:grid;grid-template-columns:56px 1fr;overflow:hidden;}
+.step-n{background:var(--core);color:var(--white);display:grid;place-items:center;font-family:var(--font);font-size:22px;font-weight:700;}
+.step-b{padding:16px 20px;}
+.step-t{font-size:14px;font-weight:700;color:var(--dp);margin-bottom:4px;}
+.step-d{font-size:13px;line-height:1.5;color:var(--ts);}
+
+/* RESPONSIVE */
+@media (max-width:1100px){
+  .cg,.cg4,.layers{grid-template-columns:repeat(2,1fr);}
+  .agenda{grid-template-columns:repeat(2,1fr);}
+}
+@media (max-width:760px){
+  section,section.t>.i,section.d>.i,.partbar>.i,.hero{padding-left:24px;padding-right:24px;}
+  .hh{font-size:42px;}
+  .vs,.agenda,.cg,.cg4,.layers,.stackgrid{grid-template-columns:1fr;}
+  .ab:nth-child(4n){border-right:1px solid var(--rule);}
+  .rvc,.lane{grid-template-columns:1fr;}
+  .rvn{padding:14px 0;}
+  .risk{grid-template-columns:1fr;}
+  .nj{display:none;}
+}
+@media print{
+  .nav{position:static;}
+  section{break-inside:avoid;}
+}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="nb">
+    <div class="nm">RI</div>
+    RIAI Framework › Design System Foundation
+  </div>
+  <div class="nmeta">@riai/canvas-ui · Untitled UI Pro Integration Spec</div>
+  <div class="nj">
+    <a href="#scope">Scope</a>
+    <div class="nsep"></div>
+    <a href="#principles">Principles</a>
+    <div class="nsep"></div>
+    <a href="#structure">File Structure</a>
+    <div class="nsep"></div>
+    <a href="#tokens">Token Layers</a>
+    <div class="nsep"></div>
+    <a href="#provider">ThemeProvider</a>
+    <div class="nsep"></div>
+    <a href="#implementation">Implementation</a>
+    <div class="nsep"></div>
+    <a href="#criteria">Acceptance</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hk">RIAI Framework · @riai/canvas-ui</div>
+  <h1 class="hh">Design System <em>Foundation</em></h1>
+  <p class="hd">
+    A complete specification for adopting <strong>Untitled UI Pro</strong> as the authoritative design system inside <strong>@riai/canvas-ui</strong>.
+    Covers the token architecture, file structure, ThemeProvider changes, multi-client theming pattern, legacy bridge strategy, and a step-by-step implementation guide for Andris.
+  </p>
+  <div class="hmeta">
+    <div class="hmi">
+      <div class="hml">Author</div>
+      <div class="hmv">Billy Criddle</div>
+      <div class="hmn">billy.j.criddle@accenture.com</div>
+    </div>
+    <div class="hmi">
+      <div class="hml">Handover To</div>
+      <div class="hmv">Andris</div>
+      <div class="hmn">UI Developer · @riai/canvas-ui</div>
+    </div>
+    <div class="hmi">
+      <div class="hml">Status</div>
+      <div class="hmv">Draft — For Review</div>
+      <div class="hmn">June 2026</div>
+    </div>
+    <div class="hmi">
+      <div class="hml">Package</div>
+      <div class="hmv">riai-framework/packages/ui</div>
+      <div class="hmn">@riai/canvas-ui</div>
+    </div>
+    <div class="hmi">
+      <div class="hml">Design System</div>
+      <div class="hmv">Untitled UI Pro</div>
+      <div class="hmn">untitledui.com · Pro License</div>
+    </div>
+    <div class="hmi">
+      <div class="hml">Framework</div>
+      <div class="hmv">Tailwind CSS v4</div>
+      <div class="hmn">React Aria · TypeScript</div>
+    </div>
+  </div>
+</div>
+
+<!-- AGENDA -->
+<section class="t" id="agenda">
+  <div class="i">
+    <div class="ey"><span class="en">↓</span>Document Contents</div>
+    <h2 class="sh">What this spec covers.</h2>
+    <div class="agenda">
+      <a class="ab" href="#scope">
+        <div class="abn">Part 1</div>
+        <div class="abt">Purpose &amp; Scope</div>
+        <div class="abd">What we're building, what's in scope, and what this spec is not trying to do.</div>
+      </a>
+      <a class="ab" href="#principles">
+        <div class="abn">Part 1</div>
+        <div class="abt">Design Principles</div>
+        <div class="abd">The six decisions that shape every file and pattern in this spec.</div>
+      </a>
+      <a class="ab" href="#structure">
+        <div class="abn">Part 2</div>
+        <div class="abt">File Structure</div>
+        <div class="abd">The complete annotated file tree for styles/ and theme/ with responsibilities for each file.</div>
+      </a>
+      <a class="ab" href="#tokens">
+        <div class="abn">Part 2</div>
+        <div class="abt">Token Architecture</div>
+        <div class="abd">The three-layer cascade: primitive palette → semantic tokens → legacy bridge. With CSS examples.</div>
+      </a>
+      <a class="ab" href="#globals">
+        <div class="abn">Part 2</div>
+        <div class="abt">globals.css</div>
+        <div class="abd">The entry point that wires all layers in the correct order.</div>
+      </a>
+      <a class="ab" href="#provider">
+        <div class="abn">Part 3</div>
+        <div class="abt">ThemeProvider Changes</div>
+        <div class="abd">What changes in TypeScript: simplified types, attribute-only injection, registry.</div>
+      </a>
+      <a class="ab" href="#newtheme">
+        <div class="abn">Part 4</div>
+        <div class="abt">Adding a Client Theme</div>
+        <div class="abd">The 7-step repeatable pattern for onboarding any new client brand. No TypeScript required.</div>
+      </a>
+      <a class="ab" href="#implementation">
+        <div class="abn">Part 4</div>
+        <div class="abt">Implementation Steps</div>
+        <div class="abd">Ordered task list (Steps 1–15) with explicit dependencies for Andris to follow.</div>
+      </a>
+      <a class="ab" href="#criteria">
+        <div class="abn">Part 4</div>
+        <div class="abt">Acceptance Criteria</div>
+        <div class="abd">The checklist of observable outcomes that confirm the foundation is complete.</div>
+      </a>
+      <a class="ab" href="#notes">
+        <div class="abn">Part 4</div>
+        <div class="abt">Notes for Andris</div>
+        <div class="abd">Hard rules, gotchas, and coordination points to keep in mind throughout.</div>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- PART 1 -->
+<div class="partbar">
+  <div class="i">
+    <div class="pk">Part 1</div>
+    <div class="pt">Architecture &amp; Principles</div>
+    <div class="pd">Why we're replacing the existing token system, what we're replacing it with, and the rules that shape every decision in this spec.</div>
+  </div>
+</div>
+
+<!-- SECTION 1: PURPOSE & SCOPE -->
+<section id="scope">
+  <div class="ey"><span class="en">1</span>Purpose &amp; Scope</div>
+  <h2 class="sh">Untitled UI Pro becomes the authoritative design system for @riai/canvas-ui.</h2>
+  <p class="ss">This spec defines the design-token and theming foundation only. It does not migrate existing components or build new product features.</p>
+
+  <div class="body-copy">
+    <p>The existing <code>styles.css</code> in <code>@riai/canvas-ui</code> is an ad-hoc accumulation of tokens ported from the legacy <code>web/</code> app. It has no clear naming convention, mixes semantic and primitive tokens, and has no formal relationship to what UX designers work with in Figma.</p>
+    <p>The UX team is adopting <strong>Untitled UI Pro in Figma</strong> for all new design work. This spec aligns the code to match that decision: we adopt Untitled UI's token naming and file structure wholesale, add Tailwind CSS v4 to the build, and provide a clean pattern for client/tenant brand theming.</p>
+    <p>Legacy components continue to work without modification via a temporary bridge file. Migration of individual components away from the bridge happens separately, over time.</p>
+  </div>
+
+  <hr class="rl">
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;max-width:980px;">
+    <div>
+      <div class="scope-lbl">In scope</div>
+      <ul class="scope">
+        <li><b>Token architecture:</b> CSS file structure, naming conventions, three-layer cascade.</li>
+        <li><b>ThemeProvider simplification:</b> Remove JS CSS-var injection; replace with HTML attribute toggling.</li>
+        <li><b>Multi-client theming:</b> Reinvention AI and Accenture brand palettes. Template for future clients.</li>
+        <li><b>Tailwind CSS v4 build setup:</b> Add to devDependencies, configure tsup output.</li>
+        <li><b>Dark mode via .dark-mode class:</b> Untitled UI's convention, alongside legacy .dark support.</li>
+        <li><b>Legacy bridge:</b> Alias file keeping existing components rendering correctly.</li>
+        <li><b>Storybook:</b> Theme/mode selector in global decorator to prove the system end-to-end.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="scope-lbl">Out of scope</div>
+      <ul class="scope">
+        <li><b>Component migration:</b> Updating existing components to use new token names is a separate ongoing effort.</li>
+        <li><b>New product features:</b> No new UI functionality is built as part of this spec.</li>
+        <li><b>Plugin / shell architecture:</b> No changes to the plugin lifecycle, routing, or host-guest contract.</li>
+        <li><b>Figma token sync tooling:</b> Automating design-to-code token export is a future enhancement.</li>
+        <li><b>npm publish:</b> The package remains on local workspace links during this phase.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 2: DESIGN PRINCIPLES -->
+<section class="t" id="principles">
+  <div class="i">
+    <div class="ey"><span class="en">2</span>Design Principles</div>
+    <h2 class="sh">Six rules that govern every decision in this spec.</h2>
+    <p class="ss">These are not preferences — they are constraints. If a proposed change violates one of these principles, it needs a spec amendment, not a workaround.</p>
+
+    <div class="cg">
+      <div class="cc">
+        <div class="ci">①</div>
+        <div class="ct">Untitled UI-first, not retrofitted</div>
+        <div class="cd">We adopt Untitled UI's token naming and CSS structure wholesale. We do <em>not</em> map their system onto our existing variable names. We replace the old system and bridge legacy <em>backwards</em> — one-way aliases from old names to new, not the reverse.</div>
+      </div>
+      <div class="cc">
+        <div class="ci">②</div>
+        <div class="ct">Semantic tokens reference primitives</div>
+        <div class="cd">The brand palette (<code>--color-brand-600</code>) is the <em>only</em> thing that changes per client. Semantic tokens (<code>--color-fg-brand-primary: var(--color-brand-600)</code>) auto-update through CSS variable resolution. No JavaScript needed to theme a new client.</div>
+      </div>
+      <div class="cc">
+        <div class="ci">③</div>
+        <div class="ct">ThemeProvider is the gate</div>
+        <div class="cd">Every consumer of <code>@riai/canvas-ui</code> must be wrapped in <code>&lt;ThemeProvider&gt;</code>. Without it, CSS variables are undefined and components render incorrectly. This is enforced structurally by the CSS variable architecture — not by documentation alone.</div>
+      </div>
+      <div class="cc">
+        <div class="ci">④</div>
+        <div class="ct">CSS is the source of truth</div>
+        <div class="cd">Theme files are CSS. The ThemeProvider in TypeScript only sets <code>data-theme</code> and <code>data-mode</code> attributes on <code>&lt;html&gt;</code>. There is no JS-side CSS variable injection for new tokens. The browser's CSS cascade handles everything.</div>
+      </div>
+      <div class="cc">
+        <div class="ci">⑤</div>
+        <div class="ct">Separate files for separate concerns</div>
+        <div class="cd">Typography and spacing live in one file. Semantic tokens in another. Each client theme in its own folder with separate <code>light.css</code> and <code>dark.css</code>. Dark mode overrides in their own file. Nothing mixed. Filenames communicate responsibility.</div>
+      </div>
+      <div class="cc">
+        <div class="ci">⑥</div>
+        <div class="ct">Legacy bridge is temporary</div>
+        <div class="cd">Old <code>--color-*</code> and <code>--riai-*</code> variable names are kept via <code>legacy-bridge.css</code> — a single file of one-way aliases. It has a TODO comment at the top. We only remove aliases from it; we never add new ones. It is deleted when the last old component migrates.</div>
+      </div>
+    </div>
+
+    <div class="mt32">
+      <div class="co big"><strong>The direction of the bridge matters.</strong> Old names alias to new names (<code>--color-primary: var(--color-fg-brand-primary)</code>), not the other way around. New code only ever uses Untitled UI token names.</div>
+    </div>
+  </div>
+</section>
+
+<!-- PART 2 -->
+<div class="partbar">
+  <div class="i">
+    <div class="pk">Part 2</div>
+    <div class="pt">Token Architecture</div>
+    <div class="pd">The CSS file structure, the three-layer token cascade, and how globals.css wires it all together.</div>
+  </div>
+</div>
+
+<!-- SECTION 3: FILE STRUCTURE -->
+<section id="structure">
+  <div class="ey"><span class="en">3</span>File Structure</div>
+  <h2 class="sh">Every file has one responsibility. Nothing is mixed.</h2>
+  <p class="ss">The new <code>src/styles/</code> directory replaces the existing single <code>src/styles.css</code>. The <code>src/theme/</code> directory gets three files updated.</p>
+
+  <div class="mt16">
+    <div class="co am"><strong>Important:</strong> The existing <code>src/styles.css</code> is deleted at Step 14 of the implementation. All its content migrates to the new structure. Do not edit it during this work.</div>
+  </div>
+
+  <hr class="rl">
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;">
+    <div>
+      <div class="pre-label">src/styles/ — New directory structure</div>
+      <div class="filetree">
+<span class="path">src/styles/</span><br>
+│<br>
+├── <span class="kw">globals.css</span>                 <span class="cm">← ENTRY POINT</span><br>
+│                                 <span class="cm">   Imported by ThemeProvider.</span><br>
+│                                 <span class="cm">   Wires all layers in order.</span><br>
+│<br>
+├── <span class="kw">base/</span><br>
+│   ├── <span class="kw">untitled-ui.css</span>           <span class="cm">← VENDOR FILE (verbatim copy)</span><br>
+│   │                             <span class="cm">   Untitled UI Pro @theme block.</span><br>
+│   │                             <span class="cm">   Typography, spacing, radius,</span><br>
+│   │                             <span class="cm">   shadows, animations.</span><br>
+│   │                             <span class="cm">   ⚠ NEVER MODIFY THIS FILE.</span><br>
+│   │<br>
+│   ├── <span class="kw">neutral-palette.css</span>       <span class="cm">← Universal primitives</span><br>
+│   │                             <span class="cm">   --color-neutral-*</span><br>
+│   │                             <span class="cm">   --color-error-*</span><br>
+│   │                             <span class="cm">   --color-warning-*</span><br>
+│   │                             <span class="cm">   --color-success-*</span><br>
+│   │                             <span class="cm">   Same for all client themes.</span><br>
+│   │<br>
+│   ├── <span class="kw">semantic-light.css</span>         <span class="cm">← Semantic tokens (light)</span><br>
+│   │                             <span class="cm">   Maps primitives → intent.</span><br>
+│   │                             <span class="cm">   --color-text-primary:</span><br>
+│   │                             <span class="cm">     var(--color-neutral-900)</span><br>
+│   │                             <span class="cm">   Names components reference.</span><br>
+│   │<br>
+│   └── <span class="kw">semantic-dark.css</span>          <span class="cm">← Dark mode overrides</span><br>
+│                                 <span class="cm">   .dark-mode { ... }</span><br>
+│                                 <span class="cm">   Remaps semantic → lighter</span><br>
+│                                 <span class="cm">   shades for dark backgrounds.</span><br>
+│<br>
+├── <span class="kw">themes/</span><br>
+│   ├── <span class="kw">reinvention/</span><br>
+│   │   ├── <span class="kw">light.css</span>               <span class="cm">← Brand palette (RIAI teal)</span><br>
+│   │   │                           <span class="cm">   [data-theme="reinvention"]</span><br>
+│   │   │                           <span class="cm">   --color-brand-25 → 950</span><br>
+│   │   └── <span class="kw">dark.css</span>                <span class="cm">← Dark overrides if needed</span><br>
+│   │                               <span class="cm">   [data-theme="reinvention"]</span><br>
+│   │                               <span class="cm">   [data-mode="dark"]</span><br>
+│   ├── <span class="kw">accenture/</span><br>
+│   │   ├── <span class="kw">light.css</span>               <span class="cm">← Accenture purple palette</span><br>
+│   │   └── <span class="kw">dark.css</span><br>
+│   │<br>
+│   └── <span class="kw">_template/</span>                <span class="cm">← COPY THIS for new clients</span><br>
+│       ├── <span class="kw">light.css</span><br>
+│       ├── <span class="kw">dark.css</span><br>
+│       └── <span class="kw">README.md</span>               <span class="cm">← Step-by-step instructions</span><br>
+│<br>
+└── <span class="warn">legacy-bridge.css</span>             <span class="cm">← ⚠ TEMPORARY — delete on migration</span><br>
+                                  <span class="cm">   One alias per old variable name.</span><br>
+                                  <span class="cm">   Only remove from this file,</span><br>
+                                  <span class="cm">   never add to it.</span>
+      </div>
+    </div>
+
+    <div>
+      <div class="pre-label">src/theme/ — Updated TypeScript structure</div>
+      <div class="filetree">
+<span class="path">src/theme/</span><br>
+│<br>
+├── <span class="kw">types.ts</span>                      <span class="cm">← ThemeConfig type (simplified)</span><br>
+│                               <span class="cm">   id, name, defaultMode only.</span><br>
+│                               <span class="cm">   No color objects.</span><br>
+│<br>
+├── <span class="kw">ThemeProvider.tsx</span>             <span class="cm">← Sets data-theme + data-mode</span><br>
+│                               <span class="cm">   on &lt;html&gt;. Toggles .dark-mode</span><br>
+│                               <span class="cm">   class. Provides context.</span><br>
+│                               <span class="cm">   No CSS var injection.</span><br>
+│<br>
+├── <span class="kw">useTheme.ts</span>                   <span class="cm">← Hook: { theme, mode,</span><br>
+│                               <span class="cm">   setTheme, setMode, toggleMode }</span><br>
+│                               <span class="cm">   API stays largely compatible.</span><br>
+│<br>
+└── <span class="kw">registry.ts</span>                   <span class="cm">← Replaces themes.ts.</span><br>
+                                <span class="cm">   Map of ThemeId → ThemeConfig.</span><br>
+                                <span class="cm">   Add new clients here.</span>
+      </div>
+
+      <div class="mt32">
+        <div class="pre-label">Files deleted in this work</div>
+        <div class="filetree">
+<span class="warn">src/styles.css</span>                <span class="cm">← Replaced by src/styles/globals.css</span><br>
+<span class="warn">src/theme/themes.ts</span>           <span class="cm">← Replaced by src/theme/registry.ts</span><br>
+<span class="warn">src/theme/mergeTheme.ts</span>       <span class="cm">← No longer needed (CSS handles merge)</span><br>
+<span class="warn">src/theme/mergeTheme.test.ts</span>  <span class="cm">← Deleted with mergeTheme.ts</span>
+        </div>
+      </div>
+
+      <div class="mt24">
+        <div class="co gn"><strong>What stays unchanged:</strong> <code>src/components/</code>, <code>src/toast/</code>, <code>src/icons/</code>, <code>src/assets/</code>, <code>src/overrides/</code>, <code>src/index.ts</code> exports, Storybook config, vitest config. Only <code>styles.css</code> and <code>theme/</code> internals change.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 4: TOKEN ARCHITECTURE -->
+<section class="d" id="tokens">
+  <div class="i">
+    <div class="ey"><span class="en">4</span>Token Architecture</div>
+    <h2 class="sh">Three layers. Only Layer 1 changes per client.</h2>
+    <p class="ss">The cascade is: brand primitives → semantic tokens → (legacy bridge). Changing a single brand palette hex propagates through all semantic tokens automatically.</p>
+
+    <div class="layers">
+      <div class="layer l1">
+        <div class="layer-n">Layer 1 — Per-client</div>
+        <div class="layer-t">Primitive Brand Palette</div>
+        <div class="layer-s">Raw color values. <strong>Only the brand palette changes between clients.</strong> Neutral, error, warning, and success palettes are universal. Lives in <code>themes/{name}/light.css</code>.</div>
+        <pre><code>/* themes/reinvention/light.css */
+[data-theme="reinvention"] {
+  --color-brand-25:  #f4fbfb;
+  --color-brand-50:  #e8f7f8;
+  --color-brand-100: #d0eff1;
+  --color-brand-200: #a1dfe3;
+  --color-brand-300: #73cfd5;
+  --color-brand-400: #5ac1c9;
+  --color-brand-500: #46afb8;
+  --color-brand-600: #38a3a5; /* primary */
+  --color-brand-700: #2b8d8f;
+  --color-brand-800: #1e7678;
+  --color-brand-900: #0b4849;
+  --color-brand-950: #063133;
+}</code></pre>
+        <div class="mt16" style="font-size:12px;color:var(--lp);">Accenture theme: same file, same structure — just different hex values for purple instead of teal.</div>
+      </div>
+
+      <div class="layer l2">
+        <div class="layer-n">Layer 2 — Shared</div>
+        <div class="layer-t">Semantic Tokens</div>
+        <div class="layer-s">Maps primitives to intent. <strong>These are the names Untitled UI components reference.</strong> Shared across all themes — they just resolve to whatever the active brand palette provides. Lives in <code>base/semantic-light.css</code> and <code>base/semantic-dark.css</code>.</div>
+        <pre><code>/* base/semantic-light.css */
+:root {
+  /* Text */
+  --color-text-primary:
+    var(--color-neutral-900);
+  --color-text-secondary:
+    var(--color-neutral-600);
+
+  /* Backgrounds */
+  --color-bg-primary:    var(--color-white);
+  --color-bg-secondary:  var(--color-neutral-50);
+  --color-bg-brand-solid:var(--color-brand-600);
+
+  /* Foregrounds (icons, UI elements) */
+  --color-fg-brand-primary:
+    var(--color-brand-600);
+  --color-fg-brand-secondary:
+    var(--color-brand-500);
+
+  /* Borders */
+  --color-border-primary:
+    var(--color-neutral-200);
+  --color-border-brand:
+    var(--color-brand-600);
+  /* ... full Untitled UI token set */
+}
+
+/* base/semantic-dark.css */
+.dark-mode {
+  --color-text-primary:  var(--color-neutral-50);
+  --color-bg-primary:    var(--color-neutral-950);
+  --color-fg-brand-primary:
+    var(--color-brand-400); /* lighter shade */
+}</code></pre>
+      </div>
+
+      <div class="layer l3">
+        <div class="layer-n">Layer 3 — Temporary</div>
+        <div class="layer-t">Legacy Bridge</div>
+        <div class="layer-s">One-way aliases from old variable names to new Untitled UI names. <strong>Old components keep rendering unchanged.</strong> New code never uses these names. This file shrinks over time and is eventually deleted.</div>
+        <pre><code>/* legacy-bridge.css */
+/* TODO: Delete this file once all
+   components migrated. Track in
+   issue #XXX. */
+:root {
+  /* old → new */
+  --color-primary:
+    var(--color-fg-brand-primary);
+  --color-primary-hover:
+    var(--color-bg-brand-solid_hover);
+  --color-bg-default:
+    var(--color-bg-primary);
+  --color-bg-muted:
+    var(--color-bg-secondary);
+  --color-border-default:
+    var(--color-border-primary);
+
+  /* --color-text-primary: SAME NAME
+     --color-text-secondary: SAME NAME
+     (no alias needed for these) */
+
+  /* riai-* aliases */
+  --riai-primary:
+    var(--color-fg-brand-primary);
+  --riai-surface:
+    var(--color-bg-primary);
+  --riai-surface-variant:
+    var(--color-bg-secondary);
+  --riai-text-primary:
+    var(--color-text-primary);
+  --riai-divider:
+    var(--color-border-primary);
+  --riai-error:
+    var(--color-text-error-primary);
+}</code></pre>
+        <div class="mt16" style="font-size:12px;color:var(--lp);">⚠ Only remove aliases from this file. If you find yourself adding a new alias, something is wrong — use the new token name directly.</div>
+      </div>
+    </div>
+
+    <div class="mt32">
+      <div class="smb">
+        <strong>The cascade in plain language:</strong> ThemeProvider sets <code>data-theme="reinvention"</code> on <code>&lt;html&gt;</code>. The browser loads <code>themes/reinvention/light.css</code>, which sets <code>--color-brand-600: #38a3a5</code>. The semantic token <code>--color-fg-brand-primary: var(--color-brand-600)</code> resolves to <code>#38a3a5</code>. A button component using <code>color: var(--color-fg-brand-primary)</code> renders in RIAI teal. Switch to the Accenture theme — the button turns purple. No JavaScript involved in that swap.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 5: globals.css -->
+<section class="t" id="globals">
+  <div class="i">
+    <div class="ey"><span class="en">5</span>globals.css — The Entry Point</div>
+    <h2 class="sh">One file imported by ThemeProvider. Wires all layers in the correct cascade order.</h2>
+    <p class="ss">The import order is load-order. Later imports can override earlier ones via CSS specificity. The legacy bridge must come last so its aliases resolve against the already-defined new tokens.</p>
+
+    <div style="display:grid;grid-template-columns:3fr 2fr;gap:32px;">
+      <div>
+        <div class="pre-label">src/styles/globals.css</div>
+        <pre><code>/* globals.css — imported once by ThemeProvider
+   (replaces the old @import '../styles.css') */
+
+/* ─── 1. Tailwind v4 base + utility classes ─── */
+@import "tailwindcss";
+
+/* ─── 2. Untitled UI Pro @theme block ──────────
+   Typography, spacing, radius, shadows,
+   animations. VENDOR FILE — never modify. ───── */
+@import "./base/untitled-ui.css";
+
+/* ─── 3. Universal primitive palettes ──────────
+   --color-neutral-*, --color-error-*,
+   --color-warning-*, --color-success-* ──────── */
+@import "./base/neutral-palette.css";
+
+/* ─── 4. Semantic tokens: light mode defaults ── */
+@import "./base/semantic-light.css";
+
+/* ─── 5. Semantic tokens: dark mode overrides ── */
+@import "./base/semantic-dark.css";
+
+/* ─── 6. Client theme brand palettes ───────────
+   Add a new @import pair for each new client. ─ */
+@import "./themes/reinvention/light.css";
+@import "./themes/reinvention/dark.css";
+@import "./themes/accenture/light.css";
+@import "./themes/accenture/dark.css";
+
+/* ─── 7. Legacy bridge ──────────────────────────
+   TEMPORARY — delete when all components
+   migrated to Untitled UI token names. ──────── */
+@import "./legacy-bridge.css";
+
+/* ─── Tailwind plugins ──────────────────────── */
+@plugin "@tailwindcss/typography";
+@plugin "tailwindcss-react-aria-components";
+@plugin "tailwindcss-animate";
+
+/* ─── Custom Tailwind variants ──────────────── */
+@custom-variant dark-mode
+  (&:where(.dark-mode, .dark-mode *));
+@custom-variant focus-within-visible
+  (&:has(:focus-visible));</code></pre>
+      </div>
+
+      <div>
+        <div class="co am" style="margin-bottom:10px;"><strong>Import order matters.</strong> The brand palette (Layer 1) must load before semantic tokens (Layer 2) so the <code>var()</code> references resolve. The legacy bridge must load last so it references resolved new tokens.</div>
+
+        <div class="mt24">
+          <div class="pre-label">Adding a new client theme</div>
+          <p style="font-size:13px;color:var(--ts);margin-bottom:8px;">Just add two lines to the themes section:</p>
+          <pre><code>@import "./themes/acme-corp/light.css";
+@import "./themes/acme-corp/dark.css";</code></pre>
+        </div>
+
+        <div class="mt24">
+          <p style="font-size:13px;font-weight:700;color:var(--dp);margin-bottom:8px;">Consumers do NOT need Tailwind installed</p>
+          <p style="font-size:13px;color:var(--ts);line-height:1.5;">The tsup build processes <code>globals.css</code> at build time and includes the compiled CSS in the <code>dist/</code> bundle. Plugins and <code>construct-ui</code> just consume the bundled CSS.</p>
+        </div>
+
+        <div class="mt24">
+          <p style="font-size:13px;font-weight:700;color:var(--dp);margin-bottom:8px;">ThemeProvider import change</p>
+          <pre><code>// theme/index.tsx — change this:
+import '../styles.css';
+
+// to this:
+import '../styles/globals.css';</code></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PART 3 -->
+<div class="partbar">
+  <div class="i">
+    <div class="pk">Part 3</div>
+    <div class="pt">ThemeProvider &amp; TypeScript</div>
+    <div class="pd">The TypeScript changes — simplified types, attribute-only theme switching, and the new theme registry.</div>
+  </div>
+</div>
+
+<!-- SECTION 6: THEMEPROVIDER -->
+<section id="provider">
+  <div class="ey"><span class="en">6</span>ThemeProvider Changes</div>
+  <h2 class="sh">ThemeProvider gets simpler. It no longer injects CSS variables.</h2>
+  <p class="ss">Its only JavaScript job is to set <code>data-theme</code> and <code>data-mode</code> attributes on <code>&lt;html&gt;</code> and provide the React context. The CSS cascade does everything else.</p>
+
+  <div class="vs">
+    <div class="vsc now">
+      <div class="vsk">Current — complex</div>
+      <div class="vsn">JS CSS-var injection</div>
+      <div class="vsd">
+        <p>ThemeProvider iterates over the entire ThemeConfig object, converts every color/typography/spacing value to a CSS custom property, and calls <code>document.documentElement.style.setProperty()</code> for each one (~40+ calls on every theme change).</p>
+        <p>ThemeConfig type carries color palettes, typography objects, spacing maps, border radius maps, dark mode overrides — a large TypeScript interface tightly coupled to implementation detail.</p>
+        <div class="pre-label">Current ThemeConfig (simplified)</div>
+        <pre><code>interface ThemeConfig {
+  id: TenantId;
+  name: string;
+  mode: ThemeMode;
+  colors: ColorPalette;       // 20+ fields
+  darkColors?: Partial&lt;ColorPalette&gt;;
+  typography?: TypographyConfig;
+  spacing?: SpacingConfig;
+  borderRadius?: BorderRadiusConfig;
+  customCSS?: string;
+}</code></pre>
+      </div>
+    </div>
+    <div class="vsc need">
+      <div class="vsk">New — simple</div>
+      <div class="vsn">HTML attribute switching</div>
+      <div class="vsd">
+        <p>ThemeProvider sets two attributes on <code>&lt;html&gt;</code>: <code>data-theme="reinvention"</code> and <code>data-mode="light"</code>. CSS does the rest via cascading variable resolution. Zero JS-to-CSS conversion. Zero inline styles on the document root.</p>
+        <p>ThemeConfig is just an identity record. Adding a new client theme requires no TypeScript changes beyond adding a registry entry.</p>
+        <div class="pre-label">New ThemeConfig</div>
+        <pre><code>export type ThemeId =
+  'reinvention' | 'accenture' | string;
+export type ThemeMode = 'light' | 'dark';
+
+export interface ThemeConfig {
+  id: ThemeId;
+  name: string;
+  defaultMode: ThemeMode;
+}
+
+export interface ThemeContextValue {
+  theme: ThemeConfig;
+  mode: ThemeMode;
+  setTheme: (id: ThemeId) =&gt; void;
+  setMode: (mode: ThemeMode) =&gt; void;
+  toggleMode: () =&gt; void;
+}</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <hr class="rl">
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;">
+    <div>
+      <div class="pre-label">ThemeProvider.tsx — core logic (simplified)</div>
+      <pre><code>export const ThemeProvider: React.FC&lt;Props&gt; = ({
+  children,
+  initialTheme = 'reinvention',
+  initialMode,
+}) =&gt; {
+  const [themeId, setThemeId] =
+    useState&lt;ThemeId&gt;(initialTheme);
+  const [mode, setMode] =
+    useState&lt;ThemeMode&gt;(initialMode ?? 'light');
+
+  useEffect(() =&gt; {
+    const root = document.documentElement;
+
+    // New: attribute-based switching (CSS handles it)
+    root.setAttribute('data-theme', themeId);
+    root.setAttribute('data-mode', mode);
+
+    // Untitled UI dark mode convention
+    root.classList.toggle('dark-mode', mode === 'dark');
+
+    // Legacy support: keep old classes/attrs working
+    root.classList.toggle('dark', mode === 'dark');
+    root.setAttribute('data-theme-mode', mode);
+
+    // Persist to localStorage
+    localStorage.setItem('app-theme', themeId);
+    localStorage.setItem('app-mode', mode);
+  }, [themeId, mode]);
+
+  const ctx: ThemeContextValue = {
+    theme: getTheme(themeId),
+    mode,
+    setTheme: setThemeId,
+    setMode,
+    toggleMode: () =&gt;
+      setMode(m =&gt; m === 'light' ? 'dark' : 'light'),
+  };
+
+  return (
+    &lt;ThemeContext.Provider value={ctx}&gt;
+      {children}
+    &lt;/ThemeContext.Provider&gt;
+  );
+};</code></pre>
+    </div>
+
+    <div>
+      <div class="pre-label">theme/registry.ts (replaces themes.ts)</div>
+      <pre><code>import type { ThemeConfig } from './types';
+
+export const themes: Record&lt;string, ThemeConfig&gt; = {
+  reinvention: {
+    id: 'reinvention',
+    name: 'Reinvention AI',
+    defaultMode: 'light',
+  },
+  accenture: {
+    id: 'accenture',
+    name: 'Accenture',
+    defaultMode: 'light',
+  },
+  // Add new clients here.
+  // No color values needed — those live in CSS.
+};
+
+export const getTheme = (id: string): ThemeConfig =&gt;
+  themes[id] ?? themes['reinvention'];</code></pre>
+
+      <div class="mt24">
+        <div class="co"><strong>Legacy aliases on useTheme:</strong> Keep <code>themeMode</code>, <code>setThemeMode</code>, and <code>toggleTheme</code> as deprecated aliases on the context value during the migration period so existing call sites keep compiling. Remove once all usages are updated.</div>
+      </div>
+
+      <div class="mt16">
+        <div class="co gn"><strong>No mergeTheme needed.</strong> The JS function <code>mergeThemeWithApiTokens()</code> and <code>mergeTheme.ts</code> are deleted. Tenant-specific token overrides are CSS files — CSS cascade handles merging natively.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PART 4 -->
+<div class="partbar">
+  <div class="i">
+    <div class="pk">Part 4</div>
+    <div class="pt">Implementation Guide</div>
+    <div class="pd">Everything Andris needs to execute: the new client theme pattern, package changes, ordered implementation steps, and acceptance criteria.</div>
+  </div>
+</div>
+
+<!-- SECTION 7: ADDING A NEW CLIENT THEME -->
+<section class="t" id="newtheme">
+  <div class="i">
+    <div class="ey"><span class="en">7</span>Adding a New Client Theme</div>
+    <h2 class="sh">Seven steps. No TypeScript color objects. No CSS variable injection code.</h2>
+    <p class="ss">This is the pattern every new client follows. From a primary brand hex to a fully themed, dark-mode-capable application. Copy the template, fill in the palette, register, done.</p>
+
+    <div class="steps">
+      <div class="step">
+        <div class="step-n">1</div>
+        <div class="step-b">
+          <div class="step-t">Copy the template folder</div>
+          <div class="step-d">Duplicate <code>src/styles/themes/_template/</code> → <code>src/styles/themes/{client-name}/</code>. The template contains <code>light.css</code>, <code>dark.css</code>, and a <code>README.md</code> with inline instructions.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">2</div>
+        <div class="step-b">
+          <div class="step-t">Generate the brand palette (11 shades)</div>
+          <div class="step-d">From the client's primary brand hex, generate shades 25 through 950. Use <strong>tints.dev</strong> or the Tailwind palette generator. You need exactly 11 values. Paste them into <code>themes/{client-name}/light.css</code> replacing the template placeholder values. The selector is <code>[data-theme="{client-name}"]</code>.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">3</div>
+        <div class="step-b">
+          <div class="step-t">Review dark.css — adjust if needed</div>
+          <div class="step-d">For most clients, <code>dark.css</code> can stay near-empty — the semantic dark tokens in <code>base/semantic-dark.css</code> already handle shade remapping for dark backgrounds. Only add overrides here if the client's brand reads poorly on dark backgrounds (e.g. a very light or very saturated primary). The selector is <code>[data-theme="{client-name}"][data-mode="dark"]</code>.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">4</div>
+        <div class="step-b">
+          <div class="step-t">Register in globals.css</div>
+          <div class="step-d">Add two import lines to the "Client theme brand palettes" section of <code>globals.css</code>:
+            <pre><code>@import "./themes/{client-name}/light.css";
+@import "./themes/{client-name}/dark.css";</code></pre>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">5</div>
+        <div class="step-b">
+          <div class="step-t">Add to registry.ts</div>
+          <div class="step-d">Add one entry to <code>theme/registry.ts</code>:
+            <pre><code>'{client-name}': {
+  id: '{client-name}',
+  name: 'Client Display Name',
+  defaultMode: 'light',
+},</code></pre>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">6</div>
+        <div class="step-b">
+          <div class="step-t">Add a Storybook story</div>
+          <div class="step-d">Add a story to the ThemeProvider stories file showing the new client theme applied — both light and dark mode. This doubles as a visual regression baseline: if the theme renders correctly in Storybook, the CSS is wired correctly.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">7</div>
+        <div class="step-b">
+          <div class="step-t">Verify in Storybook</div>
+          <div class="step-d">Run Storybook. Switch to the new theme via the global decorator. Toggle light and dark mode. Confirm: brand colour buttons/accents render in the client's colour, text is readable in both modes, borders and backgrounds look correct. If anything looks wrong, check that all 11 brand shades are present in <code>light.css</code>.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt32">
+      <div class="co big"><strong>Target: under 30 minutes</strong> from a primary brand hex to a fully working themed Storybook. That's the test. If it takes longer, the template or documentation needs improving, not the process.</div>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 8: PACKAGE CHANGES -->
+<section id="packages">
+  <div class="ey"><span class="en">8</span>Package Changes</div>
+  <h2 class="sh">Four new dev dependencies. tsup config update. No new peer deps.</h2>
+  <p class="ss">Consumers of @riai/canvas-ui do not need Tailwind installed. The CSS is compiled at build time and included in the dist bundle.</p>
+
+  <div class="cg4">
+    <div class="cc">
+      <div class="ci">🎨</div>
+      <div class="ct">tailwindcss v4.x</div>
+      <div class="cd"><strong>devDependency</strong> — not peer dep. Build tool only. Processes <code>globals.css</code> during <code>tsup</code> build. Generates utility classes and @theme-defined CSS vars. Consumers don't need it installed.</div>
+    </div>
+    <div class="cc">
+      <div class="ci">📝</div>
+      <div class="ct">@tailwindcss/typography</div>
+      <div class="cd"><strong>devDependency.</strong> Tailwind plugin for prose/markdown content styling. Used by content-heavy components (rich text, documentation areas). Referenced in <code>globals.css</code> via <code>@plugin</code>.</div>
+    </div>
+    <div class="cc">
+      <div class="ci">♿</div>
+      <div class="ct">tailwindcss-react-aria-components</div>
+      <div class="cd"><strong>devDependency.</strong> Tailwind plugin that provides utility variants for React Aria component states (e.g. <code>rac-pressed:</code>, <code>rac-focus-visible:</code>). Required for accessibility-correct styling of Untitled UI components that use React Aria.</div>
+    </div>
+    <div class="cc">
+      <div class="ci">✨</div>
+      <div class="ct">tailwindcss-animate</div>
+      <div class="cd"><strong>devDependency.</strong> Tailwind plugin for CSS animation utilities (<code>animate-in</code>, <code>animate-out</code>, <code>fade-in</code>, <code>slide-in-from-top</code> etc.). Used by Untitled UI modal, dropdown, and toast components.</div>
+    </div>
+  </div>
+
+  <hr class="rl">
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;">
+    <div>
+      <div class="pre-label">tsup.config.ts — add CSS entry point</div>
+      <pre><code>import { defineConfig } from 'tsup';
+
+export default defineConfig({
+  entry: {
+    index: 'src/index.ts',
+    // Add globals.css as a CSS entry so
+    // Tailwind processes it at build time
+    styles: 'src/styles/globals.css',
+  },
+  format: ['esm', 'cjs'],
+  dts: true,
+  sourcemap: true,
+  clean: true,
+  // Include CSS in the bundle
+  injectStyle: false, // consumers import CSS
+  external: ['react', 'react-dom'],
+});</code></pre>
+    </div>
+    <div>
+      <div class="pre-label">package.json — exports update</div>
+      <pre><code>{
+  "name": "@riai/canvas-ui",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./styles": {
+      "import": "./dist/styles.css"
+    }
+  },
+  "devDependencies": {
+    "tailwindcss": "^4.0.0",
+    "@tailwindcss/typography": "^0.5.0",
+    "tailwindcss-react-aria-components":
+      "^1.0.0",
+    "tailwindcss-animate": "^1.0.0"
+  }
+}</code></pre>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 9: IMPLEMENTATION STEPS -->
+<section class="t" id="implementation">
+  <div class="i">
+    <div class="ey"><span class="en">9</span>Implementation Steps</div>
+    <h2 class="sh">15 steps, ordered with explicit dependencies.</h2>
+    <p class="ss">Steps 1–5 are pure setup (no visible change). Steps 6–9 build the new CSS foundation. Steps 10–14 update TypeScript and wire it together. Step 15 proves it all works.</p>
+
+    <div class="rev">
+      <div class="rvc">
+        <div class="rvn">1</div>
+        <div class="rvb">
+          <div class="rvt">Prereq: Obtain Untitled UI Pro access</div>
+          <div class="rvd">
+            <p>Get access to the Untitled UI Pro GitHub repository and/or download the Pro component source. You will need the actual <code>theme.css</code> and <code>globals.css</code> files from the Pro package.</p>
+            <ul>
+              <li>Pro license held by Billy Criddle — coordinate for repo access</li>
+              <li>The open-source repo at <code>github.com/untitleduico/react</code> does not include the full Pro theme — confirm you have the Pro version</li>
+              <li>Also note the Figma Pro kit is being set up by UX — coordinate on the brand colour variables so Figma and CSS use the same <code>--color-brand-*</code> names</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">2</div>
+        <div class="rvb">
+          <div class="rvt">Add Tailwind v4 and plugins to package.json</div>
+          <div class="rvd">
+            <p>Add the four new devDependencies listed in Section 8. Configure <code>tsup.config.ts</code> to process <code>globals.css</code> as a CSS entry point. Run a build to confirm tsup accepts the config change before any CSS files exist yet.</p>
+            <ul>
+              <li>Target: <code>pnpm add -D tailwindcss @tailwindcss/typography tailwindcss-react-aria-components tailwindcss-animate</code></li>
+              <li>Update tsup config as shown in Section 8</li>
+              <li>Verify build still passes after config change</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">3</div>
+        <div class="rvb">
+          <div class="rvt">Create src/styles/base/untitled-ui.css</div>
+          <div class="rvd">
+            <p>Copy Untitled UI Pro's <code>@theme</code> block into this file verbatim. This covers typography (font families, text sizes, line heights, letter spacing), spacing scale, border radius scale, shadows, and animations.</p>
+            <ul>
+              <li><strong>Remove the brand color palette section</strong> — anything with <code>--color-brand-*</code> purple values. We supply this per-theme.</li>
+              <li>Do not modify anything else. This is a vendor file.</li>
+              <li>Add a comment at the top: <code>/* Untitled UI Pro @theme — VENDOR FILE. Update by replacing wholesale. */</code></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">4</div>
+        <div class="rvb">
+          <div class="rvt">Create src/styles/base/neutral-palette.css</div>
+          <div class="rvd">
+            <p>Copy the universal primitive palettes from Untitled UI Pro: <code>--color-neutral-*</code> (50–950), <code>--color-error-*</code>, <code>--color-warning-*</code>, <code>--color-success-*</code>. These are the same for all client themes.</p>
+            <ul>
+              <li>Also include <code>--color-white</code> and <code>--color-black</code> primitives here</li>
+              <li>These values are defined in <code>:root</code> (not scoped to a theme attribute)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">5</div>
+        <div class="rvb">
+          <div class="rvt">Create semantic-light.css and semantic-dark.css</div>
+          <div class="rvd">
+            <p>Copy Untitled UI Pro's complete semantic token definitions into these two files. <code>semantic-light.css</code> contains the <code>:root { ... }</code> block with all semantic tokens mapping to the neutral/brand palette. <code>semantic-dark.css</code> contains the <code>.dark-mode { ... }</code> block with all dark overrides.</p>
+            <ul>
+              <li>These reference <code>--color-brand-*</code> and <code>--color-neutral-*</code> — those are defined in files imported before this one</li>
+              <li>No raw hex values in these files — only <code>var()</code> references</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">6</div>
+        <div class="rvb">
+          <div class="rvt">Create themes/reinvention/light.css and dark.css</div>
+          <div class="rvd">
+            <p>Create the RIAI Reinvention AI brand palette — 11 shades of RIAI teal from #f4fbfb (brand-25) to #063133 (brand-950). The primary action colour is <code>--color-brand-600: #38a3a5</code>. <em>Verify using Storybook after Step 15 that this looks correct against existing components.</em></p>
+            <ul>
+              <li>Selector: <code>[data-theme="reinvention"] { ... }</code></li>
+              <li>Dark file: start empty or with minimal shade adjustments. Most dark mode behaviour comes from <code>semantic-dark.css</code>.</li>
+              <li>Generate a brand gold secondary palette if needed for gradient elements: <code>--color-brand-secondary-*</code></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">7</div>
+        <div class="rvb">
+          <div class="rvt">Create themes/accenture/light.css and dark.css</div>
+          <div class="rvd">
+            <p>Accenture brand palette: <code>--color-brand-600: #A100FF</code> (core Accenture purple). Generate the 11 shades (25–950) from this primary. Verify in Storybook after Step 15.</p>
+            <ul>
+              <li>Selector: <code>[data-theme="accenture"] { ... }</code></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">8</div>
+        <div class="rvb">
+          <div class="rvt">Create themes/_template/ with README.md</div>
+          <div class="rvd">
+            <p>Create the template folder that future developers copy to add new client themes. The <code>light.css</code> and <code>dark.css</code> should have clear placeholder comments. The <code>README.md</code> should contain the 7-step process from Section 7 of this spec, inline.</p>
+            <ul>
+              <li>Template selector placeholder: <code>[data-theme="REPLACE_WITH_CLIENT_ID"]</code></li>
+              <li>All 11 brand shades as <code>/* REPLACE */</code> placeholder comments</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">9</div>
+        <div class="rvb">
+          <div class="rvt">Create globals.css</div>
+          <div class="rvd">
+            <p>Create <code>src/styles/globals.css</code> with the full import sequence shown in Section 5. All referenced CSS files from Steps 3–8 should now exist, so this file can be processed by Tailwind. Run the build — confirm it produces a <code>dist/styles.css</code> output with no errors.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">10</div>
+        <div class="rvb">
+          <div class="rvt">Create legacy-bridge.css</div>
+          <div class="rvd">
+            <p>Audit the existing <code>src/styles.css</code> (the old file, not yet deleted). For every CSS custom property name that differs from Untitled UI's naming convention, add a one-line alias in <code>legacy-bridge.css</code>. Confirm the two files that already share names (<code>--color-text-primary</code>, <code>--color-text-secondary</code>) are not aliased (they don't need it). Add the TODO comment at the top referencing the migration issue.</p>
+            <ul>
+              <li>Run existing Storybook stories after this step — all should still render correctly</li>
+              <li>If anything breaks, the missing alias is in this file</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">11</div>
+        <div class="rvb">
+          <div class="rvt">Update src/theme/types.ts</div>
+          <div class="rvd">
+            <p>Replace the existing large <code>ThemeConfig</code> interface with the simplified version from Section 6. Add the new <code>ThemeContextValue</code> interface with <code>toggleMode</code>. Mark the old deprecated aliases (<code>themeMode</code>, <code>setThemeMode</code>, <code>toggleTheme</code>) with JSDoc <code>@deprecated</code> tags — keep them in the type so existing call sites compile.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">12</div>
+        <div class="rvb">
+          <div class="rvt">Update ThemeProvider.tsx</div>
+          <div class="rvd">
+            <p>Replace the CSS var injection logic with attribute/class setting as shown in Section 6. Change the import from <code>'../styles.css'</code> to <code>'../styles/globals.css'</code>. Keep the legacy <code>.dark</code> class and <code>data-theme</code> attribute handling for backward compat.</p>
+            <ul>
+              <li>Remove: <code>flatToCssVars()</code>, <code>themeToCssVars()</code>, <code>TOKEN_CATEGORIES</code>, all the <code>toKebabCase</code> helpers</li>
+              <li>Keep: context, localStorage persistence, SSR guards (<code>typeof document === 'undefined'</code>)</li>
+              <li>Update existing ThemeProvider tests to match new behaviour</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">13</div>
+        <div class="rvb">
+          <div class="rvt">Create registry.ts, delete themes.ts and mergeTheme.ts</div>
+          <div class="rvd">
+            <p>Create <code>src/theme/registry.ts</code> with the simplified theme map. Update <code>src/theme/index.tsx</code> to export from <code>registry.ts</code> instead of <code>themes.ts</code>. Delete <code>themes.ts</code>, <code>mergeTheme.ts</code>, and <code>mergeTheme.test.ts</code>. Update <code>src/index.ts</code> exports accordingly.</p>
+            <ul>
+              <li>Check for any imports of the old exported symbols (<code>reinventionTheme</code>, <code>accentureTheme</code>, <code>mergeThemeWithApiTokens</code>) — update or remove them</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">14</div>
+        <div class="rvb">
+          <div class="rvt">Delete src/styles.css. Run all tests.</div>
+          <div class="rvd">
+            <p>The old <code>src/styles.css</code> is no longer imported anywhere (ThemeProvider now imports <code>globals.css</code>). Delete it. Run the full test suite (<code>pnpm test</code>). Fix any failures — these will likely be import path issues or tests that relied on the old ThemeProvider API.</p>
+            <ul>
+              <li>Run <code>pnpm build</code> — confirm the dist bundle includes <code>styles.css</code></li>
+              <li>Run <code>pnpm typecheck</code> — confirm no TypeScript errors</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rvc">
+        <div class="rvn">15</div>
+        <div class="rvb">
+          <div class="rvt">Update Storybook global decorator. Verify end-to-end.</div>
+          <div class="rvd">
+            <p>Add a global Storybook decorator that wraps all stories in <code>&lt;ThemeProvider&gt;</code> with a theme selector (reinvention / accenture) and a mode toggle (light / dark) in the Storybook toolbar. This is the final end-to-end proof that the whole system works correctly.</p>
+            <ul>
+              <li>Verify: switching theme changes brand colours (teal → purple)</li>
+              <li>Verify: switching mode to dark inverts the UI correctly for both themes</li>
+              <li>Verify: existing Sidebar story renders identically to before the change</li>
+              <li>Verify: all existing tests still pass</li>
+              <li>This step is the acceptance gate — do not close this work without it passing</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 10: ACCEPTANCE CRITERIA -->
+<section id="criteria">
+  <div class="ey"><span class="en">10</span>Acceptance Criteria</div>
+  <h2 class="sh">These must all pass before the foundation work is considered done.</h2>
+  <p class="ss">Observable outcomes, not implementation details. If all of these are true, the spec has been implemented correctly.</p>
+
+  <div class="risks">
+    <div class="risk done">
+      <div>
+        <div class="rtt">Storybook loads with no CSS errors</div>
+        <div class="rdd">The browser console is clean. No <code>Could not find stylesheet</code> warnings, no undefined CSS variable fallbacks rendering as empty string.</div>
+      </div>
+      <span class="rsev done">Required</span>
+    </div>
+    <div class="risk done">
+      <div>
+        <div class="rtt">Theme toggle changes brand colours in Storybook</div>
+        <div class="rdd">Switching from Reinvention AI → Accenture in the Storybook toolbar visually changes all brand-coloured elements (buttons, links, active states, focus rings) from teal to purple. No page reload required.</div>
+      </div>
+      <span class="rsev done">Required</span>
+    </div>
+    <div class="risk done">
+      <div>
+        <div class="rtt">Mode toggle inverts the UI in both themes</div>
+        <div class="rdd">Switching light → dark in the Storybook toolbar correctly inverts backgrounds, text colours, and border colours for both the Reinvention and Accenture themes. Brand accents remain readable in dark mode.</div>
+      </div>
+      <span class="rsev done">Required</span>
+    </div>
+    <div class="risk done">
+      <div>
+        <div class="rtt">All existing vitest tests pass</div>
+        <div class="rdd"><code>pnpm test</code> in <code>riai-framework/packages/ui</code> exits with no failures. Existing component tests (Sidebar, ErrorBoundary, NotFoundPage, ToastProvider) all pass unchanged.</div>
+      </div>
+      <span class="rsev done">Required</span>
+    </div>
+    <div class="risk done">
+      <div>
+        <div class="rtt">Existing Sidebar story renders identically</div>
+        <div class="rdd">The Sidebar component Storybook story looks the same as before the change. This confirms the legacy bridge is correctly aliasing all variables the Sidebar uses.</div>
+      </div>
+      <span class="rsev done">Required</span>
+    </div>
+    <div class="risk done">
+      <div>
+        <div class="rtt">@riai/canvas-ui builds and exports a CSS bundle</div>
+        <div class="rdd"><code>pnpm build</code> succeeds. <code>dist/styles.css</code> exists and contains compiled Tailwind utilities + all token variables. The file can be imported by consumers.</div>
+      </div>
+      <span class="rsev done">Required</span>
+    </div>
+    <div class="risk done">
+      <div>
+        <div class="rtt">construct-ui consumes @riai/canvas-ui with no changes</div>
+        <div class="rdd"><code>construct-ui</code> builds and runs correctly without any code changes on its side. The ThemeProvider API compatibility (deprecated aliases still working) ensures this.</div>
+      </div>
+      <span class="rsev done">Required</span>
+    </div>
+    <div class="risk done">
+      <div>
+        <div class="rtt">Adding a third theme takes under 30 minutes</div>
+        <div class="rdd">Following the 7-step process from Section 7, a developer with any brand hex colour can produce a working, Storybook-visible third theme in under 30 minutes. This validates the extensibility goal.</div>
+      </div>
+      <span class="rsev done">Required</span>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 11: NOTES FOR ANDRIS -->
+<section class="t" id="notes">
+  <div class="i">
+    <div class="ey"><span class="en">11</span>Important Notes for Andris</div>
+    <h2 class="sh">Hard rules, coordination points, and things to watch out for.</h2>
+    <p class="ss">These aren't guidelines — they're constraints that affect the correctness and future-maintainability of the work.</p>
+
+    <div class="co am mb24"><strong>Never modify base/untitled-ui.css.</strong> Treat it as a vendor file — equivalent to a node_module. When Untitled UI releases a new Pro version with updated typography or spacing, you update by replacing the entire file. Do not patch individual lines — you'll lose track of what's from Untitled UI and what's a local change, making future updates impossible.</div>
+
+    <div class="co am mb24"><strong>legacy-bridge.css is one-directional and temporary.</strong> It has a TODO comment at the top with the migration issue number. The only valid operation on this file is removing aliases (as components migrate). If you find yourself adding a new alias, stop — that means new code is using old variable names, which is wrong. Use the Untitled UI token name directly.</div>
+
+    <div class="co mb24"><strong>Untitled UI component source uses token names verbatim.</strong> When copying any component from the Untitled UI Pro source into <code>src/components/</code>, do not rename variables or Tailwind classes. The token names in their source (<code>--color-text-primary</code>, <code>--color-bg-primary</code>, <code>--color-fg-brand-primary</code>) are exactly the names defined in <code>semantic-light.css</code>. They will just work.</div>
+
+    <div class="co mb24"><strong>React Aria is the accessibility layer for all new components.</strong> Do not add ARIA attributes manually to components copied from Untitled UI. They use React Aria components (<code>Button</code>, <code>Dialog</code>, <code>Select</code>, etc. from <code>react-aria-components</code>) which handle keyboard navigation, screen reader announcements, and focus management. Adding manual ARIA will conflict.</div>
+
+    <div class="co mb24"><strong>Coordinate with UX on Figma variable names.</strong> The Figma Untitled UI Pro kit should be configured with the RIAI teal brand colour. The Figma variable names should match <code>--color-brand-*</code> in naming so that design-to-code handoff is 1:1. If they use different names in Figma, flag it early — changing variable names later is expensive on both sides.</div>
+
+    <div class="co am mb24"><strong>The dark mode class is .dark-mode, not .dark.</strong> New Untitled UI components use <code>.dark-mode</code> as the dark mode selector convention. The ThemeProvider toggles <em>both</em> <code>.dark-mode</code> and <code>.dark</code> during the migration period so legacy components keep working. When writing new CSS, always use <code>.dark-mode { ... }</code> — not <code>.dark { ... }</code> or <code>[data-theme="dark"] { ... }</code>.</div>
+
+    <div class="co gn"><strong>What doesn't change.</strong> The <code>&lt;ThemeProvider&gt;</code> wrapper requirement stays — still mandatory. The <code>useTheme()</code> hook public API stays compatible. The plugin architecture is untouched. Storybook setup remains vitest + co-located tests. Nothing about how plugins consume <code>@riai/canvas-ui</code> changes.</div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div><span class="fm">RI</span> RIAI Framework — Design System Foundation Spec</div>
+  <div>Billy Criddle · June 2026 · Draft — for handover to Andris · @riai/canvas-ui · Untitled UI Pro</div>
+</footer>
+
+</body>
+</html>
