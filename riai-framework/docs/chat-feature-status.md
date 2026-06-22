@@ -25,6 +25,47 @@ The architectural-risk parts (typed seam + host-free standalone export) are
 
 ---
 
+## For the team picking this up (authority + how to proceed)
+
+**This branch + the two specs are the authoritative architecture for the chat
+migration. Follow them.** You can complete the work end-to-end from here:
+finish Part 1's open gates, then execute Part 2 (the migration playbook).
+
+A parallel plan exists (`chat_framework_migration*.plan.md`). It converges with
+this on ~80% (headless `createChatStore` + pure `streamReducer`, the typed
+`JourneyEvent` channel, adapter/ports + DI, strangler + corpus/diff harness).
+**Where it diverges from this architecture, this supersedes it** — most
+importantly:
+
+- **The chat brain lives in `@riai/canvas-shell/chat` (exposed via the `./chat`
+  subpath), NOT in `@riai/canvas-ui`.** `@riai/canvas-ui` stays **dumb
+  components only** (no stores, no reducers). Putting the store/reducer in
+  `canvas-ui` also breaks the "ui must not depend on contracts" rule (the store
+  needs the `SSEMessage`/`JourneyEvent` types) — `shell/chat` resolves that
+  cleanly because the shell legitimately depends on both contracts and ui.
+
+**Two improvements from that plan ARE adopted** (reflected in the specs):
+
+1. **Chat-only scoping.** The reusable unit is **Chat** — not chat+journey
+   bundled. The **journey-flow canvas is a *consumer*** that subscribes to
+   `JourneyEvent` and renders the strategy graph; it lives in the Journey
+   product (`construct-ui` / journey plugin), not in the chat export. **AMS is
+   another consumer** that needs chat with no journey canvas. (On this branch
+   the journey transforms/store currently sit in `shell/chat/journey/` — during
+   migration they relocate to the Journey consumer; `@riai/canvas-shell/chat`
+   becomes chat-only.)
+2. **Security / secret-masking layer** (PAT/JWT masking, `useSecureChatInput`,
+   `SafeHtml`, `sanitize`, `SecretMaskedNotification`) — a real `web/` feature
+   the original plan here had missed. It belongs **inside the chat unit**
+   (`shell/chat/security/`) — pure client-side behaviour, no API.
+
+Also adopted: a **`ChatSideEffects`** host-callback interface (`onConversationTitle`,
+`onMcpCanvasPayload`, `onStrategyFlowDocument`, `onHitlPending`) alongside the
+network adapter and the typed channel — the formal seam for chat→host
+reactions.
+
+---
+
 ## The canonical documents (sources of truth)
 
 All live OUTSIDE this repo, in the workspace:
@@ -86,6 +127,9 @@ This is exactly what is *fake* right now and must be replaced during the migrati
 | `contracts/types.ts` (simplified domain) | reconcile with real `web/` message/flow types (parts, reasoningThread, V3?) | Stages 1, 2 |
 | `JourneyEvent` union (3 variants) | map ALL ~40 `window` events to typed channel events | Stage 1 |
 | `DefaultChatJourney` placeholder | real canvas-ui skin | F5 |
+| `journey/` colocated in `shell/chat` | **relocate to the Journey consumer** (chat-only scoping) | Stages 2, 13 |
+| _(not present yet)_ security/masking layer | add `shell/chat/security/` (masking, sanitize, SafeHtml) | Stage 8 |
+| _(not present yet)_ `ChatSideEffects` | add host-callback interface to contracts | Stage 1 |
 
 ---
 
@@ -127,6 +171,7 @@ green.
 |---|---|---|
 | D1 | `EventChannel` home (chose: `@riai/canvas-contracts`) | ✅ done |
 | D3 | Backend wire-contract: generated from schema vs hand-written | backend team |
+| **D4** | **Consumption model: compile-time import vs MF-shared-chat remote** — **DEFERRED** (compile-time now; revisit when >1 MFE uses chat). **TODO: confirm next** as AMS MFE firms up. See Spec 1 §5.4. | eng |
 | D-V3 | Keep the hierarchical V3 flow schema or collapse to flat | eng + product |
 | D-MT | Multi-tab: ships in `./chat` or host-only | eng |
 | F5 | canvas-ui design system + real skin | design team (Andris) |
