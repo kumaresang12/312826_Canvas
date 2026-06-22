@@ -368,9 +368,9 @@ def generate_chat_history_transcript(
 		generated_md = _render_chat_history_markdown(
 			messages, resolved_title, chat_id, boundary_message_id, file_contents
 		)
-		filename = f"{resolved_title.replace(' ', '_')}.txt"
+		filename = f"{resolved_title.replace(' ', '_')}.md"
 		file_bytes = generated_md.encode("utf-8")
-		return filename, file_bytes, "text/plain", resolved_title, resolved_description
+		return filename, file_bytes, "text/markdown", resolved_title, resolved_description
 
 
 def _extract_chat_history_boundary_metadata(context: ProjectContext) -> dict:
