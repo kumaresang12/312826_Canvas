@@ -971,7 +971,20 @@ export const useSession = (
         session.metadata?.historyAgentValue === "Agent"
           ? session.metadata.historyAgentValue
           : null,
-      boundaryMessageId: session.boundaryMessageId ?? null,
+      // Prefer the store's current boundaryMessageId over session.boundaryMessageId.
+      // ChatPanel calls setBoundaryMessageId() directly to add/remove context; that
+      // updates the store but not the session object. If the store already has a value
+      // (including null set explicitly via remove), use it. Only fall back to
+      // session.boundaryMessageId when the store entry doesn't exist yet (first load).
+      boundaryMessageId: (() => {
+        const storeEntry = useTabContentStore.getState().contentByChatId[session.sessionId];
+        if (storeEntry?.historyHydrated) {
+          // Store was already seeded — trust it (it reflects add/remove actions).
+          return storeEntry.boundaryMessageId ?? null;
+        }
+        // First load: seed from session (which came from the history API).
+        return session.boundaryMessageId ?? null;
+      })(),
       historyHydrated: true,
     });
   }, [
