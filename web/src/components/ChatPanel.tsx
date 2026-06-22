@@ -20,7 +20,6 @@ import {
   useAddChatHistoryProjectContext,
   useCreateChatSession,
   useCreateProject,
-  useGetChatHistoryBoundary,
   useGetChatSessionHistory,
   useGetJourneyVersion,
   useGetJourneyVersions,
@@ -766,6 +765,7 @@ interface ChatPanelProps {
   }) => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
   clearUploadStreaming?: () => void;
+  onDiscardUploadStream?: () => void;
   onFailUploadStream?: (errorMessage?: string) => void;
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
@@ -807,6 +807,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onStartUploadStream,
   processSSEMessage,
   clearUploadStreaming,
+  onDiscardUploadStream,
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
@@ -903,7 +904,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
   const getChatSessionHistory = useGetChatSessionHistory();
-  const getChatHistoryBoundary = useGetChatHistoryBoundary();
   const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
   const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(
@@ -925,6 +925,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     notification: secretNotification,
     dismissNotification: dismissSecretNotification,
   } = useSecureChatInput("");
+  // Stable refs so the llm-system-event listener doesn't need inputText in its deps.
+  // Avoids the race where the listener is torn down/re-added right as SSE events arrive.
+  const inputTextRef = useRef(inputText);
+  inputTextRef.current = inputText;
+  const resolveInputForSendRef = useRef(resolveInputForSend);
+  resolveInputForSendRef.current = resolveInputForSend;
+
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
   const initializedAgentForChatRef = useRef<string | null>(null);
@@ -1301,7 +1308,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const originalMessage =
         typeof d.original_message === "string" && d.original_message.trim()
           ? d.original_message.trim()
-          : resolveInputForSend(inputText).trim();
+          : resolveInputForSendRef.current(inputTextRef.current).trim();
       const reason = typeof d.reason === "string" ? d.reason : "";
       const incomingActions = Array.isArray(d.actions)
         ? d.actions.filter((a): a is string => typeof a === "string")
@@ -1328,7 +1335,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, inputText, resolveInputForSend]);
+  }, [chatSessionId]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -1463,7 +1470,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       return () => clearInterval(id);
     }
     return undefined;
-  }, [messages, isStreaming, chatSessionId, showVersionHistory]);
+  }, [messages, isStreaming, chatSessionId, showVersionHistory, contextSwitchWarnings]);
 
   // const handleRefreshChat = () => {
   // Refresh chat logic - can be wired to reset/refresh session if needed
@@ -1486,10 +1493,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
     if (!chatSessionId || !projectId) return;
 
-    // Restore the persisted boundary so the sync icon shows correctly on navigation.
-    void getChatHistoryBoundary(projectId, chatSessionId).then((result) => {
-      if (!result?.boundary_message_id) return;
-      const boundaryId = result.boundary_message_id;
+    // Restore the persisted boundary from the history response (boundary_message_id is
+    // included directly so no separate chat-boundary API call is needed).
+    void getChatSessionHistory(chatSessionId).then((historyResult) => {
+      const boundaryId = historyResult.boundary_message_id;
+      if (!boundaryId) return;
+
       // If the DB UUID directly matches a loaded message (API-loaded session
       // with real UUIDs), use it straight away.
       const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
@@ -1498,6 +1507,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setChatContextBoundaryUiMessageId(boundaryId);
         return;
       }
+
       // Messages still have temporary frontend IDs (cached live-stream path).
       // Use the UI ID recorded when the user first clicked the button in this
       // page session (covers same-tab navigation within seconds).
@@ -1508,30 +1518,39 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return;
       }
 
-      // cachedUiId is empty (fresh page load, boundary was set in a previous
-      // session). Resolve the temp-ID → DB-UUID mapping by position: the N-th
-      // assistant message in DB order corresponds to the N-th in the UI list.
+      // Fresh page load: resolve temp-ID → DB-UUID mapping by position.
       setChatContextBoundaryMessageId(boundaryId);
-      void getChatSessionHistory(chatSessionId).then((historyResult) => {
-        const dbAssistants = (historyResult.messages ?? []).filter(
-          (m) => m.role === "assistant" && isUuid(m.message_id),
-        );
-        const boundaryIndex = dbAssistants.findIndex(
-          (m) => m.message_id === boundaryId,
-        );
-        if (boundaryIndex < 0) return;
-        const uiAssistants = messagesRef.current.filter(
-          (m) => m.role === "assistant",
-        );
-        const uiMsg = uiAssistants[boundaryIndex];
-        if (uiMsg) {
-          setChatContextBoundaryUiMessageId(uiMsg.id);
-          // Warm the cache so subsequent navigations don't need another API call.
-          boundaryUiIdCacheRef.current[chatSessionId] = uiMsg.id;
-        }
-      });
+      const dbAssistants = (historyResult.messages ?? []).filter(
+        (m) => m.role === "assistant" && isUuid(m.message_id),
+      );
+      const boundaryIndex = dbAssistants.findIndex(
+        (m) => m.message_id === boundaryId,
+      );
+      if (boundaryIndex < 0) return;
+      const uiAssistants = messagesRef.current.filter(
+        (m) => m.role === "assistant",
+      );
+      const uiMsg = uiAssistants[boundaryIndex];
+      if (uiMsg) {
+        setChatContextBoundaryUiMessageId(uiMsg.id);
+        boundaryUiIdCacheRef.current[chatSessionId] = uiMsg.id;
+      }
     });
-  }, [chatSessionId, projectId, getChatHistoryBoundary]);
+  }, [chatSessionId, projectId, getChatSessionHistory]);
+
+  useEffect(() => {
+    const handleBoundaryRemoved = (e: Event) => {
+      const detail = (e as CustomEvent<{ chatSessionId: string; projectId: string }>).detail;
+      if (!detail?.chatSessionId) return;
+      if (detail.chatSessionId === chatSessionId) {
+        setChatContextBoundaryMessageId(null);
+        setChatContextBoundaryUiMessageId(null);
+        delete boundaryUiIdCacheRef.current[detail.chatSessionId];
+      }
+    };
+    window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+    return () => window.removeEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+  }, [chatSessionId]);
 
   const resolvePersistedBoundaryMessageId = useCallback(
     async (assistantMsg: ChatMessage): Promise<string | null> => {
@@ -2170,6 +2189,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       ).contextSwitchConfirmation;
       if (maybeContext) {
+        onDiscardUploadStream?.();
         setContextSwitchWarnings((prev) => [
           ...prev,
           {
@@ -2197,6 +2217,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     markContextSwitchWarningResolved,
     uploadFiles,
     clearUploadStreaming,
+    onDiscardUploadStream,
     onFailUploadStream,
     resetInputText,
     setChatInputDraft,
@@ -2317,6 +2338,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     markContextSwitchWarningResolved,
     onStartUploadStream,
     uploadFiles,
+    onDiscardUploadStream,
     onFailUploadStream,
     clearUploadStreaming,
     selectedModel,
@@ -2551,6 +2573,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
           ).contextSwitchConfirmation;
           if (maybeContext) {
+            onDiscardUploadStream?.();
             setContextSwitchWarnings((prev) => [
               ...prev,
               {
@@ -2615,6 +2638,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               }
             ).contextSwitchConfirmation;
             if (maybeContext) {
+              onDiscardUploadStream?.();
               setContextSwitchWarnings((prev) => [
                 ...prev,
                 {

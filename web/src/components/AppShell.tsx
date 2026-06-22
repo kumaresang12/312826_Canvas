@@ -87,6 +87,7 @@ type SessionWorkerActions = Pick<
   | "startUploadStream"
   | "processSSEMessage"
   | "clearUploadStreaming"
+  | "discardUploadStreamingBubble"
   | "failUploadStream"
   | "appendPPTArtifactMessage"
   | "addUserMessageOnly"
@@ -125,6 +126,7 @@ const SessionWorker: React.FC<{
       startUploadStream: worker.startUploadStream,
       processSSEMessage: worker.processSSEMessage,
       clearUploadStreaming: worker.clearUploadStreaming,
+      discardUploadStreamingBubble: worker.discardUploadStreamingBubble,
       failUploadStream: worker.failUploadStream,
       appendPPTArtifactMessage: worker.appendPPTArtifactMessage,
       addUserMessageOnly: worker.addUserMessageOnly,
@@ -151,6 +153,7 @@ const SessionWorker: React.FC<{
     worker.startUploadStream,
     worker.processSSEMessage,
     worker.clearUploadStreaming,
+    worker.discardUploadStreamingBubble,
     worker.failUploadStream,
     worker.appendPPTArtifactMessage,
     worker.addUserMessageOnly,
@@ -613,6 +616,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const startUploadStream = activeWorkerActions?.startUploadStream;
   const processSSEMessage = activeWorkerActions?.processSSEMessage;
   const clearUploadStreaming = activeWorkerActions?.clearUploadStreaming;
+  const discardUploadStreamingBubble = activeWorkerActions?.discardUploadStreamingBubble;
   const failUploadStream = activeWorkerActions?.failUploadStream;
   const appendPPTArtifactMessage =
     activeWorkerActions?.appendPPTArtifactMessage;
@@ -1052,6 +1056,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         sendMessage(trimmedApi, undefined, {
           askMode: isAskMode,
           displayContent: displayMessage?.trim(),
+          shareProjectContext: true,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
         });
@@ -1384,6 +1389,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onStartUploadStream: startUploadStream,
                       processSSEMessage,
                       clearUploadStreaming,
+                      discardUploadStreamingBubble,
                       onFailUploadStream: failUploadStream,
                       onAppendPPTArtifact: appendPPTArtifactMessage,
                       onAddUserMessageOnly: addUserMessageOnly,

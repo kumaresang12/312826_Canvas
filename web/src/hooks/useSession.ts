@@ -207,6 +207,7 @@ interface UseSessionReturn {
   startUploadStream: () => void;
   processSSEMessage: (event: SSEMessage) => void;
   clearUploadStreaming: () => void;
+  discardUploadStreamingBubble: () => void;
   failUploadStream: () => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
   /** Add a user message to chat without calling stream (e.g. for Generate PPT Yes flow) */
@@ -3401,6 +3402,7 @@ export const useSession = (
     startUploadStream,
     processSSEMessage,
     clearUploadStreaming,
+    discardUploadStreamingBubble,
     failUploadStream,
     appendPPTArtifactMessage,
     addUserMessageOnly,

@@ -46,7 +46,6 @@ from app.services.journey_service import (
     list_journey_versions_for_user,
     get_journey_version_for_user,
     backfill_pending_step_outputs_for_draft_response,
-    get_presigned_urls_for_execute_steps,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
@@ -594,11 +593,23 @@ async def api_get_journey_template(
     template_type: TemplateType | None = Query(default=None, description="Optional template type filter"),
     role: list[str] | None = Query(default=None, description="Filter templates containing all provided roles"),
     industry: list[str] | None = Query(default=None, description="Filter templates containing all provided industries"),
-    buyer_persona: list[str] = Query(
-        default_factory=list,
+    buyer_persona_group: list[str] | None = Query(
+        default=None,
         description=(
-            "Filter templates matching any provided buyer persona object as JSON. "
-            "Example: ?buyer_persona={\"group\":\"Cybersecurity\",\"cxo_level\":[\"CIO\"],\"vp_level\":[]}"
+            "Buyer persona group filter. Provide repeated params for OR semantics "
+            "(example: ?buyer_persona_group=Song&buyer_persona_group=Talent)."
+        ),
+    ),
+    cxo_level: list[str] | None = Query(
+        default=None,
+        description=(
+            "Buyer persona CxO level filter. Provide repeated params for OR semantics."
+        ),
+    ),
+    vp_level: list[str] | None = Query(
+        default=None,
+        description=(
+            "Buyer persona VP level filter. Provide repeated params for OR semantics."
         ),
     ),
     description: str | None = Query(
@@ -621,7 +632,9 @@ async def api_get_journey_template(
             template_type=template_type.value if template_type is not None else None,
             role=role,
             industry=industry,
-            buyer_persona=buyer_persona,
+            buyer_persona_group=buyer_persona_group,
+            cxo_level=cxo_level,
+            vp_level=vp_level,
             description=description,
         )
 
@@ -857,10 +870,7 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
-            draft_update_context={
-                "journey_id": str(journey_id),
-                "requested_flow": request.flow_json,
-            },
+            draft_update_context={"requested_flow": request.flow_json},
             model=request.model if request.model is not None else None,
         )
 
@@ -1585,14 +1595,7 @@ async def stream_execute_steps(
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
-    presigned_urls = get_presigned_urls_for_execute_steps(
-        chat_id=chat_id,
-        tenant_id=tenant_id,
-    )
-
-    payload: dict[str, object] = {"step_ids": steps}
-    if presigned_urls:
-        payload["presigned_urls"] = presigned_urls
+    payload = {"step_ids": steps}
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
