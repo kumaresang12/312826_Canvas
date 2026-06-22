@@ -53,6 +53,7 @@ const DRAFT_PROJECT_KEY = 'ump_draft_project_id';
 // RIAI-6124: restore intent text when user navigates back from the brief page.
 // Key is project-scoped so intents don't bleed across projects.
 const INTENT_DRAFT_KEY = 'ump_intent_draft';
+const INTENT_MAX_CHARS = 2000;
 
 export default function UmpBriefNewPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -138,7 +139,7 @@ export default function UmpBriefNewPage() {
   }
 
   function handleSubmit() {
-    const text = prompt.trim();
+    const text = prompt.trim().slice(0, INTENT_MAX_CHARS);
     if (!text) return;
     // SC-6: stash draft markers — the real brief id arrives via the stream
     // on the edit page and replaces 'pending' once the first STATE_DELTA lands.
@@ -168,7 +169,7 @@ export default function UmpBriefNewPage() {
   // re-runs if the project changes while this component stays mounted).
   useEffect(() => {
     try {
-      setPrompt(sessionStorage.getItem(`${INTENT_DRAFT_KEY}_${resolvedProjectId}`) ?? '');
+      setPrompt((sessionStorage.getItem(`${INTENT_DRAFT_KEY}_${resolvedProjectId}`) ?? '').slice(0, INTENT_MAX_CHARS));
     } catch {
       setPrompt('');
     }
@@ -315,6 +316,7 @@ export default function UmpBriefNewPage() {
             <div className="mt-10 w-full bg-white rounded-2xl border border-ink-200 shadow-sm flex items-center gap-2 px-5 py-3">
               <input
                 value={prompt}
+                maxLength={INTENT_MAX_CHARS}
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
