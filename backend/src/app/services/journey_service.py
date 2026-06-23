@@ -31,7 +31,6 @@ from app.helpers.authorization_helpers import (
     is_user_in_project_team,
 )
 from app.helpers.journey_helpers import append_or_create_draft
-from app.helpers.servicenow_helpers import EXTERNAL_REF_SOURCE_SERVICENOW
 from app.models.journey import JourneyStatus, JourneyTemplateRequest, TemplateType
 from app.services.ih_service import get_ih_journey_status, get_ih_step_output
 from app.services.visualization_service import VisualizationService
@@ -3693,86 +3692,6 @@ def update_journey_status(
             message="Failed to update journey status", details=str(e)
         ) from e
 
-
-# ServiceNow / external_ref helpers --------------------------------------------
-
-ITSM_TEMPLATE_TITLE = "ITSM Remediation"
-
-
-def find_latest_journeys_for_incidents(
-    tenant_id: str,
-    incident_ids: list[str],
-) -> dict[str, dict]:
-    """Return {incident_id: {journey_id, status, chat_id, created_by,
-    created_by_first_name, created_by_last_name}} for the latest
-    non-ARCHIVED ServiceNow-sourced journey per incident.
-    """
-    if not incident_ids:
-        return {}
-
-    try:
-        with Session(engine) as session:
-            stmt = (
-                select(
-                    Journey.external_ref["incident_id"].astext.label("incident_id"),
-                    Journey.journey_id,
-                    Journey.status,
-                    JourneyChatSession.chat_id,
-                    Journey.created_at,
-                    JourneyChatSession.user_id.label("created_by"),
-                    User.given_name.label("created_by_first_name"),
-                    User.family_name.label("created_by_last_name"),
-                )
-                .outerjoin(
-                    JourneyChatSession,
-                    JourneyChatSession.journey_id == Journey.journey_id,
-                )
-                .outerjoin(
-                    User,
-                    (User.user_id == JourneyChatSession.user_id)
-                    & (User.tenant_id == tenant_id),
-                )
-                .where(Journey.tenant_id == tenant_id)
-                .where(Journey.status != "ARCHIVED")
-                .where(
-                    Journey.external_ref["source"].astext
-                    == EXTERNAL_REF_SOURCE_SERVICENOW
-                )
-                .where(Journey.external_ref["incident_id"].astext.in_(incident_ids))
-                .order_by(desc(Journey.created_at))
-            )
-            rows = session.exec(stmt).all()
-
-            out: dict[str, dict] = {}
-            for (
-                incident_id,
-                journey_id,
-                status,
-                chat_id,
-                _created_at,
-                created_by,
-                created_by_first_name,
-                created_by_last_name,
-            ) in rows:
-                if incident_id in out:
-                    continue
-                out[incident_id] = {
-                    "journey_id": str(journey_id),
-                    "status": status,
-                    "chat_id": str(chat_id) if chat_id else None,
-                    "created_by": created_by,
-                    "created_by_first_name": created_by_first_name,
-                    "created_by_last_name": created_by_last_name,
-                }
-            return out
-    except Exception as e:
-        logger.error(
-            "find_latest_journeys_for_incidents failed for tenant=%s: %s",
-            tenant_id,
-            e,
-            exc_info=True,
-        )
-        return {}
 
 
 _ITSM_TEMPLATE_PROMPT = (
