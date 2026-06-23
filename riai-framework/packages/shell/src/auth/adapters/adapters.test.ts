@@ -130,6 +130,29 @@ describe('BffCookieAdapter', () => {
     expect(await adapter.isLoggedIn()).toBe(false);
   });
 
+  it('login() strips the base path from return_to to avoid double-path redirect', async () => {
+    const adapter = await getAdapter();
+    const navigated: string[] = [];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+    vi.stubGlobal('location', {
+      ...window.location,
+      pathname: '/riai/canvas-web/home/projects',
+      search: '',
+      hash: '',
+      assign: (url: string) => navigated.push(url),
+    });
+    vi.stubEnv('BASE_URL', '/riai/canvas-web/');
+
+    adapter.login();
+
+    expect(navigated.length).toBe(1);
+    const url = new URL(navigated[0], 'https://host');
+    const returnTo = decodeURIComponent(url.searchParams.get('return_to') ?? '');
+    // Must be the app-relative path, NOT the full /riai/canvas-web/home/projects
+    expect(returnTo).toBe('/home/projects');
+    expect(returnTo).not.toContain('/riai/canvas-web');
+  });
+
   it('clears authentication state after logout()', async () => {
     const adapter = await getAdapter();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({

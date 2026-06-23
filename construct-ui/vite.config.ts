@@ -1,7 +1,8 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve, dirname, join, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
+import type { ClientRequest } from 'http';
 
 // construct-ui consumes the RIAI framework from the sibling riai-framework/ SOURCE
 // (no vendored copy, no npm install) — see spec/canvas-riai-separation-plan.md §4.
@@ -53,8 +54,10 @@ function legacyAuthShim() {
 // legacy-micro-frontend-shim — Dashboard gallery / Canvas tabs → shell plugin registry.
 //
 // Redirects web/src/micro-frontends/MicroFrontendHost to construct-ui shims that
-// render Phase 2 remotes via usePlugins() (@riai/contracts) instead of MF v1
-// import('canvasEmWeb/EnterpriseMemoryAdminApp'). web/src is otherwise untouched.
+// render Phase 2 remotes via usePlugins() + VITE_CANVAS_PLUGINS (@module-federation/runtime).
+// web/src is otherwise untouched.
+//
+// See docs/specs/EnterpriseMemory-Federation-Migration-Spec.md
 // ─────────────────────────────────────────────────────────────────────────────
 function legacyMicroFrontendShim() {
   const webSrc = resolve(repoRoot, 'web/src').replace(/\\/g, '/');
@@ -80,16 +83,10 @@ function legacyMicroFrontendShim() {
 // ─────────────────────────────────────────────────────────────────────────────
 // stub-federation-remotes
 //
-// web/ uses @originjs/vite-plugin-federation to load micro-frontends at runtime
-// (e.g. canvasEmWeb/EnterpriseMemoryAdminApp). That plugin is only present in
-// web's own Vite config. When construct-ui hosts web source files, any dynamic
-// import('canvasEmWeb/...') in web/src/micro-frontends/registry.ts would fail
-// to resolve — blocking Vite's transformation of the whole JourneyPage chunk.
-//
-// This plugin intercepts any `remoteName/module` import that matches a known
-// federation remote and returns a no-op stub so the rest of the module graph
-// resolves cleanly. The enterprise-memory-admin feature simply won't render in
-// construct-ui (expected — that micro-frontend is developed separately).
+// web/src/micro-frontends/registry.ts still declares MF v1 dynamic imports
+// (canvasEmWeb/EnterpriseMemoryAdminApp). construct-ui loads EM via VITE_CANVAS_PLUGINS
+// instead — see legacy-micro-frontend-shim above. This stub lets Vite resolve the legacy
+// import in registry.ts without wiring @originjs/vite-plugin-federation (MF v1).
 // ─────────────────────────────────────────────────────────────────────────────
 const FEDERATION_REMOTES = ['canvasEmWeb'];
 function stubFederationRemotes() {
@@ -107,6 +104,21 @@ function stubFederationRemotes() {
         return 'export default function FederatedStub() { return null; }\nexport { FederatedStub };';
       }
       return null;
+    },
+  };
+}
+
+/** Vite dev proxy → remote BFF (dev01 or local :8000). Injects dev01 session cookie when set. */
+function createBffDevProxy(target: string, sessionCookie?: string): ProxyOptions {
+  return {
+    target,
+    changeOrigin: true,
+    secure: true,
+    configure: (proxy) => {
+      if (!sessionCookie) return;
+      proxy.on('proxyReq', (proxyReq: ClientRequest) => {
+        proxyReq.setHeader('Cookie', sessionCookie);
+      });
     },
   };
 }
@@ -140,8 +152,15 @@ function bundleBuckets() {
   };
 }
 
-export default defineConfig({
-  base: process.env.VITE_BASE_PATH || '/',
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const bffProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:8000';
+  const sessionCookie = env.VITE_DEV_SESSION_COOKIE?.trim();
+  const bffProxy = createBffDevProxy(bffProxyTarget, sessionCookie);
+  const emPreviewOrigin = env.VITE_EM_PREVIEW_ORIGIN || 'http://localhost:5174';
+
+  return {
+  base: env.VITE_BASE_PATH || '/',
   plugins: [stubFederationRemotes(), legacyAuthShim(), legacyMicroFrontendShim(), react(), bundleBuckets()],
   resolve: {
     alias: {
@@ -181,12 +200,21 @@ export default defineConfig({
       // Allow serving the framework + legacy source from outside construct-ui/.
       allow: [repoRoot],
     },
-    // Proxy the legacy app's BFF/API calls to the backend in dev (backend on :8000).
+    // Same-origin /v1 /api /login /logout → dev01 BFF (or local :8000).
+    // VITE_DEV_SESSION_COOKIE injects a dev01 canvas_bff_session on each proxied request
+    // so localhost can call dev01 APIs without SSO cookie domain issues.
     proxy: {
-      '/v1':     { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
-      '/api':    { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
-      '/login':  { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
-      '/logout': { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
+      '/v1': bffProxy,
+      '/api': bffProxy,
+      '/login': bffProxy,
+      '/logout': bffProxy,
+      // EM MF v2 remote preview — same-origin path avoids CORS (localhost:3000 → :5174).
+      // Point VITE_CANVAS_PLUGINS entryPoint at /riai/canvas-em-web/remoteEntry.js
+      '/riai/canvas-em-web': {
+        target: emPreviewOrigin,
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/riai\/canvas-em-web/, ''),
+      },
     },
   },
   build: {
@@ -196,4 +224,5 @@ export default defineConfig({
       include: [/canvas-core/, /node_modules/],
     },
   },
+};
 });

@@ -699,6 +699,12 @@ pnpm dev
 
 ## 10. Out of Scope / Follow-up Work
 
+0. **Remove the temporary MF v1 bridge in `construct-ui`** — ~~done~~ the temporary wiring ([EnterpriseMemory-ConstructUI-TempBridge-Spec.md](./EnterpriseMemory-ConstructUI-TempBridge-Spec.md)) was removed; EM loads via `VITE_CANVAS_PLUGINS` / `@module-federation/runtime` (MF v2). Remaining cleanup when EM is confirmed on dev:
+   - Remove `@originjs/vite-plugin-federation` from `construct-ui/package.json`
+   - Remove the `federationPlugin` block and its import from `construct-ui/vite.config.ts`
+   - Remove `build.target: 'esnext'` from `construct-ui/vite.config.ts` (added solely for MF v1's top-level await)
+   - Delete `construct-ui/src/federation.d.ts`
+
 1. **Delete `web/src/micro-frontends/`** — separate PR once EM is confirmed working in the new shell.
 
 2. **Publish `@riai/canvas-contracts`, `@riai/canvas-federation`, `@riai/contracts`** — `file:` references work locally but break in CI for teams without all repos checked out. The `riai-framework` root already has a `publish:packages` script. Once published, all `file:` references are replaced with versioned package references.
