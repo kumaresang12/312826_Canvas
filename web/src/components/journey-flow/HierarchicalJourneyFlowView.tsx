@@ -4741,8 +4741,26 @@ const HierarchicalJourneyFlowView: React.FC<
         // currentDocument re-triggers React Flow layout without new content,
         // which caused section nodes to stick at visibility:hidden. Content
         // edits that keep the same step count are applied via in-view CRUD.
+        // Exception: allow updates when step IDs have changed (e.g. backend
+        // assigned real UUIDs to locally-created draft steps), so that step
+        // node clicks pass the correct ID to the panel open/cleanup logic.
         if (prevStepCount > 0 && prevStepCount === nextStepCount) {
-          return previous;
+          const prevStepIds = new Set(
+            (previous?.phases ?? []).flatMap((p) =>
+              (p.subPhases ?? []).flatMap((sp) =>
+                (sp.steps ?? []).map((s) => s.id).filter(Boolean),
+              ),
+            ),
+          );
+          const nextStepIds = (next?.phases ?? []).flatMap((p) =>
+            (p.subPhases ?? []).flatMap((sp) =>
+              (sp.steps ?? []).map((s) => s.id).filter(Boolean),
+            ),
+          );
+          const hasIdChanges = nextStepIds.some((id) => id && !prevStepIds.has(id));
+          if (!hasIdChanges) {
+            return previous;
+          }
         }
         return next;
       });
