@@ -46,6 +46,8 @@ import {
   type StrategyFlowDocument,
 } from "../utils/journeyFlowTypes";
 
+import { strategyFlowDocumentHasCanvasContent } from "../utils/journeyCanvasRefresh";
+
 import { BackgroundGradient } from "./BackgroundGradient";
 import Canvas from "./Canvas";
 import ChatFloatingBubble from "./ChatFloatingBubble";
@@ -234,7 +236,11 @@ function useEmitStrategyFlowFromChat(
         getJourneyDetails(journeyEvent.journeyId, projectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
-            if (parsed) {
+            if (
+              parsed &&
+              ((parsed.phases?.length ?? 0) > 0 ||
+                (parsed.steps?.length ?? 0) > 0)
+            ) {
               loadStrategyFlowFromChat(parsed);
               if (chatSessionId && setCanvasDocumentForChat) {
                 setCanvasDocumentForChat(chatSessionId, parsed);
@@ -306,6 +312,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const knownChatIdsRef = useRef<string[]>([]);
   const currentChatIdRef = useRef<string | undefined>(undefined);
+  const closedChatIdsRef = useRef<Set<string>>(new Set());
   const creatingChatSessionRef = useRef(false);
   const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
@@ -405,6 +412,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const getChatHistory = useTabContentStore((state) => state.getChatHistory);
   const setChatHistory = useTabContentStore((state) => state.setChatHistory);
+  const setTabSessionSnapshot = useTabContentStore(
+    (state) => state.setSessionSnapshot,
+  );
   const removeTabContent = useTabContentStore(
     (state) => state.removeTabContent,
   );
@@ -459,6 +469,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     setKnownChatIds((prev) => {
       const next = new Set(prev);
+      (activeChatIDs ?? []).forEach((id) => {
+        if (id) next.add(id);
+      });
       if (currentChatIDState) next.add(currentChatIDState);
       const nextArray = Array.from(next);
       if (
@@ -469,7 +482,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       return nextArray;
     });
-  }, [currentChatIDState]);
+  }, [activeChatIDs, currentChatIDState]);
 
   useEffect(() => {
     if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
@@ -484,6 +497,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       .getState()
       .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
   }, [lastChatUpdate]);
+
+  // Mark a chat as closed the instant its deletion event fires (synchronously,
+  // before Canvas processes it in a microtask). This ensures the deleted chat's
+  // 404 worker error is suppressed even if it lands in a render that happens
+  // before onCloseChatTab runs — preventing the brief ErrorState flash.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const id = (e as CustomEvent<{ chatSessionId?: string }>).detail
+        ?.chatSessionId;
+      if (id) closedChatIdsRef.current.add(id);
+    };
+    window.addEventListener("canvas-chat-session-deleted", handler);
+    return () =>
+      window.removeEventListener("canvas-chat-session-deleted", handler);
+  }, []);
 
   const workerChatIds = useMemo(() => {
     const next = new Set<string>();
@@ -566,7 +594,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const session = activeWorkerData?.session ?? null;
   const status = activeWorkerData?.status ?? "idle";
-  const error = activeWorkerData?.error ?? null;
+  // Suppress a deleted/closed chat's error so the canvas ErrorState doesn't flash
+  // for one tick while the active chat is switching to the fallback.
+  const error =
+    currentChatIDState && closedChatIdsRef.current.has(currentChatIDState)
+      ? null
+      : activeWorkerData?.error ?? null;
   const isLoading = activeWorkerData?.isLoading ?? true;
   const isStreaming = activeWorkerData?.isStreaming ?? false;
   const activeStreams = activeWorkerData?.activeStreams ?? 0;
@@ -714,11 +747,20 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return;
     }
     const nextDocument = strategyFlowDocument ?? null;
+    const existingDocument = getCanvasDocument(currentChatIDState);
+    const nextHasContent = strategyFlowDocumentHasCanvasContent(nextDocument);
+    const existingHasContent =
+      strategyFlowDocumentHasCanvasContent(existingDocument);
+    // Do not regress per-tab cache to null/empty docs during follow-up chat streams.
+    if (!nextHasContent && existingHasContent) {
+      return;
+    }
     setCanvasDocument(currentChatIDState, nextDocument);
     setActiveRuntimeCanvasDocument(nextDocument);
   }, [
     currentChatIDState,
     strategyFlowDocument,
+    getCanvasDocument,
     setCanvasDocument,
     isCreatingChatSession,
     setActiveRuntimeCanvasDocument,
@@ -791,6 +833,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
       // Ensure this tab starts with isolated empty state.
       ensureTabContent(newChatId);
+      setTabSessionSnapshot(newChatId, {
+        journeyId: null,
+        journeyStatus: null,
+      });
       setChatHistory(newChatId, []);
       setCanvasDocument(newChatId, null);
       setPendingNewChatId(newChatId);
@@ -821,6 +867,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     // separately in useTabContentStore and are restored when those tabs are
     // reselected.
     clearCanvasSession();
+    setStrategyFlowDocument(null);
+    useStrategyFlowStore.getState().setDocumentFreeze(false);
     setIsCreatingChatSession(true);
     setPendingNewChatId(null);
   };
@@ -849,15 +897,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
+    // Re-selecting a chat clears any stale "closed" mark (e.g. reopened from sidebar).
+    closedChatIdsRef.current.delete(chatId);
     setKnownChatIds((prev) =>
       prev.includes(chatId) ? prev : [...prev, chatId],
     );
     setCurrentChatIDState(chatId);
-    useCanvasSessionStore.getState().addPersistedTab(`chat:${chatId}`);
   };
 
   const handleCloseChatTab = (chatId: string) => {
     if (!chatId) return;
+    // Mark as closed so its (possibly 404) worker error never surfaces as the
+    // ErrorState during the brief transition before the active chat switches.
+    closedChatIdsRef.current.add(chatId);
     requestStopStreamForChat(chatId);
     delete workerActionsByChatRef.current[chatId];
     setWorkerDataByChat((prev) => {
@@ -868,10 +920,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     });
 
     if (chatId === currentChatIDState) {
-      const fallbackId =
-        (activeChatIDs ?? []).find((id) => id !== chatId) ??
-        knownChatIdsRef.current.find((id) => id !== chatId);
-      setCurrentChatIDState(fallbackId);
+      // Active chat deleted → JourneyPage navigates home; drop the active session
+      // so no stale (404) worker error surfaces during the transition.
+      setCurrentChatIDState(undefined);
     }
 
     setKnownChatIds((prev) => prev.filter((id) => id !== chatId));
@@ -998,9 +1049,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
   ]);
 
-  // When project config is saved, send success message to chat (render in UI + stream API).
-  // shareProjectContext is intentionally omitted — only the plain confirmation text
-  // is sent to IH; no project name, project ID, or client name is injected.
+  // When project config is saved, send success message to chat with project context injected.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
@@ -1024,6 +1073,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         sendMessage(apiMessage.trim(), undefined, {
           askMode: isAskMode,
           displayContent: displayMessage?.trim(),
+          shareProjectContext: true,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
         });
@@ -1362,6 +1412,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       initialAgent: historyAgentValue,
                       initialModel: initialModel,
                       isReadOnly,
+                      initialBoundaryMessageId: session?.boundaryMessageId,
                     }}
                   />
                 </div>

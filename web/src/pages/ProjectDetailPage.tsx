@@ -46,7 +46,10 @@ import DuplicateProjectNameDialog from '../components/DuplicateProjectNameDialog
 import AppTooltip from '../components/AppTooltip';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
-import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
+import {
+  MAX_CONTEXT_ITEMS_PER_PROJECT,
+  MAX_PROJECT_DESCRIPTION_LENGTH,
+} from '../constants/projectLimits';
 import { useAuth } from '../auth/hooks/useAuth';
 import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
@@ -1032,9 +1035,10 @@ export default function ProjectDetailPage() {
     setEditingContextId(item.id);
     setIsAddContextModalOpen(true);
     setSaveError(null);
+    setContextFormErrors({});
   }, []);
 
-  const _handleCopyContext = useCallback((item: ContextItem) => {
+  const handleCopyContext = useCallback((item: ContextItem) => {
     const newItem: ContextItem = {
       ...item,
       id: `context-copy-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
@@ -1635,6 +1639,12 @@ export default function ProjectDetailPage() {
     }
 
     const nextDescription = normalizeEditText(editForm.description);
+    if (nextDescription.length > MAX_PROJECT_DESCRIPTION_LENGTH) {
+      setSaveError(
+        `Description must be no more than ${MAX_PROJECT_DESCRIPTION_LENGTH} characters.`
+      );
+      return;
+    }
     const previousDescription = normalizeEditText(baseline.description);
     if (nextDescription !== previousDescription) {
       payload.project_description = nextDescription;
@@ -2817,8 +2827,15 @@ export default function ProjectDetailPage() {
                                           type="button"
                                           role="switch"
                                           aria-checked={contextToggles[item.id]}
-                                          disabled
-                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-not-allowed opacity-50 ${
+                                          disabled={!isGeneralEditing}
+                                          onClick={() =>
+                                            isGeneralEditing &&
+                                            setContextToggles((prev) => ({
+                                              ...prev,
+                                              [item.id]: !prev[item.id],
+                                            }))
+                                          }
+                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
                                             contextToggles[item.id]
                                               ? "bg-primary"
                                               : "bg-[var(--color-border-default-alt)]"
@@ -2854,9 +2871,13 @@ export default function ProjectDetailPage() {
                                         </button>
                                         <button
                                           type="button"
-                                          disabled
-                                          className="flex size-8 items-center justify-center rounded text-[color:var(--color-text-secondary)] opacity-50 cursor-not-allowed"
+                                          disabled={!isGeneralEditing}
+                                          className="flex size-8 items-center justify-center rounded hover:bg-[var(--color-bg-muted-alt)] text-[color:var(--color-text-secondary)] disabled:cursor-not-allowed disabled:opacity-50"
                                           aria-label="Copy"
+                                          onClick={() =>
+                                            isGeneralEditing &&
+                                            handleCopyContext(item)
+                                          }
                                         >
                                           <img
                                             src={CopyIcon}

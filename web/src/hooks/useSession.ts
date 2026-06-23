@@ -41,6 +41,7 @@ import {
   extractFlowNameFromHistory,
   extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
+  getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
   stripConversationTitleFields,
@@ -82,6 +83,8 @@ export interface SessionData {
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;
+  /** DB UUID of the chat-history context boundary message, if one has been set. */
+  boundaryMessageId?: string | null;
 }
 
 export interface StepItem {
@@ -758,6 +761,7 @@ export const useSession = (
         //   });
         // }
 
+        const derivedAgentValue = getLatestHistoryAgentValue(historyRaw);
         const resumedSession: SessionData = {
           sessionId: sessionIdParam,
           journeyId,
@@ -769,6 +773,8 @@ export const useSession = (
           title: sessionResponse?.title ?? undefined,
           messages,
           canvasState: currentSession?.canvasState || null,
+          ...(derivedAgentValue ? { metadata: { historyAgentValue: derivedAgentValue } } : {}),
+          boundaryMessageId: historyResponse.boundary_message_id ?? null,
         };
 
         setSession(resumedSession);
@@ -953,7 +959,7 @@ export const useSession = (
 
         const hydratedSession: SessionData = {
           sessionId: sessionIdParam,
-          journeyId: cachedTab.journeyId ?? journeyId,
+          journeyId: cachedTab.journeyId ?? undefined,
           // Keep cached tab project isolation; do not re-inject route projectId.
           projectId: cachedTab.projectId ?? undefined,
           chatType: cachedTab.chatType ?? undefined,
@@ -968,6 +974,7 @@ export const useSession = (
             sessionRef.current?.sessionId === sessionIdParam
               ? (sessionRef.current.canvasState ?? null)
               : null,
+          boundaryMessageId: cachedTab.boundaryMessageId ?? null,
         };
 
         setSession(hydratedSession);
@@ -1095,6 +1102,7 @@ export const useSession = (
         session.metadata?.historyAgentValue === "Agent"
           ? session.metadata.historyAgentValue
           : null,
+      boundaryMessageId: session.boundaryMessageId ?? null,
       historyHydrated: true,
     });
   }, [
@@ -1147,7 +1155,7 @@ export const useSession = (
         ? session.title.trim()
         : getConversationTitleFromSessionMessages(session.messages);
     if (journeyTitle != null && journeyTitle !== "") {
-      setConversationTitle(journeyTitle);
+      setConversationTitle(journeyTitle, session.sessionId);
     }
     // When journeyTitle is null/empty but session exists, leave existing store value (set by stream) unchanged
   }, [session?.sessionId, session?.title, session?.messages, isPrimarySession]);
@@ -1616,6 +1624,7 @@ export const useSession = (
         resetMetadataDetector(metadataDetectorRef.current);
         metadataDetectorRef.current = null;
       }
+
     };
 
     // ⏳ Wait until typing queue finishes
@@ -2116,11 +2125,22 @@ export const useSession = (
                   ...updatedMessages[idx],
                   canvasData: { kind: "journey", title: "Journey", journeyId },
                 };
-                const updated = { ...prev, messages: updatedMessages };
+                const updated = { ...prev, messages: updatedMessages, journeyId };
+                storeSessionData(updated.sessionId, updated);
+                return updated;
+              });
+            } else {
+              setSession((prev) => {
+                if (!prev || prev.journeyId === journeyId) return prev;
+                const updated = { ...prev, journeyId };
                 storeSessionData(updated.sessionId, updated);
                 return updated;
               });
             }
+            useTabContentStore.getState().setSessionSnapshot(
+              activeSession.sessionId,
+              { journeyId },
+            );
           }
         }
 
@@ -3267,8 +3287,18 @@ export const useSession = (
       previousLocationRef.current = locationKey;
       resumeInProgressRef.current = null;
       // Only primary session worker controls global canvas reset behavior.
-      if (isPrimarySession) {
-        // Clear React Flow canvas so we don't show the previous journey when navigating (back, home, or recent session)
+      // Skip wiping the store when resuming the same playground chat session
+      // (e.g. history hydration re-runs) — tab snapshot + hook still hold journey.
+      const playgroundSessionMatch = effectSessionId
+        ? location.pathname.match(
+            /^\/playground\/([^/]+)$/,
+          )?.[1] === effectSessionId
+        : false;
+      const storeDoc = useStrategyFlowStore.getState().document;
+      const storeHasJourney =
+        (storeDoc?.phases?.length ?? 0) > 0 ||
+        (storeDoc?.steps?.length ?? 0) > 0;
+      if (isPrimarySession && !(playgroundSessionMatch && storeHasJourney)) {
         useStrategyFlowStore.getState().setDocument(null);
       }
       // Clear step config panel so it doesn't auto-open when the new journey loads
@@ -3284,6 +3314,18 @@ export const useSession = (
     }
 
     if (sessionId) {
+      // Background workers should not replay history when another tab navigates
+      // (e.g. "+" new tab) — that re-dispatches journey_created into the canvas.
+      if (locationChanged && !isPrimarySession) {
+        return () => {
+          if (
+            currentSessionIdRef.current !== effectSessionId ||
+            currentLocationKeyRef.current !== effectLocationKey
+          ) {
+            cancelRequest();
+          }
+        };
+      }
       // Always load from history when we have a sessionId (playground URL).
       // - Refresh or sidebar: history returns messages, we show them; initial message effect does not resend (guard).
       // - New chat from home: history returns empty, we set empty session, then initial message effect sends once.

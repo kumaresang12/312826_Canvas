@@ -278,6 +278,15 @@ class ArtifactService:
             f"<!-- CHAT_CONTEXT -->\n{escaped_payload}\n<!-- CHAT_CONTEXT_END -->"
         )
 
+        escaped_documents = ", ".join(
+            '{"ingestion_id": "%s"}' % doc["ingestion_id"]
+            for doc in documents
+        )
+        escaped_payload = '{"documents": [%s]}' % escaped_documents
+        chat_context_block = (
+            f"<!-- CHAT_CONTEXT -->\n{escaped_payload}\n<!-- CHAT_CONTEXT_END -->"
+        )
+
         if message:
             message = f"{message}\n{chat_context_block}"
 

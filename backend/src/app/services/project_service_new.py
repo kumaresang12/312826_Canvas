@@ -877,6 +877,13 @@ def get_project_context_for_ih(
             
             chat_history_contexts: list[dict] = []
             for ctx in context_rows:
+                # A chat-history context has status="active" and attachments[0] contains chat_id.
+                attachments = ctx.attachments or []
+                first_attachment = attachments[0] if isinstance(attachments, list) and attachments else {}
+                is_chat_history = (
+                    isinstance(first_attachment, dict)
+                    and bool(first_attachment.get("chat_id"))
+                )
                 if ctx.ingestion_id:
                     documents.append(
                         {
@@ -884,13 +891,14 @@ def get_project_context_for_ih(
                             "presigned_urls": list(ctx.presigned_urls or []),
                         }
                     )
-                if str(ctx.status or "").strip().lower() == "chat_history_boundary":
+                if is_chat_history:
                     chat_history_contexts.append(
                         {
                             "context_id": str(ctx.context_id),
                             "title": ctx.context_title or "Chat History Context",
                             "content": ctx.context_description or "",
-                            "attachments": ctx.attachments or [],
+                            "ingestion_id": ctx.ingestion_id or "",
+                            "chat_id": str(first_attachment.get("chat_id") or ""),
                         }
                     )
 
