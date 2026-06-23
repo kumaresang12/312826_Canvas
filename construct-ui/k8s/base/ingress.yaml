@@ -35,7 +35,7 @@ spec:
     # - host: canvas.example.com  # Replace with your domain
     - http:
         paths:
-          - path: /riai/construct-ui(/|$)(.*)
+          - path: /riai/canvas-web(/|$)(.*)
             pathType: Prefix
             backend:
               service:
