@@ -386,7 +386,8 @@ def _persist_journey_execution_status(
         chat_id = _to_uuid(context.get("chat_id"))
         if chat_id is None:
             return None
-        persisted_journey_id = update_fn(chat_id=chat_id, status=status, journey_id=journey_id)
+        execution_source = context.get("execution_source")
+        persisted_journey_id = update_fn(chat_id=chat_id, status=status, journey_id=journey_id, execution_source=execution_source)
         if persisted_journey_id:
             try:
                 state["journey_building_journey_id"] = str(persisted_journey_id)

@@ -534,6 +534,10 @@ class Journey(SQLModel, table=True):
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True), nullable=True)
     )
+    execution_source: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(50), nullable=True),
+    )
     created_at: datetime = Field(
         sa_column=Column(
             TIMESTAMP,

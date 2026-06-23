@@ -733,6 +733,7 @@ def update_journey_execution_status(
     chat_id: UUID,
     status: str,
     journey_id: UUID | None = None,
+    execution_source: str | None = None,
 ) -> UUID | None:
     """Persist execution lifecycle status in the `journey` table."""
     if status not in _VALID_JOURNEY_EXECUTION_STATUSES:
@@ -757,6 +758,8 @@ def update_journey_execution_status(
                 if getattr(journey, "execution_started_at", None) is None:
                     journey.execution_started_at = now
                 journey.execution_ended_at = None
+                if execution_source:
+                    journey.execution_source = execution_source
             elif status in {JOURNEY_STATUS_EXECUTION_COMPLETED, JOURNEY_STATUS_EXECUTION_FAILED}:
                 journey.execution_ended_at = now
                 if getattr(journey, "execution_started_at", None) is None:
@@ -2103,6 +2106,7 @@ async def stream_and_log_chat_completion(
         "external_ref": external_ref,
         "itsm_mode": itsm_mode,
         "incident_id": (external_ref or {}).get("incident_id", "") if itsm_mode else "",
+        "execution_source": "chatpanel",
     }
 
     try:

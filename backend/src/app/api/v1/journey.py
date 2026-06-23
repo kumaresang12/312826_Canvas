@@ -1588,6 +1588,7 @@ async def stream_execute_steps(
         "user_id": user_id,
         "update_journey_execution_status": update_journey_execution_status,
         "update_journey_step_status": update_journey_step_status,
+        "execution_source": "canvas",
     }
 
     # --- TOKEN EXCHANGE FOR IH ---
