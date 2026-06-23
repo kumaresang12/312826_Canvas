@@ -51,6 +51,7 @@ import readyForExecutionIcon from "../../icons/ready-for-execution.svg";
 import reviewIcon from "../../icons/review.svg";
 import xCloseIcon from "../../icons/x-close.svg";
 import { useStepProgress, useStepProgressStore } from "../../stores/stepProgressStore";
+import { useHitlStore } from "../../stores/useHitlStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
