@@ -87,9 +87,11 @@ Each AC maps to RIAI-4465 and to the Bruno test cases that lock it in.
 
 **Cross-cutting**
 
-- **No self-role-change:** `validate_team_member_changes` rejects any
-payload where the caller's own row carries a role different from their
-currently-resolved role (blocks Editor → Owner self-promotion).
+- **No self-role-change or self-removal:** `validate_team_member_changes`
+rejects any payload where the caller's own row carries a role different
+from their currently-resolved role (blocks self-promotion), and also
+rejects any payload where the caller's row is absent entirely (blocks
+self-removal). Applies to all non-owner roles (Editor, Member).
 - **Input validation:** a `project` block missing `permission` returns
 `PROJECT_PERMISSION_REQUIRED`. Tests: `TC-244`, `TC-245`.
 

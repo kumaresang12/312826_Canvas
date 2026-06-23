@@ -353,23 +353,31 @@ class ProjectAuthorizationService:
                         "roles may be granted."
                     )
 
-        # Rule 3: caller cannot change their own role. We only reject when
-        # the caller's row is *present* with a different role; absence is
-        # left to the owner-uniqueness rule above (which already prevents
-        # owner self-removal) so removing yourself as a non-owner falls
-        # through to the dedicated remove-self flow rather than 422-ing
-        # here.
+        # Rule 3: caller cannot change their own role or remove themselves.
+        # Non-owners are not permitted to omit their own row from the payload
+        # (self-removal) nor to appear with a different role (self-role-change).
+        # Owners are already covered by the owner-uniqueness rule above.
         if caller_user_id is not None and normalized_caller_role is not None:
+            caller_row_found = False
             for member in members_list:
                 member_user_id = _coerce_member_user_id(member)
                 if member_user_id != caller_user_id:
                     continue
+                caller_row_found = True
                 row_role = _coerce_member_role(member)
                 if row_role is None or row_role == normalized_caller_role:
-                    break
+                    continue
                 raise ValidationError(
                     "You cannot change your own role on a project. Ask another "
                     "Owner or Editor to update it for you."
+                )
+
+            # Self-removal check: non-owners cannot omit themselves from the
+            # members payload (which would effectively remove them).
+            if not caller_row_found and normalized_caller_role != _OWNER_ROLE:
+                raise ValidationError(
+                    "You cannot remove yourself from a project. Ask an Owner or "
+                    "Editor to remove you."
                 )
 
     @staticmethod
