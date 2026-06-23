@@ -32,6 +32,7 @@ export type {
 export { DevPanel } from './components/DevPanel/DevPanel';
 export { NotFound } from './components/NotFound/NotFound';
 export { pluginRegistry } from './services/PluginRegistry';
+export { registerConfiguredRemotePlugins } from './services/PluginInitializer';
 
 // Error boundaries + 404 — canonical implementations live in @riai/canvas-ui (overrideable
 // via componentOverrideRegistry). Re-exported here so host apps can use @riai/canvas-shell

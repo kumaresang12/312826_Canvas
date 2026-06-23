@@ -72,9 +72,24 @@ export const pluginInitializer = {
   },
 
   async registerRemotePlugins(): Promise<void> {
-    const raw = getConfig('VITE_CANVAS_PLUGINS');
-    if (!raw) return; // Not configured — Phase 1 only
-    const configs = JSON.parse(raw) as PluginConfig[];
-    await Promise.allSettled(configs.map((c) => pluginRegistry.registerRemote(c)));
+    await registerConfiguredRemotePlugins();
   },
 };
+
+/**
+ * Loads Phase 2 plugins from VITE_CANVAS_PLUGINS (Module Federation remotes).
+ * Host apps that register static plugins themselves call this after their own
+ * registration — no workspace plugin imports required.
+ */
+export async function registerConfiguredRemotePlugins(): Promise<void> {
+  const raw = getConfig('VITE_CANVAS_PLUGINS');
+  if (!raw) return;
+  let configs: PluginConfig[];
+  try {
+    configs = JSON.parse(raw) as PluginConfig[];
+  } catch {
+    console.warn('[Canvas] VITE_CANVAS_PLUGINS is not valid JSON — ignoring.');
+    return;
+  }
+  await Promise.allSettled(configs.map((c) => pluginRegistry.registerRemote(c)));
+}

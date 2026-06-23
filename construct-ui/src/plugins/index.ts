@@ -24,7 +24,7 @@ const configs = import.meta.glob('../../packages/*/plugin.config.json', { eager:
   { default: { id?: string; name?: string; version?: string; description?: string; author?: string } }
 >;
 
-export function registerPlugins(registry: PluginRegistry): void {
+export function initializePlugins(registry: PluginRegistry): void {
   // Disable plugins per environment without deleting them:
   //   VITE_CANVAS_DISABLED_PLUGINS="legacy-web,other-id"
   const disabledRaw = (import.meta.env.VITE_CANVAS_DISABLED_PLUGINS as string | undefined) ?? '';
