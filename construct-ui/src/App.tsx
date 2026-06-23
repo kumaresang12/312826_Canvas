@@ -5,7 +5,7 @@
 // loads VITE_CANVAS_PLUGINS remotes via the shell's Module Federation loader.
 import '@riai/contracts';
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, pluginRegistry, registerConfiguredRemotePlugins } from '@riai/canvas-shell';
+import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry, registerConfiguredRemotePlugins } from '@riai/canvas-shell';
 import { ThemeProvider } from '@riai/canvas-ui';
 import { initializePlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
@@ -17,6 +17,13 @@ function handleAuthenticated() {
     console.warn('[Auth] Failed to sync user:', err),
   );
 }
+
+const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
+
+// Vite sets BASE_URL from the `base` config option (driven by VITE_BASE_PATH env var).
+// Strip the trailing slash React Router doesn't want; leave undefined when at root.
+const baseUrl = import.meta.env.BASE_URL ?? '/';
+const routerBasename = baseUrl === '/' ? undefined : baseUrl.replace(/\/$/, '');
 
 export function App() {
   return (
@@ -39,11 +46,12 @@ export function App() {
         }}
       >
         <CanvasAuthBridge />
-        <BrowserRouter>
+        <BrowserRouter basename={routerBasename}>
           {/* The legacy plugin's catch-all `*` route currently owns the whole space
               (bypassLayout — it brings its own chrome). As pages become real plugins,
               their specific paths win over `*` and start rendering inside this shell. */}
           <AppRoutes layout={AppLayout} />
+          {showDevPanel && <DevPanel />}
         </BrowserRouter>
       </CanvasProvider>
     </ThemeProvider>
