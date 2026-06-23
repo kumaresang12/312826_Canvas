@@ -4,7 +4,7 @@ import uuid
 import re
 import os
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Dict, List, Tuple, cast
+from typing import Any, AsyncGenerator, AsyncIterable, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
 from app.helpers.journey_helpers import normalize_flow_indexing, patch_draft_flow_metadata, persist_flow_json_and_emit_event
@@ -3402,3 +3402,58 @@ def handle_conversation_title(event_data: Dict[str, Any], state: Dict, context: 
         logger.exception("Error handling conversation_title event")
 
     return events, state
+
+
+async def process_ih_sse_lines(
+    lines: AsyncIterable[str],
+    stream_state: dict,
+    stream_context: dict,
+) -> AsyncGenerator[str, None]:
+    """Parse raw IH SSE lines and route each event through ``handle_stream_event``.
+
+    This is the shared inner loop used by both the execute-steps stream and the
+    reconnect stream so that all step/journey lifecycle DB persistence is applied
+    identically regardless of which IH endpoint produced the events.
+
+    Args:
+        lines: Async iterable of raw text lines from the IH SSE response body.
+        stream_state: Mutable state dict shared with ``handle_stream_event``.
+        stream_context: Context dict containing ``chat_id``, ``tenant_id``,
+            ``update_journey_execution_status``, ``update_journey_step_status``,
+            ``execution_source``, etc.
+
+    Yields:
+        SSE-formatted event strings (e.g. ``"data: {...}\\n\\n"``) ready to
+        forward directly to the frontend.
+    """
+    async for line in lines:
+        if not line.startswith("data: "):
+            continue
+
+        data_str = line[6:]
+
+        if data_str.strip() == "[DONE]":
+            break
+
+        try:
+            event_data = json.loads(data_str)
+        except Exception:
+            # Forward unparseable lines as-is so the frontend can decide.
+            yield line + "\n\n"
+            continue
+
+        event_type = event_data.get("type")
+
+        try:
+            sse_events, stream_state = await handle_stream_event(
+                event_type, event_data, stream_state, stream_context,
+            )
+            if sse_events:
+                for ev in sse_events:
+                    yield ev
+            else:
+                # handle_stream_event returned nothing — forward the original event.
+                yield "data: " + json.dumps(event_data) + "\n\n"
+        except Exception:
+            logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
+            yield "data: " + json.dumps(event_data) + "\n\n"
