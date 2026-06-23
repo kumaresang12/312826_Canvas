@@ -440,11 +440,6 @@ def _persist_step_execution_status(
         else:
             # fallback: old callers returning just journey_id
             persisted_journey_id = result
-        # Back-compat: old callers may return UUID | None.
-        if isinstance(result, tuple):
-            persisted_journey_id, step_uuid = result
-        else:
-            persisted_journey_id, step_uuid = result, None
 
         if persisted_journey_id:
             try:
@@ -455,12 +450,16 @@ def _persist_step_execution_status(
             if step_uuid is not None:
                 try:
                     from app.services.journey_service import record_step_execution
+                    journey_uuid = _to_uuid(persisted_journey_id)
+                    step_uuid_obj = _to_uuid(step_uuid)
+                    if journey_uuid is None or step_uuid_obj is None:
+                        return step_uuid, step_title
                     now = datetime.now(timezone.utc)
                     started_at = now if status == "started" else None
                     ended_at = now if status in {"completed", "failed", "skipped"} else None
                     record_step_execution(
-                        journey_id=persisted_journey_id,
-                        step_uuid=step_uuid,
+                        journey_id=journey_uuid,
+                        step_uuid=step_uuid_obj,
                         status=status,
                         started_at=started_at,
                         ended_at=ended_at,

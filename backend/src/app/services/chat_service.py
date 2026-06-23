@@ -36,6 +36,7 @@ from app.helpers.conversation_helpers import (
     get_conversation_history_with_raw_content,
     log_conversation_message,
     prune_latest_project_context_replay,
+    reorder_user_document_then_chat_message,
     should_include_in_ih_replay,
     tenant_exists,
     update_conversation_system_event,
@@ -951,12 +952,7 @@ def update_journey_step_status(
                 or matched_step.get("stepName")
                 or matched_step.get("Step Name")
             )
-
-            try:
-                step_uuid = UUID(str(step_uuid_raw)) if step_uuid_raw else None
-            except (ValueError, TypeError):
-                step_uuid = None
-            return target_journey_id, str(step_uuid_val) if step_uuid_val else None, step_title, step_uuid
+            return target_journey_id, str(step_uuid_raw) if step_uuid_raw else None, step_title
     except Exception:
         logger.exception(
             "Failed to update step status for chat=%s step=%s status=%s",
