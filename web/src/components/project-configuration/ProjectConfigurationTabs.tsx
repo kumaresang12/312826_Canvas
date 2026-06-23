@@ -464,22 +464,16 @@ function buildUniqueProjectName(
   return candidate;
 }
 
-const VALID_TEAM_MEMBER_ROLES = new Set([
-  "Sub Journey Owner",
-  "Journey Orchestrator",
-  "Step Owner",
-  "Step Executor",
-  "Reviewer",
-]);
+const VALID_TEAM_MEMBER_ROLES = new Set(["owner", "editor", "member"]);
 
 function normalizeTeamMemberRole(value: unknown): TeamMember["role"] {
   if (typeof value !== "string") return undefined;
-  const role = value.trim();
+  const role = value.trim().toLowerCase();
   if (!VALID_TEAM_MEMBER_ROLES.has(role)) return undefined;
   return role as TeamMember["role"];
 }
 
-const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "Sub Journey Owner";
+const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "owner";
 
 function teamMemberFromAuthUser(user: User): TeamMember {
   const raw = (user.name || "").trim();
