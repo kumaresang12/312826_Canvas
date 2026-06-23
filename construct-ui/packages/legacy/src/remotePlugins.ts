@@ -2,8 +2,11 @@ import type { ComponentType } from 'react';
 import type { LoadedPlugin } from '@riai/canvas-contracts';
 
 /**
- * Maps legacy `web` micro-frontend ids (Dashboard gallery / Canvas tabs) to
- * Phase 2 remote plugin ids loaded via VITE_CANVAS_PLUGINS + registerRemote().
+ * Legacy bridge helpers — maps `web` micro-frontend ids (dashboard gallery / Canvas tabs)
+ * to remote plugin ids loaded via VITE_CANVAS_PLUGINS + registerRemote().
+ *
+ * Lives in @riai/legacy (not @riai/contracts). Delete when gallery/tabs use
+ * usePlugins() directly — see construct-ui/docs/CLEANUP-CHECKLIST.md.
  */
 export const LEGACY_MICRO_FRONTEND_PLUGIN_IDS = {
   'enterprise-memory-admin': 'enterprise-memory-admin',
@@ -14,9 +17,6 @@ export type LegacyMicroFrontendId = keyof typeof LEGACY_MICRO_FRONTEND_PLUGIN_ID
 /**
  * Resolve the embeddable React component from a remote plugin already registered
  * in the shell's plugin registry (via usePlugins()).
- *
- * Used by construct-ui legacy shims so Dashboard gallery / Canvas tabs render
- * MF v2 remotes without the old canvasEmWeb/EnterpriseMemoryAdminApp import.
  */
 export function getPluginEmbedComponent(
   plugins: LoadedPlugin[],

@@ -1,9 +1,10 @@
+// @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act, waitFor } from '@testing-library/react';
 import type { AuthAdapter } from '@riai/canvas-contracts';
-import { AuthProvider } from '../../packages/shell/src/providers/AuthProvider';
-import { AuthConfigContext, DEFAULT_AUTH_CONFIG } from '../../packages/shell/src/contexts/AuthConfigContext';
+import { AuthProvider } from './AuthProvider';
+import { AuthConfigContext, DEFAULT_AUTH_CONFIG } from '../contexts/AuthConfigContext';
 
 function createMockAdapter(overrides: Partial<AuthAdapter> = {}): AuthAdapter {
   return {

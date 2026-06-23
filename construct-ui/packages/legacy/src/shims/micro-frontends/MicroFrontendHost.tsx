@@ -2,20 +2,20 @@
  * construct-ui shim for web/src/micro-frontends/MicroFrontendHost.tsx
  *
  * Legacy `web` loaded EM via MF v1: import('canvasEmWeb/EnterpriseMemoryAdminApp').
- * construct-ui loads EM as a Phase 2 remote (VITE_CANVAS_PLUGINS) into the shell
- * plugin registry instead. This shim renders that registered plugin's embed
- * component in the same places as before — Dashboard gallery tabs, Canvas doc
- * tabs, and /home/enterprise-memory-admin — using @riai/contracts + usePlugins().
+ * construct-ui loads remotes via VITE_CANVAS_PLUGINS into the shell plugin
+ * registry instead. This shim renders that registered plugin's embed component
+ * in the same places as before — Dashboard gallery tabs, Canvas doc tabs, and
+ * standalone routes — using usePlugins() + legacy id mapping.
  *
- * See vite.config.ts (legacy-micro-frontend-shim) and packages/contracts/remotePlugins.ts.
+ * See vite.config.ts (legacy-micro-frontend-shim) and packages/legacy/src/remotePlugins.ts.
  */
 import React, { Suspense } from 'react';
+import { usePlugins } from '@riai/canvas-contracts';
 import {
   getPluginEmbedComponent,
   LEGACY_MICRO_FRONTEND_PLUGIN_IDS,
-  usePlugins,
   type LegacyMicroFrontendId,
-} from '@riai/contracts';
+} from '../../remotePlugins';
 import { getMicroFrontendApp } from '@/micro-frontends/registry';
 
 type MicroFrontendHostProps = {
