@@ -366,7 +366,7 @@ class ProjectAuthorizationService:
                 caller_row_found = True
                 row_role = _coerce_member_role(member)
                 if row_role is None or row_role == normalized_caller_role:
-                    break
+                    continue
                 raise ValidationError(
                     "You cannot change your own role on a project. Ask another "
                     "Owner or Editor to update it for you."
