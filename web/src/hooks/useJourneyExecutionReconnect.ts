@@ -2,8 +2,11 @@ import { useEffect, useRef } from "react";
 import {
   reconnectJourneyStream,
   useGetJourneyExecutionTiming,
+  useGetAllVisualizationsByStepId,
   type JourneyExecutionTimingResponse,
 } from "../api/session-api";
+import { useFlowKindStore } from "../stores/useFlowKindStore";
+import { useCanvasStore } from "../stores/useCanvasStore";
 
 interface UseJourneyExecutionReconnectOptions {
   /** The journey UUID to fetch timing for and potentially reconnect to. */
@@ -26,6 +29,10 @@ interface UseJourneyExecutionReconnectOptions {
   ) => void;
 }
 
+/** UUID regex — used to skip non-UUID step_ids from timing preload. */
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Fetches journey execution timing once the journey document is ready, updates
  * the parent's timing state, and — when the journey is still
@@ -33,10 +40,18 @@ interface UseJourneyExecutionReconnectOptions {
  * reconnects to the IH SSE stream so that the UI continues receiving events
  * after a page reload or tab switch.
  *
- * SSE events are forwarded through the same `window` custom-event channels
- * that the run-button path uses:
- *   - `system_generated` → `llm-system-event`
- *   - `content`          → `journey-execute-content`
+ * SSE events are processed through the same window custom-event channels and
+ * store mutations that the run-button path (`consumeExecuteStepsSse`) uses:
+ *   - `system_generated` → `llm-system-event`  (badge/progress updates via StepProgressEffects)
+ *   - `content`          → `journey-execute-content`  (chat panel streaming bubble)
+ *   - `hitl-mcp-ui`      → `hitl-mcp-message`  (HITL request injection)
+ *   - `mcp-ui` (canvas)  → useCanvasStore.push()
+ *   - `journey_source`   → useFlowKindStore.setFlowName()
+ *   - stream end         → `journey-execute-stream-end`  (closes chat bubble)
+ *
+ * Visualization preloading:
+ *   - Steps already completed in timing response → viz fetched proactively
+ *   - Steps completing during the stream → viz fetched on each step_UUID completion event
  */
 export function useJourneyExecutionReconnect({
   journeyId,
@@ -45,6 +60,7 @@ export function useJourneyExecutionReconnect({
   onTimingFetched,
 }: UseJourneyExecutionReconnectOptions): void {
   const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
+  const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
   const fetchedIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -64,14 +80,34 @@ export function useJourneyExecutionReconnect({
         onTimingFetched(journeyId, timing);
 
         const isInProgress = timing.status === "execution_started";
-        const hasIncompleteStep = (timing.step_execution ?? []).some(
-          (s) => s.status !== "completed",
-        );
+        const stepExecution = timing.step_execution ?? [];
+        const hasIncompleteStep =
+          stepExecution.length === 0 ||
+          stepExecution.some((s) => s.status !== "completed");
 
         if (!isInProgress || !hasIncompleteStep) return;
 
+        // Preload visualizations for steps already completed in the timing snapshot.
+        const alreadyCompletedUuids = stepExecution
+          .filter((s) => s.status === "completed" && UUID_RE.test(s.step_id))
+          .map((s) => s.step_id);
+        for (const uuid of alreadyCompletedUuids) {
+          getAllVisualizationsByStepId(uuid).catch(() => undefined);
+        }
+
         const source: "canvas" | "chat_panel" =
           timing.execution_source === "chatpanel" ? "chat_panel" : "canvas";
+
+        // Unlock the Deliverables tab, mirroring the synthetic dispatch in
+        // HierarchicalJourneyFlowView before it calls /v1/journeys/execute/step.
+        window.dispatchEvent(
+          new CustomEvent("llm-system-event", {
+            detail: {
+              event: "journey_run_started",
+              chatSessionId: activeChatSessionId ?? undefined,
+            },
+          }),
+        );
 
         try {
           const response = await reconnectJourneyStream(
@@ -115,6 +151,8 @@ export function useJourneyExecutionReconnect({
                   return;
                 }
 
+                // system_generated → badge/progress updates (StepProgressEffects) +
+                // viz preload for the completing step.
                 if (eventType === "system_generated" && payload.metadata) {
                   const meta = payload.metadata as Record<string, unknown>;
                   window.dispatchEvent(
@@ -125,8 +163,38 @@ export function useJourneyExecutionReconnect({
                       },
                     }),
                   );
+
+                  // When a step completes, proactively fetch its visualization
+                  // so the Deliverables panel is ready when the user clicks the step.
+                  const stepUuid =
+                    typeof meta.step_UUID === "string"
+                      ? meta.step_UUID
+                      : typeof meta.stepUuid === "string"
+                        ? meta.stepUuid
+                        : typeof meta.step_uuid === "string"
+                          ? meta.step_uuid
+                          : null;
+                  const eventName = String(meta.event ?? "").toLowerCase();
+                  if (
+                    stepUuid &&
+                    UUID_RE.test(stepUuid) &&
+                    /completed/.test(eventName)
+                  ) {
+                    getAllVisualizationsByStepId(stepUuid).catch(() => undefined);
+                  }
+
+                  // journey_source → flow kind routing (AMS render-mode).
+                  const innerEventName = String(meta.event ?? "").toLowerCase();
+                  if (innerEventName === "journey_source") {
+                    const flowName =
+                      typeof meta.flow_name === "string" ? meta.flow_name : null;
+                    if (flowName) {
+                      useFlowKindStore.getState().setFlowName(flowName);
+                    }
+                  }
                 }
 
+                // content → chat panel streaming bubble.
                 if (eventType === "content") {
                   const content =
                     typeof payload.content === "string" ? payload.content : "";
@@ -138,6 +206,52 @@ export function useJourneyExecutionReconnect({
                     );
                   }
                 }
+
+                // hitl-mcp-ui → inject HITL request into chat panel.
+                if (eventType === "hitl-mcp-ui") {
+                  const mcpContent =
+                    typeof payload.content === "string" ? payload.content : null;
+                  if (mcpContent) {
+                    window.dispatchEvent(
+                      new CustomEvent("hitl-mcp-message", {
+                        detail: { content: mcpContent },
+                      }),
+                    );
+                  }
+                }
+
+                // mcp-ui with canvas placement → push to canvas workspace store.
+                if (
+                  eventType === "mcp-ui" &&
+                  payload.placement === "canvas"
+                ) {
+                  const mcpContent =
+                    typeof payload.content === "string" ? payload.content : null;
+                  if (mcpContent) {
+                    useCanvasStore.getState().push({
+                      id: `canvas-reconnect-${Date.now()}`,
+                      content: mcpContent,
+                      meta: {
+                        step_id:
+                          typeof payload.step_id === "string"
+                            ? payload.step_id
+                            : null,
+                        step_name:
+                          typeof payload.step_name === "string"
+                            ? payload.step_name
+                            : null,
+                        workflow_id:
+                          typeof payload.workflow_id === "string"
+                            ? payload.workflow_id
+                            : null,
+                        kind:
+                          typeof payload.kind === "string"
+                            ? payload.kind
+                            : null,
+                      },
+                    });
+                  }
+                }
               } catch {
                 continue;
               }
@@ -147,6 +261,10 @@ export function useJourneyExecutionReconnect({
           if (!cancelled) {
             console.warn("[useJourneyExecutionReconnect] Stream error:", err);
           }
+        } finally {
+          // Always close the chat panel streaming bubble when the stream ends
+          // (success, error, or cancellation), mirroring consumeExecuteStepsSse.
+          window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
         }
       } catch {
         if (cancelled) return;
