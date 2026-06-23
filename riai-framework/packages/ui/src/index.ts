@@ -58,26 +58,17 @@ export * from './icons';
 // Asset helpers (public-folder URLs with BASE_URL handling)
 export { img, getAssetUrl, getRouteUrl } from './assets';
 
-// Theme — tenant-aware ThemeProvider (ported from the real RIAI shell)
-export { ThemeProvider, useTheme } from './theme';
-export {
-  defaultTheme,
-  reinventionTheme,
-  accentureTheme,
-  themes,
-  getThemeByTenant,
-  mergeThemeWithApiTokens,
-} from './theme';
-export type { UiThemeContextValue } from './theme';
+// Theme — simplified for Untitled UI foundation
+export { ThemeProvider, useTheme, themes, getTheme } from './theme';
 export type {
-  ApiThemeTokens,
-  ColorPalette,
-  TenantId,
   ThemeConfig,
   ThemeContextValue,
+  ThemeId,
   ThemeMode,
-  TypographyConfig,
 } from './theme';
+
+/** @deprecated Use ThemeId instead */
+export type { TenantId } from './theme';
 
 // Toasts — shell-wide notification stack (wired by CanvasProvider)
 export { ToastProvider, useToast } from './toast/ToastProvider';
