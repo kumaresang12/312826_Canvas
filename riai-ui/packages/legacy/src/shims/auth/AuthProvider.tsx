@@ -59,6 +59,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     error: null,
     login: () => shell.login?.(),
     logout: () => {
+      // RIAI-specific session cleanup (mirrors what web/AuthProvider did before the shim)
+      sessionStorage.removeItem('canvas-active-chat-tab');
+      try {
+        const raw = sessionStorage.getItem('canvas-session');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { state?: Record<string, unknown> };
+          if (parsed?.state) {
+            parsed.state.persistedTabs = [];
+            sessionStorage.setItem('canvas-session', JSON.stringify(parsed));
+          }
+        }
+      } catch { /* ignore */ }
       void shell.logout();
     },
     // The shell owns the session; nothing to refresh client-side.
