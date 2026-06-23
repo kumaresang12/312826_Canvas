@@ -8,8 +8,8 @@
  * No more ColorPalette objects or CSS variable injection from JS.
  */
 
-export type ThemeId = 'reinvention' | 'accenture' | string;
-export type ThemeMode = 'light' | 'dark';
+export type ThemeId = "reinvention" | "accenture" | string;
+export type ThemeMode = "light" | "dark";
 
 /**
  * Theme configuration — just metadata.

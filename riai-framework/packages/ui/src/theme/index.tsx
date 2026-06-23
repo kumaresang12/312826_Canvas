@@ -1,11 +1,24 @@
-import React, { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import '../styles/globals.css';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import "../styles/globals.css";
 
-import { getTheme } from './registry';
-import type { ThemeContextValue, ThemeId, ThemeMode } from './types';
+import { getTheme } from "./registry";
+import type { ThemeContextValue, ThemeId, ThemeMode } from "./types";
 
-export type { ThemeConfig, ThemeContextValue, ThemeId, ThemeMode, TenantId } from './types';
-export { getTheme, themes } from './registry';
+export type {
+  ThemeConfig,
+  ThemeContextValue,
+  ThemeId,
+  ThemeMode,
+  TenantId,
+} from "./types";
+export { getTheme, themes } from "./registry";
 
 /**
  * ThemeProvider — Simplified for Untitled UI Foundation
@@ -22,8 +35,8 @@ export { getTheme, themes } from './registry';
  * toggle attributes and let the stylesheet do the work.
  */
 
-const THEME_STORAGE_KEY = 'app-theme';
-const MODE_STORAGE_KEY = 'app-mode';
+const THEME_STORAGE_KEY = "app-theme";
+const MODE_STORAGE_KEY = "app-mode";
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
@@ -37,43 +50,45 @@ interface ThemeProviderProps {
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   children,
-  initialTheme = 'reinvention',
+  initialTheme = "reinvention",
   initialMode,
   defaultMode,
 }) => {
-  const startMode: ThemeMode = initialMode ?? defaultMode ?? 'light';
+  const startMode: ThemeMode = initialMode ?? defaultMode ?? "light";
 
   const [themeId, setThemeId] = useState<ThemeId>(() => {
-    if (typeof window !== 'undefined') {
-      return (localStorage.getItem(THEME_STORAGE_KEY) as ThemeId) || initialTheme;
+    if (typeof window !== "undefined") {
+      return (
+        (localStorage.getItem(THEME_STORAGE_KEY) as ThemeId) || initialTheme
+      );
     }
     return initialTheme;
   });
 
   const [mode, setMode] = useState<ThemeMode>(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== "undefined") {
       const stored = localStorage.getItem(MODE_STORAGE_KEY);
-      return stored === 'light' || stored === 'dark' ? stored : startMode;
+      return stored === "light" || stored === "dark" ? stored : startMode;
     }
     return startMode;
   });
 
   // Apply theme and mode to <html> element
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === "undefined") return;
 
     const root = document.documentElement;
 
     // Set data attributes that CSS selectors match against
-    root.setAttribute('data-theme', themeId);
-    root.setAttribute('data-mode', mode);
+    root.setAttribute("data-theme", themeId);
+    root.setAttribute("data-mode", mode);
 
     // Toggle dark mode classes
     // .dark-mode = Untitled UI convention (used in semantic-dark.css)
     // .dark = legacy compatibility (for existing components)
-    root.classList.toggle('dark-mode', mode === 'dark');
-    root.classList.toggle('dark', mode === 'dark');
-    root.classList.toggle('light', mode === 'light');
+    root.classList.toggle("dark-mode", mode === "dark");
+    root.classList.toggle("dark", mode === "dark");
+    root.classList.toggle("light", mode === "light");
 
     // Persist to localStorage
     localStorage.setItem(THEME_STORAGE_KEY, themeId);
@@ -89,7 +104,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   }, []);
 
   const toggleMode = useCallback(() => {
-    setMode((prev) => (prev === 'light' ? 'dark' : 'light'));
+    setMode((prev) => (prev === "light" ? "dark" : "light"));
   }, []);
 
   const contextValue: ThemeContextValue = {
@@ -100,7 +115,11 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     toggleMode,
   };
 
-  return <ThemeContext.Provider value={contextValue}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={contextValue}>
+      {children}
+    </ThemeContext.Provider>
+  );
 };
 
 /**
@@ -113,8 +132,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
 export const useTheme = (): ThemeContextValue => {
   const context = useContext(ThemeContext);
   if (!context) {
-    throw new Error('useTheme must be used within a ThemeProvider');
+    throw new Error("useTheme must be used within a ThemeProvider");
   }
   return context;
 };
-

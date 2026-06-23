@@ -32,10 +32,10 @@
   --riai-success: var(--color-text-success-primary);
 
   /* ── Legacy --color-* tokens (pre-Untitled UI) ── */
-  
+
   /* White/Black - SAME NAMES, no alias needed */
   /* --color-white and --color-black exist in neutral-palette.css */
-  
+
   /* Brand colors (teal/gold specific to Reinvention - deprecated) */
   --color-brand-teal: var(--color-brand-600);
   --color-brand-teal-hover: var(--color-brand-700);
@@ -75,7 +75,8 @@
   --color-sidebar-toggle-bg: var(--color-bg-primary_solid);
   --color-sidebar-toggle-icon: var(--color-white);
   --color-sidebar-toggle-border: rgba(255, 255, 255, 0.72);
-  --filter-icon-default: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%) hue-rotate(180deg);
+  --filter-icon-default: brightness(0) saturate(100%) invert(38%) sepia(0%)
+    saturate(0%) hue-rotate(180deg);
 
   /* Background colors */
   --color-bg-default: var(--color-bg-primary);
@@ -91,8 +92,18 @@
   --color-bg-overlay: rgba(0, 0, 0, 0.5); /* Keep literal */
   --color-canvas-header-bg: var(--color-bg-primary);
   --color-avatar-bg: var(--color-bg-secondary);
-  --color-bg-glow: radial-gradient(850px at 65% 45%, rgba(212, 244, 244, 0.6), rgba(232, 249, 249, 0.4) 50%, rgba(251, 251, 248, 0.95) 70%, #fbfbf8 100%); /* Keep literal */
-  --gradient-chat-send: linear-gradient(135deg, hsl(175, 45%, 55%), hsl(40, 60%, 60%)); /* Keep literal */
+  --color-bg-glow: radial-gradient(
+    850px at 65% 45%,
+    rgba(212, 244, 244, 0.6),
+    rgba(232, 249, 249, 0.4) 50%,
+    rgba(251, 251, 248, 0.95) 70%,
+    #fbfbf8 100%
+  ); /* Keep literal */
+  --gradient-chat-send: linear-gradient(
+    135deg,
+    hsl(175, 45%, 55%),
+    hsl(40, 60%, 60%)
+  ); /* Keep literal */
 
   /* Border colors */
   --color-border-default: var(--color-border-primary);
@@ -146,8 +157,16 @@
   --color-gradient-end: #d9a439;
   --color-reinvent-gradient-start: #46afb8;
   --color-reinvent-gradient-end: #d9a439;
-  --gradient-reinvent: linear-gradient(to right, var(--color-reinvent-gradient-start), var(--color-reinvent-gradient-end));
-  --gradient: linear-gradient(to right, var(--color-gradient-start), var(--color-gradient-end));
+  --gradient-reinvent: linear-gradient(
+    to right,
+    var(--color-reinvent-gradient-start),
+    var(--color-reinvent-gradient-end)
+  );
+  --gradient: linear-gradient(
+    to right,
+    var(--color-gradient-start),
+    var(--color-gradient-end)
+  );
 
   /* ── Non-color tokens (spacing, sizing, etc.) ──
      These stay as-is - no Untitled UI equivalents.

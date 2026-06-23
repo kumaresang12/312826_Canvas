@@ -19,9 +19,9 @@
      Tools: https://uicolors.app or https://www.tints.dev
      
      Pick your primary brand color for -600, then generate the full scale. */
-  
-  --color-brand-25:  rgb(250 250 250); /* lightest tint */
-  --color-brand-50:  rgb(245 245 245);
+
+  --color-brand-25: rgb(250 250 250); /* lightest tint */
+  --color-brand-50: rgb(245 245 245);
   --color-brand-100: rgb(235 235 235);
   --color-brand-200: rgb(220 220 220);
   --color-brand-300: rgb(200 200 200);

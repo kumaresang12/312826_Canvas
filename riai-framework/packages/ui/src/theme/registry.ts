@@ -12,18 +12,18 @@
  *  4. Done — no TypeScript color objects needed
  */
 
-import type { ThemeConfig, ThemeId } from './types';
+import type { ThemeConfig, ThemeId } from "./types";
 
 export const themes: Record<string, ThemeConfig> = {
   reinvention: {
-    id: 'reinvention',
-    name: 'Reinvention AI',
-    defaultMode: 'light',
+    id: "reinvention",
+    name: "Reinvention AI",
+    defaultMode: "light",
   },
   accenture: {
-    id: 'accenture',
-    name: 'Accenture',
-    defaultMode: 'light',
+    id: "accenture",
+    name: "Accenture",
+    defaultMode: "light",
   },
   // Add new clients here. See src/styles/themes/_template/README.md
 };
@@ -32,7 +32,7 @@ export const themes: Record<string, ThemeConfig> = {
  * Get theme config by ID. Falls back to 'reinvention' if not found.
  */
 export function getTheme(id: ThemeId): ThemeConfig {
-  return themes[id] ?? themes['reinvention'];
+  return themes[id] ?? themes["reinvention"];
 }
 
 /** @deprecated Use `getTheme()` instead */

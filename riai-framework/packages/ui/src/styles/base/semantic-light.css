@@ -6,12 +6,22 @@
    
    Shared across ALL themes — they just resolve to whatever the
    active brand palette provides. The brand palette itself is
-   defined in themes/*/light.css and changes per tenant.
-   
-   Based on Untitled UI semantic token system.
-   ============================================================ */
-
-:root {
+   defined in themes/*/
+light.css
+  and
+  changes
+  per
+  tenant.
+  Based
+  on
+  Untitled
+  UI
+  semantic
+  token
+  system.
+  ============================================================
+  */
+  :root {
   /* ── Text ── */
   --color-text-primary: var(--color-neutral-900);
   --color-text-primary_on-brand: var(--color-white);
