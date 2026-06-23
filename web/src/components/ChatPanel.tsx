@@ -788,7 +788,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     dismissNotification: dismissSecretNotification,
   } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
+  const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Agent");
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -834,14 +834,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [chatSessionId, inputText, setChatInputDraft]);
 
   useEffect(() => {
-    const nextAgent = initialAgent?.trim() || "Ask";
+    const nextAgent = initialAgent?.trim() || "Agent";
     if (!chatSessionId) {
       setSelectedAgent(nextAgent);
       return;
     }
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
     // When initialAgent is resolved from history (explicitly "Ask" or "Agent"), it takes
-    // precedence over the in-memory persisted value which may have been defaulted to "Ask"
+    // precedence over the in-memory persisted value which may have been defaulted to "Agent"
     // before history finished loading.
     const resolvedAgent =
       initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
