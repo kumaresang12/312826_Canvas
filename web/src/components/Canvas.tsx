@@ -109,6 +109,10 @@ interface CanvasProps {
   journeyStatus?: string;
   /** Called whenever the active canvas tab changes — true when it is a journey tab, false for marketplace/projects/etc. */
   onActiveTabChange?: (isJourneyTab: boolean, isAgentCreation: boolean) => void;
+  /** True when viewing a template in pending-approval state — hides edit/run/save toolbar buttons */
+  isTemplatePreview?: boolean;
+  /** Template name to display in the canvas heading and tab title during template preview */
+  templateName?: string;
 }
 
 /**
@@ -264,12 +268,14 @@ const Canvas: React.FC<CanvasProps> = ({
   onCloseChatTab,
   journeyStatus,
   onActiveTabChange,
+  isTemplatePreview = false,
+  templateName,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
     Record<string, JourneyExecutionTimingResponse | null>
   >({});
-  const defaultTitle = sessionTitle || "New tab";
+  const defaultTitle = (isTemplatePreview && templateName) ? templateName : (sessionTitle || "New tab");
   const [docTabs, setDocTabs] = useState<DocTab[]>(() => {
     // Read route state synchronously so the correct tab is active on the very
     // first render (avoids a flash of the journey canvas before the effect fires).
@@ -773,17 +779,29 @@ const Canvas: React.FC<CanvasProps> = ({
     };
   }, []);
 
-  // Keep the first/default tab title in sync with session title when it's the only tab (only when title actually changes)
+  // Keep the first/default tab title in sync with session title when it's the only tab.
+  // Do NOT overwrite with "New tab" when the tab already has a chatSessionId bound —
+  // that happens momentarily when clearCanvasSession() is called on + new tab click.
   useEffect(() => {
     if (lastSyncedTitleRef.current === defaultTitle) return;
     lastSyncedTitleRef.current = defaultTitle;
     setDocTabs((prev) => {
       if (prev.length === 1 && prev[0].id === "default") {
+        // Guard: if the tab is already bound to a session, don't overwrite its
+        // title with the "New tab" fallback (clearCanvasSession side-effect).
+        // When clearCanvasSession() fires on + new tab click, session.title
+        // clears and defaultTitle momentarily becomes "New tab". Don't overwrite
+        // the already-bound tab's title in that case.
+        if (prev[0].chatSessionId && defaultTitle === "New tab") {
+          return prev;
+        }
         return [
           {
             id: "default",
             title: defaultTitle,
-            chatSessionId: prev[0].chatSessionId ?? activeChatSessionId,
+            // Prefer the live activeChatSessionId so the tab stays bound to the
+            // correct chat when navigating between templates.
+            chatSessionId: activeChatSessionId ?? prev[0].chatSessionId,
           },
         ];
       }
@@ -3005,6 +3023,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeJourneyHeaderTitle = (() => {
+    if (isTemplatePreview && templateName) return templateName;
     const draftJourneyTitle = journeyDocument?.journey_title?.trim();
     if (draftJourneyTitle) return draftJourneyTitle;
 
@@ -3376,6 +3395,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             }
                             isReadOnly={isReadOnly}
                             isCollabChat={isCollabChat}
+                            isTemplatePreview={isTemplatePreview}
                             journeyRunStarted={journeyRunStarted}
                             chatSessionId={activeChatSessionId}
                             projectId={sessionProjectId}

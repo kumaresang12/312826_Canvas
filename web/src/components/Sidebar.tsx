@@ -186,7 +186,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
   const visibleRecentChats = recentChats.filter(
     (chat) =>
-      chat.created_from !== "worklist" && chat.type !== "collab-chat",
+      chat.created_from !== "worklist" &&
+      chat.created_from !== "journey_template_save" &&
+      chat.type !== "collab-chat",
   );
   const [archivedProjects, setArchivedProjects] = useState<ListProjectItem[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
@@ -1643,7 +1645,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                         const projectChats = recentChats.filter(
                           (c): c is ChatSessionData & { chat_id: string } =>
                             Boolean(c.chat_id) &&
-                            c.project_id === project.project_id,
+                            c.project_id === project.project_id &&
+                            c.created_from !== "journey_template_save",
                         );
                         const isExpanded =
                           expandedProjectIds[project.project_id] ?? false;

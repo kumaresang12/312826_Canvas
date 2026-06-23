@@ -212,6 +212,10 @@ interface UseSessionReturn {
   setSessionJourneyId: (journeyId: string) => void;
 }
 
+// Tracks which chatIds have already shown their welcome message this page load.
+// Module-level so it resets on hard refresh but survives tab switches / remounts.
+const _welcomeShownThisLoad = new Set<string>();
+
 /**
  * Hook for managing chat sessions
  * Handles initialization, resumption, and state management
@@ -3165,21 +3169,18 @@ export const useSession = (
     cancelRequest,
   ]);
 
-  // Inject welcome message for template sessions on first load.
-  // No message-count guard — template chats have all their messages filtered
-  // out (type=template_context), so messages is always empty on arrival.
-  const welcomeMessageTriggeredRef = useRef(false);
+  // Inject welcome message for template sessions on first load only.
+  // Module-level Set means it fires once per page load, not once ever.
   useEffect(() => {
     const welcomeMessage = locationState?.welcomeMessage;
-    if (
-      !welcomeMessage ||
-      status !== "ready" ||
-      !session?.sessionId ||
-      welcomeMessageTriggeredRef.current
-    ) {
+    const chatId = session?.sessionId;
+    if (!welcomeMessage || status !== "ready" || !chatId) {
       return;
     }
-    welcomeMessageTriggeredRef.current = true;
+    if (_welcomeShownThisLoad.has(chatId)) {
+      return;
+    }
+    _welcomeShownThisLoad.add(chatId);
     addAssistantMessageOnly(welcomeMessage);
   }, [status, session?.sessionId, locationState?.welcomeMessage, addAssistantMessageOnly]);
 
