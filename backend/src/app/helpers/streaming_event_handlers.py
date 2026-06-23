@@ -865,7 +865,7 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
     return events, state
 
 
-def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+async def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     content = event_data.get("content")
     # Return early if there's no content; avoid emitting "None" to the stream
