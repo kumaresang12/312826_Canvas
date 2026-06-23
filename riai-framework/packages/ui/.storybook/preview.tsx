@@ -1,34 +1,93 @@
-import React from 'react';
-import type { Preview } from '@storybook/react';
-import { ThemeProvider } from '../src/theme';
+import React, { useEffect } from "react";
+import type { Preview } from "@storybook/react";
+import { ThemeProvider, useTheme } from "../src/theme";
 
-// Load the design tokens + reset so all components get the right CSS variables.
-// ThemeProvider sets data-theme on <html> and injects styles.css automatically.
+// Decorator that wires Storybook theme/mode controls to ThemeProvider
+const ThemeWrapper = ({ children, context }: any) => {
+  const storybookTheme = context.globals.theme || "reinvention";
+  const storybookMode = context.globals.mode || "light";
+
+  return (
+    <ThemeProvider initialTheme={storybookTheme} initialMode={storybookMode}>
+      <ThemeSynchronizer theme={storybookTheme} mode={storybookMode}>
+        <div
+          style={{
+            padding: "2rem",
+            minHeight: "100vh",
+            background: "var(--color-bg-primary)",
+            color: "var(--color-text-primary)",
+            fontFamily: "var(--font-body)",
+          }}
+        >
+          {children}
+        </div>
+      </ThemeSynchronizer>
+    </ThemeProvider>
+  );
+};
+
+// Inner component that syncs Storybook controls → ThemeProvider
+const ThemeSynchronizer = ({ children, theme, mode }: any) => {
+  const { setTheme, setMode } = useTheme();
+
+  useEffect(() => {
+    setTheme(theme);
+  }, [theme, setTheme]);
+
+  useEffect(() => {
+    setMode(mode);
+  }, [mode, setMode]);
+
+  return <>{children}</>;
+};
+
 const preview: Preview = {
   decorators: [
-    (Story) => (
-      <ThemeProvider initialTenant="default" initialMode="light">
-        <div style={{ padding: '2rem', minHeight: '100vh', background: 'var(--color-bg-default)' }}>
-          <Story />
-        </div>
-      </ThemeProvider>
+    (Story, context) => (
+      <ThemeWrapper context={context}>
+        <Story />
+      </ThemeWrapper>
     ),
   ],
   globalTypes: {
     theme: {
-      name: 'Theme',
-      description: 'Switch between light and dark mode',
-      defaultValue: 'light',
+      name: "Client Theme",
+      description: "Switch between client brand themes",
+      defaultValue: "reinvention",
       toolbar: {
-        icon: 'circlehollow',
-        items: ['light', 'dark'],
+        icon: "paintbrush",
+        items: [
+          { value: "reinvention", title: "Reinvention AI", icon: "circle" },
+          { value: "accenture", title: "Accenture", icon: "circlehollow" },
+        ],
         showName: true,
+        dynamicTitle: true,
+      },
+    },
+    mode: {
+      name: "Mode",
+      description: "Switch between light and dark mode",
+      defaultValue: "light",
+      toolbar: {
+        icon: "contrast",
+        items: [
+          { value: "light", title: "Light", icon: "sun" },
+          { value: "dark", title: "Dark", icon: "moon" },
+        ],
+        showName: true,
+        dynamicTitle: true,
       },
     },
   },
   parameters: {
     backgrounds: { disable: true },
-    layout: 'fullscreen',
+    layout: "fullscreen",
+    controls: {
+      matchers: {
+        color: /(background|color)$/i,
+        date: /Date$/i,
+      },
+    },
   },
 };
 
