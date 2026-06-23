@@ -80,14 +80,11 @@ export function useJourneyExecutionReconnect({
         onTimingFetched(journeyId, timing);
 
         const isInProgress = timing.status === "execution_started";
-        const stepExecution = timing.step_execution ?? [];
-        const hasIncompleteStep =
-          stepExecution.length === 0 ||
-          stepExecution.some((s) => s.status !== "completed");
 
-        if (!isInProgress || !hasIncompleteStep) return;
+        if (!isInProgress) return;
 
         // Preload visualizations for steps already completed in the timing snapshot.
+        const stepExecution = timing.step_execution ?? [];
         const alreadyCompletedUuids = stepExecution
           .filter((s) => s.status === "completed" && UUID_RE.test(s.step_id))
           .map((s) => s.step_id);

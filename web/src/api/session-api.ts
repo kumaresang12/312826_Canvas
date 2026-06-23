@@ -4274,7 +4274,6 @@ export async function reconnectJourneyStream(
   source: "canvas" | "chat_panel",
   signal?: AbortSignal,
 ): Promise<Response> {
-  const token = getAccessToken();
   return authFetch(
     `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/stream/reconnect`,
     {
@@ -4282,8 +4281,8 @@ export async function reconnectJourneyStream(
       headers: {
         Accept: "text/event-stream",
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
+      credentials: "include",
       body: JSON.stringify({ source }),
       signal,
     },
