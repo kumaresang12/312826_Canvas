@@ -1,5 +1,5 @@
-import { Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
+import { LuCalendar } from "react-icons/lu";
 
 export type TemplateStatusBarStatus =
   | "Published"
@@ -60,51 +60,48 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
         : null;
 
   return (
-    <div className="flex items-center justify-between px-6 py-3 bg-white border-t border-border-subtle shadow-[0_-2px_8px_rgba(0,0,0,0.06)] shrink-0">
-      <div className="flex items-center gap-3 min-w-0">
-        <Typography
-          variant="body-sm"
-          className="font-semibold text-text-primary truncate max-w-[320px]"
-        >
-          {templateName} Template
-        </Typography>
-        <span
-          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${chipStyle}`}
-        >
-          {templateStatus}
-        </span>
-      </div>
-
-      <div className="flex items-center gap-4 shrink-0">
+    <div className="flex items-center justify-between px-6 py-4 bg-white border-t border-border-subtle shadow-[0_-2px_8px_rgba(0,0,0,0.06)] shrink-0">
+      {/* Left: two rows */}
+      <div className="flex flex-col gap-1 min-w-0">
+        {/* Row 1: template name (black, 14px) + status chip */}
         <div className="flex items-center gap-2">
-          {creatorName && (
-            <Typography variant="body-sm" className="text-text-secondary">
-              {creatorName}
-            </Typography>
-          )}
-          {formattedDate && (
-            <Typography variant="body-sm" className="text-text-secondary">
-              · Created on: {formattedDate}
-            </Typography>
-          )}
-          <Typography
-            variant="body-sm"
-            className="text-text-secondary cursor-pointer underline ml-1"
-          >
-            View Details »
-          </Typography>
+          <span className="text-sm font-semibold text-[#000000] truncate max-w-[400px]">
+            {templateName} Template
+          </span>
+          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${chipStyle}`}>
+            {templateStatus}
+          </span>
         </div>
 
-        {withdrawAction?.handler && (
-          <button
-            type="button"
-            onClick={withdrawAction.handler}
-            className="px-4 py-2 rounded-lg border border-border-default text-text-primary bg-white hover:bg-bg-subtle text-sm font-medium transition-colors"
-          >
-            {withdrawAction.label}
-          </button>
-        )}
+        {/* Row 2: creator · date · View Details (11px, muted) */}
+        <div className="flex items-center gap-1 text-[11px] text-[#6b7280]">
+          {creatorName && (
+            <>
+              <span>{creatorName}</span>
+              <span className="mx-1">·</span>
+            </>
+          )}
+          {formattedDate && (
+            <>
+              <LuCalendar className="w-3 h-3 shrink-0" />
+              <span className="ml-0.5">Created on: {formattedDate}</span>
+              <span className="mx-1">·</span>
+            </>
+          )}
+          <span className="cursor-pointer underline">View Details »</span>
+        </div>
       </div>
+
+      {/* Right: withdraw button — white fill, dark border */}
+      {withdrawAction?.handler && (
+        <button
+          type="button"
+          onClick={withdrawAction.handler}
+          className="ml-6 shrink-0 px-4 py-2 rounded-lg bg-white border border-[#1a1a1a] text-[#1a1a1a] text-sm font-medium hover:bg-gray-50 transition-colors whitespace-nowrap"
+        >
+          {withdrawAction.label}
+        </button>
+      )}
     </div>
   );
 };

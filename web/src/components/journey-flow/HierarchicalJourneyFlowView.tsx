@@ -200,6 +200,8 @@ interface HierarchicalJourneyFlowViewProps {
   onSaveJourney?: () => void;
   isReadOnly?: boolean;
   isCollabChat?: boolean;
+  /** True when viewing a template in pending-approval state — hides edit/run/save toolbar buttons */
+  isTemplatePreview?: boolean;
   journeyRunStarted?: boolean;
   chatSessionId?: string;
   projectId?: string;
@@ -218,6 +220,8 @@ interface HierarchicalJourneyFlowViewProps {
     stepTitle: string;
   }) => void;
 }
+
+const TemplatePreviewContext = createContext(false);
 
 interface PhaseCardProps {
   phase: StrategyFlowPhase;
@@ -1413,6 +1417,8 @@ const StepStatusBadge: React.FC<{
   definitionStatus?: string;
   hasAgent?: boolean;
 }> = ({ status, definitionStatus }) => {
+  const isTemplatePreview = useContext(TemplatePreviewContext);
+  if (isTemplatePreview) return null;
   const ns = typeof status === "string" ? status.trim().toLowerCase() : "";
   const nds =
     typeof definitionStatus === "string"
@@ -2124,14 +2130,18 @@ const StepItem: React.FC<StepItemProps> = ({
             </span>{" "}
             Steps
           </span>
-          <span className="text-[var(--color-text-muted)]">|</span>
-          <span className="flex items-center gap-1.5">
-            <span
-              className="w-3 h-3 rounded-full"
-              style={{ backgroundColor: "#C3D3D5" }}
-            />
-            {statusText}
-          </span>
+          {!useContext(TemplatePreviewContext) && (
+            <>
+              <span className="text-[var(--color-text-muted)]">|</span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="w-3 h-3 rounded-full"
+                  style={{ backgroundColor: "#C3D3D5" }}
+                />
+                {statusText}
+              </span>
+            </>
+          )}
         </div>
 
         {(showStepAddButton || showPlusOnHover) && !showAddActivityInput && (
@@ -2334,24 +2344,28 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
               />
               {activitiesCount} {activitiesCount === 1 ? 'Activity' : 'Activities'}
             </span>
-            <span
-              style={{
-                color: colorWithOpacity(phaseStyles.primaryColor, 0.25),
-              }}
-            >
-              |
-            </span>
-            <span className="flex items-center gap-1">
-              <span
-                className="rounded-full"
-                style={{
-                  width: "0.5rem",
-                  height: "0.5rem",
-                  backgroundColor: "#C3D3D5",
-                }}
-              />
-              {statusText}
-            </span>
+            {!useContext(TemplatePreviewContext) && (
+              <>
+                <span
+                  style={{
+                    color: colorWithOpacity(phaseStyles.primaryColor, 0.25),
+                  }}
+                >
+                  |
+                </span>
+                <span className="flex items-center gap-1">
+                  <span
+                    className="rounded-full"
+                    style={{
+                      width: "0.5rem",
+                      height: "0.5rem",
+                      backgroundColor: "#C3D3D5",
+                    }}
+                  />
+                  {statusText}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -4725,6 +4739,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onSaveJourney,
   isReadOnly: _isReadOnly = false,
   isCollabChat = false,
+  isTemplatePreview = false,
   journeyRunStarted = false,
   chatSessionId,
   projectId,
@@ -4944,6 +4959,19 @@ const HierarchicalJourneyFlowView: React.FC<
       onShowNotificationToast?.({
         title: "Publish failed",
         message: "Template name and description are required.",
+        variant: "error",
+      });
+      return;
+    }
+
+    if (
+      existingTemplateNames.some(
+        (n) => n.toLowerCase() === templateName.toLowerCase(),
+      )
+    ) {
+      onShowNotificationToast?.({
+        title: "Duplicate template name",
+        message: "A template with this name already exists. Please rename it and try again.",
         variant: "error",
       });
       return;
@@ -5438,10 +5466,17 @@ const HierarchicalJourneyFlowView: React.FC<
     return map;
   }, [currentDocument.phases]);
 
-  // True when journeyStatus prop is already "APPROVED" (e.g. reopening an approved journey)
+  // True when journeyStatus prop indicates plan was approved (including post-approval execution states)
+  const _POST_APPROVAL_STATUSES = new Set([
+    "approved",
+    "execution_started",
+    "execution_completed",
+    "execution_failed",
+    "partially_executed",
+  ]);
   const isStaticallyApproved =
     typeof journeyStatus === "string" &&
-    journeyStatus.trim().toLowerCase() === "approved";
+    _POST_APPROVAL_STATUSES.has(journeyStatus.trim().toLowerCase());
 
   const isJourneyApproved = isStaticallyApproved || isPlanApprovedInSession;
 
@@ -6148,6 +6183,7 @@ const HierarchicalJourneyFlowView: React.FC<
   }
 
   return (
+    <TemplatePreviewContext.Provider value={isTemplatePreview}>
     <StepMenuContext.Provider
       value={{ openMenuKey: openStepMenuKey, setOpenMenuKey: setOpenStepMenuKey }}
     >
@@ -6206,67 +6242,71 @@ const HierarchicalJourneyFlowView: React.FC<
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
-            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Project Settings"}>
-              <button
-                className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
-                disabled={isCollabChat}
-                onClick={() => onFileExplorerClick?.()}
-              >
-                <img
-                  src={img("file-explorer-journey.svg")}
-                  alt="Project Settings"
-                  className="w-5 h-5"
-                />
-              </button>
-            </AppTooltip>
+          {!isTemplatePreview && (
+            <>
+              <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
+                <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Project Settings"}>
+                  <button
+                    className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                    disabled={isCollabChat}
+                    onClick={() => onFileExplorerClick?.()}
+                  >
+                    <img
+                      src={img("file-explorer-journey.svg")}
+                      alt="Project Settings"
+                      className="w-5 h-5"
+                    />
+                  </button>
+                </AppTooltip>
 
-            <div className="w-px h-6 bg-[var(--color-border-default)]" />
+                <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Save"}>
-              <button
-                className={`p-2.5 transition-colors ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
-                disabled={isCollabChat}
-                onClick={() => onSaveJourney?.()}
-              >
-                <img
-                  src={img("journey-save.svg")}
-                  alt="Save"
-                  className="w-5 h-5"
-                />
-              </button>
-            </AppTooltip>
+                <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Save"}>
+                  <button
+                    className={`p-2.5 transition-colors ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                    disabled={isCollabChat}
+                    onClick={() => onSaveJourney?.()}
+                  >
+                    <img
+                      src={img("journey-save.svg")}
+                      alt="Save"
+                      className="w-5 h-5"
+                    />
+                  </button>
+                </AppTooltip>
 
-            <div className="w-px h-6 bg-[var(--color-border-default)]" />
+                <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "More Options"}>
-              <button
-                ref={moreOptionsButtonRef}
-                className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
-                disabled={isCollabChat}
-                aria-haspopup="menu"
-                aria-expanded={isHeaderMenuOpen}
-                onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
-              >
-                <img
-                  src={img("journey-vertical.svg")}
-                  alt=""
-                  className="w-5 h-5"
-                />
-              </button>
-            </AppTooltip>
-          </div>
+                <AppTooltip content={isCollabChat ? "Not available in collab chat" : "More Options"}>
+                  <button
+                    ref={moreOptionsButtonRef}
+                    className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                    disabled={isCollabChat}
+                    aria-haspopup="menu"
+                    aria-expanded={isHeaderMenuOpen}
+                    onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
+                  >
+                    <img
+                      src={img("journey-vertical.svg")}
+                      alt=""
+                      className="w-5 h-5"
+                    />
+                  </button>
+                </AppTooltip>
+              </div>
 
-          <HeaderMoreOptionsMenu
-            isOpen={isHeaderMenuOpen}
-            onClose={() => setIsHeaderMenuOpen(false)}
-            triggerRef={moreOptionsButtonRef}
-            onPublishTemplate={openPublishTemplateDialog}
-            isPublishingTemplate={isPublishingTemplate}
-          />
+              <HeaderMoreOptionsMenu
+                isOpen={isHeaderMenuOpen}
+                onClose={() => setIsHeaderMenuOpen(false)}
+                triggerRef={moreOptionsButtonRef}
+                onPublishTemplate={openPublishTemplateDialog}
+                isPublishingTemplate={isPublishingTemplate}
+              />
+            </>
+          )}
 
           {/* Run Button - enabled only for approved journey with selected steps */}
-          <AppTooltip
+          {!isTemplatePreview && <AppTooltip
             content={
               isCollabChat
                 ? "Run isn't available in shared / read-only view."
@@ -6315,7 +6355,7 @@ const HierarchicalJourneyFlowView: React.FC<
             >
               Run
             </button>
-          </AppTooltip>
+          </AppTooltip>}
         </div>
       </div>
 
@@ -6532,7 +6572,7 @@ const HierarchicalJourneyFlowView: React.FC<
       {/* Bottom Toolbar - Zoom Controls */}
       {activeTab === "Journey" && (
         <>
-          <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />
+          {!isTemplatePreview && <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />}
           <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
             {/* Zoom and Pan Controls Group */}
             <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
@@ -6676,14 +6716,15 @@ const HierarchicalJourneyFlowView: React.FC<
         onGoToMyTemplates={handleGoToMyTemplates}
       />
 
-      {/* Journey Elapsed Timer – always visible bottom-right */}
-      {journeyId && (
+      {/* Journey Elapsed Timer – hidden in template preview */}
+      {journeyId && !isTemplatePreview && (
         <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
           <JourneyElapsedTimer journeyId={journeyId} journeyTiming={journeyTiming} isExecutionCompleted={isAllStepsCompleted} />
         </div>
       )}
     </div>
     </StepMenuContext.Provider>
+    </TemplatePreviewContext.Provider>
   );
 };
 
