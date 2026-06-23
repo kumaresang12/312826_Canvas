@@ -1,0 +1,50 @@
+{
+  "name": "construct-ui",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "postbuild": "node scripts/bundle-stats.mjs",
+    "preview": "vite preview --port 3000",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "canvas": "tsx ../riai-framework/packages/cli/src/index.ts",
+    "predev": "node scripts/sync-public-assets.mjs",
+    "prebuild": "node scripts/sync-public-assets.mjs"
+  },
+  "comment": "@riai/canvas-* are NOT npm/workspace deps here — construct-ui resolves them from the sibling riai-framework source via Vite aliases (vite.config.ts) + tsconfig paths. This is the in-repo product/framework split (spec/canvas-riai-separation-plan.md §4). @module-federation/runtime is @riai/canvas-shell's only non-@riai/canvas-* runtime dep, so the aliased shell source needs it installed here.",
+  "dependencies": {
+    "@module-federation/runtime": "^2.5.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@testing-library/user-event": "^14.5.2",
+    "@types/node": "^22.19.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.1",
+    "@vitest/coverage-v8": "^2.1.0",
+    "autoprefixer": "^10.4.20",
+    "jsdom": "^25.0.1",
+    "postcss": "^8.4.47",
+    "sass": "^1.97.2",
+    "tailwindcss": "^3.4.14",
+    "typescript": "^5.5.3",
+    "vite": "^6.0.0",
+    "tsx": "^4.19.0",
+    "vitest": "^2.1.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
