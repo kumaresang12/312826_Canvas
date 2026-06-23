@@ -158,6 +158,7 @@ export default defineConfig({
     },
   },
   build: {
+    target: 'esnext',
     manifest: true,
     modulePreload: false,
     commonjsOptions: {
