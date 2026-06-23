@@ -11,10 +11,15 @@ data:
   # These values are substituted from SSM during deployment using envsubst
   # The config.js file is mounted into nginx and loaded by index.html
   config.js: |
+    window.__CANVAS_CONFIG__ = {
+      VITE_CANVAS_AUTH: "bff-cookie",
+      VITE_CANVAS_API_URL: "${ENVIRONMENT_URL}/riai/canvas-backend",
+    };
     window.__RIAI_CONFIG__ = {
       VITE_ENVIRONMENT_URL: "${ENVIRONMENT_URL}",
       VITE_API_BASE_URL: "${ENVIRONMENT_URL}/riai/canvas-backend",
       VITE_EM_API_BASE_URL: "${ENVIRONMENT_URL}/riai/canvas-em-backend",
+      VITE_OPA_URL: "${ENVIRONMENT_URL}/api/security-api",
       VITE_NOTIFICATION_API_URL: "${ENVIRONMENT_URL}/riai/notification-service",
       VITE_NOTIFICATION_WS_URL: "${ENVIRONMENT_URL}/riai/notification-service/ws/v1/notifications",
       VITE_TOOLS_URL: "${ENVIRONMENT_URL}/riai/tools",
@@ -25,6 +30,6 @@ data:
       VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/construct-ui/auth/logout",
       VITE_USE_PKCE: "${VITE_USE_PKCE}",
       VITE_KEYCLOAK_IDENTITY_PROVIDER: "${VITE_KEYCLOAK_IDENTITY_PROVIDER}",
-      VITE_BASE_PATH: "/riai/construct-ui",
+      VITE_BASE_PATH: "/riai/canvas-web",
       VITE_COLLAB_WS_URL: "${ENVIRONMENT_URL}/riai/canvas-collab"
     };

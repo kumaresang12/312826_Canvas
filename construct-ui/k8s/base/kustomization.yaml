@@ -22,6 +22,6 @@ labels:
     includeSelectors: true
 
 images:
-  - name: reinvention-ai/construct-ui
-    newName: reinvention-ai/construct-ui
+  - name: reinvention-ai/canvas-web
+    newName: reinvention-ai/canvas-web
     newTag: latest

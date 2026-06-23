@@ -51,7 +51,7 @@ spec:
 
       containers:
         - name: nginx
-          image: reinvention-ai/construct-ui:latest
+          image: reinvention-ai/canvas-web:latest
           imagePullPolicy: Always
           ports:
             - name: http

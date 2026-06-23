@@ -67,9 +67,10 @@ const ShellHome: React.FC = () => {
  *
  * If the plugin has no themeTokens the wrapper is a pass-through — zero cost.
  */
-const PluginLoading: React.FC = () => (
-  <div style={{ padding: 24, fontSize: 14, color: 'var(--riai-text-secondary)' }}>Loading…</div>
-);
+const PluginLoading: React.FC = () => {
+  return null;
+  // return <div style={{ padding: 24, fontSize: 14, color: 'var(--riai-text-secondary)' }}>Loading…</div>
+}
 
 const PluginScopeWrapper: React.FC<{
   Component: React.ComponentType;
