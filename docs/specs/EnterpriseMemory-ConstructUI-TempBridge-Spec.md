@@ -183,6 +183,7 @@ This temp bridge is removed — and these exact changes reverted — when ALL of
 
 At that point:
 - Remove `@originjs/vite-plugin-federation` from `construct-ui/package.json`
-- Remove the federation plugin block from `construct-ui/vite.config.ts`
+- Remove the `federationPlugin` block and its import from `construct-ui/vite.config.ts`
+- Remove `build.target: 'esnext'` from `construct-ui/vite.config.ts` — it was added solely because MF v1 generates top-level `await importShared(...)` which requires `esnext`; without the plugin it is no longer needed and Vite's default target can be restored
 - Remove `construct-ui/src/federation.d.ts`
 - The `stubFederationRemotes` plugin and `FEDERATION_REMOTES` const can be deleted entirely (no longer needed)
