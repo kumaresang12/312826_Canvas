@@ -906,11 +906,20 @@ def reconcile_put_draft_update_flow(
                 remapped_depends.append(request_id_to_final_id.get(dep_text, dep_text))
             final_step["dependsOn"] = remapped_depends
 
-    # Preserve nested phase/subPhase structure from generated payload when present.
+    # Preserve nested phase/subPhase structure.  Prefer the phases from the requested
+    # (PUT) payload when it carries a richer multi-subphase arrangement: the generated
+    # payload is produced by convert_flow_to_workflow_definition which collapses every
+    # phase into a single synthetic subphase, destroying any explicit multi-subphase
+    # layout the user built.
+    _req_phases_raw = [p for p in list(requested_norm.get("phases") or []) if isinstance(p, dict)]
+    _gen_phases_raw = [p for p in list(generated_norm.get("phases") or []) if isinstance(p, dict)]
+    _has_multi_subphases_in_requested = any(
+        len([sp for sp in list(p.get("subPhases") or []) if isinstance(sp, dict)]) > 1
+        for p in _req_phases_raw
+    )
     requested_phases = [
         copy.deepcopy(phase)
-        for phase in list(generated_norm.get("phases") or [])
-        if isinstance(phase, dict)
+        for phase in (_req_phases_raw if _has_multi_subphases_in_requested else _gen_phases_raw)
     ]
     has_any_subphases = any(
         isinstance(phase.get("subPhases"), list) and len(phase.get("subPhases")) > 0
@@ -988,6 +997,21 @@ def reconcile_put_draft_update_flow(
                 ):
                     requested_nested_id = requested_nested_step.get("id")
                     if requested_nested_id is None:
+                        # New step added via frontend — find the matching final_step by title
+                        # since new steps have no id in the requested payload.
+                        step_title_key = _normalize_text(_extract_step_name(requested_nested_step))
+                        matched_new_step = next(
+                            (s for s in final_steps
+                             if _normalize_text(_extract_step_name(s)) == step_title_key
+                             and str(s.get("id") or "") not in used_final_ids),
+                            None,
+                        )
+                        if not matched_new_step:
+                            continue
+                        nested_step_out = copy.deepcopy(matched_new_step)
+                        nested_step_out["order"] = nested_order
+                        subphase_out["steps"].append(nested_step_out)
+                        used_final_ids.add(str(matched_new_step.get("id") or ""))
                         continue
                     mapped_id = generated_id_to_final_id.get(str(requested_nested_id)) or request_id_to_final_id.get(
                         str(requested_nested_id), str(requested_nested_id)
@@ -2499,7 +2523,7 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
     def step_desc(s: dict | None) -> str:
         if not isinstance(s, dict):
             return ""
-        return str(s.get("stepDescription") or s.get("description") or "").strip()
+        return str(s.get("stepDescription") or s.get("description") or s.get("step_description") or "").strip()
 
     def step_pos(s: dict | None) -> str:
         if not isinstance(s, dict):
