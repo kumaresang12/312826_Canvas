@@ -699,6 +699,11 @@ pnpm dev
 
 ## 10. Out of Scope / Follow-up Work
 
+0. **Remove the temporary MF v1 bridge in `construct-ui`** — a temporary wiring ([EnterpriseMemory-ConstructUI-TempBridge-Spec.md](./EnterpriseMemory-ConstructUI-TempBridge-Spec.md)) was added to unblock Enterprise Memory in construct-ui while this migration is in progress. Once this migration is complete and EM is confirmed loading via `@module-federation/runtime`, remove the bridge as part of this migration's final PR or the immediately-following cleanup:
+   - Remove `@originjs/vite-plugin-federation` from `construct-ui/package.json`
+   - Remove the `federationPlugin` block and its import from `construct-ui/vite.config.ts`
+   - Delete `construct-ui/src/federation.d.ts`
+
 1. **Delete `web/src/micro-frontends/`** — separate PR once EM is confirmed working in the new shell.
 
 2. **Publish `@riai/canvas-contracts`, `@riai/canvas-federation`, `@riai/contracts`** — `file:` references work locally but break in CI for teams without all repos checked out. The `riai-framework` root already has a `publish:packages` script. Once published, all `file:` references are replaced with versioned package references.

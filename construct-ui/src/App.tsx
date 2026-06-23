@@ -35,6 +35,7 @@ export function App() {
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
       <CanvasProvider
         branding={{ appName: 'Reinvention AI' }}
+        splash={<></>}
         auth={{
           autoLogin: false,
           loginPath: '/',
