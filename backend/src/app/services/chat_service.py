@@ -779,7 +779,7 @@ def update_journey_step_status(
     step_identifier: str | int | None,
     status: str,
     journey_id: UUID | None = None,
-) -> Tuple[UUID | None, str | None, str | None]:
+) -> tuple[UUID | None, str | None, str | None]:
     """Persist per-step execution status in latest draft flow_json, and additionally in JourneyStepExecution."""
     if status not in _VALID_STEP_EXECUTION_STATUSES:
         logger.warning("Ignoring invalid step status: %s", status)
