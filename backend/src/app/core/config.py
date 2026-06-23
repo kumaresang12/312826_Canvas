@@ -134,6 +134,40 @@ class Settings(BaseSettings):
         description="Comma-separated API keys allowed for docs and OpenAPI access",
     )
 
+    # OPA (Open Policy Agent) settings
+    opa_url: str = Field(
+        default="",
+        description=(
+            "Base URL of the OPA server (e.g. http://opa:8181). "
+            "Leave empty to disable OPA and use the in-process fallback policy."
+        ),
+    )
+    opa_project_decision_path: str = Field(
+        default="v1/policies/decide",
+        description=(
+            "Authorization decision path appended to opa_url. Use "
+            "v1/policies/decide for the security-api BFF "
+            "(/api/security-api/v1/policies/decide). For direct OPA, set "
+            "authz/v1/decision/decision (the /v1/data/ prefix is added "
+            "automatically)."
+        ),
+    )
+    opa_request_timeout_seconds: float = Field(
+        default=1.5,
+        description="HTTP timeout when calling OPA for an authorization decision.",
+    )
+    opa_project_roles_path: str = Field(
+        default="v1/tenants/{tenant_id}/product_rules/canvas",
+        description=(
+            "OPA data path appended to opa_url for Canvas product policy data "
+            "that contains access_context.project.roles definitions. "
+            "Supports {tenant_id} placeholder substitution."
+        ),
+    )
+    opa_project_roles_cache_ttl_seconds: float = Field(
+        default=300.0,
+        description="In-memory cache TTL for OPA project role catalog lookups.",
+    )
     # MinIO settings
     minio_endpoint: str = Field(
         default="", description="MinIO server endpoint"
