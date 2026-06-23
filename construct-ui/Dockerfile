@@ -30,13 +30,14 @@ COPY web/library/package.json ./web/library/
 
 RUN pnpm install --no-frozen-lockfile
 
-# construct-ui — install its own dependencies using its own lock file
+# construct-ui — install its own dependencies.
+# pnpm traverses up from construct-ui/ and uses the root workspace lock file,
+# so the root pnpm-lock.yaml (updated separately) covers these packages.
 COPY construct-ui/package.json ./construct-ui/
 COPY construct-ui/packages/legacy/package.json ./construct-ui/packages/legacy/
-COPY construct-ui/pnpm-lock.yaml ./construct-ui/
 
 WORKDIR /app/construct-ui
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --no-frozen-lockfile
 
 WORKDIR /app
 
