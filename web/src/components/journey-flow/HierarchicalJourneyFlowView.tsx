@@ -199,6 +199,18 @@ interface HierarchicalJourneyFlowViewProps {
   isReadOnly?: boolean;
   isCollabChat?: boolean;
   journeyRunStarted?: boolean;
+  /** True while IH has reported journey_run_started and NOT yet journey_run_paused/completed/failed. Drives the Pause button. */
+  journeyIsRunning?: boolean;
+  journeyRunPaused?: boolean;
+  /**
+   * True from when the user clicks Pause until IH confirms via journey_run_paused
+   * SSE event.  Covers the gap where the HTTP OK returned but IH is still
+   * finishing the current step.  Shows "Pausing…" and disables the button.
+   */
+  journeyPauseRequested?: boolean;
+  onJourneyAction?: (action: 'pause' | 'resume') => Promise<void>;
+  /** True from when the user clicks Resume until journey_run_resumed SSE arrives. */
+  journeyResumeRequested?: boolean;
   chatSessionId?: string;
   projectId?: string;
   onShowNotificationToast?: (payload: {
@@ -1033,6 +1045,7 @@ function parseApiErrorDetail(payload: unknown): string | null {
 interface ExecuteStepsSseResult {
   errorMessage: string | null;
   journeyCompleted: boolean;
+  journeyPaused: boolean;
 }
 
 async function consumeExecuteStepsSse(
@@ -1043,7 +1056,7 @@ async function consumeExecuteStepsSse(
 ): Promise<ExecuteStepsSseResult> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("text/event-stream") || !response.body) {
-    return { errorMessage: null, journeyCompleted: false };
+    return { errorMessage: null, journeyCompleted: false, journeyPaused: false };
   }
 
   const reader = response.body.getReader();
@@ -1053,6 +1066,7 @@ async function consumeExecuteStepsSse(
 
   streamHandlers?.startUploadStream();
   let journeyCompleted = false;
+  let journeyPaused = false;
   let hitlMcpHandled = false;
 
   const processLine = (line: string): { errorMessage?: string; done?: boolean } => {
@@ -1092,6 +1106,11 @@ async function consumeExecuteStepsSse(
           },
         }),
       );
+      // When IH closes the stream after a manual pause, treat it as a clean
+      // stop rather than a dropped connection so no interruption banner shows.
+      if (metadata.event === "journey_run_paused") {
+        journeyPaused = true;
+      }
       return {};
     }
 
@@ -1219,23 +1238,23 @@ async function consumeExecuteStepsSse(
         const result = processLine(line);
         if (result.errorMessage) {
           try { await reader.cancel(); } catch { /* ignore */ }
-          return { errorMessage: result.errorMessage, journeyCompleted };
+          return { errorMessage: result.errorMessage, journeyCompleted, journeyPaused };
         }
         if (result.done) {
-          return { errorMessage: null, journeyCompleted };
+          return { errorMessage: null, journeyCompleted, journeyPaused };
         }
       }
     }
 
     if (buffered) {
       const result = processLine(buffered);
-      if (result.errorMessage) return { errorMessage: result.errorMessage, journeyCompleted };
+      if (result.errorMessage) return { errorMessage: result.errorMessage, journeyCompleted, journeyPaused };
     }
 
-    return { errorMessage: null, journeyCompleted };
+    return { errorMessage: null, journeyCompleted, journeyPaused };
   } catch {
     didFail = true;
-    return { errorMessage: null, journeyCompleted: false };
+    return { errorMessage: null, journeyCompleted: false, journeyPaused: false };
   } finally {
     if (didFail) {
       streamHandlers?.failUploadStream();
@@ -4032,6 +4051,11 @@ const HierarchicalJourneyFlowView: React.FC<
   isReadOnly: _isReadOnly = false,
   isCollabChat = false,
   journeyRunStarted = false,
+  journeyIsRunning = false,
+  journeyRunPaused = false,
+  journeyPauseRequested = false,
+  journeyResumeRequested = false,
+  onJourneyAction,
   chatSessionId,
   projectId,
   onShowNotificationToast,
@@ -4062,7 +4086,10 @@ const HierarchicalJourneyFlowView: React.FC<
   // Track if Plan Approved event is received in this session
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
+  const [isPauseResumeInFlight, setIsPauseResumeInFlight] = useState(false);
   const setJourneyInterrupted = useStepProgressStore((s) => s.setJourneyInterrupted);
+  const journeyRunPausedRef = useRef(journeyRunPaused);
+  useEffect(() => { journeyRunPausedRef.current = journeyRunPaused; }, [journeyRunPaused]);
   const pendingHitl = useHitlStore((s) => s.pending);
   const setPendingHitl = useHitlStore((s) => s.setPending);
 
@@ -5171,7 +5198,7 @@ const HierarchicalJourneyFlowView: React.FC<
         );
       }
 
-      const { errorMessage: executeStepsErrorMessage, journeyCompleted } =
+      const { errorMessage: executeStepsErrorMessage, journeyCompleted, journeyPaused: streamPaused } =
         await consumeExecuteStepsSse(
           response,
           (payload) => {
@@ -5218,8 +5245,8 @@ const HierarchicalJourneyFlowView: React.FC<
 
       if (journeyCompleted) {
         setJourneyInterrupted(false);
-      } else if (!executeStepsErrorMessage) {
-        // Stream ended without completion event and without an explicit error —
+      } else if (!executeStepsErrorMessage && !streamPaused && !journeyRunPausedRef.current) {
+        // Stream ended without a completion or deliberate pause event —
         // the connection was likely dropped.
         setJourneyInterrupted(true);
       }
@@ -5294,6 +5321,42 @@ const HierarchicalJourneyFlowView: React.FC<
     if (isExecutingRun) return;
     await executeStepsById(selectedGroupedStepIds);
   }, [executeStepsById, isExecutingRun, selectedGroupedStepIds]);
+
+  const handlePauseJourney = useCallback(async () => {
+    if (isPauseResumeInFlight || !onJourneyAction) return;
+    try {
+      setIsPauseResumeInFlight(true);
+      await onJourneyAction('pause');
+    } catch (error) {
+      onShowNotificationToast?.({
+        title: "Pause failed",
+        message: error instanceof Error ? error.message : "Failed to pause journey. Please try again.",
+        variant: "error",
+      });
+    } finally {
+      setIsPauseResumeInFlight(false);
+    }
+  }, [isPauseResumeInFlight, onJourneyAction, onShowNotificationToast]);
+
+  const handleResumeJourney = useCallback(async () => {
+    if (isPauseResumeInFlight || !onJourneyAction) return;
+    try {
+      setIsPauseResumeInFlight(true);
+      await onJourneyAction('resume');
+    } catch (error) {
+      onShowNotificationToast?.({
+        title: "Resume failed",
+        message: error instanceof Error ? error.message : "Failed to resume journey. Please try again.",
+        variant: "error",
+      });
+      setIsPauseResumeInFlight(false);
+      return;
+    }
+    setIsPauseResumeInFlight(false);
+    // Re-open the execute/step SSE stream so step icons update during resumed execution.
+    // Pass [] so executeStepsById selects all not-yet-completed steps (resume semantics).
+    await executeStepsById([]);
+  }, [isPauseResumeInFlight, onJourneyAction, onShowNotificationToast, executeStepsById]);
 
   const handleRunSingleStep = useCallback(
     async (step: StrategyFlowStep) => {
@@ -5380,7 +5443,7 @@ const HierarchicalJourneyFlowView: React.FC<
           );
         }
 
-        const { errorMessage: executeStepsErrorMessage, journeyCompleted } =
+        const { errorMessage: executeStepsErrorMessage, journeyCompleted, journeyPaused: streamPaused } =
           await consumeExecuteStepsSse(
             response,
             (payload) => {
@@ -5425,7 +5488,9 @@ const HierarchicalJourneyFlowView: React.FC<
 
         if (journeyCompleted) {
           setJourneyInterrupted(false);
-        } else if (!executeStepsErrorMessage) {
+        } else if (!executeStepsErrorMessage && !streamPaused) {
+          // Stream ended without a completion or deliberate pause event —
+          // the connection was likely dropped.
           setJourneyInterrupted(true);
         }
 
@@ -6017,20 +6082,87 @@ const HierarchicalJourneyFlowView: React.FC<
             </AppTooltip>
           </div>
 
-          {/* Run / Re-Run button. Label is step-level (every step in a
-              terminal state ⇒ "Re-Run"). Enable predicate (`isRunOrRerunEnabled`)
-              ORs the journey-status gate with the same step-level rerun
-              signal so the button stays clickable when all steps are
-              terminal even if the backend hasn't rolled the journey-level
-              status up to a value our whitelist recognizes. The disabled-
-              state tooltip is context-aware so the user knows exactly why
-              it's not clickable instead of just guessing. */}
-          <AppTooltip
-            content={
+          {/* Run / Re-Run / Pause / Resume button.
+              State machine driven purely by server-side lifecycle events:
+                journey_run_started  → journeyIsRunning=true,  journeyRunPaused=false → show Pause
+                journey_run_paused   → journeyIsRunning=false, journeyRunPaused=true  → show Resume
+                journey_run_resumed  → journeyIsRunning=true,  journeyRunPaused=false → show Pause
+                anything else        → both false                                     → show Run/Re-Run */}
+          {journeyRunPaused ? (
+            <AppTooltip content={isCollabChat ? "Not available in shared / read-only view." : (isPauseResumeInFlight || journeyResumeRequested) ? "Resume signal sent — waiting for IH to confirm…" : ""}>
+              <button
+                className="ml-3 flex items-center justify-center"
+                disabled={isCollabChat || isPauseResumeInFlight || journeyResumeRequested}
+                aria-disabled={isCollabChat || isPauseResumeInFlight || journeyResumeRequested}
+                style={{
+                  background: !isCollabChat && !isPauseResumeInFlight && !journeyResumeRequested ? '#46AFB8' : 'rgb(167, 216, 222)',
+                  color: 'rgb(255, 255, 255)',
+                  fontWeight: 400,
+                  borderRadius: '12px',
+                  minWidth: '80px',
+                  height: '42px',
+                  lineHeight: 1,
+                  borderWidth: 'medium',
+                  borderStyle: 'none',
+                  borderColor: 'currentcolor',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                  letterSpacing: 0,
+                  paddingInline: '14px',
+                  paddingBlock: 0,
+                  cursor: !isCollabChat && !isPauseResumeInFlight && !journeyResumeRequested ? 'pointer' : 'not-allowed',
+                  transition: 'background 0.2s',
+                  opacity: !isCollabChat && !isPauseResumeInFlight && !journeyResumeRequested ? 1 : 0.75,
+                }}
+                onClick={handleResumeJourney}
+              >
+                {isPauseResumeInFlight || journeyResumeRequested ? 'Resuming…' : 'Resume'}
+              </button>
+            </AppTooltip>
+          ) : journeyIsRunning ? (
+            // journeyPauseRequested = pause signal sent, waiting for IH to
+            // finish the current step and confirm via journey_run_paused SSE.
+            // isPauseResumeInFlight = HTTP call still in flight.
+            // Either state disables the button; only the label differs.
+            <AppTooltip content={
               isCollabChat
-                ? "Run isn't available in shared / read-only view."
-                : isExecutingRun
-                  ? "A run is already in progress."
+                ? "Not available in shared / read-only view."
+                : journeyPauseRequested
+                  ? "Pause signal sent — IH will pause before the next step"
+                  : "Pause the journey run"
+            }>
+              <button
+                className="ml-3 flex items-center justify-center"
+                disabled={isCollabChat || isPauseResumeInFlight || journeyPauseRequested}
+                aria-disabled={isCollabChat || isPauseResumeInFlight || journeyPauseRequested}
+                style={{
+                  background: !isCollabChat && !isPauseResumeInFlight && !journeyPauseRequested ? '#46AFB8' : 'rgb(167, 216, 222)',
+                  color: 'rgb(255, 255, 255)',
+                  fontWeight: 400,
+                  borderRadius: '12px',
+                  minWidth: '80px',
+                  height: '42px',
+                  lineHeight: 1,
+                  borderWidth: 'medium',
+                  borderStyle: 'none',
+                  borderColor: 'currentcolor',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                  letterSpacing: 0,
+                  paddingInline: '14px',
+                  paddingBlock: 0,
+                  cursor: !isCollabChat && !isPauseResumeInFlight && !journeyPauseRequested ? 'pointer' : 'not-allowed',
+                  transition: 'background 0.2s',
+                  opacity: !isCollabChat && !isPauseResumeInFlight && !journeyPauseRequested ? 1 : 0.75,
+                }}
+                onClick={handlePauseJourney}
+              >
+                {journeyPauseRequested || isPauseResumeInFlight ? 'Pausing…' : 'Pause'}
+              </button>
+            </AppTooltip>
+          ) : (
+            <AppTooltip
+              content={
+                isCollabChat
+                  ? "Run isn't available in shared / read-only view."
                   : !chatSessionId || !journeyId
                     ? "Open a journey to enable Run."
                     : !isRunOrRerunEnabled && !isJourneyApproved
@@ -6040,42 +6172,43 @@ const HierarchicalJourneyFlowView: React.FC<
                         : !isRunOrRerunEnabled
                           ? "Run isn't available for the current journey state."
                           : ""
-            }
-          >
-            <button
-              className="ml-3 flex items-center justify-center"
-              disabled={isCollabChat || !isRunOrRerunEnabled}
-              aria-disabled={isCollabChat || !isRunOrRerunEnabled}
-              style={{
-                background:
-                  !isCollabChat && isRunOrRerunEnabled
-                    ? '#46AFB8'
-                    : 'rgb(167, 216, 222)',
-                color: 'rgb(255, 255, 255)',
-                fontWeight: 400,
-                borderRadius: '12px',
-                minWidth: '64px',
-                height: '42px',
-                lineHeight: 1,
-                borderWidth: 'medium',
-                borderStyle: 'none',
-                borderColor: 'currentcolor',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-                letterSpacing: 0,
-                paddingInline: '14px',
-                paddingBlock: 0,
-                cursor:
-                  !isCollabChat && isRunOrRerunEnabled
-                    ? 'pointer'
-                    : 'not-allowed',
-                transition: 'background 0.2s',
-                opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
-              }}
-              onClick={handleRunSelectedSteps}
+              }
             >
-              {isRerunMode ? 'Re-Run' : 'Run'}
-            </button>
-          </AppTooltip>
+              <button
+                className="ml-3 flex items-center justify-center"
+                disabled={isCollabChat || !isRunOrRerunEnabled}
+                aria-disabled={isCollabChat || !isRunOrRerunEnabled}
+                style={{
+                  background:
+                    !isCollabChat && isRunOrRerunEnabled
+                      ? '#46AFB8'
+                      : 'rgb(167, 216, 222)',
+                  color: 'rgb(255, 255, 255)',
+                  fontWeight: 400,
+                  borderRadius: '12px',
+                  minWidth: '64px',
+                  height: '42px',
+                  lineHeight: 1,
+                  borderWidth: 'medium',
+                  borderStyle: 'none',
+                  borderColor: 'currentcolor',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                  letterSpacing: 0,
+                  paddingInline: '14px',
+                  paddingBlock: 0,
+                  cursor:
+                    !isCollabChat && isRunOrRerunEnabled
+                      ? 'pointer'
+                      : 'not-allowed',
+                  transition: 'background 0.2s',
+                  opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
+                }}
+                onClick={handleRunSelectedSteps}
+              >
+                {isRerunMode ? 'Re-Run' : 'Run'}
+              </button>
+            </AppTooltip>
+          )}
         </div>
       </div>
 

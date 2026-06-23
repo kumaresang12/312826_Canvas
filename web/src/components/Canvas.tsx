@@ -20,6 +20,7 @@ import {
   useGetJourneyDetails,
   useGetJourneyExecutionTiming,
   type PublishedCodeSource,
+  sendJourneyAction,
 } from "../api/session-api";
 import type { RightPanelContentProps } from "../contexts/RightPanelContext";
 import { CreateAgentPage } from "../components/agent-creation";
@@ -351,6 +352,18 @@ const Canvas: React.FC<CanvasProps> = ({
   );
   const [viewTab, setViewTab] = useState<ViewTab>("journey-canvas");
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
+  const [journeyRunPaused, setJourneyRunPaused] = useState(false);
+  /** True only while a live journey_run_started event is active (not paused / completed). Drives the Pause button. */
+  const [journeyIsRunning, setJourneyIsRunning] = useState(false);
+  /**
+   * True from the moment the user clicks Pause until journey_run_paused is
+   * confirmed by IH via SSE.  Covers the gap where the HTTP call returned OK
+   * but IH is still finishing the current step before honouring the pause.
+   */
+  const [journeyPauseRequested, setJourneyPauseRequested] = useState(false);
+  /** True from when the user clicks Resume until journey_run_resumed SSE arrives. */
+  const [journeyResumeRequested, setJourneyResumeRequested] = useState(false);
+  const pauseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
   const [
@@ -2426,8 +2439,19 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
+    // Journey document events need cross-tab fan-out; journey lifecycle (run/pause/resume)
+    // must never be dropped on chatSessionId mismatch because the execute-step SSE stream
+    // uses effectiveJourneyContextChatSessionId (which can differ from activeChatSessionId
+    // in multi-tab or pending-tab scenarios) — dropping these causes the "Pausing…" button
+    // to get permanently stuck and resume state to never update.
     const isJourneyEvent =
-      meta.event === "journey_created" || meta.event === "journey_updated";
+      meta.event === "journey_created" ||
+      meta.event === "journey_updated" ||
+      meta.event === "journey_run_started" ||
+      meta.event === "journey_run_paused" ||
+      meta.event === "journey_run_resumed" ||
+      meta.event === "journey_run_completed" ||
+      meta.event === "journey_run_failed";
     const isChatMismatch =
       meta.chatSessionId != null &&
       activeChatSessionId != null &&
@@ -2439,13 +2463,37 @@ const Canvas: React.FC<CanvasProps> = ({
 
     // Handle journey events
     if (meta.event === "journey_run_started") {
+      if (pauseTimeoutRef.current) clearTimeout(pauseTimeoutRef.current);
       setJourneyRunStarted(true);
+      setJourneyIsRunning(true);
+      setJourneyRunPaused(false);
+      setJourneyPauseRequested(false);
+      setJourneyResumeRequested(false);
       // Freeze document so a subsequent load (e.g. from message effect) does not overwrite canvas with empty/minimal doc
       setDocumentFreeze(true);
     }
 
+    if (meta.event === "journey_run_paused") {
+      if (pauseTimeoutRef.current) clearTimeout(pauseTimeoutRef.current);
+      setJourneyIsRunning(false);
+      setJourneyRunPaused(true);
+      setJourneyPauseRequested(false);
+    }
+
+    if (meta.event === "journey_run_resumed") {
+      setJourneyIsRunning(true);
+      setJourneyRunPaused(false);
+      setJourneyPauseRequested(false);
+      setJourneyResumeRequested(false);
+    }
+
     if (meta.event === "journey_run_completed") {
+      if (pauseTimeoutRef.current) clearTimeout(pauseTimeoutRef.current);
       setJourneyRunStarted(true);
+      setJourneyIsRunning(false);
+      setJourneyRunPaused(false);
+      setJourneyPauseRequested(false);
+      setJourneyResumeRequested(false);
     }
 
     // Load journey document when journey_created or journey_updated
@@ -2469,6 +2517,8 @@ const Canvas: React.FC<CanvasProps> = ({
         // Keeping it true here caused cross-tab state collision: tab 1's completed
         // execution would keep journeyRunStarted=true when tab 2 created a fresh journey.
         setJourneyRunStarted(false);
+        setJourneyIsRunning(false);
+        setJourneyRunPaused(false);
         // Reset progress only for real-time creates. Skip replayed history events during hydration,
         // otherwise journey_step_statuses seeded from session API are wiped for resumed sessions.
         if (!isReplayedHistoryEvent) {
@@ -2999,6 +3049,44 @@ const Canvas: React.FC<CanvasProps> = ({
       });
     }
   }, [createJourneyVersion, draftId, resolvedJourneyId]);
+
+  const handleJourneyAction = useCallback(
+    async (action: 'pause' | 'resume') => {
+      if (!resolvedJourneyId) return;
+      // Mark pause/resume as requested immediately so the button shows the
+      // in-flight label before IH confirms via SSE.
+      if (action === 'pause') {
+        setJourneyPauseRequested(true);
+        // Safety timeout: if the journey_run_paused SSE event never arrives
+        // (network drop, IH failure), reset the flag after 90 s so the button
+        // doesn't stay permanently stuck at "Pausing…".
+        if (pauseTimeoutRef.current) clearTimeout(pauseTimeoutRef.current);
+        pauseTimeoutRef.current = setTimeout(() => {
+          setJourneyPauseRequested((prev) => {
+            if (prev) {
+              console.warn('[Canvas] pause confirmation SSE timed out — resetting journeyPauseRequested');
+            }
+            return false;
+          });
+        }, 90_000);
+      }
+      if (action === 'resume') {
+        setJourneyResumeRequested(true);
+      }
+      try {
+        await sendJourneyAction(resolvedJourneyId, action);
+      } catch (err) {
+        // Roll back the pending state if the HTTP call fails.
+        if (action === 'pause') {
+          if (pauseTimeoutRef.current) clearTimeout(pauseTimeoutRef.current);
+          setJourneyPauseRequested(false);
+        }
+        if (action === 'resume') setJourneyResumeRequested(false);
+        throw err;
+      }
+    },
+    [resolvedJourneyId],
+  );
 
   const handleCloseMarketplaceTab = useCallback(() => {
     const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
@@ -3886,6 +3974,11 @@ const Canvas: React.FC<CanvasProps> = ({
                             isReadOnly={isReadOnly}
                             isCollabChat={isCollabChat}
                             journeyRunStarted={journeyRunStarted}
+                            journeyIsRunning={journeyIsRunning}
+                            journeyRunPaused={journeyRunPaused}
+                            journeyPauseRequested={journeyPauseRequested}
+                            journeyResumeRequested={journeyResumeRequested}
+                            onJourneyAction={handleJourneyAction}
                             chatSessionId={activeChatSessionId}
                             projectId={sessionProjectId}
                             onShowNotificationToast={setJourneySaveToast}

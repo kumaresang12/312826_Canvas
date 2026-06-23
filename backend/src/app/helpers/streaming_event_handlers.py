@@ -565,6 +565,65 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
     return events, state
 
 
+def handle_journey_run_paused(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Forward IH journey run paused event to the client as a ``system_generated`` event."""
+    events: List[str] = []
+    state["journey_run_paused"] = True
+
+    try:
+        ih_msg = (event_data.get("message") or event_data.get("eventMessage") or "").strip()
+        metadata: Dict[str, Any] = {
+            "event": "journey_run_paused",
+            "message": ih_msg or "Journey run has been paused",
+        }
+        for key in ("workflow_id", "timestamp"):
+            val = event_data.get(key)
+            if val is not None:
+                metadata[key] = val
+        nested = event_data.get("data")
+        if isinstance(nested, dict):
+            for k, v in nested.items():
+                if v is not None and k not in metadata:
+                    metadata[k] = v
+    except Exception:
+        logger.exception("handle_journey_run_paused: building metadata")
+        metadata = {"event": "journey_run_paused", "message": "Journey run has been paused"}
+
+    events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
+    _persist_journey_execution_status(event_data, state, context, status="partially_executed")
+    return events, state
+
+
+def handle_journey_run_resumed(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Forward IH journey run resumed event to the client as a ``system_generated`` event."""
+    events: List[str] = []
+    state["journey_run_paused"] = False
+
+    try:
+        ih_msg = (event_data.get("message") or event_data.get("eventMessage") or "").strip()
+        metadata: Dict[str, Any] = {
+            "event": "journey_run_resumed",
+            "message": ih_msg or "Journey run has been resumed",
+        }
+        for key in ("workflow_id", "timestamp"):
+            val = event_data.get(key)
+            if val is not None:
+                metadata[key] = val
+        nested = event_data.get("data")
+        if isinstance(nested, dict):
+            for k, v in nested.items():
+                if v is not None and k not in metadata:
+                    metadata[k] = v
+    except Exception:
+        logger.exception("handle_journey_run_resumed: building metadata")
+        metadata = {"event": "journey_run_resumed", "message": "Journey run has been resumed"}
+
+    events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
+    # Resuming brings execution back to started — persist so DB reflects it
+    _persist_journey_execution_status(event_data, state, context, status="execution_started")
+    return events, state
+
+
 def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     print("\n\n\n\nJOURNEY BUILDING CONTEXT EVENT RECEIVED:\n\n\n", event_data)
@@ -2997,6 +3056,8 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
                 "journey_run_started",
                 "journey_run_completed",
                 "journey_run_failed",
+                "journey_run_paused",
+                "journey_run_resumed",
                 "workflow_step_generation_complete",
                 "canvas_view",
             }
@@ -3004,6 +3065,8 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
                 "journey_run_started",
                 "journey_run_completed",
                 "journey_run_failed",
+                "journey_run_paused",
+                "journey_run_resumed",
                 "journey_building_context",
                 "agentic_metadata",
                 "workflow_step_generation_complete",
@@ -3025,6 +3088,10 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
                 return handle_journey_run_completed(work_data, state, context)
             if ih_estatus == "journey_run_failed":
                 return handle_journey_run_failed(work_data, state, context)
+            if ih_estatus == "journey_run_paused":
+                return handle_journey_run_paused(work_data, state, context)
+            if ih_estatus == "journey_run_resumed":
+                return handle_journey_run_resumed(work_data, state, context)
 
         # IH ends journey execution with stream_lifecycle (stats + journey_status), not only journey_lifecycle.
         if ih_en == "stream_lifecycle":
@@ -3127,6 +3194,12 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
 
     if event_name_str == "journey_run_started":
         return handle_journey_run_started(work_data, state, context)
+
+    if event_name_str == "journey_run_paused":
+        return handle_journey_run_paused(work_data, state, context)
+
+    if event_name_str == "journey_run_resumed":
+        return handle_journey_run_resumed(work_data, state, context)
 
     # allow runtime preference to choose source of journey flow_json
     prefer_agentic = False

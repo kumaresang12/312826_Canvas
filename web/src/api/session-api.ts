@@ -1583,6 +1583,46 @@ export function useExecuteJourneyAllSteps() {
 }
 
 /**
+ * POST /v1/hitl/response — send a pause or resume control signal to IH.
+ * Passes the Canvas journey UUID as workflow_id; the backend resolves it to
+ * the IH workflow ID via _resolve_ih_workflow_id.  Journey state events are
+ * delivered through the already-open execute-step SSE stream.
+ */
+export async function sendJourneyAction(
+  journeyId: string,
+  action: 'pause' | 'resume',
+): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/hitl/response`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workflow_id: journeyId, signal: action }),
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = (errorData as { detail?: string; message?: string }).detail
+        || (errorData as { message?: string }).message
+        || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+}
+
+export function useSendJourneyAction() {
+  return useCallback(
+    (journeyId: string, action: 'pause' | 'resume') => sendJourneyAction(journeyId, action),
+    [],
+  );
+}
+
+/**
  * Get ServiceNow dashboard tickets callback for UI components.
  */
 export function useGetServiceNowDashboardTickets() {

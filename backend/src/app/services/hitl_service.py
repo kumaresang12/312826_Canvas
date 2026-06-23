@@ -175,13 +175,22 @@ def _resolve_ih_workflow_id(workflow_id: str) -> str:
     return workflow_id
 
 
-async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:
-    """Forward a HITL response to the IH journey input endpoint."""
+async def _post_to_ih_journey_input(
+    workflow_id: str,
+    body: Dict[str, Any],
+    ih_access_token: str | None = None,
+) -> Dict[str, Any]:
+    """Low-level helper: POST *body* to IH ``/v1/journeys/{workflow_id}/input``.
+
+    Handles URL resolution, header construction, request execution and basic
+    error logging.  Both HITL response forwarding and control signals (pause /
+    resume) use this function so the HTTP plumbing lives in one place.
+    """
     base = settings.ih_url.rstrip("/")
     ih_workflow_id = _resolve_ih_workflow_id(workflow_id)
     url = f"{base}/v1/journeys/{ih_workflow_id}/input"
 
-    headers = {"Content-Type": "application/json"}
+    headers: Dict[str, Any] = {"Content-Type": "application/json"}
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
     try:
@@ -191,221 +200,293 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
 
     async with httpx.AsyncClient(timeout=60.0) as client:
         try:
-            step_id = None
-            tool_name = None
-            if isinstance(body, dict):
-                step_id = body.get("step_id") or body.get("stepId")
-                tool_name = (
-                    body.get("tool_name")
-                    or body.get("toolName")
-                    or body.get("mcp_tool_name")
-                    or body.get("mcpToolName")
-                )
+            logger.info(
+                "POST %s headers=%s payload=%s",
+                url,
+                json.dumps(_mask_headers_for_log(headers), ensure_ascii=False),
+                json.dumps(body, ensure_ascii=False),
+            )
+        except Exception:
+            logger.debug("Failed to serialize IH input log fields", exc_info=True)
 
-            enriched_body = dict(body) if isinstance(body, dict) else {"value": body}
-            _has_explicit_provided_inputs = isinstance(enriched_body.get("provided_inputs"), dict)
-
-            if (not step_id or not tool_name) and _PENDING:
-                for req_id, entry in list(_PENDING.items()):
-                    try:
-                        meta = entry.get("meta") if isinstance(entry, dict) else None
-                        if not meta:
-                            continue
-                        if meta.get("workflow_id") and str(meta.get("workflow_id")) == str(workflow_id):
-                            pending_event = meta.get("event")
-                            if isinstance(pending_event, dict):
-                                merged = dict(pending_event)
-                                merged.pop("raw", None)
-                                merged_response = dict(enriched_body)
-                                promoted_keys = {"payload", "value", "workbenchUId", "workbenchUid", "workbench_uid"}
-                                if isinstance(merged_response, dict) and any(k in merged_response for k in promoted_keys):
-                                    try:
-                                        merged.update(merged_response)
-                                    except Exception:
-                                        merged["response"] = merged_response
-                                else:
-                                    merged["response"] = merged_response
-
-                                try:
-                                    step = pending_event.get("step") or {}
-                                    step_id = (step.get("step_id") if isinstance(step, dict) else None) or pending_event.get("step_id") or pending_event.get("stepId")
-                                    tool_name = pending_event.get("tool_name") or pending_event.get("toolName") or (step.get("tool_name") if isinstance(step, dict) else None)
-                                    if step_id and "step_id" not in merged:
-                                        merged["step_id"] = step_id
-                                    if tool_name and "tool_name" not in merged:
-                                        merged["tool_name"] = tool_name
-                                except Exception:
-                                    logger.debug("Failed to promote step/tool metadata into enriched_body", exc_info=True)
-
-                                enriched_body = merged
-                                logger.info("Enriched execution-forward payload from pending request %s for workflow=%s", req_id, workflow_id)
-                                break
-                    except Exception:
-                        logger.debug("Error while scanning pending entries for enrichment", exc_info=True)
-
-            ih_body: Dict[str, Any] = {}
-
-            def _get_step_and_tool(src: Dict[str, Any]) -> tuple[str | None, str | None]:
-                s = None
-                t = None
-                if not isinstance(src, dict):
-                    return None, None
-                s = src.get("step_id") or src.get("stepId")
-                step_block = src.get("step")
-                if not s and isinstance(step_block, dict):
-                    s = step_block.get("step_id") or step_block.get("stepId")
-                t = src.get("tool_name") or src.get("toolName") or src.get("tool")
-                if not t and isinstance(step_block, dict):
-                    t = step_block.get("tool_name") or step_block.get("toolName")
-                return s, t
-
-            step_id_val, tool_name_val = _get_step_and_tool(enriched_body)
-            if step_id_val:
-                ih_body["step_id"] = step_id_val
-            if tool_name_val:
-                ih_body["tool_name"] = tool_name_val
-
-            scenario = None
-            if isinstance(enriched_body, dict):
-                scenario = enriched_body.get("scenario") or enriched_body.get("scenarios")
-            ih_body["scenario"] = scenario or "missing_input"
-
-            provided_inputs: Dict[str, Any] = {}
-            selected_value = None
-
-            payload_candidate = None
-            if isinstance(enriched_body, dict):
-                if "payload" in enriched_body:
-                    payload_candidate = enriched_body.get("payload")
-                elif "response" in enriched_body and isinstance(enriched_body.get("response"), dict):
-                    if "payload" in enriched_body["response"]:
-                        payload_candidate = enriched_body["response"].get("payload")
-                    elif "value" in enriched_body["response"]:
-                        payload_candidate = enriched_body["response"].get("value")
-                elif "value" in enriched_body:
-                    payload_candidate = enriched_body.get("value")
-
-            parsed = None
-            if isinstance(payload_candidate, str):
-                try:
-                    parsed = json.loads(payload_candidate)
-                except Exception:
-                    selected_value = payload_candidate
-            elif isinstance(payload_candidate, dict):
-                parsed = payload_candidate
-
-            if isinstance(parsed, dict):
-                provided_inputs.update(parsed)
-                for k in ("workbenchUId", "workbenchUid", "workbench_uid", "id", "value"):
-                    if k in parsed and not selected_value:
-                        selected_value = parsed.get(k)
-                        break
-
-            if not provided_inputs and isinstance(enriched_body, dict):
-                for k in ("provided_inputs", "inputs", "form", "data"):
-                    cand = enriched_body.get(k)
-                    if isinstance(cand, dict):
-                        provided_inputs.update(cand)
-                        break
-
-            if not provided_inputs and isinstance(enriched_body, dict):
-                for k, v in enriched_body.items():
-                    if k in {"step_id", "stepId", "tool_name", "toolName", "scenario", "response", "request_id", "workflow_id", "usecase"}:
-                        continue
-                    if isinstance(v, (str, int, float, bool, dict, list)):
-                        provided_inputs.setdefault(k, v)
-
-            user_message = None
-            decision = None
-            comment = None
-            file_content = None
-            file_name = None
-            content_type = None
-            if isinstance(enriched_body, dict):
-                user_message = enriched_body.get("user_message") or enriched_body.get("message") or (enriched_body.get("response") or {}).get("user_message")
-                decision = enriched_body.get("decision") or (enriched_body.get("response") or {}).get("decision")
-                comment = enriched_body.get("comment") or (enriched_body.get("response") or {}).get("comment")
-                file_content = enriched_body.get("file_content") or enriched_body.get("fileContent") or (enriched_body.get("response") or {}).get("file_content")
-                file_name = enriched_body.get("file_name") or enriched_body.get("fileName") or (enriched_body.get("response") or {}).get("file_name")
-                content_type = enriched_body.get("content_type") or enriched_body.get("contentType") or (enriched_body.get("response") or {}).get("content_type")
-
-            ih_body["provided_inputs"] = provided_inputs
-            if selected_value is not None:
-                ih_body["selected_value"] = selected_value
-            if user_message:
-                ih_body["user_message"] = user_message
-            if decision:
-                ih_body["decision"] = decision
-            if comment:
-                ih_body["comment"] = comment
-            if file_content:
-                ih_body["file_content"] = file_content
-            if file_name:
-                ih_body["file_name"] = file_name
-            if content_type:
-                ih_body["content_type"] = content_type
-
-            if isinstance(ih_body, dict):
-                if "step_id" in ih_body and "stepId" not in ih_body:
-                    ih_body["stepId"] = ih_body["step_id"]
-                if "tool_name" in ih_body and "toolName" not in ih_body:
-                    ih_body["toolName"] = ih_body["tool_name"]
-
-            _control_keys = {"step_id", "stepId", "tool_name", "toolName", "scenario", "scenarios",
-                             "request_id", "workflow_id", "response", "signal", "comment", "usecase"}
-            journey_payload: Dict[str, Any] = {}
-            if step_id_val:
-                journey_payload["step_id"] = step_id_val
-            if tool_name_val:
-                journey_payload["tool_name"] = tool_name_val
-            if ih_body.get("scenario"):
-                journey_payload["scenario"] = ih_body["scenario"]
-            if provided_inputs:
-                if _has_explicit_provided_inputs:
-                    journey_payload["provided_inputs"] = provided_inputs
-                else:
-                    journey_payload.update(provided_inputs)
-            if selected_value is not None and "selected_value" not in journey_payload:
-                journey_payload["selected_value"] = selected_value
-            for _k, _v in ih_body.items():
-                if _k not in _control_keys and _k not in journey_payload:
-                    journey_payload[_k] = _v
-
-            ih_journey_body: Dict[str, Any] = {
-                "signal": "resume",
-                "step_id": step_id_val or "",
-                "payload": journey_payload or None,
-            }
-            if comment := (enriched_body.get("comment") if isinstance(enriched_body, dict) else None):
-                ih_journey_body["comment"] = comment
-
+        resp = await client.post(url, json=body, headers=headers)
+        logger.debug("IH /input response status=%s headers=%s", resp.status_code, resp.headers)
+        try:
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as e:
             try:
-                logger.info(
-                    "HITL exec-forward: POST %s headers=%s payload=%s",
-                    url,
-                    json.dumps(_mask_headers_for_log(headers), ensure_ascii=False),
-                    json.dumps(ih_journey_body, ensure_ascii=False),
+                logger.error(
+                    "IH returned error body: %s",
+                    e.response.text if e.response is not None else "<no body>",
                 )
             except Exception:
-                logger.debug("Failed to serialize exec-forward log fields", exc_info=True)
-
-            resp = await client.post(url, json=ih_journey_body, headers=headers)
-            logger.debug("Exec-forward response status=%s headers=%s", resp.status_code, resp.headers)
-            try:
-                resp.raise_for_status()
-            except httpx.HTTPStatusError as e:
-                try:
-                    logger.error("IH returned error body: %s", e.response.text if e.response is not None else "<no body>")
-                except Exception:
-                    logger.exception("Failed to read IH error response body")
-                raise
-            try:
-                return resp.json()
-            except Exception:
-                return {"status": "ok", "raw_response": resp.text}
-        except Exception as e:
-            logger.exception("Failed to forward HITL response to execution endpoint %s: %s", url, e)
+                logger.exception("Failed to read IH error response body")
             raise
+        try:
+            return resp.json()
+        except Exception:
+            return {"status": "ok", "raw_response": resp.text}
+
+
+async def send_journey_signal(
+    workflow_id: str,
+    signal: str,
+    ih_access_token: str | None = None,
+) -> Dict[str, Any]:
+    """Send a control signal (e.g. ``'pause'`` or ``'resume'``) to a running
+    journey via the IH ``/input`` endpoint.
+
+    Uses the same HTTP infrastructure as HITL response forwarding but with the
+    minimal payload IH expects for manual control signals::
+
+        {"signal": "<signal>", "payload": {"type": "manual"}}
+    """
+    body: Dict[str, Any] = {
+        "signal": signal,
+        "payload": {"type": "manual"},
+    }
+    return await _post_to_ih_journey_input(workflow_id, body, ih_access_token=ih_access_token)
+
+
+# Signals that represent direct journey control rather than HITL responses.
+_CONTROL_SIGNALS: frozenset[str] = frozenset({"pause", "resume"})
+
+
+async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:
+    """Forward a HITL response — or a journey control signal — to the IH
+    ``/input`` endpoint.
+
+    **Control signals** (``pause`` / ``resume``): when the body contains only
+    a ``signal`` field with no HITL context (no ``step_id`` / ``tool_name``),
+    the enrichment pipeline is bypassed entirely and the call is delegated
+    straight to :func:`send_journey_signal`.  This makes
+    ``forward_response_to_execution`` the single public entry-point for
+    everything that targets IH ``/input``, including journey pause/resume.
+
+    **HITL responses**: builds the enriched ``resume`` payload expected by IH
+    (merging pending HITL event metadata, extracting step / tool identifiers,
+    etc.) then delegates the actual HTTP call to
+    :func:`_post_to_ih_journey_input`.
+    """
+    try:
+        # --- Control-signal short-circuit (pause / resume) -------------------
+        _body_signal = str(body.get("signal") or "").strip().lower() if isinstance(body, dict) else ""
+        _has_hitl_context = bool(
+            (body.get("step_id") or body.get("stepId") or
+             body.get("tool_name") or body.get("toolName") or
+             body.get("mcp_tool_name") or body.get("mcpToolName"))
+            if isinstance(body, dict) else False
+        )
+        if _body_signal in _CONTROL_SIGNALS and not _has_hitl_context:
+            logger.info(
+                "forward_response_to_execution: control signal=%s for workflow=%s — delegating to send_journey_signal",
+                _body_signal, workflow_id,
+            )
+            return await send_journey_signal(workflow_id, _body_signal, ih_access_token=ih_access_token)
+        # ---------------------------------------------------------------------
+
+        step_id = None
+        tool_name = None
+        if isinstance(body, dict):
+            step_id = body.get("step_id") or body.get("stepId")
+            tool_name = (
+                body.get("tool_name")
+                or body.get("toolName")
+                or body.get("mcp_tool_name")
+                or body.get("mcpToolName")
+            )
+
+        enriched_body = dict(body) if isinstance(body, dict) else {"value": body}
+        _has_explicit_provided_inputs = isinstance(enriched_body.get("provided_inputs"), dict)
+
+        if (not step_id or not tool_name) and _PENDING:
+            for req_id, entry in list(_PENDING.items()):
+                try:
+                    meta = entry.get("meta") if isinstance(entry, dict) else None
+                    if not meta:
+                        continue
+                    if meta.get("workflow_id") and str(meta.get("workflow_id")) == str(workflow_id):
+                        pending_event = meta.get("event")
+                        if isinstance(pending_event, dict):
+                            merged = dict(pending_event)
+                            merged.pop("raw", None)
+                            merged_response = dict(enriched_body)
+                            promoted_keys = {"payload", "value", "workbenchUId", "workbenchUid", "workbench_uid"}
+                            if isinstance(merged_response, dict) and any(k in merged_response for k in promoted_keys):
+                                try:
+                                    merged.update(merged_response)
+                                except Exception:
+                                    merged["response"] = merged_response
+                            else:
+                                merged["response"] = merged_response
+
+                            try:
+                                step = pending_event.get("step") or {}
+                                step_id = (step.get("step_id") if isinstance(step, dict) else None) or pending_event.get("step_id") or pending_event.get("stepId")
+                                tool_name = pending_event.get("tool_name") or pending_event.get("toolName") or (step.get("tool_name") if isinstance(step, dict) else None)
+                                if step_id and "step_id" not in merged:
+                                    merged["step_id"] = step_id
+                                if tool_name and "tool_name" not in merged:
+                                    merged["tool_name"] = tool_name
+                            except Exception:
+                                logger.debug("Failed to promote step/tool metadata into enriched_body", exc_info=True)
+
+                            enriched_body = merged
+                            logger.info("Enriched execution-forward payload from pending request %s for workflow=%s", req_id, workflow_id)
+                            break
+                except Exception:
+                    logger.debug("Error while scanning pending entries for enrichment", exc_info=True)
+
+        ih_body: Dict[str, Any] = {}
+
+        def _get_step_and_tool(src: Dict[str, Any]) -> tuple[str | None, str | None]:
+            s = None
+            t = None
+            if not isinstance(src, dict):
+                return None, None
+            s = src.get("step_id") or src.get("stepId")
+            step_block = src.get("step")
+            if not s and isinstance(step_block, dict):
+                s = step_block.get("step_id") or step_block.get("stepId")
+            t = src.get("tool_name") or src.get("toolName") or src.get("tool")
+            if not t and isinstance(step_block, dict):
+                t = step_block.get("tool_name") or step_block.get("toolName")
+            return s, t
+
+        step_id_val, tool_name_val = _get_step_and_tool(enriched_body)
+        if step_id_val:
+            ih_body["step_id"] = step_id_val
+        if tool_name_val:
+            ih_body["tool_name"] = tool_name_val
+
+        scenario = None
+        if isinstance(enriched_body, dict):
+            scenario = enriched_body.get("scenario") or enriched_body.get("scenarios")
+        ih_body["scenario"] = scenario or "missing_input"
+
+        provided_inputs: Dict[str, Any] = {}
+        selected_value = None
+
+        payload_candidate = None
+        if isinstance(enriched_body, dict):
+            if "payload" in enriched_body:
+                payload_candidate = enriched_body.get("payload")
+            elif "response" in enriched_body and isinstance(enriched_body.get("response"), dict):
+                if "payload" in enriched_body["response"]:
+                    payload_candidate = enriched_body["response"].get("payload")
+                elif "value" in enriched_body["response"]:
+                    payload_candidate = enriched_body["response"].get("value")
+            elif "value" in enriched_body:
+                payload_candidate = enriched_body.get("value")
+
+        parsed = None
+        if isinstance(payload_candidate, str):
+            try:
+                parsed = json.loads(payload_candidate)
+            except Exception:
+                selected_value = payload_candidate
+        elif isinstance(payload_candidate, dict):
+            parsed = payload_candidate
+
+        if isinstance(parsed, dict):
+            provided_inputs.update(parsed)
+            for k in ("workbenchUId", "workbenchUid", "workbench_uid", "id", "value"):
+                if k in parsed and not selected_value:
+                    selected_value = parsed.get(k)
+                    break
+
+        if not provided_inputs and isinstance(enriched_body, dict):
+            for k in ("provided_inputs", "inputs", "form", "data"):
+                cand = enriched_body.get(k)
+                if isinstance(cand, dict):
+                    provided_inputs.update(cand)
+                    break
+
+        if not provided_inputs and isinstance(enriched_body, dict):
+            for k, v in enriched_body.items():
+                if k in {"step_id", "stepId", "tool_name", "toolName", "scenario", "response", "request_id", "workflow_id", "usecase"}:
+                    continue
+                if isinstance(v, (str, int, float, bool, dict, list)):
+                    provided_inputs.setdefault(k, v)
+
+        user_message = None
+        decision = None
+        comment = None
+        file_content = None
+        file_name = None
+        content_type = None
+        if isinstance(enriched_body, dict):
+            user_message = enriched_body.get("user_message") or enriched_body.get("message") or (enriched_body.get("response") or {}).get("user_message")
+            decision = enriched_body.get("decision") or (enriched_body.get("response") or {}).get("decision")
+            comment = enriched_body.get("comment") or (enriched_body.get("response") or {}).get("comment")
+            file_content = enriched_body.get("file_content") or enriched_body.get("fileContent") or (enriched_body.get("response") or {}).get("file_content")
+            file_name = enriched_body.get("file_name") or enriched_body.get("fileName") or (enriched_body.get("response") or {}).get("file_name")
+            content_type = enriched_body.get("content_type") or enriched_body.get("contentType") or (enriched_body.get("response") or {}).get("content_type")
+
+        ih_body["provided_inputs"] = provided_inputs
+        if selected_value is not None:
+            ih_body["selected_value"] = selected_value
+        if user_message:
+            ih_body["user_message"] = user_message
+        if decision:
+            ih_body["decision"] = decision
+        if comment:
+            ih_body["comment"] = comment
+        if file_content:
+            ih_body["file_content"] = file_content
+        if file_name:
+            ih_body["file_name"] = file_name
+        if content_type:
+            ih_body["content_type"] = content_type
+
+        if isinstance(ih_body, dict):
+            if "step_id" in ih_body and "stepId" not in ih_body:
+                ih_body["stepId"] = ih_body["step_id"]
+            if "tool_name" in ih_body and "toolName" not in ih_body:
+                ih_body["toolName"] = ih_body["tool_name"]
+
+        _control_keys = {"step_id", "stepId", "tool_name", "toolName", "scenario", "scenarios",
+                         "request_id", "workflow_id", "response", "signal", "comment", "usecase"}
+        journey_payload: Dict[str, Any] = {}
+        if step_id_val:
+            journey_payload["step_id"] = step_id_val
+        if tool_name_val:
+            journey_payload["tool_name"] = tool_name_val
+        if ih_body.get("scenario"):
+            journey_payload["scenario"] = ih_body["scenario"]
+        if provided_inputs:
+            if _has_explicit_provided_inputs:
+                journey_payload["provided_inputs"] = provided_inputs
+            else:
+                journey_payload.update(provided_inputs)
+        if selected_value is not None and "selected_value" not in journey_payload:
+            journey_payload["selected_value"] = selected_value
+        for _k, _v in ih_body.items():
+            if _k not in _control_keys and _k not in journey_payload:
+                journey_payload[_k] = _v
+
+        ih_journey_body: Dict[str, Any] = {
+            "signal": "resume",
+            "step_id": step_id_val or "",
+            "payload": journey_payload or None,
+        }
+        if comment := (enriched_body.get("comment") if isinstance(enriched_body, dict) else None):
+            ih_journey_body["comment"] = comment
+
+        try:
+            logger.info(
+                "HITL exec-forward: workflow=%s payload=%s",
+                workflow_id,
+                json.dumps(ih_journey_body, ensure_ascii=False),
+            )
+        except Exception:
+            logger.debug("Failed to serialize exec-forward log fields", exc_info=True)
+
+        return await _post_to_ih_journey_input(workflow_id, ih_journey_body, ih_access_token=ih_access_token)
+
+    except Exception as e:
+        logger.exception("Failed to forward HITL response to execution for workflow=%s: %s", workflow_id, e)
+        raise
 
 
 async def forward_response_to_ih(request_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:

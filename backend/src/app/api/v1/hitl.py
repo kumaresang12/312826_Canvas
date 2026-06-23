@@ -248,7 +248,12 @@ async def post_hitl_response(
     if not workflow_id and not request_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing workflow_id or request_id; cannot forward HITL response")
 
-    if workflow_id and _requires_tool_name(usecase) and (not step_id or not tool_name):
+    # Pause / resume are control signals — they carry no step_id / tool_name.
+    _is_control_signal = str(
+        (body_to_forward.get("signal") or "") if isinstance(body_to_forward, dict) else ""
+    ).strip().lower() in hitl_service._CONTROL_SIGNALS
+
+    if workflow_id and not _is_control_signal and _requires_tool_name(usecase) and (not step_id or not tool_name):
         missing = []
         if not step_id:
             missing.append("step_id")
