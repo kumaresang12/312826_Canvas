@@ -67,6 +67,7 @@ import {
   useUpdateJourneyDraft,
   postHitlResponse,
   saveJourneyTemplate,
+  fetchJourneyTemplates,
   type SaveJourneyTemplateRequest,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
@@ -3046,6 +3047,8 @@ interface PublishTemplateDialogProps {
   adminUsers: UserItem[];
   isLoadingAdminUsers: boolean;
   isPublishing: boolean;
+  isJourneyApproved: boolean;
+  existingTemplateNames: string[];
   onClose: () => void;
   onChange: (next: Partial<PublishTemplateFormState>) => void;
   onBack: () => void;
@@ -3118,6 +3121,8 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   adminUsers,
   isLoadingAdminUsers,
   isPublishing,
+  isJourneyApproved,
+  existingTemplateNames,
   onClose,
   onChange,
   onBack,
@@ -3453,10 +3458,24 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   <label className="text-xs font-medium text-[var(--color-text-muted)]">Name *</label>
                   <input
                     type="text"
-                    className="h-11 rounded-lg border border-[var(--color-border-default)] px-3 text-sm"
+                    className={`h-11 rounded-lg border px-3 text-sm ${
+                      existingTemplateNames.some(
+                        (n) => n.toLowerCase() === form.templateName.trim().toLowerCase(),
+                      )
+                        ? "border-red-400"
+                        : "border-[var(--color-border-default)]"
+                    }`}
                     value={form.templateName}
                     onChange={(event) => onChange({ templateName: event.target.value })}
                   />
+                  {existingTemplateNames.some(
+                    (n) => n.toLowerCase() === form.templateName.trim().toLowerCase(),
+                  ) && (
+                    <div className="flex items-center gap-1.5 text-xs text-red-500">
+                      <span>⊘</span>
+                      <span>Template already exists. Rename and save as a new template.</span>
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-medium text-[var(--color-text-muted)]">Description *</label>
@@ -3538,6 +3557,12 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                         ) : null}
                       </span>
                     </button>
+                    {form.visibility === "public" && !isJourneyApproved && (
+                      <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
+                        <span className="mt-0.5 shrink-0">⊘</span>
+                        <span>The journey plan must be <strong>Approved</strong> before publishing as a public template.</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -4863,6 +4888,7 @@ const HierarchicalJourneyFlowView: React.FC<
   const [publishTemplateStep, setPublishTemplateStep] = useState<PublishTemplateStep>("description");
   const [adminUsers, setAdminUsers] = useState<UserItem[]>([]);
   const [isLoadingAdminUsers, setIsLoadingAdminUsers] = useState(false);
+  const [existingTemplateNames, setExistingTemplateNames] = useState<string[]>([]);
   const [publishTemplateForm, setPublishTemplateForm] = useState<PublishTemplateFormState>({
     templateName: "",
     templateDescription: "",
@@ -5090,6 +5116,14 @@ const HierarchicalJourneyFlowView: React.FC<
           setIsLoadingAdminUsers(false);
         }
       });
+
+    fetchJourneyTemplates({ templateType: "journey", pageSize: 1000 })
+      .then((res) => {
+        if (!cancelled) {
+          setExistingTemplateNames(res.items.map((t) => t.template_name));
+        }
+      })
+      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -6626,6 +6660,8 @@ const HierarchicalJourneyFlowView: React.FC<
         adminUsers={adminUsers}
         isLoadingAdminUsers={isLoadingAdminUsers}
         isPublishing={isPublishingTemplate}
+        isJourneyApproved={isJourneyApproved}
+        existingTemplateNames={existingTemplateNames}
         onClose={() => setIsPublishTemplateDialogOpen(false)}
         onChange={handlePublishTemplateFormChange}
         onBack={handlePublishTemplateBackStep}
