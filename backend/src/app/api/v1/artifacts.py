@@ -33,9 +33,8 @@ from app.utils.file_validation import (
     validate_file_type_allowed,
 )
 from app.utils.minio_client import build_object_path
-from app.services.guardrails import guardrails
+from app.services.guardrails import RailDecision, check_prompt as guardrails_check_prompt, check_document as guardrails_check_document
 from app.utils.reason_sanitizer import sanitize_user_visible_reason
-from guardrails_sdk import RailDecision
 from app.services.project_service_new import get_project_context_for_ih
 
 logger = logging.getLogger(__name__)
@@ -311,7 +310,7 @@ async def upload_document(
                 "upload.guardrails.calling chat=%s file=%s project_context_set=%s",
                 chat_id, filename, bool(guardrail_project_context),
             )
-            doc_decision = await guardrails.check_document(
+            doc_decision = await guardrails_check_document(
                 file_name=filename,
                 file_bytes=file_bytes,
                 declared_type=validation_content_type,
@@ -421,7 +420,7 @@ async def upload_document(
                 if current_name and current_name not in uploaded_document_names:
                     uploaded_document_names.append(current_name)
 
-            prompt_decision = await guardrails.check_prompt(
+            prompt_decision = await guardrails_check_prompt(
                 message=prompt_text,
                 workflow_context=workflow_context,
                 uploaded_documents=uploaded_document_names,

@@ -43,8 +43,7 @@ from app.helpers.conversation_helpers import (
     update_conversation_system_event,
 )
 from app.utils.reason_sanitizer import sanitize_user_visible_reason
-from app.services.guardrails import guardrails
-from guardrails_sdk import RailDecision
+from app.services.guardrails import RailDecision, check_prompt as guardrails_check_prompt, check_document as guardrails_check_document
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
@@ -1101,7 +1100,7 @@ async def stream_chat_handler(
             bool(payload.guardrails_confirmed)
             or bool(payload.share_project_context)
         )
-        rail_decision = await guardrails.check_prompt(
+        rail_decision = await guardrails_check_prompt(
             message=payload.message,
             workflow_context=guardrail_workflow_context,
             uploaded_documents=uploaded_document_names,

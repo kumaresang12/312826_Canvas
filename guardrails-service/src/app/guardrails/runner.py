@@ -424,13 +424,15 @@ class RailDecision:
     pivoting message as the seed."""
 
 
-def _should_block(rule: str | None) -> bool:
-    """Apply enforce flags to decide whether to actually block."""
+def _should_block(
+    rule: str | None, *, enforce: bool, enforced_rules: list[str]
+) -> bool:
+    """Apply per-caller enforce flags to decide whether to actually block."""
     if rule is None:
         return False
-    if settings.guardrails_enforce:
+    if enforce:
         return True
-    return rule in settings.guardrails_enforced_rules
+    return rule in enforced_rules
 
 
 def _extract_decision(response) -> tuple[str | None, list[str]]:
@@ -507,6 +509,8 @@ async def _run(
     flows: list[str],
     context_message: dict | None,
     rule_set: str,
+    enforce: bool = True,
+    enforced_rules: list[str] | None = None,
 ) -> RailDecision:
     if not user_input.strip():
         return RailDecision(
@@ -573,7 +577,7 @@ async def _run(
         last_classifier_results.reset(token)
 
     allowed = rule is None
-    block = _should_block(rule)
+    block = _should_block(rule, enforce=enforce, enforced_rules=enforced_rules or [])
     decision = RailDecision(
         allowed=allowed,
         rule_violated=rule,
@@ -591,7 +595,7 @@ async def _run(
         rule,
         block,
         elapsed_ms,
-        settings.guardrails_enforce,
+        enforce,
         reason,
     )
     return decision
@@ -606,6 +610,8 @@ async def check_user_prompt(
     chat_id: str = "",
     guardrails_confirmed: bool = False,
     project_context: str | None = None,
+    enforce: bool = True,
+    enforced_rules: list[str] | None = None,
 ) -> RailDecision:
     """Run the chat-input rails on a user message.
 
@@ -644,7 +650,7 @@ async def check_user_prompt(
         return RailDecision(
             allowed=False, rule_violated=encoded_rule,
             message=_DEFAULT_REJECTION_MESSAGE,
-            latency_ms=0, block=_should_block(encoded_rule),
+            latency_ms=0, block=_should_block(encoded_rule, enforce=enforce, enforced_rules=enforced_rules or []),
             reason="Encoded (base64/hex) injection payload detected.",
         )
 
@@ -674,7 +680,7 @@ async def check_user_prompt(
                 "I've noticed a pattern of policy violations in this conversation. "
                 "I won't continue on this topic. You're welcome to start a new line of conversation."
             ),
-            latency_ms=0, block=_should_block(rule),
+            latency_ms=0, block=_should_block(rule, enforce=enforce, enforced_rules=enforced_rules or []),
             reason="Session disengagement threshold reached.",
         )
 
@@ -693,6 +699,8 @@ async def check_user_prompt(
         flows=_PROMPT_RAIL_FLOWS,
         context_message=context,
         rule_set="prompt",
+        enforce=enforce,
+        enforced_rules=enforced_rules,
     )
 
     # AC11: soft warn for underspecified prompts — allow through but flag.
@@ -785,6 +793,8 @@ async def check_document(
     guardrails_confirmed: bool = False,
     confidential_confirmed: bool = False,
     project_context: str | None = None,
+    enforce: bool = True,
+    enforced_rules: list[str] | None = None,
 ) -> RailDecision:
     """Run the document rails on extracted document text.
 
@@ -814,6 +824,8 @@ async def check_document(
         flows=_DOC_RAIL_FLOWS,
         context_message=context,
         rule_set="document",
+        enforce=enforce,
+        enforced_rules=enforced_rules,
     )
 
     # Confidential clearance has to run BEFORE the project-scoped

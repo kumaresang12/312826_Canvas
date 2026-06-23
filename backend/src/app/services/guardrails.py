@@ -1,8 +1,134 @@
-from guardrails_sdk import GuardrailsClient
+"""Guardrails HTTP client — no external SDK required.
+
+Calls the Guardrails Service over HTTP. Any module (Canvas, IH, EM) can copy
+this file and point it at their own deployment — no shared package needed.
+"""
+from __future__ import annotations
+
+import base64
+import logging
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+
 from app.core.config import settings
 
-guardrails = GuardrailsClient(
-    base_url=settings.guardrails_service_url,
-    api_key=settings.guardrails_service_api_key,
-    timeout=settings.guardrails_service_timeout,
-)
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class RailDecision:
+    allowed: bool = True
+    rule_violated: str | None = None
+    block: bool = False
+    soft_warning: bool = False
+    warning_message: str | None = None
+    requires_confirmation: bool = False
+    confirmation_message: str | None = None
+    reason: str | None = None
+    message: str | None = None
+    suggested_actions: list[str] = field(default_factory=list)
+    latency_ms: float = 0
+
+
+def _parse(data: dict[str, Any]) -> RailDecision:
+    return RailDecision(
+        allowed=data.get("allowed", True),
+        rule_violated=data.get("rule_violated"),
+        block=data.get("block", False),
+        soft_warning=data.get("soft_warning", False),
+        warning_message=data.get("warning_message"),
+        requires_confirmation=data.get("requires_confirmation", False),
+        confirmation_message=data.get("confirmation_message"),
+        reason=data.get("reason"),
+        message=data.get("message"),
+        suggested_actions=data.get("suggested_actions") or [],
+        latency_ms=data.get("latency_ms", 0),
+    )
+
+
+def _fail_open() -> RailDecision:
+    return RailDecision(allowed=True)
+
+
+async def check_prompt(
+    *,
+    message: str,
+    session_id: str = "",
+    chat_id: str = "",
+    workflow_context: str = "",
+    uploaded_documents: list[str] | None = None,
+    conversation_history: list[dict[str, Any]] | None = None,
+    project_context: str = "",
+    guardrails_confirmed: bool = False,
+) -> RailDecision:
+    if not settings.guardrails_service_url:
+        return _fail_open()
+
+    payload = {
+        "session_id": session_id or chat_id,
+        "chat_id": chat_id,
+        "message": message,
+        "workflow_context": workflow_context,
+        "uploaded_documents": uploaded_documents or [],
+        "conversation_history": conversation_history or [],
+        "project_context": project_context,
+        "guardrails_confirmed": guardrails_confirmed,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=settings.guardrails_service_timeout) as http:
+            resp = await http.post(
+                f"{settings.guardrails_service_url.rstrip('/')}/v1/check/prompt",
+                json=payload,
+                headers={
+                    "X-Guardrails-Key": settings.guardrails_service_api_key,
+                    "Content-Type": "application/json",
+                },
+            )
+            resp.raise_for_status()
+            return _parse(resp.json())
+    except Exception as exc:
+        logger.error("guardrails.check_prompt failed: %s — failing open", exc)
+        return _fail_open()
+
+
+async def check_document(
+    *,
+    file_name: str,
+    file_bytes: bytes,
+    session_id: str = "",
+    chat_id: str = "",
+    declared_type: str = "",
+    workflow_context: str = "",
+    project_context: str = "",
+    confirmations: list[str] | None = None,
+) -> RailDecision:
+    if not settings.guardrails_service_url:
+        return _fail_open()
+
+    payload = {
+        "session_id": session_id or chat_id,
+        "chat_id": chat_id,
+        "file_name": file_name,
+        "file_content_b64": base64.b64encode(file_bytes).decode(),
+        "declared_type": declared_type,
+        "workflow_context": workflow_context,
+        "project_context": project_context,
+        "confirmations": confirmations or [],
+    }
+    try:
+        async with httpx.AsyncClient(timeout=settings.guardrails_service_timeout) as http:
+            resp = await http.post(
+                f"{settings.guardrails_service_url.rstrip('/')}/v1/check/document",
+                json=payload,
+                headers={
+                    "X-Guardrails-Key": settings.guardrails_service_api_key,
+                    "Content-Type": "application/json",
+                },
+            )
+            resp.raise_for_status()
+            return _parse(resp.json())
+    except Exception as exc:
+        logger.error("guardrails.check_document failed: %s — failing open", exc)
+        return _fail_open()

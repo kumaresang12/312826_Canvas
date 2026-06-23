@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     guardrails_max_doc_chars: int = Field(default=6000)
     guardrails_max_prompt_chars: int = Field(default=32000)
 
+    # ─── Feature toggles ─────────────────────────────────────────────────────
+    guardrails_input_enabled: bool = Field(default=True)
+    guardrails_doc_enabled: bool = Field(default=True)
+
     # ─── Session disengagement ───────────────────────────────────────────────
     guardrails_disengagement_threshold: int = Field(default=3)
 

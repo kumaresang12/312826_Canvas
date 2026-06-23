@@ -33,11 +33,18 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
+import yaml
+from jinja2 import Template
+
 logger = logging.getLogger(__name__)
 
 _PROMPT_RAILS: Any | None = None
 _DOC_RAILS: Any | None = None
 _LOCK = Lock()
+
+# Prompt templates loaded from prompts.yml at bundle-build time.
+# Keyed by task name, value is a compiled Jinja2 Template.
+_PROMPT_TEMPLATES: dict[str, Template] = {}
 
 # Per-call capture of the parsed JSON responses from every
 # ``self_check_input_json`` invocation that happened inside a single
@@ -51,6 +58,21 @@ last_classifier_results: ContextVar[dict[str, dict] | None] = ContextVar(
 # Match the first balanced JSON object in an LLM response. Greedy by design —
 # the wrapping prompts forbid prose so any extra text is a stray code fence.
 _JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
+
+
+def _load_prompt_templates(config_path: Path) -> None:
+    """Load prompts.yml from *config_path* and compile each task's Jinja2 template."""
+    prompts_file = config_path / "prompts.yml"
+    if not prompts_file.exists():
+        logger.warning("guardrails: prompts.yml not found at %s", prompts_file)
+        return
+    raw = yaml.safe_load(prompts_file.read_text())
+    for entry in raw.get("prompts") or []:
+        task = entry.get("task")
+        content = entry.get("content", "")
+        if task and content:
+            _PROMPT_TEMPLATES[task] = Template(content)
+    logger.info("guardrails: loaded %d prompt templates from %s", len(_PROMPT_TEMPLATES), prompts_file)
 
 
 def _resolve(path_str: str) -> Path:
@@ -67,36 +89,37 @@ def _resolve(path_str: str) -> Path:
 async def _self_check_input_json(
     task: str,
     llm,
-    llm_task_manager,
-    events: list[dict] | None = None,
     context: dict | None = None,
+    **kwargs,
 ) -> dict:
-    """Render the named prompt, call the LLM, return parsed JSON.
+    """Render the named prompt template, call the LLM, return parsed JSON.
 
-    The prompt must instruct the model to reply with a single JSON object —
-    that contract is enforced by ``prompts.yml``. Any non-JSON response or
-    parse error returns ``{}``; Colang ``if`` checks then evaluate falsy on
-    missing keys, which means "rule not violated" — a deliberate fail-open.
+    The prompt instructs the model to reply with a single JSON object.
+    Any non-JSON response or parse/call error returns ``{}`` — Colang
+    ``if`` checks evaluate falsy on missing keys (deliberate fail-open).
+
+    NeMo 0.22: ``llm_task_manager`` was removed; we render prompts from
+    ``prompts.yml`` via compiled Jinja2 templates loaded at bundle build time.
     """
+    template = _PROMPT_TEMPLATES.get(task)
+    if template is None:
+        logger.error("guardrails: no prompt template for task=%s", task)
+        return {}
+
     try:
-        prompt = llm_task_manager.render_task_prompt(
-            task=task,
-            context=context or {},
-            events=events or [],
-        )
+        prompt = template.render(**(context or {}))
     except Exception:
         logger.exception("guardrails: failed to render prompt for task=%s", task)
         return {}
 
     try:
-        response = await llm.ainvoke(prompt)
+        response = await llm.generate_async(prompt)
     except Exception:
         logger.exception("guardrails: LLM call failed for task=%s", task)
         return {}
 
-    raw = getattr(response, "content", response)
-    if isinstance(raw, list):  # some chat models return list-of-parts
-        raw = "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in raw)
+    # NeMo 0.22 returns LLMResponse(content=str, ...)
+    raw = response.content if hasattr(response, "content") else str(response)
     if not isinstance(raw, str):
         raw = str(raw)
 
@@ -135,6 +158,7 @@ def _build_rails(config_path: Path):
     from app.core.config import settings
 
     logger.info("guardrails: loading config from %s", config_path)
+    _load_prompt_templates(config_path)
     config = RailsConfig.from_path(str(config_path))
 
     # NeMo 0.17 does not interpolate ``${...}`` placeholders in config.yml.

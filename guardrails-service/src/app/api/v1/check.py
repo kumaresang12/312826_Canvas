@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -138,11 +139,16 @@ async def check_prompt(
     if cfg is None or not cfg.prompt_check:
         return GuardrailsResponse(allowed=True)
 
+    history_str = (
+        json.dumps(body.conversation_history, ensure_ascii=False)
+        if body.conversation_history
+        else ""
+    )
     decision = await check_user_prompt(
         message=body.message,
         workflow_context=body.workflow_context,
         uploaded_documents=body.uploaded_documents,
-        conversation_history=body.conversation_history,
+        conversation_history=history_str,
         chat_id=body.chat_id,
         project_context=body.project_context,
         guardrails_confirmed=body.guardrails_confirmed,
