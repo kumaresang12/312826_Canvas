@@ -1,0 +1,22 @@
+/* ============================================================
+   Accenture — Brand Palette (Light Mode)
+   
+   Purple brand color palette.
+   
+   Applied via [data-theme="accenture"] attribute set by
+   ThemeProvider on <html>.
+   ============================================================ */
+
+[data-theme="accenture"] {
+  --color-brand-25:  rgb(250 245 255);
+  --color-brand-50:  rgb(245 239 255);
+  --color-brand-100: rgb(236 229 255);
+  --color-brand-200: rgb(219 204 255);
+  --color-brand-300: rgb(192 167 251);
+  --color-brand-400: rgb(163 130 246);
+  --color-brand-600: rgb(124 58 237); /* primary — Accenture purple */
+  --color-brand-700: rgb(109 40 217);
+  --color-brand-800: rgb(91 33 182);
+  --color-brand-900: rgb(76 29 149);
+  --color-brand-950: rgb(46 16 101);
+}
