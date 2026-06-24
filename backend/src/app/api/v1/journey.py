@@ -1674,13 +1674,28 @@ async def api_get_template_chat_session_type(
 
         journey_id = tmpl.new_journey_id
         if not journey_id:
-            return {"type": None, "template_id": str(template_id)}
+            return {
+                "type": None,
+                "template_id": str(template_id),
+                "template_name": tmpl.template_name,
+                "template_status": tmpl.status,
+                "creator_name": tmpl.creator_name,
+                "created_at": tmpl.created_at.isoformat() if tmpl.created_at else None,
+            }
 
         session_type = get_chat_session_type_for_journey(
             journey_id=str(journey_id),
             user_id=str(user_id),
         )
-        return {"type": session_type, "template_id": str(template_id), "journey_id": str(journey_id)}
+        return {
+            "type": session_type,
+            "template_id": str(template_id),
+            "journey_id": str(journey_id),
+            "template_name": tmpl.template_name,
+            "template_status": tmpl.status,
+            "creator_name": tmpl.creator_name,
+            "created_at": tmpl.created_at.isoformat() if tmpl.created_at else None,
+        }
 
     except HTTPException:
         raise
