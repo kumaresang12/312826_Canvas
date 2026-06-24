@@ -464,22 +464,16 @@ function buildUniqueProjectName(
   return candidate;
 }
 
-const VALID_TEAM_MEMBER_ROLES = new Set([
-  "Sub Journey Owner",
-  "Journey Orchestrator",
-  "Step Owner",
-  "Step Executor",
-  "Reviewer",
-]);
+const VALID_TEAM_MEMBER_ROLES = new Set(["owner", "editor", "member"]);
 
 function normalizeTeamMemberRole(value: unknown): TeamMember["role"] {
   if (typeof value !== "string") return undefined;
-  const role = value.trim();
+  const role = value.trim().toLowerCase();
   if (!VALID_TEAM_MEMBER_ROLES.has(role)) return undefined;
   return role as TeamMember["role"];
 }
 
-const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "Sub Journey Owner";
+const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "owner";
 
 function teamMemberFromAuthUser(user: User): TeamMember {
   const raw = (user.name || "").trim();
@@ -635,6 +629,18 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     industry: "",
     contexts: [],
   });
+  // Ref always mirrors the latest contextData — updated every render so handleSaveClick
+  // always reads the most recent value regardless of which code path called setContextData.
+  const contextDataRef = useRef<ProjectContextData>(contextData);
+  contextDataRef.current = contextData;
+  // Accumulates File objects associated with the current project. Used as a stable fallback
+  // when contextData.attachments is temporarily reset by the nonce refresh machinery.
+  const pendingAttachmentsRef = useRef<File[]>([]);
+  useEffect(() => {
+    // The panel stays mounted (toggled via display:none), so clear the ref whenever
+    // the bound project changes to prevent attachments leaking across projects.
+    pendingAttachmentsRef.current = [];
+  }, [existingProjectId]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [propertiesData, setPropertiesData] = useState<ProjectPropertiesData>({
     models: "",
@@ -1065,6 +1071,21 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
   const handleContextChange = useCallback(
     (partial: Partial<ProjectContextData>) => {
+      if (partial.attachments !== undefined && partial.attachments.length > 0) {
+        // Merge incoming File objects into the stable ref — never cleared by nonce resets.
+        // (attachments: [] signals a nonce reset, not a user deletion — don't clear the ref.)
+        const existing = pendingAttachmentsRef.current;
+        const existingKeys = new Set(existing.map((f) => `${f.name}-${f.size}-${f.lastModified}`));
+        const incoming = partial.attachments.filter(
+          (f) => !existingKeys.has(`${f.name}-${f.size}-${f.lastModified}`),
+        );
+        if (incoming.length > 0) {
+          pendingAttachmentsRef.current = [...existing, ...incoming];
+        }
+      }
+      // Keep contextDataRef in sync immediately so handleSaveClick reads the latest
+      // values even before the async setContextData re-render completes.
+      contextDataRef.current = { ...contextDataRef.current, ...partial };
       setContextData((prev) => ({ ...prev, ...partial }));
     },
     [],
@@ -1256,15 +1277,18 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     }));
     const teamMembersForApi = resolveTeamMembersForApi(mappedTeamMembers, user);
 
+    // Read from ref to get the latest context data even if React hasn't re-rendered yet
+    // (ProjectContext fires onChange via useEffect which may not have committed to state).
+    const latestContextData = contextDataRef.current;
     const formData = {
       projectName: projectName.trim(),
       projectType: projectType.trim(),
       description: description.trim(),
       startDate: startDate || null,
       endDate: endDate || null,
-      client: contextData.client,
-      industry: contextData.industry,
-      context: contextData.contexts ?? [],
+      client: latestContextData.client,
+      industry: latestContextData.industry,
+      context: latestContextData.contexts ?? [],
       teamMembers: teamMembersForApi,
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
@@ -1273,7 +1297,12 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       patToken: patToken.trim(),
     };
     let finalProjectName = formData.projectName;
-    const contextAttachments = [...(contextData.attachments ?? [])];
+    // Use pendingAttachmentsRef as the authoritative source — it accumulates File objects
+    // from handleContextChange and is never cleared by nonce resets (unlike contextData.attachments).
+    const contextAttachments =
+      latestContextData.attachments && latestContextData.attachments.length > 0
+        ? [...latestContextData.attachments]
+        : [...pendingAttachmentsRef.current];
     const buildBatchContextsPayload = (
       contexts: ProjectContextPayloadItem[],
       attachments: File[],
@@ -1517,6 +1546,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             email: member.email || undefined,
           })),
         );
+        pendingAttachmentsRef.current = [];
         refreshProjects();
         onSave?.(editProjectId ?? undefined);
         onClose?.();
@@ -1633,6 +1663,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           }
         }
 
+        pendingAttachmentsRef.current = [];
         refreshProjects();
         onSave?.(res.project_id);
         onClose?.();

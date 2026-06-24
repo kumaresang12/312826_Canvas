@@ -19,6 +19,13 @@ export interface ProjectsContextValue {
   hasCreatedProject: boolean;
   /** Set of project IDs created by the current user (from created_by_me in API response). */
   createdByMeProjectIds: Set<string>;
+  /**
+   * Set of project IDs the current user can edit (owner OR editor on
+   * `team_members`). Mirrors OPA's `project.metadata.edit` permission and
+   * is used by the sidebar to gate the Rename context-menu item — Members
+   * can't rename projects.
+   */
+  editableProjectIds: Set<string>;
   addProject: (name: string, projectId?: string) => void;
   /** Remove a project locally (e.g. after delete); avoids merge keeping stale server-backed rows. */
   removeProject: (projectId: string) => void;
@@ -39,16 +46,43 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [projects, setProjects] = useState<Project[]>([]);
   const [hasCreatedProject, setHasCreatedProject] = useState(false);
   const [createdByMeProjectIds, setCreatedByMeProjectIds] = useState<Set<string>>(new Set());
+  const [editableProjectIds, setEditableProjectIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [hasInitialized, setHasInitialized] = useState(false);
   const listProjects = useListProjects();
-  const { status: authStatus } = useAuth();
+  const { status: authStatus, user } = useAuth();
+  const currentUserId = user?.id ?? null;
 
   const fetchProjects = useCallback(() => {
     setLoading(true);
     listProjects()
       .then((result) => {
-        setCreatedByMeProjectIds(new Set(result.created_by_me.map((p) => p.project_id)));
+        const createdByMeIds = new Set(result.created_by_me.map((p) => p.project_id));
+        setCreatedByMeProjectIds(createdByMeIds);
+
+        // editableProjectIds = owner OR editor. Mirrors OPA's
+        // `project.metadata.edit` permission so Sidebar can disable the
+        // Rename row for Members. Owner derived from `createdByMe` (the
+        // backend creator is always the owner today); editor derived from
+        // the team_members.role string. Anything else (member, missing) is
+        // excluded.
+        const editableIds = new Set<string>();
+        for (const project of result.all) {
+          if (createdByMeIds.has(project.project_id)) {
+            editableIds.add(project.project_id);
+            continue;
+          }
+          if (!currentUserId) continue;
+          const myRole = project.team_members?.find(
+            (m) => m.id === currentUserId,
+          )?.role;
+          const normalized = (myRole || '').trim().toLowerCase();
+          if (normalized === 'owner' || normalized === 'editor') {
+            editableIds.add(project.project_id);
+          }
+        }
+        setEditableProjectIds(editableIds);
+
         const serviceProjects = result.all.map(toProject);
         setProjects((prev) => {
           const serviceProjectIds = new Set(serviceProjects.map((p) => p.project_id));
@@ -65,7 +99,7 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
       })
       .catch((err) => console.error('[ProjectsContext] Failed to fetch projects', err))
       .finally(() => setLoading(false));
-  }, [listProjects]);
+  }, [listProjects, currentUserId]);
 
   const addProject = useCallback((name: string, projectId?: string) => {
     setProjects((prev) => [
@@ -94,6 +128,7 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
       setHasInitialized(false);
       setProjects([]);
       setCreatedByMeProjectIds(new Set());
+      setEditableProjectIds(new Set());
     }
   }, [authStatus, hasInitialized, fetchProjects]);
 
@@ -103,6 +138,7 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
         projects,
         hasCreatedProject,
         createdByMeProjectIds,
+        editableProjectIds,
         addProject,
         removeProject,
         updateProjectName,

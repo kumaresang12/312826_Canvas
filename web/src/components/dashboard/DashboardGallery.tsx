@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { getBooleanConfig } from '../../config/runtime';
 import { getMicroFrontendGalleryItems } from '../../micro-frontends/registry';
 
 import { DashboardThumbnailCard } from './DashboardThumbnailCard';
@@ -74,9 +75,24 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
   const [activeTab, setActiveTab] = useState<DashboardGroup>('recent');
   const navigate = useNavigate();
 
+  const showAmsDashboardTile = getBooleanConfig('VITE_CANVAS_AMS_DASHBOARD');
+  const showEnterpriseMemoryDashboardTile = getBooleanConfig('VITE_CANVAS_EM_DASHBOARD');
+
+  const dashboardItems = useMemo(() => {
+    return DASHBOARD_GALLERY_ITEMS.filter((item) => {
+      if (item.id === 'ams-dashboard') {
+        return showAmsDashboardTile;
+      }
+      if (item.id === 'enterprise-memory-admin') {
+        return showEnterpriseMemoryDashboardTile;
+      }
+      return true;
+    });
+  }, [showAmsDashboardTile, showEnterpriseMemoryDashboardTile]);
+
   const visibleItems = useMemo(() => {
-    return DASHBOARD_GALLERY_ITEMS.filter((item) => item.group === activeTab);
-  }, [activeTab]);
+    return dashboardItems.filter((item) => item.group === activeTab);
+  }, [activeTab, dashboardItems]);
 
   const handleOpenDashboardItem = (item: DashboardGalleryItem) => {
     if (isCanvasEmbedded) {

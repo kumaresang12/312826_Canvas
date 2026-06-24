@@ -27,11 +27,15 @@ from app.models.journey import (
 )
 from app.core.config import settings
 
-from app.api.exceptions import NotFoundError, DatabaseError
+from app.api.exceptions import ForbiddenError, NotFoundError, DatabaseError
 from app.core.security import (
     extract_tenant_and_user,
     extract_tenant_and_user_from_cookie_or_bearer,
     extract_tenant_user_and_info,
+)
+from app.services.project_authorization_service import (
+    ProjectAuthorizationService,
+    ProjectPermission,
 )
 from app.services.audit_service import emit_audit_event
 from app.services.chat_service import get_chat_session_by_id
@@ -527,7 +531,31 @@ async def api_create_journey(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Chat session not found",
             )
-        
+
+        # AC4: when the chat session is project-linked, the user must hold a
+        # project role that grants journey creation. Non-members get 404 (AC8).
+        chat_project_id = chat_session.get("project_id") if isinstance(chat_session, dict) else None
+        if chat_project_id:
+            try:
+                chat_project_uuid = (
+                    chat_project_id if isinstance(chat_project_id, UUID) else UUID(str(chat_project_id))
+                )
+                ProjectAuthorizationService.require_permission(
+                    tenant_id=tenant_id,
+                    project_id=chat_project_uuid,
+                    user_id=str(user_id),
+                    permission=ProjectPermission.JOURNEY_CREATE,
+                )
+            except NotFoundError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Project not found",
+                ) from exc
+            except ForbiddenError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=exc.message,
+                ) from exc
         # Create journey with the provided chat_id and flow_json
         journey = create_journey(
             chat_id=request.chat_id,
@@ -1611,7 +1639,7 @@ async def stream_execute_steps(
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
-    timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
+    timeout = httpx.Timeout(connect=10.0, read=1800.0, write=30.0, pool=30.0)
 
     # Emit stream_start so the frontend knows streaming began
     try:

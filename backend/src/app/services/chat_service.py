@@ -1,43 +1,51 @@
 import asyncio
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
-import re
+
 import httpx
 from sqlalchemy import update
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
+from app.core.llm_client import LLMClient
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, ProjectTeamMember, Tenant, JourneyChatSession, JourneyCollaborator
-from app.services.journey_service import create_journey
-from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
-from app.helpers.visualization_helpers import save_visualization_for_step
-from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
+from app.db.models import (
+    ChatSession,
+    ConversationHistory,
+    Journey,
+    JourneyChatSession,
+    JourneyCollaborator,
+    JourneyDraft,
+    JourneyStepExecution,
+    Project,
+    ProjectTeamMember,
+)
 from app.helpers.conversation_helpers import (
     build_ih_payload_context_with_summary,
-    format_conversation_context,
-    prune_latest_project_context_replay,
-    log_conversation_message,
-    reorder_user_document_then_chat_message,
-    should_include_in_ih_replay,
-    update_conversation_system_event,
-    tenant_exists,
     create_tenant,
+    format_conversation_context,
     get_conversation_history,
     get_conversation_history_with_raw_content,
+    log_conversation_message,
+    prune_latest_project_context_replay,
+    reorder_user_document_then_chat_message,
+    should_include_in_ih_replay,
+    tenant_exists,
+    update_conversation_system_event,
 )
+from app.helpers.ih_debug_logger import IHDebugLogger
 from app.helpers.journey_helpers import (
-    persist_flow_json_and_emit_event,
-    create_journey_from_flow,
     append_or_create_draft,
     patch_draft_top_level_fields,
+    persist_flow_json_and_emit_event,
 )
 from app.helpers.response_formatter import (
     extract_standalone_json_fences,
@@ -46,13 +54,26 @@ from app.helpers.response_formatter import (
     stream_formatted_response,
     transform_json_to_mcp_ui,
 )
-from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, flush_deferred_chat_mcp_ui, generate_ask_mode_output, handle_stream_event, _is_project_save_intent_llm, _PROJECT_SAVE_CANNED_RESPONSE, _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE, _PROJECT_CONFIRMATION_RE
-from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
+from app.helpers.streaming_event_handlers import (
+    _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE,
+    _PROJECT_CONFIRMATION_RE,
+    _PROJECT_SAVE_CANNED_RESPONSE,
+    _is_project_save_intent_llm,
+    build_ask_mode_canvas_sse,
+    build_flow_json_from_execution_payload,
+    generate_ask_mode_output,
+    handle_stream_event,
+)
+from app.helpers.streaming_helpers import assign_step_icon, build_step_obj
+from app.helpers.utils import _estimate_token_count
+from app.helpers.visualization_helpers import save_visualization_for_step
+from app.services.chat_summary_service import (
+    invoke_cumulative_summary_tool,
+    resolve_chat_summary_trigger,
+)
+from app.services.journey_service import create_journey
 from app.services.reasoning_service import append_chain_of_thought
-from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
-from app.helpers.ih_debug_logger import IHDebugLogger
-from app.helpers.notification_helper import fire_collaboration_invited
 
 logger = logging.getLogger(__name__)
 
@@ -788,15 +809,11 @@ def update_journey_step_status(
     step_identifier: str | int | None,
     status: str,
     journey_id: UUID | None = None,
-) -> tuple[UUID | None, UUID | None]:
-    """Persist per-step execution status in latest draft flow_json.
-
-    Returns (journey_id, step_uuid). Either may be None when the journey or
-    step couldn't be resolved.
-    """
+) -> tuple[UUID | None, str | None, str | None]:
+    """Persist per-step execution status in latest draft flow_json, and additionally in JourneyStepExecution."""
     if status not in _VALID_STEP_EXECUTION_STATUSES:
         logger.warning("Ignoring invalid step status: %s", status)
-        return None, None
+        return None, None, None
 
     try:
         with Session(engine) as session:
@@ -808,7 +825,7 @@ def update_journey_step_status(
                     status,
                     step_identifier,
                 )
-                return None, None
+                return None, None, None
 
             draft_stmt = (
                 select(JourneyDraft)
@@ -818,7 +835,7 @@ def update_journey_step_status(
             draft = session.exec(draft_stmt).first()
             if not draft:
                 logger.info("No draft found for journey %s while setting step status", target_journey_id)
-                return target_journey_id, None
+                return target_journey_id, None, None
 
             flow = _coerce_flow_dict(draft.flow_json)
             steps = list(flow.get("steps") or [])
@@ -869,7 +886,7 @@ def update_journey_step_status(
                     target_journey_id,
                     step_identifier,
                 )
-                return target_journey_id, None
+                return target_journey_id, None, None
 
             now = datetime.now(timezone.utc)
             matched_step["status"] = status
@@ -933,12 +950,12 @@ def update_journey_step_status(
                 )
 
             session.commit()
-
-            try:
-                step_uuid = UUID(str(step_uuid_raw)) if step_uuid_raw else None
-            except (ValueError, TypeError):
-                step_uuid = None
-            return target_journey_id, step_uuid
+            step_title = (
+                matched_step.get("title")
+                or matched_step.get("stepName")
+                or matched_step.get("Step Name")
+            )
+            return target_journey_id, str(step_uuid_raw) if step_uuid_raw else None, step_title
     except Exception:
         logger.exception(
             "Failed to update step status for chat=%s step=%s status=%s",
@@ -946,7 +963,7 @@ def update_journey_step_status(
             step_identifier,
             status,
         )
-        return None, None
+        return None, None, None
 
 
 def create_chat_session(
@@ -2247,6 +2264,7 @@ async def stream_and_log_chat_completion(
                                             if ask_mode:
                                                 # Stream chat tokens to UI as they arrive; canvas emitted at end
                                                 _raw_prompt = message.split("<!-- USER_PROMPT_START -->", 1)[-1] if "<!-- USER_PROMPT_START -->" in message else message
+                                                _raw_prompt = _raw_prompt.split("<!-- PROJECT_CONTEXT -->", 1)[0].split("<!-- CHAT_CONTEXT -->", 1)[0]
                                                 _skip_canvas = bool(_PROJECT_CONFIRMATION_RE.match(_raw_prompt.strip()))
                                                 async for kind, value in generate_ask_mode_output(
                                                     message,
@@ -2421,6 +2439,15 @@ async def stream_and_log_chat_completion(
                 _stream_state["stream_ended"] = True
         except Exception:
             logger.debug("Failed to yield final stream_end/[DONE] after error")
+    except httpx.TimeoutException as e:
+        logger.error("Timeout streaming from Integration Hub: %s", e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "integration_hub_timeout",
+                "message": "Integration Hub request timed out",
+            },
+        }) + "\n\n"
     except httpx.HTTPError as e:
         logger.error("Error streaming from Integration Hub: %s", e)
         # Yield a generic error event to the client
@@ -2462,6 +2489,7 @@ async def stream_and_log_chat_completion(
                     if ask_mode:
                         # Stream chat tokens to UI as they arrive; canvas emitted at end
                         _raw_prompt = message.split("<!-- USER_PROMPT_START -->", 1)[-1] if "<!-- USER_PROMPT_START -->" in message else message
+                        _raw_prompt = _raw_prompt.split("<!-- PROJECT_CONTEXT -->", 1)[0].split("<!-- CHAT_CONTEXT -->", 1)[0]
                         _skip_canvas = bool(_PROJECT_CONFIRMATION_RE.match(_raw_prompt.strip()))
                         async for kind, value in generate_ask_mode_output(
                             message,
