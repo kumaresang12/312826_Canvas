@@ -1,26 +1,14 @@
 /* ============================================================
    Semantic Tokens — Light Mode
-   
+
    Maps primitives (neutral, brand, error, etc.) → intent-based
    semantic names. These are what components reference.
-   
+
    Shared across ALL themes — they just resolve to whatever the
    active brand palette provides. The brand palette itself is
-   defined in themes/*/
-light.css
-  and
-  changes
-  per
-  tenant.
-  Based
-  on
-  Untitled
-  UI
-  semantic
-  token
-  system.
-  ============================================================
-  */
+   defined in themes light.css and changes per tenant.
+   Based on Untitled UI semantic token system.
+  ============================================================ */
   :root {
   /* ── Text ── */
   --color-text-primary: var(--color-neutral-900);

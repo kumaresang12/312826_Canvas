@@ -1,6 +1,6 @@
 @theme {
   /* BASE SPACING UNIT (used for typography scale) */
-  --spacing: 1px;
+  --spacing: 4px;
 
   /* FONT FAMILY */
   --font-body:
