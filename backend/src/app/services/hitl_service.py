@@ -249,7 +249,9 @@ async def send_journey_signal(
 
 
 # Signals that represent direct journey control rather than HITL responses.
-_CONTROL_SIGNALS: frozenset[str] = frozenset({"pause", "resume"})
+CONTROL_SIGNALS: frozenset[str] = frozenset({"pause", "resume"})
+# Keep the private alias for backward compatibility within this module.
+_CONTROL_SIGNALS = CONTROL_SIGNALS
 
 
 async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:

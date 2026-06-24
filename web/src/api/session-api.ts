@@ -1590,13 +1590,13 @@ export function useExecuteJourneyAllSteps() {
  */
 export async function sendJourneyAction(
   journeyId: string,
-  action: 'pause' | 'resume',
+  action: "pause" | "resume",
 ): Promise<void> {
   const response = await authFetch(
     `${API_BASE_URL}/v1/hitl/response`,
     {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ workflow_id: journeyId, signal: action }),
     },
   );
@@ -1617,7 +1617,7 @@ export async function sendJourneyAction(
 
 export function useSendJourneyAction() {
   return useCallback(
-    (journeyId: string, action: 'pause' | 'resume') => sendJourneyAction(journeyId, action),
+    (journeyId: string, action: "pause" | "resume") => sendJourneyAction(journeyId, action),
     [],
   );
 }

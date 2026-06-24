@@ -251,7 +251,7 @@ async def post_hitl_response(
     # Pause / resume are control signals — they carry no step_id / tool_name.
     _is_control_signal = str(
         (body_to_forward.get("signal") or "") if isinstance(body_to_forward, dict) else ""
-    ).strip().lower() in hitl_service._CONTROL_SIGNALS
+    ).strip().lower() in hitl_service.CONTROL_SIGNALS
 
     if workflow_id and not _is_control_signal and _requires_tool_name(usecase) and (not step_id or not tool_name):
         missing = []

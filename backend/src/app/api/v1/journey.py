@@ -1,4 +1,5 @@
 """Journey endpoints."""
+import asyncio
 import logging
 import json
 import time
@@ -1642,13 +1643,19 @@ async def stream_execute_steps(
     # Resolve conversation_summary (plain text) and recent_messages separately.
     # get_latest_summary_message returns the stored summary row; 
     # get_messages_since_latest_summary returns replay-eligible turns after it.
+    # Both helpers open a blocking SQLModel Session, so run them in a thread
+    # executor to avoid blocking the async event loop.
     chat_id_str = str(chat_id)
     summary_text: str = ""
     recent_messages: list[dict] = []
     try:
-        summary_row = get_latest_summary_message(chat_id_str, tenant_id, user_id)
+        summary_row = await asyncio.to_thread(
+            get_latest_summary_message, chat_id_str, tenant_id, user_id
+        )
         summary_text = (summary_row.get("content") or "") if summary_row else ""
-        recent_records = get_messages_since_latest_summary(chat_id_str, tenant_id, user_id)
+        recent_records = await asyncio.to_thread(
+            get_messages_since_latest_summary, chat_id_str, tenant_id, user_id
+        )
         recent_messages = [
             {"role": (m.get("role") or "").lower(), "content": m.get("raw_content") or m.get("content") or ""}
             for m in recent_records
@@ -1662,9 +1669,13 @@ async def stream_execute_steps(
 
     # Resolve presigned_urls from stored chat_ingestion rows — documents
     # uploaded to this chat session by the user.
+    # ArtifactService.get_documents_for_chat opens a blocking SQLModel Session;
+    # run it in a thread executor to avoid blocking the async event loop.
     presigned_urls: list[str] = []
     try:
-        documents = ArtifactService.get_documents_for_chat(chat_id_str)
+        documents = await asyncio.to_thread(
+            ArtifactService.get_documents_for_chat, chat_id_str
+        )
         presigned_urls = [
             url
             for doc in documents

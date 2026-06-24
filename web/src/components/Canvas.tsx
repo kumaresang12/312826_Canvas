@@ -365,6 +365,7 @@ const Canvas: React.FC<CanvasProps> = ({
   /** True from when the user clicks Resume until journey_run_resumed SSE arrives. */
   const [journeyResumeRequested, setJourneyResumeRequested] = useState(false);
   const pauseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resumeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
   const [
@@ -826,6 +827,12 @@ const Canvas: React.FC<CanvasProps> = ({
     return () => {
       if (askModeCopyTimeoutRef.current) {
         clearTimeout(askModeCopyTimeoutRef.current);
+      }
+      if (pauseTimeoutRef.current) {
+        clearTimeout(pauseTimeoutRef.current);
+      }
+      if (resumeTimeoutRef.current) {
+        clearTimeout(resumeTimeoutRef.current);
       }
     };
   }, []);
@@ -2462,6 +2469,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     if (meta.event === "journey_run_resumed") {
+      if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
       setJourneyIsRunning(true);
       setJourneyRunPaused(false);
       setJourneyPauseRequested(false);
@@ -3053,6 +3061,18 @@ const Canvas: React.FC<CanvasProps> = ({
       }
       if (action === 'resume') {
         setJourneyResumeRequested(true);
+        // Safety timeout: if journey_run_resumed SSE never arrives (network
+        // drop, IH failure), reset the flag after 90 s so the button doesn't
+        // stay permanently stuck at "Resuming…".
+        if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
+        resumeTimeoutRef.current = setTimeout(() => {
+          setJourneyResumeRequested((prev) => {
+            if (prev) {
+              console.warn('[Canvas] resume confirmation SSE timed out — resetting journeyResumeRequested');
+            }
+            return false;
+          });
+        }, 90_000);
       }
       try {
         await sendJourneyAction(resolvedJourneyId, action);
@@ -3062,7 +3082,10 @@ const Canvas: React.FC<CanvasProps> = ({
           if (pauseTimeoutRef.current) clearTimeout(pauseTimeoutRef.current);
           setJourneyPauseRequested(false);
         }
-        if (action === 'resume') setJourneyResumeRequested(false);
+        if (action === 'resume') {
+          if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
+          setJourneyResumeRequested(false);
+        }
         throw err;
       }
     },

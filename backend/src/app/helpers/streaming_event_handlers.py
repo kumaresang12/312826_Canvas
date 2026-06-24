@@ -699,7 +699,10 @@ def handle_journey_run_paused(event_data: Dict[str, Any], state: Dict, context: 
         metadata = {"event": "journey_run_paused", "message": "Journey run has been paused"}
 
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
-    _persist_journey_execution_status(event_data, state, context, status="partially_executed")
+    # Use "execution_started" — the only in-progress status allowed by the DB
+    # CheckConstraint on Journey.status. "partially_executed" is not in the
+    # allowed set and would raise a constraint violation on commit.
+    _persist_journey_execution_status(event_data, state, context, status="execution_started")
     return events, state
 
 
