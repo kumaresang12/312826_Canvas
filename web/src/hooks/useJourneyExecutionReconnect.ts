@@ -139,8 +139,14 @@ export function useJourneyExecutionReconnect({
                 break;
               }
 
-              const { done, value } = await reader.read();
-              if (done) break;
+              // Catch transport/abort errors so they set didFail rather than
+              // propagating to the outer catch (which runs before startUploadStream).
+              const chunk = await reader.read().catch(() => {
+                if (!cancelled) didFail = true;
+                return null;
+              });
+              if (!chunk || chunk.done) break;
+              const { value } = chunk;
 
               buffer += decoder.decode(value, { stream: true });
               const lines = buffer.split("\n");
@@ -163,7 +169,8 @@ export function useJourneyExecutionReconnect({
                   // mcp-ui (chat panel), hitl-mcp-ui, error, etc.
                   handlers?.processSSEMessage(payload as unknown as SSEMessage);
 
-                  if (eventType === "stream_end") {
+                  // Also tolerate the legacy backend misspelling (mirrors consumeDraftPutStream).
+                  if (eventType === "stream_end" || eventType === "strem_end") {
                     reader.cancel().catch(() => undefined);
                     return;
                   }
@@ -224,10 +231,14 @@ export function useJourneyExecutionReconnect({
             }
           }
         } catch (err) {
+          // Only log — don't call failUploadStream() here. Transport errors
+          // that occur inside the read loop now set didFail and are handled
+          // by the inner finally block. Errors that happen before
+          // startUploadStream() (e.g. failed fetch) must not decrement
+          // activeStreams for unrelated streams.
           if (!cancelled) {
             console.warn("[useJourneyExecutionReconnect] Stream error:", err);
           }
-          handlers?.failUploadStream();
         }
       } catch {
         if (cancelled) return;
@@ -241,6 +252,7 @@ export function useJourneyExecutionReconnect({
     };
   }, [
     activeChatSessionId,
+    getAllVisualizationsByStepId,
     getJourneyExecutionTiming,
     journeyId,
     ready,
