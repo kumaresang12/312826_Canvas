@@ -9,6 +9,7 @@ import React, {
 
 import {
   type JourneyExecutionTimingResponse,
+  useGetJourneyDraft,
   useGetJourneyExecutionTiming,
   useUpdateJourneyDraft,
 } from "../api/session-api";
@@ -200,6 +201,7 @@ const StepsList: FC<StepsListProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
+  const getJourneyDraft = useGetJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const [isSaving, setIsSaving] = useState(false);
@@ -458,17 +460,18 @@ const StepsList: FC<StepsListProps> = ({
         return;
       }
 
-      const nextDoc = {
-        ...storeDocument,
-        steps: storeDocument.steps.map((s) =>
-          s.id === stepId
-            ? {
-                ...s,
-                documents: nextDocuments,
-              }
-            : s,
-        ),
-      };
+      const nextDoc = applyStepConfigUpdateToDocument(storeDocument, stepId, {
+        title: getStepDisplayTitle(step),
+        description: getStepDisplayDescription(step),
+        stepType: step.stepType || "",
+        execution_mode:
+          (step.execution_mode as "agent" | "human" | undefined) ??
+          (step.executionMode === "human" ? "human" : "agent"),
+        mapStepId: step.mapStepId ?? null,
+        users: step.users ?? [],
+        agent: step.agent ?? null,
+        documents: nextDocuments,
+      });
 
       updateDocument(() => nextDoc as StrategyFlowDocument);
 
@@ -476,7 +479,7 @@ const StepsList: FC<StepsListProps> = ({
         setIsSaving(true);
         updateJourneyDraft(
           journeyId,
-          nextDoc as Record<string, unknown>,
+          nextDoc as unknown as Record<string, unknown>,
           undefined,
           draftStreamHandlers ?? undefined,
         )
@@ -651,29 +654,35 @@ const StepsList: FC<StepsListProps> = ({
       nextDocuments = [...nextDocuments, newDocument];
     }
 
-    const nextDoc = storeDocument
-      ? {
-          ...storeDocument,
-          steps: storeDocument.steps.map((s) =>
-            s.id === stepId
-              ? {
-                  ...s,
-                  title: overviewFormData.stepName,
-                  description: overviewFormData.description,
-                  stepType: overviewFormData.stepType,
-                  execution_mode: overviewFormData.execution_mode,
-                  mapStepId: resolvedMapStepId,
-                  users: stepUsers ?? [],
-                  agent: resolvedAgent,
-                  status: nextStatus,
-                  documents: nextDocuments,
-                  ...(nextDefinitionStatus !== undefined
-                    ? { definitionStatus: nextDefinitionStatus }
-                    : {}),
-                }
-              : s,
-          ),
+    let baseDoc = storeDocument;
+    if (
+      !baseDoc ||
+      ((baseDoc.phases?.length ?? 0) === 0 && (baseDoc.steps?.length ?? 0) === 0)
+    ) {
+      if (journeyId) {
+        try {
+          baseDoc = await getJourneyDraft(journeyId);
+        } catch (err) {
+          console.warn("[StepsList] Failed to load draft before save:", err);
         }
+      }
+    }
+
+    const nextDoc = baseDoc
+      ? applyStepConfigUpdateToDocument(baseDoc, stepId, {
+          title: overviewFormData.stepName,
+          description: overviewFormData.description,
+          stepType: overviewFormData.stepType,
+          execution_mode: overviewFormData.execution_mode,
+          mapStepId: resolvedMapStepId,
+          users: stepUsers ?? [],
+          agent: resolvedAgent,
+          status: nextStatus,
+          documents: nextDocuments,
+          ...(nextDefinitionStatus !== undefined
+            ? { definitionStatus: nextDefinitionStatus }
+            : {}),
+        })
       : null;
 
     if (nextDoc) {
@@ -700,7 +709,7 @@ const StepsList: FC<StepsListProps> = ({
       try {
         const draftPromise = updateJourneyDraft(
           journeyId,
-          nextDoc as Record<string, unknown>,
+          nextDoc as unknown as Record<string, unknown>,
           undefined,
           draftStreamHandlers ?? undefined,
         );
@@ -733,6 +742,9 @@ const StepsList: FC<StepsListProps> = ({
         // Clear the selected file after save attempt
         setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
       }
+    } else {
+      // No save operation triggered; still clear selectedFile to prevent stale state
+      setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
     }
 
     setContentProps?.(undefined);
@@ -750,6 +762,7 @@ const StepsList: FC<StepsListProps> = ({
     activeTab,
     updateDocument,
     updateJourneyDraft,
+    getJourneyDraft,
     setContentProps,
     postCustomMessage,
   ]);

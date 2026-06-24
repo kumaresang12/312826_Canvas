@@ -50,13 +50,19 @@ import draftIcon from "../../icons/edit-02.svg";
 import readyForExecutionIcon from "../../icons/ready-for-execution.svg";
 import reviewIcon from "../../icons/review.svg";
 import xCloseIcon from "../../icons/x-close.svg";
-import { useStepProgress, useStepProgressStore } from "../../stores/stepProgressStore";
+import {
+  useStepProgress,
+  useStepProgressStore,
+} from "../../stores/stepProgressStore";
 import { useHitlStore } from "../../stores/useHitlStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
-import type { SSEMessage } from "../../hooks/useSSE";
+import { useCanvasStore } from "../../stores/useCanvasStore";
+import { useFlowKindStore } from "../../stores/useFlowKindStore";
+import { getAccessToken } from "../../auth/authUtils";
+import { HitlActionModal } from "./HitlActionModal";
 import {
   API_BASE_URL,
   PublishedCodeSource,
@@ -92,9 +98,7 @@ const SubActivityInput: React.FC<{
   colorWithOpacityFn = colorWithOpacity,
 }) => {
   const [name, setName] = useState("");
-  const [desc, setDesc] = useState(
-    "",
-  );
+  const [desc, setDesc] = useState("");
 
   return (
     <div className="relative pt-3 pb-5">
@@ -135,7 +139,10 @@ const SubActivityInput: React.FC<{
         />
       </div>
 
-      <div className="absolute right-4 z-40 pointer-events-auto flex items-center gap-2" style={{ bottom: '10px' }}>
+      <div
+        className="absolute right-4 z-40 pointer-events-auto flex items-center gap-2"
+        style={{ bottom: "10px" }}
+      >
         <AppTooltip content="Save Activity">
           <button
             type="button"
@@ -167,8 +174,20 @@ const SubActivityInput: React.FC<{
             style={{ borderColor: primaryColor }}
             onClick={() => onCancel?.()}
           >
-            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M1 1L13 13M13 1L1 13" stroke={primaryColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 14 14"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M1 1L13 13M13 1L1 13"
+                stroke={primaryColor}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </button>
         </AppTooltip>
@@ -198,6 +217,8 @@ interface HierarchicalJourneyFlowViewProps {
   ) => void;
   onFileExplorerClick?: () => void;
   onSaveJourney?: () => void;
+  /** Called after a draft PUT+GET completes so the parent can reload the authoritative document. */
+  onDraftUpdated?: () => void;
   isReadOnly?: boolean;
   isCollabChat?: boolean;
   /** True when viewing a template in pending-approval state — hides edit/run/save toolbar buttons */
@@ -453,7 +474,8 @@ function buildDraftAfterStepAdd(
     description?: string;
   },
 ): StrategyFlowDocument {
-  const { subPhaseId, phaseId, insertAfterStepId, title, description } = payload;
+  const { subPhaseId, phaseId, insertAfterStepId, title, description } =
+    payload;
   const normalizedTitle = title.trim();
   if (!normalizedTitle) {
     throw new Error("Step title is required");
@@ -490,21 +512,18 @@ function buildDraftAfterStepAdd(
       const anchorIndex = insertAfterStepId
         ? currentSteps.findIndex((step) => step.id === insertAfterStepId)
         : -1;
-      const insertAtIndex = anchorIndex >= 0 ? anchorIndex + 1 : currentSteps.length;
+      const insertAtIndex =
+        anchorIndex >= 0 ? anchorIndex + 1 : currentSteps.length;
       nextStepOrderWithinSubPhase = insertAtIndex + 1;
 
       const newStep = {
         id: nextStepId,
-        subPhaseId,
-        phaseId: matchedPhaseId ?? phaseId,
-        parentStepId: null,
         title: normalizedTitle,
         description: normalizedDescription,
+        phaseId: matchedPhaseId ?? phaseId,
+        subPhaseId,
         order: nextStepOrderWithinSubPhase,
-        status: "pending",
-        stepType: "task",
-        definitionStatus: "draft",
-      };
+      } as unknown as StrategyFlowStep;
 
       const reorderedSteps = [
         ...currentSteps.slice(0, insertAtIndex),
@@ -575,7 +594,79 @@ function buildDraftAfterStepAdd(
   return {
     ...draft,
     phases: nextPhases,
-    steps: nextFlatSteps,
+    steps: nextFlatSteps as unknown as typeof draft.steps,
+  };
+}
+
+function buildDraftPayloadForNewlyAddedSteps(
+  previousDraft: StrategyFlowDocument,
+  nextDraft: StrategyFlowDocument,
+): StrategyFlowDocument {
+  const previousStepIds = new Set<string>(
+    (previousDraft.steps ?? [])
+      .map((step) => (typeof step.id === "string" ? step.id : null))
+      .filter((id): id is string => id !== null),
+  );
+
+  const newlyAddedStepIds = new Set<string>(
+    (nextDraft.steps ?? [])
+      .map((step) => (typeof step.id === "string" ? step.id : null))
+      .filter((id): id is string => id !== null)
+      .filter((id) => !previousStepIds.has(id)),
+  );
+
+  if (newlyAddedStepIds.size === 0) {
+    return nextDraft;
+  }
+
+  const sanitizeStep = (
+    step: Record<string, unknown>,
+  ): Record<string, unknown> => ({
+    title: (step.title as string) ?? "",
+    description: (step.description as string) ?? "",
+    phaseId: (step.phaseId as string) ?? "",
+    subPhaseId: (step.subPhaseId as string) ?? "",
+    order: (step.order as number) ?? 0,
+  });
+
+  return {
+    ...nextDraft,
+    steps: (nextDraft.steps ?? []).map((step) => {
+      if (!step || typeof step !== "object") return step;
+      if (!newlyAddedStepIds.has(step.id)) return step;
+      return sanitizeStep(
+        step as Record<string, unknown>,
+      ) as unknown as typeof step;
+    }),
+    phases: (nextDraft.phases ?? []).map((phase) => {
+      const phaseRecord = phase as StrategyFlowDocument["phases"][number] & {
+        subPhases?: Array<Record<string, unknown>>;
+      };
+
+      if (!Array.isArray(phaseRecord.subPhases)) {
+        return phase;
+      }
+
+      return {
+        ...phase,
+        subPhases: phaseRecord.subPhases.map((subPhase) => {
+          const subPhaseSteps = Array.isArray(subPhase.steps)
+            ? (subPhase.steps as Array<Record<string, unknown>>)
+            : [];
+
+          return {
+            ...subPhase,
+            steps: subPhaseSteps.map((step) => {
+              const stepId = typeof step.id === "string" ? step.id : null;
+              if (!stepId || !newlyAddedStepIds.has(stepId)) {
+                return step;
+              }
+              return sanitizeStep(step);
+            }),
+          };
+        }),
+      };
+    }),
   };
 }
 
@@ -1036,13 +1127,20 @@ function parseApiErrorDetail(payload: unknown): string | null {
   return null;
 }
 
+interface ExecuteStepsSseResult {
+  errorMessage: string | null;
+  journeyCompleted: boolean;
+}
+
 async function consumeExecuteStepsSse(
   response: Response,
+  onHitlRequest: (payload: Record<string, unknown>) => void,
   streamHandlers?: DraftStreamHandlers | null,
-): Promise<string | null> {
+  chatSessionId?: string | null,
+): Promise<ExecuteStepsSseResult> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!contentType.includes("text/event-stream") || !response.body) {
-    return null;
+    return { errorMessage: null, journeyCompleted: false };
   }
 
   const reader = response.body.getReader();
@@ -1051,94 +1149,204 @@ async function consumeExecuteStepsSse(
   let didFail = false;
 
   streamHandlers?.startUploadStream();
+  let journeyCompleted = false;
+  let hitlMcpHandled = false;
 
-  const processDataLine = (line: string): string | null | undefined => {
-    const trimmedLine = line.trim();
-    if (!trimmedLine.startsWith("data:")) {
-      return undefined;
-    }
+  const processLine = (
+    line: string,
+  ): { errorMessage?: string; done?: boolean } => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data:")) return {};
 
-    const data = trimmedLine.slice(5).trim();
-    if (!data || data === "[DONE]") {
-      return null;
-    }
+    const data = trimmed.slice(5).trim();
+    if (!data || data === "[DONE]") return { done: true };
 
+    let payload: Record<string, unknown>;
     try {
-      const payload = JSON.parse(data) as SSEMessage & Record<string, unknown>;
-
-      streamHandlers?.processSSEMessage(payload);
-
-      const eventType = (payload as { type?: string }).type ?? "";
-      if (eventType === "stream_end" || eventType === "strem_end") {
-        return null;
-      }
-
-      if (eventType !== "error") {
-        return undefined;
-      }
-
-      didFail = true;
-
-      const metadata = payload.metadata;
-      if (!metadata || typeof metadata !== "object") {
-        return undefined;
-      }
-
-      const metadataRecord = metadata as Record<string, unknown>;
-      if (metadataRecord.event !== "execute_steps_error") {
-        return undefined;
-      }
-
-      const message = metadataRecord.message;
-      if (typeof message === "string" && message.trim().length > 0) {
-        return message.trim();
-      }
-
-      return "Unable to run selected steps.";
+      payload = JSON.parse(data) as Record<string, unknown>;
     } catch {
-      return undefined;
+      return {};
     }
+
+    const eventType = String(payload.type ?? "");
+
+    if (eventType === "stream_end") return { done: true };
+
+    // Forward `system_generated` events as a global `llm-system-event`.
+    // The Run-button path bypasses the Ask-AI useSSE machinery, so without
+    // this bridge `StepProgressEffects` never sees `Step: N_started` /
+    // `Step: N_completed` / `Step: N_failed` and the step icons never
+    // transition from "Ready for Execution" → "Execution in Progress" →
+    // "Execution Completed" / "Cannot Be Executed" during a run.
+    if (eventType === "system_generated" && payload.metadata) {
+      const metadata =
+        typeof payload.metadata === "object" && payload.metadata !== null
+          ? (payload.metadata as Record<string, unknown>)
+          : {};
+      window.dispatchEvent(
+        new CustomEvent("llm-system-event", {
+          detail: {
+            ...metadata,
+            chatSessionId: chatSessionId ?? undefined,
+          },
+        }),
+      );
+      return {};
+    }
+
+    // Forward streamed assistant text into the chat panel. The Run-button
+    // path bypasses the Ask-AI useSSE machinery, so without this dispatch
+    // every `{type:"content"}` chunk from /v1/journeys/execute/step would
+    // be silently dropped. `useSession` listens for this event and lazily
+    // creates a single streaming assistant bubble that gets appended to.
+    if (eventType === "content") {
+      const content =
+        typeof payload.content === "string" ? payload.content : "";
+      if (content) {
+        window.dispatchEvent(
+          new CustomEvent("journey-execute-content", {
+            detail: { content },
+          }),
+        );
+      }
+      return {};
+    }
+
+    if (eventType === "hitl-mcp-ui") {
+      hitlMcpHandled = true;
+      onHitlRequest(payload);
+      return {};
+    }
+
+    if (eventType === "mcp-ui") {
+      const content =
+        typeof payload.content === "string" ? payload.content : "";
+      let hasHitl = false;
+      if (content) {
+        try {
+          const parsed = JSON.parse(content) as Record<string, unknown>;
+          hasHitl = parsed && typeof parsed === "object" && "_hitl" in parsed;
+        } catch {
+          hasHitl = false;
+        }
+      }
+      if (hasHitl || (payload as Record<string, unknown>).hitl === true) {
+        hitlMcpHandled = true;
+        onHitlRequest(payload);
+        return {};
+      }
+    }
+
+    if (eventType === "mcp-ui" && payload.placement === "canvas") {
+      const content =
+        typeof payload.content === "string" ? payload.content : null;
+      if (content) {
+        const meta = {
+          step_id:
+            typeof payload.step_id === "string"
+              ? (payload.step_id as string)
+              : null,
+          step_name:
+            typeof payload.step_name === "string"
+              ? (payload.step_name as string)
+              : null,
+          workflow_id:
+            typeof payload.workflow_id === "string"
+              ? (payload.workflow_id as string)
+              : null,
+          kind:
+            typeof (payload as Record<string, unknown>).kind === "string"
+              ? ((payload as Record<string, unknown>).kind as string)
+              : null,
+        };
+        useCanvasStore.getState().push({
+          id: `canvas-${Date.now()}`,
+          content,
+          meta,
+        });
+      }
+      return {};
+    }
+
+    // Legacy HITL request fallback — only fire if no hitl-mcp-ui was already handled
+    const eventName = String(payload.eventName ?? "").toLowerCase();
+    if (eventName === "hitl_request" && !hitlMcpHandled) {
+      onHitlRequest(payload);
+      return {};
+    }
+
+    // Capture flow_name signal for AMS render-mode routing.
+    if (eventName === "journey_source") {
+      const flowName =
+        typeof payload.flow_name === "string"
+          ? (payload.flow_name as string)
+          : typeof (payload as Record<string, unknown>).flowName === "string"
+            ? ((payload as Record<string, unknown>).flowName as string)
+            : null;
+      if (flowName) {
+        useFlowKindStore.getState().setFlowName(flowName);
+      }
+      return {};
+    }
+
+    // Journey completed
+    if (
+      eventType === "event" &&
+      (payload.eventStatus === "journey_run_completed" ||
+        (payload.data as Record<string, unknown> | undefined)?.status ===
+          "completed")
+    ) {
+      journeyCompleted = true;
+      return {};
+    }
+
+    // Execute error
+    if (eventType === "error") {
+      const metadata = payload.metadata as Record<string, unknown> | undefined;
+      if (metadata?.event === "execute_steps_error") {
+        const msg = String(metadata.message ?? "").trim();
+        return { errorMessage: msg || "Unable to run selected steps." };
+      }
+    }
+
+    return {};
   };
 
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
+      if (done) break;
 
       buffered += decoder.decode(value, { stream: true });
       const lines = buffered.split(/\r?\n/);
       buffered = lines.pop() ?? "";
 
       for (const line of lines) {
-        const parsedMessage = processDataLine(line);
-        if (typeof parsedMessage === "string" && parsedMessage.length > 0) {
+        const result = processLine(line);
+        if (result.errorMessage) {
           try {
             await reader.cancel();
           } catch {
-            // Ignore cancel errors; we've already extracted the message.
+            /* ignore */
           }
-          return parsedMessage;
+          return { errorMessage: result.errorMessage, journeyCompleted };
         }
-
-        if (parsedMessage === null) {
-          return null;
+        if (result.done) {
+          return { errorMessage: null, journeyCompleted };
         }
       }
     }
 
-    if (buffered.length > 0) {
-      const parsedMessage = processDataLine(buffered);
-      if (typeof parsedMessage === "string" && parsedMessage.length > 0) {
-        return parsedMessage;
-      }
+    if (buffered) {
+      const result = processLine(buffered);
+      if (result.errorMessage)
+        return { errorMessage: result.errorMessage, journeyCompleted };
     }
 
-    return null;
+    return { errorMessage: null, journeyCompleted };
   } catch {
     didFail = true;
-    return null;
+    return { errorMessage: null, journeyCompleted: false };
   } finally {
     if (didFail) {
       streamHandlers?.failUploadStream();
@@ -1146,7 +1354,9 @@ async function consumeExecuteStepsSse(
       streamHandlers?.clearUploadStreaming();
     }
     reader.releaseLock();
-    // Finalize chat-panel streaming bubble and notify canvas to remount/unfreeze.
+    // Always finalize the chat-panel streaming bubble (success, error, or
+    // cancel) so the user never sees a perpetually-streaming message after
+    // the SSE connection terminates. Also notify canvas to remount/unfreeze.
     window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
   }
 }
@@ -1592,8 +1802,11 @@ const SubStepRow: React.FC<SubStepRowProps> = ({
   menuTriggerRef,
   getMenuRef,
 }) => {
-  const { isOpen: isSubStepMenuOpen, toggle: toggleSubStepMenu, close: closeSubStepMenu } =
-    useStepMenu(`substep:${subStep.id}`);
+  const {
+    isOpen: isSubStepMenuOpen,
+    toggle: toggleSubStepMenu,
+    close: closeSubStepMenu,
+  } = useStepMenu(`substep:${subStep.id}`);
 
   return (
     <div className="relative flex items-center pl-4">
@@ -1674,8 +1887,11 @@ const StepItem: React.FC<StepItemProps> = ({
   const [isStepHovered, setIsStepHovered] = useState(false);
   const [isStepFocused, setIsStepFocused] = useState(false);
   const stepMenuKey = `step:${step.id}`;
-  const { isOpen: isMenuOpen, toggle: toggleStepMenu, close: closeStepMenu } =
-    useStepMenu(stepMenuKey);
+  const {
+    isOpen: isMenuOpen,
+    toggle: toggleStepMenu,
+    close: closeStepMenu,
+  } = useStepMenu(stepMenuKey);
   const [selectedSubStepId, setSelectedSubStepId] = useState<string | null>(
     null,
   );
@@ -1689,7 +1905,11 @@ const StepItem: React.FC<StepItemProps> = ({
   const hasSubSteps = false;
 
   // Resolve live execution status (overrides static status during execution)
-  const effectiveStatus = liveStatusByStepId.get(step.id) ?? step.status;
+  const stepStatus =
+    typeof step.status === "string" && step.status.trim().length > 0
+      ? step.status
+      : "pending";
+  const effectiveStatus = liveStatusByStepId.get(step.id) ?? stepStatus;
   const definitionStatus =
     ((step as Record<string, unknown>).definition_status as
       | string
@@ -1777,9 +1997,7 @@ const StepItem: React.FC<StepItemProps> = ({
   const handleSaveActivity = useCallback(
     async (title: string, description: string) => {
       const nextTitle = title || "";
-      const nextDescription =
-        description ||
-        "";
+      const nextDescription = description || "";
 
       if (onAddStep) {
         setShowAddActivityInput(false);
@@ -1848,7 +2066,11 @@ const StepItem: React.FC<StepItemProps> = ({
   );
 
   const isStepActiveSurface =
-    isStepSelected || isStepHovered || isStepFocused || isTaskFocused || isMarqueeSelected;
+    isStepSelected ||
+    isStepHovered ||
+    isStepFocused ||
+    isTaskFocused ||
+    isMarqueeSelected;
   const showStepAddButton = isStepSelected || isStepHovered || isStepFocused;
   const selectedStepBorderColor = "#409EFF";
   const selectedStepBackgroundColor =
@@ -1874,11 +2096,12 @@ const StepItem: React.FC<StepItemProps> = ({
         <div
           className="relative flex items-center gap-2 py-2 pl-2 pr-3 rounded cursor-pointer transition-colors"
           style={{
-            backgroundColor: isMarqueeSelected && !isInGroupSelection
-              ? selectedStepBackgroundColor
-              : isStepActiveSurface
-                ? "var(--color-bg-white)"
-                : phaseStyles.activityBackgroundColor,
+            backgroundColor:
+              isMarqueeSelected && !isInGroupSelection
+                ? selectedStepBackgroundColor
+                : isStepActiveSurface
+                  ? "var(--color-bg-white)"
+                  : phaseStyles.activityBackgroundColor,
             border: `${stepBorderWidth} solid ${stepBorderColor}`,
           }}
           onClick={handleStepClick}
@@ -2018,11 +2241,12 @@ const StepItem: React.FC<StepItemProps> = ({
       <div
         className="relative rounded cursor-pointer transition-colors"
         style={{
-          backgroundColor: isMarqueeSelected && !isInGroupSelection
-            ? selectedStepBackgroundColor
-            : isStepActiveSurface
-              ? "var(--color-bg-white)"
-              : phaseStyles.activityBackgroundColor,
+          backgroundColor:
+            isMarqueeSelected && !isInGroupSelection
+              ? selectedStepBackgroundColor
+              : isStepActiveSurface
+                ? "var(--color-bg-white)"
+                : phaseStyles.activityBackgroundColor,
           border: `${stepBorderWidth} solid ${stepBorderColor}`,
         }}
         onMouseEnter={() => {
@@ -2216,7 +2440,10 @@ const StepItem: React.FC<StepItemProps> = ({
                     className="shrink-0"
                     size={16}
                   />
-                  <AppTooltip content={item.title} wrapperClassName="flex-1 min-w-0">
+                  <AppTooltip
+                    content={item.title}
+                    wrapperClassName="flex-1 min-w-0"
+                  >
                     <span
                       className="text-sm font-medium truncate block min-w-0"
                       style={{ color: phaseStyles.primaryColor }}
@@ -2342,7 +2569,8 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                 className="w-3 h-3"
                 style={getPhaseIconStyle(phaseIndex)}
               />
-              {activitiesCount} {activitiesCount === 1 ? 'Activity' : 'Activities'}
+              {activitiesCount}{" "}
+              {activitiesCount === 1 ? "Activity" : "Activities"}
             </span>
             {!useContext(TemplatePreviewContext) && (
               <>
@@ -2391,7 +2619,10 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                   currentGroup.push(step);
                 } else {
                   // Group changed, save current group
-                  groups.push({ steps: currentGroup, isSelected: currentGroupSelected });
+                  groups.push({
+                    steps: currentGroup,
+                    isSelected: currentGroupSelected,
+                  });
                   currentGroup = [step];
                   currentGroupSelected = isSelected;
                 }
@@ -2399,7 +2630,10 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
 
               // Don't forget the last group
               if (currentGroup) {
-                groups.push({ steps: currentGroup, isSelected: currentGroupSelected });
+                groups.push({
+                  steps: currentGroup,
+                  isSelected: currentGroupSelected,
+                });
               }
 
               return groups.map((group, groupIndex) => {
@@ -2421,7 +2655,9 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                           subPhase={subPhase}
                           phase={phase}
                           phaseIndex={phaseIndex}
-                          isTaskFocused={isTaskFocused && focusedStepId === step.id}
+                          isTaskFocused={
+                            isTaskFocused && focusedStepId === step.id
+                          }
                           isMarqueeSelected={true}
                           isInGroupSelection={true}
                           onStepClick={onStepClick}
@@ -2448,7 +2684,9 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                           subPhase={subPhase}
                           phase={phase}
                           phaseIndex={phaseIndex}
-                          isTaskFocused={isTaskFocused && focusedStepId === step.id}
+                          isTaskFocused={
+                            isTaskFocused && focusedStepId === step.id
+                          }
                           isMarqueeSelected={false}
                           isInGroupSelection={false}
                           onStepClick={onStepClick}
@@ -2627,7 +2865,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     fontWeight: "400",
                   }}
                 >
-                  {subPhasesCount === 1 ? 'Sub-Phase' : 'Sub-Phases'}
+                  {subPhasesCount === 1 ? "Sub-Phase" : "Sub-Phases"}
                 </span>
               </span>
               <span
@@ -2658,7 +2896,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     fontWeight: "400",
                   }}
                 >
-                  {activitiesCount === 1 ? 'Activity' : 'Activities'}
+                  {activitiesCount === 1 ? "Activity" : "Activities"}
                 </span>
               </span>
               <span
@@ -2689,7 +2927,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     fontWeight: "400",
                   }}
                 >
-                  {agentsCount === 1 ? 'Agent' : 'Agents'}
+                  {agentsCount === 1 ? "Agent" : "Agents"}
                 </span>
               </span>
             </div>
@@ -2738,7 +2976,9 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     isTaskFocused={
                       isTaskFocused && focusedSubPhaseId === subPhase.id
                     }
-                    isMarqueeSelected={selectedSubPhaseIds?.has(subPhase.id) === true}
+                    isMarqueeSelected={
+                      selectedSubPhaseIds?.has(subPhase.id) === true
+                    }
                     focusedStepId={focusedStepId}
                     selectedStepIds={selectedStepIds}
                     onStepClick={onStepClick}
@@ -3388,7 +3628,9 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                         onChange={() => setDraftAdminUserId(user.user_id)}
                         className="h-4 w-4 accent-[#1D154D]"
                       />
-                      <span className="truncate">{user.name || user.email}</span>
+                      <span className="truncate">
+                        {user.name || user.email}
+                      </span>
                     </label>
                   );
                 })
@@ -3414,14 +3656,19 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60 p-4">
       <div className="flex h-[560px] w-full max-w-[960px] overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-2xl">
         <aside className="w-[220px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5">
-          <h2 className="mb-6 text-base font-semibold text-[var(--color-text-default)]">Publish your template</h2>
+          <h2 className="mb-6 text-base font-semibold text-[var(--color-text-default)]">
+            Publish your template
+          </h2>
           <div className="space-y-4">
             {PUBLISH_TEMPLATE_STEPS.map((candidateStep, idx) => {
               const candidateIdx = idx;
               const completed = candidateIdx < stepIndex;
               const active = candidateStep === step;
               return (
-                <div key={candidateStep} className="flex items-center gap-2 text-sm">
+                <div
+                  key={candidateStep}
+                  className="flex items-center gap-2 text-sm"
+                >
                   <span
                     className={`inline-flex h-3 w-3 items-center justify-center rounded-full border ${
                       completed || active
@@ -3430,7 +3677,11 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     }`}
                   />
                   <span
-                    className={active ? "font-semibold text-[var(--color-text-default)]" : "text-[var(--color-text-muted)]"}
+                    className={
+                      active
+                        ? "font-semibold text-[var(--color-text-default)]"
+                        : "text-[var(--color-text-muted)]"
+                    }
                   >
                     {PUBLISH_TEMPLATE_STEP_LABELS[candidateStep]}
                   </span>
@@ -3460,7 +3711,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
             onClick={(e) => {
               if (openDropdown !== null) {
                 const target = e.target as HTMLElement;
-                if (!target.closest('[data-dropdown]')) {
+                if (!target.closest("[data-dropdown]")) {
                   setOpenDropdown(null);
                 }
               }
@@ -3469,30 +3720,43 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
             {step === "description" && (
               <div className="space-y-4">
                 <div className="flex flex-col gap-2">
-                  <label className="text-xs font-medium text-[var(--color-text-muted)]">Name *</label>
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">
+                    Name *
+                  </label>
                   <input
                     type="text"
                     className={`h-11 rounded-lg border px-3 text-sm ${
                       existingTemplateNames.some(
-                        (n) => n.toLowerCase() === form.templateName.trim().toLowerCase(),
+                        (n) =>
+                          n.toLowerCase() ===
+                          form.templateName.trim().toLowerCase(),
                       )
                         ? "border-red-400"
                         : "border-[var(--color-border-default)]"
                     }`}
                     value={form.templateName}
-                    onChange={(event) => onChange({ templateName: event.target.value })}
+                    onChange={(event) =>
+                      onChange({ templateName: event.target.value })
+                    }
                   />
                   {existingTemplateNames.some(
-                    (n) => n.toLowerCase() === form.templateName.trim().toLowerCase(),
+                    (n) =>
+                      n.toLowerCase() ===
+                      form.templateName.trim().toLowerCase(),
                   ) && (
                     <div className="flex items-center gap-1.5 text-xs text-red-500">
                       <span>⊘</span>
-                      <span>Template already exists. Rename and save as a new template.</span>
+                      <span>
+                        Template already exists. Rename and save as a new
+                        template.
+                      </span>
                     </div>
                   )}
                 </div>
                 <div className="flex flex-col gap-2">
-                  <label className="text-xs font-medium text-[var(--color-text-muted)]">Description *</label>
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">
+                    Description *
+                  </label>
                   <textarea
                     className="min-h-[110px] rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-sm"
                     value={form.templateDescription}
@@ -3507,7 +3771,9 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
             {step === "visibility" && (
               <div className="space-y-4">
                 <div className="flex flex-col gap-2">
-                  <label className="text-xs font-medium text-[var(--color-text-muted)]">Publish to</label>
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">
+                    Publish to
+                  </label>
                   <div className="space-y-3">
                     <button
                       type="button"
@@ -3523,8 +3789,12 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                           P
                         </span>
                         <span>
-                          <span className="block text-sm font-semibold leading-5 text-[#16182c]">Private</span>
-                          <span className="block text-xs leading-5 text-[#777b86]">Only you can access</span>
+                          <span className="block text-sm font-semibold leading-5 text-[#16182c]">
+                            Private
+                          </span>
+                          <span className="block text-xs leading-5 text-[#777b86]">
+                            Only you can access
+                          </span>
                         </span>
                       </span>
                       <span
@@ -3554,8 +3824,12 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                           P
                         </span>
                         <span>
-                          <span className="block text-sm font-semibold leading-5 text-[#16182c]">Public</span>
-                          <span className="block text-xs leading-5 text-[#777b86]">Entire Organisation</span>
+                          <span className="block text-sm font-semibold leading-5 text-[#16182c]">
+                            Public
+                          </span>
+                          <span className="block text-xs leading-5 text-[#777b86]">
+                            Entire Organisation
+                          </span>
                         </span>
                       </span>
                       <span
@@ -3574,7 +3848,10 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     {form.visibility === "public" && !isJourneyApproved && (
                       <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
                         <span className="mt-0.5 shrink-0">⊘</span>
-                        <span>The journey plan must be <strong>Approved</strong> before publishing as a public template.</span>
+                        <span>
+                          The journey plan must be <strong>Approved</strong>{" "}
+                          before publishing as a public template.
+                        </span>
                       </div>
                     )}
                   </div>
@@ -3601,7 +3878,9 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 )}
                 {form.visibility === "public" && renderAdminUserDropdown()}
                 <div className="flex flex-col gap-2">
-                  <label className="text-xs font-medium text-[var(--color-text-muted)]">Tags</label>
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">
+                    Tags
+                  </label>
                   <div className="rounded-lg border border-[var(--color-border-default)] p-3">
                     <div className="mb-2 flex flex-wrap gap-2">
                       {form.tags.map((tag) => (
@@ -3683,12 +3962,9 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   );
 };
 
-const PublishTemplateSuccessDialog: React.FC<PublishTemplateSuccessDialogProps> = ({
-  isOpen,
-  templateName,
-  onClose,
-  onGoToMyTemplates,
-}) => {
+const PublishTemplateSuccessDialog: React.FC<
+  PublishTemplateSuccessDialogProps
+> = ({ isOpen, templateName, onClose, onGoToMyTemplates }) => {
   useEffect(() => {
     if (!isOpen) return;
     const onEscape = (event: KeyboardEvent) => {
@@ -3729,7 +4005,12 @@ const PublishTemplateSuccessDialog: React.FC<PublishTemplateSuccessDialogProps> 
           Template Published! 🎉
         </h3>
         <p className="mx-auto mt-4 max-w-[560px] text-base leading-7 text-[var(--color-text-muted)]">
-          Your <strong className="text-[var(--color-text-default)]">{templateName || "template"}</strong> template has been published and saved to My Templates. The template is currently private and available only to you.
+          Your{" "}
+          <strong className="text-[var(--color-text-default)]">
+            {templateName || "template"}
+          </strong>{" "}
+          template has been published and saved to My Templates. The template is
+          currently private and available only to you.
         </p>
 
         <button
@@ -3789,6 +4070,7 @@ interface SectionPhaseNodeData {
 }
 
 const SECTION_DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
+const SECTION_PHASE_NODE_WIDTH = 1200;
 const SECTION_PHASE_NODE_X = 24;
 const SECTION_PHASE_NODE_GAP = 16;
 const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
@@ -3797,7 +4079,9 @@ const SECTION_SUBPHASE_COLUMNS = 3;
 
 // Module-level refs for callbacks passed into React Flow node data.
 // React Flow may not re-render custom nodes when only function refs in data change.
-const sectionOnRunStepRef: { current: (step: StrategyFlowStep) => void | Promise<void> } = {
+const sectionOnRunStepRef: {
+  current: (step: StrategyFlowStep) => void | Promise<void>;
+} = {
   current: (_step: StrategyFlowStep): void => undefined,
 };
 const sectionTogglePhaseExpandRef: { current: (phaseId: string) => void } = {
@@ -3844,7 +4128,10 @@ function estimateSectionPhaseNodeHeight(
   }
 
   const rows = Math.max(1, Math.ceil(subPhaseCount / SECTION_SUBPHASE_COLUMNS));
-  return SECTION_PHASE_NODE_BASE_HEIGHT + rows * SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT;
+  return (
+    SECTION_PHASE_NODE_BASE_HEIGHT +
+    rows * SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT
+  );
 }
 
 function buildSectionPhaseNodes({
@@ -3916,7 +4203,10 @@ function buildSectionPhaseNodes({
       id: `section-phase-${phase.id}`,
       type: "sectionPhase",
       position: { x: SECTION_PHASE_NODE_X, y: nextY },
-      draggable: false,
+      width: SECTION_PHASE_NODE_WIDTH,
+      height: phaseNodeHeight,
+      draggable: !isPanModeActive,
+      dragHandle: ".journey-section-reactflow-phase__drag-handle",
       selectable: false,
       deletable: false,
       data: {
@@ -3943,7 +4233,6 @@ function buildSectionPhaseNodes({
       style: {
         height: phaseNodeHeight,
       },
-      height: phaseNodeHeight,
     };
 
     nextY += phaseNodeHeight + SECTION_PHASE_NODE_GAP;
@@ -3951,9 +4240,7 @@ function buildSectionPhaseNodes({
   });
 }
 
-const SectionPhaseNode: React.FC<
-  ReactFlowNodeProps
-> = ({ data }) => {
+const SectionPhaseNode: React.FC<ReactFlowNodeProps> = ({ data }) => {
   const sectionData = data as unknown as SectionPhaseNodeData;
 
   return (
@@ -3962,7 +4249,10 @@ const SectionPhaseNode: React.FC<
         phase={sectionData.phase}
         phaseIndex={sectionData.phaseIndex}
         isExpanded={sectionData.isExpanded}
-        isTaskFocused={sectionData.isViewTask && sectionData.focusedPhaseId === sectionData.phase.id}
+        isTaskFocused={
+          sectionData.isViewTask &&
+          sectionData.focusedPhaseId === sectionData.phase.id
+        }
         focusedSubPhaseId={sectionData.focusedSubPhaseId}
         focusedStepId={sectionData.focusedStepId}
         selectedSubPhaseIds={sectionData.selectedSubPhaseIds}
@@ -3970,7 +4260,9 @@ const SectionPhaseNode: React.FC<
         containerRef={(node) => {
           sectionData.phaseCardRefs.current[sectionData.phase.id] = node;
         }}
-        onToggleExpand={() => sectionTogglePhaseExpandRef.current(sectionData.phase.id)}
+        onToggleExpand={() =>
+          sectionTogglePhaseExpandRef.current(sectionData.phase.id)
+        }
         onStepClick={sectionData.onStepClick}
         onSubStepClick={sectionData.onSubStepClick}
         onDeleteStep={sectionData.onDeleteStep}
@@ -4078,7 +4370,8 @@ const JourneySectionReactFlowView: React.FC<
 }) => {
   // Keep module-level ref in sync so SectionPhaseNode always calls the latest callback
   // (React Flow doesn't re-render custom nodes when data changes by reference only).
-  sectionOnRunStepRef.current = onRunStep ?? ((_step: StrategyFlowStep): void => undefined);
+  sectionOnRunStepRef.current =
+    onRunStep ?? ((_step: StrategyFlowStep): void => undefined);
 
   const sectionContainerRef = useRef<HTMLDivElement>(null);
   const [selectedSubPhaseIds, setSelectedSubPhaseIds] = useState<Set<string>>(
@@ -4103,7 +4396,10 @@ const JourneySectionReactFlowView: React.FC<
   }, [onSelectedStepCountChange, selectedStepIds]);
 
   const subPhaseMetaById = useMemo(() => {
-    const map = new Map<string, { title: string; parentPhaseId: string; stepCount: number }>();
+    const map = new Map<
+      string,
+      { title: string; parentPhaseId: string; stepCount: number }
+    >();
     (document.phases ?? []).forEach((phase) => {
       (phase.subPhases ?? []).forEach((subPhase) => {
         map.set(subPhase.id, {
@@ -4117,7 +4413,10 @@ const JourneySectionReactFlowView: React.FC<
   }, [document.phases]);
 
   const stepMetaById = useMemo(() => {
-    const map = new Map<string, { title: string; subPhaseId: string; parentPhaseId: string }>();
+    const map = new Map<
+      string,
+      { title: string; subPhaseId: string; parentPhaseId: string }
+    >();
     (document.phases ?? []).forEach((phase) => {
       (phase.subPhases ?? []).forEach((subPhase) => {
         (subPhase.steps ?? []).forEach((step) => {
@@ -4187,9 +4486,13 @@ const JourneySectionReactFlowView: React.FC<
           const cardNode = phaseCardRefs.current[phase.id];
           if (!cardNode) return;
           // Measure the closest ReactFlow node wrapper to capture full height including any expanded inputs
-          const rfNode = cardNode.closest('.react-flow__node-sectionPhase') as HTMLElement | null;
+          const rfNode = cardNode.closest(
+            ".react-flow__node-sectionPhase",
+          ) as HTMLElement | null;
           const measureTarget = rfNode ?? cardNode;
-          nextHeights[phase.id] = Math.ceil(measureTarget.getBoundingClientRect().height);
+          nextHeights[phase.id] = Math.ceil(
+            measureTarget.getBoundingClientRect().height,
+          );
         });
 
         const previousKeys = Object.keys(previousHeights);
@@ -4221,7 +4524,9 @@ const JourneySectionReactFlowView: React.FC<
       });
       resizeObserver.observe(cardNode);
       // Also observe the ReactFlow node wrapper to catch full height changes (e.g. Add Activity input)
-      const rfNodeWrapper = cardNode.closest('.react-flow__node-sectionPhase') as HTMLElement | null;
+      const rfNodeWrapper = cardNode.closest(
+        ".react-flow__node-sectionPhase",
+      ) as HTMLElement | null;
       if (rfNodeWrapper && rfNodeWrapper !== cardNode) {
         resizeObserver.observe(rfNodeWrapper);
       }
@@ -4375,9 +4680,13 @@ const JourneySectionReactFlowView: React.FC<
     return totalHeight + 96;
   }, [document.phases, expandedPhases, measuredPhaseHeights]);
 
-  const sectionPanHandlers = useDragToPan(sectionContainerRef, isPanModeActive, {
-    forwardWheel: true,
-  });
+  const sectionPanHandlers = useDragToPan(
+    sectionContainerRef,
+    isPanModeActive,
+    {
+      forwardWheel: true,
+    },
+  );
 
   sectionTogglePhaseExpandRef.current = onToggleExpand;
 
@@ -4389,48 +4698,45 @@ const JourneySectionReactFlowView: React.FC<
     sectionContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [fitViewRequest]);
 
-  const onSectionNodesChange = useCallback(
-    (changes: ReactFlowNodeChange[]) => {
-      if (isMarqueeSelectingRef.current) {
-        return;
-      }
+  const onSectionNodesChange = useCallback((changes: ReactFlowNodeChange[]) => {
+    if (isMarqueeSelectingRef.current) {
+      return;
+    }
 
-      setSectionNodePositions((previous) => {
-        let changed = false;
-        const next = { ...previous };
+    setSectionNodePositions((previous) => {
+      let changed = false;
+      const next = { ...previous };
 
-        changes.forEach((change) => {
-          if (change.type !== "position" || !change.position) {
-            return;
-          }
+      changes.forEach((change) => {
+        if (change.type !== "position" || !change.position) {
+          return;
+        }
 
-          const isDragDrivenUpdate =
-            change.dragging === true ||
-            activelyDraggedNodeIdsRef.current.has(change.id);
-          if (!isDragDrivenUpdate) {
-            return;
-          }
+        const isDragDrivenUpdate =
+          change.dragging === true ||
+          activelyDraggedNodeIdsRef.current.has(change.id);
+        if (!isDragDrivenUpdate) {
+          return;
+        }
 
-          const prevPosition = next[change.id];
-          if (
-            prevPosition?.x === change.position.x &&
-            prevPosition?.y === change.position.y
-          ) {
-            return;
-          }
+        const prevPosition = next[change.id];
+        if (
+          prevPosition?.x === change.position.x &&
+          prevPosition?.y === change.position.y
+        ) {
+          return;
+        }
 
-          next[change.id] = {
-            x: change.position.x,
-            y: change.position.y,
-          };
-          changed = true;
-        });
-
-        return changed ? next : previous;
+        next[change.id] = {
+          x: change.position.x,
+          y: change.position.y,
+        };
+        changed = true;
       });
-    },
-    [],
-  );
+
+      return changed ? next : previous;
+    });
+  }, []);
 
   const onSectionNodeDragStart = useCallback(
     (_event: React.MouseEvent, node: ReactFlowNode) => {
@@ -4472,9 +4778,7 @@ const JourneySectionReactFlowView: React.FC<
 
       const target = event.target as HTMLElement | null;
       if (
-        target?.closest(
-          "button, input, textarea, select, a, [role='button']",
-        )
+        target?.closest("button, input, textarea, select, a, [role='button']")
       ) {
         return;
       }
@@ -4542,7 +4846,12 @@ const JourneySectionReactFlowView: React.FC<
           .forEach((stepElement) => {
             const stepId = stepElement.dataset.sectionStepId;
             if (!stepId) return;
-            if (rectanglesIntersect(viewportRect, stepElement.getBoundingClientRect())) {
+            if (
+              rectanglesIntersect(
+                viewportRect,
+                stepElement.getBoundingClientRect(),
+              )
+            ) {
               latestSelectedStepIds.add(stepId);
             }
           });
@@ -4552,7 +4861,8 @@ const JourneySectionReactFlowView: React.FC<
         const subPhaseIdsWithSelectedSteps = new Set<string>();
         latestSelectedStepIds.forEach((stepId) => {
           const parentSubPhaseId = stepMetaById.get(stepId)?.subPhaseId;
-          if (parentSubPhaseId) subPhaseIdsWithSelectedSteps.add(parentSubPhaseId);
+          if (parentSubPhaseId)
+            subPhaseIdsWithSelectedSteps.add(parentSubPhaseId);
         });
 
         container
@@ -4562,7 +4872,12 @@ const JourneySectionReactFlowView: React.FC<
             if (!subPhaseId) return;
             // Skip sub-phases that contain an already-selected step
             if (subPhaseIdsWithSelectedSteps.has(subPhaseId)) return;
-            if (rectanglesIntersect(viewportRect, subPhaseElement.getBoundingClientRect())) {
+            if (
+              rectanglesIntersect(
+                viewportRect,
+                subPhaseElement.getBoundingClientRect(),
+              )
+            ) {
               latestSelectedSubPhaseIds.add(subPhaseId);
             }
           });
@@ -4737,6 +5052,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onSubStepClick,
   onFileExplorerClick,
   onSaveJourney,
+  onDraftUpdated,
   isReadOnly: _isReadOnly = false,
   isCollabChat = false,
   isTemplatePreview = false,
@@ -4766,15 +5082,17 @@ const HierarchicalJourneyFlowView: React.FC<
   // Flow's internal node store can collapse when streamed document updates
   // re-render inner cards faster than ResizeObserver can re-measure.
   const [sectionStreamRemountTick, setSectionStreamRemountTick] = useState(0);
-  const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
-    [],
-  );
-  const [hasReceivedSystemStreamResponse, setHasReceivedSystemStreamResponse] = useState(false);
+  const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<
+    string[]
+  >([]);
+  const [hasReceivedSystemStreamResponse, setHasReceivedSystemStreamResponse] =
+    useState(false);
   // Track if Plan Approved event is received in this session
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
-  const [openStepMenuKey, setOpenStepMenuKey] = useState<string | null>(null);
-  const setJourneyInterrupted = useStepProgressStore((s) => s.setJourneyInterrupted);
+  const setJourneyInterrupted = useStepProgressStore(
+    (s) => s.setJourneyInterrupted,
+  );
   const pendingHitl = useHitlStore((s) => s.pending);
   const setPendingHitl = useHitlStore((s) => s.setPending);
 
@@ -4841,7 +5159,7 @@ const HierarchicalJourneyFlowView: React.FC<
         raw_url:
           "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/45c89b74e28b3f907710b53787c28b2a5507c182/packages%2Fcanvas%2Fbackend%2Fk8s%2Fdeployment.yaml",
         patch:
-          "@@ -50,7 +50,30 @@ spec:\n                   matchLabels:\n                     app.kubernetes.io/name: canvas-backend\n                 topologyKey: kubernetes.io/hostname\n-\n+      initContainers:\n+        - name: alembic-migration\n+          image: reinvention-ai/canvas-backend:latest\n+          imagePullPolicy: Always\n+          command: [\"alembic\", \"upgrade\", \"head\"]\n+          workingDir: /app\n+          envFrom:\n+            - configMapRef:\n+                name: canvas-backend-config\n+            - secretRef:\n+                name: canvas-backend-secrets\n+          resources:\n+            requests:\n+              cpu: 100m\n+              memory: 256Mi\n+            limits:\n+              cpu: 300m\n+              memory: 512Mi\n+          securityContext:\n+            allowPrivilegeEscalation: false\n+            readOnlyRootFilesystem: true\n+            capabilities:\n+              drop:\n+                - ALL\n       containers:\n         - name: api\n           image: reinvention-ai/canvas-backend:latest",
+          '@@ -50,7 +50,30 @@ spec:\n                   matchLabels:\n                     app.kubernetes.io/name: canvas-backend\n                 topologyKey: kubernetes.io/hostname\n-\n+      initContainers:\n+        - name: alembic-migration\n+          image: reinvention-ai/canvas-backend:latest\n+          imagePullPolicy: Always\n+          command: ["alembic", "upgrade", "head"]\n+          workingDir: /app\n+          envFrom:\n+            - configMapRef:\n+                name: canvas-backend-config\n+            - secretRef:\n+                name: canvas-backend-secrets\n+          resources:\n+            requests:\n+              cpu: 100m\n+              memory: 256Mi\n+            limits:\n+              cpu: 300m\n+              memory: 512Mi\n+          securityContext:\n+            allowPrivilegeEscalation: false\n+            readOnlyRootFilesystem: true\n+            capabilities:\n+              drop:\n+                - ALL\n       containers:\n         - name: api\n           image: reinvention-ai/canvas-backend:latest',
       },
     ],
   };
@@ -4862,7 +5180,8 @@ const HierarchicalJourneyFlowView: React.FC<
       },
       {
         sha: "9a4b7863a1f06ca27db3be38ef14fb86acb4c4d0",
-        filename: "packages/canvas/web/src/components/dashboard/MarketplaceDashboard.tsx",
+        filename:
+          "packages/canvas/web/src/components/dashboard/MarketplaceDashboard.tsx",
         status: "modified",
         raw_url:
           "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fcomponents%2Fdashboard%2FMarketplaceDashboard.tsx",
@@ -4881,11 +5200,17 @@ const HierarchicalJourneyFlowView: React.FC<
     ],
   };
 
-  const [diffOriginalContent, setDiffOriginalContent] = useState<string | null>(null);
-  const [diffModifiedContent, setDiffModifiedContent] = useState<string | null>(null);
+  const [diffOriginalContent, setDiffOriginalContent] = useState<string | null>(
+    null,
+  );
+  const [diffModifiedContent, setDiffModifiedContent] = useState<string | null>(
+    null,
+  );
   // List of changed files (merged from both commits)
   const [diffFiles, setDiffFiles] = useState<DiffSidebarFile[]>([]);
-  const [selectedDiffFilename, setSelectedDiffFilename] = useState<string | null>(null);
+  const [selectedDiffFilename, setSelectedDiffFilename] = useState<
+    string | null
+  >(null);
   const [isComparingCommits, setIsComparingCommits] = useState(false);
   const [isLoadingDiffFile, setIsLoadingDiffFile] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
@@ -4894,28 +5219,36 @@ const HierarchicalJourneyFlowView: React.FC<
   const [expandedFolderPaths, setExpandedFolderPaths] = useState<Set<string>>(
     new Set(),
   );
+  const [openStepMenuKey, setOpenStepMenuKey] = useState<string | null>(null);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isPublishingTemplate, setIsPublishingTemplate] = useState(false);
   const isPublishingRef = useRef(false);
-  const [isPublishTemplateDialogOpen, setIsPublishTemplateDialogOpen] = useState(false);
-  const [isPublishTemplateSuccessDialogOpen, setIsPublishTemplateSuccessDialogOpen] = useState(false);
+  const [isPublishTemplateDialogOpen, setIsPublishTemplateDialogOpen] =
+    useState(false);
+  const [
+    isPublishTemplateSuccessDialogOpen,
+    setIsPublishTemplateSuccessDialogOpen,
+  ] = useState(false);
   const [publishedTemplateName, setPublishedTemplateName] = useState("");
-  const [publishTemplateStep, setPublishTemplateStep] = useState<PublishTemplateStep>("description");
+  const [publishTemplateStep, setPublishTemplateStep] =
+    useState<PublishTemplateStep>("description");
   const [adminUsers, setAdminUsers] = useState<UserItem[]>([]);
   const [isLoadingAdminUsers, setIsLoadingAdminUsers] = useState(false);
-  const [existingTemplateNames, setExistingTemplateNames] = useState<string[]>([]);
-  const [publishTemplateForm, setPublishTemplateForm] = useState<PublishTemplateFormState>({
-    templateName: "",
-    templateDescription: "",
-    visibility: "private",
-    buyerPersona: [],
-    sellerPersona: [],
-    industry: [],
-    adminUserId: "",
-    tags: [],
-  });
+  const [existingTemplateNames, setExistingTemplateNames] = useState<string[]>(
+    [],
+  );
+  const [publishTemplateForm, setPublishTemplateForm] =
+    useState<PublishTemplateFormState>({
+      templateName: "",
+      templateDescription: "",
+      visibility: "private",
+      buyerPersona: [],
+      sellerPersona: [],
+      industry: [],
+      adminUserId: "",
+      tags: [],
+    });
   const moreOptionsButtonRef = useRef<HTMLButtonElement>(null);
-
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -4931,7 +5264,9 @@ const HierarchicalJourneyFlowView: React.FC<
       templateName:
         journeyTitle?.trim() || draftJourneyTitle || prev.templateName || "",
       templateDescription:
-        currentDocument.journey_description?.trim() || prev.templateDescription || "",
+        currentDocument.journey_description?.trim() ||
+        prev.templateDescription ||
+        "",
     }));
     setPublishTemplateStep("description");
     setIsPublishTemplateDialogOpen(true);
@@ -4950,10 +5285,8 @@ const HierarchicalJourneyFlowView: React.FC<
     }
 
     const templateName =
-      publishTemplateForm.templateName.trim() ||
-      journeyTitle?.trim();
-    const templateDescription =
-      publishTemplateForm.templateDescription.trim();
+      publishTemplateForm.templateName.trim() || journeyTitle?.trim();
+    const templateDescription = publishTemplateForm.templateDescription.trim();
 
     if (!templateName || !templateDescription) {
       onShowNotificationToast?.({
@@ -4971,7 +5304,8 @@ const HierarchicalJourneyFlowView: React.FC<
     ) {
       onShowNotificationToast?.({
         title: "Duplicate template name",
-        message: "A template with this name already exists. Please rename it and try again.",
+        message:
+          "A template with this name already exists. Please rename it and try again.",
         variant: "error",
       });
       return;
@@ -5016,11 +5350,13 @@ const HierarchicalJourneyFlowView: React.FC<
       return;
     }
 
-    const buyerPersonaPayload = publishTemplateForm.buyerPersona.map((group) => ({
-      group,
-      cxo_level: [],
-      vp_level: [],
-    }));
+    const buyerPersonaPayload = publishTemplateForm.buyerPersona.map(
+      (group) => ({
+        group,
+        cxo_level: [],
+        vp_level: [],
+      }),
+    );
 
     const approverUser = adminUsers.find(
       (user) => user.user_id === publishTemplateForm.adminUserId,
@@ -5132,9 +5468,7 @@ const HierarchicalJourneyFlowView: React.FC<
           onShowNotificationToast?.({
             title: "Users load failed",
             message:
-              error instanceof Error
-                ? error.message
-                : "Could not load users.",
+              error instanceof Error ? error.message : "Could not load users.",
             variant: "error",
           });
         }
@@ -5148,7 +5482,7 @@ const HierarchicalJourneyFlowView: React.FC<
     fetchJourneyTemplates({ templateType: "journey", pageSize: 1000 })
       .then((res) => {
         if (!cancelled) {
-          setExistingTemplateNames(res.items.map((t) => t.template_name));
+          setExistingTemplateNames(res.items.map((t) => t.template_name ?? ""));
         }
       })
       .catch(() => {});
@@ -5157,7 +5491,6 @@ const HierarchicalJourneyFlowView: React.FC<
       cancelled = true;
     };
   }, [isPublishTemplateDialogOpen, listUsers, onShowNotificationToast]);
-
 
   useEffect(() => {
     setHasReceivedSystemStreamResponse(false);
@@ -5168,9 +5501,14 @@ const HierarchicalJourneyFlowView: React.FC<
     const handleSystemEvent = (event: Event) => {
       const customEvent = event as CustomEvent<Record<string, unknown>>;
       const detail = customEvent.detail ?? {};
-      const targetChatSessionId = typeof detail.chatSessionId === "string" ? detail.chatSessionId : null;
+      const targetChatSessionId =
+        typeof detail.chatSessionId === "string" ? detail.chatSessionId : null;
 
-      if (targetChatSessionId && chatSessionId && targetChatSessionId !== chatSessionId) {
+      if (
+        targetChatSessionId &&
+        chatSessionId &&
+        targetChatSessionId !== chatSessionId
+      ) {
         return;
       }
 
@@ -5179,7 +5517,10 @@ const HierarchicalJourneyFlowView: React.FC<
       // Check for Plan Approved event in stream.
       // llm-system-event detail = { ...sseMessage.metadata, chatSessionId }
       // so eventStatus and status are spread flat directly on detail.
-      if (detail.eventStatus === "Plan Approved" && detail.status === "completed") {
+      if (
+        detail.eventStatus === "Plan Approved" &&
+        detail.status === "completed"
+      ) {
         setIsPlanApprovedInSession(true);
       }
     };
@@ -5190,10 +5531,419 @@ const HierarchicalJourneyFlowView: React.FC<
     };
   }, [chatSessionId]);
 
+  const diffFileTree = useMemo<DiffTreeNode[]>(() => {
+    const root: DiffTreeNode[] = [];
+
+    const findOrCreateFolder = (
+      nodes: DiffTreeNode[],
+      name: string,
+      fullPath: string,
+    ) => {
+      const existing = nodes.find(
+        (candidate) => !candidate.isFile && candidate.name === name,
+      );
+      if (existing) {
+        return existing;
+      }
+
+      const created: DiffTreeNode = {
+        name,
+        fullPath,
+        isFile: false,
+        children: [],
+      };
+      nodes.push(created);
+      return created;
+    };
+
+    const sortedFiles = [...diffFiles].sort((left, right) =>
+      left.filename.localeCompare(right.filename),
+    );
+
+    sortedFiles.forEach((file) => {
+      const segments = file.filename.split("/").filter(Boolean);
+      if (segments.length === 0) return;
+
+      let currentNodes = root;
+      let currentPath = "";
+
+      segments.forEach((segment, index) => {
+        currentPath = currentPath ? `${currentPath}/${segment}` : segment;
+        const isLeaf = index === segments.length - 1;
+
+        if (isLeaf) {
+          currentNodes.push({
+            name: segment,
+            fullPath: file.filename,
+            isFile: true,
+            file,
+            children: [],
+          });
+          return;
+        }
+
+        const folder = findOrCreateFolder(currentNodes, segment, currentPath);
+        currentNodes = folder.children;
+      });
+    });
+
+    return root;
+  }, [diffFiles]);
+
+  const allFolderPaths = useMemo(() => {
+    const folderPaths: string[] = [];
+    const walk = (nodes: DiffTreeNode[]) => {
+      nodes.forEach((node) => {
+        if (!node.isFile) {
+          folderPaths.push(node.fullPath);
+          if (node.children.length > 0) {
+            walk(node.children);
+          }
+        }
+      });
+    };
+
+    walk(diffFileTree);
+    return folderPaths;
+  }, [diffFileTree]);
+
+  useEffect(() => {
+    setExpandedFolderPaths(new Set(allFolderPaths));
+  }, [allFolderPaths]);
+
+  const getDiffStatusBadge = useCallback((status: string) => {
+    const normalized = status.toLowerCase();
+    if (normalized === "added") return { label: "A", color: "#22c55e" };
+    if (normalized === "removed") return { label: "D", color: "#ef4444" };
+    if (normalized === "renamed") return { label: "R", color: "#a855f7" };
+    return { label: "M", color: "#eab308" };
+  }, []);
+
+  const toggleDiffFolder = useCallback((folderPath: string) => {
+    setExpandedFolderPaths((previous) => {
+      const next = new Set(previous);
+      if (next.has(folderPath)) {
+        next.delete(folderPath);
+      } else {
+        next.add(folderPath);
+      }
+      return next;
+    });
+  }, []);
+
+  const _parsePatchToSideBySide = useCallback((patch: string) => {
+    const originalLines: string[] = [];
+    const modifiedLines: string[] = [];
+
+    patch.split("\n").forEach((line) => {
+      if (line.startsWith("@@")) {
+        return;
+      }
+      if (line.startsWith("\\ No newline at end of file")) {
+        return;
+      }
+      if (line.startsWith("+") && !line.startsWith("+++")) {
+        originalLines.push("");
+        modifiedLines.push(line.slice(1));
+        return;
+      }
+      if (line.startsWith("-") && !line.startsWith("---")) {
+        originalLines.push(line.slice(1));
+        modifiedLines.push("");
+        return;
+      }
+      if (line.startsWith(" ")) {
+        const content = line.slice(1);
+        originalLines.push(content);
+        modifiedLines.push(content);
+        return;
+      }
+
+      originalLines.push(line);
+      modifiedLines.push(line);
+    });
+
+    return {
+      original: originalLines.join("\n"),
+      modified: modifiedLines.join("\n"),
+    };
+  }, []);
+
+  const _buildMissingContent = useCallback(
+    (file: DiffCommitFile | undefined, label: "Base" | "Head") => {
+      if (!file) {
+        return `// ${label}: file not present in this commit`;
+      }
+      return `// ${label}: ${file.filename}\n// No patch available in commit response.`;
+    },
+    [],
+  );
+
+  const fetchContentAtRef = useCallback(async (path: string, ref: string) => {
+    const accessToken = getAccessToken();
+    const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+      DIFF_REPO_OWNER,
+    )}/${encodeURIComponent(DIFF_REPO_NAME)}/contents/${path
+      .split("/")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/")}?ref=${encodeURIComponent(ref)}`;
+
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      credentials: "include",
+    });
+
+    if (response.status === 404) {
+      return null;
+    }
+
+    if (!response.ok) {
+      throw new Error(`Failed to fetch file content: HTTP ${response.status}`);
+    }
+
+    const data = (await response.json()) as DiffContentResponse;
+    return data.type === "file" ? (data.content ?? "") : null;
+  }, []);
+
+  const handleSelectDiffFile = useCallback(
+    async (filename: string, filesOverride?: typeof diffFiles) => {
+      const fileList = filesOverride ?? diffFiles;
+      const fileInfo = fileList.find((f) => f.filename === filename);
+      if (!fileInfo) return;
+
+      setSelectedDiffFilename(filename);
+      setDiffError(null);
+      setDiffOriginalContent(null);
+      setDiffModifiedContent(null);
+      setIsLoadingDiffFile(true);
+
+      try {
+        if (!branchCommitShas) {
+          return;
+        }
+
+        const basePath = fileInfo.previous_filename || fileInfo.filename;
+        const headPath = fileInfo.filename;
+
+        const [baseContent, headContent] = await Promise.all([
+          branchCommitShas.previous_commit_sha
+            ? fetchContentAtRef(basePath, branchCommitShas.previous_commit_sha)
+            : Promise.resolve(null),
+          fetchContentAtRef(headPath, branchCommitShas.current_commit_sha),
+        ]);
+
+        setDiffOriginalContent(
+          baseContent ??
+            `// Base: ${basePath}\n// File not present in this commit.`,
+        );
+        setDiffModifiedContent(
+          headContent ??
+            `// Head: ${headPath}\n// File not present in this commit.`,
+        );
+      } catch (err) {
+        setDiffError(
+          err instanceof Error ? err.message : "Failed to load file diff.",
+        );
+      } finally {
+        setIsLoadingDiffFile(false);
+      }
+    },
+    [branchCommitShas, diffFiles, fetchContentAtRef],
+  );
+
+  const handleCompareCommits = useCallback(
+    async (commitShas: BranchCommitShasResponse) => {
+      setIsComparingCommits(true);
+      setDiffError(null);
+      setDiffFiles([]);
+      setSelectedDiffFilename(null);
+      setDiffOriginalContent(null);
+      setDiffModifiedContent(null);
+
+      try {
+        if (!commitShas) {
+          return;
+        }
+
+        if (!commitShas.previous_commit_sha) {
+          setDiffError(
+            "Previous commit SHA not available (may be the first commit).",
+          );
+          return;
+        }
+
+        // Fetch base commit (previous_commit_sha)
+        const baseEndpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+          DIFF_REPO_OWNER,
+        )}/${encodeURIComponent(
+          DIFF_REPO_NAME,
+        )}/commits/${encodeURIComponent(commitShas.previous_commit_sha)}`;
+
+        const baseResponse = await fetch(baseEndpoint, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${await getAccessToken()}`,
+          },
+        });
+
+        if (!baseResponse.ok) {
+          throw new Error(
+            `Failed to fetch base commit: HTTP ${baseResponse.status}`,
+          );
+        }
+
+        const baseData = (await baseResponse.json()) as DiffCommitResponse;
+
+        // Fetch head commit (current_commit_sha)
+        const headEndpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+          DIFF_REPO_OWNER,
+        )}/${encodeURIComponent(
+          DIFF_REPO_NAME,
+        )}/commits/${encodeURIComponent(commitShas.current_commit_sha)}`;
+
+        const headResponse = await fetch(headEndpoint, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${await getAccessToken()}`,
+          },
+        });
+
+        if (!headResponse.ok) {
+          throw new Error(
+            `Failed to fetch head commit: HTTP ${headResponse.status}`,
+          );
+        }
+
+        const headData = (await headResponse.json()) as DiffCommitResponse;
+
+        const baseFilesMap = new Map<string, DiffCommitFile>();
+        baseData.files.forEach((file) => baseFilesMap.set(file.filename, file));
+
+        const headFilesMap = new Map<string, DiffCommitFile>();
+        headData.files.forEach((file) => headFilesMap.set(file.filename, file));
+
+        const allFilenames = new Set([
+          ...baseData.files.map((file) => file.filename),
+          ...headData.files.map((file) => file.filename),
+        ]);
+
+        const mergedFiles: DiffSidebarFile[] = [];
+
+        for (const filename of allFilenames) {
+          const baseFile = baseFilesMap.get(filename);
+          const headFile = headFilesMap.get(filename);
+
+          if (baseFile && headFile) {
+            mergedFiles.push({
+              filename,
+              status: headFile.status || "modified",
+              previous_filename: headFile.previous_filename,
+              baseRawUrl: baseFile.raw_url,
+              headRawUrl: headFile.raw_url,
+            });
+          } else if (!baseFile && headFile) {
+            mergedFiles.push({
+              filename,
+              status: "added",
+              previous_filename: headFile.previous_filename,
+              headRawUrl: headFile.raw_url,
+            });
+          } else if (baseFile && !headFile) {
+            mergedFiles.push({
+              filename,
+              status: "removed",
+              previous_filename: baseFile.previous_filename,
+              baseRawUrl: baseFile.raw_url,
+            });
+          }
+        }
+
+        if (mergedFiles.length === 0) {
+          setDiffError("No changed files found between the selected commits.");
+          return;
+        }
+
+        setDiffFiles(mergedFiles);
+        await handleSelectDiffFile(mergedFiles[0].filename, mergedFiles);
+      } catch (err) {
+        setDiffError(
+          err instanceof Error ? err.message : "Failed to load commit diff.",
+        );
+      } finally {
+        setIsComparingCommits(false);
+      }
+    },
+    [handleSelectDiffFile],
+  );
+
+  const fetchBranchCommitShas = useCallback(async () => {
+    const endpoint = `${API_BASE_URL}/v1/repos/${encodeURIComponent(
+      DIFF_REPO_OWNER,
+    )}/${encodeURIComponent(DIFF_REPO_NAME)}/branches/commit-shas?branch=${encodeURIComponent(
+      DIFF_BRANCH_NAME,
+    )}`;
+
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+      credentials: "include",
+    });
+
+    if (!response.ok) {
+      let message = `Failed to fetch commit SHAs: HTTP ${response.status}`;
+      try {
+        const errorData = (await response.json()) as {
+          detail?: string;
+          message?: string;
+        };
+        message = errorData.detail || errorData.message || message;
+      } catch {
+        // keep default message
+      }
+      throw new Error(message);
+    }
+
+    const data = (await response.json()) as BranchCommitShasResponse;
+    setBranchCommitShas(data);
+    return data;
+  }, []);
+
+  // Kept-for-future entry point into the Diff tab. The visible "Diff"
+  // button (above "Collapse all") and the corresponding tab in the tab
+  // bar were removed by request, which leaves this handler — and its
+  // dependencies (`fetchBranchCommitShas`, `handleCompareCommits`) and
+  // the `activeTab === "Diff"` JSX panel below — orphaned but
+  // intentionally preserved so the feature can be re-wired without
+  // resurrecting from git. The leading underscore is the project's
+  // ESLint-sanctioned marker for intentionally-unused identifiers
+  // (`Allowed unused vars must match /^_/u`).
+  const _handleOpenDiffTab = useCallback(async () => {
+    setDiffError(null);
+
+    try {
+      const commitShas = await fetchBranchCommitShas();
+      await handleCompareCommits(commitShas);
+    } catch (err) {
+      setDiffError(
+        err instanceof Error ? err.message : "Failed to load Diff details.",
+      );
+    }
+  }, [fetchBranchCommitShas, handleCompareCommits]);
+
   // Sync local state with prop (initial load).
   // Clone the prop so currentDocument never aliases hook/cache state (shared refs
-  // caused the canvas to go blank on dev after GET /drafts). Skip empty props so
-  // a transient empty response does not wipe streamed content.
+  // caused the canvas to go blank on dev after GET /drafts). Skip incoming props
+  // with no phases so a transient EMPTY_V3_DOCUMENT (e.g. when journeyId is
+  // briefly undefined during stream / location change) does not wipe streamed
+  // content or blank an already-populated canvas.
   useEffect(() => {
     if ((document?.phases?.length ?? 0) > 0) {
       setCurrentDocument((previous) => {
@@ -5213,8 +5963,7 @@ const HierarchicalJourneyFlowView: React.FC<
           (total, phase) =>
             total +
             (phase.subPhases ?? []).reduce(
-              (subTotal, subPhase) =>
-                subTotal + (subPhase.steps?.length ?? 0),
+              (subTotal, subPhase) => subTotal + (subPhase.steps?.length ?? 0),
               0,
             ),
           0,
@@ -5223,8 +5972,7 @@ const HierarchicalJourneyFlowView: React.FC<
           (total, phase) =>
             total +
             (phase.subPhases ?? []).reduce(
-              (subTotal, subPhase) =>
-                subTotal + (subPhase.steps?.length ?? 0),
+              (subTotal, subPhase) => subTotal + (subPhase.steps?.length ?? 0),
               0,
             ),
           0,
@@ -5237,8 +5985,28 @@ const HierarchicalJourneyFlowView: React.FC<
         // currentDocument re-triggers React Flow layout without new content,
         // which caused section nodes to stick at visibility:hidden. Content
         // edits that keep the same step count are applied via in-view CRUD.
+        // Exception: allow updates when step IDs have changed (e.g. backend
+        // assigned real UUIDs to locally-created draft steps), so that step
+        // node clicks pass the correct ID to the panel open/cleanup logic.
         if (prevStepCount > 0 && prevStepCount === nextStepCount) {
-          return previous;
+          const prevStepIds = new Set(
+            (previous?.phases ?? []).flatMap((p) =>
+              (p.subPhases ?? []).flatMap((sp) =>
+                (sp.steps ?? []).map((s) => s.id).filter(Boolean),
+              ),
+            ),
+          );
+          const nextStepIds = (next?.phases ?? []).flatMap((p) =>
+            (p.subPhases ?? []).flatMap((sp) =>
+              (sp.steps ?? []).map((s) => s.id).filter(Boolean),
+            ),
+          );
+          const hasIdChanges = nextStepIds.some(
+            (id) => id && !prevStepIds.has(id),
+          );
+          if (!hasIdChanges) {
+            return previous;
+          }
         }
         return next;
       });
@@ -5272,6 +6040,7 @@ const HierarchicalJourneyFlowView: React.FC<
       });
     });
   }, [storeDocument]);
+
   const locationState = (location.state as JourneyLocationState | null) ?? null;
   const isViewTask = locationState?.isViewTask === true;
   const targetStepId =
@@ -5318,7 +6087,8 @@ const HierarchicalJourneyFlowView: React.FC<
     const phaseIds = currentDocument.phases.map((phase) => phase.id);
     const nextIdSet = new Set(phaseIds);
     const previouslyKnownIds = knownPhaseIdsRef.current;
-    const isInitialHydration = previouslyKnownIds.size === 0 && phaseIds.length > 0;
+    const isInitialHydration =
+      previouslyKnownIds.size === 0 && phaseIds.length > 0;
     const isFullIdReplacement =
       previouslyKnownIds.size > 0 &&
       phaseIds.length > 0 &&
@@ -5381,7 +6151,8 @@ const HierarchicalJourneyFlowView: React.FC<
   );
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
   const [showDeliverablesTooltip, setShowDeliverablesTooltip] = useState(false);
-  const [showJourneyDisabledTooltip, setShowJourneyDisabledTooltip] = useState(false);
+  const [showJourneyDisabledTooltip, setShowJourneyDisabledTooltip] =
+    useState(false);
   const [flowFitViewRequest, setFlowFitViewRequest] = useState(0);
   const [sectionFitViewRequest, setSectionFitViewRequest] = useState(0);
   const [isFlowCollapsedAll, setIsFlowCollapsedAll] = useState(false);
@@ -5424,9 +6195,14 @@ const HierarchicalJourneyFlowView: React.FC<
   const selectedStepNumberById = useMemo(() => {
     const map = new Map<string, string>();
 
-    const getStepNumber = (entry: Record<string, unknown>): string | undefined => {
+    const getStepNumber = (
+      entry: Record<string, unknown>,
+    ): string | undefined => {
       const explicitStepId = entry.step_id;
-      if (typeof explicitStepId === "string" && explicitStepId.trim().length > 0) {
+      if (
+        typeof explicitStepId === "string" &&
+        explicitStepId.trim().length > 0
+      ) {
         return explicitStepId.trim();
       }
 
@@ -5478,195 +6254,415 @@ const HierarchicalJourneyFlowView: React.FC<
     typeof journeyStatus === "string" &&
     _POST_APPROVAL_STATUSES.has(journeyStatus.trim().toLowerCase());
 
+  const normalizedJourneyStatus =
+    typeof journeyStatus === "string" ? journeyStatus.trim() : "";
+
+  // Journey statuses that allow `/v1/journeys/execute/step` to fire on a
+  // hydrated (re-opened) journey. Mirrors backend `JourneyStatus`:
+  //   APPROVED            — plan approved, never executed → run all pending
+  //   execution_started   — interrupted run → resume pending
+  //   execution_completed — end state, Run is allowed as a Re-run that
+  //                         re-executes every step.
+  //   execution_failed    — end state, same Re-run semantics; lets the
+  //                         user retry the whole flow.
+  // Excluded by design:
+  //   DRAFT/PUBLISHED/ARCHIVED — pre-approval, nothing to execute
+  // The actual "Re-Run" label and rerun-mode guards inside
+  // `executeStepsById` are derived from per-step terminal status (see
+  // `isRerunMode` defined further down), not from the journey-level
+  // status — so a partially-failed journey (e.g. 4/5 completed + 1
+  // failed) is also treated as Re-Run even if the backend hasn't yet
+  // rolled the journey-level status up.
+  const HYDRATION_RUNNABLE_STATUSES = [
+    "APPROVED",
+    "execution_started",
+    "execution_completed",
+    "execution_failed",
+  ];
+
+  // Hydration gate: case-aware match against the backend enum, plus a
+  // defensive lowercase fallback for "approved" (legacy data may still flow
+  // through with that casing).
+  const isStaticallyRunnable =
+    HYDRATION_RUNNABLE_STATUSES.includes(normalizedJourneyStatus) ||
+    normalizedJourneyStatus.toLowerCase() === "approved";
+
+  // Approval-equivalent flag — kept for the legacy toast wording inside
+  // executeStepsById and any downstream component that still reads this.
   const isJourneyApproved = isStaticallyApproved || isPlanApprovedInSession;
 
-  // When already approved via prop, skip the stream-response check (no new stream fires on reopen).
-  // When approved via in-session stream event, hasReceivedSystemStreamResponse will already be true.
-  const isStreamCheckPassed = isStaticallyApproved || hasReceivedSystemStreamResponse;
+  // Runnable = either hydrated into a runnable status OR the live planning
+  // stream just emitted `Plan Approved`. Encodes both scenarios the user
+  // asked for (hydrated journey + runtime stream) in a single predicate.
+  const isJourneyRunnable = isStaticallyRunnable || isPlanApprovedInSession;
 
+  // Stream-response gate: only meaningful while a live planning stream is
+  // in flight. Skip the check entirely when the journey is hydrated into
+  // any runnable status (APPROVED / execution_started) — for those, the
+  // planning stream already finished in a prior session and no fresh
+  // stream events will arrive on reopen. Live sessions still rely on
+  // hasReceivedSystemStreamResponse (flipped by the system-event listener).
+  const isStreamCheckPassed =
+    isStaticallyRunnable || hasReceivedSystemStreamResponse;
+
+  // Run-button policy:
+  //   • Disabled in collab/read-only mode.
+  //   • Disabled while a run is mid-flight (prevents double-fire).
+  //   • Disabled when the journey isn't in a runnable state. Runnable =
+  //     hydrated into APPROVED / execution_started / execution_completed
+  //     / execution_failed, or live Plan Approved arrived. Completed and
+  //     Failed unlock Re-run; the rerun-mode branch in `executeStepsById`
+  //     skips the completed-filter so the whole journey re-executes.
+  //   • Disabled when session/journey context isn't ready.
   const isRunButtonEnabled =
-    isJourneyApproved &&
-    isStreamCheckPassed &&
-    !isExecutingRun &&
-    !!chatSessionId &&
-    !!journeyId;
+    !isExecutingRun && isJourneyRunnable && !!chatSessionId && !!journeyId;
 
-  const handleRunSelectedSteps = useCallback(async () => {
-
-    if (!isJourneyApproved) {
-      onShowNotificationToast?.({
-        title: "Run unavailable",
-        message: "Run is enabled only after journey approval.",
-        variant: "error",
-      });
-      return;
-    }
-
-    if (
-      isExecutingRun ||
-      !isStreamCheckPassed
-    ) {
-      return;
-    }
-
-    const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
-    if (allExecutableStepIds.length === 0) {
-      onShowNotificationToast?.({
-        title: "Run unavailable",
-        message: "No executable steps were found for this journey.",
-        variant: "error",
-      });
-      return;
-    }
-
-    const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
-    const hasStepCompleted = (stepId: string) =>
-      liveStatusRecord[stepId] === "completed";
-
-    const isAllStepsAlreadyExecuted = allExecutableStepIds.every(hasStepCompleted);
-    if (isAllStepsAlreadyExecuted) {
-      onShowNotificationToast?.({
-        title: "Run unavailable",
-        message: "All steps are already executed.",
-        variant: "error",
-      });
-      return;
-    }
-
-    const hasManualSelection = selectedGroupedStepIds.length > 0;
-    const candidateStepIds = hasManualSelection
-      ? selectedGroupedStepIds
-      : allExecutableStepIds;
-
-    const pendingStepIds = candidateStepIds.filter(
-      (stepId) => !hasStepCompleted(stepId),
-    );
-    const executedStepIds = candidateStepIds.filter(hasStepCompleted);
-
-    const stepsToExecute = Array.from(
-      new Set(
-        pendingStepIds
-          .map((stepId) => selectedStepNumberById.get(stepId))
-          .filter(
-            (stepNumber): stepNumber is string =>
-              typeof stepNumber === "string" && stepNumber.trim().length > 0,
-          ),
-      ),
-    );
-
-    // All selected (or all) steps already executed
-    if (stepsToExecute.length === 0) {
-      onShowNotificationToast?.({
-        title: hasManualSelection ? "Nothing to run" : "Already executed",
-        message:
-          hasManualSelection
-            ? "Selected step(s) already executed."
-            : "All steps are already executed.",
-        variant: "error",
-      });
-      return;
-    }
-
-    // Some of the manually-selected steps are already executed — skip them and inform the user
-    if (hasManualSelection && executedStepIds.length > 0) {
-      onShowNotificationToast?.({
-        title: "Skipping already executed step(s)",
-        message: `Skipping ${executedStepIds.length} already executed step(s). Running ${stepsToExecute.length} pending step(s).`,
-        variant: "info",
-      });
-    }
-
-    if (!chatSessionId || !journeyId) {
-      onShowNotificationToast?.({
-        title: "Run unavailable",
-        message: "Missing session context. Please refresh and open the journey again.",
-        variant: "error",
-      });
-      return;
-    }
-
-    try {
-      setIsExecutingRun(true);
-      // const token = getAccessToken();
-      // if (!token) {
-      //   throw new Error("Missing access token");
-      // }
-      const response = await authFetch(
-        `${API_BASE_URL}/v1/journeys/execute/step`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            // Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            chat_id: chatSessionId,
-            journey_id: journeyId,
-            steps: stepsToExecute,
-          }),
-        },
-      );
-
-      if (!response.ok) {
-        let responsePayload: unknown = null;
-        try {
-          responsePayload = await response.json();
-        } catch {
-          responsePayload = null;
-        }
-
-        const apiMessage = parseApiErrorDetail(responsePayload);
-
-        if (response.status === 422) {
-          onShowNotificationToast?.({
-            title: "Run failed",
-            message:
-              apiMessage ??
-              "Unable to run selected steps due to validation errors.",
-            variant: "error",
-          });
-          return;
-        }
-
-        throw new Error(
-          apiMessage ?? `Execute step request failed with status ${response.status}`,
-        );
+  const executeStepsById = useCallback(
+    async (stepIds: string[]) => {
+      // Already running: silent no-op — the button is disabled during an
+      // active run, so this branch only triggers for keyboard fast-clicks.
+      if (isExecutingRun) {
+        return;
       }
 
-      const executeStepsErrorMessage =
-        await consumeExecuteStepsSse(response, draftStreamHandlers);
-      if (executeStepsErrorMessage) {
+      const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
+      if (allExecutableStepIds.length === 0) {
         onShowNotificationToast?.({
-          title: "Run failed",
-          message: executeStepsErrorMessage,
+          title: "Run unavailable",
+          message: "No executable steps were found for this journey.",
           variant: "error",
         });
+        return;
       }
-    } catch (error) {
-      console.error("[HierarchicalJourneyFlowView] Failed to execute selected steps", error);
-      onShowNotificationToast?.({
-        title: "Run failed",
-        message:
-          error instanceof Error && error.message
-            ? error.message
-            : "Unable to run selected steps. Please try again.",
-        variant: "error",
-      });
-    } finally {
-      setIsExecutingRun(false);
-    }
-  }, [
-    chatSessionId,
-    isStreamCheckPassed,
-    isExecutingRun,
-    journeyId,
-    journeyStatus,
-    isPlanApprovedInSession,
-    onShowNotificationToast,
-    draftStreamHandlers,
-    selectedGroupedStepIds,
-    selectedStepNumberById,
-  ]);
+
+      const liveStatusRecord =
+        useStepProgressStore.getState().liveStatusByStepId;
+      const hasStepCompleted = (stepId: string) =>
+        liveStatusRecord[stepId] === "completed";
+      const hasStepFailed = (stepId: string) =>
+        liveStatusRecord[stepId] === "failed";
+      const hasStepReachedTerminal = (stepId: string) =>
+        hasStepCompleted(stepId) || hasStepFailed(stepId);
+
+      const hasManualSelection = stepIds.length > 0;
+
+      // Re-run mode (snapshot at click time): every executable step has
+      // reached a terminal status (completed or failed). This subsumes the
+      // journey-level statuses `execution_completed` and `execution_failed`
+      // and also catches the in-between case the user described — e.g.
+      // 4/5 completed + 1 failed — even when the backend hasn't yet
+      // rolled the journey-level status up. When in re-run mode:
+      //   • the journey-state gate below is bypassed (so a `partially_
+      //     executed` or status-lagging journey still re-runs),
+      //   • the "all steps already executed" guard is suppressed (the user
+      //     is intentionally re-executing them), and
+      //   • the completed-filter is skipped, so completed/failed steps are
+      //     included in the request body alongside any manually-selected
+      //     subset.
+      const isRerunModeAtClick =
+        allExecutableStepIds.length > 0 &&
+        allExecutableStepIds.every(hasStepReachedTerminal);
+
+      // Journey-state gate: only allowed when the journey is in a runnable
+      // state — APPROVED / execution_started / execution_completed /
+      // execution_failed on hydration, or live Plan Approved received —
+      // OR we're in step-level re-run mode (every step already terminal).
+      // Anything else (DRAFT / PUBLISHED / ARCHIVED) is pre-approval, with
+      // nothing to execute.
+      if (!isJourneyRunnable && !isRerunModeAtClick) {
+        const message = !isJourneyApproved
+          ? "Run is enabled only after journey approval."
+          : "Run is unavailable for this journey state.";
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message,
+          variant: "error",
+        });
+        return;
+      }
+
+      // Stream-check is meaningful only while a planning stream is in
+      // flight. In re-run mode the planning stream is long since done, so
+      // skip the check (otherwise a status-lagging journey would always
+      // toast "Journey is still initializing.").
+      if (!isStreamCheckPassed && !isRerunModeAtClick) {
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message:
+            "Journey is still initializing. Please wait for the planning stream to finish before running.",
+          variant: "error",
+        });
+        return;
+      }
+
+      const isAllStepsAlreadyExecuted =
+        allExecutableStepIds.every(hasStepCompleted);
+      if (
+        !hasManualSelection &&
+        isAllStepsAlreadyExecuted &&
+        !isRerunModeAtClick
+      ) {
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message: "All steps are already executed.",
+          variant: "error",
+        });
+        return;
+      }
+
+      const candidateStepIds = hasManualSelection
+        ? stepIds
+        : allExecutableStepIds;
+
+      // Manual selection → run exactly what the user picked.
+      // Re-run mode (no selection) → run every executable step including
+      //   already-completed and failed ones, so the journey re-runs
+      //   end-to-end.
+      // Otherwise → run only the not-yet-completed steps (resume semantics).
+      const executableStepIds =
+        hasManualSelection || isRerunModeAtClick
+          ? candidateStepIds
+          : candidateStepIds.filter((stepId) => !hasStepCompleted(stepId));
+
+      const stepsToExecute = Array.from(
+        new Set(
+          executableStepIds
+            .map((stepId) => selectedStepNumberById.get(stepId))
+            .filter(
+              (stepNumber): stepNumber is string =>
+                typeof stepNumber === "string" && stepNumber.trim().length > 0,
+            ),
+        ),
+      );
+
+      // No selected/all steps resolved to executable step numbers.
+      if (stepsToExecute.length === 0) {
+        onShowNotificationToast?.({
+          title: hasManualSelection ? "Nothing to run" : "Already executed",
+          message: hasManualSelection
+            ? "No executable selected step(s) were found."
+            : "All steps are already executed.",
+          variant: "error",
+        });
+        return;
+      }
+
+      if (!chatSessionId || !journeyId) {
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message:
+            "Missing session context. Please refresh and open the journey again.",
+          variant: "error",
+        });
+        return;
+      }
+
+      try {
+        setIsExecutingRun(true);
+
+        // Enable the Deliverables tab the moment Run is clicked. Canvas.tsx
+        // listens for `llm-system-event` and flips `journeyRunStarted` to
+        // `true` whenever it sees `event === "journey_run_started"`, which
+        // ungates the Deliverables tab and lets `FullScreenMarkdownPreview`
+        // start streaming visualizations as steps emit content. The backend
+        // /v1/journeys/execute/step stream emits `Step: N_started` per
+        // step but no synthetic top-level `journey_run_started`, so we
+        // dispatch one here so the tab unlocks immediately rather than only
+        // after the first step finishes (or never, if execution stalls).
+        window.dispatchEvent(
+          new CustomEvent("llm-system-event", {
+            detail: {
+              event: "journey_run_started",
+              chatSessionId: chatSessionId ?? undefined,
+            },
+          }),
+        );
+
+        // const token = getAccessToken();
+        // if (!token) {
+        //   throw new Error("Missing access token");
+        // }
+        const response = await authFetch(
+          `${API_BASE_URL}/v1/journeys/execute/step`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              // Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              chat_id: chatSessionId,
+              journey_id: journeyId,
+              steps: stepsToExecute,
+            }),
+          },
+        );
+
+        if (!response.ok) {
+          let responsePayload: unknown = null;
+          try {
+            responsePayload = await response.json();
+          } catch {
+            responsePayload = null;
+          }
+
+          const apiMessage = parseApiErrorDetail(responsePayload);
+
+          if (response.status === 422) {
+            onShowNotificationToast?.({
+              title: "Run failed",
+              message:
+                apiMessage ??
+                "Unable to run selected steps due to validation errors.",
+              variant: "error",
+            });
+            return;
+          }
+
+          throw new Error(
+            apiMessage ??
+              `Execute step request failed with status ${response.status}`,
+          );
+        }
+
+        const { errorMessage: executeStepsErrorMessage, journeyCompleted } =
+          await consumeExecuteStepsSse(
+            response,
+            (payload) => {
+              const mcpContent =
+                payload.type === "hitl-mcp-ui" && payload.content
+                  ? String(payload.content)
+                  : null;
+              const pending = {
+                request_id: String(payload.request_id ?? ""),
+                message: String(
+                  payload.message ?? "An action is required to continue.",
+                ),
+                options: Array.isArray(payload.options)
+                  ? (payload.options as string[])
+                  : ["retry", "skip", "abort"],
+                input_type: String(payload.input_type ?? ""),
+                scenario: String(payload.scenario ?? ""),
+                step_id:
+                  payload.step_id != null ? String(payload.step_id) : null,
+                step_name:
+                  payload.stepName != null ? String(payload.stepName) : null,
+                tool_name:
+                  payload.tool_name != null ? String(payload.tool_name) : null,
+                workflow_id:
+                  payload.workflow_id != null
+                    ? String(payload.workflow_id)
+                    : null,
+                mcpContent,
+              };
+              setPendingHitl(pending);
+
+              // If the BFF provided a MCP UI payload, inject it into the chat
+              // as an MCP_UI message
+              if (mcpContent) {
+                window.dispatchEvent(
+                  new CustomEvent("hitl-mcp-message", {
+                    detail: { content: mcpContent },
+                  }),
+                );
+              }
+            },
+            null,
+            chatSessionId,
+          );
+
+        if (journeyCompleted) {
+          setJourneyInterrupted(false);
+        } else if (!executeStepsErrorMessage) {
+          // Stream ended without completion event and without an explicit error —
+          // the connection was likely dropped.
+          setJourneyInterrupted(true);
+        }
+
+        if (executeStepsErrorMessage) {
+          onShowNotificationToast?.({
+            title: "Run failed",
+            message: executeStepsErrorMessage,
+            variant: "error",
+          });
+        }
+      } catch (error) {
+        console.error(
+          "[HierarchicalJourneyFlowView] Failed to execute selected steps",
+          error,
+        );
+        setJourneyInterrupted(true);
+        onShowNotificationToast?.({
+          title: "Run failed",
+          message:
+            error instanceof Error && error.message
+              ? error.message
+              : "Unable to run selected steps. Please try again.",
+          variant: "error",
+        });
+      } finally {
+        setIsExecutingRun(false);
+      }
+    },
+    [
+      chatSessionId,
+      isStreamCheckPassed,
+      isExecutingRun,
+      isJourneyApproved,
+      isJourneyRunnable,
+      journeyId,
+      journeyStatus,
+      normalizedJourneyStatus,
+      isPlanApprovedInSession,
+      onShowNotificationToast,
+      selectedStepNumberById,
+      setJourneyInterrupted,
+      setPendingHitl,
+    ],
+  );
+
+  const handleHitlDecision = useCallback(
+    async (decision: string) => {
+      if (!pendingHitl) return;
+      try {
+        await postHitlResponse({
+          request_id: pendingHitl.request_id,
+          workflow_id: pendingHitl.workflow_id ?? undefined,
+          step_id: pendingHitl.step_id ?? undefined,
+          tool_name: pendingHitl.tool_name ?? undefined,
+          scenario: pendingHitl.scenario || undefined,
+          decision,
+          usecase: "ams",
+        });
+      } catch (err) {
+        console.error(
+          "[HierarchicalJourneyFlowView] HITL response failed",
+          err,
+        );
+        onShowNotificationToast?.({
+          title: "Action failed",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Failed to send your decision.",
+          variant: "error",
+        });
+      } finally {
+        setPendingHitl(null);
+      }
+    },
+    [onShowNotificationToast, pendingHitl, setPendingHitl],
+  );
+
+  const handleRunSelectedSteps = useCallback(async () => {
+    // Skip only when a run is already mid-flight (the button is also
+    // disabled in that case, this is just a defensive double-click guard).
+    // Every other failure mode — missing session/journey, not yet approved,
+    // all steps already executed, etc. — is handled (and toasted) inside
+    // executeStepsById so the user always gets feedback for the click.
+    if (isExecutingRun) return;
+    await executeStepsById(selectedGroupedStepIds);
+  }, [executeStepsById, isExecutingRun, selectedGroupedStepIds]);
 
   const handleRunSingleStep = useCallback(
     async (step: StrategyFlowStep) => {
@@ -5693,7 +6689,8 @@ const HierarchicalJourneyFlowView: React.FC<
         return;
       }
 
-      const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
+      const liveStatusRecord =
+        useStepProgressStore.getState().liveStatusByStepId;
       if (liveStatusRecord[step.id] === "completed") {
         onShowNotificationToast?.({
           title: "Already executed",
@@ -5706,7 +6703,8 @@ const HierarchicalJourneyFlowView: React.FC<
       if (!chatSessionId || !journeyId) {
         onShowNotificationToast?.({
           title: "Run unavailable",
-          message: "Missing session context. Please refresh and open the journey again.",
+          message:
+            "Missing session context. Please refresh and open the journey again.",
           variant: "error",
         });
         return;
@@ -5742,19 +6740,69 @@ const HierarchicalJourneyFlowView: React.FC<
           if (response.status === 422) {
             onShowNotificationToast?.({
               title: "Run failed",
-              message: apiMessage ?? "Unable to run step due to validation errors.",
+              message:
+                apiMessage ?? "Unable to run step due to validation errors.",
               variant: "error",
             });
             return;
           }
 
           throw new Error(
-            apiMessage ?? `Execute step request failed with status ${response.status}`,
+            apiMessage ??
+              `Execute step request failed with status ${response.status}`,
           );
         }
 
-        const executeStepsErrorMessage =
-          await consumeExecuteStepsSse(response, draftStreamHandlers);
+        const { errorMessage: executeStepsErrorMessage, journeyCompleted } =
+          await consumeExecuteStepsSse(
+            response,
+            (payload) => {
+              const mcpContent =
+                payload.type === "hitl-mcp-ui" && payload.content
+                  ? String(payload.content)
+                  : null;
+              const pending = {
+                request_id: String(payload.request_id ?? ""),
+                message: String(
+                  payload.message ?? "An action is required to continue.",
+                ),
+                options: Array.isArray(payload.options)
+                  ? (payload.options as string[])
+                  : ["retry", "skip", "abort"],
+                input_type: String(payload.input_type ?? ""),
+                scenario: String(payload.scenario ?? ""),
+                step_id:
+                  payload.step_id != null ? String(payload.step_id) : null,
+                step_name:
+                  payload.stepName != null ? String(payload.stepName) : null,
+                tool_name:
+                  payload.tool_name != null ? String(payload.tool_name) : null,
+                workflow_id:
+                  payload.workflow_id != null
+                    ? String(payload.workflow_id)
+                    : null,
+                mcpContent,
+              };
+              setPendingHitl(pending);
+
+              if (mcpContent) {
+                window.dispatchEvent(
+                  new CustomEvent("hitl-mcp-message", {
+                    detail: { content: mcpContent },
+                  }),
+                );
+              }
+            },
+            draftStreamHandlers,
+            chatSessionId,
+          );
+
+        if (journeyCompleted) {
+          setJourneyInterrupted(false);
+        } else if (!executeStepsErrorMessage) {
+          setJourneyInterrupted(true);
+        }
+
         if (executeStepsErrorMessage) {
           onShowNotificationToast?.({
             title: "Run failed",
@@ -5763,7 +6811,10 @@ const HierarchicalJourneyFlowView: React.FC<
           });
         }
       } catch (error) {
-        console.error("[HierarchicalJourneyFlowView] Failed to execute step", error);
+        console.error(
+          "[HierarchicalJourneyFlowView] Failed to execute step",
+          error,
+        );
         onShowNotificationToast?.({
           title: "Run failed",
           message:
@@ -5785,6 +6836,8 @@ const HierarchicalJourneyFlowView: React.FC<
       onShowNotificationToast,
       draftStreamHandlers,
       selectedStepNumberById,
+      setJourneyInterrupted,
+      setPendingHitl,
     ],
   );
 
@@ -5800,6 +6853,18 @@ const HierarchicalJourneyFlowView: React.FC<
       return next;
     });
   }, []);
+
+  // Listen for resume requests dispatched by PreviewMarkdown after backfill completes
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ step_ids: string[] }>).detail;
+      if (!detail?.step_ids?.length) return;
+      void executeStepsById(detail.step_ids);
+    };
+    window.addEventListener("journey-resume-requested", handler);
+    return () =>
+      window.removeEventListener("journey-resume-requested", handler);
+  }, [executeStepsById]);
 
   const isSectionAllCollapsed = expandedPhases.size === 0;
   const isAllCollapsed = isJourneyModeView
@@ -5843,17 +6908,15 @@ const HierarchicalJourneyFlowView: React.FC<
     return agentNames.size;
   }, [currentDocument.phases]);
 
-  // Remount the section React Flow instance when journey execution streams finish.
+  // Bump sectionStreamRemountTick on every `journey-execute-stream-end` so the
+  // Section view remounts when journey execution streams finish.
   useEffect(() => {
     const handleStreamEnd = () => {
       setSectionStreamRemountTick((tick) => tick + 1);
     };
     window.addEventListener("journey-execute-stream-end", handleStreamEnd);
     return () => {
-      window.removeEventListener(
-        "journey-execute-stream-end",
-        handleStreamEnd,
-      );
+      window.removeEventListener("journey-execute-stream-end", handleStreamEnd);
     };
   }, []);
 
@@ -5861,10 +6924,7 @@ const HierarchicalJourneyFlowView: React.FC<
     const phaseSignature = (currentDocument.phases ?? [])
       .map((phase) => {
         const subPhaseSignature = (phase.subPhases ?? [])
-          .map(
-            (subPhase) =>
-              `${subPhase.id}:${subPhase.steps?.length ?? 0}`,
-          )
+          .map((subPhase) => `${subPhase.id}:${subPhase.steps?.length ?? 0}`)
           .join(",");
         return `${phase.id}[${subPhaseSignature}]`;
       })
@@ -5957,7 +7017,7 @@ const HierarchicalJourneyFlowView: React.FC<
       setStatusByUuid(currentStartedStepKey, "active");
     }
 
-    const sortedPhases = [...document.phases].sort(
+    const sortedPhases = [...currentDocument.phases].sort(
       (a, b) =>
         (a.layout?.columnIndex ?? a.order ?? 0) -
         (b.layout?.columnIndex ?? b.order ?? 0),
@@ -5977,9 +7037,9 @@ const HierarchicalJourneyFlowView: React.FC<
           const subSteps = step.subSteps ?? [];
           const isContainer =
             step.stepType === "container" && subSteps.length > 0;
-          const stepUuid = (step as { stepUuid?: string }).stepUuid;
-          const stepStatusFromUuid = stepUuid
-            ? statusByUuid.get(stepUuid)
+          // Match by step.id == event step_uuid (primary) then fall back to step-N key
+          const stepStatusFromUuid = step.id
+            ? statusByUuid.get(step.id)
             : undefined;
 
           if (!isContainer) {
@@ -5998,9 +7058,9 @@ const HierarchicalJourneyFlowView: React.FC<
             for (const subStep of subSteps) {
               globalStepIndex++;
               const childKey = `step-${globalStepIndex}`;
-              const subStepUuid = (subStep as { stepUuid?: string }).stepUuid;
-              const childStatusFromUuid = subStepUuid
-                ? statusByUuid.get(subStepUuid)
+              // Match by subStep.id == event step_uuid (primary) then fall back to step-N key
+              const childStatusFromUuid = subStep.id
+                ? statusByUuid.get(subStep.id)
                 : undefined;
               if (childStatusFromUuid) {
                 statusMap.set(subStep.id, childStatusFromUuid);
@@ -6030,7 +7090,9 @@ const HierarchicalJourneyFlowView: React.FC<
   // step config panels (StepConfigPanel / StepsList) can check lock state.
   useEffect(() => {
     const record: Record<string, string> = {};
-    liveStatusByStepId.forEach((status, id) => { record[id] = status; });
+    liveStatusByStepId.forEach((status, id) => {
+      record[id] = status;
+    });
     useStepProgressStore.getState().setLiveStatusByStepId(record);
   }, [liveStatusByStepId]);
 
@@ -6053,6 +7115,43 @@ const HierarchicalJourneyFlowView: React.FC<
     return stepIds.every((id) => liveStatusByStepId.get(id) === "completed");
   }, [currentDocument.phases, liveStatusByStepId]);
 
+  // Drives the Run-button label: "Re-Run" iff every executable step is
+  // in a terminal state (completed OR failed). This is intentionally
+  // step-level — the journey-level status (`execution_completed` /
+  // `execution_failed`) is just one signal; we also want "Re-Run" for
+  // partially-failed end states like 4 completed + 1 failed where the
+  // backend's journey-level rollup may lag or be ambiguous. Mirrors the
+  // rerun-mode check inside `executeStepsById` (which uses a snapshot of
+  // the same map at click time).
+  const isRerunMode = useMemo(() => {
+    if (selectedStepNumberById.size === 0) return false;
+    let everyTerminal = true;
+    selectedStepNumberById.forEach((_value, stepId) => {
+      if (!everyTerminal) return;
+      const status = liveStatusByStepId.get(stepId);
+      if (status !== "completed" && status !== "failed") {
+        everyTerminal = false;
+      }
+    });
+    return everyTerminal;
+  }, [selectedStepNumberById, liveStatusByStepId]);
+
+  // Effective enable predicate for the Run/Re-Run button. Merges:
+  //   1. `isRunButtonEnabled` — the journey-status-based gate (covers
+  //      APPROVED / execution_started / execution_completed / execution_
+  //      failed and the live `Plan Approved` flag).
+  //   2. `isRerunMode` — the step-level rerun signal. We OR this in so a
+  //      journey whose status hasn't been rolled up to a runnable value
+  //      (e.g. `partially_executed`, or any backend lag right after the
+  //      last `Step: N_completed` SSE event) STILL keeps the button
+  //      clickable as long as every step is in a terminal state. Without
+  //      this, the label flips to "Re-Run" but the button stays grayed.
+  // Other guardrails — collab/read-only, mid-flight runs, missing
+  // session/journey context — are preserved.
+  const isRunOrRerunEnabled =
+    isRunButtonEnabled ||
+    (isRerunMode && !isExecutingRun && !!chatSessionId && !!journeyId);
+
   const handleDeleteStep = useCallback(
     async (
       step: StrategyFlowStep,
@@ -6073,10 +7172,7 @@ const HierarchicalJourneyFlowView: React.FC<
           storeDocument && (storeDocument.phases?.length ?? 0) > 0
             ? (storeDocument as StrategyFlowDocument)
             : ((await getJourneyDraft(journeyId)) as StrategyFlowDocument);
-        const nextDraft = buildDraftAfterStepDelete(
-          flatDraft,
-          step.id,
-        );
+        const nextDraft = buildDraftAfterStepDelete(flatDraft, step.id);
         const nextDoc = migrateToV3({
           phases: nextDraft.phases?.map((draftPhase) => ({ ...draftPhase })),
           steps: nextDraft.steps?.map((draftStep) => ({ ...draftStep })),
@@ -6093,6 +7189,7 @@ const HierarchicalJourneyFlowView: React.FC<
           undefined,
           draftStreamHandlers ?? undefined,
         );
+        onDraftUpdated?.();
       } catch (err) {
         setCurrentDocument(previousDoc);
         console.warn(
@@ -6108,6 +7205,7 @@ const HierarchicalJourneyFlowView: React.FC<
       getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
+      onDraftUpdated,
     ],
   );
 
@@ -6129,20 +7227,41 @@ const HierarchicalJourneyFlowView: React.FC<
       const previousDoc = currentDocument;
 
       try {
-        const flatDraft =
-          storeDocument && (storeDocument.phases?.length ?? 0) > 0
-            ? (storeDocument as StrategyFlowDocument)
-            : ((await getJourneyDraft(journeyId)) as StrategyFlowDocument);
-        const nextDraft = buildDraftAfterStepAdd(
-          flatDraft,
-          {
-            subPhaseId: subPhase.id,
-            phaseId: phase.id,
-            insertAfterStepId: anchorStep.id,
-            title,
-            description,
-          },
+        // Always derive flatDraft from currentDocument (the optimistic display state)
+        // rather than storeDocument. After a PUT, useUpdateJourneyDraft refetches the
+        // draft and overwrites storeDocument with backend data. The backend can return
+        // phases where newly-added steps are absent (only in the flat steps array),
+        // so using storeDocument as the anchor-lookup base causes the next insertion
+        // to fall back to "append at end" instead of the requested position.
+        const flatStepsFromCurrentDoc = (currentDocument.phases ?? []).flatMap(
+          (p) =>
+            (
+              (p as unknown as { subPhases?: StrategyFlowSubPhase[] })
+                .subPhases ?? []
+            ).flatMap((sp) =>
+              (sp.steps ?? []).map((s) => ({
+                ...s,
+                phaseId: p.id,
+                subPhaseId: sp.id,
+              })),
+            ),
         );
+        const flatDraft = {
+          phases:
+            currentDocument.phases as unknown as StrategyFlowDocument["phases"],
+          steps: flatStepsFromCurrentDoc,
+          edges: currentDocument.edges ?? [],
+          workflow: currentDocument.workflow ?? { id: "", title: "" },
+          execution: currentDocument.execution,
+          journey_description: currentDocument.journey_description,
+        } as unknown as StrategyFlowDocument;
+        const nextDraft = buildDraftAfterStepAdd(flatDraft, {
+          subPhaseId: subPhase.id,
+          phaseId: phase.id,
+          insertAfterStepId: anchorStep.id,
+          title,
+          description,
+        });
 
         const nextDoc = migrateToV3({
           phases: nextDraft.phases?.map((draftPhase) => ({ ...draftPhase })),
@@ -6154,12 +7273,18 @@ const HierarchicalJourneyFlowView: React.FC<
         });
         setCurrentDocument(nextDoc);
 
+        const payloadDraft = buildDraftPayloadForNewlyAddedSteps(
+          flatDraft,
+          nextDraft,
+        );
+
         await updateJourneyDraft(
           journeyId,
-          nextDraft as unknown as Record<string, unknown>,
+          payloadDraft as unknown as Record<string, unknown>,
           undefined,
           draftStreamHandlers ?? undefined,
         );
+        onDraftUpdated?.();
       } catch (err) {
         setCurrentDocument(previousDoc);
         console.warn(
@@ -6171,10 +7296,9 @@ const HierarchicalJourneyFlowView: React.FC<
     [
       journeyId,
       currentDocument,
-      storeDocument,
-      getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
+      onDraftUpdated,
     ],
   );
 
@@ -6184,546 +7308,761 @@ const HierarchicalJourneyFlowView: React.FC<
 
   return (
     <TemplatePreviewContext.Provider value={isTemplatePreview}>
-    <StepMenuContext.Provider
-      value={{ openMenuKey: openStepMenuKey, setOpenMenuKey: setOpenStepMenuKey }}
-    >
-    <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
-      {/* Header Content - Transparent */}
-      <div
-        className="flex items-center justify-between px-6 py-4 bg-[var(--color-bg-white)] dark:bg-[var(--color-bg-default)] border-b border-[var(--color-border-default)]"
-        style={{
-          scrollbarWidth: "thin",
+      <StepMenuContext.Provider
+        value={{
+          openMenuKey: openStepMenuKey,
+          setOpenMenuKey: setOpenStepMenuKey,
         }}
       >
-        <div className="flex flex-col gap-0.5">
-          <h1 className="text-lg font-semibold text-[var(--color-text-default)]">
-            {journeyTitle || "Your Journey Plan"}
-          </h1>
-          <p className="text-sm text-[var(--color-text-muted)] leading-5">
-            {(() => {
-              const desc =
-                currentDocument.journey_description ||
-                `An agentic AI journey using ${totalAgents}+ agents`;
-              if (desc.length <= 70) return desc;
-              return showFullDescription ? desc : `${desc.slice(0, 70)}...`;
-            })()}
-            {(
-              currentDocument.journey_description ||
-              `An agentic AI journey using ${totalAgents}+ agents`
-            ).length > 70 &&
-              (showFullDescription ? (
-                <button
-                  className="text-[var(--color-text-muted)] font-bold hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
-                  onClick={() => setShowFullDescription(false)}
-                >
-                  <span>Show less</span>
-                  <img
-                    src={img("journey-showmore.svg")}
-                    alt=""
-                    className="w-4 h-4 rotate-180"
-                    aria-hidden="true"
+        <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
+          {/* Header Content - Transparent */}
+          <div
+            className="flex items-center justify-between px-6 py-4 bg-[var(--color-bg-white)] dark:bg-[var(--color-bg-default)] border-b border-[var(--color-border-default)]"
+            style={{
+              scrollbarWidth: "thin",
+            }}
+          >
+            <div className="flex flex-col gap-0.5">
+              <h1 className="text-lg font-semibold text-[var(--color-text-default)]">
+                {journeyTitle || "Your Journey Plan"}
+              </h1>
+              <p className="text-sm text-[var(--color-text-muted)] leading-5">
+                {(() => {
+                  const desc =
+                    currentDocument.journey_description ||
+                    `An agentic AI journey using ${totalAgents}+ agents`;
+                  if (desc.length <= 70) return desc;
+                  return showFullDescription ? desc : `${desc.slice(0, 70)}...`;
+                })()}
+                {(
+                  currentDocument.journey_description ||
+                  `An agentic AI journey using ${totalAgents}+ agents`
+                ).length > 70 &&
+                  (showFullDescription ? (
+                    <button
+                      className="text-[var(--color-text-muted)] font-bold hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
+                      onClick={() => setShowFullDescription(false)}
+                    >
+                      <span>Show less</span>
+                      <img
+                        src={img("journey-showmore.svg")}
+                        alt=""
+                        className="w-4 h-4 rotate-180"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ) : (
+                    <button
+                      className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
+                      onClick={() => setShowFullDescription(true)}
+                    >
+                      <span>Show more</span>
+                      <img
+                        src={img("journey-showmore.svg")}
+                        alt=""
+                        className="w-4 h-4"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ))}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3">
+              {!isTemplatePreview && (
+                <>
+                  <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
+                    <AppTooltip
+                      content={
+                        isCollabChat
+                          ? "Not available in collab chat"
+                          : "Project Settings"
+                      }
+                    >
+                      <button
+                        className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
+                        disabled={isCollabChat}
+                        onClick={() => onFileExplorerClick?.()}
+                      >
+                        <img
+                          src={img("file-explorer-journey.svg")}
+                          alt="Project Settings"
+                          className="w-5 h-5"
+                        />
+                      </button>
+                    </AppTooltip>
+
+                    <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
+                    <AppTooltip
+                      content={
+                        isCollabChat ? "Not available in collab chat" : "Save"
+                      }
+                    >
+                      <button
+                        className={`p-2.5 transition-colors ${isCollabChat ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
+                        disabled={isCollabChat}
+                        onClick={() => onSaveJourney?.()}
+                      >
+                        <img
+                          src={img("journey-save.svg")}
+                          alt="Save"
+                          className="w-5 h-5"
+                        />
+                      </button>
+                    </AppTooltip>
+
+                    <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
+                    <AppTooltip
+                      content={
+                        isCollabChat
+                          ? "Not available in collab chat"
+                          : "More Options"
+                      }
+                    >
+                      <button
+                        ref={moreOptionsButtonRef}
+                        className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
+                        disabled={isCollabChat}
+                        aria-haspopup="menu"
+                        aria-expanded={isHeaderMenuOpen}
+                        onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
+                      >
+                        <img
+                          src={img("journey-vertical.svg")}
+                          alt=""
+                          className="w-5 h-5"
+                        />
+                      </button>
+                    </AppTooltip>
+                  </div>
+
+                  <HeaderMoreOptionsMenu
+                    isOpen={isHeaderMenuOpen}
+                    onClose={() => setIsHeaderMenuOpen(false)}
+                    triggerRef={moreOptionsButtonRef}
+                    onPublishTemplate={openPublishTemplateDialog}
+                    isPublishingTemplate={isPublishingTemplate}
                   />
-                </button>
-              ) : (
-                <button
-                  className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
-                  onClick={() => setShowFullDescription(true)}
+                </>
+              )}
+
+              {/* Run Button - enabled only for approved journey with selected steps */}
+              {!isTemplatePreview && (
+                <AppTooltip
+                  content={
+                    isCollabChat
+                      ? "Run isn't available in shared / read-only view."
+                      : isExecutingRun
+                        ? "A run is already in progress."
+                        : !chatSessionId || !journeyId
+                          ? "Open a journey to enable Run."
+                          : !isRunOrRerunEnabled && !isJourneyApproved
+                            ? "Approve the journey plan to enable Run."
+                            : !isRunOrRerunEnabled && !isStreamCheckPassed
+                              ? "Run will be available once planning finishes."
+                              : !isRunOrRerunEnabled
+                                ? "Run isn't available for the current journey state."
+                                : ""
+                  }
                 >
-                  <span>Show more</span>
-                  <img
-                    src={img("journey-showmore.svg")}
-                    alt=""
-                    className="w-4 h-4"
-                    aria-hidden="true"
-                  />
-                </button>
-              ))}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {!isTemplatePreview && (
-            <>
-              <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
-                <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Project Settings"}>
                   <button
-                    className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
-                    disabled={isCollabChat}
-                    onClick={() => onFileExplorerClick?.()}
+                    className="ml-3 flex items-center justify-center"
+                    disabled={isCollabChat || !isRunOrRerunEnabled}
+                    aria-disabled={isCollabChat || !isRunOrRerunEnabled}
+                    style={{
+                      background:
+                        !isCollabChat && isRunOrRerunEnabled
+                          ? "#46AFB8"
+                          : "rgb(167, 216, 222)",
+                      color: "rgb(255, 255, 255)",
+                      fontWeight: 400,
+                      borderRadius: "12px",
+                      minWidth: "64px",
+                      height: "42px",
+                      lineHeight: 1,
+                      borderWidth: "medium",
+                      borderStyle: "none",
+                      borderColor: "currentcolor",
+                      boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                      letterSpacing: 0,
+                      paddingInline: "14px",
+                      paddingBlock: 0,
+                      cursor:
+                        !isCollabChat && isRunOrRerunEnabled
+                          ? "pointer"
+                          : "not-allowed",
+                      transition: "background 0.2s",
+                      opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
+                    }}
+                    onClick={handleRunSelectedSteps}
                   >
-                    <img
-                      src={img("file-explorer-journey.svg")}
-                      alt="Project Settings"
-                      className="w-5 h-5"
-                    />
+                    {isRerunMode ? "Re-Run" : "Run"}
                   </button>
                 </AppTooltip>
+              )}
+            </div>
+          </div>
 
-                <div className="w-px h-6 bg-[var(--color-border-default)]" />
-
-                <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Save"}>
-                  <button
-                    className={`p-2.5 transition-colors ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
-                    disabled={isCollabChat}
-                    onClick={() => onSaveJourney?.()}
-                  >
-                    <img
-                      src={img("journey-save.svg")}
-                      alt="Save"
-                      className="w-5 h-5"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <div className="w-px h-6 bg-[var(--color-border-default)]" />
-
-                <AppTooltip content={isCollabChat ? "Not available in collab chat" : "More Options"}>
-                  <button
-                    ref={moreOptionsButtonRef}
-                    className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
-                    disabled={isCollabChat}
-                    aria-haspopup="menu"
-                    aria-expanded={isHeaderMenuOpen}
-                    onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
-                  >
-                    <img
-                      src={img("journey-vertical.svg")}
-                      alt=""
-                      className="w-5 h-5"
-                    />
-                  </button>
-                </AppTooltip>
+          {/* Tab Navigation Bar - Transparent */}
+          <div
+            className="border-b border-[var(--color-border-default)] journey-dotted-surface"
+            style={{
+              scrollbarWidth: "thin",
+            }}
+          >
+            <div className="flex items-center justify-between px-6">
+              <div className="flex items-center gap-8">
+                {["Journey", "Deliverables"].map((tab) => {
+                  const isJourneyDisabled = isCollabChat && tab === "Journey";
+                  const isDeliverablesDisabled =
+                    !isCollabChat &&
+                    tab === "Deliverables" &&
+                    !journeyRunStarted;
+                  const isDisabled =
+                    isJourneyDisabled || isDeliverablesDisabled;
+                  return (
+                    <div key={tab} className="relative group">
+                      <button
+                        aria-disabled={isDisabled}
+                        onMouseEnter={() => {
+                          if (isDisabled && tab === "Deliverables")
+                            setShowDeliverablesTooltip(true);
+                          if (isDisabled && tab === "Journey")
+                            setShowJourneyDisabledTooltip(true);
+                        }}
+                        onMouseLeave={() => {
+                          if (tab === "Deliverables")
+                            setShowDeliverablesTooltip(false);
+                          if (tab === "Journey")
+                            setShowJourneyDisabledTooltip(false);
+                        }}
+                        onFocus={() => {
+                          if (isDisabled && tab === "Deliverables")
+                            setShowDeliverablesTooltip(true);
+                          if (isDisabled && tab === "Journey")
+                            setShowJourneyDisabledTooltip(true);
+                        }}
+                        onBlur={() => {
+                          if (tab === "Deliverables")
+                            setShowDeliverablesTooltip(false);
+                          if (tab === "Journey")
+                            setShowJourneyDisabledTooltip(false);
+                        }}
+                        onClick={() => {
+                          if (isDisabled) {
+                            if (tab === "Deliverables")
+                              setShowDeliverablesTooltip(true);
+                            if (tab === "Journey")
+                              setShowJourneyDisabledTooltip(true);
+                            return;
+                          }
+                          setShowDeliverablesTooltip(false);
+                          setShowJourneyDisabledTooltip(false);
+                          setActiveTab(tab);
+                          // Intentionally do NOT reset `isJourneyModeView`
+                          // when leaving the Journey tab — preserving it
+                          // lets the user return to whichever sub-mode
+                          // (Section or Flow) they were last in. The
+                          // Section/Flow render branches are both gated on
+                          // `activeTab === "Journey"`, so the flag has no
+                          // visual effect while another tab is active. The
+                          // collab-chat invariant that forces Section mode
+                          // is enforced by its own effect (see the
+                          // `useEffect` on `isCollabChat` earlier in this
+                          // component), so the mode flag is safe to leave
+                          // untouched here.
+                        }}
+                        className={`relative py-4 text-base transition-colors ${
+                          isDisabled
+                            ? "font-normal text-[var(--color-text-muted)] opacity-40 cursor-not-allowed"
+                            : activeTab === tab
+                              ? "font-bold text-[var(--color-text-default)]"
+                              : "font-normal text-[var(--color-text-muted)] hover:text-[var(--color-text-default)]"
+                        }`}
+                      >
+                        {tab}
+                        {activeTab === tab && !isDisabled && (
+                          <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[var(--color-primary)] rounded-t-sm" />
+                        )}
+                      </button>
+                      {isDisabled && tab === "Deliverables" && (
+                        <div
+                          className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showDeliverablesTooltip ? "block" : "hidden"} group-hover:block`}
+                        >
+                          Deliverables will be available after journey execution
+                        </div>
+                      )}
+                      {isDisabled && tab === "Journey" && (
+                        <div
+                          className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showJourneyDisabledTooltip ? "block" : "hidden"} group-hover:block`}
+                        >
+                          Journey is disabled in collab chat
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
-              <HeaderMoreOptionsMenu
-                isOpen={isHeaderMenuOpen}
-                onClose={() => setIsHeaderMenuOpen(false)}
-                triggerRef={moreOptionsButtonRef}
-                onPublishTemplate={openPublishTemplateDialog}
-                isPublishingTemplate={isPublishingTemplate}
+              {/* Collapse / Expand All toggle — shown on Journey section and flow views */}
+              {activeTab === "Journey" && (
+                <div className="flex items-center gap-2 py-2">
+                  <button
+                    className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-default)] transition-colors"
+                    onClick={handleToggleAll}
+                  >
+                    {isAllCollapsed ? "Expand all" : "Collapse all"}
+                  </button>
+                  <button
+                    className="w-8 h-8 flex items-center justify-center rounded-[6px] border border-[var(--color-border-default)] hover:bg-[var(--color-bg-subtle)] transition-colors"
+                    title={
+                      isAllCollapsed
+                        ? "Expand all phases"
+                        : "Collapse all phases"
+                    }
+                    onClick={handleToggleAll}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                      style={{
+                        transform: isAllCollapsed ? "rotate(180deg)" : "none",
+                        transition: "transform 0.2s ease",
+                      }}
+                    >
+                      <path
+                        d="M11 9L8 6L5 9"
+                        stroke="var(--color-text-muted)"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M11 13L8 10L5 13"
+                        stroke="var(--color-text-muted)"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Deliverables tab - FullScreenMarkdownPreview */}
+          {activeTab === "Deliverables" && journeyRunStarted && (
+            <div className="flex-1 overflow-hidden relative">
+              <FullScreenMarkdownPreview
+                chatSessionId={chatSessionId}
+                projectId={projectId}
+                onOpenPublishedCode={onOpenPublishedCode}
+                onClose={() => {
+                  if (!isCollabChat) {
+                    setActiveTab("Journey");
+                  }
+                }}
               />
-            </>
+            </div>
           )}
 
-          {/* Run Button - enabled only for approved journey with selected steps */}
-          {!isTemplatePreview && <AppTooltip
-            content={
-              isCollabChat
-                ? "Run isn't available in shared / read-only view."
-                : isExecutingRun
-                  ? "A run is already in progress."
-                  : !chatSessionId || !journeyId
-                    ? "Open a journey to enable Run."
-                    : !isRunButtonEnabled && !isJourneyApproved
-                      ? "Approve the journey plan to enable Run."
-                      : !isRunButtonEnabled && !isStreamCheckPassed
-                        ? "Run will be available once planning finishes."
-                        : !isRunButtonEnabled
-                          ? "Run isn't available for the current journey state."
-                          : ""
-            }
-          >
-            <button
-              className="ml-3 flex items-center justify-center"
-              disabled={isCollabChat || !isRunButtonEnabled}
-              aria-disabled={isCollabChat || !isRunButtonEnabled}
-              style={{
-                background:
-                  !isCollabChat && isRunButtonEnabled
-                    ? '#46AFB8'
-                    : 'rgb(167, 216, 222)',
-                color: 'rgb(255, 255, 255)',
-                fontWeight: 400,
-                borderRadius: '12px',
-                width: '64px',
-                height: '42px',
-                lineHeight: 1,
-                borderWidth: 'medium',
-                borderStyle: 'none',
-                borderColor: 'currentcolor',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-                letterSpacing: 0,
-                padding: 0,
-                cursor:
-                  !isCollabChat && isRunButtonEnabled
-                    ? 'pointer'
-                    : 'not-allowed',
-                transition: 'background 0.2s',
-                opacity: !isCollabChat && isRunButtonEnabled ? 1 : 0.75,
-              }}
-              onClick={handleRunSelectedSteps}
+          {/* Diff tab — commit-compare powered by local JSON responses */}
+          {activeTab === "Diff" && (
+            <div
+              className="flex-1 overflow-hidden relative flex flex-col"
+              style={{ minHeight: 0 }}
             >
-              Run
-            </button>
-          </AppTooltip>}
-        </div>
-      </div>
+              {/* Branch commit SHAs */}
+              {branchCommitShas && (
+                <div className="shrink-0 px-4 py-2 text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-subtle)] border-b border-[var(--color-border-default)]">
+                  <span className="font-medium">Branch:</span>{" "}
+                  {branchCommitShas.branch}
+                  {" · "}
+                  <span className="font-medium">Current:</span>{" "}
+                  {branchCommitShas.current_commit_sha}
+                  {" · "}
+                  <span className="font-medium">Previous:</span>{" "}
+                  {branchCommitShas.previous_commit_sha ?? "N/A"}
+                </div>
+              )}
 
-      {/* Tab Navigation Bar - Transparent */}
-      <div
-        className="border-b border-[var(--color-border-default)] journey-dotted-surface"
-        style={{
-          scrollbarWidth: "thin",
-        }}
-      >
-        <div className="flex items-center justify-between px-6">
-          <div className="flex items-center gap-8">
-            {["Journey", "Deliverables"].map((tab) => {
-              const isJourneyDisabled = isCollabChat && tab === "Journey";
-              const isDeliverablesDisabled =
-                !isCollabChat && tab === "Deliverables" && !journeyRunStarted;
-              const isDisabled = isJourneyDisabled || isDeliverablesDisabled;
-              return (
-                <div key={tab} className="relative group">
-                  <button
-                    aria-disabled={isDisabled}
-                    onMouseEnter={() => {
-                      if (isDisabled && tab === "Deliverables")
-                        setShowDeliverablesTooltip(true);
-                      if (isDisabled && tab === "Journey")
-                        setShowJourneyDisabledTooltip(true);
-                    }}
-                    onMouseLeave={() => {
-                      if (tab === "Deliverables")
-                        setShowDeliverablesTooltip(false);
-                      if (tab === "Journey")
-                        setShowJourneyDisabledTooltip(false);
-                    }}
-                    onFocus={() => {
-                      if (isDisabled && tab === "Deliverables")
-                        setShowDeliverablesTooltip(true);
-                      if (isDisabled && tab === "Journey")
-                        setShowJourneyDisabledTooltip(true);
-                    }}
-                    onBlur={() => {
-                      if (tab === "Deliverables")
-                        setShowDeliverablesTooltip(false);
-                      if (tab === "Journey")
-                        setShowJourneyDisabledTooltip(false);
-                    }}
-                    onClick={() => {
-                      if (isDisabled) {
-                        if (tab === "Deliverables")
-                          setShowDeliverablesTooltip(true);
-                        if (tab === "Journey")
-                          setShowJourneyDisabledTooltip(true);
-                        return;
-                      }
-                      setShowDeliverablesTooltip(false);
-                      setShowJourneyDisabledTooltip(false);
-                      setActiveTab(tab);
-                      // Intentionally do NOT reset `isJourneyModeView`
-                      // when leaving the Journey tab — preserving it
-                      // lets the user return to whichever sub-mode
-                      // (Section or Flow) they were last in. The
-                      // Section/Flow render branches are both gated on
-                      // `activeTab === "Journey"`, so the flag has no
-                      // visual effect while another tab is active. The
-                      // collab-chat invariant that forces Section mode
-                      // is enforced by its own effect (see the
-                      // `useEffect` on `isCollabChat` earlier in this
-                      // component), so the mode flag is safe to leave
-                      // untouched here.
-                    }}
-                    className={`relative py-4 text-base transition-colors ${
-                      isDisabled
-                        ? "font-normal text-[var(--color-text-muted)] opacity-40 cursor-not-allowed"
-                        : activeTab === tab
-                          ? "font-bold text-[var(--color-text-default)]"
-                          : "font-normal text-[var(--color-text-muted)] hover:text-[var(--color-text-default)]"
-                    }`}
-                  >
-                    {tab}
-                    {activeTab === tab && !isDisabled && (
-                      <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[var(--color-primary)] rounded-t-sm" />
-                    )}
-                  </button>
-                  {isDisabled && tab === "Deliverables" && (
-                    <div
-                      className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showDeliverablesTooltip ? "block" : "hidden"} group-hover:block`}
-                    >
-                      Deliverables will be available after journey execution
-                    </div>
-                  )}
-                  {isDisabled && tab === "Journey" && (
-                    <div
-                      className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showJourneyDisabledTooltip ? "block" : "hidden"} group-hover:block`}
-                    >
-                      Journey is disabled in collab chat
+              {/* Error */}
+              {diffError && (
+                <div className="shrink-0 px-4 py-2 text-xs text-red-600 bg-red-50 border-b border-red-200">
+                  {diffError}
+                </div>
+              )}
+
+              {/* Source-tree-like changed files + Monaco Diff */}
+              <div
+                className="flex-1 flex overflow-hidden"
+                style={{ minHeight: 0 }}
+              >
+                <div className="w-72 shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-auto">
+                  {diffFileTree.length > 0 ? (
+                    <ul className="py-1">
+                      {(() => {
+                        const renderTree = (
+                          nodes: DiffTreeNode[],
+                          depth: number,
+                        ): React.ReactNode =>
+                          nodes.map((node) => {
+                            if (!node.isFile) {
+                              const isExpanded = expandedFolderPaths.has(
+                                node.fullPath,
+                              );
+
+                              return (
+                                <li key={node.fullPath}>
+                                  <button
+                                    type="button"
+                                    className="w-full text-left py-1.5 pr-3 text-xs hover:bg-[var(--color-bg-subtle)] transition-colors"
+                                    style={{
+                                      paddingLeft: `${8 + depth * 14}px`,
+                                      color: "var(--color-text-muted)",
+                                    }}
+                                    onClick={() =>
+                                      toggleDiffFolder(node.fullPath)
+                                    }
+                                  >
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="inline-block w-3 text-center text-[10px]">
+                                        {isExpanded ? "▾" : "▸"}
+                                      </span>
+                                      <span className="inline-block w-3 text-center">
+                                        📁
+                                      </span>
+                                      <span className="truncate font-medium">
+                                        {node.name}
+                                      </span>
+                                    </div>
+                                  </button>
+
+                                  {isExpanded && node.children.length > 0 ? (
+                                    <ul>
+                                      {renderTree(node.children, depth + 1)}
+                                    </ul>
+                                  ) : null}
+                                </li>
+                              );
+                            }
+
+                            const file = node.file;
+                            if (!file) return null;
+
+                            const isSelected =
+                              selectedDiffFilename === file.filename;
+                            const statusBadge = getDiffStatusBadge(file.status);
+
+                            return (
+                              <li key={node.fullPath}>
+                                <button
+                                  type="button"
+                                  className="w-full text-left py-1.5 pr-2 text-xs border-l-2 transition-colors"
+                                  style={{
+                                    paddingLeft: `${22 + depth * 14}px`,
+                                    borderLeftColor: isSelected
+                                      ? "#46AFB8"
+                                      : "transparent",
+                                    backgroundColor: isSelected
+                                      ? "rgba(70, 175, 184, 0.08)"
+                                      : "transparent",
+                                    color: "var(--color-text-default)",
+                                  }}
+                                  onClick={() =>
+                                    handleSelectDiffFile(file.filename)
+                                  }
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="inline-block w-3 text-center text-[10px]">
+                                      📄
+                                    </span>
+                                    <span className="truncate flex-1">
+                                      {node.name}
+                                    </span>
+                                    <span
+                                      className="text-[10px] font-semibold"
+                                      style={{ color: statusBadge.color }}
+                                    >
+                                      {statusBadge.label}
+                                    </span>
+                                  </div>
+                                </button>
+                              </li>
+                            );
+                          });
+
+                        return renderTree(diffFileTree, 0);
+                      })()}
+                    </ul>
+                  ) : (
+                    <div className="h-full flex items-center justify-center px-4 text-center text-xs text-[var(--color-text-muted)]">
+                      Changed files will appear here after comparing commits.
                     </div>
                   )}
                 </div>
-              );
-            })}
-          </div>
 
-          {/* Collapse / Expand All toggle — shown on Journey section and flow views */}
+                <div className="flex-1" style={{ minHeight: 0 }}>
+                  {diffOriginalContent !== null &&
+                  diffModifiedContent !== null ? (
+                    <DiffEditor
+                      height="100%"
+                      language="typescript"
+                      original={diffOriginalContent}
+                      modified={diffModifiedContent}
+                      options={{
+                        readOnly: true,
+                        renderSideBySide: true,
+                        minimap: { enabled: false },
+                        scrollBeyondLastLine: false,
+                        fontSize: 13,
+                        wordWrap: "on",
+                      }}
+                    />
+                  ) : isLoadingDiffFile || isComparingCommits ? (
+                    <div className="h-full flex items-center justify-center text-sm text-[var(--color-text-muted)]">
+                      Loading diff…
+                    </div>
+                  ) : (
+                    <div className="h-full flex flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
+                      <svg
+                        width="40"
+                        height="40"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                      </svg>
+                      <span className="text-sm">
+                        Paste two commit links and click Compare.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Phases List - with zoom transform and dot background */}
+          {activeTab === "Journey" && isJourneyModeView ? (
+            <HierarchicalJourneyFlowMode
+              document={currentDocument}
+              journeyId={journeyId}
+              journeyTiming={journeyTiming}
+              onStepClick={onStepClick}
+              onSubStepClick={onSubStepClick}
+              onAddStep={handleAddStep}
+              onExitMode={() => {
+                setIsJourneyModeView(false);
+                setDependencyView("section");
+              }}
+              getPhaseColor={getPhaseColor}
+              colorWithOpacity={colorWithOpacity}
+              fitViewRequest={flowFitViewRequest}
+              isPanModeActive={isPanModeActive}
+              onTogglePanMode={() => setIsPanModeActive((prev) => !prev)}
+              isCollapsedAll={isFlowCollapsedAll}
+              zoomLevel={zoomLevel}
+              onSelectedActivityIdsChange={setSelectedGroupedStepIds}
+            />
+          ) : activeTab === "Journey" ? (
+            <JourneySectionReactFlowView
+              key={sectionViewRefreshKey}
+              document={currentDocument}
+              expandedPhases={expandedPhases}
+              focusedPhaseId={focusedPhaseId}
+              focusedSubPhaseId={focusedSubPhaseId}
+              focusedStepId={focusedStepId}
+              isViewTask={isViewTask}
+              isPanModeActive={isPanModeActive}
+              zoomLevel={zoomLevel}
+              fitViewRequest={sectionFitViewRequest}
+              minZoom={MIN_ZOOM}
+              maxZoom={MAX_ZOOM}
+              phaseCardRefs={phaseCardRefs}
+              onToggleExpand={togglePhaseExpand}
+              onStepClick={onStepClick}
+              onSubStepClick={onSubStepClick}
+              onDeleteStep={handleDeleteStep}
+              onAddStep={handleAddStep}
+              onRunStep={handleRunSingleStep}
+              liveStatusByStepId={liveStatusByStepId}
+              onSelectedStepIdsChange={setSelectedGroupedStepIds}
+            />
+          ) : null}
+
+          {/* Bottom Toolbar - Zoom Controls */}
           {activeTab === "Journey" && (
-            <div className="flex items-center gap-2 py-2">
-              <button
-                className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-default)] transition-colors"
-                onClick={handleToggleAll}
-              >
-                {isAllCollapsed ? "Expand all" : "Collapse all"}
-              </button>
-              <button
-                className="w-8 h-8 flex items-center justify-center rounded-[6px] border border-[var(--color-border-default)] hover:bg-[var(--color-bg-subtle)] transition-colors"
-                title={
-                  isAllCollapsed ? "Expand all phases" : "Collapse all phases"
-                }
-                onClick={handleToggleAll}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  style={{
-                    transform: isAllCollapsed ? "rotate(180deg)" : "none",
-                    transition: "transform 0.2s ease",
+            <>
+              {!isTemplatePreview && (
+                <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />
+              )}
+              <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
+                {/* Zoom and Pan Controls Group */}
+                <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
+                  <AppTooltip content="Zoom Out">
+                    <button
+                      onClick={handleZoomOut}
+                      disabled={zoomLevel <= MIN_ZOOM}
+                      className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <img
+                        src={img("journey-zoom-out.svg")}
+                        alt="Zoom Out"
+                        className="w-[18px] h-[18px]"
+                      />
+                    </button>
+                  </AppTooltip>
+
+                  <AppTooltip content="Zoom In">
+                    <button
+                      onClick={handleZoomIn}
+                      disabled={zoomLevel >= MAX_ZOOM}
+                      className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <img
+                        src={img("journey-zoom-in.svg")}
+                        alt="Zoom In"
+                        className="w-[18px] h-[18px]"
+                      />
+                    </button>
+                  </AppTooltip>
+
+                  <AppTooltip content="Fit to View">
+                    <button
+                      onClick={handleFitView}
+                      className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+                    >
+                      <img
+                        src={img("journey-maximise.svg")}
+                        alt="Fit to View"
+                        className="w-[18px] h-[18px]"
+                      />
+                    </button>
+                  </AppTooltip>
+
+                  <AppTooltip content="Pan">
+                    <button
+                      aria-pressed={isPanModeActive}
+                      onClick={() => setIsPanModeActive((prev) => !prev)}
+                      className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+                      style={
+                        isPanModeActive
+                          ? { backgroundColor: "var(--color-bg-subtle)" }
+                          : undefined
+                      }
+                    >
+                      <img
+                        src={img("journey-hand-move.svg")}
+                        alt="Pan"
+                        className="w-[18px] h-[18px]"
+                      />
+                    </button>
+                  </AppTooltip>
+
+                  <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
+                  <AppTooltip content="View Options">
+                    <button
+                      ref={viewOptionsButtonRef}
+                      onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
+                      className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+                    >
+                      <img
+                        src={img("journey-sliders.svg")}
+                        alt="View Options"
+                        className="w-[18px] h-[18px]"
+                      />
+                    </button>
+                  </AppTooltip>
+
+                  <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
+                  <AppTooltip content="Refresh">
+                    <button className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors">
+                      <img
+                        src={img("journey-info-corner.svg")}
+                        alt="Refresh"
+                        className="w-[18px] h-[18px]"
+                      />
+                    </button>
+                  </AppTooltip>
+                </div>
+
+                {/* View Options Dropdown */}
+                <ViewOptionsDropdown
+                  isOpen={isViewOptionsOpen}
+                  onClose={() => setIsViewOptionsOpen(false)}
+                  triggerRef={viewOptionsButtonRef}
+                  workflowView={workflowView}
+                  dependencyView={dependencyView}
+                  onWorkflowViewChange={setWorkflowView}
+                  onDependencyViewChange={setDependencyView}
+                  onSectionClick={() => setIsJourneyModeView(false)}
+                  onFlowClick={() => {
+                    if (isCollabChat) return;
+                    setActiveTab("Journey");
+                    setIsJourneyModeView(true);
                   }}
-                >
-                  <path
-                    d="M11 9L8 6L5 9"
-                    stroke="var(--color-text-muted)"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M11 13L8 10L5 13"
-                    stroke="var(--color-text-muted)"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
+                />
+              </div>
+            </>
+          )}
+
+          {/* Fallback modal: shown only when BFF MCP UI generation failed and no chat UI is available */}
+          {pendingHitl && !pendingHitl.mcpContent && (
+            <HitlActionModal
+              request={pendingHitl}
+              onDecision={handleHitlDecision}
+            />
+          )}
+
+          <PublishTemplateDialog
+            isOpen={isPublishTemplateDialogOpen}
+            step={publishTemplateStep}
+            form={publishTemplateForm}
+            adminUsers={adminUsers}
+            isLoadingAdminUsers={isLoadingAdminUsers}
+            isPublishing={isPublishingTemplate}
+            isJourneyApproved={isJourneyApproved}
+            existingTemplateNames={existingTemplateNames}
+            onClose={() => setIsPublishTemplateDialogOpen(false)}
+            onChange={handlePublishTemplateFormChange}
+            onBack={handlePublishTemplateBackStep}
+            onNext={handlePublishTemplateNextStep}
+            onPublish={handlePublishTemplate}
+          />
+
+          <PublishTemplateSuccessDialog
+            isOpen={isPublishTemplateSuccessDialogOpen}
+            templateName={publishedTemplateName}
+            onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
+            onGoToMyTemplates={handleGoToMyTemplates}
+          />
+
+          {/* Journey Elapsed Timer – hidden in template preview */}
+          {journeyId && !isTemplatePreview && (
+            <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
+              <JourneyElapsedTimer
+                journeyId={journeyId}
+                journeyTiming={journeyTiming}
+                isExecutionCompleted={isAllStepsCompleted}
+              />
             </div>
           )}
         </div>
-      </div>
-
-      {/* Deliverables tab - FullScreenMarkdownPreview */}
-      {activeTab === "Deliverables" && journeyRunStarted && (
-        <div className="flex-1 overflow-hidden relative">
-          <FullScreenMarkdownPreview
-            chatSessionId={chatSessionId}
-            projectId={projectId}
-            onOpenPublishedCode={onOpenPublishedCode}
-            onClose={() => {
-              if (!isCollabChat) {
-                setActiveTab("Journey");
-              }
-            }}
-          />
-        </div>
-      )}
-
-      {/* Phases List - with zoom transform and dot background */}
-      {activeTab === "Journey" && isJourneyModeView ? (
-        <HierarchicalJourneyFlowMode
-          document={currentDocument}
-          journeyId={journeyId}
-          journeyTiming={journeyTiming}
-          onStepClick={onStepClick}
-          onSubStepClick={onSubStepClick}
-          onAddStep={handleAddStep}
-          onExitMode={() => {
-            setIsJourneyModeView(false);
-            setDependencyView("section");
-          }}
-          getPhaseColor={getPhaseColor}
-          colorWithOpacity={colorWithOpacity}
-          fitViewRequest={flowFitViewRequest}
-          isPanModeActive={isPanModeActive}
-          onTogglePanMode={() => setIsPanModeActive((prev) => !prev)}
-          isCollapsedAll={isFlowCollapsedAll}
-          zoomLevel={zoomLevel}
-          onSelectedActivityIdsChange={setSelectedGroupedStepIds}
-        />
-      ) : activeTab === "Journey" ? (
-        <JourneySectionReactFlowView
-          key={sectionViewRefreshKey}
-          document={currentDocument}
-          expandedPhases={expandedPhases}
-          focusedPhaseId={focusedPhaseId}
-          focusedSubPhaseId={focusedSubPhaseId}
-          focusedStepId={focusedStepId}
-          isViewTask={isViewTask}
-          isPanModeActive={isPanModeActive}
-          zoomLevel={zoomLevel}
-          fitViewRequest={sectionFitViewRequest}
-          minZoom={MIN_ZOOM}
-          maxZoom={MAX_ZOOM}
-          phaseCardRefs={phaseCardRefs}
-          onToggleExpand={togglePhaseExpand}
-          onStepClick={onStepClick}
-          onSubStepClick={onSubStepClick}
-          onDeleteStep={handleDeleteStep}
-          onAddStep={handleAddStep}
-          onRunStep={handleRunSingleStep}
-          liveStatusByStepId={liveStatusByStepId}
-          onSelectedStepIdsChange={setSelectedGroupedStepIds}
-        />
-      ) : null}
-
-      {/* Bottom Toolbar - Zoom Controls */}
-      {activeTab === "Journey" && (
-        <>
-          {!isTemplatePreview && <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />}
-          <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
-            {/* Zoom and Pan Controls Group */}
-            <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
-              <AppTooltip content="Zoom Out">
-                <button
-                  onClick={handleZoomOut}
-                  disabled={zoomLevel <= MIN_ZOOM}
-                  className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <img
-                    src={img("journey-zoom-out.svg")}
-                    alt="Zoom Out"
-                    className="w-[18px] h-[18px]"
-                  />
-                </button>
-              </AppTooltip>
-
-              <AppTooltip content="Zoom In">
-                <button
-                  onClick={handleZoomIn}
-                  disabled={zoomLevel >= MAX_ZOOM}
-                  className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <img
-                    src={img("journey-zoom-in.svg")}
-                    alt="Zoom In"
-                    className="w-[18px] h-[18px]"
-                  />
-                </button>
-              </AppTooltip>
-
-              <AppTooltip content="Fit to View">
-                <button
-                  onClick={handleFitView}
-                  className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                >
-                  <img
-                    src={img("journey-maximise.svg")}
-                    alt="Fit to View"
-                    className="w-[18px] h-[18px]"
-                  />
-                </button>
-              </AppTooltip>
-
-              <AppTooltip content="Pan">
-                <button
-                  aria-pressed={isPanModeActive}
-                  onClick={() => setIsPanModeActive((prev) => !prev)}
-                  className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                  style={
-                    isPanModeActive
-                      ? { backgroundColor: "var(--color-bg-subtle)" }
-                      : undefined
-                  }
-                >
-                  <img
-                    src={img("journey-hand-move.svg")}
-                    alt="Pan"
-                    className="w-[18px] h-[18px]"
-                  />
-                </button>
-              </AppTooltip>
-
-              <div className="w-px h-6 bg-[var(--color-border-default)]" />
-
-              <AppTooltip content="View Options">
-                <button
-                  ref={viewOptionsButtonRef}
-                  onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
-                  className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                >
-                  <img
-                    src={img("journey-sliders.svg")}
-                    alt="View Options"
-                    className="w-[18px] h-[18px]"
-                  />
-                </button>
-              </AppTooltip>
-
-              <div className="w-px h-6 bg-[var(--color-border-default)]" />
-
-              <AppTooltip content="Refresh">
-                <button className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors">
-                  <img
-                    src={img("journey-info-corner.svg")}
-                    alt="Refresh"
-                    className="w-[18px] h-[18px]"
-                  />
-                </button>
-              </AppTooltip>
-            </div>
-
-            {/* View Options Dropdown */}
-            <ViewOptionsDropdown
-              isOpen={isViewOptionsOpen}
-              onClose={() => setIsViewOptionsOpen(false)}
-              triggerRef={viewOptionsButtonRef}
-              workflowView={workflowView}
-              dependencyView={dependencyView}
-              onWorkflowViewChange={setWorkflowView}
-              onDependencyViewChange={setDependencyView}
-              onSectionClick={() => setIsJourneyModeView(false)}
-              onFlowClick={() => {
-                if (isCollabChat) return;
-                setActiveTab("Journey");
-                setIsJourneyModeView(true);
-              }}
-            />
-          </div>
-        </>
-      )}
-
-      {/* Fallback modal: shown only when BFF MCP UI generation failed and no chat UI is available */}
-      {pendingHitl && !pendingHitl.mcpContent && (
-        <HitlActionModal
-          request={pendingHitl}
-          onDecision={handleHitlDecision}
-        />
-      )}
-
-      <PublishTemplateDialog
-        isOpen={isPublishTemplateDialogOpen}
-        step={publishTemplateStep}
-        form={publishTemplateForm}
-        adminUsers={adminUsers}
-        isLoadingAdminUsers={isLoadingAdminUsers}
-        isPublishing={isPublishingTemplate}
-        isJourneyApproved={isJourneyApproved}
-        existingTemplateNames={existingTemplateNames}
-        onClose={() => setIsPublishTemplateDialogOpen(false)}
-        onChange={handlePublishTemplateFormChange}
-        onBack={handlePublishTemplateBackStep}
-        onNext={handlePublishTemplateNextStep}
-        onPublish={handlePublishTemplate}
-      />
-
-      <PublishTemplateSuccessDialog
-        isOpen={isPublishTemplateSuccessDialogOpen}
-        templateName={publishedTemplateName}
-        onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
-        onGoToMyTemplates={handleGoToMyTemplates}
-      />
-
-      {/* Journey Elapsed Timer – hidden in template preview */}
-      {journeyId && !isTemplatePreview && (
-        <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
-          <JourneyElapsedTimer journeyId={journeyId} journeyTiming={journeyTiming} isExecutionCompleted={isAllStepsCompleted} />
-        </div>
-      )}
-    </div>
-    </StepMenuContext.Provider>
+      </StepMenuContext.Provider>
     </TemplatePreviewContext.Provider>
   );
 };

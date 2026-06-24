@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useEffect, useRef, useState } from '
 
 import { ROUTE_PATHS } from '../../router/paths';
 import { STORAGE_KEYS } from '../authUtils';
+import { useIdleSessionManager } from '../hooks/useIdleSessionManager';
 import {
   buildLogoutUrl,
   createOrUpdateCurrentUser,
@@ -173,12 +174,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const logout = useCallback(() => {
     localStorage.removeItem(STORAGE_KEYS.AUTH_REDIRECT);
     sessionStorage.setItem(STORAGE_KEYS.LOGOUT_IN_PROGRESS, '1');
+    sessionStorage.removeItem('canvas-active-chat-tab');
+    try {
+      const raw = sessionStorage.getItem('canvas-session');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { state?: Record<string, unknown> };
+        if (parsed?.state) {
+          parsed.state.persistedTabs = [];
+          sessionStorage.setItem('canvas-session', JSON.stringify(parsed));
+        }
+      }
+    } catch { /* ignore */ }
     setNotificationStoreUser(null);
     // Navigate immediately to backend logout endpoint to clear server session/cookie.
     window.location.assign(buildLogoutUrl(ROUTE_PATHS.LOGOUT));
   }, [setNotificationStoreUser]);
 
   const isAuthenticated = authState.status === 'authenticated';
+  useIdleSessionManager(isAuthenticated);
 
   return (
     <AuthContext.Provider

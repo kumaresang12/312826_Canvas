@@ -14,6 +14,7 @@ export interface SSEMessage {
     | 'system_generated'
     | 'upload_complete'
     | 'mcp-ui'
+    | 'hitl-mcp-ui'
     | 'link';
   content?: string;
   error?: string;
@@ -131,7 +132,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           ? JSON.stringify(options.overrideBody)
           : JSON.stringify({
               message: userMessage,
-              model: model || 'bedrock-claude-sonnet-4-5',
+              model: typeof model === 'string' && model.trim() ? model.trim() : 'auto',
               ...(options?.askMode === true && { ask_mode: true }),
               ...(options?.shareProjectContext === true && { share_project_context: true }),
             });

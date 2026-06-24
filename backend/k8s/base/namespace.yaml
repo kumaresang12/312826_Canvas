@@ -3,6 +3,6 @@ kind: Namespace
 metadata:
   name: canvas
   labels:
-    app.kubernetes.io/name: canvas-backend
+    app.kubernetes.io/part-of: canvas
     # Enable Istio sidecar injection if using service mesh
     # istio-injection: enabled

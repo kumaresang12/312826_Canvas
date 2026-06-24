@@ -5,10 +5,13 @@ import type {
   ChatSessionResponse,
 } from "../api/session-api";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 
 import {
+  buildHitlSubmissionMap,
+  extractFlowNameFromHistory,
   getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
@@ -236,6 +239,11 @@ export async function runResumeSession(
 
     const rawMsgs = historyResponse.messages ?? [];
     const historyAgentValue = getLatestHistoryAgentValue(rawMsgs);
+    const hitlSubmissions = buildHitlSubmissionMap(rawMsgs);
+    const flowNameFromHistory = extractFlowNameFromHistory(rawMsgs);
+    if (flowNameFromHistory) {
+      useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+    }
     const flatMessages = rawMsgs
       .filter(
         (msg) =>
@@ -243,7 +251,7 @@ export async function runResumeSession(
           msg.type !== "visualization" &&
           msg.type !== "system_generated",
       )
-      .flatMap(historyApiMessageToChatMessages);
+      .flatMap((m) => historyApiMessageToChatMessages(m, hitlSubmissions));
     const messages: SessionData["messages"] = mergeHistoryCanvasData(
       rawMsgs,
       mergeHistoryChainOfThought(rawMsgs, flatMessages),
@@ -313,6 +321,14 @@ export async function runResumeSession(
     } else {
       useStepProgressStore.getState().resetProgress(sessionIdParam);
     }
+
+    // If the journey was started but never completed, mark it as interrupted so
+    // the Resume banner appears in PreviewMarkdown on page reload.
+    const journeyStatus = sessionResponse?.journey_status;
+    const isInterrupted =
+      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed';
+    useStepProgressStore.getState().setJourneyInterrupted(isInterrupted);
+
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
     useTabContentStore
       .getState()

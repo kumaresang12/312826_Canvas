@@ -15,10 +15,15 @@ from sqlmodel import Session, select
 import time
 
 from app.api.exceptions import NotFoundError, ValidationError
+from app.helpers.conversation_helpers import (
+	_strip_project_context_comment,
+	_strip_chat_context_comment,
+	_strip_ih_state_comments,
+)
 from app.core.config import settings
 from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
-from app.db.models import Project, ProjectContext
+from app.db.models import ChatSession, ConversationHistory, Project, ProjectContext
 from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
@@ -125,6 +130,127 @@ def _build_attachments_from_em_documents(documents: list[dict], source_id: str) 
 	return attachments
 
 
+CHAT_HISTORY_CONTEXT_STATUS = "chat_history_boundary"
+
+_TEXT_EXTENSIONS = {
+	".md", ".txt", ".py", ".js", ".ts", ".jsx", ".tsx",
+	".json", ".xml", ".html", ".css", ".csv", ".yaml", ".yml",
+	".sh", ".sql", ".rst", ".toml", ".cfg", ".ini", ".tf",
+}
+
+
+def _llm_generate_context_metadata(messages: list) -> tuple[str, str]:
+	try:
+		proxy_url = (settings.llm_proxy_url or "").rstrip("/")
+		model = (settings.llm_model_name or "").strip()
+		if not proxy_url or not model:
+			return "", ""
+
+		lines: list[str] = []
+		for msg in messages[-15:]:
+			role = str(msg.role or "").upper() or "USER"
+			content = str(msg.content or "").strip()
+			if not content:
+				continue
+			lines.append(f"{role}: {content[:400]}")
+
+		if not lines:
+			return "", ""
+
+		conversation_text = "\n".join(lines)
+		prompt = (
+			"Analyse the conversation below and respond in EXACTLY this format "
+			"(no extra text):\n"
+			"TITLE: <5-8 word title capturing the main topic>\n"
+			"DESCRIPTION: <1-2 sentence summary of what was discussed and its purpose>\n\n"
+			f"CONVERSATION:\n{conversation_text}"
+		)
+
+		headers: dict[str, str] = {"Content-Type": "application/json"}
+		api_key = (settings.llm_proxy_api_key or "").strip()
+		if api_key:
+			headers["Authorization"] = f"Bearer {api_key}"
+
+		resp = requests.post(
+			f"{proxy_url}/chat/completions",
+			json={
+				"model": model,
+				"messages": [
+					{
+						"role": "system",
+						"content": "You create concise labels for business conversations. Reply only in the exact format requested.",
+					},
+					{"role": "user", "content": prompt},
+				],
+				"stream": False,
+				"max_tokens": 100,
+			},
+			headers=headers,
+			timeout=15,
+		)
+		resp.raise_for_status()
+
+		content = (
+			resp.json()
+			.get("choices", [{}])[0]
+			.get("message", {})
+			.get("content", "")
+			.strip()
+		)
+
+		title = ""
+		description = ""
+		for line in content.splitlines():
+			if line.startswith("TITLE:"):
+				title = line[6:].strip()
+			elif line.startswith("DESCRIPTION:"):
+				description = line[12:].strip()
+
+		return title, description
+	except Exception:
+		logger.debug("_llm_generate_context_metadata failed, using fallback", exc_info=True)
+		return "", ""
+
+
+def _try_download_text_content(
+	minio_client: MinioClient,
+	bucket: str,
+	object_path: str,
+) -> str | None:
+	ext = os.path.splitext(object_path.split("/")[-1])[1].lower()
+	if ext not in _TEXT_EXTENSIONS:
+		return None
+	try:
+		data = minio_client.download_bytes(bucket, object_path)
+		return data.decode("utf-8", errors="replace")
+	except Exception:
+		logger.debug(
+			"Could not download file for context embedding: %s/%s",
+			bucket,
+			object_path,
+			exc_info=True,
+		)
+		return None
+
+
+def _extract_presigned_urls_from_em_documents(documents: list[dict]) -> list[str]:
+	"""Extract presigned URLs from EM document records in response order."""
+	presigned_urls: list[str] = []
+	for idx, document in enumerate(documents):
+		if not isinstance(document, dict):
+			raise ValidationError(f"EM response documents[{idx}] must be an object")
+
+		info = document.get("presigned_url_info")
+		if not isinstance(info, dict):
+			continue
+
+		url = str(info.get("presigned_url") or "").strip()
+		if url:
+			presigned_urls.append(url)
+
+	return presigned_urls
+
+
 def _get_project_for_tenant(session: Session, tenant_id: str, project_id: UUID) -> Project:
 	statement = select(Project).where(
 		Project.project_id == project_id,
@@ -134,6 +260,197 @@ def _get_project_for_tenant(session: Session, tenant_id: str, project_id: UUID) 
 	if project is None:
 		raise NotFoundError("Project not found", resource="project")
 	return project
+def _get_chat_session_for_tenant(session: Session, tenant_id: str, chat_id: UUID) -> ChatSession:
+	statement = select(ChatSession).where(
+		ChatSession.chat_id == chat_id,
+		ChatSession.tenant_id == tenant_id,
+		ChatSession.is_deleted.is_(False),
+	)
+	chat_session = session.exec(statement).first()
+	if chat_session is None:
+		raise NotFoundError("Chat session not found", resource="chat_session")
+	return chat_session
+
+
+def _render_chat_history_markdown(
+	messages: list,
+	title: str,
+	chat_id: UUID,
+	boundary_message_id: UUID,
+	file_contents: dict[str, str] | None = None,
+) -> str:
+	lines: list[str] = []
+	for message in messages:
+		role = str(message.role or "assistant").strip().upper() or "ASSISTANT"
+		if role == "SYSTEM":
+			continue
+		timestamp = (
+			message.created_at.isoformat(timespec="seconds") if message.created_at else ""
+		)
+		raw_content = str(message.content or "")
+		raw_content = _strip_project_context_comment(raw_content)
+		raw_content = _strip_chat_context_comment(raw_content)
+		raw_content = _strip_ih_state_comments(raw_content)
+		content = raw_content.strip()
+		if not content:
+			continue
+		lines.append(f"**[{timestamp}] {role}**")
+		lines.append("")
+		lines.append(content)
+		if message.document_path:
+			filename = message.document_path.split("/")[-1]
+			label = "Generated file" if role == "ASSISTANT" else "Attached file"
+			text_content = (file_contents or {}).get(message.document_path)
+			lines.append("")
+			lines.append(f"**{label}:** `{filename}`")
+			if text_content is not None:
+				ext = filename.rsplit(".", 1)[-1] if "." in filename else "txt"
+				lines.append("")
+				lines.append(f"```{ext}")
+				lines.append(text_content.strip())
+				lines.append("```")
+		lines.append("")
+		lines.append("---")
+		lines.append("")
+	if not lines:
+		raise ValidationError("No chat content available up to the selected message")
+	return "\n".join(lines).strip()
+
+
+def generate_chat_history_transcript(
+	*,
+	tenant_id: str,
+	project_id: UUID,
+	chat_id: UUID,
+	boundary_message_id: UUID,
+	context_title: str | None = None,
+) -> tuple[str, bytes, str, str, str]:
+	"""Generate a conversation transcript .txt file from DB messages up to boundary_message_id.
+
+	Returns (filename, file_bytes, content_type, resolved_title, resolved_description).
+	"""
+	with Session(engine) as session:
+		project = _get_project_for_tenant(session, tenant_id, project_id)
+		chat_session = _get_chat_session_for_tenant(session, tenant_id, chat_id)
+
+		if chat_session.project_id != project_id:
+			raise ValidationError("chat session is not linked to the provided project")
+
+		boundary_stmt = select(ConversationHistory).where(
+			ConversationHistory.message_id == boundary_message_id,
+			ConversationHistory.chat_id == chat_id,
+			ConversationHistory.tenant_id == tenant_id,
+			ConversationHistory.is_deleted.is_(False),
+		)
+		boundary_message = session.exec(boundary_stmt).first()
+		if boundary_message is None:
+			raise NotFoundError("Boundary message not found", resource="conversation_history")
+
+		messages_stmt = (
+			select(ConversationHistory)
+			.where(
+				ConversationHistory.chat_id == chat_id,
+				ConversationHistory.tenant_id == tenant_id,
+				ConversationHistory.is_deleted.is_(False),
+				ConversationHistory.created_at <= boundary_message.created_at,
+			)
+			.order_by(ConversationHistory.created_at.asc())
+		)
+		messages = list(session.exec(messages_stmt).all())
+		if not messages:
+			raise ValidationError("No chat messages found for the selected boundary")
+
+		llm_title, llm_description = _llm_generate_context_metadata(messages)
+		resolved_title = llm_title or (context_title or "").strip() or "Chat History Context"
+		resolved_description = llm_description or f"Chat history context containing {len(messages)} message(s)."
+
+		minio_client = _get_canvas_minio_client()
+		default_bucket = settings.minio_bucket_name or "canvas-bucket"
+		file_contents: dict[str, str] = {}
+		for msg in messages:
+			if msg.document_path:
+				bucket = (msg.minio_bucket_name or "").strip() or default_bucket
+				text = _try_download_text_content(minio_client, bucket, msg.document_path)
+				if text is not None:
+					file_contents[msg.document_path] = text
+
+		generated_md = _render_chat_history_markdown(
+			messages, resolved_title, chat_id, boundary_message_id, file_contents
+		)
+		filename = f"{resolved_title.replace(' ', '_')}.md"
+		file_bytes = generated_md.encode("utf-8")
+		return filename, file_bytes, "text/markdown", resolved_title, resolved_description
+
+
+def _extract_chat_history_boundary_metadata(context: ProjectContext) -> dict:
+	attachments = context.attachments or []
+	if not isinstance(attachments, list) or not attachments:
+		return {}
+	first_attachment = attachments[0]
+	return first_attachment if isinstance(first_attachment, dict) else {}
+
+
+def _is_chat_history_boundary_context(context: ProjectContext, chat_id: UUID) -> bool:
+	status = str(context.status or "").strip().lower()
+	if status not in {CHAT_HISTORY_CONTEXT_STATUS, "active"}:
+		return False
+	metadata = _extract_chat_history_boundary_metadata(context)
+	if str(metadata.get("chat_id") or "").strip() != str(chat_id):
+		return False
+	if status == "active" and not metadata.get("canvas_markdown"):
+		return False
+	return True
+
+
+def _remove_project_context_and_unlink(
+	session: Session,
+	project: Project,
+	context: ProjectContext,
+	*,
+	hard_delete: bool,
+) -> None:
+	"""Delete a ProjectContext record and remove it from project.context list."""
+	context_id_str = str(context.context_id)
+	if hard_delete:
+		# Best-effort cleanup of Canvas MinIO copies to avoid orphaned objects.
+		if settings.minio_bucket_name and context.attachments:
+			try:
+				minio_client = _get_canvas_minio_client()
+				for attachment in context.attachments:
+					if not isinstance(attachment, dict):
+						continue
+					object_path = str(
+						attachment.get("canvas_minio_path")
+						or attachment.get("object_path")
+						or ""
+					).strip()
+					if not object_path:
+						continue
+					try:
+						minio_client.delete_object(settings.minio_bucket_name, object_path)
+					except Exception:
+						logger.warning(
+							"Failed to delete context file from MinIO | path=%s",
+							object_path,
+							exc_info=True,
+						)
+			except Exception:
+				logger.warning(
+					"Could not initialise MinIO client for context file cleanup",
+					exc_info=True,
+				)
+		session.delete(context)
+	else:
+		context.status = "deleted"
+		context.updated_at = datetime.now(timezone.utc)
+		session.add(context)
+
+	existing_ids = list(project.context or [])
+	if context_id_str in existing_ids:
+		existing_ids.remove(context_id_str)
+		project.context = existing_ids
+		project.updated_at = datetime.now(timezone.utc)
+		session.add(project)
 
 
 def create_project_context(
@@ -299,6 +616,10 @@ def create_batch_contexts_with_files(
 		for filename, file_content, content_type in all_files:
 			files_form.append(("files", (filename, file_content, content_type)))
 
+		form_data = {}
+		if em_project_id:
+			form_data["source_id"] = em_project_id
+
 		# Log outbound request (with redacted token)
 		redacted_headers = dict(headers)
 		if "Authorization" in redacted_headers:
@@ -311,7 +632,8 @@ def create_batch_contexts_with_files(
 					"headers": redacted_headers,
 					"files": [f[1][0] for f in files_form],
 					"contexts_count": len(contexts_data),
-				},
+					"source_id": em_project_id,
+				}
 			),
 		)
 
@@ -319,6 +641,7 @@ def create_batch_contexts_with_files(
 			response = requests.post(
 				ingestions_endpoint,
 				files=files_form,
+				data=form_data,
 				headers=headers,
 				timeout=60,
 			)
@@ -368,11 +691,18 @@ def create_batch_contexts_with_files(
 		documents = em_response.get("documents", [])
 		if not isinstance(ingestion_id, str) or not ingestion_id.strip():
 			raise ValidationError("Enterprise Memory ingestion API returned an invalid ingestion_id")
+		if not isinstance(documents, list):
+			raise ValidationError("Enterprise Memory response documents must be an array")
+		presigned_urls = _extract_presigned_urls_from_em_documents(documents)
 		
 		logger.info(
 			"EM ingestion accepted | ingestion_id=%s | document_count=%d",
 			ingestion_id,
 			len(documents),
+		)
+		logger.info(
+			"EM ingestion presigned URL count=%d",
+			len(presigned_urls),
 		)
 
 		canvas_minio_paths = _upload_files_to_canvas_minio(
@@ -393,10 +723,19 @@ def create_batch_contexts_with_files(
 			# Get documents for this context
 			doc_indices = context_file_mapping.get(ctx_idx, [])
 			context_attachments = []
+			context_presigned_urls: list[str] = []
 			
 			for doc_idx in doc_indices:
 				if doc_idx < len(documents):
 					doc = documents[doc_idx]
+					if not isinstance(doc, dict):
+						raise ValidationError(f"EM response documents[{doc_idx}] must be an object")
+					presigned_url_info = doc.get("presigned_url_info")
+					presigned_url = ""
+					if isinstance(presigned_url_info, dict):
+						presigned_url = str(presigned_url_info.get("presigned_url") or "").strip()
+					if presigned_url:
+						context_presigned_urls.append(presigned_url)
 					context_attachments.append({
 						"em_document_id": doc.get("document_id"),
 						"em_minio_path": doc.get("minio_path"),
@@ -414,6 +753,7 @@ def create_batch_contexts_with_files(
 				status="active",
 				ingestion_id=ingestion_id,
 				attachments=context_attachments,
+				presigned_urls=context_presigned_urls,
 				created_at=now,
 				updated_at=now,
 			)
@@ -428,6 +768,7 @@ def create_batch_contexts_with_files(
 						"context_title": context_title,
 						"ingestion_id": ingestion_id,
 						"attachments_count": len(context_attachments),
+						"presigned_urls_count": len(context_presigned_urls),
 					}
 				),
 			)
@@ -490,6 +831,165 @@ def create_batch_contexts_with_files(
 			logger.debug("Error while polling EM status for ingestion %s", ingestion_id, exc_info=True)
 
 		return project_id, ingestion_id
+
+
+def clear_existing_chat_history_boundary(
+	*,
+	tenant_id: str,
+	project_id: UUID,
+	chat_id: UUID,
+) -> None:
+	"""Remove any existing chat-history boundary context for this project/chat pair.
+
+	Called before creating a new boundary so only one active boundary exists per chat.
+	"""
+	with Session(engine) as session:
+		project = _get_project_for_tenant(session, tenant_id, project_id)
+		existing_stmt = select(ProjectContext).where(ProjectContext.project_id == project_id)
+		for existing in list(session.exec(existing_stmt).all()):
+			if _is_chat_history_boundary_context(existing, chat_id):
+				_remove_project_context_and_unlink(session, project, existing, hard_delete=True)
+		session.commit()
+
+
+def patch_context_chat_boundary_metadata(
+	*,
+	tenant_id: str,
+	project_id: UUID,
+	ingestion_id: str,
+	chat_id: UUID,
+	boundary_message_id: UUID,
+) -> UUID:
+	"""After create_batch_contexts_with_files, stamp the new ProjectContext with
+	chat_session_id and boundary_message_id so toggle/remove and boundary-check work.
+
+	Returns the context_id of the patched record.
+	"""
+	with Session(engine) as session:
+		stmt = (
+			select(ProjectContext)
+			.where(
+				ProjectContext.project_id == project_id,
+				ProjectContext.ingestion_id == ingestion_id,
+			)
+			.order_by(ProjectContext.created_at.desc())
+		)
+		context = session.exec(stmt).first()
+		if context is None:
+			raise NotFoundError("Context record not found after ingestion", resource="project_context")
+
+		context.chat_session_id = chat_id
+		context.boundary_message_id = str(boundary_message_id)
+
+		attachments = list(context.attachments or [])
+		if attachments and isinstance(attachments[0], dict):
+			attachments[0] = {
+				**attachments[0],
+				"chat_id": str(chat_id),
+				"boundary_message_id": str(boundary_message_id),
+				"canvas_markdown": True,
+			}
+			context.attachments = attachments
+
+		context.updated_at = datetime.now(timezone.utc)
+		session.add(context)
+		session.commit()
+		return context.context_id
+
+
+def get_chat_history_boundary(
+	*,
+	tenant_id: str,
+	project_id: UUID,
+	chat_id: UUID,
+) -> dict | None:
+	"""Return the persisted chat-history boundary for a project/chat pair.
+
+	Returns a dict with boundary_message_id if a boundary exists, or None when none has been saved.
+	"""
+	with Session(engine) as session:
+		_get_project_for_tenant(session, tenant_id, project_id)
+		contexts_stmt = select(ProjectContext).where(ProjectContext.project_id == project_id)
+		for context in session.exec(contexts_stmt).all():
+			if _is_chat_history_boundary_context(context, chat_id):
+				metadata = _extract_chat_history_boundary_metadata(context)
+				boundary_message_id = str(metadata.get("boundary_message_id") or "").strip()
+				if boundary_message_id:
+					return {
+						"boundary_message_id": boundary_message_id,
+						"context_id": str(context.context_id),
+					}
+	return None
+
+
+def remove_chat_history_from_project_context(
+	*,
+	tenant_id: str,
+	project_id: UUID,
+	chat_id: UUID,
+	hard_delete: bool = True,
+) -> dict:
+	"""Remove active chat-history context boundary for a project chat session."""
+	with Session(engine) as session:
+		project = _get_project_for_tenant(session, tenant_id, project_id)
+		contexts_stmt = select(ProjectContext).where(ProjectContext.project_id == project_id)
+		contexts = list(session.exec(contexts_stmt).all())
+		target_context: ProjectContext | None = None
+		for context in contexts:
+			if _is_chat_history_boundary_context(context, chat_id):
+				target_context = context
+				break
+
+		if target_context is None:
+			raise NotFoundError("No active chat history context found", resource="project_context")
+
+		context_id = target_context.context_id
+		_remove_project_context_and_unlink(
+			session,
+			project,
+			target_context,
+			hard_delete=hard_delete,
+		)
+		session.commit()
+
+		return {
+			"success": True,
+			"context_id": str(context_id),
+			"project_id": str(project_id),
+			"chat_id": str(chat_id),
+			"removed_at": datetime.now(timezone.utc).isoformat(),
+		}
+
+
+def delete_project_context(
+	*,
+	tenant_id: str,
+	project_id: UUID,
+	context_id: UUID,
+) -> dict:
+	"""Delete a project context by context_id."""
+	with Session(engine) as session:
+		project = _get_project_for_tenant(session, tenant_id, project_id)
+		context = session.exec(
+			select(ProjectContext).where(
+				ProjectContext.context_id == context_id,
+				ProjectContext.project_id == project_id,
+			)
+		).first()
+		if context is None:
+			raise NotFoundError("Context not found", resource="project_context")
+
+		_remove_project_context_and_unlink(session, project, context, hard_delete=True)
+		session.commit()
+
+		return {
+			"success": True,
+			"context_id": str(context_id),
+			"project_id": str(project_id),
+			"chat_session_id": str(context.chat_session_id) if context.chat_session_id else None,
+			"removed_at": datetime.now(timezone.utc).isoformat(),
+		}
+
 
 def update_project_context(
     tenant_id: str,
@@ -629,8 +1129,6 @@ def update_project_context(
 
             # EXISTING FILE
             if document_id:
-                print("Case: EXISTING FILE")
-
                 matched = next(
                     (
                         a for a in context.attachments
@@ -642,7 +1140,11 @@ def update_project_context(
                 if not matched:
                     raise ValidationError(f"File '{filename}' not found in attachments")
 
-                # Replacement logic
+                # Only re-ingest to EM when the user is uploading a replacement file.
+                # Unchanged existing files are kept in context.attachments as-is and
+                # do NOT need an EM round-trip; re-sending them causes EM to return
+                # incomplete document fields for certain file types (e.g. chat history
+                # boundary transcripts), triggering a validation error.
                 if filename in uploaded_file_map:
                     file_bytes = uploaded_file_map[filename]
 
@@ -653,20 +1155,13 @@ def update_project_context(
                         logger.error("MinIO replace failed for '%s': %s", filename, e, exc_info=True)
                         raise
 
-                else:
-                    minio_path = matched.get("canvas_minio_path")
-                    try:
-                        file_bytes = minio_client.download_bytes(bucket, minio_path)
-                    except Exception as e:
-                        logger.error("MinIO download failed for '%s': %s", filename, e, exc_info=True)
-                        raise
+                    final_files.append((filename, file_bytes))
 
-                final_files.append((filename, file_bytes))
-
-                sanitized_document_list.append({
-                    "filename": filename,
-                    "document_id": str(document_id),
-                })
+                    sanitized_document_list.append({
+                        "filename": filename,
+                        "document_id": str(document_id),
+                    })
+                # else: existing unchanged file — skip EM re-ingestion
 
             # NEW FILE
             else:
@@ -690,6 +1185,56 @@ def update_project_context(
                 sanitized_document_list.append({
                     "filename": filename
                 })
+
+        # If no files need to be sent to EM, skip the round-trip and apply status changes directly.
+        if not final_files:
+            requested_status_by_filename: dict[str, str] = {}
+            for doc in document_list:
+                fname = str(doc.get("filename") or "").strip()
+                if not fname:
+                    continue
+                status_text = str(doc.get("status") or "active").strip().lower() or "active"
+                requested_status_by_filename[fname] = (
+                    "inactive" if status_text in {"disable", "disabled", "inactive"} else "active"
+                )
+
+            retained_attachments = []
+            for att in (context.attachments or []):
+                att_copy = dict(att)
+                fname = str(att_copy.get("canvas_filename") or "").strip()
+                if fname and fname in requested_status_by_filename:
+                    att_copy["status"] = requested_status_by_filename[fname]
+                retained_attachments.append(att_copy)
+
+            all_inactive = bool(retained_attachments) and all(
+                str(a.get("status") or "").strip().lower() == "inactive"
+                for a in retained_attachments
+            )
+
+            now = datetime.now(timezone.utc)
+            context.context_title = resolved_context_title
+            context.context_description = resolved_context_description
+            # Preserve special statuses (e.g. chat_history_boundary) — only switch
+            # to active/inactive for regular contexts.
+            if context.status != CHAT_HISTORY_CONTEXT_STATUS:
+                context.status = "inactive" if all_inactive else "active"
+            context.attachments = retained_attachments
+            context.updated_at = now
+            project.updated_at = now
+            session.add(context)
+            session.add(project)
+            session.commit()
+
+            document_ids = [
+                str(a.get("em_document_id"))
+                for a in retained_attachments
+                if a.get("em_document_id")
+            ]
+            return {
+                "ingestion_id": None,
+                "document_ids": document_ids,
+                "em_response": {},
+            }
 
         # Token Exchange
         em_token = exchange_token_for_audience(
@@ -750,7 +1295,18 @@ def update_project_context(
             documents, em_response.get("source_id")
         )
 
-        # Merge MinIO paths
+        requested_status_by_filename: dict[str, str] = {}
+        for doc in document_list:
+            fname = str(doc.get("filename") or "").strip()
+            if not fname:
+                continue
+            status_text = str(doc.get("status") or "active").strip().lower() or "active"
+            requested_status_by_filename[fname] = (
+                "inactive" if status_text in {"disable", "disabled", "inactive"} else "active"
+            )
+
+        # Merge MinIO paths and apply requested status to EM-updated attachments
+        em_updated_filenames: set[str] = set()
         for attachment in updated_attachments:
             filename = attachment.get("canvas_filename")
 
@@ -772,12 +1328,43 @@ def update_project_context(
                 if old:
                     attachment["canvas_minio_path"] = old.get("canvas_minio_path")
 
+            if isinstance(filename, str) and filename.strip():
+                attachment["status"] = requested_status_by_filename.get(
+                    filename.strip(),
+                    str(attachment.get("status") or "active").strip().lower() or "active",
+                )
+                em_updated_filenames.add(filename.strip())
+
+        # Retain existing attachments that were NOT replaced/added via EM (unchanged
+        # files were not re-ingested, so they are missing from updated_attachments).
+        retained_existing = []
+        for att in (context.attachments or []):
+            fname = str(att.get("canvas_filename") or "").strip()
+            if fname in em_updated_filenames:
+                continue  # superseded by the EM-updated version
+            att_copy = dict(att)
+            if fname and fname in requested_status_by_filename:
+                att_copy["status"] = requested_status_by_filename[fname]
+            retained_existing.append(att_copy)
+
+        merged_attachments = retained_existing + updated_attachments
+
+        all_inactive = bool(merged_attachments) and all(
+            str(att.get("status") or "").strip().lower() == "inactive"
+            for att in merged_attachments
+        )
+
         # DB UPDATE
         now = datetime.now(timezone.utc)
 
         context.context_title = resolved_context_title
         context.context_description = resolved_context_description
-        context.attachments = updated_attachments
+        # Preserve special statuses (e.g. chat_history_boundary) — only switch
+        # to active/inactive for regular contexts.
+        if context.status != CHAT_HISTORY_CONTEXT_STATUS:
+            context.status = "inactive" if all_inactive else "active"
+        context.attachments = merged_attachments
+        context.presigned_urls = _extract_presigned_urls_from_em_documents(documents)
         context.updated_at = now
 
         project.updated_at = now
@@ -788,7 +1375,7 @@ def update_project_context(
 
         document_ids = [
             str(a.get("em_document_id"))
-            for a in updated_attachments
+            for a in merged_attachments
             if a.get("em_document_id")
         ]
 

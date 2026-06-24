@@ -168,7 +168,8 @@ def _fetch_project_contexts(conn, context_raw: object, project_id: UUID | str) -
                     pc.status,
                     pc.attachments,
                     pc.created_at,
-                    pc.updated_at
+                    pc.updated_at,
+                    pc.chat_session_id::text AS chat_session_id
                 FROM project_context pc
                 WHERE pc.project_id::text = %s
                   AND pc.context_id::text = ANY(%s::text[])
@@ -293,6 +294,24 @@ def _normalize_team_members_for_response(team_members: object) -> list[ProjectTe
             )
 
     return normalized
+
+
+def _is_project_owner_user(project_row: dict, requesting_user_id: str) -> bool:
+    """Return True if requesting user is project owner for AC5 visibility rules."""
+    user_id_text = str(requesting_user_id or "").strip()
+    if not user_id_text:
+        return False
+
+    # Primary owner source on Project table.
+    if str(project_row.get("user_id") or "").strip() == user_id_text:
+        return True
+
+    # Backward-compatible owner source from team_members payload.
+    for member in _normalize_team_members_for_response(project_row.get("team_members")):
+        if str(member.id).strip() == user_id_text and str(member.role or "").strip().lower() == "owner":
+            return True
+
+    return False
 
 def _build_display_name(first_name: str | None, last_name: str | None) -> str | None:
     parts = [part.strip() for part in (first_name, last_name) if part and part.strip()]
@@ -1072,8 +1091,13 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
                 message=f"Project with id {project_id} not found", resource="project"
             )
 
-        # Lookup related chat_sessions and journey (user-scoped)
-        chat_sessions = get_chat_sessions_detail_for_project(project_id, user_id)
+        # AC5: Project Owner can view all journeys in the project for governance.
+        # Non-owners stay user-scoped.
+        include_all_project_chats = _is_project_owner_user(row, user_id)
+        chat_sessions = get_chat_sessions_detail_for_project(
+            project_id,
+            None if include_all_project_chats else user_id,
+        )
         journey_id = None
         if chat_sessions:
             journey_id = get_journey_for_chat(chat_sessions[0].chat_id)
