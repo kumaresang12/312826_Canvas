@@ -59,13 +59,12 @@ from app.services.journey_service import (
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
 from app.helpers.journey_helpers import format_flow_changes_plain_english
-from app.helpers.streaming_event_handlers import handle_stream_event, process_ih_sse_lines
+from app.helpers.streaming_event_handlers import process_ih_sse_lines
 from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
 from app.services.ih_service import (
     get_ih_journey_status,
     get_ih_step_output,
-    stream_ih_journey_reconnect,
 )
 from app.services.visualization_service import VisualizationService
 from app.db.engine import engine
