@@ -10,6 +10,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   cancelTemplateReview,
+  getTemplateChatSessionType,
   useCreateChatSession,
   useGetJourneyDetails,
   usePostCustomChatMessage,
@@ -869,6 +870,50 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     isLoading,
     session?.sessionId,
   ]);
+
+  // When a session loads and the backend says it belongs to a template,
+  // auto-resolve template context via the chat-session-type API so that
+  // template preview mode works without needing navigation state.
+  useEffect(() => {
+    const chatId = session?.sessionId;
+    const templateId = session?.templateId;
+    if (status !== "ready" || !chatId || !templateId) return;
+    // Already set from navigation state or sessionStorage — skip.
+    if (activeTemplateContext?.templateId) return;
+    // Already stored for this chat — apply it and skip.
+    const stored = sessionStorage.getItem(`template_ctx_${chatId}`);
+    if (stored) {
+      setActiveTemplateContext(JSON.parse(stored) as TemplateContext);
+      return;
+    }
+
+    let cancelled = false;
+    getTemplateChatSessionType(templateId)
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.template_name) return;
+        const rawStatus = (res.template_status ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+        const mappedStatus =
+          rawStatus === "pending_approval" ? "Pending Approval"
+          : rawStatus === "pending_removal" ? "Pending Removal"
+          : rawStatus === "rejected" ? "Rejected"
+          : rawStatus === "disabled" ? "Disabled"
+          : "Published";
+        const ctx: TemplateContext = {
+          templateId,
+          templateName: res.template_name,
+          templateStatus: mappedStatus,
+          creatorName: res.creator_name,
+          createdAt: res.created_at,
+        };
+        sessionStorage.setItem(`template_ctx_${chatId}`, JSON.stringify(ctx));
+        setActiveTemplateContext(ctx);
+      })
+      .catch(() => {
+        // Non-fatal — template context just won't show
+      });
+    return () => { cancelled = true; };
+  }, [status, session?.sessionId, session?.templateId, activeTemplateContext?.templateId]);
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
