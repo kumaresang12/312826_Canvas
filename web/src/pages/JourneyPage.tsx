@@ -266,9 +266,6 @@ const JourneyPage: React.FC = () => {
             welcomeMessage: (
               locationStateRef.current as { welcomeMessage?: string } | null
             )?.welcomeMessage,
-            templateContext: (
-              locationStateRef.current as { templateContext?: unknown } | null
-            )?.templateContext,
           },
         });
 
