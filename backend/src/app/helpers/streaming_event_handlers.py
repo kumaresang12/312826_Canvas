@@ -3631,3 +3631,9 @@ async def process_ih_sse_lines(
         except Exception:
             logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
             yield "data: " + json.dumps(event_data) + "\n\n"
+
+        # IH will keep the stream alive after a pause waiting for a resume
+        # signal; break here so the frontend receives the pause event promptly
+        # and the connection is released cleanly.
+        if stream_state.get("journey_run_paused"):
+            break
