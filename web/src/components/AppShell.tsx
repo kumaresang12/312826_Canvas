@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import { Toast } from '@reinvention-ai/canvas-core';
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 
 import {
   cancelTemplateReview,
@@ -298,7 +298,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   onChatTabClosed,
 }) => {
   const location = useLocation();
-  const navigate = useNavigate();
   const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -452,6 +451,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       } | null
     )?.isReadOnly === true;
 
+  const [isEditingRejectedTemplate, setIsEditingRejectedTemplate] = useState(false);
+
   const [activeTemplateContext, setActiveTemplateContext] =
     useState<TemplateContext | null>(() => {
       // Initialise from navigation state; fall back to sessionStorage for the
@@ -497,16 +498,53 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     try {
       await cancelTemplateReview(activeTemplateContext.templateId);
       const chatId = currentChatIDState ?? location.pathname.split("/").pop();
-      if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
-      setActiveTemplateContext(null);
-      navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
+      const updatedCtx = { ...activeTemplateContext, templateStatus: "Rejected" as const };
+      if (chatId) sessionStorage.setItem(`template_ctx_${chatId}`, JSON.stringify(updatedCtx));
+      setActiveTemplateContext(updatedCtx);
     } catch (err) {
       console.error("Failed to withdraw approval:", err);
     }
-  }, [activeTemplateContext, currentChatIDState, location.pathname, navigate]);
+  }, [activeTemplateContext, currentChatIDState, location.pathname]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        templateId?: string;
+        chatSessionId?: string;
+        templateName?: string;
+        templateDescription?: string;
+        visibility?: string;
+        buyerPersona?: Array<{ group: string; cxo_level: string[]; vp_level: string[] }>;
+        role?: string[];
+        industry?: string[];
+        tags?: string[];
+      };
+      setActiveTemplateContext((prev) => {
+        if (!prev) return prev;
+        const updated: TemplateContext = {
+          ...prev,
+          templateStatus: "Pending Approval",
+          templateName: detail.templateName ?? prev.templateName,
+          templateDescription: detail.templateDescription ?? prev.templateDescription,
+          visibility: detail.visibility ?? prev.visibility,
+          buyerPersona: detail.buyerPersona ?? prev.buyerPersona,
+          role: detail.role ?? prev.role,
+          industry: detail.industry ?? prev.industry,
+          tags: detail.tags ?? prev.tags,
+        };
+        const chatId = detail.chatSessionId ?? currentChatIdRef.current;
+        if (chatId) sessionStorage.setItem(`template_ctx_${chatId}`, JSON.stringify(updated));
+        return updated;
+      });
+      setIsEditingRejectedTemplate(false);
+    };
+    window.addEventListener("canvas-template-published", handler);
+    return () => window.removeEventListener("canvas-template-published", handler);
+  }, []);
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
+    setIsEditingRejectedTemplate(false);
   }, [currentChatID]);
 
   useEffect(() => {
@@ -905,6 +943,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           templateStatus: mappedStatus,
           creatorName: res.creator_name,
           createdAt: res.created_at,
+          templateDescription: res.template_description,
+          visibility: res.visibility,
+          buyerPersona: res.buyer_persona,
+          role: res.role,
+          industry: res.industry,
+          tags: res.tags,
+          approverName: res.approver_name,
+          approverComments: res.approver_comments,
         };
         sessionStorage.setItem(`template_ctx_${chatId}`, JSON.stringify(ctx));
         setActiveTemplateContext(ctx);
@@ -1366,10 +1412,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   onCloseChatTab={handleCloseChatTab}
                   journeyStatus={canvasHasResolvedActiveSession ? session?.journeyStatus : undefined}
                   onActiveTabChange={handleActiveTabChange}
-                  isTemplatePreview={activeTemplateContext !== null}
+                  isTemplatePreview={activeTemplateContext !== null && !isEditingRejectedTemplate}
                   templateName={activeTemplateContext?.templateName}
                 />
-                {activeTemplateContext && (
+                {activeTemplateContext && !isEditingRejectedTemplate && isJourneyTabActive && (
                   <TemplateStatusBar
                     context={activeTemplateContext}
                     onWithdrawApproval={
@@ -1377,6 +1423,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         ? handleWithdrawApproval
                         : undefined
                     }
+                    onEditTemplate={
+                      activeTemplateContext.templateStatus === "Rejected"
+                        ? () => {
+                            setIsEditingRejectedTemplate(true);
+                            window.dispatchEvent(new CustomEvent("set-resubmit-template-id", {
+                              detail: { resubmitTemplateId: activeTemplateContext.templateId },
+                            }));
+                          }
+                        : undefined
+                    }
+                    onViewDetails={() => window.dispatchEvent(new CustomEvent("open-template-details-dialog", { detail: activeTemplateContext }))}
                   />
                 )}
               </div>

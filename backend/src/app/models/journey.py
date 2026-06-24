@@ -223,12 +223,20 @@ class TemplateDisableRequest(BaseModel):
 
 class TemplatePublishForReviewRequest(BaseModel):
     """Optional body for re-publishing a template for review.
-    
+
     approver_id / approver_name can be changed on re-submission.
     If omitted, the existing approver on the template is used.
+    template_name, template_description, buyer_persona, role, industry, tags
+    are updated in the DB when provided.
     """
     approver_id: Optional[str] = None
     approver_name: Optional[str] = None
+    template_name: Optional[str] = None
+    template_description: Optional[str] = None
+    buyer_persona: Optional[list] = None
+    role: Optional[list[str]] = None
+    industry: Optional[list[str]] = None
+    tags: Optional[list[str]] = None
 
 
 class TemplateAdminActionResponse(BaseModel):

@@ -4186,6 +4186,9 @@ export interface JourneyTemplateItem {
   source_journey_id?: string;
   creator_name?: string;
   created_at?: string;
+  tags?: string[];
+  approver_name?: string;
+  approver_comments?: string;
 }
 
 export interface JourneyTemplatesResponse {
@@ -4471,6 +4474,44 @@ export async function saveJourneyTemplate(
   return responseBody as unknown as SaveJourneyTemplateResponse;
 }
 
+export async function publishTemplateForReview(
+  templateId: string,
+  approverId?: string,
+  approverName?: string,
+  fields?: {
+    templateName?: string;
+    templateDescription?: string;
+    buyerPersona?: Array<{ group: string; cxo_level: string[]; vp_level: string[] }>;
+    role?: string[];
+    industry?: string[];
+    tags?: string[];
+  },
+): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/publish-for-review`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        ...(approverId && { approver_id: approverId }),
+        ...(approverName && { approver_name: approverName }),
+        ...(fields?.templateName && { template_name: fields.templateName }),
+        ...(fields?.templateDescription && { template_description: fields.templateDescription }),
+        ...(fields?.buyerPersona && { buyer_persona: fields.buyerPersona }),
+        ...(fields?.role && { role: fields.role }),
+        ...(fields?.industry && { industry: fields.industry }),
+        ...(fields?.tags && { tags: fields.tags }),
+      }),
+    },
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const detail = body?.detail;
+    const message = typeof detail === "string" ? detail : `Failed to submit for review (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+}
+
 export async function cancelTemplateReview(templateId: string): Promise<void> {
   const response = await authFetch(
     `${API_BASE_URL}/v1/journeys/template/${templateId}/cancel-review`,
@@ -4492,6 +4533,14 @@ export interface TemplateChatSessionTypeResponse {
   template_status?: string;
   creator_name?: string;
   created_at?: string;
+  template_description?: string;
+  visibility?: string;
+  buyer_persona?: Array<{ group: string; cxo_level: string[]; vp_level: string[] }>;
+  role?: string[];
+  industry?: string[];
+  tags?: string[];
+  approver_name?: string;
+  approver_comments?: string;
 }
 
 export async function getTemplateChatSessionType(

@@ -214,8 +214,9 @@ interface UseSessionReturn {
   setSessionJourneyId: (journeyId: string) => void;
 }
 
-// Tracks which chatIds have already shown their welcome message this page load.
+// Tracks which chatId+locationKey combos have already shown their welcome message.
 // Module-level so it resets on hard refresh but survives tab switches / remounts.
+// Keyed by `${chatId}:${locationKey}` so re-navigating to the same chat (new key) re-shows it.
 const _welcomeShownThisLoad = new Set<string>();
 
 /**
@@ -3173,19 +3174,20 @@ export const useSession = (
   ]);
 
   // Inject welcome message for template sessions on first load only.
-  // Module-level Set means it fires once per page load, not once ever.
+  // Keyed by chatId+locationKey so re-navigating to the same chat re-shows it.
   useEffect(() => {
     const welcomeMessage = locationState?.welcomeMessage;
     const chatId = session?.sessionId;
     if (!welcomeMessage || status !== "ready" || !chatId) {
       return;
     }
-    if (_welcomeShownThisLoad.has(chatId)) {
+    const seenKey = `${chatId}:${location.key}`;
+    if (_welcomeShownThisLoad.has(seenKey)) {
       return;
     }
-    _welcomeShownThisLoad.add(chatId);
+    _welcomeShownThisLoad.add(seenKey);
     addAssistantMessageOnly(welcomeMessage);
-  }, [status, session?.sessionId, locationState?.welcomeMessage, addAssistantMessageOnly]);
+  }, [status, session?.sessionId, location.key, locationState?.welcomeMessage, addAssistantMessageOnly]);
 
   // Handler for metadata form submission
   const handleMetadataSubmit = useCallback((messageId: string) => {
