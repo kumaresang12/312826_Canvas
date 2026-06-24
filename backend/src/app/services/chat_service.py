@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 import re
 import httpx
-from sqlalchemy import update
+from sqlalchemy import or_, update
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import AppException, DatabaseError, ValidationError
@@ -714,13 +714,18 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
         except Exception:
             logger.debug("Failed to collect latest journey status for chat %s", chat_id, exc_info=True)
 
-    # Resolve template_id: if the latest journey belongs to a template, return it.
+    # Resolve template_id: if the latest journey belongs to a template (as either the
+    # creator's source journey or the approver's new_journey copy), return it.
     template_id: str | None = None
     if latest_journey_id:
         try:
+            journey_uuid = UUID(latest_journey_id)
             tmpl = session.exec(
                 select(JourneyTemplate).where(
-                    JourneyTemplate.new_journey_id == UUID(latest_journey_id),
+                    or_(
+                        JourneyTemplate.new_journey_id == journey_uuid,
+                        JourneyTemplate.source_journey_id == journey_uuid,
+                    ),
                     JourneyTemplate.is_archived == False,
                 )
             ).first()
