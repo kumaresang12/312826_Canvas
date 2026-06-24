@@ -1,0 +1,42 @@
+import React from 'react';
+
+import { getDashboardById } from '../../../mocks/controlPlane/mockDashboards';
+import { useControlPlaneStore } from '../../../stores/useControlPlaneStore';
+import DashboardGrid from './DashboardGrid';
+import DashboardHeader from './DashboardHeader';
+
+export default function DashboardRenderer() {
+  const {
+    activeDashboardId,
+    timeRange,
+    dashboardWidgets,
+    setTimeRange,
+    removeWidget,
+  } = useControlPlaneStore();
+
+  const dashboard = getDashboardById(activeDashboardId);
+  const widgets = dashboardWidgets[activeDashboardId] ?? dashboard?.widgets ?? [];
+
+  if (!dashboard) {
+    return (
+      <div className="flex items-center justify-center flex-1 min-h-0">
+        <p className="text-text-secondary text-body-md">Dashboard not found: {activeDashboardId}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+      <DashboardHeader
+        dashboard={dashboard}
+        timeRangePreset={timeRange.preset}
+        onTimeRangeChange={setTimeRange}
+      />
+      <DashboardGrid
+        widgets={widgets}
+        dashboardId={activeDashboardId}
+        onRemoveWidget={(id) => removeWidget(activeDashboardId, id)}
+      />
+    </div>
+  );
+}

@@ -30,6 +30,7 @@ const preloadJourneyPage = () => {
   void import('../pages/JourneyPage');
 };
 
+const ControlPlanePage = lazy(() => import('../pages/ControlPlanePage'));
 const HomePage = lazy(() => import('../pages/HomePage'));
 const HomePageWithJourneyPreload = () => {
   useEffect(() => {
@@ -229,6 +230,11 @@ export const routes: RouteObject[] = [
     handle: {
       bypassLayout: true,
     },
+  },
+  {
+    path: ROUTE_PATHS.CONTROL_PLANE,
+    element: <ControlPlanePage />,
+    handle: { bypassLayout: true },
   },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },

@@ -1,0 +1,100 @@
+import React from 'react';
+import { RiRefreshLine } from 'react-icons/ri';
+
+import type { Dashboard, TimeRangePreset } from '../../../types/controlPlane';
+import TimeRangePicker from '../filters/TimeRangePicker';
+
+interface DashboardHeaderProps {
+  dashboard: Dashboard;
+  timeRangePreset: TimeRangePreset;
+  onTimeRangeChange: (preset: TimeRangePreset) => void;
+  onRefresh?: () => void;
+}
+
+export default function DashboardHeader({
+  dashboard,
+  timeRangePreset,
+  onTimeRangeChange,
+  onRefresh,
+}: DashboardHeaderProps) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '0 16px',
+        height: 'var(--size-header-height, 56px)',
+        borderBottom: '1px solid var(--color-border-light)',
+        flexShrink: 0,
+        background: 'var(--color-bg-default)',
+        gap: 12,
+      }}
+    >
+      {/* Left: title + description */}
+      <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <h2
+          style={{
+            margin: 0,
+            fontSize: 'var(--font-size-body-lg)',
+            fontWeight: 600,
+            color: 'var(--color-text-primary)',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            lineHeight: 1.3,
+          }}
+        >
+          {dashboard.title}
+        </h2>
+        {dashboard.description && (
+          <p
+            style={{
+              margin: 0,
+              fontSize: 'var(--font-size-body-sm)',
+              color: 'var(--color-text-secondary)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {dashboard.description}
+          </p>
+        )}
+      </div>
+
+      {/* Right: controls */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+        <TimeRangePicker value={timeRangePreset} onChange={onTimeRangeChange} />
+
+        <button
+          onClick={onRefresh}
+          title="Refresh"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 32,
+            height: 32,
+            border: '1px solid var(--color-border-default)',
+            borderRadius: 'var(--radius-md)',
+            background: 'transparent',
+            cursor: 'pointer',
+            color: 'var(--color-text-secondary)',
+            transition: 'color 120ms, border-color 120ms',
+          }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.color = 'var(--color-text-primary)';
+            (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--color-border-default)';
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.color = 'var(--color-text-secondary)';
+          }}
+        >
+          <RiRefreshLine size={15} />
+        </button>
+
+      </div>
+    </div>
+  );
+}

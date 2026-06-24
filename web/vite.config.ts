@@ -54,6 +54,10 @@ function buildMicroFrontendDevProxy() {
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
+  define: {
+    // react-draggable (used by react-grid-layout) references process.env.NODE_ENV
+    'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'development'),
+  },
   plugins: [
     react(),
     federation({

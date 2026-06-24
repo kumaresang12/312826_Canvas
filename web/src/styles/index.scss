@@ -1230,3 +1230,11 @@ body.login-no-scroll::-webkit-scrollbar {
 .toast-enter {
   animation: toastSlideIn 0.3s ease-out;
 }
+
+/* react-grid-layout drag handle */
+.rgl-drag-handle:active {
+  cursor: grabbing !important;
+}
+.react-grid-item.react-draggable-dragging .rgl-drag-handle {
+  cursor: grabbing !important;
+}

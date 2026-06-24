@@ -1,0 +1,186 @@
+import type { Dashboard } from '../../types/controlPlane';
+
+export const MOCK_DASHBOARDS: Dashboard[] = [
+  {
+    id: 'ai-ops-overview',
+    title: 'AI Ops Overview',
+    description: 'High-level view of LLM usage, latency, tokens, and cost across all models.',
+    tags: ['overview', 'llm', 'latency'],
+    widgets: [
+      {
+        id: 'w1',
+        title: 'Total LLM Requests',
+        type: 'metric-card',
+        queryConfig: { metricName: 'total_llm_requests' },
+        layout: { x: 0, y: 0, w: 3, h: 2 },
+      },
+      {
+        id: 'w2',
+        title: 'Avg Latency p95',
+        type: 'metric-card',
+        queryConfig: { metricName: 'avg_latency_p95' },
+        layout: { x: 3, y: 0, w: 3, h: 2 },
+      },
+      {
+        id: 'w3',
+        title: 'Total Tokens',
+        type: 'metric-card',
+        queryConfig: { metricName: 'total_tokens' },
+        layout: { x: 6, y: 0, w: 3, h: 2 },
+      },
+      {
+        id: 'w4',
+        title: 'Total Cost',
+        type: 'metric-card',
+        queryConfig: { metricName: 'total_cost' },
+        layout: { x: 9, y: 0, w: 3, h: 2 },
+      },
+      {
+        id: 'w5',
+        title: 'LLM Latency over Time',
+        type: 'line-chart',
+        queryConfig: { metricName: 'llm_latency_p95' },
+        layout: { x: 0, y: 2, w: 8, h: 5 },
+      },
+      {
+        id: 'w6',
+        title: 'Requests by Model',
+        type: 'bar-chart',
+        queryConfig: { metricName: 'llm_requests_by_model' },
+        layout: { x: 8, y: 2, w: 4, h: 5 },
+      },
+      {
+        id: 'w7',
+        title: 'Token Usage Trend',
+        type: 'area-chart',
+        queryConfig: { metricName: 'token_usage_trend' },
+        layout: { x: 0, y: 7, w: 9, h: 5 },
+      },
+      {
+        id: 'w8',
+        title: 'Agent Success Rate',
+        type: 'gauge',
+        queryConfig: { metricName: 'agent_success_rate' },
+        layout: { x: 9, y: 7, w: 3, h: 5 },
+      },
+    ],
+  },
+  {
+    id: 'cost-and-usage',
+    title: 'Cost & Usage',
+    description: 'Track AI spending, cost per model, and usage trends over time.',
+    tags: ['cost', 'usage', 'billing'],
+    widgets: [
+      {
+        id: 'c1',
+        title: 'MTD Cost',
+        type: 'metric-card',
+        queryConfig: { metricName: 'mtd_cost' },
+        layout: { x: 0, y: 0, w: 4, h: 2 },
+      },
+      {
+        id: 'c2',
+        title: 'Projected Month-End',
+        type: 'metric-card',
+        queryConfig: { metricName: 'projected_month_end' },
+        layout: { x: 4, y: 0, w: 4, h: 2 },
+      },
+      {
+        id: 'c3',
+        title: 'Cost per 1K Tokens',
+        type: 'metric-card',
+        queryConfig: { metricName: 'cost_per_1k_tokens' },
+        layout: { x: 8, y: 0, w: 4, h: 2 },
+      },
+      {
+        id: 'c4',
+        title: 'Daily Spend',
+        type: 'area-chart',
+        queryConfig: { metricName: 'daily_spend' },
+        layout: { x: 0, y: 2, w: 8, h: 5 },
+      },
+      {
+        id: 'c5',
+        title: 'Cost by Model',
+        type: 'bar-chart',
+        queryConfig: { metricName: 'cost_by_model' },
+        layout: { x: 8, y: 2, w: 4, h: 5 },
+      },
+      {
+        id: 'c6',
+        title: 'Top Agents by Cost',
+        type: 'data-table',
+        queryConfig: { metricName: 'top_agents_by_cost' },
+        layout: { x: 0, y: 7, w: 12, h: 5 },
+      },
+    ],
+  },
+  {
+    id: 'agent-monitoring',
+    title: 'Agent Monitoring',
+    description: 'Monitor agent runs, tool calls, HITL queue, and success rates.',
+    tags: ['agents', 'hitl', 'monitoring'],
+    widgets: [
+      {
+        id: 'a1',
+        title: 'Agent Runs (24h)',
+        type: 'metric-card',
+        queryConfig: { metricName: 'agent_runs_24h' },
+        layout: { x: 0, y: 0, w: 3, h: 2 },
+      },
+      {
+        id: 'a2',
+        title: 'Success Rate',
+        type: 'gauge',
+        queryConfig: { metricName: 'agent_success_rate' },
+        layout: { x: 3, y: 0, w: 3, h: 5 },
+      },
+      {
+        id: 'a3',
+        title: 'HITL Pending',
+        type: 'metric-card',
+        queryConfig: { metricName: 'hitl_pending' },
+        layout: { x: 6, y: 0, w: 3, h: 2 },
+      },
+      {
+        id: 'a4',
+        title: 'Avg Run Duration',
+        type: 'metric-card',
+        queryConfig: { metricName: 'avg_run_duration' },
+        layout: { x: 9, y: 0, w: 3, h: 2 },
+      },
+      {
+        id: 'a5',
+        title: 'Run Duration p95',
+        type: 'line-chart',
+        queryConfig: { metricName: 'agent_run_duration_p95' },
+        layout: { x: 0, y: 5, w: 6, h: 5 },
+      },
+      {
+        id: 'a6',
+        title: 'Tool Calls by Tool',
+        type: 'bar-chart',
+        queryConfig: { metricName: 'tool_calls_by_tool' },
+        layout: { x: 6, y: 5, w: 6, h: 5 },
+      },
+      {
+        id: 'a7',
+        title: 'Agent Activity (24h)',
+        type: 'heatmap',
+        queryConfig: { metricName: 'agent_activity_heatmap' },
+        layout: { x: 0, y: 10, w: 8, h: 5 },
+      },
+      {
+        id: 'a8',
+        title: 'Active Alerts',
+        type: 'alert-list',
+        queryConfig: { metricName: 'active_alerts' },
+        layout: { x: 8, y: 10, w: 4, h: 5 },
+      },
+    ],
+  },
+];
+
+export function getDashboardById(id: string): Dashboard | undefined {
+  return MOCK_DASHBOARDS.find((d) => d.id === id);
+}
