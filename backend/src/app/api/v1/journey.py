@@ -52,8 +52,13 @@ from app.services.chat_service import stream_and_log_chat_completion, update_jou
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
+from app.helpers.conversation_helpers import (
+    get_latest_summary_message,
+    get_messages_since_latest_summary,
+)
 from app.utils.keycloak import exchange_token_for_access
 from app.services.ih_service import get_ih_journey_status, get_ih_step_output
+from app.services.artifact_service import ArtifactService
 from app.services.visualization_service import VisualizationService
 from app.db.engine import engine
 from sqlmodel import Session
@@ -1595,7 +1600,63 @@ async def stream_execute_steps(
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
-    payload = {"step_ids": steps}
+    # Resolve conversation_summary (plain text) and recent_messages separately.
+    # get_latest_summary_message returns the stored summary row; 
+    # get_messages_since_latest_summary returns replay-eligible turns after it.
+    chat_id_str = str(chat_id)
+    summary_text: str = ""
+    recent_messages: list[dict] = []
+    try:
+        summary_row = get_latest_summary_message(chat_id_str, tenant_id, user_id)
+        summary_text = (summary_row.get("content") or "") if summary_row else ""
+        recent_records = get_messages_since_latest_summary(chat_id_str, tenant_id, user_id)
+        recent_messages = [
+            {"role": (m.get("role") or "").lower(), "content": m.get("raw_content") or m.get("content") or ""}
+            for m in recent_records
+        ]
+    except Exception as _summary_err:
+        logger.warning(
+            "Failed to resolve conversation context for step execution (chat %s): %s",
+            chat_id,
+            _summary_err,
+        )
+
+    # Resolve presigned_urls from stored chat_ingestion rows — documents
+    # uploaded to this chat session by the user.
+    presigned_urls: list[str] = []
+    try:
+        documents = ArtifactService.get_documents_for_chat(chat_id_str)
+        presigned_urls = [
+            url
+            for doc in documents
+            for url in (doc.get("presigned_urls") or [])
+            if isinstance(url, str) and url
+        ]
+    except Exception as _presigned_err:
+        logger.warning(
+            "Failed to resolve presigned_urls for step execution (chat %s): %s",
+            chat_id,
+            _presigned_err,
+        )
+
+    # Full execution (no step_ids) and partial execution have different payload shapes.
+    if steps:
+        # Partial step execution — IH needs the specific step IDs and recent context.
+        payload: dict = {
+            "step_ids": steps,
+            "conversation_summary": summary_text,
+            "recent_messages": recent_messages,
+        }
+        if presigned_urls:
+            payload["presigned_urls"] = presigned_urls
+    else:
+        # Full journey execution — IH needs presigned_urls, conversation_summary, and recent_messages.
+        payload = {
+            "conversation_summary": summary_text,
+            "recent_messages": recent_messages,
+        }
+        if presigned_urls:
+            payload["presigned_urls"] = presigned_urls
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
