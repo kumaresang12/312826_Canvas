@@ -47,6 +47,7 @@ class GithubDeployer:
         cicd_repo: str,
         cicd_ref: str = "dev",
         api_url: str = "https://api.github.com",
+        ssl_verify: bool = True,
     ) -> None:
         if not token:
             raise ValueError("GITHUB_TOKEN must not be empty.")
@@ -60,6 +61,7 @@ class GithubDeployer:
         self._owner = owner
         self._cicd_repo = cicd_repo
         self._cicd_ref = cicd_ref
+        self._ssl_verify = ssl_verify
         self._headers = {
             "Authorization": f"token {token}",
             "Content-Type": "application/json",
@@ -138,6 +140,7 @@ class GithubDeployer:
         deployed_url = ""
         if conclusion == "success":
             if auto_activate:
+                activate_dispatched_at = time.time()
                 logger.info("[ECS deploy] Activating %s/%s in %s...", application, user, environment)
                 self._dispatch_workflow(
                     self._ACTIVATE_WORKFLOW,
@@ -147,7 +150,17 @@ class GithubDeployer:
                         "user": user,
                     },
                 )
-                logger.info("[ECS deploy] Activate dispatched.")
+                logger.info("[ECS deploy] Locating activate run ID (max_wait=90s)...")
+                activate_run_id, activate_run_url = self._find_run_id(
+                    self._ACTIVATE_WORKFLOW, activate_dispatched_at, max_wait=90
+                )
+                logger.info("[ECS deploy] Activate run ID: %s — %s", activate_run_id, activate_run_url)
+                activate_conclusion, _ = self._poll_run(activate_run_id, timeout_s=300)
+                logger.info("[ECS deploy] Activate run %s finished: conclusion=%s", activate_run_id, activate_conclusion)
+                if activate_conclusion != "success":
+                    raise GithubPushError(
+                        f"ECS activate workflow concluded '{activate_conclusion}' — see: {activate_run_url}"
+                    )
             if base_domain:
                 deployed_url = f"https://{base_domain}/{user}/{application}"
                 logger.info("[ECS deploy] App URL: %s", deployed_url)
@@ -174,6 +187,7 @@ class GithubDeployer:
             headers=self._headers,
             json={"ref": self._cicd_ref, "inputs": inputs},
             timeout=30,
+            verify=self._ssl_verify,
         )
         if resp.status_code not in (200, 204):
             raise GithubPushError(
@@ -206,6 +220,7 @@ class GithubDeployer:
                 headers=self._headers,
                 params={"per_page": 10, "event": "workflow_dispatch"},
                 timeout=30,
+                verify=self._ssl_verify,
             )
             if resp.ok:
                 for run in resp.json().get("workflow_runs", []):
@@ -228,7 +243,7 @@ class GithubDeployer:
         self,
         run_id: int,
         timeout_s: int = 1800,
-        poll_interval_s: int = 15,
+        poll_interval_s: int = 30,
     ) -> tuple[str, str]:
         """Poll GET /actions/runs/{run_id} until status == 'completed'.
 
@@ -241,7 +256,7 @@ class GithubDeployer:
         deadline = time.time() + timeout_s
 
         while time.time() < deadline:
-            resp = requests.get(url, headers=self._headers, timeout=30)
+            resp = requests.get(url, headers=self._headers, timeout=30, verify=self._ssl_verify)
             if not resp.ok:
                 logger.warning("[ECS deploy] Poll failed (%s) — retrying...", resp.status_code)
                 time.sleep(poll_interval_s)

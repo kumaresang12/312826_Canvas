@@ -987,6 +987,7 @@ async def deploy_http_agent_to_ecs(
         owner=settings.github_owner,
         cicd_repo=settings.github_cicd_repo,
         cicd_ref=settings.github_cicd_ref or "dev",
+        ssl_verify=settings.github_ssl_verify,
     )
 
     result = await loop.run_in_executor(

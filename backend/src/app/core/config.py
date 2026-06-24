@@ -251,6 +251,10 @@ class Settings(BaseSettings):
         default="dev",
         description="Branch in the CI/CD repo to dispatch workflows against",
     )
+    github_ssl_verify: bool = Field(
+        default=True,
+        description="Verify SSL certificates for GitHub API calls. Set false when a corporate proxy intercepts TLS.",
+    )
     ecs_base_domain: str = Field(
         default="",
         description="Domain suffix for live ECS agent URLs e.g. codegen.example.com",
