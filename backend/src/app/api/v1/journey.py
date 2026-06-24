@@ -1749,7 +1749,7 @@ async def api_get_ih_journey_status(
 async def stream_reconnect_with_lifecycle(
     workflow_id: str,
     canvas_journey_id: str,
-    access_token: str,
+    access_token: str | None,
     tenant_id: str,
     user_id: str,
     reconnect_mode: str,
@@ -1901,12 +1901,16 @@ async def reconnect_journey_stream_handler(
             tenant_id=tenant_id,
             user_id=user_id,
         )
-        if not credentials or not isinstance(credentials.credentials, str) or not credentials.credentials.strip():
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Authorization header is required",
-            )
-        access_token = credentials.credentials.strip()
+
+        # Prefer Bearer token; fall back to access token stored in the BFF session
+        # (set when the user authenticates via the cookie-based BFF flow).
+        if credentials and isinstance(credentials.credentials, str) and credentials.credentials.strip():
+            access_token: str | None = credentials.credentials.strip()
+        else:
+            from app.services.bff_auth import load_session  # noqa: PLC0415
+            bff_session = await load_session(request)
+            access_token = bff_session.access_token if bff_session else None
+
         reconnect_mode = "chat" if payload.source.value == "chat_panel" else "journey"
 
         stream = stream_reconnect_with_lifecycle(

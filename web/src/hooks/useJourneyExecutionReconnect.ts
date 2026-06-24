@@ -62,6 +62,11 @@ export function useJourneyExecutionReconnect({
   const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
   const fetchedIdsRef = useRef<Set<string>>(new Set());
+  // Store onTimingFetched in a ref so it never appears in the dep array —
+  // the caller (Canvas.tsx) passes an inline arrow that changes every render,
+  // which would cause the effect to re-run and create an infinite fetch loop.
+  const onTimingFetchedRef = useRef(onTimingFetched);
+  onTimingFetchedRef.current = onTimingFetched;
 
   useEffect(() => {
     if (!journeyId || !ready) return;
@@ -73,11 +78,12 @@ export function useJourneyExecutionReconnect({
     const abortController = new AbortController();
 
     void (async () => {
+
       try {
         const timing = await getJourneyExecutionTiming(journeyId);
         if (cancelled) return;
 
-        onTimingFetched(journeyId, timing);
+        onTimingFetchedRef.current(journeyId, timing);
 
         const isInProgress = timing.status === "execution_started";
 
@@ -265,7 +271,7 @@ export function useJourneyExecutionReconnect({
         }
       } catch {
         if (cancelled) return;
-        onTimingFetched(journeyId, null);
+        onTimingFetchedRef.current(journeyId, null);
       }
     })();
 
@@ -277,7 +283,6 @@ export function useJourneyExecutionReconnect({
     activeChatSessionId,
     getJourneyExecutionTiming,
     journeyId,
-    onTimingFetched,
     ready,
   ]);
 }
