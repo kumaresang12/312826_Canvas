@@ -19,10 +19,11 @@ export default function Sparkline({
   const min = Math.min(...data);
   const max = Math.max(...data);
   const range = max - min || 1;
+  const pad = strokeWidth;
   const pts = data
     .map((v, i) => {
-      const x = (i / (data.length - 1)) * width;
-      const y = height - ((v - min) / range) * (height - 4) - 2;
+      const x = pad + (i / (data.length - 1)) * (width - pad * 2);
+      const y = pad + (1 - (v - min) / range) * (height - pad * 2);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
@@ -31,7 +32,7 @@ export default function Sparkline({
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
-      style={{ display: 'block', overflow: 'visible' }}
+      style={{ display: 'block', overflow: 'hidden', flexShrink: 0 }}
     >
       <polyline
         points={pts}

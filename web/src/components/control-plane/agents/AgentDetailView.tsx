@@ -78,8 +78,8 @@ function KpiCard({ label, value, delta, invertColor, sparkData, sparkColor, vsLa
   return (
     <div
       style={{
-        flex: 1,
-        minWidth: 0,
+        flex: '1 1 160px',
+        minWidth: 160,
         padding: '14px 16px',
         background: 'var(--color-bg-panel)',
         border: '1px solid var(--color-border-default)',
@@ -87,6 +87,7 @@ function KpiCard({ label, value, delta, invertColor, sparkData, sparkColor, vsLa
         display: 'flex',
         flexDirection: 'column',
         gap: 4,
+        overflow: 'hidden',
       }}
     >
       <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
@@ -105,7 +106,9 @@ function KpiCard({ label, value, delta, invertColor, sparkData, sparkColor, vsLa
             <span style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>{vsLabel}</span>
           </div>
         </div>
-        <Sparkline data={sparkData} color={sparkColor} width={60} />
+        <span style={{ flexShrink: 0, overflow: 'hidden', display: 'flex', alignItems: 'flex-end' }}>
+          <Sparkline data={sparkData} color={sparkColor} width={60} />
+        </span>
       </div>
     </div>
   );
@@ -326,7 +329,7 @@ export default function AgentDetailView({ agentId, onBack }: AgentDetailViewProp
       </div>
 
       {/* ── Scrollable body ───────────────────────────────────── */}
-      <div style={{ flex: 1, overflowY: 'auto', background: 'var(--color-bg-muted)' }}>
+      <div style={{ flex: 1, overflowY: 'auto', minHeight: 0, background: 'var(--color-bg-muted)' }}>
 
         {/* Non-overview tabs placeholder */}
         {activeTab !== 'Overview' && (
@@ -338,10 +341,18 @@ export default function AgentDetailView({ agentId, onBack }: AgentDetailViewProp
         )}
 
         {activeTab === 'Overview' && (
-          <div style={{ padding: 'var(--spacing-20)', display: 'flex', flexDirection: 'column', gap: 'var(--spacing-16)' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-16)', paddingBottom: 'var(--spacing-20)', width: '100%', minWidth: 0, overflow: 'hidden' }}>
 
-            {/* ── KPI row ───────────────────────────────────────── */}
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {/* ── KPI row — constrained width so overflowX: auto kicks in ── */}
+            <div style={{
+              display: 'flex', gap: 10,
+              overflowX: 'auto',
+              width: '100%',
+              minWidth: 0,
+              boxSizing: 'border-box',
+              padding: 'var(--spacing-20) var(--spacing-20) 4px',
+              flexShrink: 0,
+            }}>
               <KpiCard
                 label="Success Rate"
                 value={`${agent.successRate.toFixed(1)}%`}
@@ -390,7 +401,7 @@ export default function AgentDetailView({ agentId, onBack }: AgentDetailViewProp
             </div>
 
             {/* ── Main content + sidebar ────────────────────────── */}
-            <div style={{ display: 'flex', gap: 'var(--spacing-16)', alignItems: 'flex-start' }}>
+            <div style={{ display: 'flex', gap: 'var(--spacing-16)', alignItems: 'flex-start', padding: '0 var(--spacing-20)' }}>
 
               {/* Left: Activity Timeline + Charts row */}
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--spacing-16)' }}>

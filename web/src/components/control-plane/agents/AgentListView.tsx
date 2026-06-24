@@ -234,7 +234,7 @@ function FilterDropdown({
 
 // ─── Table header + row grid ──────────────────────────────────────────────────
 
-const GRID = '2fr 100px 110px 100px 100px 110px 100px 90px 120px 44px';
+const GRID = 'minmax(160px, 2fr) 100px 110px 100px 100px 110px 100px 90px 120px 44px';
 
 const COL_HEADERS = [
   'Agent Name', 'Type', 'Status', 'Success Rate',
@@ -267,14 +267,15 @@ function AgentRow({ agent, onClick }: { agent: Agent; onClick: () => void }) {
         background: hovered ? 'var(--color-bg-muted)' : 'transparent',
         cursor: 'pointer',
         transition: 'background var(--transition-fast)',
+        minWidth: 900,
       }}
     >
       {/* Agent Name */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, overflow: 'hidden' }}>
         <span
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: 34, height: 34, borderRadius: 'var(--radius-md)',
+            width: 34, height: 34, minWidth: 34, borderRadius: 'var(--radius-md)',
             background: STATUS_BG[agent.status],
             color: STATUS_COLOR[agent.status],
             flexShrink: 0,
@@ -282,7 +283,7 @@ function AgentRow({ agent, onClick }: { agent: Agent; onClick: () => void }) {
         >
           <RiRobotLine size={15} />
         </span>
-        <div style={{ minWidth: 0 }}>
+        <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
           <p style={{ margin: 0, fontSize: 'var(--font-size-body-sm)', fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {agent.name}
           </p>
@@ -497,35 +498,39 @@ export default function AgentListView({ onSelectAgent }: AgentListViewProps) {
         </div>
       </div>
 
-      {/* ── Table header ─────────────────────────────────────── */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: GRID,
-          gap: 'var(--spacing-16)',
-          padding: '8px var(--spacing-20)',
-          borderBottom: '1px solid var(--color-border-default)',
-          background: 'var(--color-bg-muted)',
-          flexShrink: 0,
-        }}
-      >
-        {COL_HEADERS.map((h, i) => (
-          <span
-            key={i}
-            style={{
-              fontSize: 10, fontWeight: 700,
-              color: 'var(--color-text-muted)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-            }}
-          >
-            {h}
-          </span>
-        ))}
-      </div>
+      {/* ── Table (horizontally scrollable so columns never crush) ── */}
+      <div style={{ flex: 1, overflowY: 'auto', overflowX: 'auto', minWidth: 0 }}>
+        {/* Table header */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: GRID,
+            gap: 'var(--spacing-16)',
+            padding: '8px var(--spacing-20)',
+            borderBottom: '1px solid var(--color-border-default)',
+            background: 'var(--color-bg-muted)',
+            position: 'sticky',
+            top: 0,
+            zIndex: 1,
+            minWidth: 900,
+          }}
+        >
+          {COL_HEADERS.map((h, i) => (
+            <span
+              key={i}
+              style={{
+                fontSize: 10, fontWeight: 700,
+                color: 'var(--color-text-muted)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+              }}
+            >
+              {h}
+            </span>
+          ))}
+        </div>
 
-      {/* ── Rows ─────────────────────────────────────────────── */}
-      <div style={{ flex: 1, overflowY: 'auto' }}>
+        {/* Rows */}
         {filtered.length === 0 ? (
           <div style={{ padding: 'var(--spacing-32)', textAlign: 'center' }}>
             <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: 'var(--font-size-body-sm)' }}>
