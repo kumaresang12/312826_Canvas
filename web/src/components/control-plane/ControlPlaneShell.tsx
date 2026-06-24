@@ -9,6 +9,7 @@ import AgentDetailView from './agents/AgentDetailView';
 import AgentListView from './agents/AgentListView';
 import AddWidgetDrawer from './dashboard/AddWidgetDrawer';
 import DashboardRenderer from './dashboard/DashboardRenderer';
+import CreateMonitorModal from './monitors/CreateMonitorModal';
 import ObservabilityTracesView from './observability/ObservabilityTracesView';
 import ObservabilityErrorsView from './observability/ObservabilityErrorsView';
 import ObservabilityLatencyView from './observability/ObservabilityLatencyView';
@@ -177,12 +178,14 @@ function SettingsView() {
   );
 }
 
-const DASHBOARD_IDS = ['ai-ops-overview', 'cost-and-usage', 'agent-monitoring'];
+// Default dashboard IDs — custom ones are checked dynamically via allDashboards()
+const DEFAULT_DASHBOARD_IDS = ['ai-ops-overview', 'cost-and-usage', 'agent-monitoring'];
 
 export default function ControlPlaneShell() {
-  const { activeDashboardId, addWidget, dashboardWidgets } = useControlPlaneStore();
+  const { activeDashboardId, addWidget, dashboardWidgets, allDashboards } = useControlPlaneStore();
   const [activeSection, setActiveSection] = useState<string>(activeDashboardId);
   const [showDrawer, setShowDrawer] = useState(false);
+  const [showCreateMonitor, setShowCreateMonitor] = useState(false);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
 
   function handleSelectSection(id: string) {
@@ -233,7 +236,7 @@ export default function ControlPlaneShell() {
       );
     }
 
-    if (DASHBOARD_IDS.includes(activeSection)) {
+    if (DEFAULT_DASHBOARD_IDS.includes(activeSection) || allDashboards().some((d) => d.id === activeSection)) {
       return <DashboardRenderer onAddWidget={() => setShowDrawer(true)} />;
     }
     switch (activeSection) {
@@ -293,6 +296,7 @@ export default function ControlPlaneShell() {
         <ControlPlaneSidebar
           activeSection={activeSection}
           onSelectSection={handleSelectSection}
+          onCreateMonitor={() => setShowCreateMonitor(true)}
         />
 
         {/* Column 2 — Main workspace */}
@@ -314,6 +318,15 @@ export default function ControlPlaneShell() {
         <AddWidgetDrawer
           onAdd={handleAddWidgetFromDrawer}
           onClose={() => setShowDrawer(false)}
+        />
+      )}
+
+      {showCreateMonitor && (
+        <CreateMonitorModal
+          onClose={() => setShowCreateMonitor(false)}
+          onCreated={(id) => {
+            handleSelectSection(id);
+          }}
         />
       )}
     </div>

@@ -63,6 +63,8 @@ export interface Dashboard {
   widgets: Widget[];
   variables?: DashboardVariable[];
   tags?: string[];
+  /** True for user-created monitors (persisted in localStorage, later BFF) */
+  isCustom?: boolean;
 }
 
 // ─── Metrics ─────────────────────────────────────────────────────────────────

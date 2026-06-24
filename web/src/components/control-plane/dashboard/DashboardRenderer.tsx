@@ -1,6 +1,5 @@
 import React from 'react';
 
-import { getDashboardById } from '../../../mocks/controlPlane/mockDashboards';
 import { useControlPlaneStore } from '../../../stores/useControlPlaneStore';
 import DashboardGrid from './DashboardGrid';
 import DashboardHeader from './DashboardHeader';
@@ -16,9 +15,10 @@ export default function DashboardRenderer({ onAddWidget }: DashboardRendererProp
     dashboardWidgets,
     setTimeRange,
     removeWidget,
+    allDashboards,
   } = useControlPlaneStore();
 
-  const dashboard = getDashboardById(activeDashboardId);
+  const dashboard = allDashboards().find((d) => d.id === activeDashboardId);
   const widgets = dashboardWidgets[activeDashboardId] ?? dashboard?.widgets ?? [];
 
   if (!dashboard) {

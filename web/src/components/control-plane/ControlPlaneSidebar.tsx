@@ -8,12 +8,12 @@ import {
   RiPushpinLine,
 } from 'react-icons/ri';
 
-import { MOCK_DASHBOARDS } from '../../mocks/controlPlane/mockDashboards';
 import { useControlPlaneStore } from '../../stores/useControlPlaneStore';
 
 interface ControlPlaneSidebarProps {
   activeSection: string;
   onSelectSection: (id: string) => void;
+  onCreateMonitor: () => void;
 }
 
 interface NavItem {
@@ -21,6 +21,7 @@ interface NavItem {
   label: string;
   icon: string; // path to SVG in /images/control-plane/
   children?: NavItem[];
+  isCustom?: boolean;
 }
 
 const CP_ICON = (name: string) => `/images/control-plane/${name}.svg`;
@@ -38,15 +39,12 @@ const NAV_SECTIONS: NavItem[] = [
       { id: 'obs-latency', label: 'Latency',        icon: CP_ICON('latency') },
     ],
   },
+  // '__dashboards__' children are injected dynamically in the component
   {
     id: '__dashboards__',
     label: 'Monitors',
     icon: CP_ICON('dashboards'),
-    children: MOCK_DASHBOARDS.map((d) => ({
-      id: d.id,
-      label: d.title,
-      icon: CP_ICON('dashboards'),
-    })),
+    children: [],
   },
   { id: 'cost',         label: 'Cost Management', icon: CP_ICON('cost') },
   { id: 'alerts',       label: 'Alerts',           icon: CP_ICON('alerts') },
@@ -264,10 +262,39 @@ function NavButton({
   );
 }
 
+// ─── Delete button for custom monitors ───────────────────────────────────────
+
+function DeleteMonitorButton({ onDelete }: { onDelete: () => void }) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onDelete(); }}
+      title="Delete monitor"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        flexShrink: 0,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        width: 20, height: 20,
+        border: 'none',
+        borderRadius: 'var(--radius-sm)',
+        background: hovered ? 'var(--color-danger-subtle, #fee2e2)' : 'transparent',
+        color: hovered ? 'var(--color-danger, #ef4444)' : 'var(--color-text-muted)',
+        cursor: 'pointer',
+        marginRight: 'var(--size-sidebar-nav-inline-padding, 0.5rem)',
+        fontSize: 14, lineHeight: 1,
+        transition: 'background var(--transition-fast), color var(--transition-fast)',
+      }}
+    >
+      ×
+    </button>
+  );
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export default function ControlPlaneSidebar({ activeSection, onSelectSection }: ControlPlaneSidebarProps) {
-  const { setActiveDashboard } = useControlPlaneStore();
+export default function ControlPlaneSidebar({ activeSection, onSelectSection, onCreateMonitor }: ControlPlaneSidebarProps) {
+  const { setActiveDashboard, allDashboards, removeCustomDashboard } = useControlPlaneStore();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
@@ -280,7 +307,7 @@ export default function ControlPlaneSidebar({ activeSection, onSelectSection }: 
   }
 
   function handleClick(item: NavItem) {
-    if (item.children) {
+    if (item.children !== undefined && item.id.startsWith('__')) {
       if (isCollapsed) {
         setIsCollapsed(false);
         setExpanded((prev) => ({ ...prev, [item.id]: true }));
@@ -289,10 +316,26 @@ export default function ControlPlaneSidebar({ activeSection, onSelectSection }: 
       }
     } else {
       onSelectSection(item.id);
-      const isDashboard = MOCK_DASHBOARDS.some((d) => d.id === item.id);
+      const isDashboard = allDashboards().some((d) => d.id === item.id);
       if (isDashboard) setActiveDashboard(item.id);
     }
   }
+
+  // Build dynamic nav sections — inject all dashboards into the Monitors group
+  const dynamicNavSections = NAV_SECTIONS.map((item) => {
+    if (item.id === '__dashboards__') {
+      return {
+        ...item,
+        children: allDashboards().map((d) => ({
+          id: d.id,
+          label: d.title,
+          icon: CP_ICON('dashboards'),
+          isCustom: d.isCustom,
+        })),
+      };
+    }
+    return item;
+  });
 
   return (
     <div
@@ -397,10 +440,12 @@ export default function ControlPlaneSidebar({ activeSection, onSelectSection }: 
           overflowX: 'hidden',
         }}
       >
-        {NAV_SECTIONS.map((item) => {
-          const hasChildren = !!item.children?.length;
+        {dynamicNavSections.map((item) => {
+          const hasChildren = !!(item.children && item.children.length > 0);
+          // Groups with 0 children (could be Monitors if all deleted) still render expand toggle
+          const isGroup = item.id.startsWith('__');
           const isGroupExpanded = expanded[item.id] ?? false;
-          const isActive = !hasChildren && activeSection === item.id;
+          const isActive = !isGroup && activeSection === item.id;
 
           return (
             <div key={item.id}>
@@ -408,25 +453,68 @@ export default function ControlPlaneSidebar({ activeSection, onSelectSection }: 
                 isActive={isActive}
                 icon={item.icon}
                 label={item.label}
-                hasChildren={hasChildren}
+                hasChildren={isGroup}
                 isExpanded={isGroupExpanded}
                 isCollapsed={isCollapsed}
                 onClick={() => handleClick(item)}
               />
 
-              {!isCollapsed && hasChildren && isGroupExpanded && (
+              {!isCollapsed && isGroup && isGroupExpanded && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 1, marginTop: 1 }}>
-                  {item.children!.map((child) => (
-                    <NavButton
-                      key={child.id}
-                      isActive={activeSection === child.id}
-                      depth={1}
-                      icon={child.icon}
-                      label={child.label}
-                      isCollapsed={false}
-                      onClick={() => handleClick(child)}
-                    />
+                  {(item.children ?? []).map((child) => (
+                    <div key={child.id} style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <NavButton
+                          isActive={activeSection === child.id}
+                          depth={1}
+                          icon={child.icon}
+                          label={child.label}
+                          isCollapsed={false}
+                          onClick={() => handleClick(child)}
+                        />
+                      </div>
+                      {child.isCustom && (
+                        <DeleteMonitorButton
+                          onDelete={() => {
+                            removeCustomDashboard(child.id);
+                          }}
+                        />
+                      )}
+                    </div>
                   ))}
+
+                  {/* + New Monitor — only for Monitors group */}
+                  {item.id === '__dashboards__' && (
+                    <button
+                      onClick={onCreateMonitor}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        width: '100%',
+                        padding: '5px calc(var(--size-sidebar-icon-bg, 2.1875rem) + var(--spacing-sm, 0.5rem) + var(--size-sidebar-nav-inline-padding, 0.5rem))',
+                        border: 'none',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'transparent',
+                        color: 'var(--color-text-muted)',
+                        fontSize: 'var(--font-size-sidebar-item, 0.8125rem)',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        transition: 'color var(--transition-fast)',
+                      }}
+                      onMouseEnter={(e) => {
+                        (e.currentTarget as HTMLButtonElement).style.color = 'var(--color-primary)';
+                        (e.currentTarget as HTMLButtonElement).style.background = 'var(--color-bg-muted)';
+                      }}
+                      onMouseLeave={(e) => {
+                        (e.currentTarget as HTMLButtonElement).style.color = 'var(--color-text-muted)';
+                        (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
+                      }}
+                    >
+                      <span style={{ fontSize: 15, lineHeight: 1, marginTop: -1 }}>+</span>
+                      <span>New monitor</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 
 import { MOCK_DASHBOARDS } from '../mocks/controlPlane/mockDashboards';
-import type { TimeRange, TimeRangePreset, Widget, WidgetLayout } from '../types/controlPlane';
+import type { Dashboard, TimeRange, TimeRangePreset, Widget, WidgetLayout } from '../types/controlPlane';
 
 function makeTimeRange(preset: TimeRangePreset): TimeRange {
   const now = new Date();
@@ -36,6 +37,12 @@ export interface ControlPlaneStore {
   /** Mutable widgets per dashboard — source of truth for the grid */
   dashboardWidgets: Record<string, Widget[]>;
 
+  /** User-created custom monitors (persisted to localStorage) */
+  customDashboards: Dashboard[];
+
+  /** All monitors = defaults + custom */
+  allDashboards: () => Dashboard[];
+
   setActiveDashboard: (id: string) => void;
   setTimeRange: (preset: TimeRangePreset) => void;
   setVariable: (name: string, value: string) => void;
@@ -45,65 +52,119 @@ export interface ControlPlaneStore {
   removeWidget: (dashboardId: string, widgetId: string) => void;
   updateWidget: (dashboardId: string, widgetId: string, patch: Partial<Pick<Widget, 'title' | 'queryConfig' | 'displayConfig'>>) => void;
   updateWidgetLayouts: (dashboardId: string, layouts: { id: string; layout: WidgetLayout }[]) => void;
+
+  /** Custom monitor CRUD */
+  addCustomDashboard: (dashboard: Dashboard) => void;
+  removeCustomDashboard: (id: string) => void;
+  renameCustomDashboard: (id: string, title: string) => void;
 }
 
-export const useControlPlaneStore = create<ControlPlaneStore>((set) => ({
-  activeDashboardId: 'ai-ops-overview',
-  timeRange: makeTimeRange('24h'),
-  variables: {},
-  dashboardWidgets: buildInitialWidgets(),
+export const useControlPlaneStore = create<ControlPlaneStore>()(
+  persist(
+    (set, get) => ({
+      activeDashboardId: 'ai-ops-overview',
+      timeRange: makeTimeRange('24h'),
+      variables: {},
+      dashboardWidgets: buildInitialWidgets(),
+      customDashboards: [],
 
-  setActiveDashboard: (id) => set({ activeDashboardId: id }),
-  setTimeRange: (preset) => set({ timeRange: makeTimeRange(preset) }),
-  setVariable: (name, value) =>
-    set((s) => ({ variables: { ...s.variables, [name]: value } })),
+      allDashboards: () => [...MOCK_DASHBOARDS, ...get().customDashboards],
 
-  addWidget: (dashboardId, widget) =>
-    set((s) => {
-      const existing = s.dashboardWidgets[dashboardId] ?? [];
-      return {
-        dashboardWidgets: {
-          ...s.dashboardWidgets,
-          [dashboardId]: [...existing, widget],
-        },
-      };
-    }),
+      setActiveDashboard: (id) => set({ activeDashboardId: id }),
+      setTimeRange: (preset) => set({ timeRange: makeTimeRange(preset) }),
+      setVariable: (name, value) =>
+        set((s) => ({ variables: { ...s.variables, [name]: value } })),
 
-  removeWidget: (dashboardId, widgetId) =>
-    set((s) => {
-      const existing = s.dashboardWidgets[dashboardId] ?? [];
-      return {
-        dashboardWidgets: {
-          ...s.dashboardWidgets,
-          [dashboardId]: existing.filter((w) => w.id !== widgetId),
-        },
-      };
-    }),
+      addWidget: (dashboardId, widget) =>
+        set((s) => {
+          const existing = s.dashboardWidgets[dashboardId] ?? [];
+          return {
+            dashboardWidgets: {
+              ...s.dashboardWidgets,
+              [dashboardId]: [...existing, widget],
+            },
+          };
+        }),
 
-  updateWidget: (dashboardId, widgetId, patch) =>
-    set((s) => {
-      const existing = s.dashboardWidgets[dashboardId] ?? [];
-      return {
-        dashboardWidgets: {
-          ...s.dashboardWidgets,
-          [dashboardId]: existing.map((w) =>
-            w.id === widgetId ? { ...w, ...patch } : w
+      removeWidget: (dashboardId, widgetId) =>
+        set((s) => {
+          const existing = s.dashboardWidgets[dashboardId] ?? [];
+          return {
+            dashboardWidgets: {
+              ...s.dashboardWidgets,
+              [dashboardId]: existing.filter((w) => w.id !== widgetId),
+            },
+          };
+        }),
+
+      updateWidget: (dashboardId, widgetId, patch) =>
+        set((s) => {
+          const existing = s.dashboardWidgets[dashboardId] ?? [];
+          return {
+            dashboardWidgets: {
+              ...s.dashboardWidgets,
+              [dashboardId]: existing.map((w) =>
+                w.id === widgetId ? { ...w, ...patch } : w
+              ),
+            },
+          };
+        }),
+
+      updateWidgetLayouts: (dashboardId, layouts) =>
+        set((s) => {
+          const existing = s.dashboardWidgets[dashboardId] ?? [];
+          const layoutMap = new Map(layouts.map((l) => [l.id, l.layout]));
+          return {
+            dashboardWidgets: {
+              ...s.dashboardWidgets,
+              [dashboardId]: existing.map((w) =>
+                layoutMap.has(w.id) ? { ...w, layout: layoutMap.get(w.id)! } : w
+              ),
+            },
+          };
+        }),
+
+      addCustomDashboard: (dashboard) =>
+        set((s) => ({
+          customDashboards: [...s.customDashboards, { ...dashboard, isCustom: true }],
+          dashboardWidgets: {
+            ...s.dashboardWidgets,
+            [dashboard.id]: [...dashboard.widgets],
+          },
+        })),
+
+      removeCustomDashboard: (id) =>
+        set((s) => {
+          const { [id]: _removed, ...restWidgets } = s.dashboardWidgets;
+          return {
+            customDashboards: s.customDashboards.filter((d) => d.id !== id),
+            dashboardWidgets: restWidgets,
+            // If the deleted dashboard was active, fall back to first default
+            activeDashboardId: s.activeDashboardId === id
+              ? 'ai-ops-overview'
+              : s.activeDashboardId,
+          };
+        }),
+
+      renameCustomDashboard: (id, title) =>
+        set((s) => ({
+          customDashboards: s.customDashboards.map((d) =>
+            d.id === id ? { ...d, title } : d
           ),
-        },
-      };
+        })),
     }),
-
-  updateWidgetLayouts: (dashboardId, layouts) =>
-    set((s) => {
-      const existing = s.dashboardWidgets[dashboardId] ?? [];
-      const layoutMap = new Map(layouts.map((l) => [l.id, l.layout]));
-      return {
-        dashboardWidgets: {
-          ...s.dashboardWidgets,
-          [dashboardId]: existing.map((w) =>
-            layoutMap.has(w.id) ? { ...w, layout: layoutMap.get(w.id)! } : w
-          ),
-        },
-      };
-    }),
-}));
+    {
+      name: 'cp-custom-dashboards',
+      // Only persist what needs to survive a page refresh
+      partialize: (s) => ({
+        customDashboards: s.customDashboards,
+        // Also persist widgets for custom dashboards so their edits survive
+        dashboardWidgets: Object.fromEntries(
+          Object.entries(s.dashboardWidgets).filter(([id]) =>
+            s.customDashboards.some((d) => d.id === id)
+          )
+        ),
+      }),
+    }
+  )
+);
