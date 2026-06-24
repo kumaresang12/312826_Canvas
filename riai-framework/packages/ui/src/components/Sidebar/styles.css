@@ -155,6 +155,7 @@
 }
 .canvas-sidebar__collapse-toggle:hover {
   color: var(--color-text-primary);
+  background: none;
 }
 .canvas-sidebar__collapse-icon {
   transition: transform var(--transition-base);
