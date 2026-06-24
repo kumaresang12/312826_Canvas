@@ -79,6 +79,11 @@ export function useJourneyExecutionReconnect({
     const abortController = new AbortController();
 
     void (async () => {
+      // Tracks step UUIDs for which we've already fired a viz prefetch within
+      // this reconnect session — prevents duplicate calls between the timing
+      // snapshot preload and the stream-event handler.
+      const prefetchedVizIds = new Set<string>();
+
       try {
         const timing = await getJourneyExecutionTiming(journeyId);
         if (cancelled) return;
@@ -89,7 +94,8 @@ export function useJourneyExecutionReconnect({
 
         // Preload visualizations for steps already completed in the timing snapshot.
         for (const s of timing.step_execution ?? []) {
-          if (s.status === "completed" && UUID_RE.test(s.step_id)) {
+          if (s.status === "completed" && UUID_RE.test(s.step_id) && !prefetchedVizIds.has(s.step_id)) {
+            prefetchedVizIds.add(s.step_id);
             getAllVisualizationsByStepId(s.step_id).catch(() => undefined);
           }
         }
@@ -179,8 +185,10 @@ export function useJourneyExecutionReconnect({
                     if (
                       stepUuid &&
                       UUID_RE.test(stepUuid) &&
-                      /completed/.test(String(meta.event ?? "").toLowerCase())
+                      /completed/.test(String(meta.event ?? "").toLowerCase()) &&
+                      !prefetchedVizIds.has(stepUuid)
                     ) {
+                      prefetchedVizIds.add(stepUuid);
                       getAllVisualizationsByStepId(stepUuid).catch(() => undefined);
                     }
                   }
