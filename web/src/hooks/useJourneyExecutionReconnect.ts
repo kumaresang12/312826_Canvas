@@ -5,13 +5,14 @@ import {
   useGetAllVisualizationsByStepId,
   type JourneyExecutionTimingResponse,
 } from "../api/session-api";
-import { useFlowKindStore } from "../stores/useFlowKindStore";
+import type { SSEMessage } from "./useSSE";
 import { useCanvasStore } from "../stores/useCanvasStore";
+import { useDraftStreamStore } from "../stores/useDraftStreamStore";
 
 interface UseJourneyExecutionReconnectOptions {
   /** The journey UUID to fetch timing for and potentially reconnect to. */
   journeyId: string | null | undefined;
-  /** Active chat session id — forwarded to dispatched `llm-system-event` events. */
+  /** Active chat session id — forwarded to the journey_run_started synthetic event. */
   activeChatSessionId: string | undefined;
   /**
    * Guard flag: the effect only runs when this is `true`.
@@ -35,23 +36,17 @@ const UUID_RE =
 
 /**
  * Fetches journey execution timing once the journey document is ready, updates
- * the parent's timing state, and — when the journey is still
- * `execution_started` with at least one incomplete step — transparently
- * reconnects to the IH SSE stream so that the UI continues receiving events
- * after a page reload or tab switch.
+ * the parent's timing state, and — when the journey is still `execution_started`
+ * — reconnects to the IH SSE stream so the UI continues receiving events after
+ * a page reload or tab switch.
  *
- * SSE events are processed through the same window custom-event channels and
- * store mutations that the run-button path (`consumeExecuteStepsSse`) uses:
- *   - `system_generated` → `llm-system-event`  (badge/progress updates via StepProgressEffects)
- *   - `content`          → `journey-execute-content`  (chat panel streaming bubble)
- *   - `hitl-mcp-ui`      → `hitl-mcp-message`  (HITL request injection)
- *   - `mcp-ui` (canvas)  → useCanvasStore.push()
- *   - `journey_source`   → useFlowKindStore.setFlowName()
- *   - stream end         → `journey-execute-stream-end`  (closes chat bubble)
+ * SSE events are fed through the same `processSSEMessage` pipeline used by the
+ * PUT /draft stream (i.e. `useDraftStreamStore` handlers), giving identical
+ * chat-panel rendering: typing animation, chain-of-thought, stream bubbles, etc.
  *
- * Visualization preloading:
- *   - Steps already completed in timing response → viz fetched proactively
- *   - Steps completing during the stream → viz fetched on each step_UUID completion event
+ * Additionally:
+ *   - `system_generated` step-completion events → visualization prefetch
+ *   - `mcp-ui` with `placement === "canvas"` → useCanvasStore.push()
  */
 export function useJourneyExecutionReconnect({
   journeyId,
@@ -68,6 +63,12 @@ export function useJourneyExecutionReconnect({
   const onTimingFetchedRef = useRef(onTimingFetched);
   onTimingFetchedRef.current = onTimingFetched;
 
+  // Mirror the draft-stream store so we use the same processSSEMessage /
+  // startUploadStream / clearUploadStreaming pipeline as PUT /draft.
+  const draftHandlers = useDraftStreamStore((s) => s.handlers);
+  const draftHandlersRef = useRef(draftHandlers);
+  draftHandlersRef.current = draftHandlers;
+
   useEffect(() => {
     if (!journeyId || !ready) return;
     if (fetchedIdsRef.current.has(journeyId)) return;
@@ -78,31 +79,25 @@ export function useJourneyExecutionReconnect({
     const abortController = new AbortController();
 
     void (async () => {
-
       try {
         const timing = await getJourneyExecutionTiming(journeyId);
         if (cancelled) return;
 
         onTimingFetchedRef.current(journeyId, timing);
 
-        const isInProgress = timing.status === "execution_started";
-
-        if (!isInProgress) return;
+        if (timing.status !== "execution_started") return;
 
         // Preload visualizations for steps already completed in the timing snapshot.
-        const stepExecution = timing.step_execution ?? [];
-        const alreadyCompletedUuids = stepExecution
-          .filter((s) => s.status === "completed" && UUID_RE.test(s.step_id))
-          .map((s) => s.step_id);
-        for (const uuid of alreadyCompletedUuids) {
-          getAllVisualizationsByStepId(uuid).catch(() => undefined);
+        for (const s of timing.step_execution ?? []) {
+          if (s.status === "completed" && UUID_RE.test(s.step_id)) {
+            getAllVisualizationsByStepId(s.step_id).catch(() => undefined);
+          }
         }
 
         const source: "canvas" | "chat_panel" =
           timing.execution_source === "chatpanel" ? "chat_panel" : "canvas";
 
-        // Unlock the Deliverables tab, mirroring the synthetic dispatch in
-        // HierarchicalJourneyFlowView before it calls /v1/journeys/execute/step.
+        // Unlock the Deliverables tab (same synthetic event as the run-button path).
         window.dispatchEvent(
           new CustomEvent("llm-system-event", {
             detail: {
@@ -111,6 +106,8 @@ export function useJourneyExecutionReconnect({
             },
           }),
         );
+
+        const handlers = draftHandlersRef.current;
 
         try {
           const response = await reconnectJourneyStream(
@@ -121,153 +118,108 @@ export function useJourneyExecutionReconnect({
 
           if (!response.ok || !response.body) return;
 
+          // Open the chat-panel streaming bubble (same as PUT /draft).
+          handlers?.startUploadStream();
+
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
+          let didFail = false;
 
-          while (true) {
-            if (cancelled) {
-              reader.cancel().catch(() => undefined);
-              break;
-            }
+          try {
+            while (true) {
+              if (cancelled) {
+                reader.cancel().catch(() => undefined);
+                break;
+              }
 
-            const { done, value } = await reader.read();
-            if (done) break;
+              const { done, value } = await reader.read();
+              if (done) break;
 
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split("\n");
-            buffer = lines.pop() ?? "";
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split("\n");
+              buffer = lines.pop() ?? "";
 
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed.startsWith("data:")) continue;
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed.startsWith("data:")) continue;
 
-              const data = trimmed.slice(5).trim();
-              if (!data || data === "[DONE]") continue;
+                const raw = trimmed.slice(5).trim();
+                if (!raw || raw === "[DONE]") continue;
 
-              try {
-                const payload = JSON.parse(data) as Record<string, unknown>;
-                const eventType = String(payload.type ?? "");
+                try {
+                  const payload = JSON.parse(raw) as Record<string, unknown>;
+                  const eventType = String(payload.type ?? "");
 
-                if (eventType === "stream_end") {
-                  reader.cancel().catch(() => undefined);
-                  return;
-                }
+                  // Feed every event through the same processSSEMessage pipeline
+                  // as PUT /draft — handles stream_start, content (typing animation),
+                  // system_generated (llm-system-event + journey_source), stream_end,
+                  // mcp-ui (chat panel), hitl-mcp-ui, error, etc.
+                  handlers?.processSSEMessage(payload as unknown as SSEMessage);
 
-                // system_generated → badge/progress updates (StepProgressEffects) +
-                // viz preload for the completing step.
-                if (eventType === "system_generated" && payload.metadata) {
-                  const meta = payload.metadata as Record<string, unknown>;
-                  window.dispatchEvent(
-                    new CustomEvent("llm-system-event", {
-                      detail: {
-                        ...meta,
-                        chatSessionId: activeChatSessionId ?? undefined,
-                      },
-                    }),
-                  );
-
-                  // When a step completes, proactively fetch its visualization
-                  // so the Deliverables panel is ready when the user clicks the step.
-                  const stepUuid =
-                    typeof meta.step_UUID === "string"
-                      ? meta.step_UUID
-                      : typeof meta.stepUuid === "string"
-                        ? meta.stepUuid
-                        : typeof meta.step_uuid === "string"
-                          ? meta.step_uuid
-                          : null;
-                  const eventName = String(meta.event ?? "").toLowerCase();
-                  if (
-                    stepUuid &&
-                    UUID_RE.test(stepUuid) &&
-                    /completed/.test(eventName)
-                  ) {
-                    getAllVisualizationsByStepId(stepUuid).catch(() => undefined);
+                  if (eventType === "stream_end") {
+                    reader.cancel().catch(() => undefined);
+                    return;
                   }
 
-                  // journey_source → flow kind routing (AMS render-mode).
-                  const innerEventName = String(meta.event ?? "").toLowerCase();
-                  if (innerEventName === "journey_source") {
-                    const flowName =
-                      typeof meta.flow_name === "string" ? meta.flow_name : null;
-                    if (flowName) {
-                      useFlowKindStore.getState().setFlowName(flowName);
+                  if (eventType === "error") {
+                    didFail = true;
+                    reader.cancel().catch(() => undefined);
+                    return;
+                  }
+
+                  // Prefetch visualization when a step completes (not done by processSSEMessage).
+                  if (eventType === "system_generated" && payload.metadata) {
+                    const meta = payload.metadata as Record<string, unknown>;
+                    const stepUuid =
+                      typeof meta.step_UUID === "string" ? meta.step_UUID
+                      : typeof meta.stepUuid === "string" ? meta.stepUuid
+                      : typeof meta.step_uuid === "string" ? meta.step_uuid
+                      : null;
+                    if (
+                      stepUuid &&
+                      UUID_RE.test(stepUuid) &&
+                      /completed/.test(String(meta.event ?? "").toLowerCase())
+                    ) {
+                      getAllVisualizationsByStepId(stepUuid).catch(() => undefined);
                     }
                   }
-                }
 
-                // content → chat panel streaming bubble.
-                if (eventType === "content") {
-                  const content =
-                    typeof payload.content === "string" ? payload.content : "";
-                  if (content) {
-                    window.dispatchEvent(
-                      new CustomEvent("journey-execute-content", {
-                        detail: { content },
-                      }),
-                    );
+                  // Canvas-placement mcp-ui → push to canvas workspace store
+                  // (processSSEMessage only handles chat-panel mcp-ui).
+                  if (eventType === "mcp-ui" && payload.placement === "canvas") {
+                    const mcpContent =
+                      typeof payload.content === "string" ? payload.content : null;
+                    if (mcpContent) {
+                      useCanvasStore.getState().push({
+                        id: `canvas-reconnect-${Date.now()}`,
+                        content: mcpContent,
+                        meta: {
+                          step_id: typeof payload.step_id === "string" ? payload.step_id : null,
+                          step_name: typeof payload.step_name === "string" ? payload.step_name : null,
+                          workflow_id: typeof payload.workflow_id === "string" ? payload.workflow_id : null,
+                          kind: typeof payload.kind === "string" ? payload.kind : null,
+                        },
+                      });
+                    }
                   }
+                } catch {
+                  continue;
                 }
-
-                // hitl-mcp-ui → inject HITL request into chat panel.
-                if (eventType === "hitl-mcp-ui") {
-                  const mcpContent =
-                    typeof payload.content === "string" ? payload.content : null;
-                  if (mcpContent) {
-                    window.dispatchEvent(
-                      new CustomEvent("hitl-mcp-message", {
-                        detail: { content: mcpContent },
-                      }),
-                    );
-                  }
-                }
-
-                // mcp-ui with canvas placement → push to canvas workspace store.
-                if (
-                  eventType === "mcp-ui" &&
-                  payload.placement === "canvas"
-                ) {
-                  const mcpContent =
-                    typeof payload.content === "string" ? payload.content : null;
-                  if (mcpContent) {
-                    useCanvasStore.getState().push({
-                      id: `canvas-reconnect-${Date.now()}`,
-                      content: mcpContent,
-                      meta: {
-                        step_id:
-                          typeof payload.step_id === "string"
-                            ? payload.step_id
-                            : null,
-                        step_name:
-                          typeof payload.step_name === "string"
-                            ? payload.step_name
-                            : null,
-                        workflow_id:
-                          typeof payload.workflow_id === "string"
-                            ? payload.workflow_id
-                            : null,
-                        kind:
-                          typeof payload.kind === "string"
-                            ? payload.kind
-                            : null,
-                      },
-                    });
-                  }
-                }
-              } catch {
-                continue;
               }
+            }
+          } finally {
+            if (didFail) {
+              handlers?.failUploadStream();
+            } else {
+              handlers?.clearUploadStreaming();
             }
           }
         } catch (err) {
           if (!cancelled) {
             console.warn("[useJourneyExecutionReconnect] Stream error:", err);
           }
-        } finally {
-          // Always close the chat panel streaming bubble when the stream ends
-          // (success, error, or cancellation), mirroring consumeExecuteStepsSse.
-          window.dispatchEvent(new CustomEvent("journey-execute-stream-end"));
+          handlers?.failUploadStream();
         }
       } catch {
         if (cancelled) return;
