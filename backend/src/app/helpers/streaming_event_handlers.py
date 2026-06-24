@@ -427,7 +427,10 @@ def _persist_step_execution_status(
     try:
         journey_id = _extract_journey_id_from_state_or_event(state, event_data)
         chat_id = _to_uuid(context.get("chat_id"))
-        if chat_id is None:
+        # Allow the lookup to proceed with just a journey_id (reconnect path where
+        # chat_id cannot be resolved from JourneyChatSession, but journey_id is
+        # always available from stream_state["journey_building_journey_id"]).
+        if chat_id is None and journey_id is None:
             return None, None
         result = update_fn(
             chat_id=chat_id,

@@ -805,7 +805,7 @@ def update_journey_execution_status(
 
 
 def update_journey_step_status(
-    chat_id: UUID,
+    chat_id: UUID | None,
     step_identifier: str | int | None,
     status: str,
     journey_id: UUID | None = None,
@@ -817,7 +817,12 @@ def update_journey_step_status(
 
     try:
         with Session(engine) as session:
-            target_journey_id = _resolve_latest_journey_id_for_chat(session, chat_id, journey_id)
+            # When chat_id is unavailable (e.g. reconnect stream without a
+            # JourneyChatSession link) but journey_id is known directly, use it.
+            if chat_id is None:
+                target_journey_id = journey_id
+            else:
+                target_journey_id = _resolve_latest_journey_id_for_chat(session, chat_id, journey_id)
             if not target_journey_id:
                 logger.info(
                     "No journey linked to chat %s while setting step status=%s step=%s",
