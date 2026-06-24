@@ -160,12 +160,12 @@ data:
   # GITHUB_TOKEN falls back to GIT_PAT_TOKEN if left empty.
   # ==========================================================================
   AGENT_DEPLOYMENT_TARGET: "${AGENT_DEPLOYMENT_TARGET}"
-  GITHUB_OWNER: "${GITHUB_OWNER}"
-  GITHUB_CICD_REPO: "${GITHUB_CICD_REPO}"
+  GITHUB_OWNER: "Accenture-NEU"
+  GITHUB_CICD_REPO: "312826_ci-cd"
   GITHUB_CICD_REF: "${GITHUB_CICD_REF}"
   GITHUB_SSL_VERIFY: "${GITHUB_SSL_VERIFY}"
-  ECS_BASE_DOMAIN: "${ECS_BASE_DOMAIN}"
-  ECS_ENVIRONMENT: "${ECS_ENVIRONMENT}"
+  ECS_BASE_DOMAIN: "devops18-codegen-apps.riai-le.accenture.com"
+  ECS_ENVIRONMENT: "devops18"
   ECS_CONTAINER_PORT: "${ECS_CONTAINER_PORT}"
   ECS_CPU: "${ECS_CPU}"
   ECS_MEMORY: "${ECS_MEMORY}"
