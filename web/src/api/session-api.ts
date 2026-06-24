@@ -2510,6 +2510,49 @@ export interface ProjectAgentSelectionPolicyOption {
   description: string;
 }
 
+export interface ProjectRoleOption {
+  role_id: number;
+  role_name: string;
+  description: string;
+}
+
+/**
+ * Fetch available project roles for team member role dropdowns.
+ * GET /v1/projects/roles
+ */
+export function useGetProjectRoles() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ProjectRoleOption[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      // BFF auth: backend validates cookie-backed session.
+    }
+
+    const response = await authFetch(`${API_BASE_URL}/v1/projects/roles`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ProjectRoleOption[] = await response.json();
+    return data;
+  }, [user]);
+}
+
 /**
  * Fetch available agent selection policies for the dropdown.
  * GET /v1/projects/agent_selection_policies
@@ -3196,6 +3239,23 @@ export interface GetProjectTeamMember {
   email?: string | null;
 }
 
+export interface ProjectCapabilities {
+  can_view?: boolean;
+  can_edit?: boolean;
+  can_manage_members?: boolean;
+  can_archive?: boolean;
+  can_delete?: boolean;
+  can_restore?: boolean;
+  can_create_session?: boolean;
+  can_create_journey?: boolean;
+  can_view_all_journeys?: boolean;
+}
+
+export interface ProjectPermissionsBlock {
+  role: string;
+  capabilities: ProjectCapabilities;
+}
+
 export interface GetProjectResponse {
   project_id: string;
   tenant_id?: string;
@@ -3220,6 +3280,7 @@ export interface GetProjectResponse {
   created_at?: string | null;
   updated_at?: string | null;
   deleted_at?: string | null;
+  permissions?: ProjectPermissionsBlock | null;
   external_config?: {
     itsm?: {
       github_url?: string | null;
@@ -4248,6 +4309,7 @@ export function useGetJourneyDetails() {
 export interface JourneyExecutionTimingResponse {
   journey_id: string;
   status?: string | null;
+  execution_source?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
   execution_started_at?: string | null;
@@ -4302,6 +4364,44 @@ export function useGetJourneyExecutionTiming() {
       }
 
       return (await response.json()) as JourneyExecutionTimingResponse;
+    },
+    [user],
+  );
+}
+
+/** POST /v1/journeys/{journey_id}/stream/reconnect */
+export async function reconnectJourneyStream(
+  journeyId: string,
+  source: "canvas" | "chat_panel",
+  signal?: AbortSignal,
+): Promise<Response> {
+  return authFetch(
+    `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/stream/reconnect`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "text/event-stream",
+        "Content-Type": "application/json",
+      },
+      credentials: "include",
+      body: JSON.stringify({ source }),
+      signal,
+    },
+  );
+}
+
+export function useReconnectJourneyStream() {
+  const { user } = useAuth();
+  return useCallback(
+    (
+      journeyId: string,
+      source: "canvas" | "chat_panel",
+      signal?: AbortSignal,
+    ) => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return reconnectJourneyStream(journeyId, source, signal);
     },
     [user],
   );
