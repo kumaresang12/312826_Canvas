@@ -77,6 +77,8 @@ export interface SessionData {
   title?: string | null;
   /** Journey status: journey_started, journey_completed, etc. */
   journeyStatus?: string;
+  /** Template ID if this chat's backing journey belongs to a journey template. */
+  templateId?: string | null;
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;
@@ -211,6 +213,10 @@ interface UseSessionReturn {
   /** Update the session's journeyId (e.g. when journey event is received from stream) */
   setSessionJourneyId: (journeyId: string) => void;
 }
+
+// Tracks which chatIds have already shown their welcome message this page load.
+// Module-level so it resets on hard refresh but survives tab switches / remounts.
+const _welcomeShownThisLoad = new Set<string>();
 
 /**
  * Hook for managing chat sessions
@@ -635,6 +641,7 @@ export const useSession = (
               ? sessionResponse.type
               : null,
           title: sessionResponse?.title ?? undefined,
+          templateId: sessionResponse?.template_id ?? null,
           messages,
           canvasState: currentSession?.canvasState || null,
         };
@@ -3165,21 +3172,18 @@ export const useSession = (
     cancelRequest,
   ]);
 
-  // Inject welcome message for template sessions on first load.
-  // No message-count guard — template chats have all their messages filtered
-  // out (type=template_context), so messages is always empty on arrival.
-  const welcomeMessageTriggeredRef = useRef(false);
+  // Inject welcome message for template sessions on first load only.
+  // Module-level Set means it fires once per page load, not once ever.
   useEffect(() => {
     const welcomeMessage = locationState?.welcomeMessage;
-    if (
-      !welcomeMessage ||
-      status !== "ready" ||
-      !session?.sessionId ||
-      welcomeMessageTriggeredRef.current
-    ) {
+    const chatId = session?.sessionId;
+    if (!welcomeMessage || status !== "ready" || !chatId) {
       return;
     }
-    welcomeMessageTriggeredRef.current = true;
+    if (_welcomeShownThisLoad.has(chatId)) {
+      return;
+    }
+    _welcomeShownThisLoad.add(chatId);
     addAssistantMessageOnly(welcomeMessage);
   }, [status, session?.sessionId, locationState?.welcomeMessage, addAssistantMessageOnly]);
 

@@ -2333,26 +2333,28 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
         )
 
 
-def _mark_all_chat_messages_as_template_context(chat_id: UUID) -> None:
-    """Retype all ConversationHistory rows for *chat_id* to template_context.
+def _hide_template_chat_messages(chat_id: UUID) -> None:
+    """Soft-delete chat_message rows for *chat_id* after the IH background stream.
 
-    Called after the IH background stream finishes so that the internal
-    journey-creation messages are hidden from the creator's chat view.
+    Only chat_message rows are removed — journey_json rows are left untouched
+    so the canvas can replay the journey_created system_event when the creator
+    navigates to the template chat session.
     """
     try:
         with Session(engine) as session:
             session.exec(
                 update(ConversationHistory)
                 .where(ConversationHistory.chat_id == chat_id)
-                .values(type=TEMPLATE_CONTEXT_MESSAGE_TYPE)
+                .where(ConversationHistory.type == "chat_message")
+                .values(is_deleted=True)
             )
             session.commit()
             logger.info(
-                "Marked all messages in chat=%s as template_context", chat_id
+                "Soft-deleted chat_message rows in template chat=%s", chat_id
             )
     except Exception:
         logger.exception(
-            "Failed to mark messages as template_context for chat=%s", chat_id
+            "Failed to soft-delete chat messages for template chat=%s", chat_id
         )
 
 
@@ -2408,7 +2410,6 @@ async def run_template_journey_background(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
-            external_ref=external_ref,
         ):
             pass  # Consume stream; IH creates the journey via system_generated events
     except Exception:
@@ -2420,7 +2421,7 @@ async def run_template_journey_background(
 
     # Mark all messages in this chat as template_context so they are hidden from
     # the creator when they navigate to the template chat session.
-    await asyncio.to_thread(_mark_all_chat_messages_as_template_context, chat_id_uuid)
+    await asyncio.to_thread(_hide_template_chat_messages, chat_id_uuid)
 
     # After the stream completes, resolve the newly created journey_id from the
     # JourneyChatSession link and persist it back onto the JourneyTemplate row.

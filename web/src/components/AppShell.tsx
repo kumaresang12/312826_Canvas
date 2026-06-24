@@ -6,10 +6,11 @@ import React, {
   useState,
 } from "react";
 import { Toast } from '@reinvention-ai/canvas-core';
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   cancelTemplateReview,
+  getTemplateChatSessionType,
   useCreateChatSession,
   useGetJourneyDetails,
   usePostCustomChatMessage,
@@ -297,6 +298,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   onChatTabClosed,
 }) => {
   const location = useLocation();
+  const navigate = useNavigate();
   const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -450,29 +452,58 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       } | null
     )?.isReadOnly === true;
 
-  const templateContext = (
-    location.state as { templateContext?: TemplateContext } | null
-  )?.templateContext ?? null;
-
   const [activeTemplateContext, setActiveTemplateContext] =
-    useState<TemplateContext | null>(templateContext);
+    useState<TemplateContext | null>(() => {
+      // Initialise from navigation state; fall back to sessionStorage for the
+      // chat already in the URL (e.g. hard-refresh or direct URL open).
+      const fromState = (
+        location.state as { templateContext?: TemplateContext } | null
+      )?.templateContext ?? null;
+      if (fromState) return fromState;
+      const chatId = location.pathname.split("/").pop();
+      if (!chatId) return null;
+      const stored = sessionStorage.getItem(`template_ctx_${chatId}`);
+      return stored ? (JSON.parse(stored) as TemplateContext) : null;
+    });
 
+  // Keep template context in sync whenever the active chat changes —
+  // either by URL navigation or by tab switch (currentChatIDState changes
+  // without the URL changing).
   useEffect(() => {
-    setActiveTemplateContext(
-      (location.state as { templateContext?: TemplateContext } | null)
-        ?.templateContext ?? null,
-    );
-  }, [location.state]);
+    const fromState = (
+      location.state as { templateContext?: TemplateContext } | null
+    )?.templateContext ?? null;
+    const urlChatId = location.pathname.split("/").pop() ?? "";
+
+    if (fromState?.templateId && urlChatId) {
+      // Fresh navigation from My Templates — persist and apply immediately
+      // without waiting for currentChatIDState to catch up to the URL.
+      sessionStorage.setItem(`template_ctx_${urlChatId}`, JSON.stringify(fromState));
+      setActiveTemplateContext(fromState);
+      return;
+    }
+
+    // Tab switch or back-navigation: resolve the active chat from
+    // currentChatIDState (tab switch) or URL (page load / direct nav).
+    const activeChatId = currentChatIDState ?? urlChatId;
+    const stored = activeChatId
+      ? sessionStorage.getItem(`template_ctx_${activeChatId}`)
+      : null;
+    setActiveTemplateContext(stored ? (JSON.parse(stored) as TemplateContext) : null);
+  }, [currentChatIDState, location.pathname, location.state]);
 
   const handleWithdrawApproval = useCallback(async () => {
     if (!activeTemplateContext?.templateId) return;
     try {
       await cancelTemplateReview(activeTemplateContext.templateId);
+      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
       setActiveTemplateContext(null);
+      navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
     } catch (err) {
       console.error("Failed to withdraw approval:", err);
     }
-  }, [activeTemplateContext]);
+  }, [activeTemplateContext, currentChatIDState, location.pathname, navigate]);
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
@@ -839,6 +870,50 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     isLoading,
     session?.sessionId,
   ]);
+
+  // When a session loads and the backend says it belongs to a template,
+  // auto-resolve template context via the chat-session-type API so that
+  // template preview mode works without needing navigation state.
+  useEffect(() => {
+    const chatId = session?.sessionId;
+    const templateId = session?.templateId;
+    if (status !== "ready" || !chatId || !templateId) return;
+    // Already set from navigation state or sessionStorage — skip.
+    if (activeTemplateContext?.templateId) return;
+    // Already stored for this chat — apply it and skip.
+    const stored = sessionStorage.getItem(`template_ctx_${chatId}`);
+    if (stored) {
+      setActiveTemplateContext(JSON.parse(stored) as TemplateContext);
+      return;
+    }
+
+    let cancelled = false;
+    getTemplateChatSessionType(templateId)
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.template_name) return;
+        const rawStatus = (res.template_status ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+        const mappedStatus =
+          rawStatus === "pending_approval" ? "Pending Approval"
+          : rawStatus === "pending_removal" ? "Pending Removal"
+          : rawStatus === "rejected" ? "Rejected"
+          : rawStatus === "disabled" ? "Disabled"
+          : "Published";
+        const ctx: TemplateContext = {
+          templateId,
+          templateName: res.template_name,
+          templateStatus: mappedStatus,
+          creatorName: res.creator_name,
+          createdAt: res.created_at,
+        };
+        sessionStorage.setItem(`template_ctx_${chatId}`, JSON.stringify(ctx));
+        setActiveTemplateContext(ctx);
+      })
+      .catch(() => {
+        // Non-fatal — template context just won't show
+      });
+    return () => { cancelled = true; };
+  }, [status, session?.sessionId, session?.templateId, activeTemplateContext?.templateId]);
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
@@ -1265,13 +1340,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             className="app-shell__main"
             style={{
               ...(isExpanded ? { display: "none" } : {}),
-              ...(activeTemplateContext ? { flexDirection: "column" } : {}),
             }}
           >
             <div style={{ display: "flex", flex: "1 1 auto", minWidth: 0, minHeight: 0, overflow: "hidden" }}>
               <div
                 className="app-canvas-wrapper"
-                style={{ position: "relative", display: "flex", flex: "1 1 auto", minWidth: 0 }}
+                style={{ position: "relative", display: "flex", flexDirection: "column", flex: "1 1 auto", minWidth: 0 }}
               >
                 <Canvas
                   isLoading={isChatLoading}
@@ -1292,7 +1366,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   onCloseChatTab={handleCloseChatTab}
                   journeyStatus={canvasHasResolvedActiveSession ? session?.journeyStatus : undefined}
                   onActiveTabChange={handleActiveTabChange}
+                  isTemplatePreview={activeTemplateContext !== null}
+                  templateName={activeTemplateContext?.templateName}
                 />
+                {activeTemplateContext && (
+                  <TemplateStatusBar
+                    context={activeTemplateContext}
+                    onWithdrawApproval={
+                      activeTemplateContext.templateStatus === "Pending Approval"
+                        ? handleWithdrawApproval
+                        : undefined
+                    }
+                  />
+                )}
               </div>
               {typeof rightPanelWrapperWidth === "number" && (
                 <div
@@ -1337,16 +1423,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                 </div>
               )}
             </div>
-            {activeTemplateContext && (
-              <TemplateStatusBar
-                context={activeTemplateContext}
-                onWithdrawApproval={
-                  activeTemplateContext.templateStatus === "Pending Approval"
-                    ? handleWithdrawApproval
-                    : undefined
-                }
-              />
-            )}
           </div>
           {/* Slot for expanded notification view (NotificationCenter portals into here). */}
           <div

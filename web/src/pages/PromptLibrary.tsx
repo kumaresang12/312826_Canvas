@@ -811,7 +811,10 @@ const PromptLibrary: React.FC = () => {
   const location = useLocation();
   const createChatSession = useCreateChatSession();
   const [activeLibraryView, setActiveLibraryView] =
-    React.useState<LibraryView>("template");
+    React.useState<LibraryView>(() => {
+      const params = new URLSearchParams(location.search);
+      return params.get("view") === "my" ? "my" : "template";
+    });
   const [activeTab, setActiveTab] = React.useState<PromptTab>("ALL");
   const [selectedIndustries, setSelectedIndustries] =
     React.useState<IndustryFilter[]>(industries);

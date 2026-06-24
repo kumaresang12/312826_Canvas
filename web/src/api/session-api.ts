@@ -1750,6 +1750,8 @@ export interface ChatSessionResponse {
   journey_step_statuses?: JourneyStepStatusFromApi[];
   /** Per-step collaboration access for collab chats. */
   collaboration?: CollabStepAccessFromApi[];
+  /** Set when this chat's backing journey belongs to a journey template. */
+  template_id?: string | null;
   created_at: string;
   last_activity_at: string;
 }
@@ -4480,6 +4482,29 @@ export async function cancelTemplateReview(templateId: string): Promise<void> {
     const message = typeof detail === "string" ? detail : `Failed to cancel review (HTTP ${response.status})`;
     throw new Error(message);
   }
+}
+
+export interface TemplateChatSessionTypeResponse {
+  type: "journey" | "template" | "template-noedit" | null;
+  template_id: string;
+  journey_id?: string;
+  template_name?: string;
+  template_status?: string;
+  creator_name?: string;
+  created_at?: string;
+}
+
+export async function getTemplateChatSessionType(
+  templateId: string,
+): Promise<TemplateChatSessionTypeResponse> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/chat-session-type`,
+    { method: "GET", headers: { Accept: "application/json" } },
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to get template session type (HTTP ${response.status})`);
+  }
+  return response.json() as Promise<TemplateChatSessionTypeResponse>;
 }
 
 // ============================================================================

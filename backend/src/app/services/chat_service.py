@@ -15,7 +15,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, Tenant, JourneyChatSession, JourneyCollaborator
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, Tenant, JourneyChatSession, JourneyCollaborator, JourneyTemplate
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
@@ -714,12 +714,28 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
         except Exception:
             logger.debug("Failed to collect latest journey status for chat %s", chat_id, exc_info=True)
 
+    # Resolve template_id: if the latest journey belongs to a template, return it.
+    template_id: str | None = None
+    if latest_journey_id:
+        try:
+            tmpl = session.exec(
+                select(JourneyTemplate).where(
+                    JourneyTemplate.new_journey_id == UUID(latest_journey_id),
+                    JourneyTemplate.is_archived == False,
+                )
+            ).first()
+            if tmpl:
+                template_id = str(tmpl.template_id)
+        except Exception:
+            logger.debug("Failed to resolve template_id for chat %s journey %s", chat_id, latest_journey_id, exc_info=True)
+
     return {
         "journey_ids": unique_journey_ids,
         "journey_status": journey_status,
         "journey_source_type": journey_source_type,
         "journey_repo_config": journey_repo_config,
         "journey_step_statuses": step_statuses,
+        "template_id": template_id,
     }
 
 
