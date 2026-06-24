@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { getMicroFrontendGalleryItems } from '../../micro-frontends/registry';
+import type { MicroFrontendOpenEvent } from '../../micro-frontends/registry';
 
 import { DashboardThumbnailCard } from './DashboardThumbnailCard';
 
@@ -14,10 +15,9 @@ export type DashboardThumbnailKind =
 export type DashboardGroup = 'recent' | 'owned' | 'shared';
 
 export type DashboardOpenEvent =
-  | 'open-ams-dashboard'
   | 'open-worklist'
   | 'open-legacy-dashboard'
-  | 'open-enterprise-memory-admin';
+  | MicroFrontendOpenEvent;
 
 export type DashboardGalleryItem = {
   id: string;
@@ -33,14 +33,6 @@ export type DashboardGalleryItem = {
 };
 
 const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
-  {
-    id: 'ams-dashboard',
-    title: 'AMS Incident management',
-    route: '/home/ams-incidents',
-    openEvent: 'open-ams-dashboard',
-    group: 'recent',
-    thumbnailKind: 'ams',
-  },
   {
     id: 'worklist',
     title: 'Worklist',

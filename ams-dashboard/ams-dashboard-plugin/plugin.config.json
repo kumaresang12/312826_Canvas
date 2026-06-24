@@ -1,0 +1,8 @@
+{
+  "id": "ams-dashboard",
+  "name": "AMS Incident management",
+  "version": "0.1.0",
+  "description": "AMS incident dashboard — ServiceNow remediation and Ask AI chat",
+  "category": "feature",
+  "author": "Canvas Team"
+}

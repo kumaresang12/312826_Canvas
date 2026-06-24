@@ -11,4 +11,7 @@
  * The app's runtime.ts config loader will fall back to import.meta.env
  * when window.__RIAI_CONFIG__ is empty or missing values.
  */
-window.__RIAI_CONFIG__ = {};
+window.__RIAI_CONFIG__ = {
+  // Same-origin EM API via construct-ui proxy (avoids CORS to dev01 when EM remote loads on :3000).
+  VITE_EM_API_BASE_URL: '/riai/canvas-em-backend',
+};

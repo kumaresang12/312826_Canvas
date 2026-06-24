@@ -1,0 +1,10 @@
+{
+  "latestErrorEvent": {
+    "code": "TYPE-001",
+    "message": "Failed to generate type declaration. Execute the below cmd to reproduce and fix the error. #TYPE-001\nargs: {\"cmd\":\"npx tsc --project C:\\\\Users\\\\bozai.faraz.ali.khan\\\\RIAI\\\\312826_Canvas\\\\ams-dashboard\\\\ams-dashboard-plugin\\\\node_modules\\\\.federation\\\\tsconfig.85ffb923b4adeb5dea824aaaff44f19c.json\"}\nView the docs to see how to solve: https://module-federation.io/guide/troubleshooting/type#type-001",
+    "args": {
+      "cmd": "npx tsc --project C:\\Users\\bozai.faraz.ali.khan\\RIAI\\312826_Canvas\\ams-dashboard\\ams-dashboard-plugin\\node_modules\\.federation\\tsconfig.85ffb923b4adeb5dea824aaaff44f19c.json"
+    },
+    "timestamp": 1782284105088
+  }
+}

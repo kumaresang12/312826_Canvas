@@ -88,7 +88,8 @@ function legacyMicroFrontendShim() {
 // instead — see legacy-micro-frontend-shim above. This stub lets Vite resolve the legacy
 // import in registry.ts without wiring @originjs/vite-plugin-federation (MF v1).
 // ─────────────────────────────────────────────────────────────────────────────
-const FEDERATION_REMOTES = ['canvasEmWeb'];
+// AMS MF v2 dev stub + proxy — see docs/specs/AmsDashboard-Federation-Migration-Spec.md §3.2
+const FEDERATION_REMOTES = ['canvasEmWeb', 'amsDashboard'];
 function stubFederationRemotes() {
   return {
     name: 'stub-federation-remotes',
@@ -158,6 +159,15 @@ export default defineConfig(({ mode }) => {
   const sessionCookie = env.VITE_DEV_SESSION_COOKIE?.trim();
   const bffProxy = createBffDevProxy(bffProxyTarget, sessionCookie);
   const emPreviewOrigin = env.VITE_EM_PREVIEW_ORIGIN || 'http://localhost:5174';
+  // EM backend lives on dev01 origin (not under /riai/canvas-backend). Parse from BFF target.
+  const devOrigin = (() => {
+    try {
+      return new URL(bffProxyTarget).origin;
+    } catch {
+      return 'https://dev01.riai-le.accenture.com';
+    }
+  })();
+  const emBackendProxy = createBffDevProxy(devOrigin, sessionCookie);
 
   return {
   base: env.VITE_BASE_PATH || '/',
@@ -208,12 +218,20 @@ export default defineConfig(({ mode }) => {
       '/api': bffProxy,
       '/login': bffProxy,
       '/logout': bffProxy,
+      // EM MF v2 API — same-origin path for remote loaded on :3000 (avoids CORS to dev01).
+      // Set VITE_EM_API_BASE_URL=/riai/canvas-em-backend in public/config.js (see k8s configmap).
+      '/riai/canvas-em-backend': emBackendProxy,
       // EM MF v2 remote preview — same-origin path avoids CORS (localhost:3000 → :5174).
       // Point VITE_CANVAS_PLUGINS entryPoint at /riai/canvas-em-web/remoteEntry.js
       '/riai/canvas-em-web': {
         target: emPreviewOrigin,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/riai\/canvas-em-web/, ''),
+      },
+      // AMS MF v2 dev proxy — remote uses base `/riai/ams-dashboard/` on :5175; keep path as-is.
+      '/riai/ams-dashboard': {
+        target: 'http://localhost:5175',
+        changeOrigin: true,
       },
     },
   },

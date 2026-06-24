@@ -1,6 +1,7 @@
 import { init, loadRemote } from '@module-federation/runtime';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
+import * as ReactRouterDOM from 'react-router-dom';
 import type { LoadedPlugin, PluginConfig, PluginModule } from '@riai/canvas-contracts';
 import { componentOverrideRegistry } from '@riai/canvas-ui';
 
@@ -80,6 +81,12 @@ class PluginRegistry {
             version: '18.3.1',
             lib: () => ReactDOM,
             shareConfig: { singleton: true, requiredVersion: '^18.3.1' },
+          },
+          // AMS (temporary web bridge) uses useSession → react-router hooks in the remote bundle.
+          'react-router-dom': {
+            version: '6.28.0',
+            lib: () => ReactRouterDOM,
+            shareConfig: { singleton: true, requiredVersion: '^6.28.0' },
           },
         },
       });

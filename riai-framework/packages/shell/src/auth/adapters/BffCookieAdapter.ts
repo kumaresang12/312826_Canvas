@@ -54,8 +54,22 @@ const AUTH_ME_TIMEOUT_MS =
 export class BffCookieAdapter implements AuthAdapter {
   private _user: AuthUser | null = null;
   private _isAuthenticated = false;
+  /** Coalesce parallel initialize() calls (React StrictMode runs effects twice in dev). */
+  private _initInFlight: Promise<void> | null = null;
 
   async initialize(): Promise<void> {
+    if (this._initInFlight) {
+      return this._initInFlight;
+    }
+    this._initInFlight = this.loadSession();
+    try {
+      await this._initInFlight;
+    } finally {
+      this._initInFlight = null;
+    }
+  }
+
+  private async loadSession(): Promise<void> {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), AUTH_ME_TIMEOUT_MS);
 

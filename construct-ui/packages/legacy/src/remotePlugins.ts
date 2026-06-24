@@ -10,6 +10,7 @@ import type { LoadedPlugin } from '@riai/canvas-contracts';
  */
 export const LEGACY_MICRO_FRONTEND_PLUGIN_IDS = {
   'enterprise-memory-admin': 'enterprise-memory-admin',
+  'ams-dashboard': 'ams-dashboard',
 } as const;
 
 export type LegacyMicroFrontendId = keyof typeof LEGACY_MICRO_FRONTEND_PLUGIN_IDS;

@@ -9,7 +9,7 @@
  *
  * See vite.config.ts (legacy-micro-frontend-shim) and packages/legacy/src/remotePlugins.ts.
  */
-import React, { Suspense } from 'react';
+import React, { Component, Suspense, type ReactNode } from 'react';
 import { usePlugins } from '@riai/canvas-contracts';
 import {
   getPluginEmbedComponent,
@@ -22,12 +22,43 @@ type MicroFrontendHostProps = {
   appId: LegacyMicroFrontendId;
 };
 
+class RemoteErrorBoundary extends Component<
+  { children: ReactNode; title: string; onRetry: () => void },
+  { hasError: boolean; message?: string }
+> {
+  state = { hasError: false, message: undefined as string | undefined };
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message };
+  }
+
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div className="flex h-full min-h-0 items-center justify-center bg-bg-default p-6">
+        <div className="max-w-md rounded-lg border border-border-light bg-bg-white p-6 text-[14px] text-text-secondary">
+          <p className="font-medium text-text-primary">Unable to load {this.props.title}</p>
+          <p className="mt-2">{this.state.message}</p>
+          <button
+            type="button"
+            onClick={this.props.onRetry}
+            className="mt-4 rounded-md bg-brand-teal px-3 py-1.5 text-[13px] font-medium text-white"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+}
+
 export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
   const plugins = usePlugins();
   const app = getMicroFrontendApp(appId);
   const pluginId = LEGACY_MICRO_FRONTEND_PLUGIN_IDS[appId];
   const loaded = plugins.find((p) => p.config.id === pluginId);
   const Component = getPluginEmbedComponent(plugins, pluginId);
+  const [retryKey, setRetryKey] = React.useState(0);
 
   if (!loaded) {
     return (
@@ -70,15 +101,21 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
   }
 
   return (
-    <Suspense
-      fallback={
-        <div className="flex h-full items-center justify-center text-[14px] text-text-secondary">
-          Loading {app.tabTitle}…
-        </div>
-      }
+    <RemoteErrorBoundary
+      key={retryKey}
+      title={app.tabTitle}
+      onRetry={() => setRetryKey((k) => k + 1)}
     >
-      <Component />
-    </Suspense>
+      <Suspense
+        fallback={
+          <div className="flex h-full items-center justify-center text-[14px] text-text-secondary">
+            Loading {app.tabTitle}…
+          </div>
+        }
+      >
+        <Component />
+      </Suspense>
+    </RemoteErrorBoundary>
   );
 }
 
@@ -87,6 +124,14 @@ export function EnterpriseMemoryAdminPage() {
   return (
     <div className="h-full min-h-0 w-full overflow-hidden bg-bg-default">
       <MicroFrontendHost appId="enterprise-memory-admin" />
+    </div>
+  );
+}
+
+export function AmsDashboardPage() {
+  return (
+    <div className="h-full min-h-0 w-full overflow-hidden bg-bg-default">
+      <MicroFrontendHost appId="ams-dashboard" />
     </div>
   );
 }
