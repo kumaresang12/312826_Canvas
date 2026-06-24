@@ -59,6 +59,7 @@ import type { VideoItem } from "../mcp/components/McpVideoRenderer";
 import { McpImageRenderer } from "../mcp/components/McpImageRenderer";
 import type { ImageItem } from "../mcp/components/McpImageRenderer";
 import AgentMarketplacePanel from "./AgentMarketplacePanel";
+import ControlPlaneShell from "./control-plane/ControlPlaneShell";
 import AppTooltip from "./AppTooltip";
 import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
 import { AmsIncidentDashboard } from "./dashboard/AmsIncidentDashboard";
@@ -146,6 +147,7 @@ type DocTab = {
   amsInitialChatSessionId?: string;
   isAgentCreation?: boolean;
   isAgents?: boolean;
+  isControlPlane?: boolean;
 };
 type ViewTab = "journey-canvas" | "preview";
 
@@ -3379,6 +3381,21 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenControlPlane = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+      const existingTab = docTabsRef.current.find((tab) => tab.isControlPlane);
+      if (existingTab) {
+        setActiveDocTabId(existingTab.id);
+        return;
+      }
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Control Plane", isControlPlane: true },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener("open-marketplace", handleOpenMarketplace);
     window.addEventListener("open-collections", handleOpenCollections);
     window.addEventListener("open-projects", handleOpenProjects);
@@ -3396,6 +3413,7 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener("open-chat-tab", handleOpenChatTab);
     window.addEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
     window.addEventListener("open-agents", handleOpenAgents);
+    window.addEventListener("open-control-plane", handleOpenControlPlane);
     return () => {
       window.removeEventListener("open-marketplace", handleOpenMarketplace);
       window.removeEventListener("open-collections", handleOpenCollections);
@@ -3412,6 +3430,7 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-chat-tab", handleOpenChatTab);
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
       window.removeEventListener("open-agents", handleOpenAgents);
+      window.removeEventListener("open-control-plane", handleOpenControlPlane);
     };
   }, [getConversationTitle, onSelectChatTab, openAmsDashboardTab]);
 
@@ -3430,7 +3449,8 @@ const Canvas: React.FC<CanvasProps> = ({
       activeTab?.isAmsDashboard === true && isAmsAskAiTabActive;
     const isJourneyTab =
       (!!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true && activeTab?.isAgentCreation !== true) ||
-      isAmsAskAiContext;
+      isAmsAskAiContext ||
+      activeTab?.isControlPlane === true;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
   }, [activeDocTabId, docTabs, isAmsAskAiTabActive, onActiveTabChange]);
@@ -3452,6 +3472,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isAmsDashboardActive = activeTab?.isAmsDashboard === true;
   const isAgentCreationActive = activeTab?.isAgentCreation === true;
   const isAgentsActive = activeTab?.isAgents === true;
+  const isControlPlaneActive = activeTab?.isControlPlane === true;
 
   return (
     <>
@@ -3684,6 +3705,16 @@ const Canvas: React.FC<CanvasProps> = ({
                 }}
                 onPublish={() => {}}
               />
+            </div>
+          ) : isControlPlaneActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <ControlPlaneShell />
             </div>
           ) : (
             <>

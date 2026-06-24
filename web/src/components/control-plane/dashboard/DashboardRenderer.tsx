@@ -5,7 +5,11 @@ import { useControlPlaneStore } from '../../../stores/useControlPlaneStore';
 import DashboardGrid from './DashboardGrid';
 import DashboardHeader from './DashboardHeader';
 
-export default function DashboardRenderer() {
+interface DashboardRendererProps {
+  onAddWidget?: () => void;
+}
+
+export default function DashboardRenderer({ onAddWidget }: DashboardRendererProps) {
   const {
     activeDashboardId,
     timeRange,
@@ -31,6 +35,7 @@ export default function DashboardRenderer() {
         dashboard={dashboard}
         timeRangePreset={timeRange.preset}
         onTimeRangeChange={setTimeRange}
+        onAddWidget={onAddWidget}
       />
       <DashboardGrid
         widgets={widgets}

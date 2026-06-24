@@ -4,7 +4,6 @@ import {
   RiArrowDownSLine,
   RiBuildingLine,
   RiNotification3Line,
-  RiRobotLine,
   RiSearchLine,
   RiUserLine,
 } from 'react-icons/ri';
@@ -58,8 +57,8 @@ export default function ControlPlaneTopBar({ onAddWidget, activeSection, showAna
         zIndex: 'var(--z-sticky)',
       }}
     >
-      {/* ── Org selector ─────────────────────────────────────── */}
-      <div ref={orgRef} style={{ position: 'relative', flexShrink: 0 }}>
+      {/* ── Org selector (hidden for now) ─────────────────────── */}
+      {false && <div ref={orgRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button
           onClick={() => setOrgOpen((o) => !o)}
           style={{
@@ -130,10 +129,10 @@ export default function ControlPlaneTopBar({ onAddWidget, activeSection, showAna
             ))}
           </div>
         )}
-      </div>
+      </div>}
 
-      {/* ── Global search ─────────────────────────────────────── */}
-      <div
+      {/* ── Global search (hidden for now) ────────────────────── */}
+      {/* <div
         style={{
           flex: 1,
           maxWidth: 480,
@@ -181,7 +180,7 @@ export default function ControlPlaneTopBar({ onAddWidget, activeSection, showAna
         >
           ⌘K
         </span>
-      </div>
+      </div> */}
 
       {/* ── Spacer ────────────────────────────────────────────── */}
       <div style={{ flex: 1 }} />
@@ -213,32 +212,10 @@ export default function ControlPlaneTopBar({ onAddWidget, activeSection, showAna
         </button>
       )}
 
-      {/* ── AI Analyst toggle ────────────────────────────────── */}
-      <button
-        onClick={onToggleAnalyst}
-        title={showAnalyst ? 'Close AI Analyst' : 'Open AI Analyst'}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 5,
-          padding: '5px 12px',
-          border: `1px solid ${showAnalyst ? 'var(--color-primary)' : 'var(--color-border-default)'}`,
-          borderRadius: 'var(--radius-md)',
-          background: showAnalyst ? 'var(--color-primary)' : 'transparent',
-          color: showAnalyst ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)',
-          fontSize: 'var(--font-size-body-sm)',
-          fontWeight: 500,
-          cursor: 'pointer',
-          flexShrink: 0,
-          transition: 'background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast)',
-        }}
-      >
-        <RiRobotLine size={14} />
-        AI Analyst
-      </button>
+      {/* AI Analyst toggle removed — canvas chat panel is used instead */}
 
-      {/* ── Notification bell ─────────────────────────────────── */}
-      <div ref={notifRef} style={{ position: 'relative', flexShrink: 0 }}>
+      {/* ── Notification bell (hidden for now) ───────────────── */}
+      {false && <div ref={notifRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button
           onClick={() => setNotifOpen((o) => !o)}
           style={{
@@ -375,10 +352,10 @@ export default function ControlPlaneTopBar({ onAddWidget, activeSection, showAna
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
-      {/* ── User profile chip ─────────────────────────────────── */}
-      <button
+      {/* ── User profile chip (hidden for now) ───────────────── */}
+      {/* <button
         style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -413,7 +390,7 @@ export default function ControlPlaneTopBar({ onAddWidget, activeSection, showAna
             Admin
           </p>
         </div>
-      </button>
+      </button> */}
     </div>
   );
 }

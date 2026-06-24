@@ -36,6 +36,7 @@ import startNewChatIcon from "../icons/message-plus.svg";
 import projectsIcon from "../icons/projectsIcon.svg";
 import bookmarkIcon from "../icons/bookmarkIcon.svg";
 import agentNavIcon from "../icons/bot.svg";
+import controlPlaneIcon from "../icons/cpu-chip-02.svg";
 import { ROUTE_PATHS } from "../router/paths";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
 import { useTabContentStore } from "../stores/useTabContentStore";
@@ -661,6 +662,9 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (pathname === ROUTE_PATHS.FAVORITES || pathname.endsWith("/favorites")) {
       setActiveItem("Favorites");
     }
+    if (pathname.startsWith(ROUTE_PATHS.CONTROL_PLANE)) {
+      setActiveItem("ControlPlane");
+    }
   }, [pathname]);
 
   const menuItems = [
@@ -673,6 +677,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
     { id: "Projects", label: "Projects", iconSrc: projectsIcon },
     { id: "Agents", label: "Agents", iconSrc: agentNavIcon },
+    { id: "ControlPlane", label: "Control Plane", iconSrc: controlPlaneIcon },
     { id: "Favorites", label: "Favorites", iconSrc: bookmarkIcon },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
@@ -1070,6 +1075,20 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/agents`);
+      }
+    }
+
+    if (itemId === "ControlPlane") {
+      const isOnPlayground =
+        location.pathname === ROUTE_PATHS.PLAYGROUND ||
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+      if (isOnPlayground) {
+        window.dispatchEvent(new CustomEvent("open-control-plane", { detail: { tabId: `control-plane-${Date.now()}` } }));
+      } else {
+        navigate(ROUTE_PATHS.PLAYGROUND);
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent("open-control-plane", { detail: { tabId: `control-plane-${Date.now()}` } }));
+        }, 300);
       }
     }
 

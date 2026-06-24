@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { MOCK_ALERTS } from '../../mocks/controlPlane/mockAlerts';
 import { MOCK_SLOS } from '../../mocks/controlPlane/mockSlos';
 import { useControlPlaneStore } from '../../stores/useControlPlaneStore';
-import AIAnalystPanel from './AICopilotPanel';
 import ControlPlaneSidebar from './ControlPlaneSidebar';
 import ControlPlaneTopBar from './ControlPlaneTopBar';
 import AgentDetailView from './agents/AgentDetailView';
@@ -183,7 +182,6 @@ const DASHBOARD_IDS = ['ai-ops-overview', 'cost-and-usage', 'agent-monitoring'];
 export default function ControlPlaneShell() {
   const { activeDashboardId, addWidget, dashboardWidgets } = useControlPlaneStore();
   const [activeSection, setActiveSection] = useState<string>(activeDashboardId);
-  const [showAnalyst, setShowAnalyst] = useState(true);
   const [showDrawer, setShowDrawer] = useState(false);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
 
@@ -191,6 +189,19 @@ export default function ControlPlaneShell() {
     setActiveSection(id);
     setSelectedAgentId(null);
   }
+
+  // Listen for external navigation events (e.g. from the main app sidebar sub-items)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const section = (e as CustomEvent<{ section: string }>).detail?.section;
+      if (section) {
+        setActiveSection(section);
+        setSelectedAgentId(null);
+      }
+    };
+    window.addEventListener('navigate-control-plane-section', handler);
+    return () => window.removeEventListener('navigate-control-plane-section', handler);
+  }, []);
 
   function handleAddWidgetFromDrawer(config: {
     title: string;
@@ -223,7 +234,7 @@ export default function ControlPlaneShell() {
     }
 
     if (DASHBOARD_IDS.includes(activeSection)) {
-      return <DashboardRenderer />;
+      return <DashboardRenderer onAddWidget={() => setShowDrawer(true)} />;
     }
     switch (activeSection) {
       case 'overview':
@@ -254,21 +265,21 @@ export default function ControlPlaneShell() {
       style={{
         display: 'flex',
         flexDirection: 'column',
-        height: '100vh',
+        height: '100%',
         width: '100%',
         overflow: 'hidden',
         background: 'var(--color-bg-canvas)',
       }}
     >
-      {/* Row 1 — Global top bar (full width) */}
-      <ControlPlaneTopBar
+      {/* Row 1 — Global top bar (hidden for now — controls moved into section headers) */}
+      {/* <ControlPlaneTopBar
         onAddWidget={() => setShowDrawer(true)}
         activeSection={activeSection}
-        showAnalyst={showAnalyst}
-        onToggleAnalyst={() => setShowAnalyst((v) => !v)}
-      />
+        showAnalyst={false}
+        onToggleAnalyst={() => {}}
+      /> */}
 
-      {/* Row 2 — Three-column workspace */}
+      {/* Row 2 — Two-column workspace (chat is provided by the Canvas right panel) */}
       <div
         style={{
           display: 'flex',
@@ -296,11 +307,6 @@ export default function ControlPlaneShell() {
         >
           {renderContent()}
         </main>
-
-        {/* Column 3 — AI Analyst panel */}
-        {showAnalyst && (
-          <AIAnalystPanel onClose={() => setShowAnalyst(false)} />
-        )}
       </div>
 
       {/* Add Widget Drawer (fixed overlay) */}

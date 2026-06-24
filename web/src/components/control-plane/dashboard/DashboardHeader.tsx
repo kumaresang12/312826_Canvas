@@ -1,5 +1,5 @@
 import React from 'react';
-import { RiRefreshLine } from 'react-icons/ri';
+import { RiAddLine, RiRefreshLine } from 'react-icons/ri';
 
 import type { Dashboard, TimeRangePreset } from '../../../types/controlPlane';
 import TimeRangePicker from '../filters/TimeRangePicker';
@@ -9,6 +9,7 @@ interface DashboardHeaderProps {
   timeRangePreset: TimeRangePreset;
   onTimeRangeChange: (preset: TimeRangePreset) => void;
   onRefresh?: () => void;
+  onAddWidget?: () => void;
 }
 
 export default function DashboardHeader({
@@ -16,6 +17,7 @@ export default function DashboardHeader({
   timeRangePreset,
   onTimeRangeChange,
   onRefresh,
+  onAddWidget,
 }: DashboardHeaderProps) {
   return (
     <div
@@ -66,6 +68,32 @@ export default function DashboardHeader({
       {/* Right: controls */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
         <TimeRangePicker value={timeRangePreset} onChange={onTimeRangeChange} />
+
+        {onAddWidget && (
+          <button
+            onClick={onAddWidget}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '6px 14px',
+              border: 'none',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--color-primary)',
+              color: 'var(--color-text-inverse)',
+              fontSize: 'var(--font-size-body-sm)',
+              fontWeight: 600,
+              cursor: 'pointer',
+              flexShrink: 0,
+              transition: 'opacity var(--transition-fast)',
+            }}
+            onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.opacity = '0.88')}
+            onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.opacity = '1')}
+          >
+            <RiAddLine size={15} />
+            Add Widget
+          </button>
+        )}
 
         <button
           onClick={onRefresh}
