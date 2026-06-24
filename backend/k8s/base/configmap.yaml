@@ -153,6 +153,22 @@ data:
   GIT_PAT_TOKEN: "${GIT_PAT_TOKEN}"
 
   # ==========================================================================
+  # ECS Agent Deployment via GitHub Actions
+  # Default is ecs. Set AGENT_DEPLOYMENT_TARGET=lambda to use Lambda instead.
+  # GITHUB_TOKEN falls back to GIT_PAT_TOKEN if left empty.
+  # ==========================================================================
+  AGENT_DEPLOYMENT_TARGET: "${AGENT_DEPLOYMENT_TARGET}"
+  GITHUB_OWNER: "${GITHUB_OWNER}"
+  GITHUB_CICD_REPO: "${GITHUB_CICD_REPO}"
+  GITHUB_CICD_REF: "${GITHUB_CICD_REF}"
+  ECS_BASE_DOMAIN: "${ECS_BASE_DOMAIN}"
+  ECS_ENVIRONMENT: "${ECS_ENVIRONMENT}"
+  ECS_CONTAINER_PORT: "${ECS_CONTAINER_PORT}"
+  ECS_CPU: "${ECS_CPU}"
+  ECS_MEMORY: "${ECS_MEMORY}"
+  ECS_DESIRED_COUNT: "${ECS_DESIRED_COUNT}"
+
+  # ==========================================================================
   # Help & Support asset storage (uses MinIO for S3-compatible storage)
   # ==========================================================================
   HELP_S3_ENDPOINT_URL: "${MINIO_ENDPOINT}"

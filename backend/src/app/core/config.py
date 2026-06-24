@@ -196,6 +196,52 @@ class Settings(BaseSettings):
         description="GitHub Personal Access Token for repository authentication",
     )
 
+    # ECS deployment via GitHub Actions (used when agent_deployment_target == "ecs")
+    agent_deployment_target: str = Field(
+        default="ecs",
+        description="Deployment backend for built agents: 'ecs' or 'lambda'",
+    )
+    github_token: str = Field(
+        default="",
+        description="GitHub PAT for Actions workflow dispatch; falls back to git_pat_token if empty",
+    )
+    github_owner: str = Field(
+        default="",
+        description="GitHub organisation/user that owns the CI/CD repo",
+    )
+    github_cicd_repo: str = Field(
+        default="",
+        description="GitHub repo containing ecs-deploy.yml and ecs-activate.yml",
+    )
+    github_cicd_ref: str = Field(
+        default="dev",
+        description="Branch in the CI/CD repo to dispatch workflows against",
+    )
+    ecs_base_domain: str = Field(
+        default="",
+        description="Domain suffix for live ECS agent URLs e.g. codegen.example.com",
+    )
+    ecs_environment: str = Field(
+        default="",
+        description="Target ECS environment name e.g. devops18",
+    )
+    ecs_container_port: int = Field(
+        default=8000,
+        description="Port the agent container listens on",
+    )
+    ecs_cpu: int = Field(
+        default=1024,
+        description="ECS task CPU units (1024 = 1 vCPU)",
+    )
+    ecs_memory: int = Field(
+        default=2048,
+        description="ECS task memory in MiB",
+    )
+    ecs_desired_count: int = Field(
+        default=1,
+        description="Desired number of ECS task replicas",
+    )
+
     # Upload limits
     upload_max_files: int = Field(
         default=10,
