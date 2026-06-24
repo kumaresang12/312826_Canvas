@@ -135,6 +135,36 @@ class UpdateProjectResponse(BaseModel):
     project_id: UUID
 
 
+class ProjectJourneyInfo(BaseModel):
+    """Lightweight journey entry surfaced on the project detail response.
+
+    Visibility is enforced server-side: Project Owners see every journey
+    in the project (AC5), Editors and Members only see journeys they are
+    explicitly assigned to via JourneyCollaborator (AC6).
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    journey_id: UUID
+    status: Optional[str] = None
+    summary: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class ProjectPermissionsBlock(BaseModel):
+    """Caller-scoped role + capability flags injected into the project response.
+
+    The UI uses these flags to disable actions the caller's role cannot
+    perform.  Server-side enforcement of those actions still goes through
+    OPA on the relevant write endpoints — this block is advisory, never
+    the source of truth.
+    """
+
+    role: str
+    capabilities: dict[str, bool] = Field(default_factory=dict)
+
+
 class ProjectEntityResponse(BaseModel):
     """Complete project entity response for authorized users."""
 
@@ -156,6 +186,7 @@ class ProjectEntityResponse(BaseModel):
         default_factory=list,
         validation_alias=AliasChoices("chat_sessions", "chatSessions"),
     )
+    journeys: list[ProjectJourneyInfo] = Field(default_factory=list)
     models: list[str] = Field(default_factory=list)
     agent_selection_policy: Optional[str] = None
     attachments: list[dict] = Field(default_factory=list)
@@ -170,3 +201,4 @@ class ProjectEntityResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     deleted_at: Optional[datetime] = None
+    permissions: Optional[ProjectPermissionsBlock] = None
