@@ -78,6 +78,7 @@ import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useCanvasStore } from "../stores/useCanvasStore";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
+import { journeyIdFromLocationState } from "../hooks/sessionRouteParams";
 import Preview from "./Preview";
 import PreviewMarkdown from "./PreviewMarkdown";
 import ProjectConfigurationTabs from "./project-configuration/ProjectConfigurationTabs";
@@ -526,6 +527,8 @@ const Canvas: React.FC<CanvasProps> = ({
     projectConfigMode?: ProjectConfigPanelMode;
     projectId?: string;
     project_id?: string;
+    journey_ids?: string[] | string;
+    isViewTask?: boolean;
     isReadOnly?: boolean;
     chatType?: string;
     openAmsRemediateChat?: boolean;
@@ -533,6 +536,10 @@ const Canvas: React.FC<CanvasProps> = ({
     openAmsDashboard?: boolean;
     openDashboard?: boolean;
   } | null;
+  const navigationJourneyId = useMemo(
+    () => journeyIdFromLocationState(locationState),
+    [locationState],
+  );
   const isReadOnly = locationState?.isReadOnly === true;
   const activeSelectedAgent = useMemo(() => {
     if (!activeChatSessionId) return null;
@@ -2671,8 +2678,11 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? null)
-      : (sessionJourneyId ?? null);
+      ? (activeDocTabSessionSnapshot?.journeyId ??
+        sessionJourneyId ??
+        navigationJourneyId ??
+        null)
+      : (sessionJourneyId ?? navigationJourneyId ?? null);
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
@@ -2728,6 +2738,7 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [
     activeChatSessionId,
     sessionJourneyId,
+    navigationJourneyId,
     activeDocTabSessionSnapshot,
     hasActiveDocTabSessionSnapshot,
     sessionProjectId,

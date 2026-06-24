@@ -53,6 +53,7 @@ import {
   runResumeSession,
   type SessionInitResumeContext,
 } from "./sessionInitResume";
+import { journeyIdFromLocationState } from "./sessionRouteParams";
 import {
   type SessionSSECompleteContext,
   type SessionStreamingContext,
@@ -331,8 +332,6 @@ export const useSession = (
   const currentSessionIdRef = useRef<string | undefined>(undefined);
 
   // Extract route params (playground can be keyed by projectId or chatSessionId)
-  const journeyId =
-    params.journeyId || searchParams.get("journeyId") || undefined;
   const locationState = location.state as {
     sessionId?: string;
     initialMessage?: string;
@@ -340,15 +339,23 @@ export const useSession = (
     combinedUserMessage?: boolean;
     chatInitiator?: "home" | "new-tab" | "journey-page";
     projectId?: string;
-    journey_ids?: string[];
+    project_id?: string | null;
+    journey_ids?: string[] | string;
+    isViewTask?: boolean;
     model?: string;
     askMode?: boolean | null;
     isReadOnly?: boolean;
     templateId?: string;
   } | null;
+  const journeyId =
+    params.journeyId ||
+    searchParams.get("journeyId") ||
+    journeyIdFromLocationState(locationState) ||
+    undefined;
   const projectId =
     params.projectId ||
     locationState?.projectId ||
+    locationState?.project_id ||
     searchParams.get("projectId") ||
     undefined;
   const currentLocationKeyRef = useRef<string>("");

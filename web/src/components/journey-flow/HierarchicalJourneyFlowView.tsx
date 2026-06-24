@@ -40,6 +40,10 @@ import type {
 import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
 import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
 import { removeStep } from "../../utils/journeyFlowCrud";
+import {
+  getPrimaryAgentIdFromStep,
+  resolveJourneyStepBadgeStatus,
+} from "../../utils/journeyStepBadgeStatus";
 import { img } from "../../utils/assets";
 import HierarchicalJourneyFlowMode from "./HierarchicalJourneyFlowMode";
 import { useDragToPan } from "./useDragToPan";
@@ -1579,8 +1583,9 @@ const StepStatusBadge: React.FC<{
   status?: string;
   definitionStatus?: string;
   hasAgent?: boolean;
-}> = ({ status, definitionStatus }) => {
-  const ns = typeof status === "string" ? status.trim().toLowerCase() : "";
+  primaryAgentId?: string;
+}> = ({ status, definitionStatus, primaryAgentId }) => {
+  const ns = resolveJourneyStepBadgeStatus(status, primaryAgentId);
   const nds =
     typeof definitionStatus === "string"
       ? definitionStatus.trim().toLowerCase()
@@ -1861,6 +1866,9 @@ const StepItem: React.FC<StepItemProps> = ({
       | undefined) ??
     ((step as Record<string, unknown>).definitionStatus as string | undefined);
   const hasAgent = Boolean(step.agent?.name);
+  const primaryAgentId = getPrimaryAgentIdFromStep(
+    step as unknown as Record<string, unknown>,
+  );
 
   const statusText =
     effectiveStatus === "active" || effectiveStatus === "running"
@@ -2069,6 +2077,7 @@ const StepItem: React.FC<StepItemProps> = ({
             status={effectiveStatus}
             definitionStatus={definitionStatus}
             hasAgent={hasAgent}
+            primaryAgentId={primaryAgentId}
           />
           <MdExpandMore
             style={{ color: phaseStyles.primaryColor }}
@@ -2216,6 +2225,7 @@ const StepItem: React.FC<StepItemProps> = ({
           status={effectiveStatus}
           definitionStatus={definitionStatus}
           hasAgent={hasAgent}
+          primaryAgentId={primaryAgentId}
         />
         {/* Title row with collapse icon, drag handle and menu */}
         <div
@@ -3379,8 +3389,6 @@ interface JourneySectionReactFlowViewProps {
   isPanModeActive: boolean;
   zoomLevel: number;
   fitViewRequest: number;
-  minZoom: number;
-  maxZoom: number;
   phaseCardRefs: React.MutableRefObject<Record<string, HTMLDivElement | null>>;
   onToggleExpand: (phaseId: string) => void;
   onStepClick?: (
@@ -3422,8 +3430,6 @@ const JourneySectionReactFlowView: React.FC<
   isPanModeActive,
   zoomLevel,
   fitViewRequest,
-  minZoom,
-  maxZoom,
   phaseCardRefs,
   onToggleExpand,
   onStepClick,
@@ -6523,8 +6529,6 @@ const HierarchicalJourneyFlowView: React.FC<
           isPanModeActive={isPanModeActive}
           zoomLevel={zoomLevel}
           fitViewRequest={sectionFitViewRequest}
-          minZoom={MIN_ZOOM}
-          maxZoom={MAX_ZOOM}
           phaseCardRefs={phaseCardRefs}
           onToggleExpand={togglePhaseExpand}
           onStepClick={onStepClick}
