@@ -15,6 +15,10 @@ values:
   # ── From workflow environment ──────────────────────────────────────
   ENVIRONMENT:                    "env://ENVIRONMENT"
 
+  # ── From Github variables ──────────────────────────────────────
+  VITE_CANVAS_AMS_DASHBOARD:      "var://VITE_CANVAS_AMS_DASHBOARD"
+  VITE_CANVAS_EM_DASHBOARD:       "var://VITE_CANVAS_EM_DASHBOARD"
+  
 localDefaults:
   ENVIRONMENT_URL: "http://localhost:5173"
   VITE_KEYCLOAK_URL: "http://localhost:8080"
@@ -22,4 +26,6 @@ localDefaults:
   VITE_KEYCLOAK_CLIENT_ID: "construct-ui"
   VITE_USE_PKCE: "true"
   VITE_KEYCLOAK_IDENTITY_PROVIDER: "accenture-oidc"
+  VITE_CANVAS_AMS_DASHBOARD: "false"
+  VITE_CANVAS_EM_DASHBOARD: "false"
   ENVIRONMENT: "local"
