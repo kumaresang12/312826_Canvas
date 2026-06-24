@@ -3379,8 +3379,6 @@ interface JourneySectionReactFlowViewProps {
   isPanModeActive: boolean;
   zoomLevel: number;
   fitViewRequest: number;
-  minZoom: number;
-  maxZoom: number;
   phaseCardRefs: React.MutableRefObject<Record<string, HTMLDivElement | null>>;
   onToggleExpand: (phaseId: string) => void;
   onStepClick?: (
@@ -3422,8 +3420,6 @@ const JourneySectionReactFlowView: React.FC<
   isPanModeActive,
   zoomLevel,
   fitViewRequest,
-  minZoom,
-  maxZoom,
   phaseCardRefs,
   onToggleExpand,
   onStepClick,
@@ -6523,8 +6519,6 @@ const HierarchicalJourneyFlowView: React.FC<
           isPanModeActive={isPanModeActive}
           zoomLevel={zoomLevel}
           fitViewRequest={sectionFitViewRequest}
-          minZoom={MIN_ZOOM}
-          maxZoom={MAX_ZOOM}
           phaseCardRefs={phaseCardRefs}
           onToggleExpand={togglePhaseExpand}
           onStepClick={onStepClick}
