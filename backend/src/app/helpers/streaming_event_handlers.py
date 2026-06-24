@@ -3335,14 +3335,19 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             state["in_metadata"] = False
             buf = state.get("metadata_buffer", "")
             try:
-                fields = {
-                    match.group(1): match.group(2)
-                    for match in re.finditer(
-                        r'<field\s+[^>]*name="([^"]+)"[^>]*value="([^"]*)"[^>]*/?>',
-                        buf,
-                        flags=re.IGNORECASE,
-                    )
-                }
+                # Two-step parse to avoid ReDoS: first locate each complete <field .../> tag
+                # with a single [^>]* (no backtracking ambiguity), then extract name/value
+                # from the already-bounded tag string using simple, safe patterns.
+                _field_tag_re = re.compile(r"<field\b[^>]*(?:/>|>)", re.IGNORECASE)
+                _attr_name_re = re.compile(r'\bname="([^"]*)"', re.IGNORECASE)
+                _attr_value_re = re.compile(r'\bvalue="([^"]*)"', re.IGNORECASE)
+                fields: dict[str, str] = {}
+                for tag_match in _field_tag_re.finditer(buf):
+                    tag = tag_match.group(0)
+                    name_m = _attr_name_re.search(tag)
+                    value_m = _attr_value_re.search(tag)
+                    if name_m and value_m:
+                        fields[name_m.group(1)] = value_m.group(2)
                 fields_ci = {str(k).strip().lower(): v for k, v in fields.items()}
 
                 project_init_val = fields.get("ProjectInit") or fields_ci.get("projectinit")
