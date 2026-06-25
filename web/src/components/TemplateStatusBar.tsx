@@ -14,22 +14,12 @@ export interface TemplateContext {
   templateStatus: TemplateStatusBarStatus;
   creatorName?: string;
   createdAt?: string;
-  templateDescription?: string;
-  visibility?: string;
-  buyerPersona?: Array<{ group: string; cxo_level: string[]; vp_level: string[] }>;
-  role?: string[];
-  industry?: string[];
-  tags?: string[];
-  approverName?: string;
-  approverComments?: string;
 }
 
 interface TemplateStatusBarProps {
   context: TemplateContext;
   onWithdrawApproval?: () => void;
   onWithdrawRemoval?: () => void;
-  onEditTemplate?: () => void;
-  onViewDetails?: () => void;
 }
 
 const STATUS_CHIP_STYLES: Record<TemplateStatusBarStatus, string> = {
@@ -57,8 +47,6 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   context,
   onWithdrawApproval,
   onWithdrawRemoval,
-  onEditTemplate,
-  onViewDetails,
 }) => {
   const { templateName, templateStatus, creatorName, createdAt } = context;
   const chipStyle = STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
@@ -100,16 +88,11 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
               <span className="mx-1">·</span>
             </>
           )}
-          <span
-            className={onViewDetails ? "cursor-pointer underline" : "cursor-default opacity-50"}
-            onClick={onViewDetails}
-          >
-            View Details »
-          </span>
+          <span className="cursor-pointer underline">View Details »</span>
         </div>
       </div>
 
-      {/* Right: action button */}
+      {/* Right: withdraw button — white fill, dark border */}
       {withdrawAction?.handler && (
         <button
           type="button"
@@ -117,15 +100,6 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
           className="ml-6 shrink-0 px-4 py-2 rounded-lg bg-white border border-[#1a1a1a] text-[#1a1a1a] text-sm font-medium hover:bg-gray-50 transition-colors whitespace-nowrap"
         >
           {withdrawAction.label}
-        </button>
-      )}
-      {templateStatus === "Rejected" && onEditTemplate && (
-        <button
-          type="button"
-          onClick={onEditTemplate}
-          className="ml-6 shrink-0 px-4 py-2 rounded-lg bg-white border border-[#1a1a1a] text-[#1a1a1a] text-sm font-medium hover:bg-gray-50 transition-colors whitespace-nowrap"
-        >
-          Edit Template
         </button>
       )}
     </div>

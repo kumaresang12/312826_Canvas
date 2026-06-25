@@ -30,7 +30,6 @@ import {
 } from "react-icons/md";
 
 import AppTooltip from "../AppTooltip";
-import type { TemplateContext } from "../TemplateStatusBar";
 import type {
   StrategyFlowDocumentV3,
   StrategyFlowPhase,
@@ -68,7 +67,6 @@ import {
   useUpdateJourneyDraft,
   postHitlResponse,
   saveJourneyTemplate,
-  publishTemplateForReview,
   fetchJourneyTemplates,
   type SaveJourneyTemplateRequest,
 } from "@/api/session-api";
@@ -3065,8 +3063,6 @@ interface PublishTemplateDialogProps {
   isPublishing: boolean;
   isJourneyApproved: boolean;
   existingTemplateNames: string[];
-  readOnly?: boolean;
-  readOnlyData?: TemplateContext;
   onClose: () => void;
   onChange: (next: Partial<PublishTemplateFormState>) => void;
   onBack: () => void;
@@ -3141,26 +3137,12 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   isPublishing,
   isJourneyApproved,
   existingTemplateNames,
-  readOnly = false,
-  readOnlyData,
   onClose,
   onChange,
   onBack,
   onNext,
   onPublish,
 }) => {
-  const displayForm: PublishTemplateFormState = readOnly && readOnlyData
-    ? {
-        templateName: readOnlyData.templateName ?? "",
-        templateDescription: readOnlyData.templateDescription ?? "",
-        visibility: (readOnlyData.visibility as "private" | "public") ?? "private",
-        buyerPersona: (readOnlyData.buyerPersona ?? []).map((bp) => bp.group).filter(Boolean) as string[],
-        sellerPersona: readOnlyData.role ?? [],
-        industry: readOnlyData.industry ?? [],
-        adminUserId: "",
-        tags: readOnlyData.tags ?? [],
-      }
-    : form;
   const [openDropdown, setOpenDropdown] = useState<
     PublishTemplateMultiSelectField | "adminUser" | null
   >(null);
@@ -3194,7 +3176,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     label: string,
     options: string[],
   ) => {
-    const values = displayForm[field];
+    const values = form[field];
     const draftValues = dropdownDraftValues[field];
     const allValues = options.filter((option) => option !== "All");
     const isAllSelected =
@@ -3432,7 +3414,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60 p-4">
       <div className="flex h-[560px] w-full max-w-[960px] overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-2xl">
         <aside className="w-[220px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5">
-          {!readOnly && <h2 className="mb-6 text-base font-semibold text-[var(--color-text-default)]">Publish your template</h2>}
+          <h2 className="mb-6 text-base font-semibold text-[var(--color-text-default)]">Publish your template</h2>
           <div className="space-y-4">
             {PUBLISH_TEMPLATE_STEPS.map((candidateStep, idx) => {
               const candidateIdx = idx;
@@ -3461,7 +3443,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         <section className="flex min-w-0 flex-1 flex-col">
           <header className="flex items-center justify-between border-b border-[var(--color-border-default)] px-6 py-4">
             <h3 className="text-sm font-semibold text-[var(--color-text-default)]">
-              {readOnly ? "Template Details" : PUBLISH_TEMPLATE_STEP_LABELS[step]}
+              {PUBLISH_TEMPLATE_STEP_LABELS[step]}
             </h3>
             <button
               type="button"
@@ -3469,14 +3451,14 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
               onClick={onClose}
               aria-label="Close publish template dialog"
             >
-              ×
+              x
             </button>
           </header>
 
           <div
-            className={`flex-1 overflow-auto px-6 py-5 ${readOnly ? "pointer-events-none select-none" : ""}`}
+            className="flex-1 overflow-auto px-6 py-5"
             onClick={(e) => {
-              if (!readOnly && openDropdown !== null) {
+              if (openDropdown !== null) {
                 const target = e.target as HTMLElement;
                 if (!target.closest('[data-dropdown]')) {
                   setOpenDropdown(null);
@@ -3491,18 +3473,17 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   <input
                     type="text"
                     className={`h-11 rounded-lg border px-3 text-sm ${
-                      !readOnly && existingTemplateNames.some(
-                        (n) => n.toLowerCase() === displayForm.templateName.trim().toLowerCase(),
+                      existingTemplateNames.some(
+                        (n) => n.toLowerCase() === form.templateName.trim().toLowerCase(),
                       )
                         ? "border-red-400"
                         : "border-[var(--color-border-default)]"
-                    } ${readOnly ? "bg-[var(--color-bg-subtle)] cursor-default" : ""}`}
-                    value={displayForm.templateName}
+                    }`}
+                    value={form.templateName}
                     onChange={(event) => onChange({ templateName: event.target.value })}
-                    readOnly={readOnly}
                   />
-                  {!readOnly && existingTemplateNames.some(
-                    (n) => n.toLowerCase() === displayForm.templateName.trim().toLowerCase(),
+                  {existingTemplateNames.some(
+                    (n) => n.toLowerCase() === form.templateName.trim().toLowerCase(),
                   ) && (
                     <div className="flex items-center gap-1.5 text-xs text-red-500">
                       <span>⊘</span>
@@ -3513,10 +3494,11 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-medium text-[var(--color-text-muted)]">Description *</label>
                   <textarea
-                    className={`min-h-[110px] rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-sm ${readOnly ? "bg-[var(--color-bg-subtle)] cursor-default" : ""}`}
-                    value={displayForm.templateDescription}
-                    onChange={(event) => onChange({ templateDescription: event.target.value })}
-                    readOnly={readOnly}
+                    className="min-h-[110px] rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-sm"
+                    value={form.templateDescription}
+                    onChange={(event) =>
+                      onChange({ templateDescription: event.target.value })
+                    }
                   />
                 </div>
               </div>
@@ -3530,7 +3512,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     <button
                       type="button"
                       className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
-                        displayForm.visibility === "private"
+                        form.visibility === "private"
                           ? "border-[#bfc8d4] bg-[#ffffff]"
                           : "border-[var(--color-border-default)]"
                       }`}
@@ -3547,13 +3529,13 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                       </span>
                       <span
                         className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${
-                          displayForm.visibility === "private"
+                          form.visibility === "private"
                             ? "border-[#23243a]"
                             : "border-[#d3d7df]"
                         }`}
                         aria-hidden
                       >
-                        {displayForm.visibility === "private" ? (
+                        {form.visibility === "private" ? (
                           <span className="h-2.5 w-2.5 rounded-full bg-[#23243a]" />
                         ) : null}
                       </span>
@@ -3561,7 +3543,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     <button
                       type="button"
                       className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
-                        displayForm.visibility === "public"
+                        form.visibility === "public"
                           ? "border-[#bfc8d4] bg-[#ffffff]"
                           : "border-[var(--color-border-default)]"
                       }`}
@@ -3578,18 +3560,18 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                       </span>
                       <span
                         className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${
-                          displayForm.visibility === "public"
+                          form.visibility === "public"
                             ? "border-[#23243a]"
                             : "border-[#d3d7df]"
                         }`}
                         aria-hidden
                       >
-                        {displayForm.visibility === "public" ? (
+                        {form.visibility === "public" ? (
                           <span className="h-2.5 w-2.5 rounded-full bg-[#23243a]" />
                         ) : null}
                       </span>
                     </button>
-                    {displayForm.visibility === "public" && !isJourneyApproved && !readOnly && (
+                    {form.visibility === "public" && !isJourneyApproved && (
                       <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
                         <span className="mt-0.5 shrink-0">⊘</span>
                         <span>The journey plan must be <strong>Approved</strong> before publishing as a public template.</span>
@@ -3617,12 +3599,12 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   "Industry",
                   PUBLISH_TEMPLATE_INDUSTRY_OPTIONS,
                 )}
-                {displayForm.visibility === "public" && !readOnly && renderAdminUserDropdown()}
+                {form.visibility === "public" && renderAdminUserDropdown()}
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-medium text-[var(--color-text-muted)]">Tags</label>
                   <div className="rounded-lg border border-[var(--color-border-default)] p-3">
                     <div className="mb-2 flex flex-wrap gap-2">
-                      {displayForm.tags.map((tag) => (
+                      {form.tags.map((tag) => (
                         <span
                           key={tag}
                           className="inline-flex items-center rounded-md bg-[var(--color-bg-subtle)] px-2 py-1 text-xs"
@@ -3676,16 +3658,14 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
               Back
             </button>
             {isLastStep ? (
-              !readOnly && (
-                <button
-                  type="button"
-                  className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
-                  onClick={onPublish}
-                  disabled={isPublishing}
-                >
-                  {isPublishing ? "Publishing..." : "Publish"}
-                </button>
-              )
+              <button
+                type="button"
+                className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+                onClick={onPublish}
+                disabled={isPublishing}
+              >
+                {isPublishing ? "Publishing..." : "Publish"}
+              </button>
             ) : (
               <button
                 type="button"
@@ -4918,15 +4898,12 @@ const HierarchicalJourneyFlowView: React.FC<
   const [isPublishingTemplate, setIsPublishingTemplate] = useState(false);
   const isPublishingRef = useRef(false);
   const [isPublishTemplateDialogOpen, setIsPublishTemplateDialogOpen] = useState(false);
-  const [isTemplateDetailsReadOnly, setIsTemplateDetailsReadOnly] = useState(false);
-  const [readOnlyTemplateContext, setReadOnlyTemplateContext] = useState<TemplateContext | null>(null);
   const [isPublishTemplateSuccessDialogOpen, setIsPublishTemplateSuccessDialogOpen] = useState(false);
   const [publishedTemplateName, setPublishedTemplateName] = useState("");
   const [publishTemplateStep, setPublishTemplateStep] = useState<PublishTemplateStep>("description");
   const [adminUsers, setAdminUsers] = useState<UserItem[]>([]);
   const [isLoadingAdminUsers, setIsLoadingAdminUsers] = useState(false);
   const [existingTemplateNames, setExistingTemplateNames] = useState<string[]>([]);
-  const [resubmitTemplateId, setResubmitTemplateId] = useState<string | null>(null);
   const [publishTemplateForm, setPublishTemplateForm] = useState<PublishTemplateFormState>({
     templateName: "",
     templateDescription: "",
@@ -4988,7 +4965,6 @@ const HierarchicalJourneyFlowView: React.FC<
     }
 
     if (
-      !resubmitTemplateId &&
       existingTemplateNames.some(
         (n) => n.toLowerCase() === templateName.toLowerCase(),
       )
@@ -5070,27 +5046,8 @@ const HierarchicalJourneyFlowView: React.FC<
     isPublishingRef.current = true;
     setIsPublishingTemplate(true);
     try {
-      let templateId: string;
-      if (resubmitTemplateId) {
-        await publishTemplateForReview(
-          resubmitTemplateId,
-          publishTemplateForm.adminUserId || undefined,
-          approverUser?.name || approverUser?.email || undefined,
-          {
-            templateName: templateName,
-            templateDescription: templateDescription,
-            buyerPersona: publishTemplateForm.buyerPersona.map((group) => ({ group, cxo_level: [], vp_level: [] })),
-            role: publishTemplateForm.sellerPersona,
-            industry: publishTemplateForm.industry,
-            tags: publishTemplateForm.tags,
-          },
-        );
-        templateId = resubmitTemplateId;
-        setResubmitTemplateId(null);
-      } else {
-        const result = await saveJourneyTemplate(payload);
-        templateId = result.template_id;
-      }
+      const result = await saveJourneyTemplate(payload);
+      const templateId = result.template_id;
       setIsPublishTemplateDialogOpen(false);
       setPublishedTemplateName(templateName);
       setIsPublishTemplateSuccessDialogOpen(true);
@@ -5103,13 +5060,6 @@ const HierarchicalJourneyFlowView: React.FC<
             draftId,
             chatSessionId,
             projectId,
-            templateName: publishTemplateForm.templateName.trim() || journeyTitle?.trim(),
-            templateDescription: publishTemplateForm.templateDescription.trim(),
-            visibility: publishTemplateForm.visibility,
-            buyerPersona: publishTemplateForm.buyerPersona.map((group) => ({ group, cxo_level: [], vp_level: [] })),
-            role: publishTemplateForm.sellerPersona,
-            industry: publishTemplateForm.industry,
-            tags: publishTemplateForm.tags,
           },
         }),
       );
@@ -5134,9 +5084,6 @@ const HierarchicalJourneyFlowView: React.FC<
     journeyId,
     chatSessionId,
     projectId,
-    resubmitTemplateId,
-    adminUsers,
-    existingTemplateNames,
   ]);
 
   const handleGoToMyTemplates = useCallback(() => {
@@ -5168,27 +5115,6 @@ const HierarchicalJourneyFlowView: React.FC<
       setIsHeaderMenuOpen(false);
     }
   }, [isCollabChat]);
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const templateId = (e as CustomEvent<{ resubmitTemplateId?: string }>).detail?.resubmitTemplateId ?? null;
-      setResubmitTemplateId(templateId);
-    };
-    window.addEventListener("set-resubmit-template-id", handler);
-    return () => window.removeEventListener("set-resubmit-template-id", handler);
-  }, []);
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const ctx = (e as CustomEvent).detail as TemplateContext | null;
-      setReadOnlyTemplateContext(ctx ?? null);
-      setIsTemplateDetailsReadOnly(true);
-      setPublishTemplateStep("description");
-      setIsPublishTemplateDialogOpen(true);
-    };
-    window.addEventListener("open-template-details-dialog", handler);
-    return () => window.removeEventListener("open-template-details-dialog", handler);
-  }, []);
 
   useEffect(() => {
     if (!isPublishTemplateDialogOpen) return;
@@ -6776,9 +6702,7 @@ const HierarchicalJourneyFlowView: React.FC<
         isPublishing={isPublishingTemplate}
         isJourneyApproved={isJourneyApproved}
         existingTemplateNames={existingTemplateNames}
-        readOnly={isTemplateDetailsReadOnly}
-        readOnlyData={readOnlyTemplateContext ?? undefined}
-        onClose={() => { setIsPublishTemplateDialogOpen(false); setIsTemplateDetailsReadOnly(false); setReadOnlyTemplateContext(null); }}
+        onClose={() => setIsPublishTemplateDialogOpen(false)}
         onChange={handlePublishTemplateFormChange}
         onBack={handlePublishTemplateBackStep}
         onNext={handlePublishTemplateNextStep}

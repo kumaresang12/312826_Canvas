@@ -2825,7 +2825,6 @@ def get_journey_template_for_user(
             templates = template_result.all()
 
             # Resolve chat_id via: new_journey_id → JourneyChatSession → chat_id
-            # Only pick the creator's chat (not the approver's template-noedit session).
             new_journey_ids = [
                 t.new_journey_id for t in templates if t.new_journey_id is not None
             ]
@@ -2833,9 +2832,7 @@ def get_journey_template_for_user(
             if new_journey_ids:
                 chat_rows = session.exec(
                     select(JourneyChatSession.journey_id, JourneyChatSession.chat_id)
-                    .join(ChatSession, ChatSession.chat_id == JourneyChatSession.chat_id)
                     .where(JourneyChatSession.journey_id.in_(new_journey_ids))
-                    .where(ChatSession.type != "template-noedit")
                 ).all()
                 journey_chat_map = {str(row[0]): str(row[1]) for row in chat_rows}
 
@@ -3007,12 +3004,6 @@ def publish_template_for_review(
     tenant_id: str,
     approver_id: str | None = None,
     approver_name: str | None = None,
-    template_name: str | None = None,
-    template_description: str | None = None,
-    buyer_persona: list | None = None,
-    role: list[str] | None = None,
-    industry: list[str] | None = None,
-    tags: list[str] | None = None,
     access_token: str | None = None,
 ) -> dict:
     """Publish an existing template for admin review (PV-04 / PV-05).
@@ -3128,18 +3119,6 @@ def publish_template_for_review(
                 tmpl.approver_id = approver_id
             if approver_name:
                 tmpl.approver_name = approver_name
-            if template_name:
-                tmpl.template_name = template_name
-            if template_description:
-                tmpl.template_description = template_description
-            if buyer_persona is not None:
-                tmpl.buyer_persona = buyer_persona
-            if role is not None:
-                tmpl.role = role
-            if industry is not None:
-                tmpl.industry = industry
-            if tags is not None:
-                tmpl.tags = tags
             session.add(tmpl)
             session.commit()
             session.refresh(tmpl)

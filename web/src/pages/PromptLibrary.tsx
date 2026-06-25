@@ -288,7 +288,6 @@ type PromptLibraryCardItem = {
 type MyTemplateCardItem = PromptLibraryCardItem & {
   visibility: TemplateVisibility;
   status: TemplateStatus;
-  rawTemplate?: JourneyTemplateItem;
 };
 
 const getPromptCardChips = (item: PromptLibraryCardItem): string[] => {
@@ -415,7 +414,6 @@ const mapJourneyTemplateToMyTemplateCardItem = (
     ...base,
     visibility: mapTemplateVisibility(item.visibility),
     status: mapTemplateStatus(item.status),
-    rawTemplate: item,
   };
 };
 
@@ -1056,7 +1054,7 @@ const PromptLibrary: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeLibraryView, fetchParams, location.key]);
+  }, [activeLibraryView, fetchParams]);
 
   const activeRoleFilterCount =
     selectedSellerRoles.length === sellerRoles.length
@@ -1219,7 +1217,6 @@ const PromptLibrary: React.FC = () => {
       // templateContext is passed so the status bar renders at the bottom.
       if (prompt.variant === "journey" && prompt.chatId) {
         const asMyTemplate = prompt as Partial<MyTemplateCardItem>;
-        const raw = asMyTemplate.rawTemplate;
         const templateContext = asMyTemplate.status
           ? {
               templateId: prompt.templateId,
@@ -1227,14 +1224,6 @@ const PromptLibrary: React.FC = () => {
               templateStatus: asMyTemplate.status,
               creatorName: prompt.creatorName,
               createdAt: prompt.createdAt,
-              templateDescription: raw?.template_description,
-              visibility: raw?.visibility,
-              buyerPersona: raw?.buyer_persona,
-              role: raw?.role,
-              industry: raw?.industry,
-              tags: raw?.tags,
-              approverName: raw?.approver_name,
-              approverComments: raw?.approver_comments,
             }
           : undefined;
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {

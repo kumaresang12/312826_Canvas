@@ -1472,12 +1472,6 @@ async def api_publish_template_for_review(
             tenant_id=tenant_id,
             approver_id=request.approver_id if request else None,
             approver_name=request.approver_name if request else None,
-            template_name=request.template_name if request else None,
-            template_description=request.template_description if request else None,
-            buyer_persona=request.buyer_persona if request else None,
-            role=request.role if request else None,
-            industry=request.industry if request else None,
-            tags=request.tags if request else None,
             access_token=credentials.credentials if credentials else None,
         )
         return result
@@ -1687,14 +1681,6 @@ async def api_get_template_chat_session_type(
                 "template_status": tmpl.status,
                 "creator_name": tmpl.creator_name,
                 "created_at": tmpl.created_at.isoformat() if tmpl.created_at else None,
-                "template_description": tmpl.template_description,
-                "visibility": tmpl.visibility,
-                "buyer_persona": tmpl.buyer_persona,
-                "role": tmpl.role,
-                "industry": tmpl.industry,
-                "tags": tmpl.tags,
-                "approver_name": tmpl.approver_name,
-                "approver_comments": tmpl.approver_comments,
             }
 
         session_type = get_chat_session_type_for_journey(
@@ -1709,14 +1695,6 @@ async def api_get_template_chat_session_type(
             "template_status": tmpl.status,
             "creator_name": tmpl.creator_name,
             "created_at": tmpl.created_at.isoformat() if tmpl.created_at else None,
-            "template_description": tmpl.template_description,
-            "visibility": tmpl.visibility,
-            "buyer_persona": tmpl.buyer_persona,
-            "role": tmpl.role,
-            "industry": tmpl.industry,
-            "tags": tmpl.tags,
-            "approver_name": tmpl.approver_name,
-            "approver_comments": tmpl.approver_comments,
         }
 
     except HTTPException:
