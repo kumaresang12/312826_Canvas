@@ -37,6 +37,7 @@ import {
   useStrategyFlowStore,
   useTabContentStore,
 } from "../stores";
+import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import type { TabMetadataStore } from "../stores/useTabMetadataStore";
 import { useTabMetadataStore } from "../stores/useTabMetadataStore";
@@ -675,29 +676,29 @@ const Canvas: React.FC<CanvasProps> = ({
     });
 
   // Debug logging
-  useEffect(() => {
-    console.log("[Canvas] Journey state:", {
-      sessionJourneyId,
-      persistedJourneyId,
-      resolvedJourneyId,
-      hierarchicalDocument: hierarchicalDocument ? "present" : "null",
-      isHierarchicalLoading,
-      phasesCount: hierarchicalDocument?.phases?.length ?? 0,
-      isPendingBindingActiveTab,
-      isCanvasWorkspace,
-      isAskModeSession,
-      pendingChatBindingTab: !!pendingChatBindingTabRef.current,
-    });
-  }, [
-    sessionJourneyId,
-    persistedJourneyId,
-    resolvedJourneyId,
-    hierarchicalDocument,
-    isHierarchicalLoading,
-    isPendingBindingActiveTab,
-    isCanvasWorkspace,
-    isAskModeSession,
-  ]);
+  // useEffect(() => {
+  //   console.log("[Canvas] Journey state:", {
+  //     sessionJourneyId,
+  //     persistedJourneyId,
+  //     resolvedJourneyId,
+  //     hierarchicalDocument: hierarchicalDocument ? "present" : "null",
+  //     isHierarchicalLoading,
+  //     phasesCount: hierarchicalDocument?.phases?.length ?? 0,
+  //     isPendingBindingActiveTab,
+  //     isCanvasWorkspace,
+  //     isAskModeSession,
+  //     pendingChatBindingTab: !!pendingChatBindingTabRef.current,
+  //   });
+  // }, [
+  //   sessionJourneyId,
+  //   persistedJourneyId,
+  //   resolvedJourneyId,
+  //   hierarchicalDocument,
+  //   isHierarchicalLoading,
+  //   isPendingBindingActiveTab,
+  //   isCanvasWorkspace,
+  //   isAskModeSession,
+  // ]);
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -2386,6 +2387,12 @@ const Canvas: React.FC<CanvasProps> = ({
               : tab,
           ),
         );
+        // Notify the sidebar so its recent-chats list reflects the new title immediately.
+        useEntitySyncStore.getState().markChatUpdated({
+          chatId: targetChatSessionId,
+          title: titleStr,
+          kind: "renamed",
+        });
       }
       return;
     }
