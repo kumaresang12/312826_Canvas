@@ -15,9 +15,10 @@ WORKDIR /app
 # ═══════════════════════════════════════════════════════════════════════════
 # Dependencies stage
 #
-# construct-ui is a member of the repo root pnpm workspace.
-# Copy manifest files for all workspace members so the root lock file
-# resolves cleanly (vscode-fork omitted — same pattern as web/Dockerfile).
+# construct-ui is a member of the root pnpm workspace (pnpm-workspace.yaml
+# lists "construct-ui" and "construct-ui/packages/*"). A single pnpm install
+# at the workspace root installs deps for all workspace members, including
+# construct-ui's devDeps (vite etc), creating per-package node_modules/.
 # ═══════════════════════════════════════════════════════════════════════════
 
 FROM base AS dependencies

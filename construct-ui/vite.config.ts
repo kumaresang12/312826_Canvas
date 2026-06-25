@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import federation from '@originjs/vite-plugin-federation';
 import { resolve, dirname, join, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -50,38 +51,34 @@ function legacyAuthShim() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// stub-federation-remotes
+// Module Federation (MF v1) — temporary bridge for Enterprise Memory
 //
-// web/ uses @originjs/vite-plugin-federation to load micro-frontends at runtime
-// (e.g. canvasEmWeb/EnterpriseMemoryAdminApp). That plugin is only present in
-// web's own Vite config. When construct-ui hosts web source files, any dynamic
-// import('canvasEmWeb/...') in web/src/micro-frontends/registry.ts would fail
-// to resolve — blocking Vite's transformation of the whole JourneyPage chunk.
+// Enterprise Memory is deployed independently at /riai/canvas-em-web/ and
+// builds with @originjs/vite-plugin-federation (MF v1). This config makes
+// construct-ui a MF v1 host so import('canvasEmWeb/EnterpriseMemoryAdminApp')
+// in web/src/micro-frontends/registry.ts resolves to the real remote at runtime.
 //
-// This plugin intercepts any `remoteName/module` import that matches a known
-// federation remote and returns a no-op stub so the rest of the module graph
-// resolves cleanly. The enterprise-memory-admin feature simply won't render in
-// construct-ui (expected — that micro-frontend is developed separately).
+// Same-origin path: works on every environment without a per-environment rebuild.
+//
+// TEMPORARY — remove when the full federation migration is complete:
+// See docs/specs/EnterpriseMemory-Federation-Migration-Spec.md
 // ─────────────────────────────────────────────────────────────────────────────
-const FEDERATION_REMOTES = ['canvasEmWeb'];
-function stubFederationRemotes() {
-  return {
-    name: 'stub-federation-remotes',
-    enforce: 'pre' as const,
-    resolveId(id: string) {
-      if (FEDERATION_REMOTES.some((r) => id === r || id.startsWith(r + '/'))) {
-        return '\0virtual:federation-stub:' + id;
-      }
-      return null;
+const federationPlugin = federation({
+  name: 'construct-ui',
+  filename: 'remoteEntry.js',
+  remotes: {
+    canvasEmWeb: {
+      external: process.env.VITE_MF_CANVASEMWEB_REMOTE_URL || '/riai/canvas-em-web/assets/remoteEntry.js',
+      externalType: 'url',
+      format: 'esm',
+      from: 'vite',
     },
-    load(id: string) {
-      if (id.startsWith('\0virtual:federation-stub:')) {
-        return 'export default function FederatedStub() { return null; }\nexport { FederatedStub };';
-      }
-      return null;
-    },
-  };
-}
+  },
+  shared: {
+    react:       { singleton: true, requiredVersion: '^18.3.0', eager: true },
+    'react-dom': { singleton: true, requiredVersion: '^18.3.0', eager: true },
+  },
+});
 
 function bundleBuckets() {
   function classify(id) {
@@ -114,7 +111,7 @@ function bundleBuckets() {
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [stubFederationRemotes(), legacyAuthShim(), react(), bundleBuckets()],
+  plugins: [federationPlugin, legacyAuthShim(), react(), bundleBuckets()],
   resolve: {
     alias: {
       // RIAI framework (the product's dependency) — from sibling source.
@@ -161,6 +158,7 @@ export default defineConfig({
     },
   },
   build: {
+    target: 'esnext',
     manifest: true,
     modulePreload: false,
     commonjsOptions: {

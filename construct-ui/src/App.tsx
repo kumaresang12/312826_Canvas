@@ -26,6 +26,7 @@ const baseUrl = import.meta.env.BASE_URL ?? '/';
 const routerBasename = baseUrl === '/' ? undefined : baseUrl.replace(/\/$/, '');
 
 export function App() {
+  console.log('[App] routerBasename:', routerBasename, 'showDevPanel:', showDevPanel);
   return (
     <ThemeProvider initialTenant="default" initialMode="light">
       {/* auth: don't auto-bounce to SSO — let the legacy app show its own "Login with SSO"
@@ -34,6 +35,7 @@ export function App() {
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
       <CanvasProvider
         branding={{ appName: 'Reinvention AI' }}
+        splash={<></>}
         auth={{
           autoLogin: false,
           loginPath: '/',

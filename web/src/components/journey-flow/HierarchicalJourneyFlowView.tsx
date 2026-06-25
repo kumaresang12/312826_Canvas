@@ -40,6 +40,10 @@ import type {
 import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
 import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
 import { removeStep } from "../../utils/journeyFlowCrud";
+import {
+  getPrimaryAgentIdFromStep,
+  resolveJourneyStepBadgeStatus,
+} from "../../utils/journeyStepBadgeStatus";
 import { img } from "../../utils/assets";
 import HierarchicalJourneyFlowMode from "./HierarchicalJourneyFlowMode";
 import { useDragToPan } from "./useDragToPan";
@@ -489,16 +493,12 @@ function buildDraftAfterStepAdd(
 
       const newStep = {
         id: nextStepId,
-        subPhaseId,
-        phaseId: matchedPhaseId ?? phaseId,
-        parentStepId: null,
         title: normalizedTitle,
         description: normalizedDescription,
+        phaseId: matchedPhaseId ?? phaseId,
+        subPhaseId,
         order: nextStepOrderWithinSubPhase,
-        status: "pending",
-        stepType: "task",
-        definitionStatus: "draft",
-      };
+      } as unknown as StrategyFlowStep;
 
       const reorderedSteps = [
         ...currentSteps.slice(0, insertAtIndex),
@@ -569,7 +569,75 @@ function buildDraftAfterStepAdd(
   return {
     ...draft,
     phases: nextPhases,
-    steps: nextFlatSteps,
+    steps: nextFlatSteps as unknown as typeof draft.steps,
+  };
+}
+
+function buildDraftPayloadForNewlyAddedSteps(
+  previousDraft: StrategyFlowDocument,
+  nextDraft: StrategyFlowDocument,
+): StrategyFlowDocument {
+  const previousStepIds = new Set<string>(
+    (previousDraft.steps ?? [])
+      .map((step) => (typeof step.id === "string" ? step.id : null))
+      .filter((id): id is string => id !== null),
+  );
+
+  const newlyAddedStepIds = new Set<string>(
+    (nextDraft.steps ?? [])
+      .map((step) => (typeof step.id === "string" ? step.id : null))
+      .filter((id): id is string => id !== null)
+      .filter((id) => !previousStepIds.has(id)),
+  );
+
+  if (newlyAddedStepIds.size === 0) {
+    return nextDraft;
+  }
+
+  const sanitizeStep = (step: Record<string, unknown>): Record<string, unknown> => ({
+    title: (step.title as string) ?? "",
+    description: (step.description as string) ?? "",
+    phaseId: (step.phaseId as string) ?? "",
+    subPhaseId: (step.subPhaseId as string) ?? "",
+    order: (step.order as number) ?? 0,
+  });
+
+  return {
+    ...nextDraft,
+    steps: (nextDraft.steps ?? []).map((step) => {
+      if (!step || typeof step !== "object") return step;
+      if (!newlyAddedStepIds.has(step.id)) return step;
+      return sanitizeStep(step as Record<string, unknown>) as unknown as typeof step;
+    }),
+    phases: (nextDraft.phases ?? []).map((phase) => {
+      const phaseRecord = phase as StrategyFlowDocument["phases"][number] & {
+        subPhases?: Array<Record<string, unknown>>;
+      };
+
+      if (!Array.isArray(phaseRecord.subPhases)) {
+        return phase;
+      }
+
+      return {
+        ...phase,
+        subPhases: phaseRecord.subPhases.map((subPhase) => {
+          const subPhaseSteps = Array.isArray(subPhase.steps)
+            ? (subPhase.steps as Array<Record<string, unknown>>)
+            : [];
+
+          return {
+            ...subPhase,
+            steps: subPhaseSteps.map((step) => {
+              const stepId = typeof step.id === "string" ? step.id : null;
+              if (!stepId || !newlyAddedStepIds.has(stepId)) {
+                return step;
+              }
+              return sanitizeStep(step);
+            }),
+          };
+        }),
+      };
+    }),
   };
 }
 
@@ -1515,8 +1583,9 @@ const StepStatusBadge: React.FC<{
   status?: string;
   definitionStatus?: string;
   hasAgent?: boolean;
-}> = ({ status, definitionStatus }) => {
-  const ns = typeof status === "string" ? status.trim().toLowerCase() : "";
+  primaryAgentId?: string;
+}> = ({ status, definitionStatus, primaryAgentId }) => {
+  const ns = resolveJourneyStepBadgeStatus(status, primaryAgentId);
   const nds =
     typeof definitionStatus === "string"
       ? definitionStatus.trim().toLowerCase()
@@ -1786,13 +1855,20 @@ const StepItem: React.FC<StepItemProps> = ({
   const hasSubSteps = false;
 
   // Resolve live execution status (overrides static status during execution)
-  const effectiveStatus = liveStatusByStepId.get(step.id) ?? step.status;
+  const stepStatus =
+    typeof step.status === "string" && step.status.trim().length > 0
+      ? step.status
+      : "pending";
+  const effectiveStatus = liveStatusByStepId.get(step.id) ?? stepStatus;
   const definitionStatus =
     ((step as Record<string, unknown>).definition_status as
       | string
       | undefined) ??
     ((step as Record<string, unknown>).definitionStatus as string | undefined);
   const hasAgent = Boolean(step.agent?.name);
+  const primaryAgentId = getPrimaryAgentIdFromStep(
+    step as unknown as Record<string, unknown>,
+  );
 
   const statusText =
     effectiveStatus === "active" || effectiveStatus === "running"
@@ -2001,6 +2077,7 @@ const StepItem: React.FC<StepItemProps> = ({
             status={effectiveStatus}
             definitionStatus={definitionStatus}
             hasAgent={hasAgent}
+            primaryAgentId={primaryAgentId}
           />
           <MdExpandMore
             style={{ color: phaseStyles.primaryColor }}
@@ -2148,6 +2225,7 @@ const StepItem: React.FC<StepItemProps> = ({
           status={effectiveStatus}
           definitionStatus={definitionStatus}
           hasAgent={hasAgent}
+          primaryAgentId={primaryAgentId}
         />
         {/* Title row with collapse icon, drag handle and menu */}
         <div
@@ -3311,8 +3389,6 @@ interface JourneySectionReactFlowViewProps {
   isPanModeActive: boolean;
   zoomLevel: number;
   fitViewRequest: number;
-  minZoom: number;
-  maxZoom: number;
   phaseCardRefs: React.MutableRefObject<Record<string, HTMLDivElement | null>>;
   onToggleExpand: (phaseId: string) => void;
   onStepClick?: (
@@ -3354,8 +3430,6 @@ const JourneySectionReactFlowView: React.FC<
   isPanModeActive,
   zoomLevel,
   fitViewRequest,
-  minZoom,
-  maxZoom,
   phaseCardRefs,
   onToggleExpand,
   onStepClick,
@@ -4673,8 +4747,26 @@ const HierarchicalJourneyFlowView: React.FC<
         // currentDocument re-triggers React Flow layout without new content,
         // which caused section nodes to stick at visibility:hidden. Content
         // edits that keep the same step count are applied via in-view CRUD.
+        // Exception: allow updates when step IDs have changed (e.g. backend
+        // assigned real UUIDs to locally-created draft steps), so that step
+        // node clicks pass the correct ID to the panel open/cleanup logic.
         if (prevStepCount > 0 && prevStepCount === nextStepCount) {
-          return previous;
+          const prevStepIds = new Set(
+            (previous?.phases ?? []).flatMap((p) =>
+              (p.subPhases ?? []).flatMap((sp) =>
+                (sp.steps ?? []).map((s) => s.id).filter(Boolean),
+              ),
+            ),
+          );
+          const nextStepIds = (next?.phases ?? []).flatMap((p) =>
+            (p.subPhases ?? []).flatMap((sp) =>
+              (sp.steps ?? []).map((s) => s.id).filter(Boolean),
+            ),
+          );
+          const hasIdChanges = nextStepIds.some((id) => id && !prevStepIds.has(id));
+          if (!hasIdChanges) {
+            return previous;
+          }
         }
         return next;
       });
@@ -5645,7 +5737,7 @@ const HierarchicalJourneyFlowView: React.FC<
       setStatusByUuid(currentStartedStepKey, "active");
     }
 
-    const sortedPhases = [...document.phases].sort(
+    const sortedPhases = [...currentDocument.phases].sort(
       (a, b) =>
         (a.layout?.columnIndex ?? a.order ?? 0) -
         (b.layout?.columnIndex ?? b.order ?? 0),
@@ -5665,9 +5757,9 @@ const HierarchicalJourneyFlowView: React.FC<
           const subSteps = step.subSteps ?? [];
           const isContainer =
             step.stepType === "container" && subSteps.length > 0;
-          const stepUuid = (step as { stepUuid?: string }).stepUuid;
-          const stepStatusFromUuid = stepUuid
-            ? statusByUuid.get(stepUuid)
+          // Match by step.id == event step_uuid (primary) then fall back to step-N key
+          const stepStatusFromUuid = step.id
+            ? statusByUuid.get(step.id)
             : undefined;
 
           if (!isContainer) {
@@ -5686,9 +5778,9 @@ const HierarchicalJourneyFlowView: React.FC<
             for (const subStep of subSteps) {
               globalStepIndex++;
               const childKey = `step-${globalStepIndex}`;
-              const subStepUuid = (subStep as { stepUuid?: string }).stepUuid;
-              const childStatusFromUuid = subStepUuid
-                ? statusByUuid.get(subStepUuid)
+              // Match by subStep.id == event step_uuid (primary) then fall back to step-N key
+              const childStatusFromUuid = subStep.id
+                ? statusByUuid.get(subStep.id)
                 : undefined;
               if (childStatusFromUuid) {
                 statusMap.set(subStep.id, childStatusFromUuid);
@@ -5856,10 +5948,32 @@ const HierarchicalJourneyFlowView: React.FC<
       const previousDoc = currentDocument;
 
       try {
-        const flatDraft =
-          storeDocument && (storeDocument.phases?.length ?? 0) > 0
-            ? (storeDocument as StrategyFlowDocument)
-            : ((await getJourneyDraft(journeyId)) as StrategyFlowDocument);
+        // Always derive flatDraft from currentDocument (the optimistic display state)
+        // rather than storeDocument. After a PUT, useUpdateJourneyDraft refetches the
+        // draft and overwrites storeDocument with backend data. The backend can return
+        // phases where newly-added steps are absent (only in the flat steps array),
+        // so using storeDocument as the anchor-lookup base causes the next insertion
+        // to fall back to "append at end" instead of the requested position.
+        const flatStepsFromCurrentDoc = (currentDocument.phases ?? []).flatMap(
+          (p) =>
+            (
+              (p as unknown as { subPhases?: StrategyFlowSubPhase[] }).subPhases ?? []
+            ).flatMap((sp) =>
+              (sp.steps ?? []).map((s) => ({
+                ...s,
+                phaseId: p.id,
+                subPhaseId: sp.id,
+              })),
+            ),
+        );
+        const flatDraft = {
+          phases: currentDocument.phases as unknown as StrategyFlowDocument["phases"],
+          steps: flatStepsFromCurrentDoc,
+          edges: currentDocument.edges ?? [],
+          workflow: currentDocument.workflow ?? { id: "", title: "" },
+          execution: currentDocument.execution,
+          journey_description: currentDocument.journey_description,
+        } as unknown as StrategyFlowDocument;
         const nextDraft = buildDraftAfterStepAdd(
           flatDraft,
           {
@@ -5881,9 +5995,11 @@ const HierarchicalJourneyFlowView: React.FC<
         });
         setCurrentDocument(nextDoc);
 
+        const payloadDraft = buildDraftPayloadForNewlyAddedSteps(flatDraft, nextDraft);
+
         await updateJourneyDraft(
           journeyId,
-          nextDraft as unknown as Record<string, unknown>,
+          payloadDraft as unknown as Record<string, unknown>,
           undefined,
           draftStreamHandlers ?? undefined,
         );
@@ -5899,8 +6015,6 @@ const HierarchicalJourneyFlowView: React.FC<
     [
       journeyId,
       currentDocument,
-      storeDocument,
-      getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
       onDraftUpdated,
@@ -6415,8 +6529,6 @@ const HierarchicalJourneyFlowView: React.FC<
           isPanModeActive={isPanModeActive}
           zoomLevel={zoomLevel}
           fitViewRequest={sectionFitViewRequest}
-          minZoom={MIN_ZOOM}
-          maxZoom={MAX_ZOOM}
           phaseCardRefs={phaseCardRefs}
           onToggleExpand={togglePhaseExpand}
           onStepClick={onStepClick}

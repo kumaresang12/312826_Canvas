@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.api.exceptions import AppException, DatabaseError
+from app.api.exceptions import AppException, DatabaseError, ForbiddenError, NotFoundError
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
     ChatCollaborationInfo,
@@ -41,6 +41,10 @@ from app.services.chat_service import (
 from app.helpers.conversation_helpers import get_conversation_history_with_raw_content
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.project_context_service import get_chat_history_boundary
+from app.services.project_authorization_service import (
+    ProjectAuthorizationService,
+    ProjectPermission,
+)
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
@@ -134,12 +138,9 @@ def _prepare_message_for_ih_with_optional_project_context(
     if not project_context:
         return user_message, "empty_project_context"
 
-    resolved_project_id = (
-        project_id if isinstance(project_id, UUID) else UUID(str(project_id))
-    )
     _log_project_context_message(
         chat_id=chat_id,
-        project_id=resolved_project_id,
+        project_id=project_id,
         tenant_id=tenant_id,
         user_id=user_id,
         project_context=project_context,
@@ -172,6 +173,28 @@ async def create_chat_session_handler(
     try:
         # Extract and validate access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        # AC4 + AC7 + AC8: when linking a new session to a project, require an
+        # active project-scope membership that grants session creation. Non-members
+        # receive a 404 so the project's existence is not disclosed.
+        if payload and payload.project_id:
+            try:
+                ProjectAuthorizationService.require_permission(
+                    tenant_id=tenant_id,
+                    project_id=payload.project_id,
+                    user_id=user_id,
+                    permission=ProjectPermission.SESSION_CREATE,
+                )
+            except NotFoundError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Project not found",
+                ) from exc
+            except ForbiddenError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=exc.message,
+                ) from exc
 
         # Create new DB chat_session row with project_id as NULL and default status
         row = create_chat_session(
@@ -833,15 +856,14 @@ async def stream_chat_handler(
         # Build the message to persist, including CHAT_CONTEXT when new docs are present.
         message_to_log = payload.message
         if doc_context_block:
-            message_to_log = (
-                f"{payload.message}\n\n{doc_context_block}"
-                if payload.message.strip()
-                else f"Here is the document for reference. {doc_context_block}"
-            )
-            # Also append to message_to_send so IH receives it on this turn.
             message_to_send = (
                 f"{message_to_send}\n\n{doc_context_block}"
                 if message_to_send.strip()
+                else f"Here is the document for reference. {doc_context_block}"
+            )
+            message_to_log = (
+                f"{payload.message}\n\n{doc_context_block}"
+                if payload.message.strip()
                 else f"Here is the document for reference. {doc_context_block}"
             )
 

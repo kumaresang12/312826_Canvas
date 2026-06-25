@@ -116,11 +116,19 @@ export class BffCookieAdapter implements AuthAdapter {
    * unauthenticated user hits the app (production), preserving where to return.
    */
   login(returnTo?: string): void {
-    const target =
-      returnTo ??
-      (typeof window !== 'undefined'
-        ? `${window.location.pathname}${window.location.search}${window.location.hash}`
-        : '/');
+    const target = returnTo ?? (() => {
+      if (typeof window === 'undefined') return '/';
+      const { pathname, search, hash } = window.location;
+      // Strip the app base path so return_to is relative to the app root.
+      // The BFF reconstructs the full URL as: frontend_origin + return_to.
+      // Without stripping, a base of /riai/canvas-web produces the double path
+      // /riai/canvas-web/riai/canvas-web after the SSO redirect.
+      const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+      const appRelative = base && pathname.startsWith(base)
+        ? pathname.slice(base.length) || '/'
+        : pathname;
+      return `${appRelative}${search}${hash}`;
+    })();
     redirectToSsoLogin(target || '/');
   }
 

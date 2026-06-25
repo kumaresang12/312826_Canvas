@@ -78,6 +78,8 @@ import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useCanvasStore } from "../stores/useCanvasStore";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
+import { journeyIdFromLocationState } from "../hooks/sessionRouteParams";
+import { useJourneyExecutionReconnect } from "../hooks/useJourneyExecutionReconnect";
 import Preview from "./Preview";
 import PreviewMarkdown from "./PreviewMarkdown";
 import ProjectConfigurationTabs from "./project-configuration/ProjectConfigurationTabs";
@@ -442,7 +444,6 @@ const Canvas: React.FC<CanvasProps> = ({
   const stepSelectionCounterRef = useRef(0);
   const isRestoringStepPanelRef = useRef(false);
   const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
-  const fetchedJourneyTimingIdsRef = useRef<Set<string>>(new Set());
   const autoReloadedJourneyKeyRef = useRef<string | null>(null);
   const dragStartRef = useRef<
     | { panel: "content"; y: number; heightVh: number }
@@ -526,6 +527,8 @@ const Canvas: React.FC<CanvasProps> = ({
     projectConfigMode?: ProjectConfigPanelMode;
     projectId?: string;
     project_id?: string;
+    journey_ids?: string[] | string;
+    isViewTask?: boolean;
     isReadOnly?: boolean;
     chatType?: string;
     openAmsRemediateChat?: boolean;
@@ -533,6 +536,10 @@ const Canvas: React.FC<CanvasProps> = ({
     openAmsDashboard?: boolean;
     openDashboard?: boolean;
   } | null;
+  const navigationJourneyId = useMemo(
+    () => journeyIdFromLocationState(locationState),
+    [locationState],
+  );
   const isReadOnly = locationState?.isReadOnly === true;
   const activeSelectedAgent = useMemo(() => {
     if (!activeChatSessionId) return null;
@@ -2176,35 +2183,15 @@ const Canvas: React.FC<CanvasProps> = ({
     return journeyTimingById[resolvedJourneyId] ?? null;
   }, [journeyTimingById, resolvedJourneyId]);
 
-  // Fetch journey timing once right after draft-backed journey is available in canvas.
-  useEffect(() => {
-    if (!resolvedJourneyId || !hierarchicalDocument) return;
-    if (fetchedJourneyTimingIdsRef.current.has(resolvedJourneyId)) return;
-
-    fetchedJourneyTimingIdsRef.current.add(resolvedJourneyId);
-
-    let cancelled = false;
-    void (async () => {
-      try {
-        const timing = await getJourneyExecutionTiming(resolvedJourneyId);
-        if (cancelled) return;
-        setJourneyTimingById((prev) => ({
-          ...prev,
-          [resolvedJourneyId]: timing,
-        }));
-      } catch {
-        if (cancelled) return;
-        setJourneyTimingById((prev) => ({
-          ...prev,
-          [resolvedJourneyId]: null,
-        }));
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [getJourneyExecutionTiming, hierarchicalDocument, resolvedJourneyId]);
+  // Fetch journey timing once and reconnect to any in-flight IH stream.
+  useJourneyExecutionReconnect({
+    journeyId: resolvedJourneyId,
+    activeChatSessionId,
+    ready: !!hierarchicalDocument,
+    onTimingFetched: (id, timing) => {
+      setJourneyTimingById((prev) => ({ ...prev, [id]: timing }));
+    },
+  });
 
   // Re-fetch journey timing when execution completes so the timer shows final elapsed time.
   useEffect(() => {
@@ -2670,8 +2657,11 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? null)
-      : (sessionJourneyId ?? null);
+      ? (activeDocTabSessionSnapshot?.journeyId ??
+        sessionJourneyId ??
+        navigationJourneyId ??
+        null)
+      : (sessionJourneyId ?? navigationJourneyId ?? null);
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
@@ -2727,6 +2717,7 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [
     activeChatSessionId,
     sessionJourneyId,
+    navigationJourneyId,
     activeDocTabSessionSnapshot,
     hasActiveDocTabSessionSnapshot,
     sessionProjectId,

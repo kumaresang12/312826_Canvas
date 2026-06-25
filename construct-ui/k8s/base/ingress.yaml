@@ -1,7 +1,7 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: construct-ui
+  name: canvas-web
   namespace: canvas
   labels:
     app.kubernetes.io/name: construct-ui
@@ -35,8 +35,8 @@ spec:
     # - host: canvas.example.com  # Replace with your domain
     - http:
         paths:
-          - path: /riai/construct-ui(/|$)(.*)
-            pathType: Prefix
+          - path: /riai/canvas-web(/|$)(.*)
+            pathType: ImplementationSpecific
             backend:
               service:
                 name: construct-ui

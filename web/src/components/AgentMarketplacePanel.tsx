@@ -197,6 +197,27 @@ const normalizeUserCount = (value: number | string | undefined): number => {
   return 0;
 };
 
+const normalizeSimilarAgentRefs = (value: unknown): number[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item) => {
+      if (typeof item === "number" && Number.isInteger(item)) {
+        return item;
+      }
+      if (typeof item === "string") {
+        const parsed = Number.parseInt(item.trim(), 10);
+        if (Number.isInteger(parsed)) {
+          return parsed;
+        }
+      }
+      return null;
+    })
+    .filter((item): item is number => item !== null);
+};
+
 type MarketplaceAgentRecordWithMetadata = Record<string, unknown> &
   MarketplaceAgentRecord & {
     catalogPolicies?: {
@@ -400,17 +421,7 @@ const toMarketplaceAgents = (
         ),
         price: typeof price === "string" ? price : agent.cost?.trim() || "FREE",
         isInstalled: status === "installed" || rawAgent.isInstalled === true,
-        similarAgents: Array.isArray(similar)
-          ? similar.filter(
-              (serial: unknown) =>
-                typeof serial === "number" && Number.isInteger(serial),
-            )
-          : Array.isArray(agent.similarAgents)
-            ? agent.similarAgents.filter(
-                (serial: unknown) =>
-                  typeof serial === "number" && Number.isInteger(serial),
-              )
-            : [],
+        similarAgents: normalizeSimilarAgentRefs(similar),
         details: {
           stepName,
           description:
@@ -1394,12 +1405,8 @@ const AgentMarketplacePanel: FC<{
       return [];
     }
 
-    const sourceAgentRecord = marketplaceAgentsData.find(
-      (agent) => agent.serialNumber === selectedAgent.serialNumber,
-    );
-    const sourceSimilarSerials = Array.isArray(sourceAgentRecord?.similarAgents)
-      ? sourceAgentRecord.similarAgents
-      : [];
+    const selectedSerialNumber = selectedAgent.serialNumber;
+    const sourceSimilarSerials = selectedAgent.similarAgents;
 
     const bySerial = new Map(
       marketplaceAgents.map((agent) => [agent.serialNumber, agent]),
@@ -1410,7 +1417,7 @@ const AgentMarketplacePanel: FC<{
       (acc, serialNumber) => {
         if (
           seenSerials.has(serialNumber) ||
-          serialNumber === selectedAgent.serialNumber
+          serialNumber === selectedSerialNumber
         ) {
           return acc;
         }

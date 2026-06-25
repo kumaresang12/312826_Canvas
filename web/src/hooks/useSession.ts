@@ -53,6 +53,7 @@ import {
   runResumeSession,
   type SessionInitResumeContext,
 } from "./sessionInitResume";
+import { journeyIdFromLocationState } from "./sessionRouteParams";
 import {
   type SessionSSECompleteContext,
   type SessionStreamingContext,
@@ -331,8 +332,6 @@ export const useSession = (
   const currentSessionIdRef = useRef<string | undefined>(undefined);
 
   // Extract route params (playground can be keyed by projectId or chatSessionId)
-  const journeyId =
-    params.journeyId || searchParams.get("journeyId") || undefined;
   const locationState = location.state as {
     sessionId?: string;
     initialMessage?: string;
@@ -340,15 +339,23 @@ export const useSession = (
     combinedUserMessage?: boolean;
     chatInitiator?: "home" | "new-tab" | "journey-page";
     projectId?: string;
-    journey_ids?: string[];
+    project_id?: string | null;
+    journey_ids?: string[] | string;
+    isViewTask?: boolean;
     model?: string;
     askMode?: boolean | null;
     isReadOnly?: boolean;
     templateId?: string;
   } | null;
+  const journeyId =
+    params.journeyId ||
+    searchParams.get("journeyId") ||
+    journeyIdFromLocationState(locationState) ||
+    undefined;
   const projectId =
     params.projectId ||
     locationState?.projectId ||
+    locationState?.project_id ||
     searchParams.get("projectId") ||
     undefined;
   const currentLocationKeyRef = useRef<string>("");
@@ -1102,7 +1109,20 @@ export const useSession = (
         session.metadata?.historyAgentValue === "Agent"
           ? session.metadata.historyAgentValue
           : null,
-      boundaryMessageId: session.boundaryMessageId ?? null,
+      // Prefer the store's current boundaryMessageId over session.boundaryMessageId.
+      // ChatPanel calls setBoundaryMessageId() directly to add/remove context; that
+      // updates the store but not the session object. If the store already has a value
+      // (including null set explicitly via remove), use it. Only fall back to
+      // session.boundaryMessageId when the store entry doesn't exist yet (first load).
+      boundaryMessageId: (() => {
+        const storeEntry = useTabContentStore.getState().contentByChatId[session.sessionId];
+        if (storeEntry?.historyHydrated) {
+          // Store was already seeded — trust it (it reflects add/remove actions).
+          return storeEntry.boundaryMessageId ?? null;
+        }
+        // First load: seed from session (which came from the history API).
+        return session.boundaryMessageId ?? null;
+      })(),
       historyHydrated: true,
     });
   }, [
