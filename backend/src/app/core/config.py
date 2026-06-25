@@ -233,6 +233,7 @@ class Settings(BaseSettings):
     # ECS deployment via GitHub Actions (used when agent_deployment_target == "ecs")
     agent_deployment_target: str = Field(
         default="ecs",
+        pattern="^(ecs|lambda)$",
         description="Deployment backend for built agents: 'ecs' or 'lambda'",
     )
     github_owner: str = Field(
