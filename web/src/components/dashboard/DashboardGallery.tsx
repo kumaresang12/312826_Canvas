@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { getMicroFrontendGalleryItems } from '../../micro-frontends/registry';
-import type { MicroFrontendOpenEvent } from '../../micro-frontends/registry';
 
 import { DashboardThumbnailCard } from './DashboardThumbnailCard';
 
@@ -15,9 +14,10 @@ export type DashboardThumbnailKind =
 export type DashboardGroup = 'recent' | 'owned' | 'shared';
 
 export type DashboardOpenEvent =
+  | 'open-ams-dashboard'
   | 'open-worklist'
   | 'open-legacy-dashboard'
-  | MicroFrontendOpenEvent;
+  | 'open-enterprise-memory-admin';
 
 export type DashboardGalleryItem = {
   id: string;

@@ -41,7 +41,6 @@ import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import type { TabMetadataStore } from "../stores/useTabMetadataStore";
 import { useTabMetadataStore } from "../stores/useTabMetadataStore";
 import { useTabUiStore, type ProjectConfigPanelMode } from "../stores/useTabUiStore";
-import { useAmsSessionHydrationStore } from "../stores/useAmsSessionHydrationStore";
 import {
   getStepDisplayDescription,
   parseAndValidateStrategyFlow,
@@ -62,6 +61,7 @@ import type { ImageItem } from "../mcp/components/McpImageRenderer";
 import AgentMarketplacePanel from "./AgentMarketplacePanel";
 import AppTooltip from "./AppTooltip";
 import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
+import { AmsIncidentDashboard } from "./dashboard/AmsIncidentDashboard";
 import { DashboardGallery } from "./dashboard/DashboardGallery";
 import { MicroFrontendHost } from "../micro-frontends/MicroFrontendHost";
 import {
@@ -319,15 +319,14 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     if (isAmsRemediateBootstrap) {
-      useAmsSessionHydrationStore.getState().requestSessionHydration({
-        chatSessionId: bootstrapAmsChatSessionId,
-      });
       return [
         {
           id: "default",
           title: "AMS Dashboard",
-          microFrontendId: "ams-dashboard",
+          isAmsDashboard: true,
           chatSessionId: bootstrapAmsChatSessionId,
+          amsInitialChatSessionId: bootstrapAmsChatSessionId,
+          amsForceAskAi: true,
         },
       ];
     }
@@ -343,6 +342,13 @@ const Canvas: React.FC<CanvasProps> = ({
   const [activeDocTabId, setActiveDocTabId] = useState<string>(() => {
     return "default";
   });
+  const [isAmsAskAiTabActive, setIsAmsAskAiTabActive] = useState(false);
+  const handleAmsDashboardActiveTabChange = useCallback(
+    (tab: "dashboard" | "ask-ai") => {
+      setIsAmsAskAiTabActive(tab === "ask-ai");
+    },
+    [],
+  );
   const [viewTab, setViewTab] = useState<ViewTab>("journey-canvas");
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
@@ -817,7 +823,7 @@ const Canvas: React.FC<CanvasProps> = ({
       if (
         prev.length === 1 &&
         prev[0].id === "default" &&
-        prev[0].microFrontendId !== "ams-dashboard" &&
+        !prev[0].isAmsDashboard &&
         !prev[0].isDashboard &&
         !prev[0].isUserDashboard &&
         !prev[0].microFrontendId &&
@@ -854,7 +860,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (!tabsRestoredRef.current) return; // don't persist until restore is done
     const entries: string[] = [];
     for (const tab of docTabs) {
-      if (tab.chatSessionId && !tab.isMcpCanvas && !tab.isAgentCreation && tab.microFrontendId !== "ams-dashboard" && !tab.isDashboard && !tab.isUserDashboard && !tab.microFrontendId) {
+      if (tab.chatSessionId && !tab.isMcpCanvas && !tab.isAgentCreation && !tab.isAmsDashboard && !tab.isDashboard && !tab.isUserDashboard && !tab.microFrontendId) {
         entries.push(`chat:${tab.chatSessionId}`);
       } else if (tab.isMarketplace) entries.push("ui:marketplace");
       else if (tab.isCollections) entries.push("ui:collections");
@@ -879,7 +885,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (!activeTab) { sessionStorage.removeItem("canvas-active-chat-tab"); return; }
     // Persist restorable tabs only. Transient tabs (dashboard, agents, ams-dashboard,
     // microFrontend) are opened on demand and are not restored after refresh.
-    if (activeTab.chatSessionId && !activeTab.isMcpCanvas && !activeTab.isAgentCreation && activeTab.microFrontendId !== "ams-dashboard" && !activeTab.isDashboard && !activeTab.isUserDashboard && !activeTab.microFrontendId) {
+    if (activeTab.chatSessionId && !activeTab.isMcpCanvas && !activeTab.isAgentCreation && !activeTab.isAmsDashboard && !activeTab.isDashboard && !activeTab.isUserDashboard && !activeTab.microFrontendId) {
       sessionStorage.setItem("canvas-active-chat-tab", activeTab.chatSessionId);
     } else if (activeTab.isMarketplace) {
       sessionStorage.setItem("canvas-active-chat-tab", "ui:marketplace");
@@ -1039,7 +1045,6 @@ const Canvas: React.FC<CanvasProps> = ({
     fn();
   }, [docTabs]);
 
-  /** AMS tab wiring — cleanup: AmsDashboard-Federation-Migration-Spec.md §3.3 */
   const openAmsDashboardTab = useCallback(
     (detail: {
       tabId: string;
@@ -1062,9 +1067,6 @@ const Canvas: React.FC<CanvasProps> = ({
       const activateAmsTab = (tabIdToActivate: string, sessionId?: string) => {
         setActiveDocTabId(tabIdToActivate);
         if (sessionId) {
-          useAmsSessionHydrationStore.getState().requestSessionHydration({
-            chatSessionId: sessionId,
-          });
           onSelectChatTab?.(sessionId);
         }
       };
@@ -1073,8 +1075,7 @@ const Canvas: React.FC<CanvasProps> = ({
         chatSessionId != null
           ? docTabsRef.current.find(
               (tab) =>
-                tab.microFrontendId === "ams-dashboard" &&
-                tab.chatSessionId === chatSessionId,
+                tab.isAmsDashboard && tab.chatSessionId === chatSessionId,
             )
           : undefined;
       if (existingAmsTabForChat) {
@@ -1091,7 +1092,7 @@ const Canvas: React.FC<CanvasProps> = ({
         docTabsRef.current.length === 1 &&
         defaultTabCandidate != null &&
         defaultTabCandidate.chatSessionId == null &&
-        defaultTabCandidate.microFrontendId !== "ams-dashboard" &&
+        defaultTabCandidate.isAmsDashboard !== true &&
         defaultTabCandidate.isDashboard !== true &&
         defaultTabCandidate.isMarketplace !== true &&
         defaultTabCandidate.isProjects !== true &&
@@ -1108,8 +1109,11 @@ const Canvas: React.FC<CanvasProps> = ({
               ? {
                   ...tab,
                   title: tabTitle,
-                  microFrontendId: "ams-dashboard",
+                  isAmsDashboard: true,
                   chatSessionId,
+                  amsInitialChatSessionId: chatSessionId,
+                  amsForceAskAi: forceAskAi,
+                  amsDisableDashboardTab: shouldDisableDashboardTab,
                 }
               : tab,
           ),
@@ -1119,7 +1123,7 @@ const Canvas: React.FC<CanvasProps> = ({
       }
 
       const existingAmsDashboardTab = docTabsRef.current.find(
-        (tab) => tab.microFrontendId === "ams-dashboard",
+        (tab) => tab.isAmsDashboard,
       );
       if (existingAmsDashboardTab && !forceNew) {
         activateAmsTab(
@@ -1142,8 +1146,11 @@ const Canvas: React.FC<CanvasProps> = ({
           {
             id: tabId,
             title: tabTitle,
-            microFrontendId: "ams-dashboard",
+            isAmsDashboard: true,
             chatSessionId,
+            amsInitialChatSessionId: chatSessionId,
+            amsForceAskAi: forceAskAi,
+            amsDisableDashboardTab: shouldDisableDashboardTab,
           },
         ];
       });
@@ -1160,7 +1167,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const activeTab = docTabsRef.current.find(
         (tab) => tab.id === activeDocTabId,
       );
-      if (!activeTab || activeTab.microFrontendId !== "ams-dashboard") return;
+      if (!activeTab?.isAmsDashboard) return;
 
       const resolvedChatTitle = getConversationTitle(
         normalizedChatSessionId,
@@ -1178,6 +1185,7 @@ const Canvas: React.FC<CanvasProps> = ({
                 ...tab,
                 title: nextTitle,
                 chatSessionId: normalizedChatSessionId,
+                amsInitialChatSessionId: normalizedChatSessionId,
               }
             : tab,
         ),
@@ -1258,7 +1266,7 @@ const Canvas: React.FC<CanvasProps> = ({
         !docTabsRef.current[0].isCollections &&
         !docTabsRef.current[0].isProjects &&
         !docTabsRef.current[0].isFavorites &&
-        docTabsRef.current[0].microFrontendId !== "ams-dashboard" &&
+        !docTabsRef.current[0].isAmsDashboard &&
         !docTabsRef.current[0].isAgentCreation &&
         !docTabsRef.current[0].isAgents;
 
@@ -1436,7 +1444,7 @@ const Canvas: React.FC<CanvasProps> = ({
       currentActiveTab !== undefined &&
       currentActiveTab.chatSessionId === undefined;
 
-    if (currentActiveTab?.microFrontendId === "ams-dashboard") {
+    if (currentActiveTab?.isAmsDashboard) {
       return;
     }
 
@@ -2587,7 +2595,7 @@ const Canvas: React.FC<CanvasProps> = ({
         try {
           const tabs = docTabsRef.current;
           const removeIndex = tabs.findIndex(
-            (tab) => tab.chatSessionId === chatSessionId && tab.microFrontendId !== "ams-dashboard",
+            (tab) => tab.chatSessionId === chatSessionId && !tab.isAmsDashboard,
           );
           if (removeIndex === -1) return; // chat isn't open in any tab — nothing to do
 
@@ -3215,7 +3223,7 @@ const Canvas: React.FC<CanvasProps> = ({
         !docTabsRef.current[0].isCollections &&
         !docTabsRef.current[0].isProjects &&
         !docTabsRef.current[0].isFavorites &&
-        docTabsRef.current[0].microFrontendId !== "ams-dashboard" &&
+        !docTabsRef.current[0].isAmsDashboard &&
         !docTabsRef.current[0].isAgentCreation &&
         !docTabsRef.current[0].isAgents;
 
@@ -3265,7 +3273,7 @@ const Canvas: React.FC<CanvasProps> = ({
         !docTabsRef.current[0].isProjects &&
         !docTabsRef.current[0].isFavorites &&
         !docTabsRef.current[0].isDashboard &&
-        docTabsRef.current[0].microFrontendId !== "ams-dashboard" &&
+        !docTabsRef.current[0].isAmsDashboard &&
         !docTabsRef.current[0].isAgentCreation &&
         !docTabsRef.current[0].isAgents;
 
@@ -3300,7 +3308,10 @@ const Canvas: React.FC<CanvasProps> = ({
         forceAskAi?: boolean;
         disableDashboardTab?: boolean;
       }>;
-      openAmsDashboardTab(customEvent.detail);
+      const detail = customEvent.detail;
+      // Gallery / sidebar simple opens → MicroFrontendHost via registerMicroFrontendTabListeners.
+      if (!detail?.chatSessionId && !detail?.forceAskAi) return;
+      openAmsDashboardTab(detail);
     };
 
     const handleOpenChatTab = (e: Event) => {
@@ -3455,13 +3466,20 @@ const Canvas: React.FC<CanvasProps> = ({
     return currentTitle;
   })();
   useEffect(() => {
+    const isAmsAskAiContext =
+      activeTab?.isAmsDashboard === true && isAmsAskAiTabActive;
     const isJourneyTab =
-      !!activeTab?.chatSessionId &&
-      activeTab?.microFrontendId !== "ams-dashboard" &&
-      activeTab?.isAgentCreation !== true;
+      (!!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true && activeTab?.isAgentCreation !== true) ||
+      isAmsAskAiContext;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
-  }, [activeDocTabId, docTabs, onActiveTabChange, activeTab]);
+  }, [activeDocTabId, docTabs, isAmsAskAiTabActive, onActiveTabChange]);
+
+  useEffect(() => {
+    if (activeTab?.isAmsDashboard !== true) {
+      setIsAmsAskAiTabActive(false);
+    }
+  }, [activeTab?.id, activeTab?.isAmsDashboard]);
 
   const isMarketplaceActive = activeTab?.isMarketplace === true;
   const isCollectionsActive = activeTab?.isCollections === true;
@@ -3471,6 +3489,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isDashboardActive = activeTab?.isDashboard === true;
   const isUserDashboardActive = activeTab?.isUserDashboard === true;
   const activeMicroFrontendId = activeTab?.microFrontendId;
+  const isAmsDashboardActive = activeTab?.isAmsDashboard === true;
   const isAgentCreationActive = activeTab?.isAgentCreation === true;
   const isAgentsActive = activeTab?.isAgents === true;
 
@@ -3497,6 +3516,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       ? tabConversationTitle
                       : null;
                   const tabDisplayTitle =
+                    tab.isAmsDashboard === true ||
                     tab.microFrontendId === "ams-dashboard" ||
                     tab.isDashboard === true ||
                     tab.isUserDashboard === true ||
@@ -3657,6 +3677,23 @@ const Canvas: React.FC<CanvasProps> = ({
               }}
             >
               <MicroFrontendHost appId={activeMicroFrontendId} />
+            </div>
+          ) : isAmsDashboardActive ? (
+            <div
+              className="w-full overflow-hidden bg-bg-default px-[var(--spacing-xl)]"
+              style={{
+                height:
+                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
+              }}
+            >
+              <AmsIncidentDashboard
+                key={activeTab?.id}
+                initialChatSessionId={activeTab?.amsInitialChatSessionId}
+                forceAskAiTab={activeTab?.amsForceAskAi}
+                disableDashboardTab={activeTab?.amsDisableDashboardTab}
+                onActiveTabChange={handleAmsDashboardActiveTabChange}
+                onSelectChatSession={handleAmsIncidentChatSessionChange}
+              />
             </div>
           ) : isAgentsActive ? (
             <div

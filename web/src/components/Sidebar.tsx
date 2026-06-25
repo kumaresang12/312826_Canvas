@@ -1048,19 +1048,11 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
 
     if (itemId === "AmsDashboard") {
-      const isOnPlayground =
-        location.pathname === ROUTE_PATHS.PLAYGROUND ||
-        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
-
-      if (isOnPlayground) {
-        window.dispatchEvent(
-          new CustomEvent("open-ams-dashboard", {
-            detail: { tabId: `ams-dashboard-${Date.now()}` },
-          }),
-        );
-      } else {
-        navigate(`${ROUTE_PATHS.HOME}/ams-incidents`);
-      }
+      window.dispatchEvent(
+        new CustomEvent("open-ams-dashboard", {
+          detail: { tabId: `ams-dashboard-${Date.now()}` },
+        }),
+      );
     }
 
     if (itemId === "Agents") {
