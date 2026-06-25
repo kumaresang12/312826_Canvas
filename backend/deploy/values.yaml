@@ -49,7 +49,7 @@ values:
   SERVICENOW_USERNAME:    "secret://RIAI_SERVICENOW_USERNAME"
   SERVICENOW_PASSWORD:    "secret://RIAI_SERVICENOW_PASSWORD"
   S3_BUILD_BUCKET:        "secret://RIAI_S3_BUILD_BUCKET"
-
+  CODEBUILD_PROJECT_NAME: "secret://RIAI_CODEBUILD_PROJECT_NAME"
   # ── From workflow environment ──────────────────────────────────────
   ENVIRONMENT:            "env://ENVIRONMENT"
   LOG_LEVEL:              "env://LOG_LEVEL"
