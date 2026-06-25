@@ -936,7 +936,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           // Add this only for create-new (no existing projectId):
           ...(projectId
             ? { projectId, project_id: projectId }
-            : { initialMessage: "Hello" }),
+            : { initialMessage: "Hello", projectCreationTriggeredBy: "sidebar_create_project" }),
         },
       });
     } catch (error) {
