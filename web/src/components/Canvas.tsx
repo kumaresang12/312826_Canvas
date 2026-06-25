@@ -3176,7 +3176,29 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     if (selectedTab?.chatSessionId) {
+      // User explicitly selected a real session tab — abandon any pending "+" binding
+      // so the pending-tab effect doesn't fight this deliberate selection.
+      pendingChatBindingTabRef.current = null;
       onSelectChatTab?.(selectedTab.chatSessionId);
+    } else if (
+      selectedTab &&
+      !selectedTab.isAmsDashboard &&
+      !selectedTab.isAgentCreation &&
+      !selectedTab.isMarketplace &&
+      !selectedTab.isMcpCanvas &&
+      !selectedTab.isDashboard &&
+      !selectedTab.isUserDashboard &&
+      !selectedTab.microFrontendId &&
+      !selectedTab.isAgents &&
+      !selectedTab.isWorklist &&
+      !selectedTab.isCollections &&
+      !selectedTab.isProjects &&
+      !selectedTab.isFavorites
+    ) {
+      // Pending/draft chat tab (no session yet) — re-register binding and reset
+      // AppShell to draft mode so the chat panel shows a blank composer.
+      pendingChatBindingTabRef.current = selectedTab.id;
+      onRequestNewChatTab?.();
     }
   };
 
@@ -3534,8 +3556,31 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     const isAmsAskAiContext =
       activeTab?.isAmsDashboard === true && isAmsAskAiTabActive;
+    // A tab is a journey tab (shows the chat right-panel) if:
+    //   a) it has a real chatSessionId and is not a special UI tab, OR
+    //   b) it is a pending/draft chat tab (no chatSessionId yet, created by
+    //      the "+" button) — identified by the pending-binding ref.
+    const isPendingDraftTab =
+      activeTab !== undefined &&
+      !activeTab.chatSessionId &&
+      !activeTab.isAmsDashboard &&
+      !activeTab.isAgentCreation &&
+      !activeTab.isMarketplace &&
+      !activeTab.isMcpCanvas &&
+      !activeTab.isDashboard &&
+      !activeTab.isUserDashboard &&
+      !activeTab.microFrontendId &&
+      !activeTab.isAgents &&
+      !activeTab.isWorklist &&
+      !activeTab.isCollections &&
+      !activeTab.isProjects &&
+      !activeTab.isFavorites &&
+      pendingChatBindingTabRef.current === activeTab.id;
     const isJourneyTab =
-      (!!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true && activeTab?.isAgentCreation !== true) ||
+      (!!activeTab?.chatSessionId &&
+        activeTab?.isAmsDashboard !== true &&
+        activeTab?.isAgentCreation !== true) ||
+      isPendingDraftTab ||
       isAmsAskAiContext;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
