@@ -50,7 +50,7 @@ class GithubDeployer:
         ssl_verify: bool = True,
     ) -> None:
         if not token:
-            raise ValueError("GITHUB_TOKEN must not be empty.")
+            raise ValueError("GIT_PAT_TOKEN must not be empty.")
         if not owner:
             raise ValueError("GITHUB_OWNER must not be empty.")
         if not cicd_repo:

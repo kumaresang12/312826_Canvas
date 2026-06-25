@@ -235,10 +235,6 @@ class Settings(BaseSettings):
         default="ecs",
         description="Deployment backend for built agents: 'ecs' or 'lambda'",
     )
-    github_token: str = Field(
-        default="",
-        description="GitHub PAT for Actions workflow dispatch; falls back to git_pat_token if empty",
-    )
     github_owner: str = Field(
         default="",
         description="GitHub organisation/user that owns the CI/CD repo",

@@ -922,9 +922,9 @@ async def deploy_http_agent_to_ecs(
         agent_id, protocol, application, user, settings.ecs_environment, is_update,
     )
 
-    github_token = (settings.github_token or settings.git_pat_token or "").strip()
+    github_token = settings.git_pat_token.strip()
     if not github_token:
-        raise RuntimeError("GITHUB_TOKEN (or GIT_PAT_TOKEN) must be configured for ECS deployment")
+        raise RuntimeError("GIT_PAT_TOKEN must be configured for ECS deployment")
     if not settings.github_owner:
         raise RuntimeError("GITHUB_OWNER must be configured for ECS deployment")
     if not settings.github_cicd_repo:

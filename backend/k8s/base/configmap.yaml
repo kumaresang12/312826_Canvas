@@ -157,7 +157,7 @@ data:
   # ==========================================================================
   # ECS Agent Deployment via GitHub Actions
   # Default is ecs. Set AGENT_DEPLOYMENT_TARGET=lambda to use Lambda instead.
-  # GITHUB_TOKEN falls back to GIT_PAT_TOKEN if left empty.
+  # Uses GIT_PAT_TOKEN for GitHub Actions workflow dispatch.
   # ==========================================================================
   AGENT_DEPLOYMENT_TARGET: "${AGENT_DEPLOYMENT_TARGET}"
   GITHUB_OWNER: "Accenture-NEU"
