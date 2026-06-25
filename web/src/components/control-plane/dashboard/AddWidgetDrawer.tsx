@@ -5,6 +5,7 @@ import {
   RiArrowRightLine,
   RiBarChart2Line,
   RiBarChartGroupedLine,
+  RiBarChartHorizontalLine,
   RiCheckLine,
   RiCloseLine,
   RiCpuLine,
@@ -12,6 +13,9 @@ import {
   RiDonutChartLine,
   RiFlashlightLine,
   RiLineChartLine,
+  RiListCheck2,
+  RiLoader4Line,
+  RiNewspaperLine,
   RiServerLine,
   RiTable2,
   RiTempHotLine,
@@ -84,40 +88,51 @@ interface MetricDef {
 }
 
 const METRICS_BY_DOMAIN: Record<string, MetricDef[]> = {
-  cost: [
-    { id: 'total_cost', label: 'Total Cost', description: 'Cumulative spend across all agents & models', defaultDimension: 'time' },
-    { id: 'cost_over_time', label: 'Cost Trend', description: 'Daily spend trend over the selected period', defaultDimension: 'time' },
-    { id: 'mtd_cost', label: 'Month-to-Date Cost', description: 'Spend accumulated this calendar month', defaultDimension: 'time' },
-    { id: 'projected_month_end', label: 'Projected Month-End', description: 'Forecasted spend at end of month', defaultDimension: 'time' },
-    { id: 'cost_per_1k_tokens', label: 'Cost per 1K Tokens', description: 'Average token cost across models', defaultDimension: 'model' },
-    { id: 'top_agents_by_cost', label: 'Top Agents by Cost', description: 'Cost ranked by agent name', defaultDimension: 'agent' },
-  ],
   agents: [
-    { id: 'agent_runs_24h', label: 'Agent Runs', description: 'Total agent executions in the selected window', defaultDimension: 'time' },
-    { id: 'agent_success_rate', label: 'Success Rate', description: 'Percentage of successful agent completions', defaultDimension: 'time' },
-    { id: 'hitl_pending', label: 'HITL Pending', description: 'Human-in-the-loop approvals waiting', defaultDimension: 'agent' },
-    { id: 'avg_run_duration', label: 'Avg Run Duration', description: 'Mean agent execution time', defaultDimension: 'time' },
-    { id: 'agent_run_duration', label: 'Run Duration Trend', description: 'Run time over the time window', defaultDimension: 'time' },
+    { id: 'agent_runs_24h',       label: 'Agent Runs',          description: 'Total agent executions in the selected window',  defaultDimension: 'time' },
+    { id: 'agent_success_rate',   label: 'Success Rate',         description: 'Percentage of successful agent completions',      defaultDimension: 'time' },
+    { id: 'hitl_pending',         label: 'HITL Pending',         description: 'Human-in-the-loop approvals waiting',             defaultDimension: 'agent' },
+    { id: 'avg_run_duration',     label: 'Avg Run Duration',     description: 'Mean agent execution time',                       defaultDimension: 'time' },
+    { id: 'agent_run_duration',   label: 'Run Duration Trend',   description: 'Run time over the time window',                   defaultDimension: 'time' },
+    { id: 'agent_task_outcomes',  label: 'Task Outcomes',        description: 'Success / partial / failed / escalated breakdown', defaultDimension: 'breakdown' },
+    { id: 'recent_agent_events',  label: 'Agent Activity Feed',  description: 'Recent agent events, failures, and escalations',  defaultDimension: 'none' },
+    { id: 'mttr_comparison',      label: 'MTTR Improvement',     description: 'Resolution time before vs after AI automation',   defaultDimension: 'breakdown' },
   ],
   observability: [
-    { id: 'avg_latency_p95', label: 'Latency p95', description: '95th percentile end-to-end latency', defaultDimension: 'time' },
-    { id: 'llm_errors_over_time', label: 'Error Rate', description: 'LLM call failures over time', defaultDimension: 'time' },
-    { id: 'active_alerts', label: 'Active Alerts', description: 'Currently firing alerts feed', defaultDimension: 'none' },
-    { id: 'slos', label: 'SLO Tracker', description: 'Service level objective compliance', defaultDimension: 'none' },
+    { id: 'avg_latency_p95',      label: 'Latency p95',          description: '95th percentile end-to-end latency',              defaultDimension: 'time' },
+    { id: 'llm_errors_over_time', label: 'Error Rate',            description: 'LLM call failures over time',                     defaultDimension: 'time' },
+    { id: 'active_alerts',        label: 'Active Alerts',         description: 'Currently firing alerts feed',                    defaultDimension: 'none' },
+    { id: 'slos',                 label: 'SLO Tracker',           description: 'Service level objective compliance',               defaultDimension: 'none' },
+    { id: 'platform_health',      label: 'Platform Health',       description: 'Health status of all platform components',         defaultDimension: 'none' },
+    { id: 'security_events',      label: 'Security Event Feed',   description: 'AI threat signals and security events',            defaultDimension: 'none' },
   ],
   llm: [
-    { id: 'total_llm_requests', label: 'LLM Request Count', description: 'Total LLM API calls', defaultDimension: 'time' },
-    { id: 'total_tokens', label: 'Total Tokens', description: 'Sum of all tokens consumed', defaultDimension: 'time' },
-    { id: 'llm_requests_over_time', label: 'Requests Over Time', description: 'LLM call volume trend', defaultDimension: 'time' },
-    { id: 'token_usage_by_model', label: 'Token Usage by Model', description: 'Token breakdown per model', defaultDimension: 'model' },
+    { id: 'total_llm_requests',   label: 'LLM Request Count',    description: 'Total LLM API calls',                             defaultDimension: 'time' },
+    { id: 'total_tokens',         label: 'Total Tokens',          description: 'Sum of all tokens consumed',                      defaultDimension: 'time' },
+    { id: 'llm_requests_over_time', label: 'Requests Over Time',  description: 'LLM call volume trend',                          defaultDimension: 'time' },
+    { id: 'token_usage_by_model', label: 'Token Usage by Model',  description: 'Token breakdown per model',                       defaultDimension: 'breakdown' },
+    { id: 'token_budget_usage',   label: 'Token Budget Usage',    description: 'Current token spend vs daily budget',             defaultDimension: 'none' },
+    { id: 'token_budget_by_agent', label: 'Budget by Agent',      description: 'Token budget consumed per agent',                 defaultDimension: 'breakdown' },
+  ],
+  cost: [
+    { id: 'total_cost',             label: 'Total Cost',          description: 'Cumulative spend across all agents & models',     defaultDimension: 'time' },
+    { id: 'cost_over_time',         label: 'Cost Trend',          description: 'Daily spend trend over the selected period',      defaultDimension: 'time' },
+    { id: 'mtd_cost',               label: 'Month-to-Date Cost',  description: 'Spend accumulated this calendar month',           defaultDimension: 'time' },
+    { id: 'projected_month_end',    label: 'Projected Month-End', description: 'Forecasted spend at end of month',                defaultDimension: 'time' },
+    { id: 'cost_per_1k_tokens',     label: 'Cost per 1K Tokens',  description: 'Average token cost across models',                defaultDimension: 'model' },
+    { id: 'top_agents_by_cost',     label: 'Top Agents by Cost',  description: 'Cost ranked by agent name',                       defaultDimension: 'agent' },
+    { id: 'daily_cost_vs_budget',   label: 'Daily Cost vs Budget', description: 'AI spend progress against daily budget limit',   defaultDimension: 'none' },
+    { id: 'cost_per_task_trend',    label: 'Cost per Task Trend',  description: 'Cost efficiency improvement over time',           defaultDimension: 'breakdown' },
+    { id: 'adoption_economics',     label: 'Adoption & ROI',       description: 'Active users, use cases, cost vs value metrics', defaultDimension: 'none' },
   ],
   infrastructure: [
-    { id: 'avg_latency_p95', label: 'API Latency', description: 'Service response time', defaultDimension: 'time' },
+    { id: 'avg_latency_p95',      label: 'API Latency',           description: 'Service response time',                           defaultDimension: 'time' },
+    { id: 'platform_health',      label: 'Platform Health',        description: 'Status of all infrastructure components',         defaultDimension: 'none' },
   ],
   application: [
-    { id: 'total_llm_requests', label: 'Request Rate', description: 'Inbound API calls per interval', defaultDimension: 'time' },
-    { id: 'llm_errors_over_time', label: 'Error Rate', description: 'Application-level error percentage', defaultDimension: 'time' },
-    { id: 'slos', label: 'SLA / SLO Tracker', description: 'Uptime and compliance targets', defaultDimension: 'none' },
+    { id: 'total_llm_requests',   label: 'Request Rate',           description: 'Inbound API calls per interval',                  defaultDimension: 'time' },
+    { id: 'llm_errors_over_time', label: 'Error Rate',              description: 'Application-level error percentage',              defaultDimension: 'time' },
+    { id: 'slos',                 label: 'SLA / SLO Tracker',       description: 'Uptime and compliance targets',                   defaultDimension: 'none' },
   ],
 };
 
@@ -130,12 +145,13 @@ interface DimensionDef {
 }
 
 const DIMENSIONS: DimensionDef[] = [
-  { id: 'time', label: 'Time', description: 'Trend over the selected time range' },
-  { id: 'agent', label: 'Agent', description: 'Break down per agent name' },
-  { id: 'model', label: 'Model', description: 'Break down per LLM model' },
-  { id: 'region', label: 'Region', description: 'Break down per deployment region' },
-  { id: 'environment', label: 'Environment', description: 'Prod / staging / dev split' },
-  { id: 'none', label: 'None (Single Value)', description: 'Show as a single aggregated metric' },
+  { id: 'time',        label: 'Time',              description: 'Trend over the selected time range' },
+  { id: 'agent',       label: 'Agent',             description: 'Break down per agent name' },
+  { id: 'model',       label: 'Model',             description: 'Break down per LLM model' },
+  { id: 'region',      label: 'Region',            description: 'Break down per deployment region' },
+  { id: 'environment', label: 'Environment',       description: 'Prod / staging / dev split' },
+  { id: 'breakdown',   label: 'Breakdown / Share', description: 'Show proportional breakdown as donut, list, or comparison' },
+  { id: 'none',        label: 'None (Single Value)', description: 'Show as a single aggregated metric' },
 ];
 
 // ─── Auto-viz recommendation ──────────────────────────────────────────────────
@@ -150,36 +166,56 @@ interface VizRec {
 }
 
 function recommendViz(metricId: string, dimensionId: string): VizRec {
-  // Special cases
+  // ── Metric-specific overrides ──────────────────────────────────────────────
   if (metricId === 'active_alerts') {
-    return { type: 'alert-list', label: 'Alert List', reason: 'Best for live alert feeds', icon: <RiAlertLine size={18} />, defaultW: 6, defaultH: 4 };
+    return { type: 'alert-list',      label: 'Alert List',       reason: 'Best for live alert feeds',                            icon: <RiAlertLine size={18} />,              defaultW: 6, defaultH: 4 };
   }
   if (metricId === 'slos') {
-    return { type: 'slo-tracker', label: 'SLO Tracker', reason: 'Designed for SLO compliance + error budget', icon: <RiDonutChartLine size={18} />, defaultW: 6, defaultH: 4 };
+    return { type: 'slo-tracker',     label: 'SLO Tracker',      reason: 'Designed for SLO compliance + error budget',           icon: <RiDonutChartLine size={18} />,         defaultW: 6, defaultH: 4 };
   }
   if (metricId === 'top_agents_by_cost') {
-    return { type: 'data-table', label: 'Data Table', reason: 'Ranked list is best shown as a table', icon: <RiTable2 size={18} />, defaultW: 6, defaultH: 4 };
+    return { type: 'data-table',      label: 'Data Table',       reason: 'Ranked list is best shown as a table',                 icon: <RiTable2 size={18} />,                 defaultW: 6, defaultH: 4 };
+  }
+  if (metricId === 'agent_task_outcomes' || metricId === 'token_usage_by_model') {
+    return { type: 'donut-chart',     label: 'Donut Chart',      reason: 'Proportional breakdown is clearest as a donut chart',  icon: <RiDonutChartLine size={18} />,         defaultW: 4, defaultH: 3 };
+  }
+  if (metricId === 'platform_health' || metricId === 'adoption_economics') {
+    return { type: 'stat-list',       label: 'Stat List',        reason: 'Key/value status pairs are best shown as a list',      icon: <RiListCheck2 size={18} />,             defaultW: 4, defaultH: 4 };
+  }
+  if (metricId === 'security_events' || metricId === 'recent_agent_events') {
+    return { type: 'event-feed',      label: 'Event Feed',       reason: 'Timestamped events are clearest as a feed',            icon: <RiNewspaperLine size={18} />,          defaultW: 6, defaultH: 4 };
+  }
+  if (metricId === 'token_budget_usage' || metricId === 'daily_cost_vs_budget') {
+    return { type: 'progress-bar',    label: 'Progress Bar',     reason: 'Budget consumed vs limit is clearest as a progress bar', icon: <RiLoader4Line size={18} />,          defaultW: 4, defaultH: 2 };
+  }
+  if (metricId === 'token_budget_by_agent') {
+    return { type: 'progress-bar',    label: 'Progress Bar',     reason: 'Multi-row budget breakdown shown as stacked progress',  icon: <RiLoader4Line size={18} />,            defaultW: 6, defaultH: 3 };
+  }
+  if (metricId === 'mttr_comparison' || metricId === 'cost_per_task_trend') {
+    return { type: 'comparison-bar',  label: 'Comparison Bar',   reason: 'Before/after improvement is clearest as paired bars',  icon: <RiBarChartHorizontalLine size={18} />, defaultW: 6, defaultH: 4 };
   }
 
-  // Dimension-based rules
+  // ── Dimension-based fallbacks ──────────────────────────────────────────────
   if (dimensionId === 'none') {
-    return { type: 'metric-card', label: 'Metric Card', reason: 'Single KPI value with trend indicator', icon: <RiDashboardLine size={18} />, defaultW: 3, defaultH: 2 };
+    return { type: 'metric-card',     label: 'Metric Card',      reason: 'Single KPI value with trend indicator',                icon: <RiDashboardLine size={18} />,          defaultW: 3, defaultH: 2 };
+  }
+  if (dimensionId === 'breakdown') {
+    return { type: 'donut-chart',     label: 'Donut Chart',      reason: 'Proportional breakdown is clearest as a donut chart',  icon: <RiDonutChartLine size={18} />,         defaultW: 4, defaultH: 3 };
   }
   if (dimensionId === 'time') {
-    // Cost or token metrics → area chart; latency/errors → line chart
     if (metricId.includes('cost') || metricId.includes('token')) {
-      return { type: 'area-chart', label: 'Area Chart', reason: 'Area chart shows cumulative trends clearly', icon: <RiBarChart2Line size={18} />, defaultW: 6, defaultH: 3 };
+      return { type: 'area-chart',    label: 'Area Chart',       reason: 'Area chart shows cumulative trends clearly',           icon: <RiBarChart2Line size={18} />,          defaultW: 6, defaultH: 3 };
     }
-    return { type: 'line-chart', label: 'Line Chart', reason: 'Time series is best shown as a line chart', icon: <RiLineChartLine size={18} />, defaultW: 6, defaultH: 3 };
+    return { type: 'line-chart',      label: 'Line Chart',       reason: 'Time series is best shown as a line chart',            icon: <RiLineChartLine size={18} />,          defaultW: 6, defaultH: 3 };
   }
   if (dimensionId === 'agent' || dimensionId === 'model' || dimensionId === 'environment') {
-    return { type: 'bar-chart', label: 'Bar Chart', reason: 'Category comparison is clearest as a bar chart', icon: <RiBarChartGroupedLine size={18} />, defaultW: 6, defaultH: 3 };
+    return { type: 'bar-chart',       label: 'Bar Chart',        reason: 'Category comparison is clearest as a bar chart',      icon: <RiBarChartGroupedLine size={18} />,    defaultW: 6, defaultH: 3 };
   }
   if (dimensionId === 'region') {
-    return { type: 'heatmap', label: 'Heatmap', reason: 'Heatmap shows density distribution across regions', icon: <RiTempHotLine size={18} />, defaultW: 6, defaultH: 3 };
+    return { type: 'heatmap',         label: 'Heatmap',          reason: 'Heatmap shows density distribution across regions',    icon: <RiTempHotLine size={18} />,            defaultW: 6, defaultH: 3 };
   }
 
-  return { type: 'line-chart', label: 'Line Chart', reason: 'Default recommendation for time-series data', icon: <RiLineChartLine size={18} />, defaultW: 6, defaultH: 3 };
+  return { type: 'line-chart',        label: 'Line Chart',       reason: 'Default recommendation for time-series data',         icon: <RiLineChartLine size={18} />,          defaultW: 6, defaultH: 3 };
 }
 
 // ─── Step indicator ───────────────────────────────────────────────────────────

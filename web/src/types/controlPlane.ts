@@ -9,7 +9,13 @@ export type WidgetType =
   | 'heatmap'
   | 'data-table'
   | 'alert-list'
-  | 'slo-tracker';
+  | 'slo-tracker'
+  // Phase 1 additions
+  | 'donut-chart'
+  | 'stat-list'
+  | 'progress-bar'
+  | 'event-feed'
+  | 'comparison-bar';
 
 export interface WidgetLayout {
   x: number;
