@@ -3084,6 +3084,17 @@ const Canvas: React.FC<CanvasProps> = ({
     onRequestNewChatTab?.();
   };
 
+  // Sidebar "Start new chat" while on playground — behaves identically to the + button.
+  // A ref keeps the listener stable so it isn't re-registered on every render while
+  // still always calling the latest handleNewDocTab (which closes over onRequestNewChatTab).
+  const handleNewDocTabRef = useRef(handleNewDocTab);
+  handleNewDocTabRef.current = handleNewDocTab;
+  useEffect(() => {
+    const handler = () => handleNewDocTabRef.current();
+    window.addEventListener("new-draft-chat-tab", handler);
+    return () => window.removeEventListener("new-draft-chat-tab", handler);
+  }, []); // empty — stable listener; latest logic is always in the ref
+
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
     const closingTab = docTabs.find((tab) => tab.id === tabId);
