@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { Avatar } from './avatar';
 
 const meta: Meta<typeof Avatar> = {
-  title: 'Components/Display/Avatar',
+  title: 'Display/Avatar',
   component: Avatar,
   parameters: { layout: 'centered' },
   tags: ['autodocs'],

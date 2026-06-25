@@ -89,6 +89,22 @@ const preview: Preview = {
         date: /Date$/i,
       },
     },
+    options: {
+      storySort: {
+        order: [
+          "Welcome",
+          "Foundation", ["Color Tokens", "Typography", "Icons"],
+          "Actions", ["Button"],
+          "Inputs", ["Checkbox", "Radio Group", "Text Field", "Toggle"],
+          "Display", ["Avatar", "Badge", "Featured Icon"],
+          "Overlay", ["Dropdown Menu", "Tooltip"],
+          "Feedback", ["Alert"],
+          "Patterns", ["Header Bar", "Landing Page", "Sidebar"],
+          "Error States",
+          "Application",
+        ],
+      },
+    },
   },
 };
 

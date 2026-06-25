@@ -4,7 +4,7 @@ import { Home01 } from '@untitledui/icons';
 import { FeaturedIcon } from './featured-icon';
 
 const meta: Meta<typeof FeaturedIcon> = {
-  title: 'Components/Display/Featured Icon',
+  title: 'Display/Featured Icon',
   component: FeaturedIcon,
   parameters: { layout: 'centered' },
   tags: ['autodocs'],

@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { RadioGroup, RadioButton } from './radio-group';
 
 const meta: Meta<typeof RadioGroup> = {
-  title: 'Components/Inputs/Radio Group',
+  title: 'Inputs/Radio Group',
   component: RadioGroup,
   parameters: { layout: 'centered' },
   tags: ['autodocs'],

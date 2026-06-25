@@ -3,7 +3,7 @@ import type { Meta } from '@storybook/react';
 import { Tooltip, TooltipTrigger } from './tooltip';
 
 const meta: Meta = {
-  title: 'Components/Overlay/Tooltip',
+  title: 'Overlay/Tooltip',
   parameters: { layout: 'centered' },
   tags: ['autodocs'],
 };

@@ -14,6 +14,18 @@ export { Tooltip, TooltipTrigger } from "./primitives/tooltip/tooltip";
 
 export { FeaturedIcon } from "./primitives/featured-icon/featured-icon";
 
+export { Button } from "./primitives/button/button";
+export type { ButtonProps } from "./primitives/button/button";
+
+export { TextField } from "./primitives/text-field/text-field";
+export type { TextFieldProps } from "./primitives/text-field/text-field";
+
+export { Badge } from "./primitives/badge/badge";
+export type { BadgeProps } from "./primitives/badge/badge";
+
+export { Alert } from "./primitives/alert/alert";
+export type { AlertProps } from "./primitives/alert/alert";
+
 // ─── Components — composed building blocks ────────────────────────────────────
 
 export { Avatar } from "./primitives/avatar/avatar";

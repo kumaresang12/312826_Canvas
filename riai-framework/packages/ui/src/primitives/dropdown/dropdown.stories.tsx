@@ -4,7 +4,7 @@ import { Home01, Settings01, Trash01, Edit01, User01, Copy01, Link01 } from '@un
 import { Dropdown } from './dropdown';
 
 const meta: Meta = {
-  title: 'Components/Overlay/Dropdown Menu',
+  title: 'Overlay/Dropdown Menu',
   parameters: { layout: 'centered' },
   tags: ['autodocs'],
 };
