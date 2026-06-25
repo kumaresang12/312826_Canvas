@@ -355,7 +355,6 @@ html.canvas-landing-no-scroll body::-webkit-scrollbar {
 }
 
 .canvas-landing__login-btn:hover:not(:disabled) {
-  background: var(--landing-card-border-gradient);
   filter: brightness(0.98);
 }
 
@@ -424,7 +423,6 @@ html.canvas-landing-no-scroll body::-webkit-scrollbar {
 
 .canvas-landing__session-banner-close:hover {
   opacity: 1;
-  background: none;
 }
 
 /* ── Footer (bottom-right) ───────────────────────────────── */
