@@ -439,7 +439,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const pendingChatBindingTabRef = useRef<string | null>(null);
   const handledAgentCreationLocationKeyRef = useRef<string | null>(null);
   const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
-  const projectCreationTriggeredByRef = useRef<"sidebar_create_project" | "projects_page_create_project" | null>(null);
+  const projectCreationTriggeredByRef = useRef<"sidebar_create_project" | "projects_page_create_project" | "home_create_project" | null>(null);
   const closingActiveChatSessionIdRef = useRef<string | null>(null);
   const lastActiveChatSessionIdRef = useRef<string | undefined>(
     activeChatSessionId,
@@ -539,7 +539,7 @@ const Canvas: React.FC<CanvasProps> = ({
     amsChatSessionId?: string;
     openAmsDashboard?: boolean;
     openDashboard?: boolean;
-    projectCreationTriggeredBy?: "sidebar_create_project" | "projects_page_create_project";
+    projectCreationTriggeredBy?: "sidebar_create_project" | "projects_page_create_project" | "home_create_project";
   } | null;
   const navigationJourneyId = useMemo(
     () => journeyIdFromLocationState(locationState),
@@ -2991,7 +2991,8 @@ const Canvas: React.FC<CanvasProps> = ({
 
     const shouldDeleteSession =
       (trigger === "sidebar_create_project" ||
-        trigger === "projects_page_create_project") &&
+        trigger === "projects_page_create_project" ||
+        trigger === "home_create_project") &&
       !effectiveProjectId;
 
     if (shouldDeleteSession && activeChatSessionId) {
