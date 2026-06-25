@@ -444,7 +444,6 @@ const Canvas: React.FC<CanvasProps> = ({
   const stepSelectionCounterRef = useRef(0);
   const isRestoringStepPanelRef = useRef(false);
   const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
-  const fetchedJourneyTimingIdsRef = useRef<Set<string>>(new Set());
   const autoReloadedJourneyKeyRef = useRef<string | null>(null);
   const dragStartRef = useRef<
     | { panel: "content"; y: number; heightVh: number }
