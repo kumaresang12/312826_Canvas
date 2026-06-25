@@ -4269,6 +4269,7 @@ export function useGetJourneyDetails() {
 export interface JourneyExecutionTimingResponse {
   journey_id: string;
   status?: string | null;
+  execution_source?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
   execution_started_at?: string | null;
@@ -4323,6 +4324,44 @@ export function useGetJourneyExecutionTiming() {
       }
 
       return (await response.json()) as JourneyExecutionTimingResponse;
+    },
+    [user],
+  );
+}
+
+/** POST /v1/journeys/{journey_id}/stream/reconnect */
+export async function reconnectJourneyStream(
+  journeyId: string,
+  source: "canvas" | "chat_panel",
+  signal?: AbortSignal,
+): Promise<Response> {
+  return authFetch(
+    `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/stream/reconnect`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "text/event-stream",
+        "Content-Type": "application/json",
+      },
+      credentials: "include",
+      body: JSON.stringify({ source }),
+      signal,
+    },
+  );
+}
+
+export function useReconnectJourneyStream() {
+  const { user } = useAuth();
+  return useCallback(
+    (
+      journeyId: string,
+      source: "canvas" | "chat_panel",
+      signal?: AbortSignal,
+    ) => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return reconnectJourneyStream(journeyId, source, signal);
     },
     [user],
   );
