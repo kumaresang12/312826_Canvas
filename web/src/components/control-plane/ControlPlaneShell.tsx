@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 import { MOCK_ALERTS } from '../../mocks/controlPlane/mockAlerts';
 import { MOCK_SLOS } from '../../mocks/controlPlane/mockSlos';
-import { selectAllDashboards, useControlPlaneStore } from '../../stores/useControlPlaneStore';
+import { useAllDashboards, useControlPlaneStore } from '../../stores/useControlPlaneStore';
 import ControlPlaneSidebar from './ControlPlaneSidebar';
 import ControlPlaneTopBar from './ControlPlaneTopBar';
 import AgentDetailView from './agents/AgentDetailView';
@@ -147,7 +147,7 @@ const DEFAULT_DASHBOARD_IDS = ['ai-ops-overview', 'cost-and-usage', 'agent-monit
 
 export default function ControlPlaneShell() {
   const { activeDashboardId, addWidget, dashboardWidgets } = useControlPlaneStore();
-  const allDashboards = useControlPlaneStore(selectAllDashboards);
+  const allDashboards = useAllDashboards();
   const [activeSection, setActiveSection] = useState<string>('overview');
   const [showDrawer, setShowDrawer] = useState(false);
   const [showCreateMonitor, setShowCreateMonitor] = useState(false);

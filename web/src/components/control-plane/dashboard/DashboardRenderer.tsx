@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { selectAllDashboards, useControlPlaneStore } from '../../../stores/useControlPlaneStore';
+import { useAllDashboards, useControlPlaneStore } from '../../../stores/useControlPlaneStore';
 import DashboardGrid from './DashboardGrid';
 import DashboardHeader from './DashboardHeader';
 
@@ -16,7 +16,7 @@ export default function DashboardRenderer({ onAddWidget }: DashboardRendererProp
     setTimeRange,
     removeWidget,
   } = useControlPlaneStore();
-  const allDashboards = useControlPlaneStore(selectAllDashboards);
+  const allDashboards = useAllDashboards();
 
   const dashboard = allDashboards.find((d) => d.id === activeDashboardId);
   const widgets = dashboardWidgets[activeDashboardId] ?? dashboard?.widgets ?? [];

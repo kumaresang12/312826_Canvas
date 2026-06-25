@@ -8,7 +8,7 @@ import {
   RiPushpinLine,
 } from 'react-icons/ri';
 
-import { selectAllDashboards, useControlPlaneStore } from '../../stores/useControlPlaneStore';
+import { useAllDashboards, useControlPlaneStore } from '../../stores/useControlPlaneStore';
 
 interface ControlPlaneSidebarProps {
   activeSection: string;
@@ -295,7 +295,7 @@ function DeleteMonitorButton({ onDelete }: { onDelete: () => void }) {
 
 export default function ControlPlaneSidebar({ activeSection, onSelectSection, onCreateMonitor }: ControlPlaneSidebarProps) {
   const { setActiveDashboard, removeCustomDashboard } = useControlPlaneStore();
-  const allDashboards = useControlPlaneStore(selectAllDashboards);
+  const allDashboards = useAllDashboards();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({

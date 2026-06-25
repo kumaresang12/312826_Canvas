@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
@@ -178,8 +179,11 @@ export const useControlPlaneStore = create<ControlPlaneStore>()(
   )
 );
 
-/** Selector: all dashboards (defaults + custom). Stable reference when customDashboards hasn't changed. */
-export const selectAllDashboards = (s: ControlPlaneStore): Dashboard[] => [
-  ...MOCK_DASHBOARDS,
-  ...s.customDashboards,
-];
+/**
+ * Hook: returns all dashboards (defaults + custom) as a stable array.
+ * Only reallocates when customDashboards changes — safe to use as a Zustand selector.
+ */
+export function useAllDashboards(): Dashboard[] {
+  const customDashboards = useControlPlaneStore((s) => s.customDashboards);
+  return useMemo(() => [...MOCK_DASHBOARDS, ...customDashboards], [customDashboards]);
+}
