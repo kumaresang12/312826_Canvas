@@ -1102,6 +1102,7 @@ async def stream_chat_handler(
         )
         rail_decision = await guardrails_check_prompt(
             message=payload.message,
+            access_token=credentials.credentials,
             workflow_context=guardrail_workflow_context,
             uploaded_documents=uploaded_document_names,
             conversation_history=conversation_history_text,

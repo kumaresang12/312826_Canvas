@@ -286,7 +286,7 @@ class Settings(BaseSettings):
     )
     guardrails_service_api_key: str = Field(
         default="",
-        description="API key sent as X-Guardrails-Key to the Guardrails Service.",
+        description="Deprecated — auth is now Bearer token (Keycloak JWT). Kept to avoid breaking existing .env files.",
     )
     guardrails_service_timeout: float = Field(
         default=30.0,

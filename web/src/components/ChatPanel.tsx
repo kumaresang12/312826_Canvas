@@ -1947,23 +1947,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             const filename = (detail.filename as string) || "uploaded file";
             const rule = ((detail.rule as string) || "").trim();
             const reason = ((detail.reason as string) || "").trim();
-            const baseMessage =
-              ((detail.message as string) || "") ||
-              "Canvas safety policy. Please rephrase or contact your administrator.";
-            const hasCategoryInMessage = baseMessage.includes("Blocked Category");
-            const hasRuleInMessage = baseMessage.includes("Failed Rule:");
-            const hasReasonInMessage = baseMessage.includes("Reason:");
-            let composed = baseMessage;
-            if (!hasCategoryInMessage) {
-              composed += `\n\nBlocked Category: ${category}`;
-            }
-            if (rule && !hasRuleInMessage) {
-              composed += `\nFailed Rule: ${rule}`;
-            }
-            if (reason && !hasReasonInMessage) {
-              composed += `\nReason: ${reason}`;
-            }
-            throw new Error(`File upload blocked (${filename}):\n\n${composed}`);
+            const baseText =
+              "Your request was blocked by Canvas safety policy. Please rephrase or contact your administrator.";
+            let composed = `**File upload blocked** (${filename}):\n\n${baseText}\n\n**Blocked Category:** ${category}`;
+            if (rule) composed += `\n\n**Failed Rule:** ${rule}`;
+            if (reason) composed += `\n\n**Reason:** ${reason}`;
+            throw new Error(composed);
           }
           if (
             code === "context_switch_confirmation_required" ||
@@ -3389,6 +3378,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {message.content &&
             message.content.trim().length > 0 &&
             message.parts[0]?.type === "metadata" && (
+              <div className="app-chat__message-content">
+                <MarkdownRenderer content={message.content} />
+              </div>
+            )}
+          {/* Fallback: render message.content when there are no parts at all
+              (e.g. upload rejected by guardrails before any SSE content arrived) */}
+          {message.content &&
+            message.content.trim().length > 0 &&
+            message.parts.length === 0 && (
               <div className="app-chat__message-content">
                 <MarkdownRenderer content={message.content} />
               </div>

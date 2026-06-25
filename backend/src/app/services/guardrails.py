@@ -55,6 +55,7 @@ def _fail_open() -> RailDecision:
 async def check_prompt(
     *,
     message: str,
+    access_token: str,
     session_id: str = "",
     chat_id: str = "",
     workflow_context: str = "",
@@ -82,7 +83,7 @@ async def check_prompt(
                 f"{settings.guardrails_service_url.rstrip('/')}/v1/check/prompt",
                 json=payload,
                 headers={
-                    "X-Guardrails-Key": settings.guardrails_service_api_key,
+                    "Authorization": f"Bearer {access_token}",
                     "Content-Type": "application/json",
                 },
             )
@@ -97,6 +98,7 @@ async def check_document(
     *,
     file_name: str,
     file_bytes: bytes,
+    access_token: str,
     session_id: str = "",
     chat_id: str = "",
     declared_type: str = "",
@@ -123,7 +125,7 @@ async def check_document(
                 f"{settings.guardrails_service_url.rstrip('/')}/v1/check/document",
                 json=payload,
                 headers={
-                    "X-Guardrails-Key": settings.guardrails_service_api_key,
+                    "Authorization": f"Bearer {access_token}",
                     "Content-Type": "application/json",
                 },
             )

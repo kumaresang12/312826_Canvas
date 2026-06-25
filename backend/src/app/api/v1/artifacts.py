@@ -313,6 +313,7 @@ async def upload_document(
             doc_decision = await guardrails_check_document(
                 file_name=filename,
                 file_bytes=file_bytes,
+                access_token=credentials.credentials,
                 declared_type=validation_content_type,
                 workflow_context=workflow_context,
                 chat_id=str(chat_id),
@@ -422,6 +423,7 @@ async def upload_document(
 
             prompt_decision = await guardrails_check_prompt(
                 message=prompt_text,
+                access_token=credentials.credentials,
                 workflow_context=workflow_context,
                 uploaded_documents=uploaded_document_names,
                 conversation_history=conversation_history_text,
