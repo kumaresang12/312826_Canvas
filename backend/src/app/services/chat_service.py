@@ -81,11 +81,13 @@ JOURNEY_STATUS_EXECUTION_STARTED = "execution_started"
 JOURNEY_STATUS_EXECUTION_COMPLETED = "execution_completed"
 JOURNEY_STATUS_EXECUTION_FAILED = "execution_failed"
 JOURNEY_STATUS_PARTIALLY_EXECUTED = "partially_executed"
+JOURNEY_STATUS_EXECUTION_PAUSED = "execution_paused"
 _VALID_JOURNEY_EXECUTION_STATUSES = {
     JOURNEY_STATUS_EXECUTION_STARTED,
     JOURNEY_STATUS_EXECUTION_COMPLETED,
     JOURNEY_STATUS_EXECUTION_FAILED,
     JOURNEY_STATUS_PARTIALLY_EXECUTED,
+    JOURNEY_STATUS_EXECUTION_PAUSED,
 }
 _VALID_STEP_EXECUTION_STATUSES = {"started", "completed", "failed"}
 
@@ -782,6 +784,9 @@ def update_journey_execution_status(
                 journey.execution_ended_at = None
                 if execution_source:
                     journey.execution_source = execution_source
+            elif status == JOURNEY_STATUS_EXECUTION_PAUSED:
+                # Paused is a mid-execution state; do not clear started_at or set ended_at.
+                pass
             elif status in {JOURNEY_STATUS_EXECUTION_COMPLETED, JOURNEY_STATUS_EXECUTION_FAILED}:
                 journey.execution_ended_at = now
                 if getattr(journey, "execution_started_at", None) is None:

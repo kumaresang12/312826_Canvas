@@ -485,7 +485,8 @@ class Journey(SQLModel, table=True):
     __table_args__ = (
         CheckConstraint(
             "status IN ('DRAFT', 'PUBLISHED', 'ARCHIVED', 'APPROVED', "
-            "'execution_started', 'execution_completed', 'execution_failed')",
+            "'execution_started', 'execution_completed', 'execution_failed', "
+            "'execution_paused')",
             name="journey_status_check"
         ),
     )

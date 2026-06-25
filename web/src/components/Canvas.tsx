@@ -354,6 +354,8 @@ const Canvas: React.FC<CanvasProps> = ({
   const [viewTab, setViewTab] = useState<ViewTab>("journey-canvas");
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   const [journeyRunPaused, setJourneyRunPaused] = useState(false);
+  /** execution_source captured from the journey_run_paused event — used to call /reconnect with the correct source on Resume. */
+  const [pausedExecutionSource, setPausedExecutionSource] = useState<string | null>(null);
   /** True only while a live journey_run_started event is active (not paused / completed). Drives the Pause button. */
   const [journeyIsRunning, setJourneyIsRunning] = useState(false);
   /**
@@ -2310,6 +2312,7 @@ const Canvas: React.FC<CanvasProps> = ({
         video_url?: string;
         videoUrl?: string;
         url?: string;
+        execution_source?: string;
         replayedFromHistory?: boolean;
       }>
     ).detail;
@@ -2466,6 +2469,10 @@ const Canvas: React.FC<CanvasProps> = ({
       setJourneyIsRunning(false);
       setJourneyRunPaused(true);
       setJourneyPauseRequested(false);
+      // Capture execution_source so Resume can call /reconnect with the right source.
+      if (typeof meta.execution_source === "string" && meta.execution_source) {
+        setPausedExecutionSource(meta.execution_source);
+      }
     }
 
     if (meta.event === "journey_run_resumed") {
@@ -3980,6 +3987,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             journeyRunStarted={journeyRunStarted}
                             journeyIsRunning={journeyIsRunning}
                             journeyRunPaused={journeyRunPaused}
+                            pausedExecutionSource={pausedExecutionSource ?? undefined}
                             journeyPauseRequested={journeyPauseRequested}
                             journeyResumeRequested={journeyResumeRequested}
                             onJourneyAction={handleJourneyAction}

@@ -60,8 +60,13 @@ from app.services.journey_service import (
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
 from app.helpers.journey_helpers import format_flow_changes_plain_english
-from app.helpers.streaming_event_handlers import process_ih_sse_lines
+from app.helpers.streaming_event_handlers import process_ih_sse_lines, handle_stream_event
 from app.helpers import event_helper
+from app.services.hitl_service import (
+    register_journey_signal_queue,
+    unregister_journey_signal_queue,
+    consume_pending_resume_event,
+)
 from app.helpers.conversation_helpers import (
     get_latest_summary_message,
     get_messages_since_latest_summary,
@@ -1596,6 +1601,72 @@ async def api_execute_journey_step(
         ) from e
 
 
+class _SignalAwareLineIterator:
+    """Wraps an async IH line iterator and interleaves injected signal events.
+
+    When a synthetic event dict is placed in ``signal_queue`` (e.g. by
+    ``send_journey_signal`` after IH confirms a pause), this iterator returns
+    it as a ``data: {...}`` SSE line *before* the next real IH line.  This lets
+    ``process_ih_sse_lines`` handle pause/resume events through the normal
+    ``handle_stream_event`` routing without any changes to that function.
+
+    Pending tasks are cancelled when the iterator is closed (``aclose``), which
+    Python calls automatically when an ``async for`` loop exits via ``break``.
+    """
+
+    def __init__(self, lines: AsyncIterator[str], signal_queue: asyncio.Queue) -> None:
+        self._aiter = lines.__aiter__()
+        self._signal_queue = signal_queue
+        self._line_task: asyncio.Task | None = None
+        self._signal_task: asyncio.Task | None = None
+
+    def __aiter__(self) -> "_SignalAwareLineIterator":
+        return self
+
+    async def __anext__(self) -> str:
+        if self._line_task is None:
+            self._line_task = asyncio.ensure_future(self._next_line())
+        if self._signal_task is None:
+            self._signal_task = asyncio.ensure_future(self._signal_queue.get())
+
+        done, _ = await asyncio.wait(
+            {self._line_task, self._signal_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+
+        # Signals are prioritised: deliver the pause/resume event immediately.
+        if self._signal_task in done:
+            event_dict = self._signal_task.result()
+            self._signal_task = None
+            return "data: " + json.dumps(event_dict)
+
+        # Next IH line is ready.
+        line = self._line_task.result()
+        self._line_task = None
+        if line is None:
+            # IH closed the stream (StopAsyncIteration was caught below).
+            await self.aclose()
+            raise StopAsyncIteration
+        return line
+
+    async def _next_line(self) -> str | None:
+        try:
+            return await self._aiter.__anext__()
+        except StopAsyncIteration:
+            return None
+
+    async def aclose(self) -> None:
+        for task in (self._line_task, self._signal_task):
+            if task is not None and not task.done():
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
+        self._line_task = None
+        self._signal_task = None
+
+
 async def stream_execute_steps(
     access_token: str,
     journey_id: str,
@@ -1719,6 +1790,10 @@ async def stream_execute_steps(
     except Exception:
         logger.debug("Failed to yield initial stream_start event")
 
+    # Register a signal queue so send_journey_signal can inject pause/resume
+    # events into this still-open IH SSE connection via _SignalAwareLineIterator.
+    canvas_journey_id_str = str(canvas_journey_id)
+    signal_queue = register_journey_signal_queue(canvas_journey_id_str)
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
             async with client.stream(
@@ -1758,8 +1833,11 @@ async def stream_execute_steps(
                     }) + "\n\n"
                     return
 
-                # Route IH events through handle_stream_event for step/journey lifecycle persistence.
-                async for ev in process_ih_sse_lines(response.aiter_lines(), _stream_state, _stream_context):
+                # Wrap IH line iterator with signal awareness so that pause/resume
+                # events injected by send_journey_signal are interleaved as synthetic
+                # SSE lines and processed through the normal handle_stream_event path.
+                signal_aware = _SignalAwareLineIterator(response.aiter_lines(), signal_queue)
+                async for ev in process_ih_sse_lines(signal_aware, _stream_state, _stream_context):
                     yield ev
 
     except httpx.TimeoutException as e:
@@ -1793,6 +1871,7 @@ async def stream_execute_steps(
             },
         }) + "\n\n"
     finally:
+        unregister_journey_signal_queue(canvas_journey_id_str)
         # Always emit stream_end + [DONE] so the frontend terminates cleanly
         try:
             if not _stream_state.get("stream_ended"):
@@ -1924,6 +2003,30 @@ async def stream_reconnect_with_lifecycle(
         _stream_state["stream_started"] = True
     except Exception:
         logger.debug("Failed to yield stream_start for reconnect")
+
+    # If this reconnect follows a manual pause, emit journey_run_resumed before
+    # forwarding IH events so the frontend can immediately update its UI state.
+    pending_resume = consume_pending_resume_event(canvas_journey_id)
+    if pending_resume:
+        logger.info(
+            "stream_reconnect_with_lifecycle: emitting pending journey_run_resumed for journey=%s",
+            canvas_journey_id,
+        )
+        try:
+            resume_sse_events, _stream_state = await handle_stream_event(
+                pending_resume.get("type", "event"),
+                pending_resume,
+                _stream_state,
+                _stream_context,
+            )
+            for ev in resume_sse_events:
+                yield ev
+        except Exception:
+            logger.warning(
+                "stream_reconnect_with_lifecycle: failed to emit journey_run_resumed for journey=%s",
+                canvas_journey_id,
+                exc_info=True,
+            )
 
     try:
         timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)

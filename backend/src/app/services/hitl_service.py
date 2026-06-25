@@ -1,3 +1,4 @@
+import asyncio
 import time
 import json
 import logging
@@ -17,6 +18,42 @@ from app.db.models import JourneyDraft
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+# --- Per-journey signal queues for live execute streams ---
+# Keyed by Canvas journey UUID string. Registered by stream_execute_steps and
+# written to by send_journey_signal so pause events are injected into the
+# still-open IH SSE connection instead of relying on a post-stream DB poll.
+_journey_signal_queues: Dict[str, asyncio.Queue] = {}
+
+# Pending resume events for reconnect streams.  Populated by send_journey_signal
+# when a resume signal is confirmed by IH; consumed once by
+# stream_reconnect_with_lifecycle before it starts forwarding IH events.
+_pending_resume_events: Dict[str, Dict[str, Any]] = {}
+
+
+def register_journey_signal_queue(canvas_journey_id: str) -> asyncio.Queue:
+    """Create and register a new asyncio.Queue for an active execute stream.
+
+    Called at the start of stream_execute_steps; the returned queue is passed
+    to _SignalAwareLineIterator so injected signals become synthetic IH lines.
+    """
+    q: asyncio.Queue = asyncio.Queue()
+    _journey_signal_queues[canvas_journey_id] = q
+    return q
+
+
+def unregister_journey_signal_queue(canvas_journey_id: str) -> None:
+    """Remove the signal queue after the execute stream closes."""
+    _journey_signal_queues.pop(canvas_journey_id, None)
+
+
+def consume_pending_resume_event(canvas_journey_id: str) -> Dict[str, Any] | None:
+    """Pop and return a pending resume event for the given journey, or None.
+
+    Called by stream_reconnect_with_lifecycle; clears the entry so it is only
+    consumed once even if the reconnect endpoint is called multiple times.
+    """
+    return _pending_resume_events.pop(canvas_journey_id, None)
 
 
 def _mask_headers_for_log(headers: Dict[str, Any]) -> Dict[str, Any]:
@@ -198,6 +235,8 @@ async def _post_to_ih_journey_input(
     except Exception:
         logger.debug("No ih_tenant_id available in settings for headers")
 
+    print("Headers for IH /input request:", headers)
+
     async with httpx.AsyncClient(timeout=60.0) as client:
         try:
             logger.info(
@@ -228,24 +267,132 @@ async def _post_to_ih_journey_input(
             return {"status": "ok", "raw_response": resp.text}
 
 
+def _update_journey_status_for_signal(workflow_id: str, signal: str) -> None:
+    """Write pause/resume lifecycle status to the ``journey`` table.
+
+    Called immediately after IH acknowledges the signal via ``/input`` so that
+    ``stream_execute_steps`` can detect the pause state from the DB once the
+    current step finishes — without needing to poll IH.
+
+    ``workflow_id`` must be a Canvas journey UUID.  If it parses as anything
+    else (e.g. a native IH workflow ID string) the update is silently skipped.
+    """
+    if signal not in ("pause", "resume"):
+        return
+
+    canvas_uuid: UUID | None = None
+    try:
+        canvas_uuid = UUID(str(workflow_id))
+    except (ValueError, TypeError):
+        logger.debug(
+            "_update_journey_status_for_signal: workflow_id=%s is not a Canvas UUID; skipping",
+            workflow_id,
+        )
+        return
+
+    from app.db.models import Journey as _Journey  # local import to avoid any circular dep
+    from datetime import datetime, timezone as _tz
+
+    new_status = "execution_paused" if signal == "pause" else "execution_started"
+    try:
+        with Session(engine) as session:
+            journey = session.exec(
+                select(_Journey).where(_Journey.journey_id == canvas_uuid)
+            ).first()
+            if not journey:
+                logger.info(
+                    "_update_journey_status_for_signal: journey %s not found; skipping",
+                    canvas_uuid,
+                )
+                return
+            journey.status = new_status
+            journey.updated_at = datetime.now(_tz.utc)
+            session.add(journey)
+            session.commit()
+            logger.info(
+                "Journey %s status → %s (signal=%s confirmed by IH)",
+                canvas_uuid, new_status, signal,
+            )
+    except Exception:
+        logger.exception(
+            "_update_journey_status_for_signal: DB update failed workflow=%s signal=%s",
+            workflow_id, signal,
+        )
+
+
 async def send_journey_signal(
     workflow_id: str,
     signal: str,
     ih_access_token: str | None = None,
 ) -> Dict[str, Any]:
-    """Send a control signal (e.g. ``'pause'`` or ``'resume'``) to a running
-    journey via the IH ``/input`` endpoint.
+    """Send a control signal (``'pause'`` / ``'resume'``) to a running journey.
 
-    Uses the same HTTP infrastructure as HITL response forwarding but with the
-    minimal payload IH expects for manual control signals::
-
-        {"signal": "<signal>", "payload": {"type": "manual"}}
+    After IH acknowledges via ``/input``:
+    - **pause**: injects a synthetic ``journey_run_paused`` event into the
+      active execute stream's signal queue so the still-open IH SSE connection
+      can emit the lifecycle event to the frontend without waiting for IH to
+      close the stream.  Falls back to a direct DB update when no queue is
+      registered (e.g. the stream already closed).
+    - **resume**: stores a pending ``journey_run_resumed`` event that
+      ``stream_reconnect_with_lifecycle`` will consume and yield as its first
+      SSE event before forwarding IH stream events.
     """
+    from datetime import datetime, timezone as _tz
+
     body: Dict[str, Any] = {
         "signal": signal,
         "payload": {"type": "manual"},
     }
-    return await _post_to_ih_journey_input(workflow_id, body, ih_access_token=ih_access_token)
+    resp = await _post_to_ih_journey_input(workflow_id, body, ih_access_token=ih_access_token)
+    # IH acknowledged — always persist the new DB status as a safety net.
+    _update_journey_status_for_signal(workflow_id, signal)
+
+    canvas_journey_id_str = str(workflow_id)
+    now_ts = datetime.now(_tz.utc).isoformat()
+
+    if signal == "pause":
+        synthetic_event: Dict[str, Any] = {
+            "type": "event",
+            "eventName": "journey_lifecycle",
+            "eventStatus": "journey_run_paused",
+            "eventMessage": "Journey paused manually",
+            "data": {
+                "timestamp": now_ts,
+                "message": "Journey paused manually",
+                "pause_type": "manual",
+            },
+        }
+        q = _journey_signal_queues.get(canvas_journey_id_str)
+        if q is not None:
+            await q.put(synthetic_event)
+            logger.info(
+                "send_journey_signal: injected journey_run_paused into active stream for journey=%s",
+                canvas_journey_id_str,
+            )
+        else:
+            logger.warning(
+                "send_journey_signal: no active stream queue for journey=%s; "
+                "pause event not injected (DB status already updated)",
+                canvas_journey_id_str,
+            )
+
+    elif signal == "resume":
+        _pending_resume_events[canvas_journey_id_str] = {
+            "type": "event",
+            "eventName": "journey_lifecycle",
+            "eventStatus": "journey_run_resumed",
+            "eventMessage": "Journey resumed",
+            "data": {
+                "timestamp": now_ts,
+                "message": "Journey resumed",
+            },
+        }
+        logger.info(
+            "send_journey_signal: stored pending journey_run_resumed for journey=%s",
+            canvas_journey_id_str,
+        )
+
+    return resp
 
 
 # Signals that represent direct journey control rather than HITL responses.

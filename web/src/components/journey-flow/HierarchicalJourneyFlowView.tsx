@@ -67,6 +67,7 @@ import {
   useGetJourneyDraft,
   useUpdateJourneyDraft,
   postHitlResponse,
+  reconnectJourneyStream,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
 
@@ -211,6 +212,12 @@ interface HierarchicalJourneyFlowViewProps {
   onJourneyAction?: (action: 'pause' | 'resume') => Promise<void>;
   /** True from when the user clicks Resume until journey_run_resumed SSE arrives. */
   journeyResumeRequested?: boolean;
+  /**
+   * The execution_source captured from the journey_run_paused event metadata.
+   * Used by handleResumeJourney to call /reconnect with the correct source
+   * ("canvas" | "chat_panel") rather than starting a new /execute/step run.
+   */
+  pausedExecutionSource?: string;
   chatSessionId?: string;
   projectId?: string;
   onShowNotificationToast?: (payload: {
@@ -4120,6 +4127,7 @@ const HierarchicalJourneyFlowView: React.FC<
   journeyPauseRequested = false,
   journeyResumeRequested = false,
   onJourneyAction,
+  pausedExecutionSource,
   chatSessionId,
   projectId,
   onShowNotificationToast,
@@ -5435,10 +5443,79 @@ const HierarchicalJourneyFlowView: React.FC<
       return;
     }
     setIsPauseResumeInFlight(false);
-    // Re-open the execute/step SSE stream so step icons update during resumed execution.
-    // Pass [] so executeStepsById selects all not-yet-completed steps (resume semantics).
-    await executeStepsById([]);
-  }, [isPauseResumeInFlight, onJourneyAction, onShowNotificationToast, executeStepsById]);
+
+    // Use /reconnect (not /execute/step) so we attach to the already-resumed
+    // IH workflow instead of starting a duplicate new execution.
+    if (!chatSessionId || !journeyId) return;
+    try {
+      setIsExecutingRun(true);
+      window.dispatchEvent(
+        new CustomEvent("llm-system-event", {
+          detail: { event: "journey_run_started", chatSessionId: chatSessionId ?? undefined },
+        }),
+      );
+      const source: "canvas" | "chat_panel" =
+        pausedExecutionSource === "chatpanel" ? "chat_panel" : "canvas";
+      const response = await reconnectJourneyStream(journeyId, source);
+      if (!response.ok) {
+        throw new Error(`Reconnect stream returned ${response.status}`);
+      }
+      const { errorMessage, journeyCompleted, journeyPaused: streamPaused } =
+        await consumeExecuteStepsSse(
+          response,
+          (payload) => {
+            const mcpContent =
+              payload.type === "hitl-mcp-ui" && payload.content
+                ? String(payload.content)
+                : null;
+            const pending = {
+              request_id: String(payload.request_id ?? ""),
+              message: String(payload.message ?? "An action is required to continue."),
+              options: Array.isArray(payload.options)
+                ? (payload.options as string[])
+                : ["retry", "skip", "abort"],
+              input_type: String(payload.input_type ?? ""),
+              scenario: String(payload.scenario ?? ""),
+              step_id: payload.step_id != null ? String(payload.step_id) : null,
+              step_name: payload.stepName != null ? String(payload.stepName) : null,
+              tool_name: payload.tool_name != null ? String(payload.tool_name) : null,
+              workflow_id: payload.workflow_id != null ? String(payload.workflow_id) : null,
+              mcpContent,
+            };
+            setPendingHitl(pending);
+            if (mcpContent) {
+              window.dispatchEvent(new CustomEvent("hitl-mcp-message", { detail: { content: mcpContent } }));
+            }
+          },
+          null,
+          chatSessionId,
+        );
+      if (journeyCompleted) {
+        setJourneyInterrupted(false);
+      } else if (!errorMessage && !streamPaused && !journeyRunPausedRef.current) {
+        setJourneyInterrupted(true);
+      }
+      if (errorMessage) {
+        onShowNotificationToast?.({
+          title: "Resume failed",
+          message: errorMessage,
+          variant: "error",
+        });
+      }
+    } catch (error) {
+      console.error("[HierarchicalJourneyFlowView] Resume reconnect failed", error);
+      setJourneyInterrupted(true);
+      onShowNotificationToast?.({
+        title: "Resume failed",
+        message: error instanceof Error && error.message
+          ? error.message
+          : "Unable to resume journey. Please try again.",
+        variant: "error",
+      });
+    } finally {
+      setIsExecutingRun(false);
+    }
+  }, [isPauseResumeInFlight, onJourneyAction, onShowNotificationToast, chatSessionId, journeyId, pausedExecutionSource, setJourneyInterrupted, setPendingHitl]);
 
   const handleRunSingleStep = useCallback(
     async (step: StrategyFlowStep) => {

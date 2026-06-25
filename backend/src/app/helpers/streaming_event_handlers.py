@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -698,11 +699,14 @@ def handle_journey_run_paused(event_data: Dict[str, Any], state: Dict, context: 
         logger.exception("handle_journey_run_paused: building metadata")
         metadata = {"event": "journey_run_paused", "message": "Journey run has been paused"}
 
+    # Include execution_source so the frontend knows which source to pass
+    # to the /reconnect API when the user clicks Resume.
+    execution_source = context.get("execution_source")
+    if execution_source:
+        metadata["execution_source"] = execution_source
+
     events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
-    # Use "execution_started" — the only in-progress status allowed by the DB
-    # CheckConstraint on Journey.status. "partially_executed" is not in the
-    # allowed set and would raise a constraint violation on commit.
-    _persist_journey_execution_status(event_data, state, context, status="execution_started")
+    _persist_journey_execution_status(event_data, state, context, status="execution_paused")
     return events, state
 
 
@@ -3610,6 +3614,38 @@ async def process_ih_sse_lines(
         data_str = line[6:]
 
         if data_str.strip() == "[DONE]":
+            # IH sometimes emits journey_run_paused immediately AFTER [DONE]
+            # while keeping the HTTP connection open. Drain the stream for up
+            # to 2 seconds so we don't miss that trailing lifecycle event.
+            try:
+                async with asyncio.timeout(2.0):
+                    async for trailing_line in lines:
+                        if not trailing_line.startswith("data: "):
+                            continue
+                        trailing_data = trailing_line[6:]
+                        if trailing_data.strip() == "[DONE]":
+                            continue
+                        try:
+                            trailing_event = json.loads(trailing_data)
+                        except Exception:
+                            continue
+                        trailing_type = trailing_event.get("type")
+                        try:
+                            trail_events, stream_state = await handle_stream_event(
+                                trailing_type, trailing_event, stream_state, stream_context,
+                            )
+                            if trail_events:
+                                for ev in trail_events:
+                                    yield ev
+                        except Exception:
+                            logger.debug(
+                                "handle_stream_event failed for post-DONE trailing event",
+                                exc_info=True,
+                            )
+                        if stream_state.get("journey_run_paused"):
+                            break
+            except TimeoutError:
+                pass  # No journey_run_paused within 2 s after [DONE] — proceed normally.
             break
 
         try:
