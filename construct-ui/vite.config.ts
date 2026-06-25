@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import federation from '@originjs/vite-plugin-federation';
+import tailwindcss from '@tailwindcss/vite';
 import { resolve, dirname, join, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -111,7 +112,7 @@ function bundleBuckets() {
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [federationPlugin, legacyAuthShim(), react(), bundleBuckets()],
+  plugins: [tailwindcss(), federationPlugin, legacyAuthShim(), react(), bundleBuckets()],
   resolve: {
     alias: {
       // RIAI framework (the product's dependency) — from sibling source.

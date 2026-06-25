@@ -7,7 +7,6 @@ import React, {
   type ReactNode,
 } from "react";
 import "../styles/globals.css";
-
 import { getTheme } from "./registry";
 import type { ThemeContextValue, ThemeId, ThemeMode } from "./types";
 
@@ -30,9 +29,9 @@ export { getTheme, themes } from "./registry";
  *  - .dark class → legacy compatibility
  *
  * NO CSS variable injection. The cascade in globals.css handles everything.
- *
- * Ported from the old ThemeProvider that injected CSS vars. Now we just
- * toggle attributes and let the stylesheet do the work.
+ * globals.css is auto-imported here. Consumers must run a Tailwind v4 pipeline —
+ * construct-ui does this via @tailwindcss/vite. Built-dist consumers use
+ * '@riai/canvas-ui/dist/styles.css' (pre-compiled, no pipeline needed).
  */
 
 const THEME_STORAGE_KEY = "app-theme";
