@@ -19,6 +19,8 @@ interface ImportMetaEnv {
   readonly VITE_NOTIFICATION_API_URL?: string;
   readonly VITE_USE_MOCK_STREAM?: string;
   readonly VITE_USE_PKCE?: string;
+  readonly VITE_CANVAS_AMS_DASHBOARD?: string;
+  readonly VITE_CANVAS_EM_DASHBOARD?: string;
 }
 
 interface ImportMeta {

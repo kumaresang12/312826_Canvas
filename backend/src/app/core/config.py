@@ -311,11 +311,6 @@ class Settings(BaseSettings):
 
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
-    # Marketplace access token generation settings
-    marketplace_access_token_generation_url: str = Field(default="", description="Marketplace access token generation URL")
-    mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
-    mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
-    mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
 
     # ServiceNow settings
     servicenow_instance_url: str = Field(default="",description="ServiceNow instance base URL (e.g. https://<instance>.service-now.com)",)
