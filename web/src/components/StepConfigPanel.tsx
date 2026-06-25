@@ -18,6 +18,8 @@ import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
   getInitialStepOverviewFormData,
+  getStepOverviewFormErrors,
+  isStepOverviewFormValid,
   type Step,
   type StepOverviewFormData,
 } from './StepOverview';
@@ -91,6 +93,15 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     }
   }, [step]);
 
+  const isOverviewFormValid = useMemo(
+    () => isStepOverviewFormValid(overviewFormData),
+    [overviewFormData],
+  );
+  const overviewFieldErrors = useMemo(
+    () => (!isOverviewFormValid ? getStepOverviewFormErrors(overviewFormData) : undefined),
+    [isOverviewFormValid, overviewFormData],
+  );
+
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
@@ -115,6 +126,10 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     const stepId = step?.id;
     if (!stepId || !step) {
       onClose?.();
+      return;
+    }
+
+    if (!isStepOverviewFormValid(overviewFormData)) {
       return;
     }
 
@@ -217,6 +232,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           <StepOverview
             formData={overviewFormData}
             onFormChange={handleOverviewFormChange}
+            fieldErrors={overviewFieldErrors}
             step={step}
             steps={availableSteps}
           />
@@ -310,9 +326,23 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           <button
             type="button"
             onClick={() => void handleSaveStep()}
-            disabled={isSaving || isStepLocked}
-            aria-label={isStepLocked ? 'Step is locked (completed or in-progress)' : isSaving ? 'Saving step' : 'Save step'}
-            title={isStepLocked ? 'Cannot edit a completed or in-progress step' : undefined}
+            disabled={isSaving || isStepLocked || !isOverviewFormValid}
+            aria-label={
+              isStepLocked
+                ? 'Step is locked (completed or in-progress)'
+                : !isOverviewFormValid
+                  ? 'Step Name and Description are required to save'
+                  : isSaving
+                    ? 'Saving step'
+                    : 'Save step'
+            }
+            title={
+              isStepLocked
+                ? 'Cannot edit a completed or in-progress step'
+                : !isOverviewFormValid
+                  ? 'Step Name and Description are required to save'
+                  : undefined
+            }
             className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed"
           >
             <img

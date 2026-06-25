@@ -19,6 +19,7 @@ import {
   mergeHistoryChainOfThought,
 } from "./sessionHelpers";
 import type { SessionLocationState } from "./sessionRouteParams";
+import { journeyIdFromLocationState } from "./sessionRouteParams";
 
 function historyRawMessagesHaveJourneyCreated(
   rawMessages: Array<{ system_event?: unknown }>,
@@ -264,8 +265,12 @@ export async function runResumeSession(
       locationState?.chatInitiator === "new-tab" &&
       locationState?.sessionId === sessionIdParam;
     const hasJourneyCreatedInHistory = historyRawMessagesHaveJourneyCreated(rawMsgs);
+    const locationJourneyId = journeyIdFromLocationState(locationState);
+    const isViewTaskIntent = locationState?.isViewTask === true;
     const resolvedJourneyId =
       journeyId ??
+      locationJourneyId ??
+      (isViewTaskIntent ? sessionResponse?.journey_ids?.[0] : undefined) ??
       (isFreshNewTabSession || !hasJourneyCreatedInHistory
         ? undefined
         : sessionResponse?.journey_ids?.[0]) ??
