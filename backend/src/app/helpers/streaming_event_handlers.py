@@ -1037,6 +1037,7 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
 
     if title_str:
         state["journey_title"] = title_str
+        state["ih_sent_conversation_title"] = True
         update_chat_title = context.get("update_chat_session_title")
         if callable(update_chat_title):
             try:
@@ -1050,6 +1051,7 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
                     "event": "conversation_title",
                     "title": title_str,
                     "chat_id": str(context.get("chat_id", "")),
+                    "source": "ih",
                 },
             })
         )
@@ -3494,10 +3496,24 @@ def handle_conversation_title(event_data: Dict[str, Any], state: Dict, context: 
             except Exception:
                 logger.exception("Error persisting conversation title")
 
-            # Emit the hidden field as content for FE
-            escaped = _escape_field_value(title)
-            field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
-            events.append(_make_sse({"type": "content", "content": field_xml}))
+            # Mark title in state so the post-stream auto-title guard skips
+            # emitting a duplicate when IH already provided one.
+            state["journey_title"] = title
+            state["ih_sent_conversation_title"] = True
+
+            # Emit as system_generated event (consistent format with auto-title)
+            chat_id_str = str(context.get("chat_id", ""))
+            events.append(
+                _make_sse({
+                    "type": "system_generated",
+                    "metadata": {
+                        "event": "conversation_title",
+                        "title": title,
+                        "chat_id": chat_id_str,
+                        "source": "ih",
+                    },
+                })
+            )
 
     except Exception:
         logger.exception("Error handling conversation_title event")
