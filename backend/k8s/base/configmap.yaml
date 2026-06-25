@@ -139,10 +139,10 @@ data:
   LLM_REQUEST_TIMEOUT: "60"
 
   # =========================
-  # Guardrails (NeMo)
+  # Guardrails service (external microservice)
   # =========================
-  GUARDRAILS_INPUT_ENABLED: "true"
-  GUARDRAILS_DOC_ENABLED: "true"
+  GUARDRAILS_SERVICE_URL: "http://canvas-guardrails:8001"
+  GUARDRAILS_SERVICE_TIMEOUT: "30"
   GUARDRAILS_ENFORCE: "true"
 
   # =========================
