@@ -974,6 +974,11 @@ async def deploy_http_agent_to_ecs(
             "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id,
             "LLM_PROXY_URL": settings.llm_proxy_url,
             "LLM_PROXY_API_KEY": settings.llm_proxy_api_key,
+            "WEB_SEARCH_PROVIDER": settings.web_search_provider,
+            "TAVILY_API_KEY": settings.tavily_api_key,
+            "PARALLEL_API_KEY": settings.parallel_api_key,
+            "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret,
+            "KEYCLOAK_VERIFY_SSL": str(settings.keycloak_verify_ssl).lower(),
             **(
                 {"AGENT_BASE_URL": f"https://{settings.ecs_base_domain}/{user}/{application}"}
                 if protocol == "a2a" and settings.ecs_base_domain
