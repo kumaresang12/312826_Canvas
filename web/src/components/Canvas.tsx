@@ -706,6 +706,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (resolvedJourneyStatusForActiveTab == null) return;
     if (
       resolvedJourneyStatusForActiveTab === "execution_started" ||
+      resolvedJourneyStatusForActiveTab === "execution_paused" ||
       resolvedJourneyStatusForActiveTab === "execution_completed" ||
       resolvedJourneyStatusForActiveTab === "execution_failed" ||
       resolvedJourneyStatusForActiveTab === "partially_executed"
