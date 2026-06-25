@@ -6,13 +6,14 @@ import { ThemeProvider, useTheme } from "../src/theme";
 const ThemeWrapper = ({ children, context }: any) => {
   const storybookTheme = context.globals.theme || "reinvention";
   const storybookMode = context.globals.mode || "light";
+  const isFullscreen = context.parameters?.layout === "fullscreen";
 
   return (
     <ThemeProvider initialTheme={storybookTheme} initialMode={storybookMode}>
       <ThemeSynchronizer theme={storybookTheme} mode={storybookMode}>
         <div
           style={{
-            padding: "2rem",
+            padding: isFullscreen ? 0 : "2rem",
             minHeight: "100vh",
             background: "var(--color-bg-primary)",
             color: "var(--color-text-primary)",
