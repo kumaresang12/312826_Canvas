@@ -16,12 +16,16 @@
     "predev": "node scripts/sync-public-assets.mjs",
     "prebuild": "node scripts/sync-public-assets.mjs"
   },
-  "comment": "@riai/canvas-* are NOT npm/workspace deps here — construct-ui resolves them from the sibling riai-framework source via Vite aliases (vite.config.ts) + tsconfig paths. This is the in-repo product/framework split (spec/canvas-riai-separation-plan.md §4). @module-federation/runtime is @riai/canvas-shell's only non-@riai/canvas-* runtime dep, so the aliased shell source needs it installed here.",
+  "comment": "@riai/canvas-* are NOT npm/workspace deps here — construct-ui resolves them from the sibling riai-framework source via Vite aliases (vite.config.ts) + tsconfig paths. This is the in-repo product/framework split (spec/canvas-riai-separation-plan.md §4). All non-@riai/canvas-* runtime deps of those source-aliased packages must be listed here too — the Docker build only installs from this package.json, so transitive deps from riai-framework/packages/*/package.json won't be present unless mirrored. @module-federation/runtime = shell dep; @untitledui/icons + react-aria-components + recharts + tailwind-merge = canvas-ui deps.",
   "dependencies": {
     "@module-federation/runtime": "^2.5.1",
+    "@untitledui/icons": "^0.0.22",
     "react": "^18.3.1",
+    "react-aria-components": "^1.19.0",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0"
+    "react-router-dom": "^6.28.0",
+    "recharts": "^3.9.0",
+    "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
     "@originjs/vite-plugin-federation": "^1.4.1",
