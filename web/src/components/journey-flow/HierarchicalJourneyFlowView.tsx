@@ -4149,6 +4149,10 @@ const HierarchicalJourneyFlowView: React.FC<
   const [isExecutingRun, setIsExecutingRun] = useState(false);
   // True when journey is paused (journey_run_paused received). Cleared on journey_run_resumed or new run.
   const [isExecutionPaused, setIsExecutionPaused] = useState(false);
+  // True after Pause is clicked, until journey_run_paused is confirmed by stream.
+  const [isPausePending, setIsPausePending] = useState(false);
+  // True after Resume is clicked, until journey_run_resumed is confirmed by stream.
+  const [isResumePending, setIsResumePending] = useState(false);
   const setJourneyInterrupted = useStepProgressStore((s) => s.setJourneyInterrupted);
   const pendingHitl = useHitlStore((s) => s.pending);
   const setPendingHitl = useHitlStore((s) => s.setPending);
@@ -4298,16 +4302,39 @@ const HierarchicalJourneyFlowView: React.FC<
         setIsPlanApprovedInSession(true);
       }
 
-      // Pause/Resume lifecycle events — update execution state.
-      if (detail.event === "journey_run_paused" || detail.eventStatus === "journey_run_paused") {
+      // ── Journey lifecycle: drive Run/Pause/Resume button from stream events ──
+      // This ensures the button state is correct regardless of whether execution
+      // was started from the Run button or from the chat panel.
+      const evName = detail.event as string | undefined;
+      const evStatus = detail.eventStatus as string | undefined;
+
+      if (evName === "journey_run_started" || evStatus === "journey_run_started") {
+        setIsExecutingRun(true);
+        setIsExecutionPaused(false);
+        setIsPausePending(false);
+        setIsResumePending(false);
+      }
+
+      if (
+        evName === "journey_run_completed" || evStatus === "journey_run_completed" ||
+        evName === "journey_run_failed"    || evStatus === "journey_run_failed"
+      ) {
+        setIsExecutingRun(false);
+        setIsExecutionPaused(false);
+        setIsPausePending(false);
+        setIsResumePending(false);
+      }
+
+      if (evName === "journey_run_paused" || evStatus === "journey_run_paused") {
+        // IH confirmed pause — clear pending state and show Resume.
         setIsExecutionPaused(true);
+        setIsPausePending(false);
       }
-      if (detail.event === "journey_run_resumed" || detail.eventStatus === "journey_run_resumed") {
+
+      if (evName === "journey_run_resumed" || evStatus === "journey_run_resumed") {
+        // IH confirmed resume — clear pending state and show Pause.
         setIsExecutionPaused(false);
-      }
-      // Clear paused state when a new run starts.
-      if (detail.event === "journey_run_started" || detail.eventStatus === "journey_run_started") {
-        setIsExecutionPaused(false);
+        setIsResumePending(false);
       }
     };
 
@@ -5363,6 +5390,8 @@ const HierarchicalJourneyFlowView: React.FC<
     } finally {
       setIsExecutingRun(false);
       setIsExecutionPaused(false);
+      setIsPausePending(false);
+      setIsResumePending(false);
     }
   }, [
     chatSessionId,
@@ -5405,13 +5434,16 @@ const HierarchicalJourneyFlowView: React.FC<
   }, [onShowNotificationToast, pendingHitl, setPendingHitl]);
 
   const handlePauseExecution = useCallback(async () => {
-    if (!journeyId || !isExecutingRun || isExecutionPaused) return;
+    if (!journeyId || !isExecutingRun || isExecutionPaused || isPausePending) return;
+    setIsPausePending(true);
     try {
       await postHitlResponse({
         workflow_id: journeyId,
         signal: "pause",
       });
     } catch (err) {
+      // Signal failed — roll back pending state so the button is usable again.
+      setIsPausePending(false);
       console.error("[HierarchicalJourneyFlowView] Pause signal failed", err);
       onShowNotificationToast?.({
         title: "Pause failed",
@@ -5419,16 +5451,19 @@ const HierarchicalJourneyFlowView: React.FC<
         variant: "error",
       });
     }
-  }, [journeyId, isExecutingRun, isExecutionPaused, onShowNotificationToast]);
+  }, [journeyId, isExecutingRun, isExecutionPaused, isPausePending, onShowNotificationToast]);
 
   const handleResumeExecution = useCallback(async () => {
-    if (!journeyId || !isExecutionPaused) return;
+    if (!journeyId || !isExecutionPaused || isResumePending) return;
+    setIsResumePending(true);
     try {
       await postHitlResponse({
         workflow_id: journeyId,
         signal: "resume",
       });
     } catch (err) {
+      // Signal failed — roll back pending state so the button is usable again.
+      setIsResumePending(false);
       console.error("[HierarchicalJourneyFlowView] Resume signal failed", err);
       onShowNotificationToast?.({
         title: "Resume failed",
@@ -5436,7 +5471,7 @@ const HierarchicalJourneyFlowView: React.FC<
         variant: "error",
       });
     }
-  }, [journeyId, isExecutionPaused, onShowNotificationToast]);
+  }, [journeyId, isExecutionPaused, isResumePending, onShowNotificationToast]);
 
   const handleRunSelectedSteps = useCallback(async () => {
     // Skip only when a run is already mid-flight (the button is also
@@ -5602,6 +5637,8 @@ const HierarchicalJourneyFlowView: React.FC<
       } finally {
         setIsExecutingRun(false);
         setIsExecutionPaused(false);
+        setIsPausePending(false);
+        setIsResumePending(false);
       }
     },
     [
@@ -6194,19 +6231,27 @@ const HierarchicalJourneyFlowView: React.FC<
           </div>
 
           {/* Run / Pause / Resume / Re-Run button.
-              - Executing + not paused → "Pause" (sends pause signal to IH via /hitl/response)
-              - Paused → "Resume" (sends resume signal to IH via /hitl/response)
-              - Not executing, step-level re-run → "Re-Run"
-              - Not executing → "Run"
-              Button state is driven entirely by journey lifecycle stream events. */}
+              State machine (all transitions driven by stream events):
+                isExecutingRun && !isExecutionPaused && !isPausePending  → Pause (enabled)
+                isExecutingRun && !isExecutionPaused && isPausePending   → Pause (disabled + spinner, waiting for journey_run_paused)
+                isExecutionPaused && !isResumePending                    → Resume (enabled)
+                isExecutionPaused && isResumePending                     → Resume (disabled + spinner, waiting for journey_run_resumed)
+                else                                                      → Run / Re-Run
+          */}
           {isExecutingRun && !isExecutionPaused ? (
-            <AppTooltip content={isCollabChat ? "Not available in shared / read-only view." : "Pause execution after the current step completes."}>
+            <AppTooltip content={
+              isCollabChat
+                ? "Not available in shared / read-only view."
+                : isPausePending
+                  ? "Waiting for the current step to finish before pausing…"
+                  : "Pause execution"
+            }>
               <button
-                className="ml-3 flex items-center justify-center"
-                disabled={isCollabChat}
-                aria-disabled={isCollabChat}
+                className="ml-3 flex items-center justify-center gap-1.5"
+                disabled={isCollabChat || isPausePending}
+                aria-disabled={isCollabChat || isPausePending}
                 style={{
-                  background: isCollabChat ? 'rgb(167, 216, 222)' : '#E87B45',
+                  background: isCollabChat || isPausePending ? 'rgb(167, 216, 222)' : '#E87B45',
                   color: 'rgb(255, 255, 255)',
                   fontWeight: 400,
                   borderRadius: '12px',
@@ -6220,23 +6265,34 @@ const HierarchicalJourneyFlowView: React.FC<
                   letterSpacing: 0,
                   paddingInline: '14px',
                   paddingBlock: 0,
-                  cursor: isCollabChat ? 'not-allowed' : 'pointer',
+                  cursor: isCollabChat || isPausePending ? 'not-allowed' : 'pointer',
                   transition: 'background 0.2s',
-                  opacity: isCollabChat ? 0.75 : 1,
+                  opacity: isCollabChat || isPausePending ? 0.75 : 1,
                 }}
                 onClick={handlePauseExecution}
               >
+                {isPausePending && (
+                  <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                  </svg>
+                )}
                 Pause
               </button>
             </AppTooltip>
           ) : isExecutionPaused ? (
-            <AppTooltip content={isCollabChat ? "Not available in shared / read-only view." : "Resume execution from the next step."}>
+            <AppTooltip content={
+              isCollabChat
+                ? "Not available in shared / read-only view."
+                : isResumePending
+                  ? "Sending resume signal…"
+                  : "Resume execution from the next step"
+            }>
               <button
-                className="ml-3 flex items-center justify-center"
-                disabled={isCollabChat}
-                aria-disabled={isCollabChat}
+                className="ml-3 flex items-center justify-center gap-1.5"
+                disabled={isCollabChat || isResumePending}
+                aria-disabled={isCollabChat || isResumePending}
                 style={{
-                  background: isCollabChat ? 'rgb(167, 216, 222)' : '#46AFB8',
+                  background: isCollabChat || isResumePending ? 'rgb(167, 216, 222)' : '#46AFB8',
                   color: 'rgb(255, 255, 255)',
                   fontWeight: 400,
                   borderRadius: '12px',
@@ -6250,12 +6306,17 @@ const HierarchicalJourneyFlowView: React.FC<
                   letterSpacing: 0,
                   paddingInline: '14px',
                   paddingBlock: 0,
-                  cursor: isCollabChat ? 'not-allowed' : 'pointer',
+                  cursor: isCollabChat || isResumePending ? 'not-allowed' : 'pointer',
                   transition: 'background 0.2s',
-                  opacity: isCollabChat ? 0.75 : 1,
+                  opacity: isCollabChat || isResumePending ? 0.75 : 1,
                 }}
                 onClick={handleResumeExecution}
               >
+                {isResumePending && (
+                  <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                  </svg>
+                )}
                 Resume
               </button>
             </AppTooltip>

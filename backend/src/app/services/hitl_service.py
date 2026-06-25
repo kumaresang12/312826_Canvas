@@ -371,8 +371,16 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
                 if _k not in _control_keys and _k not in journey_payload:
                     journey_payload[_k] = _v
 
+            # Honour the caller's signal (pause / resume). Default to "resume"
+            # for normal HITL responses that carry no explicit signal field.
+            _signal_to_forward = "resume"
+            if isinstance(enriched_body, dict):
+                _raw_signal = str(enriched_body.get("signal") or "").strip().lower()
+                if _raw_signal:
+                    _signal_to_forward = _raw_signal
+
             ih_journey_body: Dict[str, Any] = {
-                "signal": "resume",
+                "signal": _signal_to_forward,
                 "step_id": step_id_val or "",
                 "payload": journey_payload or None,
             }
