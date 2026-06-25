@@ -4,7 +4,7 @@ import os
 import re
 import uuid
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Dict, List, Tuple, cast
+from typing import Any, AsyncGenerator, AsyncIterable, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
 
@@ -73,8 +73,11 @@ async def _is_project_save_intent_llm(user_question: str) -> bool:
                     "role": "system",
                     "content": (
                         "You are a binary classifier. "
-                        "Reply with exactly YES if the user wants to save, create the current chat/conversation as a project. "
-                        "Reply with exactly NO otherwise."
+                        "Reply with exactly YES only if the user is explicitly and unambiguously asking to save or create a project from this chat/conversation "
+                        "(e.g. 'save this as a project', 'create a project from this', 'I want to save this project', 'turn this into a project', "
+                        "'create a project', 'create project', 'save as project', 'make a project'). "
+                        "Reply with exactly NO for generic or ambiguous words like 'create' alone, vague requests, questions about other topics, "
+                        "or anything not specifically about creating or saving a project."
                     ),
                 },
                 {"role": "user", "content": user_question},
@@ -390,7 +393,8 @@ def _persist_journey_execution_status(
         chat_id = _to_uuid(context.get("chat_id"))
         if chat_id is None:
             return None
-        persisted_journey_id = update_fn(chat_id=chat_id, status=status, journey_id=journey_id)
+        execution_source = context.get("execution_source")
+        persisted_journey_id = update_fn(chat_id=chat_id, status=status, journey_id=journey_id, execution_source=execution_source)
         if persisted_journey_id:
             try:
                 state["journey_building_journey_id"] = str(persisted_journey_id)
@@ -423,7 +427,10 @@ def _persist_step_execution_status(
     try:
         journey_id = _extract_journey_id_from_state_or_event(state, event_data)
         chat_id = _to_uuid(context.get("chat_id"))
-        if chat_id is None:
+        # Allow the lookup to proceed with just a journey_id (reconnect path where
+        # chat_id cannot be resolved from JourneyChatSession, but journey_id is
+        # always available from stream_state["journey_building_journey_id"]).
+        if chat_id is None and journey_id is None:
             return None, None
         result = update_fn(
             chat_id=chat_id,
@@ -3328,14 +3335,19 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             state["in_metadata"] = False
             buf = state.get("metadata_buffer", "")
             try:
-                fields = {
-                    match.group(1): match.group(2)
-                    for match in re.finditer(
-                        r'<field\s+[^>]*name="([^"]+)"[^>]*value="([^"]*)"[^>]*/?>',
-                        buf,
-                        flags=re.IGNORECASE,
-                    )
-                }
+                # Two-step parse to avoid ReDoS: first locate each complete <field .../> tag
+                # with a single [^>]* (no backtracking ambiguity), then extract name/value
+                # from the already-bounded tag string using simple, safe patterns.
+                _field_tag_re = re.compile(r"<field\b[^>]*(?:/>|>)", re.IGNORECASE)
+                _attr_name_re = re.compile(r'\bname="([^"]*)"', re.IGNORECASE)
+                _attr_value_re = re.compile(r'\bvalue="([^"]*)"', re.IGNORECASE)
+                fields: dict[str, str] = {}
+                for tag_match in _field_tag_re.finditer(buf):
+                    tag = tag_match.group(0)
+                    name_m = _attr_name_re.search(tag)
+                    value_m = _attr_value_re.search(tag)
+                    if name_m and value_m:
+                        fields[name_m.group(1)] = value_m.group(2)
                 fields_ci = {str(k).strip().lower(): v for k, v in fields.items()}
 
                 project_init_val = fields.get("ProjectInit") or fields_ci.get("projectinit")
@@ -3491,3 +3503,58 @@ def handle_conversation_title(event_data: Dict[str, Any], state: Dict, context: 
         logger.exception("Error handling conversation_title event")
 
     return events, state
+
+
+async def process_ih_sse_lines(
+    lines: AsyncIterable[str],
+    stream_state: dict,
+    stream_context: dict,
+) -> AsyncGenerator[str, None]:
+    """Parse raw IH SSE lines and route each event through ``handle_stream_event``.
+
+    This is the shared inner loop used by both the execute-steps stream and the
+    reconnect stream so that all step/journey lifecycle DB persistence is applied
+    identically regardless of which IH endpoint produced the events.
+
+    Args:
+        lines: Async iterable of raw text lines from the IH SSE response body.
+        stream_state: Mutable state dict shared with ``handle_stream_event``.
+        stream_context: Context dict containing ``chat_id``, ``tenant_id``,
+            ``update_journey_execution_status``, ``update_journey_step_status``,
+            ``execution_source``, etc.
+
+    Yields:
+        SSE-formatted event strings (e.g. ``"data: {...}\\n\\n"``) ready to
+        forward directly to the frontend.
+    """
+    async for line in lines:
+        if not line.startswith("data: "):
+            continue
+
+        data_str = line[6:]
+
+        if data_str.strip() == "[DONE]":
+            break
+
+        try:
+            event_data = json.loads(data_str)
+        except Exception:
+            # Forward unparseable lines as-is so the frontend can decide.
+            yield line + "\n\n"
+            continue
+
+        event_type = event_data.get("type")
+
+        try:
+            sse_events, stream_state = await handle_stream_event(
+                event_type, event_data, stream_state, stream_context,
+            )
+            if sse_events:
+                for ev in sse_events:
+                    yield ev
+            else:
+                # handle_stream_event returned nothing — forward the original event.
+                yield "data: " + json.dumps(event_data) + "\n\n"
+        except Exception:
+            logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
+            yield "data: " + json.dumps(event_data) + "\n\n"

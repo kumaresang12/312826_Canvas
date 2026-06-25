@@ -691,9 +691,9 @@ body {
   transition: background 0.15s;
 } */
 
-button:hover {
+/* button:hover {
   background: var(--riai-surface-variant);
-}
+} */
 
 /* ============================================================
    Shell chrome primitives (Header) — ported from the RIAI
@@ -718,7 +718,6 @@ button:hover {
 }
 .canvas-header-action-btn:hover {
   color: var(--color-accent-teal);
-  background: none;
 }
 
 .canvas-header-link {
