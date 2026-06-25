@@ -234,9 +234,7 @@ async def _post_to_ih_journey_input(
         headers["tenant-id"] = settings.ih_tenant_id
     except Exception:
         logger.debug("No ih_tenant_id available in settings for headers")
-
-    print("Headers for IH /input request:", headers)
-
+        
     async with httpx.AsyncClient(timeout=60.0) as client:
         try:
             logger.info(
