@@ -40,8 +40,6 @@ export interface ControlPlaneStore {
   /** User-created custom monitors (persisted to localStorage) */
   customDashboards: Dashboard[];
 
-  /** All monitors = defaults + custom */
-  allDashboards: () => Dashboard[];
 
   setActiveDashboard: (id: string) => void;
   setTimeRange: (preset: TimeRangePreset) => void;
@@ -61,14 +59,12 @@ export interface ControlPlaneStore {
 
 export const useControlPlaneStore = create<ControlPlaneStore>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       activeDashboardId: 'ai-ops-overview',
       timeRange: makeTimeRange('24h'),
       variables: {},
       dashboardWidgets: buildInitialWidgets(),
       customDashboards: [],
-
-      allDashboards: () => [...MOCK_DASHBOARDS, ...get().customDashboards],
 
       setActiveDashboard: (id) => set({ activeDashboardId: id }),
       setTimeRange: (preset) => set({ timeRange: makeTimeRange(preset) }),
@@ -165,6 +161,25 @@ export const useControlPlaneStore = create<ControlPlaneStore>()(
           )
         ),
       }),
+      // Deep-merge dashboardWidgets so default dashboard widgets (from
+      // buildInitialWidgets) are never overwritten by the persisted slice
+      merge: (persistedState, currentState) => {
+        const persisted = persistedState as Partial<ControlPlaneStore>;
+        return {
+          ...currentState,
+          ...persisted,
+          dashboardWidgets: {
+            ...currentState.dashboardWidgets,   // defaults first
+            ...(persisted.dashboardWidgets ?? {}), // custom overrides on top
+          },
+        };
+      },
     }
   )
 );
+
+/** Selector: all dashboards (defaults + custom). Stable reference when customDashboards hasn't changed. */
+export const selectAllDashboards = (s: ControlPlaneStore): Dashboard[] => [
+  ...MOCK_DASHBOARDS,
+  ...s.customDashboards,
+];

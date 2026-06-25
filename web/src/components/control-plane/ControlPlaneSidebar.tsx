@@ -8,7 +8,7 @@ import {
   RiPushpinLine,
 } from 'react-icons/ri';
 
-import { useControlPlaneStore } from '../../stores/useControlPlaneStore';
+import { selectAllDashboards, useControlPlaneStore } from '../../stores/useControlPlaneStore';
 
 interface ControlPlaneSidebarProps {
   activeSection: string;
@@ -294,7 +294,8 @@ function DeleteMonitorButton({ onDelete }: { onDelete: () => void }) {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function ControlPlaneSidebar({ activeSection, onSelectSection, onCreateMonitor }: ControlPlaneSidebarProps) {
-  const { setActiveDashboard, allDashboards, removeCustomDashboard } = useControlPlaneStore();
+  const { setActiveDashboard, removeCustomDashboard } = useControlPlaneStore();
+  const allDashboards = useControlPlaneStore(selectAllDashboards);
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
@@ -316,7 +317,7 @@ export default function ControlPlaneSidebar({ activeSection, onSelectSection, on
       }
     } else {
       onSelectSection(item.id);
-      const isDashboard = allDashboards().some((d) => d.id === item.id);
+      const isDashboard = allDashboards.some((d) => d.id === item.id);
       if (isDashboard) setActiveDashboard(item.id);
     }
   }
@@ -326,7 +327,7 @@ export default function ControlPlaneSidebar({ activeSection, onSelectSection, on
     if (item.id === '__dashboards__') {
       return {
         ...item,
-        children: allDashboards().map((d) => ({
+        children: allDashboards.map((d) => ({
           id: d.id,
           label: d.title,
           icon: CP_ICON('dashboards'),
@@ -391,17 +392,16 @@ export default function ControlPlaneSidebar({ activeSection, onSelectSection, on
                 color: 'var(--color-text-primary)',
                 whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
               }}>
-                AI Control Plane
+                Control Plane
               </p>
               <p style={{
                 margin: 0,
                 fontSize: 'var(--font-size-sidebar-section, 0.625rem)',
                 color: 'var(--color-text-muted)',
                 whiteSpace: 'nowrap',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
+                letterSpacing: '0.02em',
               }}>
-                Operations Hub
+                AI Monitoring & Ops
               </p>
             </div>
 

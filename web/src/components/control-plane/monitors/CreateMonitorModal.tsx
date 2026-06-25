@@ -10,7 +10,7 @@ interface CreateMonitorModalProps {
   onCreated: (id: string) => void;
 }
 
-type StartOption = 'blank' | string; // 'blank' or a template dashboard id
+type StartOption = 'blank' | (string & {});
 
 export default function CreateMonitorModal({ onClose, onCreated }: CreateMonitorModalProps) {
   const { addCustomDashboard } = useControlPlaneStore();

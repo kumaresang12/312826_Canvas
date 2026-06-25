@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 import { MOCK_ALERTS } from '../../mocks/controlPlane/mockAlerts';
 import { MOCK_SLOS } from '../../mocks/controlPlane/mockSlos';
-import { useControlPlaneStore } from '../../stores/useControlPlaneStore';
+import { selectAllDashboards, useControlPlaneStore } from '../../stores/useControlPlaneStore';
 import ControlPlaneSidebar from './ControlPlaneSidebar';
 import ControlPlaneTopBar from './ControlPlaneTopBar';
 import AgentDetailView from './agents/AgentDetailView';
@@ -13,6 +13,7 @@ import CreateMonitorModal from './monitors/CreateMonitorModal';
 import ObservabilityTracesView from './observability/ObservabilityTracesView';
 import ObservabilityErrorsView from './observability/ObservabilityErrorsView';
 import ObservabilityLatencyView from './observability/ObservabilityLatencyView';
+import OverviewPage from './overview/OverviewPage';
 
 function SectionPlaceholder({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -120,43 +121,6 @@ function SlosView() {
   );
 }
 
-function OverviewView() {
-  const { setActiveDashboard } = useControlPlaneStore();
-  return (
-    <SectionPlaceholder title="Control Plane Overview">
-      <p style={{ fontSize: 14, color: 'var(--color-text-secondary, #64748b)', marginBottom: 20 }}>
-        Monitor your AI infrastructure — LLM usage, agent performance, cost, and reliability.
-      </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
-        {[
-          { id: 'ai-ops-overview', title: 'AI Ops Overview', desc: 'LLM latency, requests, tokens, cost' },
-          { id: 'cost-and-usage', title: 'Cost & Usage', desc: 'Spending trends by model and agent' },
-          { id: 'agent-monitoring', title: 'Agent Monitoring', desc: 'Run stats, tool calls, HITL queue' },
-        ].map((d) => (
-          <button
-            key={d.id}
-            onClick={() => setActiveDashboard(d.id)}
-            style={{
-              padding: 16,
-              border: '1px solid var(--color-border-default, #e2e8f0)',
-              borderRadius: 8,
-              background: 'var(--color-bg-panel, #ffffff)',
-              textAlign: 'left',
-              cursor: 'pointer',
-            }}
-          >
-            <p style={{ margin: 0, fontWeight: 600, fontSize: 14, color: 'var(--color-text-primary, #1e293b)' }}>
-              {d.title}
-            </p>
-            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--color-text-secondary, #64748b)' }}>
-              {d.desc}
-            </p>
-          </button>
-        ))}
-      </div>
-    </SectionPlaceholder>
-  );
-}
 
 function CostView() {
   return (
@@ -182,8 +146,9 @@ function SettingsView() {
 const DEFAULT_DASHBOARD_IDS = ['ai-ops-overview', 'cost-and-usage', 'agent-monitoring'];
 
 export default function ControlPlaneShell() {
-  const { activeDashboardId, addWidget, dashboardWidgets, allDashboards } = useControlPlaneStore();
-  const [activeSection, setActiveSection] = useState<string>(activeDashboardId);
+  const { activeDashboardId, addWidget, dashboardWidgets } = useControlPlaneStore();
+  const allDashboards = useControlPlaneStore(selectAllDashboards);
+  const [activeSection, setActiveSection] = useState<string>('overview');
   const [showDrawer, setShowDrawer] = useState(false);
   const [showCreateMonitor, setShowCreateMonitor] = useState(false);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
@@ -236,12 +201,12 @@ export default function ControlPlaneShell() {
       );
     }
 
-    if (DEFAULT_DASHBOARD_IDS.includes(activeSection) || allDashboards().some((d) => d.id === activeSection)) {
+    if (DEFAULT_DASHBOARD_IDS.includes(activeSection) || allDashboards.some((d) => d.id === activeSection)) {
       return <DashboardRenderer onAddWidget={() => setShowDrawer(true)} />;
     }
     switch (activeSection) {
       case 'overview':
-        return <OverviewView />;
+        return <OverviewPage />;
       case 'agents-list':
         return <AgentListView onSelectAgent={(id) => setSelectedAgentId(id)} />;
       case 'alerts':
@@ -259,7 +224,7 @@ export default function ControlPlaneShell() {
       case 'settings':
         return <SettingsView />;
       default:
-        return <OverviewView />;
+        return <OverviewPage />;
     }
   }
 
