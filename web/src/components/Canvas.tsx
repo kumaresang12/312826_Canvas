@@ -316,7 +316,6 @@ const Canvas: React.FC<CanvasProps> = ({
         {
           id: "default",
           title: "Agent creation",
-          chatSessionId: activeChatSessionId,
           isAgentCreation: true,
         },
       ];
