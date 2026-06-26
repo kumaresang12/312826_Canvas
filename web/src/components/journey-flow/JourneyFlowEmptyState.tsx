@@ -30,13 +30,18 @@ const ICON_ANGLES: [number, number, number] = [
 type PulseRing = { r: number; alpha: number; thick?: number };
 type FloatingDot = { x: number; y: number; alpha: number; size: number; life: number; maxLife: number };
 
-const JourneyFlowEmptyState: React.FC = () => {
+interface JourneyFlowEmptyStateProps {
+  /** Force the animated orbit loader even when there are no messages yet (e.g. during tab loading) */
+  loading?: boolean;
+}
+
+const JourneyFlowEmptyState: React.FC<JourneyFlowEmptyStateProps> = ({ loading = false }) => {
   // Determine if any messages have been sent in the active chat
   const activeChatId = useCanvasRuntimeStore((s) => s.activeChatId);
   const chatHistory = useTabContentStore((s) =>
     activeChatId ? (s.contentByChatId[activeChatId]?.chatHistory ?? []) : []
   );
-  const hasMessages = chatHistory.length > 0;
+  const hasMessages = chatHistory.length > 0 || loading;
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const iconRef0 = useRef<HTMLDivElement>(null);
@@ -260,7 +265,7 @@ const JourneyFlowEmptyState: React.FC = () => {
     pulseRingsRef.current.push({ r: 30, alpha: 0.45, thick: 1.5 });
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [hasMessages, placeIcons, tick, triggerStage]);
+  }, [hasMessages, placeIcons, tick, triggerStage]); // hasMessages includes loading prop
 
   // Text-only empty state shown when there are no messages yet (new chat)
   if (!hasMessages) {
