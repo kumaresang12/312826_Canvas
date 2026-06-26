@@ -25,6 +25,7 @@ const CANVAS_UI_KINDS = new Set<string>([
   "dashboard",
   "documentViewer",
   "document",
+  "amsticketdetails",
 ]);
 
 /**

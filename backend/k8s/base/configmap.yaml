@@ -90,6 +90,12 @@ data:
   EM_AUDIENCE: "${EM_AUDIENCE}"
 
   # ==========================================================================
+  # Open Policy Agent (OPA) / security-api BFF
+  # Authorization decisions are routed via security-api (POST /v1/policies/decide).
+  # ==========================================================================
+  OPA_URL: "${ENVIRONMENT_URL}/api/security-api"
+
+  # ==========================================================================
   # Notifications
   # ==========================================================================
   NOTIFICATION_ENABLED: "true"
@@ -142,14 +148,11 @@ data:
   # Marketplace settings
   # =========================
   MARKETPLACE_SERVICE_URL: "${ENVIRONMENT_URL}/riai/marketplace-neumcp/mcp"
-  MARKETPLACE_ACCESS_TOKEN_GENERATION_URL: "${ENVIRONMENT_URL}/keycloak/realms/riai-sec/protocol/openid-connect/token"
-  MP_GRANT_TYPE: "client_credentials"
-  MP_CLIENT_ID: "${MP_CLIENT_ID}"
-  MP_CLIENT_SECRET: "${MP_CLIENT_SECRET}"
   ROOT_PATH: "/riai/canvas-backend"
   ASK_MODE_ICON_BASE_PATH: "/riai/canvas-assets"
   GITLAB_PRIVATE_TOKEN: "${GITLAB_PRIVATE_TOKEN}"
   GITHUB_URL: "${GITHUB_URL}"
+  GIT_PAT_TOKEN: "${GIT_PAT_TOKEN}"
 
   # ==========================================================================
   # Help & Support asset storage (uses MinIO for S3-compatible storage)
@@ -160,3 +163,10 @@ data:
   HELP_S3_VERIFY_SSL: "true"
   HELP_BUCKET_NAME: "canvas-help"
   HELP_THUMBNAILS_BUCKET_NAME: "canvas-help-thumbnails"
+
+  # ==========================================================================
+  # ServiceNow ITSM integration settings
+  # ==========================================================================
+  SERVICENOW_INSTANCE_URL: "${SERVICENOW_INSTANCE_URL}"
+  SERVICENOW_USERNAME: "${SERVICENOW_USERNAME}"
+  SERVICENOW_PASSWORD: "${SERVICENOW_PASSWORD}"

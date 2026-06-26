@@ -134,6 +134,40 @@ class Settings(BaseSettings):
         description="Comma-separated API keys allowed for docs and OpenAPI access",
     )
 
+    # OPA (Open Policy Agent) settings
+    opa_url: str = Field(
+        default="",
+        description=(
+            "Base URL of the OPA server (e.g. http://opa:8181). "
+            "Leave empty to disable OPA and use the in-process fallback policy."
+        ),
+    )
+    opa_project_decision_path: str = Field(
+        default="v1/policies/decide",
+        description=(
+            "Authorization decision path appended to opa_url. Use "
+            "v1/policies/decide for the security-api BFF "
+            "(/api/security-api/v1/policies/decide). For direct OPA, set "
+            "authz/v1/decision/decision (the /v1/data/ prefix is added "
+            "automatically)."
+        ),
+    )
+    opa_request_timeout_seconds: float = Field(
+        default=1.5,
+        description="HTTP timeout when calling OPA for an authorization decision.",
+    )
+    opa_project_roles_path: str = Field(
+        default="v1/tenants/{tenant_id}/product_rules/canvas",
+        description=(
+            "OPA data path appended to opa_url for Canvas product policy data "
+            "that contains access_context.project.roles definitions. "
+            "Supports {tenant_id} placeholder substitution."
+        ),
+    )
+    opa_project_roles_cache_ttl_seconds: float = Field(
+        default=300.0,
+        description="In-memory cache TTL for OPA project role catalog lookups.",
+    )
     # MinIO settings
     minio_endpoint: str = Field(
         default="", description="MinIO server endpoint"
@@ -239,21 +273,7 @@ class Settings(BaseSettings):
     # AWS Agent Build & Deployment settings
     s3_build_bucket: str = Field(default="riai-dev01-builder-agent-artifacts", description="S3 bucket name for CodeBuild agent source zips")
     codebuild_project_name: str = Field(default="dev01-canvas-agent-builder", description="AWS CodeBuild project name for building agent Docker images")
-
-    # ServiceNow settings
-    servicenow_instance_url: str = Field(
-        default="",
-        description="ServiceNow instance base URL",
-    )
-    servicenow_username: str = Field(
-        default="",
-        description="ServiceNow username",
-    )
-    servicenow_password: str = Field(
-        default="",
-        description="ServiceNow password",
-    )
-        
+    
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")
     tools_service_url: str = Field(default="", description="Tools service URL")
@@ -271,7 +291,6 @@ class Settings(BaseSettings):
     tavily_api_key: str = Field(default="", description="Tavily API key for agent web search (from SSM via the k8s ConfigMap)")
     parallel_api_key: str = Field(default="", description="Parallel.ai API key for agent web search (from SSM via the k8s ConfigMap)")
     agent_invoke_timeout: int = Field(default=300, description="Read timeout (s) when the backend invokes a deployed HTTP/A2A agent; also the floor applied to existing agents")
-    
     # Canvas LLM layer — LiteLLM proxy (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
@@ -292,11 +311,11 @@ class Settings(BaseSettings):
 
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
-    # Marketplace access token generation settings
-    marketplace_access_token_generation_url: str = Field(default="", description="Marketplace access token generation URL")
-    mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
-    mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
-    mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
+
+    # ServiceNow settings
+    servicenow_instance_url: str = Field(default="",description="ServiceNow instance base URL (e.g. https://<instance>.service-now.com)",)
+    servicenow_username: str = Field(default="",description="ServiceNow username for Basic authentication",)
+    servicenow_password: str = Field(default="",description="ServiceNow password for Basic authentication",)
 
     # Notification settings
     notification_enabled: bool = Field(

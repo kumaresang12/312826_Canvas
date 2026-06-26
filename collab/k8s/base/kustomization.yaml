@@ -4,6 +4,7 @@ kind: Kustomization
 namespace: canvas
 
 resources:
+  - namespace.yaml
   - configmap.yaml
   - secret.yaml
   - deployment.yaml

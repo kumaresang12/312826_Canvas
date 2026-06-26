@@ -1,0 +1,67 @@
+{
+  "riai_sec": {
+    "enabled": true,
+    "associated_clients": [
+      {
+        "name": "sec-gov-control-plane-backend-core",
+        "allowed_audience": ["null", "sec-gov-control-plane-backend-core"]
+      }
+    ],
+    "roles": {
+      "tenant-admin": {
+        "apis": {
+          "/controls": ["GET"],
+          "/controls/*": ["GET"],
+          "/evidence-packs:generate": ["POST"],
+          "/evidence-packs/*": ["GET", "POST"],
+          "/evidence-packs:search": ["POST"],
+          "/waivers": ["POST"],
+          "/waivers/*": ["GET", "DELETE"],
+          "/waivers/*:renew": ["POST"],
+          "/waivers:search": ["POST"]
+        }
+      },
+      "tenant-developer": {
+        "apis": {
+          "/waivers": ["POST"],
+          "/waivers/*": ["GET", "DELETE"],
+          "/waivers:search": ["POST"]
+        }
+      },
+      "platform-admin": {
+        "apis": {
+          "/controls": ["GET"],
+          "/controls/*": ["GET"],
+          "/evidence-packs:generate": ["POST"],
+          "/evidence-packs/*": ["GET", "POST"],
+          "/evidence-packs:search": ["POST"],
+          "/waivers/*": ["GET"],
+          "/waivers/*:approve": ["POST"],
+          "/waivers/*:reject": ["POST"],
+          "/waivers:search": ["POST"]
+        }
+      },
+      "security-admin": {
+        "apis": {
+          "/controls": ["GET"],
+          "/controls/*": ["GET"],
+          "/evidence-packs:generate": ["POST"],
+          "/evidence-packs/*": ["GET", "POST"],
+          "/evidence-packs:search": ["POST"],
+          "/waivers/*": ["GET"],
+          "/waivers/*:approve": ["POST"],
+          "/waivers/*:reject": ["POST"],
+          "/waivers:search": ["POST"]
+        }
+      },
+      "audit-viewer": {
+        "apis": {
+          "/controls": ["GET"],
+          "/controls/*": ["GET"],
+          "/evidence-packs/*": ["GET"],
+          "/evidence-packs:search": ["POST"]
+        }
+      }
+    }
+  }
+}
