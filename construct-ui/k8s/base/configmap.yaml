@@ -33,5 +33,6 @@ data:
       VITE_USE_PKCE: "${VITE_USE_PKCE}",
       VITE_KEYCLOAK_IDENTITY_PROVIDER: "${VITE_KEYCLOAK_IDENTITY_PROVIDER}",
       VITE_BASE_PATH: "/riai/canvas-web",
-      VITE_COLLAB_WS_URL: "${ENVIRONMENT_URL}/riai/canvas-collab"
+      VITE_COLLAB_WS_URL: "${ENVIRONMENT_URL}/riai/canvas-collab",
+      VITE_MICROSITE_URL: "${ENVIRONMENT_URL}/riai/microsite/home"
     };
