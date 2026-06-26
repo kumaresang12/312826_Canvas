@@ -1,12 +1,25 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { NotificationBell, SupportIcon, ThemeToggleButton, useTheme } from '@riai/canvas-ui';
-import { useBranding } from '../../branding/BrandingContext';
-import type { ShellSupportConfig } from '../../branding/BrandingContext';
+import React from "react";
+import { Link } from "react-router-dom";
+import {
+  cx,
+  NotificationBell,
+  SupportIcon,
+  ThemeToggleButton,
+  useTheme,
+} from "@riai/canvas-ui";
+import { useBranding } from "../../branding/BrandingContext";
+import type { ShellSupportConfig } from "../../branding/BrandingContext";
+
+const supportLinkStyles = cx(
+  "flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-text-secondary",
+  "transition-colors hover:bg-bg-secondary hover:text-text-primary",
+);
 
 /** Support link — router Link for internal paths, plain anchor for external URLs. */
-const SupportLink: React.FC<{ support: ShellSupportConfig }> = ({ support }) => {
-  const label = support.label ?? 'Support';
+const SupportLink: React.FC<{ support: ShellSupportConfig }> = ({
+  support,
+}) => {
+  const label = support.label ?? "Support";
   const content = (
     <>
       <SupportIcon />
@@ -16,7 +29,7 @@ const SupportLink: React.FC<{ support: ShellSupportConfig }> = ({ support }) => 
   if (support.external) {
     return (
       <a
-        className="canvas-header-link"
+        className={supportLinkStyles}
         href={support.href}
         target="_blank"
         rel="noreferrer"
@@ -27,7 +40,7 @@ const SupportLink: React.FC<{ support: ShellSupportConfig }> = ({ support }) => 
     );
   }
   return (
-    <Link className="canvas-header-link" to={support.href} aria-label={label}>
+    <Link className={supportLinkStyles} to={support.href} aria-label={label}>
       {content}
     </Link>
   );
@@ -55,7 +68,7 @@ export const HeaderActions: React.FC = () => {
     renderActions,
   } = useBranding();
 
-  const toggleMode = () => setMode(mode === 'dark' ? 'light' : 'dark');
+  const toggleMode = () => setMode(mode === "dark" ? "light" : "dark");
 
   if (renderActions) {
     return <>{renderActions({ mode, toggleMode })}</>;
@@ -64,7 +77,9 @@ export const HeaderActions: React.FC = () => {
   return (
     <>
       {support && <SupportLink support={support} />}
-      {showThemeToggle && <ThemeToggleButton mode={mode} onToggle={toggleMode} />}
+      {showThemeToggle && (
+        <ThemeToggleButton mode={mode} onToggle={toggleMode} />
+      )}
       {showNotifications && <NotificationBell unreadCount={0} />}
       {extraActions}
     </>

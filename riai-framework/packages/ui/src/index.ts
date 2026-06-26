@@ -5,8 +5,15 @@ export type { CheckboxBaseProps } from "./primitives/checkbox/checkbox";
 
 export { Dropdown } from "./primitives/dropdown/dropdown";
 
-export { RadioGroup, RadioButton, RadioButtonBase } from "./primitives/radio-group/radio-group";
-export type { RadioGroupContextType, RadioButtonBaseProps } from "./primitives/radio-group/radio-group";
+export {
+  RadioGroup,
+  RadioButton,
+  RadioButtonBase,
+} from "./primitives/radio-group/radio-group";
+export type {
+  RadioGroupContextType,
+  RadioButtonBaseProps,
+} from "./primitives/radio-group/radio-group";
 
 export { Toggle, ToggleBase } from "./primitives/toggle/toggle";
 
@@ -84,6 +91,8 @@ export { NotificationBell } from "./patterns/header-bar/NotificationBell";
 export type { NotificationBellProps } from "./patterns/header-bar/NotificationBell";
 export { SupportIcon } from "./patterns/header-bar/SupportIcon";
 export type { SupportIconProps } from "./patterns/header-bar/SupportIcon";
+export { SettingsButton } from "./patterns/header-bar/SettingsButton";
+export type { SettingsButtonProps } from "./patterns/header-bar/SettingsButton";
 export { HeroBackground } from "./patterns/header-bar/HeroBackground";
 export type { HeroBackgroundProps } from "./patterns/header-bar/HeroBackground";
 
@@ -94,6 +103,9 @@ export * from "./icons";
 
 // Asset helpers (public-folder URLs with BASE_URL handling)
 export { img, getAssetUrl, getRouteUrl } from "./assets";
+
+// Utility for merging Tailwind classes (tailwind-merge wrapper)
+export { cx } from "./utils/cx";
 
 // Theme — simplified for Untitled UI foundation
 export { ThemeProvider, useTheme, themes, getTheme } from "./theme";

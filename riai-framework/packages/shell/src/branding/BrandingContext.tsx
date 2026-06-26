@@ -1,5 +1,10 @@
-import React, { createContext, useContext, useMemo, type ReactNode } from 'react';
-import type { ThemeMode } from '@riai/canvas-ui';
+import React, {
+  createContext,
+  useContext,
+  useMemo,
+  type ReactNode,
+} from "react";
+import type { ThemeMode } from "@riai/canvas-ui";
 
 /** Logo image configuration for the header brand. */
 export interface ShellLogoConfig {
@@ -52,13 +57,16 @@ export interface ShellBranding {
    * Replace ALL header actions with custom content (overrides the built-ins
    * and the toggles above). Receives theme controls.
    */
-  renderActions?: (ctx: { mode: ThemeMode; toggleMode: () => void }) => ReactNode;
+  renderActions?: (ctx: {
+    mode: ThemeMode;
+    toggleMode: () => void;
+  }) => ReactNode;
 }
 
 /** RIAI defaults — used when an app omits a field (or provides no branding). */
 export const DEFAULT_BRANDING: ShellBranding = {
-  appName: 'REINVENTION.AI',
-  support: { href: '/support', label: 'Support' },
+  appName: "REINVENTION.AI",
+  support: { href: "/support", label: "Support" },
   showThemeToggle: true,
   showNotifications: true,
 };
@@ -74,12 +82,19 @@ export interface BrandingProviderProps {
  * Provides shell branding to the default header chrome. Merges the app's
  * branding shallowly over the RIAI defaults.
  */
-export const BrandingProvider: React.FC<BrandingProviderProps> = ({ branding, children }) => {
+export const BrandingProvider: React.FC<BrandingProviderProps> = ({
+  branding,
+  children,
+}) => {
   const value = useMemo<ShellBranding>(
     () => ({ ...DEFAULT_BRANDING, ...(branding ?? {}) }),
     [branding],
   );
-  return <BrandingContext.Provider value={value}>{children}</BrandingContext.Provider>;
+  return (
+    <BrandingContext.Provider value={value}>
+      {children}
+    </BrandingContext.Provider>
+  );
 };
 
 /**
