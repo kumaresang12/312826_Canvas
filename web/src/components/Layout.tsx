@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
+import { getConfig } from '../config/runtime';
 import { ROUTE_PATHS } from '../router/paths';
 import { useNotificationStore } from '../stores/notificationStore';
 
@@ -90,6 +91,16 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const handleSettings = () => {
     setIsUserMenuOpen(false);
     console.info('Navigate to settings');
+  };
+
+  const handleAboutReinvention = () => {
+    setIsUserMenuOpen(false);
+    const micrositeUrl = getConfig('VITE_MICROSITE_URL').trim();
+    if (!micrositeUrl) {
+      console.warn('Missing VITE_MICROSITE_URL configuration for About Reinvention');
+      return;
+    }
+    window.open(micrositeUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleCloseUserMenu = () => {
@@ -181,6 +192,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           onClose={handleCloseUserMenu}
           onLogout={handleLogout}
           onSettings={handleSettings}
+          onAboutReinvention={handleAboutReinvention}
         />
       )}
     </div>
