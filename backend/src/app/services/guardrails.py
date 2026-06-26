@@ -71,10 +71,10 @@ async def check_prompt(
         "session_id": session_id or chat_id,
         "chat_id": chat_id,
         "message": message,
-        "workflow_context": workflow_context,
+        "workflow_context": workflow_context or "",
         "uploaded_documents": uploaded_documents or [],
         "conversation_history": conversation_history if isinstance(conversation_history, list) else [],
-        "project_context": project_context,
+        "project_context": project_context or "",
         "guardrails_confirmed": guardrails_confirmed,
     }
     try:
@@ -114,9 +114,9 @@ async def check_document(
         "chat_id": chat_id,
         "file_name": file_name,
         "file_content_b64": base64.b64encode(file_bytes).decode(),
-        "declared_type": declared_type,
-        "workflow_context": workflow_context,
-        "project_context": project_context,
+        "declared_type": declared_type or "",
+        "workflow_context": workflow_context or "",
+        "project_context": project_context or "",
         "confirmations": confirmations or [],
     }
     try:
