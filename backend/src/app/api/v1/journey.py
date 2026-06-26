@@ -1,4 +1,6 @@
 """Journey endpoints."""
+import asyncio
+import functools
 import logging
 import json
 import time
@@ -1637,9 +1639,14 @@ async def stream_execute_steps(
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
     # --- Fetch presigned URLs from all documents associated with this chat ---
+    # Both calls use synchronous DB sessions; run them in a thread pool so the
+    # event loop is not blocked while waiting on I/O.
+    loop = asyncio.get_event_loop()
     presigned_urls: list[str] = []
     try:
-        documents = ArtifactService.get_documents_for_chat(chat_id)
+        documents = await loop.run_in_executor(
+            None, functools.partial(ArtifactService.get_documents_for_chat, chat_id)
+        )
         for doc in documents:
             presigned_urls.extend(doc.get("presigned_urls") or [])
     except Exception:
@@ -1648,7 +1655,10 @@ async def stream_execute_steps(
     # --- Fetch latest conversation summary string ---
     conversation_summary_str = ""
     try:
-        summary_row = get_latest_summary_message(str(chat_id), tenant_id, user_id)
+        summary_row = await loop.run_in_executor(
+            None,
+            functools.partial(get_latest_summary_message, str(chat_id), tenant_id, user_id),
+        )
         if summary_row:
             conversation_summary_str = summary_row.get("content") or ""
     except Exception:
@@ -1661,6 +1671,8 @@ async def stream_execute_steps(
         payload["presigned_urls"] = presigned_urls
     if conversation_summary_str:
         payload["conversation_summary"] = conversation_summary_str
+
+    print("Payload for execute >>>", payload)
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
