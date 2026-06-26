@@ -379,14 +379,20 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
                 if _raw_signal:
                     _signal_to_forward = _raw_signal
 
-            ih_journey_body: Dict[str, Any] = {
-                "signal": _signal_to_forward,
-                "step_id": step_id_val or "",
-                "payload": journey_payload or None,
-            }
+            if _signal_to_forward in ("pause", "resume"):
+                ih_journey_body: Dict[str, Any] = {
+                    "signal": _signal_to_forward,
+                    "payload": {"type": "manual"},
+                }
+            else:
+                ih_journey_body = {
+                    "signal": _signal_to_forward,
+                    "step_id": step_id_val or "",
+                    "payload": journey_payload or None,
+                }
             if comment := (enriched_body.get("comment") if isinstance(enriched_body, dict) else None):
                 ih_journey_body["comment"] = comment
-
+                
             try:
                 logger.info(
                     "HITL exec-forward: POST %s headers=%s payload=%s",
