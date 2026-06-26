@@ -23,6 +23,7 @@ export interface RuntimeConfig {
   VITE_API_BASE_URL?: string;
   VITE_EM_API_BASE_URL?: string;
   VITE_OPA_URL?: string;
+  VITE_MICROSITE_URL?: string;
   VITE_COLLAB_WS_URL?: string;
   VITE_NOTIFICATION_API_URL?: string;
   VITE_NOTIFICATION_WS_URL?: string;
