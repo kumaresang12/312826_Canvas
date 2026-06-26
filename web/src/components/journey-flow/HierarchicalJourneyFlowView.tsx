@@ -4386,12 +4386,14 @@ const HierarchicalJourneyFlowView: React.FC<
 
       if (evName === "journey_run_paused" || evStatus === "journey_run_paused") {
         // IH confirmed pause — clear pending state and show Resume.
+        setIsExecutingRun(true);
         setIsExecutionPaused(true);
         setIsPausePending(false);
       }
 
       if (evName === "journey_run_resumed" || evStatus === "journey_run_resumed") {
         // IH confirmed resume — clear pending state and show Pause.
+        setIsExecutingRun(true);
         setIsExecutionPaused(false);
         setIsResumePending(false);
       }

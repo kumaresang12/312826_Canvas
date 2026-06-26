@@ -429,7 +429,6 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
                 }
             if comment := (enriched_body.get("comment") if isinstance(enriched_body, dict) else None):
                 ih_journey_body["comment"] = comment
-                
             try:
                 logger.info(
                     "HITL exec-forward: POST %s headers=%s payload=%s",
@@ -456,7 +455,7 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
             # asyncio event loop while the execute stream is still live.
             # Guard on _raw_signal so normal HITL responses (no explicit
             # signal field) never alter the journey status here.
-            _loop = asyncio.get_event_loop()
+            _loop = asyncio.get_running_loop()
             if _raw_signal == "pause":
                 await _loop.run_in_executor(
                     None,
