@@ -117,7 +117,7 @@ def _maybe_mark_stale_build_failed(agent: dict) -> None:
             expected_url = f"https://{_cfg.ecs_base_domain}/{ecs_user}/{application}"
             try:
                 import httpx as _httpx
-                resp = _httpx.get(f"{expected_url}/health", timeout=5.0, follow_redirects=True)
+                resp = _httpx.get(f"{expected_url}/health", timeout=2.0, follow_redirects=True)
                 if resp.status_code == 200:
                     new_status = "PREPARED"
                     deploy_url = expected_url

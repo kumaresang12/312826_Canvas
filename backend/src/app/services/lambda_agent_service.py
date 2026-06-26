@@ -912,7 +912,7 @@ async def deploy_http_agent_to_ecs(
     from app.services.agent_build_service import set_build_progress
     from app.services import build_events as _build_events
 
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     is_update = _is_agent_already_deployed(agent_id)
 
     application = f"{protocol}-{agent_id[:8]}"
