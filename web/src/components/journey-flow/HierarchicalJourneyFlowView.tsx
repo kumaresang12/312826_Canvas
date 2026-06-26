@@ -4183,7 +4183,11 @@ const HierarchicalJourneyFlowView: React.FC<
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
   // True when journey is paused (journey_run_paused received). Cleared on journey_run_resumed or new run.
-  const [isExecutionPaused, setIsExecutionPaused] = useState(false);
+  // Initialized from journeyStatus prop so the "Resume" button shows immediately on hydration
+  // without waiting for the async reconnect hook to dispatch synthetic events.
+  const [isExecutionPaused, setIsExecutionPaused] = useState(
+    typeof journeyStatus === "string" && journeyStatus.trim() === "execution_paused",
+  );
   // True after Pause is clicked, until journey_run_paused is confirmed by stream.
   const [isPausePending, setIsPausePending] = useState(false);
   // True after Resume is clicked, until journey_run_resumed is confirmed by stream.
@@ -5192,7 +5196,9 @@ const HierarchicalJourneyFlowView: React.FC<
         ? false
         : isExecutingRun ||
           normalizedJourneyStatus === "execution_started" ||
-          normalizedTimingStatus === "execution_started";
+          normalizedJourneyStatus === "execution_paused" ||
+          normalizedTimingStatus === "execution_started" ||
+          normalizedTimingStatus === "execution_paused";
 
   const executeStepsById = useCallback(async (stepIds: string[]) => {
 
