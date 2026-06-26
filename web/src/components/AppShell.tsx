@@ -452,6 +452,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       } | null
     )?.isReadOnly === true;
 
+  const [isEditingRejectedTemplate, setIsEditingRejectedTemplate] = useState(false);
   const [activeTemplateContext, setActiveTemplateContext] =
     useState<TemplateContext | null>(() => {
       // Initialise from navigation state; fall back to sessionStorage for the
@@ -504,6 +505,114 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       console.error("Failed to withdraw approval:", err);
     }
   }, [activeTemplateContext, currentChatIDState, location.pathname, navigate]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        templateId?: string;
+        chatSessionId?: string;
+        templateName?: string;
+        templateDescription?: string;
+        visibility?: string;
+        buyerPersona?: Array<{ group: string; cxo_level: string[]; vp_level: string[] }>;
+        role?: string[];
+        industry?: string[];
+        tags?: string[];
+      };
+      setActiveTemplateContext((prev) => {
+        if (!prev) return prev;
+        const updated: TemplateContext = {
+          ...prev,
+          templateStatus: "Pending Approval",
+          templateName: detail.templateName ?? prev.templateName,
+          templateDescription: detail.templateDescription ?? prev.templateDescription,
+          visibility: detail.visibility ?? prev.visibility,
+          buyerPersona: detail.buyerPersona ?? prev.buyerPersona,
+          role: detail.role ?? prev.role,
+          industry: detail.industry ?? prev.industry,
+          tags: detail.tags ?? prev.tags,
+        };
+        const chatId = detail.chatSessionId ?? currentChatIdRef.current;
+        if (chatId) sessionStorage.setItem(`template_ctx_${chatId}`, JSON.stringify(updated));
+        return updated;
+      });
+      setIsEditingRejectedTemplate(false);
+
+      // Poll until the async background job sets journey_id on the template.
+      if (!detail.templateId) return;
+      const templateId = detail.templateId;
+      const templateName = detail.templateName ?? "template";
+      const INTERVAL_MS = 5000;
+      const MAX_ATTEMPTS = 24; // 2 minutes total
+      let attempts = 0;
+      const intervalId = setInterval(() => {
+        attempts += 1;
+        getTemplateChatSessionType(templateId)
+          .then((res) => {
+            if (res.journey_id) {
+              clearInterval(intervalId);
+              useNotificationStore.setState((s) => ({
+                notifications: [
+                  {
+                    id: `template-published-${templateId}`,
+                    type: "tool_completed" as const,
+                    title: "Template submission successful",
+                    description: `"${templateName}" is now visible in My Templates.`,
+                    createdAt: new Date().toISOString(),
+                    priority: "Medium" as const,
+                    status: "unread" as const,
+                    relatedObject: { kind: "journey" as const, id: templateId, name: templateName },
+                  },
+                  ...s.notifications,
+                ],
+                unreadCount: s.unreadCount + 1,
+              }));
+            } else if (attempts >= MAX_ATTEMPTS) {
+              clearInterval(intervalId);
+              useNotificationStore.setState((s) => ({
+                notifications: [
+                  {
+                    id: `template-failed-${templateId}`,
+                    type: "tool_completed" as const,
+                    title: "Template submission failed",
+                    description: `"${templateName}" could not be published. Please try again.`,
+                    createdAt: new Date().toISOString(),
+                    priority: "High" as const,
+                    status: "unread" as const,
+                    relatedObject: { kind: "journey" as const, id: templateId, name: templateName },
+                  },
+                  ...s.notifications,
+                ],
+                unreadCount: s.unreadCount + 1,
+              }));
+            }
+          })
+          .catch(() => {
+            if (attempts >= MAX_ATTEMPTS) {
+              clearInterval(intervalId);
+              useNotificationStore.setState((s) => ({
+                notifications: [
+                  {
+                    id: `template-failed-${templateId}`,
+                    type: "tool_completed" as const,
+                    title: "Template submission failed",
+                    description: `"${templateName}" could not be published. Please try again.`,
+                    createdAt: new Date().toISOString(),
+                    priority: "High" as const,
+                    status: "unread" as const,
+                    relatedObject: { kind: "journey" as const, id: templateId, name: templateName },
+                  },
+                  ...s.notifications,
+                ],
+                unreadCount: s.unreadCount + 1,
+              }));
+            }
+          });
+      }, INTERVAL_MS);
+    };
+    window.addEventListener("canvas-template-published", handler);
+    return () => window.removeEventListener("canvas-template-published", handler);
+  }, []);
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
@@ -1369,13 +1478,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   isTemplatePreview={activeTemplateContext !== null}
                   templateName={activeTemplateContext?.templateName}
                 />
-                {activeTemplateContext && (
+                {activeTemplateContext && !isEditingRejectedTemplate && isJourneyTabActive && (
                   <TemplateStatusBar
                     context={activeTemplateContext}
                     onWithdrawApproval={
                       activeTemplateContext.templateStatus === "Pending Approval"
                         ? handleWithdrawApproval
                         : undefined
+                    }
+                    onViewDetails={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("open-template-details-dialog", { detail: activeTemplateContext }),
+                      )
                     }
                   />
                 )}

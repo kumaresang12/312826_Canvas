@@ -14,12 +14,19 @@ export interface TemplateContext {
   templateStatus: TemplateStatusBarStatus;
   creatorName?: string;
   createdAt?: string;
+  templateDescription?: string;
+  visibility?: string;
+  buyerPersona?: Array<{ group: string; cxo_level: string[]; vp_level: string[] }>;
+  role?: string[];
+  industry?: string[];
+  tags?: string[];
 }
 
 interface TemplateStatusBarProps {
   context: TemplateContext;
   onWithdrawApproval?: () => void;
   onWithdrawRemoval?: () => void;
+  onViewDetails?: () => void;
 }
 
 const STATUS_CHIP_STYLES: Record<TemplateStatusBarStatus, string> = {
@@ -47,6 +54,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   context,
   onWithdrawApproval,
   onWithdrawRemoval,
+  onViewDetails,
 }) => {
   const { templateName, templateStatus, creatorName, createdAt } = context;
   const chipStyle = STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
@@ -88,7 +96,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
               <span className="mx-1">·</span>
             </>
           )}
-          <span className="cursor-pointer underline">View Details »</span>
+          <span className="cursor-pointer underline" onClick={onViewDetails}>View Details »</span>
         </div>
       </div>
 

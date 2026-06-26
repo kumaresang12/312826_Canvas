@@ -3292,6 +3292,7 @@ export function useGetJourneyDetails() {
 export interface JourneyExecutionTimingResponse {
   journey_id: string;
   status?: string | null;
+  source_type?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
   execution_started_at?: string | null;
@@ -4464,6 +4465,8 @@ export async function saveJourneyTemplate(
       message = detail;
     } else if (Array.isArray(detail)) {
       message = detail.map((d) => (typeof d === "object" && d !== null && "msg" in d ? String((d as Record<string, unknown>).msg) : String(d))).join("; ");
+    } else if (typeof detail === "object" && detail !== null && "message" in detail) {
+      message = String((detail as Record<string, unknown>).message);
     }
     throw new Error(message || `Failed to publish template (HTTP ${response.status})`);
   }
