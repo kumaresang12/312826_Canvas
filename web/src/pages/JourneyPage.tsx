@@ -35,6 +35,10 @@ const JourneyPage: React.FC = () => {
       }
     ).__openDashboardIntent === true;
 
+  const isAgentCreationIntent =
+    (location.state as { openAgentCreation?: boolean } | null)
+      ?.openAgentCreation === true;
+
   const [currentChatID, setCurrentChatID] = useState<string | null>(null);
   const persistedTabs = useCanvasSessionStore((s) => s.persistedTabs);
   const playgroundChatSessions = getChatIdsFromPersistedTabs(persistedTabs);
@@ -48,6 +52,7 @@ const JourneyPage: React.FC = () => {
   const createChatSessionRef = useRef(createChatSession);
   const navigateRef = useRef(navigate);
   const dashboardModeRef = useRef(isDashboardIntent);
+  const agentCreationModeRef = useRef(isAgentCreationIntent);
   const initInFlightRef = useRef(false);
   const initKeyRef = useRef<string | null>(null);
   const createdSessionIdRef = useRef<string | null>(null);
@@ -74,6 +79,12 @@ const JourneyPage: React.FC = () => {
       dashboardModeRef.current = true;
     }
   }, [isDashboardIntent]);
+
+  useEffect(() => {
+    if (isAgentCreationIntent) {
+      agentCreationModeRef.current = true;
+    }
+  }, [isAgentCreationIntent]);
 
   useEffect(() => {
     if (currentChatID) {
@@ -226,6 +237,13 @@ const JourneyPage: React.FC = () => {
     const initKey = requestedSessionId || "__create__";
 
     if (dashboardModeRef.current && !requestedSessionId && !currentChatID) {
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
+    // Agent creation tabs don't need a backing chat session — skip creation entirely.
+    if (agentCreationModeRef.current && !requestedSessionId && !currentChatID) {
       setIsPageLoading(false);
       setError(null);
       return;
@@ -454,6 +472,7 @@ const JourneyPage: React.FC = () => {
     currentChatID,
     location.state,
     isDashboardIntent,
+    isAgentCreationIntent,
     trackPlaygroundChatSession,
   ]);
 
@@ -483,7 +502,7 @@ const JourneyPage: React.FC = () => {
 
   // Show fullscreen loader only before the first session is resolved.
   // During chat-to-chat switches keep AppShell mounted so canvas tabs are preserved.
-  if (!currentChatID && !dashboardModeRef.current && !error) {
+  if (!currentChatID && !dashboardModeRef.current && !agentCreationModeRef.current && !error) {
     return (
       <div
         className="fixed top-0 left-0 right-0 bottom-0 w-full h-screen-dynamic z-[9999] flex flex-col items-center justify-center bg-bg-default"
