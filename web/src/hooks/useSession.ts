@@ -3172,7 +3172,7 @@ export const useSession = (
             return;
           }
           console.error("Failed to upload initial files:", err);
-          failUploadStream();
+          failUploadStream(err instanceof Error ? err.message : undefined);
         } finally {
           clearUploadStreaming();
         }

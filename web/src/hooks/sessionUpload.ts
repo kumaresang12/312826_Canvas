@@ -287,6 +287,29 @@ export function createSessionUploadActions(
           // body wasn't the expected shape — fall through
         }
       }
+      if (res.status === 400) {
+        try {
+          const body = (await res.clone().json()) as {
+            detail?: { code?: string; category?: string; rule?: string; reason?: string; filename?: string; message?: string };
+          };
+          const detail = body?.detail;
+          if (detail?.code === "policy_reject") {
+            const category = detail.category ?? "Unknown Policy";
+            const filename = detail.filename ?? "uploaded file";
+            const rule = (detail.rule ?? "").trim();
+            const reason = (detail.reason ?? "").trim();
+            const baseText = "Your request was blocked by Canvas safety policy. Please rephrase or contact your administrator.";
+            let composed = `**File upload blocked** (${filename}):\n\n${baseText}\n\n**Blocked Category:** ${category}`;
+            if (rule) composed += `\n\n**Failed Rule:** ${rule}`;
+            if (reason) composed += `\n\n**Reason:** ${reason}`;
+            throw new Error(composed);
+          }
+        } catch (parseErr) {
+          if (parseErr instanceof Error && parseErr.message.startsWith("**File upload blocked")) {
+            throw parseErr;
+          }
+        }
+      }
       throw new Error(`Upload failed: ${res.status}`);
     }
     if (!res.body) return;
@@ -351,6 +374,7 @@ export function createSessionUploadActions(
         isStreaming: false,
         isFinal: true,
         content: failureContent,
+        parts: [],
       };
       return { ...prev, messages: updated };
     });

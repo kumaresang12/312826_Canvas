@@ -2001,6 +2001,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           if (
             parseError instanceof Error &&
             (parseError.message.startsWith("File upload blocked") ||
+              parseError.message.startsWith("**File upload blocked") ||
               parseError.message.startsWith("Confirmation required"))
           ) {
             throw parseError;
