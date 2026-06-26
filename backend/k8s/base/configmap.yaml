@@ -132,7 +132,7 @@ data:
   # Web search — defaults to "parallel"; set WEB_SEARCH_PROVIDER to "tavily" to opt in. Keys substituted from SSM.
   WEB_SEARCH_PROVIDER: "parallel"
   TAVILY_API_KEY: "${TAVILY_API_KEY}"
-  PARALLEL_API_KEY: "${PARALLEL_API_KEY}"
+  PARALLEL_API_KEY: "${RIAI_DEV_PARALLEL_SEARCH_API_KEY}"
   # Read timeout (s) when the backend invokes a deployed agent (web-search tools add latency).
   AGENT_INVOKE_TIMEOUT: "300"
 
