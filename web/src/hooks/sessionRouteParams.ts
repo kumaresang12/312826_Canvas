@@ -10,7 +10,25 @@ export interface SessionLocationState {
   chatInitiator?: 'home' | 'new-tab' | 'journey-page';
   projectId?: string;
   project_id?: string | null;
-  journey_ids?: string[];
+  journey_ids?: string[] | string;
+  isViewTask?: boolean;
+}
+
+/** First journey id from router location state (worklist, notifications, etc.). */
+export function journeyIdFromLocationState(
+  locationState: SessionLocationState | null | undefined,
+): string | undefined {
+  const ids = locationState?.journey_ids;
+  if (Array.isArray(ids)) {
+    const first = ids.find(
+      (id) => typeof id === 'string' && id.trim().length > 0,
+    );
+    return first?.trim();
+  }
+  if (typeof ids === 'string' && ids.trim().length > 0) {
+    return ids.trim();
+  }
+  return undefined;
 }
 
 export interface SessionRouteParams {
@@ -35,10 +53,14 @@ export function getSessionRouteParams(
   const journeyId =
     params.journeyId ||
     searchParams.get('journeyId') ||
-    locationState?.journey_ids?.[0] ||
+    journeyIdFromLocationState(locationState) ||
     undefined;
   const projectId =
-    params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
+    params.projectId ||
+    locationState?.projectId ||
+    locationState?.project_id ||
+    searchParams.get('projectId') ||
+    undefined;
   const playgroundPrefix = `${ROUTE_PATHS.PLAYGROUND}/`;
   const pathnameSessionId = location.pathname.startsWith(playgroundPrefix)
     ? location.pathname.slice(playgroundPrefix.length).split('/')[0] || undefined

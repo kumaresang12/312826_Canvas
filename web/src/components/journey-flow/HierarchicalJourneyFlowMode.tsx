@@ -20,6 +20,10 @@ import rowsIcon from '../../icons/rows-01.svg';
 import xCloseIcon from '../../icons/x-close.svg';
 import AppTooltip from '../AppTooltip';
 import { img } from '../../utils/assets';
+import {
+	getPrimaryAgentIdFromStep,
+	resolveJourneyStepBadgeStatus,
+} from '../../utils/journeyStepBadgeStatus';
 import type { JourneyExecutionTimingResponse } from '../../api/session-api';
 import type {
 	StrategyFlowDocumentV3,
@@ -517,6 +521,7 @@ interface JourneyInfoCardProps {
 	status?: string;
 	definitionStatus?: string;
 	hasAgent?: boolean;
+	primaryAgentId?: string;
 	colorWithOpacityFn: (hexColor: string, opacity: number) => string;
 	onAddActivity?: () => void;
 	isSelected?: boolean;
@@ -537,6 +542,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	badgeIcon,
 	status,
 	definitionStatus,
+	primaryAgentId,
 	colorWithOpacityFn,
 	onAddActivity,
 	isSelected = false,
@@ -555,7 +561,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	const badgeBorderColor = isCardActive ? color : colorWithOpacityFn(color, 0.45);
 
 	// Determine status badge properties (matching DiagramStepNode / StepNode logic)
-	const normalizedStatus = typeof status === 'string' ? status.trim().toLowerCase() : '';
+	const normalizedStatus = resolveJourneyStepBadgeStatus(status, primaryAgentId);
 	const normalizedDefStatus = typeof definitionStatus === 'string' ? definitionStatus.trim().toLowerCase() : '';
 	const isDraftDefinition = normalizedDefStatus === 'draft';
 	const isDefinedDefinition = normalizedDefStatus === 'defined';
@@ -893,6 +899,7 @@ interface ActivityCardData {
 	status?: string;
 	definitionStatus?: string;
 	hasAgent?: boolean;
+	primaryAgentId?: string;
 	onClick?: () => void;
 }
 
@@ -1049,6 +1056,9 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 						(subStep as Record<string, unknown>).definition_status as string | undefined ??
 						((subStep as Record<string, unknown>).definitionStatus as string | undefined),
 					hasAgent: Boolean(subStep.agent?.name),
+					primaryAgentId: getPrimaryAgentIdFromStep(
+						subStep as unknown as Record<string, unknown>,
+					),
 					onClick: () => onSubStepClick?.(subStep, step),
 				}));
 			}
@@ -1070,6 +1080,9 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 					(step as Record<string, unknown>).definition_status as string | undefined ??
 					((step as Record<string, unknown>).definitionStatus as string | undefined),
 				hasAgent: Boolean(step.agent?.name),
+				primaryAgentId: getPrimaryAgentIdFromStep(
+					step as unknown as Record<string, unknown>,
+				),
 				onClick: () => onStepClick?.(step, subPhase, phase),
 			}];
 		});
@@ -1336,6 +1349,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 												status={activity.status}
 												definitionStatus={activity.definitionStatus}
 												hasAgent={activity.hasAgent}
+												primaryAgentId={activity.primaryAgentId}
 												colorWithOpacityFn={colorWithOpacityFn}
 												order={activityIndex + 1}
 												isSelected={isActivitySelected}

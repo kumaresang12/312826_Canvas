@@ -43,6 +43,8 @@ import AgentMarketplaceGrid from "./AgentMarketplaceGrid";
 import StepAgent from "./StepAgent";
 import StepOverview, {
   getInitialStepOverviewFormData,
+  getStepOverviewFormErrors,
+  isStepOverviewFormValid,
   type StepOverviewFormData,
   type Step as StepOverviewType,
 } from "./StepOverview";
@@ -430,6 +432,15 @@ const StepsList: FC<StepsListProps> = ({
     setOverviewFormData(data);
   }, []);
 
+  const isOverviewFormValid = useMemo(
+    () => isStepOverviewFormValid(overviewFormData),
+    [overviewFormData],
+  );
+  const overviewFieldErrors = useMemo(
+    () => (!isOverviewFormValid ? getStepOverviewFormErrors(overviewFormData) : undefined),
+    [isOverviewFormValid, overviewFormData],
+  );
+
   // Detect unsaved edits by comparing the live form against the step's pristine values.
   // A selected upload file or pending (un-committed) agent selection also counts as unsaved.
   // Locked steps are read-only, so they can never be dirty.
@@ -535,6 +546,7 @@ const StepsList: FC<StepsListProps> = ({
           <StepOverview
             formData={overviewFormData}
             onFormChange={handleOverviewFormChange}
+            fieldErrors={overviewFieldErrors}
             step={step}
             steps={availableSteps}
             stepExecutionStartedAt={selectedStepExecution?.execution_started_at}
@@ -608,6 +620,10 @@ const StepsList: FC<StepsListProps> = ({
   const handleSave = useCallback(async () => {
     const stepId = step?.id;
     if (!stepId) return;
+
+    if (!isStepOverviewFormValid(overviewFormData)) {
+      return;
+    }
 
     const hasPendingAgentSelection = pendingMappedAgent !== undefined;
     const resolvedAgent = hasPendingAgentSelection
@@ -889,9 +905,23 @@ const StepsList: FC<StepsListProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSave()}
-                disabled={isSaving || isStepLocked}
-                aria-label={isStepLocked ? "Step is locked (completed or in-progress)" : isSaving ? "Saving step" : "Save step"}
-                title={isStepLocked ? "Cannot edit a completed or in-progress step" : undefined}
+                disabled={isSaving || isStepLocked || !isOverviewFormValid}
+                aria-label={
+                  isStepLocked
+                    ? "Step is locked (completed or in-progress)"
+                    : !isOverviewFormValid
+                      ? "Step Name and Description are required to save"
+                      : isSaving
+                        ? "Saving step"
+                        : "Save step"
+                }
+                title={
+                  isStepLocked
+                    ? "Cannot edit a completed or in-progress step"
+                    : !isOverviewFormValid
+                      ? "Step Name and Description are required to save"
+                      : undefined
+                }
                 className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed mr-3"
               >
                 <img
