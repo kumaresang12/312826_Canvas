@@ -141,7 +141,7 @@ data:
   # =========================
   # Guardrails service (external microservice)
   # =========================
-  GUARDRAILS_SERVICE_URL: "http://canvas-guardrails:8001"
+  GUARDRAILS_SERVICE_URL: "http://canvas-guardrails:8000"
   GUARDRAILS_SERVICE_TIMEOUT: "30"
   GUARDRAILS_ENFORCE: "true"
 
