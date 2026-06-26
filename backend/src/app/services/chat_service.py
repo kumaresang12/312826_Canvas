@@ -407,6 +407,14 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
         return True
     if name_lc == "journey_run_failed":
         return True
+    # Pause/resume lifecycle events must reach the frontend in real-time so the
+    # Pause/Resume button transitions immediately. Without bypassing the queue
+    # these events are held until the full formatted LLM response is produced,
+    # which means they never arrive while the stream is still open.
+    if name_lc == "journey_run_paused":
+        return True
+    if name_lc == "journey_run_resumed":
+        return True
     if name_lc == "journey_started":
         return True
     if name_lc == "agent_activity":
