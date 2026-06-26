@@ -40,10 +40,6 @@ import type {
 import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
 import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
 import { removeStep } from "../../utils/journeyFlowCrud";
-import {
-  getPrimaryAgentIdFromStep,
-  resolveJourneyStepBadgeStatus,
-} from "../../utils/journeyStepBadgeStatus";
 import { img } from "../../utils/assets";
 import HierarchicalJourneyFlowMode from "./HierarchicalJourneyFlowMode";
 import { useDragToPan } from "./useDragToPan";
@@ -255,6 +251,7 @@ interface PhaseCardProps {
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
 }
 
 interface JourneyLocationState {
@@ -293,6 +290,7 @@ interface SubPhaseCardProps {
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
 }
 
 interface StepItemProps {
@@ -326,6 +324,7 @@ interface StepItemProps {
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
 }
 
 function collectRemovedStepIds(
@@ -1468,18 +1467,26 @@ interface StepAddDropdownProps {
   onAddActivity?: () => void;
   onAddSubActivity: () => void;
   primaryColor?: string;
+  disabled?: boolean;
 }
 
 const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
   onAddActivity,
   onAddSubActivity: _onAddSubActivity,
   primaryColor = "var(--color-primary)",
+  disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
+
+  useEffect(() => {
+    if (disabled) {
+      setIsOpen(false);
+    }
+  }, [disabled]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1527,13 +1534,20 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
 
   return (
     <div ref={containerRef} className="relative">
-      <AppTooltip content="Add">
+      <AppTooltip
+        content={
+          disabled ? "Not available during journey execution" : "Add"
+        }
+      >
         <button
           ref={addButtonRef}
-          className="w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 opacity-100"
+          className={`w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 ${disabled ? "opacity-40 cursor-not-allowed" : "opacity-100"}`}
           style={{ color: primaryColor, border: `1px solid ${primaryColor}` }}
+          disabled={disabled}
+          aria-disabled={disabled}
           onClick={(e) => {
             e.stopPropagation();
+            if (disabled) return;
             setIsOpen((prev) => !prev);
           }}
         >
@@ -1594,9 +1608,8 @@ const StepStatusBadge: React.FC<{
   status?: string;
   definitionStatus?: string;
   hasAgent?: boolean;
-  primaryAgentId?: string;
-}> = ({ status, definitionStatus, primaryAgentId }) => {
-  const ns = resolveJourneyStepBadgeStatus(status, primaryAgentId);
+}> = ({ status, definitionStatus }) => {
+  const ns = typeof status === "string" ? status.trim().toLowerCase() : "";
   const nds =
     typeof definitionStatus === "string"
       ? definitionStatus.trim().toLowerCase()
@@ -1845,6 +1858,7 @@ const StepItem: React.FC<StepItemProps> = ({
   onAddStep,
   onRunStep,
   liveStatusByStepId,
+  isAddActivityDisabled = false,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isStepSelected, setIsStepSelected] = useState(false);
@@ -1877,9 +1891,6 @@ const StepItem: React.FC<StepItemProps> = ({
       | undefined) ??
     ((step as Record<string, unknown>).definitionStatus as string | undefined);
   const hasAgent = Boolean(step.agent?.name);
-  const primaryAgentId = getPrimaryAgentIdFromStep(
-    step as unknown as Record<string, unknown>,
-  );
 
   const statusText =
     effectiveStatus === "active" || effectiveStatus === "running"
@@ -2088,7 +2099,6 @@ const StepItem: React.FC<StepItemProps> = ({
             status={effectiveStatus}
             definitionStatus={definitionStatus}
             hasAgent={hasAgent}
-            primaryAgentId={primaryAgentId}
           />
           <MdExpandMore
             style={{ color: phaseStyles.primaryColor }}
@@ -2143,6 +2153,7 @@ const StepItem: React.FC<StepItemProps> = ({
                 onAddActivity={handleAddActivity}
                 onAddSubActivity={handleAddSubActivity}
                 primaryColor={phaseStyles.primaryColor}
+                disabled={isAddActivityDisabled}
               />
             </div>
           )}
@@ -2236,7 +2247,6 @@ const StepItem: React.FC<StepItemProps> = ({
           status={effectiveStatus}
           definitionStatus={definitionStatus}
           hasAgent={hasAgent}
-          primaryAgentId={primaryAgentId}
         />
         {/* Title row with collapse icon, drag handle and menu */}
         <div
@@ -2332,6 +2342,7 @@ const StepItem: React.FC<StepItemProps> = ({
               onAddActivity={handleAddActivity}
               onAddSubActivity={handleAddSubActivity}
               primaryColor={phaseStyles.primaryColor}
+              disabled={isAddActivityDisabled}
             />
           </div>
         )}
@@ -2434,6 +2445,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
   onAddStep,
   onRunStep,
   liveStatusByStepId,
+  isAddActivityDisabled = false,
 }) => {
   const [isCardFocused, setIsCardFocused] = useState(false);
   const activitiesCount = useMemo(() => {
@@ -2608,6 +2620,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                           onAddStep={onAddStep}
                           onRunStep={onRunStep}
                           liveStatusByStepId={liveStatusByStepId}
+                          isAddActivityDisabled={isAddActivityDisabled}
                         />
                       ))}
                     </div>
@@ -2635,6 +2648,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                           onAddStep={onAddStep}
                           onRunStep={onRunStep}
                           liveStatusByStepId={liveStatusByStepId}
+                          isAddActivityDisabled={isAddActivityDisabled}
                         />
                       ))}
                     </div>
@@ -2674,6 +2688,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   onAddStep,
   onRunStep,
   liveStatusByStepId,
+  isAddActivityDisabled = false,
 }) => {
   const [isCardFocused, setIsCardFocused] = useState(false);
   const activitiesCount = useMemo(() => countActivities(phase), [phase]);
@@ -2925,6 +2940,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     onAddStep={onAddStep}
                     onRunStep={onRunStep}
                     liveStatusByStepId={liveStatusByStepId}
+                    isAddActivityDisabled={isAddActivityDisabled}
                   />
                 ))}
               </div>
@@ -3163,6 +3179,7 @@ interface SectionPhaseNodeData {
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
 }
 
 const SECTION_DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
@@ -3244,6 +3261,7 @@ function buildSectionPhaseNodes({
   onAddStep,
   onRunStep,
   liveStatusByStepId,
+  isAddActivityDisabled = false,
 }: {
   document: StrategyFlowDocumentV3;
   expandedPhases: Set<string>;
@@ -3280,6 +3298,7 @@ function buildSectionPhaseNodes({
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
 }): ReactFlowNode[] {
   let nextY = 24;
 
@@ -3320,6 +3339,7 @@ function buildSectionPhaseNodes({
         onAddStep,
         onRunStep,
         liveStatusByStepId,
+        isAddActivityDisabled,
       },
       style: {
         height: phaseNodeHeight,
@@ -3357,6 +3377,7 @@ const SectionPhaseNode: React.FC<
         onAddStep={sectionData.onAddStep}
         onRunStep={(step) => sectionOnRunStepRef.current(step)}
         liveStatusByStepId={sectionData.liveStatusByStepId}
+        isAddActivityDisabled={sectionData.isAddActivityDisabled}
       />
     </div>
   );
@@ -3425,6 +3446,7 @@ interface JourneySectionReactFlowViewProps {
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
   onSelectedStepCountChange?: (count: number) => void;
   onSelectedStepIdsChange?: (stepIds: string[]) => void;
 }
@@ -3449,6 +3471,7 @@ const JourneySectionReactFlowView: React.FC<
   onAddStep,
   onRunStep,
   liveStatusByStepId,
+  isAddActivityDisabled = false,
   onSelectedStepCountChange,
   onSelectedStepIdsChange,
 }) => {
@@ -3647,6 +3670,7 @@ const JourneySectionReactFlowView: React.FC<
         onAddStep,
         onRunStep,
         liveStatusByStepId,
+        isAddActivityDisabled,
       }),
     [
       document,
@@ -3667,6 +3691,7 @@ const JourneySectionReactFlowView: React.FC<
       onAddStep,
       onRunStep,
       liveStatusByStepId,
+      isAddActivityDisabled,
     ],
   );
 
@@ -4144,6 +4169,16 @@ const HierarchicalJourneyFlowView: React.FC<
     [],
   );
   const [hasReceivedSystemStreamResponse, setHasReceivedSystemStreamResponse] = useState(false);
+  // Live execution lifecycle for this session, driven by the journey_run_*
+  // stream events:
+  //   "idle"    — no run observed this session → fall back to hydrated status.
+  //   "running" — journey_run_started seen → controls disabled.
+  //   "done"    — journey_run_completed/failed seen → controls re-enabled.
+  // Needed because the Canvas `journeyRunStarted` prop stays true after a run
+  // completes, so it can't distinguish "running" from "finished".
+  const [liveExecutionState, setLiveExecutionState] = useState<
+    "idle" | "running" | "done"
+  >("idle");
   // Track if Plan Approved event is received in this session
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
@@ -4281,6 +4316,7 @@ const HierarchicalJourneyFlowView: React.FC<
   useEffect(() => {
     setHasReceivedSystemStreamResponse(false);
     setIsPlanApprovedInSession(false);
+    setLiveExecutionState("idle");
   }, [chatSessionId, journeyId]);
 
   useEffect(() => {
@@ -4300,6 +4336,25 @@ const HierarchicalJourneyFlowView: React.FC<
       // so eventStatus and status are spread flat directly on detail.
       if (detail.eventStatus === "Plan Approved" && detail.status === "completed") {
         setIsPlanApprovedInSession(true);
+      }
+
+      // Track live execution lifecycle so the toolbar / Add Activity controls
+      // disable on run start and re-enable on run completion.
+      const eventName = typeof detail.event === "string" ? detail.event : "";
+      const eventStatus =
+        typeof detail.eventStatus === "string" ? detail.eventStatus : "";
+      if (
+        eventName === "journey_run_started" ||
+        eventStatus === "journey_run_started"
+      ) {
+        setLiveExecutionState("running");
+      } else if (
+        eventName === "journey_run_completed" ||
+        eventStatus === "journey_run_completed" ||
+        eventName === "journey_run_failed" ||
+        eventStatus === "journey_run_failed"
+      ) {
+        setLiveExecutionState("done");
       }
 
       // ── Journey lifecycle: drive Run/Pause/Resume button from stream events ──
@@ -5114,6 +5169,30 @@ const HierarchicalJourneyFlowView: React.FC<
   //   • Disabled when session/journey context isn't ready.
   const isRunButtonEnabled =
     !isExecutingRun && isJourneyRunnable && !!chatSessionId && !!journeyId;
+
+  // Execution-mode gate — true only while the journey is ACTIVELY running, so
+  // controls re-enable once it completes. Resolution order:
+  //   1. Live lifecycle (this session): journey_run_started ⇒ running (disabled),
+  //      journey_run_completed/failed ⇒ done (enabled). This takes precedence
+  //      because the Canvas `journeyRunStarted` prop stays true after a run
+  //      finishes and can't tell "running" apart from "finished".
+  //   2. isExecutingRun — local Run-button in-flight flag (live click path).
+  //   3. Hydration fallback (no run observed this session): a journey re-opened
+  //      mid-run reports `execution_started` via the journeyStatus prop or
+  //      journeyTiming.status (GET /v1/journeys/{id}). Terminal statuses
+  //      (execution_completed/failed) leave controls enabled.
+  const normalizedTimingStatus =
+    typeof journeyTiming?.status === "string"
+      ? journeyTiming.status.trim()
+      : "";
+  const isJourneyInExecutionMode =
+    liveExecutionState === "running"
+      ? true
+      : liveExecutionState === "done"
+        ? false
+        : isExecutingRun ||
+          normalizedJourneyStatus === "execution_started" ||
+          normalizedTimingStatus === "execution_started";
 
   const executeStepsById = useCallback(async (stepIds: string[]) => {
 
@@ -6184,10 +6263,18 @@ const HierarchicalJourneyFlowView: React.FC<
 
         <div className="flex items-center gap-3">
           <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
-            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Project Settings"}>
+            <AppTooltip
+              content={
+                isCollabChat
+                  ? "Not available in collab chat"
+                  : isJourneyInExecutionMode
+                    ? "Not available during journey execution"
+                    : "Project Settings"
+              }
+            >
               <button
-                className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
-                disabled={isCollabChat}
+                className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat || isJourneyInExecutionMode ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                disabled={isCollabChat || isJourneyInExecutionMode}
                 onClick={() => onFileExplorerClick?.()}
               >
                 <img
@@ -6200,7 +6287,13 @@ const HierarchicalJourneyFlowView: React.FC<
 
             <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "Save"}>
+            <AppTooltip
+              content={
+                isCollabChat
+                  ? "Not available in collab chat"
+                  : "Save"
+              }
+            >
               <button
                 className={`p-2.5 transition-colors ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
                 disabled={isCollabChat}
@@ -6718,6 +6811,7 @@ const HierarchicalJourneyFlowView: React.FC<
           onAddStep={handleAddStep}
           onRunStep={handleRunSingleStep}
           liveStatusByStepId={liveStatusByStepId}
+          isAddActivityDisabled={isJourneyInExecutionMode}
           onSelectedStepIdsChange={setSelectedGroupedStepIds}
         />
       ) : null}
