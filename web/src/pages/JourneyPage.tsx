@@ -75,9 +75,10 @@ const JourneyPage: React.FC = () => {
   }, [location.state, clearPersistedTabs, chatSessionIdParam, currentChatID]);
 
   useEffect(() => {
-    if (isDashboardIntent) {
-      dashboardModeRef.current = true;
-    }
+    if (!isDashboardIntent) return;
+    dashboardModeRef.current = true;
+    // Dashboard is UI-only — do not resurrect a prior chat from sessionStorage.
+    sessionStorage.removeItem("canvas-active-chat-tab");
   }, [isDashboardIntent]);
 
   useEffect(() => {
@@ -236,7 +237,8 @@ const JourneyPage: React.FC = () => {
       savedChatSessionId || chatSessionIdParam || stateSessionId || amsSessionIdForBootstrap || null;
     const initKey = requestedSessionId || "__create__";
 
-    if (dashboardModeRef.current && !requestedSessionId && !currentChatID) {
+    if (dashboardModeRef.current && !currentChatID) {
+      sessionStorage.removeItem("canvas-active-chat-tab");
       setIsPageLoading(false);
       setError(null);
       return;
