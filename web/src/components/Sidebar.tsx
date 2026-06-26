@@ -672,7 +672,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const menuItems = [
     { id: "NewChat", label: "New chat", iconSrc: img("star.svg") },
     { id: "Dashboard", label: "Dashboard", iconSrc: img("home.svg") },
-    { id: "Worklist", label: "Worklist", iconSrc: img("clipboard.svg") },
+    // { id: "Worklist", label: "Worklist", iconSrc: img("clipboard.svg") },
     // { id: 'Reinvent', label: 'Reinvent', iconSrc: img('lightbulb.svg') },
     // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
