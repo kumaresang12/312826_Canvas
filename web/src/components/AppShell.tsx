@@ -23,6 +23,7 @@ import type { ChatMessage } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { ROUTE_PATHS } from '../router/paths';
+import { getConfig } from '../config/runtime';
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
@@ -1245,6 +1246,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     console.info("Navigate to settings");
   };
 
+  const handleAboutReinvention = () => {
+    setIsUserMenuOpen(false);
+    const micrositeUrl = getConfig('VITE_MICROSITE_URL').trim();
+    if (!micrositeUrl) {
+      console.warn('Missing VITE_MICROSITE_URL configuration for About Reinvention');
+      return;
+    }
+    window.open(micrositeUrl, '_blank', 'noopener,noreferrer');
+  };
+
   // Get messages from session
   const messages = session?.messages || [];
   const cachedMessagesForCurrentChat = effectiveActiveChatId
@@ -1437,6 +1448,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           onClose={handleCloseUserMenu}
           onLogout={handleLogout}
           onSettings={handleSettings}
+          onAboutReinvention={handleAboutReinvention}
         />
       )}
     </>
