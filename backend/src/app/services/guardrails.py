@@ -87,6 +87,8 @@ async def check_prompt(
                     "Content-Type": "application/json",
                 },
             )
+            if resp.status_code == 422:
+                logger.error("guardrails.check_prompt 422 body: %s", resp.text)
             resp.raise_for_status()
             return _parse(resp.json())
     except Exception as exc:
