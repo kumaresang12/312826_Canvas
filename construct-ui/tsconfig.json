@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": [
+      "ES2020",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "paths": {
+      "@riai/canvas-contracts": ["../riai-framework/packages/shell-contracts/src/index.ts"],
+      "@riai/canvas-ui": ["../riai-framework/packages/ui/src/index.ts"],
+      "@riai/canvas-shell": ["../riai-framework/packages/shell/src/index.ts"],
+      "@reinvention-ai/canvas-core": ["../web/library/index.ts"],
+      "@reinvention-ai/canvas-core/*": ["../web/library/*"],
+      "@/*": ["../web/src/*"]
+    }
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx"]
+}

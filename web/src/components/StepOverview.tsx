@@ -85,8 +85,25 @@ export const getInitialStepOverviewFormData = (): StepOverviewFormData => ({
   selectedFile: null,
 });
 
+export type StepOverviewFieldErrors = Partial<
+  Pick<Record<keyof StepOverviewFormData, string>, 'stepName' | 'description'>
+>;
+
+export const getStepOverviewFormErrors = (
+  formData: StepOverviewFormData,
+): StepOverviewFieldErrors => {
+  const errors: StepOverviewFieldErrors = {};
+  if (formData.stepName.trim().length === 0) {
+    errors.stepName = 'Step Name is required';
+  }
+  if (formData.description.trim().length === 0) {
+    errors.description = 'Description is required';
+  }
+  return errors;
+};
+
 export const isStepOverviewFormValid = (formData: StepOverviewFormData): boolean => {
-  return formData.stepName.trim().length > 0;
+  return Object.keys(getStepOverviewFormErrors(formData)).length === 0;
 };
 
 function formatExecutionDateTime(value?: string | null): string {
@@ -112,6 +129,7 @@ function formatExecutionDateTime(value?: string | null): string {
 interface StepOverviewProps {
   formData: StepOverviewFormData;
   onFormChange: (data: StepOverviewFormData) => void;
+  fieldErrors?: StepOverviewFieldErrors;
   steps?: Step[];
   step?: {
     id?: string;
@@ -126,6 +144,7 @@ interface StepOverviewProps {
 function StepOverview({
   formData,
   onFormChange,
+  fieldErrors,
   steps = EMPTY_STEPS,
   step,
   stepExecutionStartedAt,
@@ -312,7 +331,15 @@ function StepOverview({
         <div className="flex items-start gap-4">
           <div className="flex-1">
             <label htmlFor="step-overview-name" className={fieldLabelClass}>
-              <span id="step-overview-name-label">Step Name</span>
+              <span id="step-overview-name-label">
+                Step Name
+                <AppTooltip content="Required to save step">
+                  <span aria-hidden className="text-text-primary">
+                    *
+                  </span>
+                </AppTooltip>
+                <span className="sr-only"> (required)</span>
+              </span>
             </label>
             <Input
               id="step-overview-name"
@@ -320,8 +347,16 @@ function StepOverview({
               value={stepName}
               onChange={handleStepNameChange}
               aria-required
-              className="w-full h-10 rounded-md border border-border-default bg-bg-white text-body-sm text-text-primary"
+              aria-invalid={fieldErrors?.stepName ? true : undefined}
+              className={`w-full h-10 rounded-md border bg-bg-white text-body-sm text-text-primary ${
+                fieldErrors?.stepName
+                  ? 'border-[var(--color-danger)]'
+                  : 'border-border-default'
+              }`}
             />
+            {fieldErrors?.stepName && (
+              <span className="mt-0.5 text-xs text-[var(--color-danger)]">{fieldErrors.stepName}</span>
+            )}
           </div>
 
           <div className="flex-1 pl-4">
@@ -356,15 +391,30 @@ function StepOverview({
 
       <div className="flex flex-col">
         <label htmlFor="step-overview-description" className={fieldLabelClass}>
-          <span id="step-overview-description-label">Description</span>
+          <span id="step-overview-description-label">
+            Description
+            <AppTooltip content="Required to save step">
+              <span aria-hidden className="text-text-primary">
+                *
+              </span>
+            </AppTooltip>
+            <span className="sr-only"> (required)</span>
+          </span>
         </label>
         <textarea
           id="step-overview-description"
-          className={`${inputLikeClass} min-h-[5rem] resize-y`}
+          className={`${inputLikeClass} min-h-[5rem] resize-y ${
+            fieldErrors?.description ? 'border-[var(--color-danger)]' : ''
+          }`}
           value={description}
           onChange={handleDescriptionChange}
           rows={3}
+          aria-required
+          aria-invalid={fieldErrors?.description ? true : undefined}
         />
+        {fieldErrors?.description && (
+          <span className="mt-0.5 text-xs text-[var(--color-danger)]">{fieldErrors.description}</span>
+        )}
       </div>
 
       <div className="flex flex-row gap-4">

@@ -118,9 +118,17 @@ const JourneyPage: React.FC = () => {
       // Stale or missing — remove so initializePlayground won't read it.
       sessionStorage.removeItem("canvas-active-chat-tab");
     }
-    // Project-detail navigation — discard all historical tabs, only the requested chat should open.
-    const initialState = locationStateRef.current as { sessionId?: string; chatInitiator?: string } | null;
-    if (initialState?.sessionId && initialState?.chatInitiator === "project-detail") {
+    // Project-detail / worklist task navigation — discard stale tabs so only the requested chat opens.
+    const initialState = locationStateRef.current as {
+      sessionId?: string;
+      chatInitiator?: string;
+      isViewTask?: boolean;
+    } | null;
+    if (
+      initialState?.sessionId &&
+      (initialState?.chatInitiator === "project-detail" ||
+        initialState?.isViewTask === true)
+    ) {
       clearPersistedTabs();
       sessionStorage.removeItem("canvas-active-chat-tab");
       return;
@@ -218,6 +226,23 @@ const JourneyPage: React.FC = () => {
     const initKey = requestedSessionId || "__create__";
 
     if (dashboardModeRef.current && !requestedSessionId && !currentChatID) {
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
+    // Fast path: URL already targets an existing session (worklist, notifications, favorites).
+    // Avoid replace-navigate to bare /playground, which remounts this page and can stall loading.
+    if (
+      chatSessionIdParam &&
+      requestedSessionId === chatSessionIdParam &&
+      chatSessionIdParam !== currentChatID &&
+      !state?.initialMessage &&
+      !(state?.initialFiles?.length) &&
+      !isAmsRemediateIntent
+    ) {
+      setCurrentChatID(chatSessionIdParam);
+      trackPlaygroundChatSession(chatSessionIdParam);
       setIsPageLoading(false);
       setError(null);
       return;
@@ -358,7 +383,16 @@ const JourneyPage: React.FC = () => {
           latestState?.openAmsRemediateChat === true &&
           typeof latestState?.amsChatSessionId === "string" &&
           latestState.amsChatSessionId.trim().length > 0;
-        navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
+        const rawJourneyIds = (
+          locationStateRef.current as { journey_ids?: string[] | string } | null
+        )?.journey_ids;
+        const normalizedJourneyIds = Array.isArray(rawJourneyIds)
+          ? rawJourneyIds
+          : typeof rawJourneyIds === "string" && rawJourneyIds.trim().length > 0
+            ? [rawJourneyIds.trim()]
+            : [];
+
+        navigateRef.current(`${ROUTE_PATHS.PLAYGROUND}/${resolvedSessionId}`, {
           replace: true,
           state: {
             ...(isAmsRemediateBootstrap
@@ -378,9 +412,7 @@ const JourneyPage: React.FC = () => {
             project_id: (
               locationStateRef.current as { project_id?: string } | null
             )?.project_id,
-            journey_ids: (
-              locationStateRef.current as { journey_ids?: string[] } | null
-            )?.journey_ids,
+            journey_ids: normalizedJourneyIds,
             askMode: latestState?.askMode,
             model: (locationStateRef.current as { model?: string } | null)?.model,
             task_id: (locationStateRef.current as { task_id?: string } | null)?.task_id,
@@ -455,7 +487,7 @@ const JourneyPage: React.FC = () => {
 
   // Show fullscreen loader only before the first session is resolved.
   // During chat-to-chat switches keep AppShell mounted so canvas tabs are preserved.
-  if (!currentChatID && !dashboardModeRef.current) {
+  if (!currentChatID && !dashboardModeRef.current && !error) {
     return (
       <div
         className="fixed top-0 left-0 right-0 bottom-0 w-full h-screen-dynamic z-[9999] flex flex-col items-center justify-center bg-bg-default"
@@ -467,6 +499,29 @@ const JourneyPage: React.FC = () => {
         <Typography variant="body-lg" className="mt-4">
           Loading playground...
         </Typography>
+      </div>
+    );
+  }
+
+  if (!currentChatID && error) {
+    return (
+      <div className="fixed top-0 left-0 right-0 bottom-0 w-full h-screen-dynamic z-[9999] flex flex-col items-center justify-center bg-bg-default px-6">
+        <div className="max-w-md rounded-lg border border-red-200 bg-red-50 p-spacing-16 shadow-lg">
+          <h3 className="text-sm font-semibold text-red-800 mb-spacing-4">
+            Error
+          </h3>
+          <p className="text-sm text-red-600 mb-spacing-12">{error.message}</p>
+          <button
+            onClick={() => {
+              setError(null);
+              setCurrentChatID(null);
+              window.location.reload();
+            }}
+            className="text-sm px-spacing-12 py-spacing-6 bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }

@@ -278,6 +278,7 @@ interface PhaseCardProps {
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
 }
 
 interface JourneyLocationState {
@@ -316,6 +317,7 @@ interface SubPhaseCardProps {
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
 }
 
 interface StepItemProps {
@@ -349,6 +351,7 @@ interface StepItemProps {
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
 }
 
 function collectRemovedStepIds(
@@ -1500,18 +1503,26 @@ interface StepAddDropdownProps {
   onAddActivity?: () => void;
   onAddSubActivity: () => void;
   primaryColor?: string;
+  disabled?: boolean;
 }
 
 const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
   onAddActivity,
   onAddSubActivity: _onAddSubActivity,
   primaryColor = "var(--color-primary)",
+  disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
+
+  useEffect(() => {
+    if (disabled) {
+      setIsOpen(false);
+    }
+  }, [disabled]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1559,13 +1570,20 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
 
   return (
     <div ref={containerRef} className="relative">
-      <AppTooltip content="Add">
+      <AppTooltip
+        content={
+          disabled ? "Not available during journey execution" : "Add"
+        }
+      >
         <button
           ref={addButtonRef}
-          className="w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 opacity-100"
+          className={`w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 ${disabled ? "opacity-40 cursor-not-allowed" : "opacity-100"}`}
           style={{ color: primaryColor, border: `1px solid ${primaryColor}` }}
+          disabled={disabled}
+          aria-disabled={disabled}
           onClick={(e) => {
             e.stopPropagation();
+            if (disabled) return;
             setIsOpen((prev) => !prev);
           }}
         >
@@ -1881,6 +1899,7 @@ const StepItem: React.FC<StepItemProps> = ({
   onAddStep,
   onRunStep,
   liveStatusByStepId,
+  isAddActivityDisabled = false,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isStepSelected, setIsStepSelected] = useState(false);
@@ -2181,6 +2200,7 @@ const StepItem: React.FC<StepItemProps> = ({
                 onAddActivity={handleAddActivity}
                 onAddSubActivity={handleAddSubActivity}
                 primaryColor={phaseStyles.primaryColor}
+                disabled={isAddActivityDisabled}
               />
             </div>
           )}
@@ -2374,6 +2394,7 @@ const StepItem: React.FC<StepItemProps> = ({
               onAddActivity={handleAddActivity}
               onAddSubActivity={handleAddSubActivity}
               primaryColor={phaseStyles.primaryColor}
+              disabled={isAddActivityDisabled}
             />
           </div>
         )}
@@ -2479,6 +2500,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
   onAddStep,
   onRunStep,
   liveStatusByStepId,
+  isAddActivityDisabled = false,
 }) => {
   const [isCardFocused, setIsCardFocused] = useState(false);
   const activitiesCount = useMemo(() => {
@@ -2666,6 +2688,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                           onAddStep={onAddStep}
                           onRunStep={onRunStep}
                           liveStatusByStepId={liveStatusByStepId}
+                          isAddActivityDisabled={isAddActivityDisabled}
                         />
                       ))}
                     </div>
@@ -2695,6 +2718,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
                           onAddStep={onAddStep}
                           onRunStep={onRunStep}
                           liveStatusByStepId={liveStatusByStepId}
+                          isAddActivityDisabled={isAddActivityDisabled}
                         />
                       ))}
                     </div>
@@ -2734,6 +2758,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   onAddStep,
   onRunStep,
   liveStatusByStepId,
+  isAddActivityDisabled = false,
 }) => {
   const [isCardFocused, setIsCardFocused] = useState(false);
   const activitiesCount = useMemo(() => countActivities(phase), [phase]);
@@ -2987,6 +3012,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     onAddStep={onAddStep}
                     onRunStep={onRunStep}
                     liveStatusByStepId={liveStatusByStepId}
+                    isAddActivityDisabled={isAddActivityDisabled}
                   />
                 ))}
               </div>
@@ -4067,6 +4093,7 @@ interface SectionPhaseNodeData {
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
 }
 
 const SECTION_DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
@@ -4153,6 +4180,7 @@ function buildSectionPhaseNodes({
   onAddStep,
   onRunStep,
   liveStatusByStepId,
+  isAddActivityDisabled = false,
 }: {
   document: StrategyFlowDocumentV3;
   expandedPhases: Set<string>;
@@ -4189,6 +4217,7 @@ function buildSectionPhaseNodes({
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
 }): ReactFlowNode[] {
   let nextY = 24;
 
@@ -4229,6 +4258,7 @@ function buildSectionPhaseNodes({
         onAddStep,
         onRunStep,
         liveStatusByStepId,
+        isAddActivityDisabled,
       },
       style: {
         height: phaseNodeHeight,
@@ -4269,6 +4299,7 @@ const SectionPhaseNode: React.FC<ReactFlowNodeProps> = ({ data }) => {
         onAddStep={sectionData.onAddStep}
         onRunStep={(step) => sectionOnRunStepRef.current(step)}
         liveStatusByStepId={sectionData.liveStatusByStepId}
+        isAddActivityDisabled={sectionData.isAddActivityDisabled}
       />
     </div>
   );
@@ -4312,8 +4343,6 @@ interface JourneySectionReactFlowViewProps {
   isPanModeActive: boolean;
   zoomLevel: number;
   fitViewRequest: number;
-  minZoom: number;
-  maxZoom: number;
   phaseCardRefs: React.MutableRefObject<Record<string, HTMLDivElement | null>>;
   onToggleExpand: (phaseId: string) => void;
   onStepClick?: (
@@ -4339,6 +4368,7 @@ interface JourneySectionReactFlowViewProps {
   ) => void | Promise<void>;
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
+  isAddActivityDisabled?: boolean;
   onSelectedStepCountChange?: (count: number) => void;
   onSelectedStepIdsChange?: (stepIds: string[]) => void;
 }
@@ -4355,8 +4385,6 @@ const JourneySectionReactFlowView: React.FC<
   isPanModeActive,
   zoomLevel,
   fitViewRequest,
-  minZoom,
-  maxZoom,
   phaseCardRefs,
   onToggleExpand,
   onStepClick,
@@ -4365,6 +4393,7 @@ const JourneySectionReactFlowView: React.FC<
   onAddStep,
   onRunStep,
   liveStatusByStepId,
+  isAddActivityDisabled = false,
   onSelectedStepCountChange,
   onSelectedStepIdsChange,
 }) => {
@@ -4576,6 +4605,7 @@ const JourneySectionReactFlowView: React.FC<
         onAddStep,
         onRunStep,
         liveStatusByStepId,
+        isAddActivityDisabled,
       }),
     [
       document,
@@ -4596,6 +4626,7 @@ const JourneySectionReactFlowView: React.FC<
       onAddStep,
       onRunStep,
       liveStatusByStepId,
+      isAddActivityDisabled,
     ],
   );
 
@@ -5082,11 +5113,20 @@ const HierarchicalJourneyFlowView: React.FC<
   // Flow's internal node store can collapse when streamed document updates
   // re-render inner cards faster than ResizeObserver can re-measure.
   const [sectionStreamRemountTick, setSectionStreamRemountTick] = useState(0);
-  const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<
-    string[]
-  >([]);
-  const [hasReceivedSystemStreamResponse, setHasReceivedSystemStreamResponse] =
-    useState(false);
+  const [selectedGroupedStepIds, setSelectedGroupedStepIds] = useState<string[]>(
+    [],
+  );
+  const [hasReceivedSystemStreamResponse, setHasReceivedSystemStreamResponse] = useState(false);
+  // Live execution lifecycle for this session, driven by the journey_run_*
+  // stream events:
+  //   "idle"    — no run observed this session → fall back to hydrated status.
+  //   "running" — journey_run_started seen → controls disabled.
+  //   "done"    — journey_run_completed/failed seen → controls re-enabled.
+  // Needed because the Canvas `journeyRunStarted` prop stays true after a run
+  // completes, so it can't distinguish "running" from "finished".
+  const [liveExecutionState, setLiveExecutionState] = useState<
+    "idle" | "running" | "done"
+  >("idle");
   // Track if Plan Approved event is received in this session
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
@@ -5495,6 +5535,7 @@ const HierarchicalJourneyFlowView: React.FC<
   useEffect(() => {
     setHasReceivedSystemStreamResponse(false);
     setIsPlanApprovedInSession(false);
+    setLiveExecutionState("idle");
   }, [chatSessionId, journeyId]);
 
   useEffect(() => {
@@ -5522,6 +5563,25 @@ const HierarchicalJourneyFlowView: React.FC<
         detail.status === "completed"
       ) {
         setIsPlanApprovedInSession(true);
+      }
+
+      // Track live execution lifecycle so the toolbar / Add Activity controls
+      // disable on run start and re-enable on run completion.
+      const eventName = typeof detail.event === "string" ? detail.event : "";
+      const eventStatus =
+        typeof detail.eventStatus === "string" ? detail.eventStatus : "";
+      if (
+        eventName === "journey_run_started" ||
+        eventStatus === "journey_run_started"
+      ) {
+        setLiveExecutionState("running");
+      } else if (
+        eventName === "journey_run_completed" ||
+        eventStatus === "journey_run_completed" ||
+        eventName === "journey_run_failed" ||
+        eventStatus === "journey_run_failed"
+      ) {
+        setLiveExecutionState("done");
       }
     };
 
@@ -6317,12 +6377,221 @@ const HierarchicalJourneyFlowView: React.FC<
   const isRunButtonEnabled =
     !isExecutingRun && isJourneyRunnable && !!chatSessionId && !!journeyId;
 
-  const executeStepsById = useCallback(
-    async (stepIds: string[]) => {
-      // Already running: silent no-op — the button is disabled during an
-      // active run, so this branch only triggers for keyboard fast-clicks.
-      if (isExecutingRun) {
-        return;
+  //      mid-run reports `execution_started` via the journeyStatus prop or
+  //      journeyTiming.status (GET /v1/journeys/{id}). Terminal statuses
+  //      (execution_completed/failed) leave controls enabled.
+  const normalizedTimingStatus =
+    typeof journeyTiming?.status === "string"
+      ? journeyTiming.status.trim()
+      : "";
+  const isJourneyInExecutionMode =
+    liveExecutionState === "running"
+      ? true
+      : liveExecutionState === "done"
+        ? false
+        : isExecutingRun ||
+          normalizedJourneyStatus === "execution_started" ||
+          normalizedTimingStatus === "execution_started";
+
+  const executeStepsById = useCallback(async (stepIds: string[]) => {
+
+    // Already running: silent no-op — the button is disabled during an
+    // active run, so this branch only triggers for keyboard fast-clicks.
+    if (isExecutingRun) {
+      return;
+    }
+
+    const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
+    if (allExecutableStepIds.length === 0) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "No executable steps were found for this journey.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
+    const hasStepCompleted = (stepId: string) =>
+      liveStatusRecord[stepId] === "completed";
+    const hasStepFailed = (stepId: string) =>
+      liveStatusRecord[stepId] === "failed";
+    const hasStepReachedTerminal = (stepId: string) =>
+      hasStepCompleted(stepId) || hasStepFailed(stepId);
+
+    const hasManualSelection = stepIds.length > 0;
+
+    // Re-run mode (snapshot at click time): every executable step has
+    // reached a terminal status (completed or failed). This subsumes the
+    // journey-level statuses `execution_completed` and `execution_failed`
+    // and also catches the in-between case the user described — e.g.
+    // 4/5 completed + 1 failed — even when the backend hasn't yet
+    // rolled the journey-level status up. When in re-run mode:
+    //   • the journey-state gate below is bypassed (so a `partially_
+    //     executed` or status-lagging journey still re-runs),
+    //   • the "all steps already executed" guard is suppressed (the user
+    //     is intentionally re-executing them), and
+    //   • the completed-filter is skipped, so completed/failed steps are
+    //     included in the request body alongside any manually-selected
+    //     subset.
+    const isRerunModeAtClick =
+      allExecutableStepIds.length > 0 &&
+      allExecutableStepIds.every(hasStepReachedTerminal);
+
+    // Journey-state gate: only allowed when the journey is in a runnable
+    // state — APPROVED / execution_started / execution_completed /
+    // execution_failed on hydration, or live Plan Approved received —
+    // OR we're in step-level re-run mode (every step already terminal).
+    // Anything else (DRAFT / PUBLISHED / ARCHIVED) is pre-approval, with
+    // nothing to execute.
+    if (!isJourneyRunnable && !isRerunModeAtClick) {
+      const message = !isJourneyApproved
+        ? "Run is enabled only after journey approval."
+        : "Run is unavailable for this journey state.";
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message,
+        variant: "error",
+      });
+      return;
+    }
+
+    // Stream-check is meaningful only while a planning stream is in
+    // flight. In re-run mode the planning stream is long since done, so
+    // skip the check (otherwise a status-lagging journey would always
+    // toast "Journey is still initializing.").
+    if (!isStreamCheckPassed && !isRerunModeAtClick) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message:
+          "Journey is still initializing. Please wait for the planning stream to finish before running.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const isAllStepsAlreadyExecuted = allExecutableStepIds.every(hasStepCompleted);
+    if (!hasManualSelection && isAllStepsAlreadyExecuted && !isRerunModeAtClick) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "All steps are already executed.",
+        variant: "error",
+      });
+      return;
+    }
+
+    const candidateStepIds = hasManualSelection
+      ? stepIds
+      : allExecutableStepIds;
+
+    // Manual selection → run exactly what the user picked.
+    // Re-run mode (no selection) → run every executable step including
+    //   already-completed and failed ones, so the journey re-runs
+    //   end-to-end.
+    // Otherwise → run only the not-yet-completed steps (resume semantics).
+    const executableStepIds =
+      hasManualSelection || isRerunModeAtClick
+        ? candidateStepIds
+        : candidateStepIds.filter((stepId) => !hasStepCompleted(stepId));
+
+    const stepsToExecute = Array.from(
+      new Set(
+        executableStepIds
+          .map((stepId) => selectedStepNumberById.get(stepId))
+          .filter(
+            (stepNumber): stepNumber is string =>
+              typeof stepNumber === "string" && stepNumber.trim().length > 0,
+          ),
+      ),
+    );
+
+    // No selected/all steps resolved to executable step numbers.
+    if (stepsToExecute.length === 0) {
+      onShowNotificationToast?.({
+        title: hasManualSelection ? "Nothing to run" : "Already executed",
+        message:
+          hasManualSelection
+            ? "No executable selected step(s) were found."
+            : "All steps are already executed.",
+        variant: "error",
+      });
+      return;
+    }
+
+    if (!chatSessionId || !journeyId) {
+      onShowNotificationToast?.({
+        title: "Run unavailable",
+        message: "Missing session context. Please refresh and open the journey again.",
+        variant: "error",
+      });
+      return;
+    }
+
+    try {
+      setIsExecutingRun(true);
+
+      // Enable the Deliverables tab the moment Run is clicked. Canvas.tsx
+      // listens for `llm-system-event` and flips `journeyRunStarted` to
+      // `true` whenever it sees `event === "journey_run_started"`, which
+      // ungates the Deliverables tab and lets `FullScreenMarkdownPreview`
+      // start streaming visualizations as steps emit content. The backend
+      // /v1/journeys/execute/step stream emits `Step: N_started` per
+      // step but no synthetic top-level `journey_run_started`, so we
+      // dispatch one here so the tab unlocks immediately rather than only
+      // after the first step finishes (or never, if execution stalls).
+      window.dispatchEvent(
+        new CustomEvent("llm-system-event", {
+          detail: {
+            event: "journey_run_started",
+            chatSessionId: chatSessionId ?? undefined,
+          },
+        }),
+      );
+
+      // const token = getAccessToken();
+      // if (!token) {
+      //   throw new Error("Missing access token");
+      // }
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/execute/step`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            // Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            chat_id: chatSessionId,
+            journey_id: journeyId,
+            steps: stepsToExecute,
+          }),
+        },
+      );
+
+      if (!response.ok) {
+        let responsePayload: unknown = null;
+        try {
+          responsePayload = await response.json();
+        } catch {
+          responsePayload = null;
+        }
+
+        const apiMessage = parseApiErrorDetail(responsePayload);
+
+        if (response.status === 422) {
+          onShowNotificationToast?.({
+            title: "Run failed",
+            message:
+              apiMessage ??
+              "Unable to run selected steps due to validation errors.",
+            variant: "error",
+          });
+          return;
+        }
+
+        throw new Error(
+          apiMessage ?? `Execute step request failed with status ${response.status}`,
+        );
       }
 
       const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
@@ -6330,7 +6599,6 @@ const HierarchicalJourneyFlowView: React.FC<
         onShowNotificationToast?.({
           title: "Run unavailable",
           message: "No executable steps were found for this journey.",
-          variant: "error",
         });
         return;
       }
@@ -7314,12 +7582,333 @@ const HierarchicalJourneyFlowView: React.FC<
           setOpenMenuKey: setOpenStepMenuKey,
         }}
       >
-        <div className="flex flex-col flex-1 min-h-0 bg-[var(--color-bg-subtle)] relative">
-          {/* Header Content - Transparent */}
-          <div
-            className="flex items-center justify-between px-6 py-4 bg-[var(--color-bg-white)] dark:bg-[var(--color-bg-default)] border-b border-[var(--color-border-default)]"
-            style={{
-              scrollbarWidth: "thin",
+        <div className="flex flex-col gap-0.5">
+          <h1 className="text-lg font-semibold text-[var(--color-text-default)]">
+            {journeyTitle || "Your Journey Plan"}
+          </h1>
+          <p className="text-sm text-[var(--color-text-muted)] leading-5">
+            {(() => {
+              const desc =
+                currentDocument.journey_description ||
+                `An agentic AI journey using ${totalAgents}+ agents`;
+              if (desc.length <= 70) return desc;
+              return showFullDescription ? desc : `${desc.slice(0, 70)}...`;
+            })()}
+            {(
+              currentDocument.journey_description ||
+              `An agentic AI journey using ${totalAgents}+ agents`
+            ).length > 70 &&
+              (showFullDescription ? (
+                <button
+                  className="text-[var(--color-text-muted)] font-bold hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
+                  onClick={() => setShowFullDescription(false)}
+                >
+                  <span>Show less</span>
+                  <img
+                    src={img("journey-showmore.svg")}
+                    alt=""
+                    className="w-4 h-4 rotate-180"
+                    aria-hidden="true"
+                  />
+                </button>
+              ) : (
+                <button
+                  className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
+                  onClick={() => setShowFullDescription(true)}
+                >
+                  <span>Show more</span>
+                  <img
+                    src={img("journey-showmore.svg")}
+                    alt=""
+                    className="w-4 h-4"
+                    aria-hidden="true"
+                  />
+                </button>
+              ))}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
+            <AppTooltip
+              content={
+                isCollabChat
+                  ? "Not available in collab chat"
+                  : isJourneyInExecutionMode
+                    ? "Not available during journey execution"
+                    : "Project Settings"
+              }
+            >
+              <button
+                className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat || isJourneyInExecutionMode ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                disabled={isCollabChat || isJourneyInExecutionMode}
+                onClick={() => onFileExplorerClick?.()}
+              >
+                <img
+                  src={img("file-explorer-journey.svg")}
+                  alt="Project Settings"
+                  className="w-5 h-5"
+                />
+              </button>
+            </AppTooltip>
+
+            <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
+            <AppTooltip
+              content={
+                isCollabChat
+                  ? "Not available in collab chat"
+                  : "Save"
+              }
+            >
+              <button
+                className={`p-2.5 transition-colors ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                disabled={isCollabChat}
+                onClick={() => onSaveJourney?.()}
+              >
+                <img
+                  src={img("journey-save.svg")}
+                  alt="Save"
+                  className="w-5 h-5"
+                />
+              </button>
+            </AppTooltip>
+
+            <div className="w-px h-6 bg-[var(--color-border-default)]" />
+
+            <AppTooltip content={isCollabChat ? "Not available in collab chat" : "More Options"}>
+              <button
+                className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
+                disabled={isCollabChat}
+              >
+                <img
+                  src={img("journey-vertical.svg")}
+                  alt=""
+                  className="w-5 h-5"
+                />
+              </button>
+            </AppTooltip>
+          </div>
+
+          {/* Run / Re-Run button. Label is step-level (every step in a
+              terminal state ⇒ "Re-Run"). Enable predicate (`isRunOrRerunEnabled`)
+              ORs the journey-status gate with the same step-level rerun
+              signal so the button stays clickable when all steps are
+              terminal even if the backend hasn't rolled the journey-level
+              status up to a value our whitelist recognizes. The disabled-
+              state tooltip is context-aware so the user knows exactly why
+              it's not clickable instead of just guessing. */}
+          <AppTooltip
+            content={
+              isCollabChat
+                ? "Run isn't available in shared / read-only view."
+                : isExecutingRun
+                  ? "A run is already in progress."
+                  : !chatSessionId || !journeyId
+                    ? "Open a journey to enable Run."
+                    : !isRunOrRerunEnabled && !isJourneyApproved
+                      ? "Approve the journey plan to enable Run."
+                      : !isRunOrRerunEnabled && !isStreamCheckPassed
+                        ? "Run will be available once planning finishes."
+                        : !isRunOrRerunEnabled
+                          ? "Run isn't available for the current journey state."
+                          : ""
+            }
+          >
+            <button
+              className="ml-3 flex items-center justify-center"
+              disabled={isCollabChat || !isRunOrRerunEnabled}
+              aria-disabled={isCollabChat || !isRunOrRerunEnabled}
+              style={{
+                background:
+                  !isCollabChat && isRunOrRerunEnabled
+                    ? '#46AFB8'
+                    : 'rgb(167, 216, 222)',
+                color: 'rgb(255, 255, 255)',
+                fontWeight: 400,
+                borderRadius: '12px',
+                minWidth: '64px',
+                height: '42px',
+                lineHeight: 1,
+                borderWidth: 'medium',
+                borderStyle: 'none',
+                borderColor: 'currentcolor',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                letterSpacing: 0,
+                paddingInline: '14px',
+                paddingBlock: 0,
+                cursor:
+                  !isCollabChat && isRunOrRerunEnabled
+                    ? 'pointer'
+                    : 'not-allowed',
+                transition: 'background 0.2s',
+                opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
+              }}
+              onClick={handleRunSelectedSteps}
+            >
+              {isRerunMode ? 'Re-Run' : 'Run'}
+            </button>
+          </AppTooltip>
+        </div>
+      </div>
+
+      {/* Tab Navigation Bar - Transparent */}
+      <div
+        className="border-b border-[var(--color-border-default)] journey-dotted-surface"
+        style={{
+          scrollbarWidth: "thin",
+        }}
+      >
+        <div className="flex items-center justify-between px-6">
+          <div className="flex items-center gap-8">
+            {["Journey", "Deliverables"].map((tab) => {
+              const isJourneyDisabled = isCollabChat && tab === "Journey";
+              const isDeliverablesDisabled =
+                !isCollabChat && (tab === "Deliverables" && !journeyRunStarted);
+              const isDisabled = isJourneyDisabled || isDeliverablesDisabled;
+              return (
+                <div key={tab} className="relative group">
+                  <button
+                    aria-disabled={isDisabled}
+                    onMouseEnter={() => {
+                      if (isDisabled && tab === "Deliverables")
+                        setShowDeliverablesTooltip(true);
+                      if (isDisabled && tab === "Journey")
+                        setShowJourneyDisabledTooltip(true);
+                    }}
+                    onMouseLeave={() => {
+                      if (tab === "Deliverables")
+                        setShowDeliverablesTooltip(false);
+                      if (tab === "Journey")
+                        setShowJourneyDisabledTooltip(false);
+                    }}
+                    onFocus={() => {
+                      if (isDisabled && tab === "Deliverables")
+                        setShowDeliverablesTooltip(true);
+                      if (isDisabled && tab === "Journey")
+                        setShowJourneyDisabledTooltip(true);
+                    }}
+                    onBlur={() => {
+                      if (tab === "Deliverables")
+                        setShowDeliverablesTooltip(false);
+                      if (tab === "Journey")
+                        setShowJourneyDisabledTooltip(false);
+                    }}
+                    onClick={() => {
+                      if (isDisabled) {
+                        if (tab === "Deliverables")
+                          setShowDeliverablesTooltip(true);
+                        if (tab === "Journey")
+                          setShowJourneyDisabledTooltip(true);
+                        return;
+                      }
+                      setShowDeliverablesTooltip(false);
+                      setShowJourneyDisabledTooltip(false);
+                      setActiveTab(tab);
+                      // Intentionally do NOT reset `isJourneyModeView`
+                      // when leaving the Journey tab — preserving it
+                      // lets the user return to whichever sub-mode
+                      // (Section or Flow) they were last in. The
+                      // Section/Flow render branches are both gated on
+                      // `activeTab === "Journey"`, so the flag has no
+                      // visual effect while another tab is active. The
+                      // collab-chat invariant that forces Section mode
+                      // is enforced by its own effect (see the
+                      // `useEffect` on `isCollabChat` earlier in this
+                      // component), so the mode flag is safe to leave
+                      // untouched here.
+                    }}
+                    className={`relative py-4 text-base transition-colors ${
+                      isDisabled
+                        ? "font-normal text-[var(--color-text-muted)] opacity-40 cursor-not-allowed"
+                        : activeTab === tab
+                          ? "font-bold text-[var(--color-text-default)]"
+                          : "font-normal text-[var(--color-text-muted)] hover:text-[var(--color-text-default)]"
+                    }`}
+                  >
+                    {tab}
+                    {activeTab === tab && !isDisabled && (
+                      <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[var(--color-primary)] rounded-t-sm" />
+                    )}
+                  </button>
+                  {isDisabled && tab === "Deliverables" && (
+                    <div
+                      className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showDeliverablesTooltip ? "block" : "hidden"} group-hover:block`}
+                    >
+                      Deliverables will be available after journey execution
+                    </div>
+                  )}
+                  {isDisabled && tab === "Journey" && (
+                    <div
+                      className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showJourneyDisabledTooltip ? "block" : "hidden"} group-hover:block`}
+                    >
+                      Journey is disabled in collab chat
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Collapse / Expand All toggle — shown on Journey section and flow views */}
+          {activeTab === "Journey" && (
+            <div className="flex items-center gap-2 py-2">
+              <button
+                className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-default)] transition-colors"
+                onClick={handleToggleAll}
+              >
+                {isAllCollapsed ? "Expand all" : "Collapse all"}
+              </button>
+              <button
+                className="w-8 h-8 flex items-center justify-center rounded-[6px] border border-[var(--color-border-default)] hover:bg-[var(--color-bg-subtle)] transition-colors"
+                title={
+                  isAllCollapsed ? "Expand all phases" : "Collapse all phases"
+                }
+                onClick={handleToggleAll}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  style={{
+                    transform: isAllCollapsed ? "rotate(180deg)" : "none",
+                    transition: "transform 0.2s ease",
+                  }}
+                >
+                  <path
+                    d="M11 9L8 6L5 9"
+                    stroke="var(--color-text-muted)"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M11 13L8 10L5 13"
+                    stroke="var(--color-text-muted)"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Deliverables tab - FullScreenMarkdownPreview */}
+      {activeTab === "Deliverables" && journeyRunStarted && (
+        <div className="flex-1 overflow-hidden relative">
+          <FullScreenMarkdownPreview
+            chatSessionId={chatSessionId}
+            projectId={projectId}
+            onOpenPublishedCode={onOpenPublishedCode}
+            onClose={() => {
+              if (!isCollabChat) {
+                setActiveTab("Journey");
+              }
             }}
           >
             <div className="flex flex-col gap-0.5">
@@ -7448,23 +8037,141 @@ const HierarchicalJourneyFlowView: React.FC<
                 </>
               )}
 
-              {/* Run Button - enabled only for approved journey with selected steps */}
-              {!isTemplatePreview && (
-                <AppTooltip
-                  content={
-                    isCollabChat
-                      ? "Run isn't available in shared / read-only view."
-                      : isExecutingRun
-                        ? "A run is already in progress."
-                        : !chatSessionId || !journeyId
-                          ? "Open a journey to enable Run."
-                          : !isRunOrRerunEnabled && !isJourneyApproved
-                            ? "Approve the journey plan to enable Run."
-                            : !isRunOrRerunEnabled && !isStreamCheckPassed
-                              ? "Run will be available once planning finishes."
-                              : !isRunOrRerunEnabled
-                                ? "Run isn't available for the current journey state."
-                                : ""
+            <div className="flex-1" style={{ minHeight: 0 }}>
+              {diffOriginalContent !== null && diffModifiedContent !== null ? (
+                <DiffEditor
+                  height="100%"
+                  language="typescript"
+                  original={diffOriginalContent}
+                  modified={diffModifiedContent}
+                  options={{
+                    readOnly: true,
+                    renderSideBySide: true,
+                    minimap: { enabled: false },
+                    scrollBeyondLastLine: false,
+                    fontSize: 13,
+                    wordWrap: 'on',
+                  }}
+                />
+              ) : isLoadingDiffFile || isComparingCommits ? (
+                <div className="h-full flex items-center justify-center text-sm text-[var(--color-text-muted)]">
+                  Loading diff…
+                </div>
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                  <span className="text-sm">Paste two commit links and click Compare.</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Phases List - with zoom transform and dot background */}
+      {activeTab === "Journey" && isJourneyModeView ? (
+        <HierarchicalJourneyFlowMode
+          document={currentDocument}
+          journeyId={journeyId}
+          journeyTiming={journeyTiming}
+          onStepClick={onStepClick}
+          onSubStepClick={onSubStepClick}
+          onAddStep={handleAddStep}
+          onExitMode={() => {
+            setIsJourneyModeView(false);
+            setDependencyView("section");
+          }}
+          getPhaseColor={getPhaseColor}
+          colorWithOpacity={colorWithOpacity}
+          fitViewRequest={flowFitViewRequest}
+          isPanModeActive={isPanModeActive}
+          onTogglePanMode={() => setIsPanModeActive((prev) => !prev)}
+          isCollapsedAll={isFlowCollapsedAll}
+          zoomLevel={zoomLevel}
+          onSelectedActivityIdsChange={setSelectedGroupedStepIds}
+        />
+      ) : activeTab === "Journey" ? (
+        <JourneySectionReactFlowView
+          key={sectionViewRefreshKey}
+          document={currentDocument}
+          expandedPhases={expandedPhases}
+          focusedPhaseId={focusedPhaseId}
+          focusedSubPhaseId={focusedSubPhaseId}
+          focusedStepId={focusedStepId}
+          isViewTask={isViewTask}
+          isPanModeActive={isPanModeActive}
+          zoomLevel={zoomLevel}
+          fitViewRequest={sectionFitViewRequest}
+          phaseCardRefs={phaseCardRefs}
+          onToggleExpand={togglePhaseExpand}
+          onStepClick={onStepClick}
+          onSubStepClick={onSubStepClick}
+          onDeleteStep={handleDeleteStep}
+          onAddStep={handleAddStep}
+          onRunStep={handleRunSingleStep}
+          liveStatusByStepId={liveStatusByStepId}
+          isAddActivityDisabled={isJourneyInExecutionMode}
+          onSelectedStepIdsChange={setSelectedGroupedStepIds}
+        />
+      ) : null}
+
+      {/* Bottom Toolbar - Zoom Controls */}
+      {activeTab === "Journey" && (
+        <>
+          <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />
+          <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
+            {/* Zoom and Pan Controls Group */}
+            <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
+              <AppTooltip content="Zoom Out">
+                <button
+                  onClick={handleZoomOut}
+                  disabled={zoomLevel <= MIN_ZOOM}
+                  className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <img
+                    src={img("journey-zoom-out.svg")}
+                    alt="Zoom Out"
+                    className="w-[18px] h-[18px]"
+                  />
+                </button>
+              </AppTooltip>
+
+              <AppTooltip content="Zoom In">
+                <button
+                  onClick={handleZoomIn}
+                  disabled={zoomLevel >= MAX_ZOOM}
+                  className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <img
+                    src={img("journey-zoom-in.svg")}
+                    alt="Zoom In"
+                    className="w-[18px] h-[18px]"
+                  />
+                </button>
+              </AppTooltip>
+
+              <AppTooltip content="Fit to View">
+                <button
+                  onClick={handleFitView}
+                  className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+                >
+                  <img
+                    src={img("journey-maximise.svg")}
+                    alt="Fit to View"
+                    className="w-[18px] h-[18px]"
+                  />
+                </button>
+              </AppTooltip>
+
+              <AppTooltip content="Pan">
+                <button
+                  aria-pressed={isPanModeActive}
+                  onClick={() => setIsPanModeActive((prev) => !prev)}
+                  className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+                  style={
+                    isPanModeActive
+                      ? { backgroundColor: "var(--color-bg-subtle)" }
+                      : undefined
                   }
                 >
                   <button

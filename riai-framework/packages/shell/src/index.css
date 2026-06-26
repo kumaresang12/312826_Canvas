@@ -1,0 +1,8 @@
+/* ============================================================
+   Canvas design tokens + reset now live in @canvas/ui (src/styles.css)
+   and are imported automatically by <ThemeProvider>.
+
+   This file is intentionally (almost) empty — kept only so existing
+   `import './index.css'` statements don't break. Add shell-only global
+   styles here if ever needed.
+   ============================================================ */

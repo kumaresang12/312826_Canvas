@@ -18,6 +18,10 @@ import { useRightPanel } from '../../stores';
 import { img } from '../../utils/assets';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
 import { getStepDisplayTitle } from '../../utils/journeyFlowTypes';
+import {
+  getPrimaryAgentIdFromStep,
+  resolveJourneyStepBadgeStatus,
+} from '../../utils/journeyStepBadgeStatus';
 
 const JOURNEY_STEPS_ICON = img('journey-steps.svg');
 
@@ -52,7 +56,12 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const definitionStatus = typeof data.definitionStatus === 'string' ? data.definitionStatus.trim().toLowerCase() : '';
   const isDraftDefinition = definitionStatus === 'draft';
   const isDefinedDefinition = definitionStatus === 'defined';
-  const status = typeof data.status === 'string' ? data.status.trim().toLowerCase() : '';
+  const statusRaw =
+    typeof data.status === 'string' ? data.status.trim().toLowerCase() : '';
+  const primaryAgentId = getPrimaryAgentIdFromStep(
+    data as unknown as Record<string, unknown>,
+  );
+  const status = resolveJourneyStepBadgeStatus(statusRaw, primaryAgentId);
   const isCurrentStep = data.isCurrentStep === true || status === 'started' || status === 'in_progress';
   const isReady = status === 'ready';
   const isReview = status === 'review';

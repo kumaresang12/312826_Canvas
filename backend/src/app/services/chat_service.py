@@ -769,6 +769,7 @@ def update_journey_execution_status(
     chat_id: UUID,
     status: str,
     journey_id: UUID | None = None,
+    execution_source: str | None = None,
 ) -> UUID | None:
     """Persist execution lifecycle status in the `journey` table."""
     if status not in _VALID_JOURNEY_EXECUTION_STATUSES:
@@ -793,6 +794,8 @@ def update_journey_execution_status(
                 if getattr(journey, "execution_started_at", None) is None:
                     journey.execution_started_at = now
                 journey.execution_ended_at = None
+                if execution_source:
+                    journey.execution_source = execution_source
             elif status in {JOURNEY_STATUS_EXECUTION_COMPLETED, JOURNEY_STATUS_EXECUTION_FAILED}:
                 journey.execution_ended_at = now
                 if getattr(journey, "execution_started_at", None) is None:
@@ -817,7 +820,7 @@ def update_journey_execution_status(
 
 
 def update_journey_step_status(
-    chat_id: UUID,
+    chat_id: UUID | None,
     step_identifier: str | int | None,
     status: str,
     journey_id: UUID | None = None,
@@ -829,7 +832,12 @@ def update_journey_step_status(
 
     try:
         with Session(engine) as session:
-            target_journey_id = _resolve_latest_journey_id_for_chat(session, chat_id, journey_id)
+            # When chat_id is unavailable (e.g. reconnect stream without a
+            # JourneyChatSession link) but journey_id is known directly, use it.
+            if chat_id is None:
+                target_journey_id = journey_id
+            else:
+                target_journey_id = _resolve_latest_journey_id_for_chat(session, chat_id, journey_id)
             if not target_journey_id:
                 logger.info(
                     "No journey linked to chat %s while setting step status=%s step=%s",
@@ -2135,6 +2143,7 @@ async def stream_and_log_chat_completion(
         "external_ref": external_ref,
         "itsm_mode": itsm_mode,
         "incident_id": (external_ref or {}).get("incident_id", "") if itsm_mode else "",
+        "execution_source": "chatpanel",
     }
 
     try:
@@ -2159,7 +2168,7 @@ async def stream_and_log_chat_completion(
                         # Parse the JSON and log every IH stream event to stdout
                         try:
                             event_data = json.loads(data_str)
-                            logger.info("[IH raw response]:\n\n %s", event_data)
+                            logger.info("[IH raw response]:\n\n %s\n", event_data)
                         except Exception:
                             continue
 
