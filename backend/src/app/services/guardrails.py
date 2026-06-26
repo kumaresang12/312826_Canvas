@@ -60,7 +60,7 @@ async def check_prompt(
     chat_id: str = "",
     workflow_context: str = "",
     uploaded_documents: list[str] | None = None,
-    conversation_history: list[dict[str, Any]] | None = None,
+    conversation_history: list[dict[str, Any]] | str | None = None,
     project_context: str = "",
     guardrails_confirmed: bool = False,
 ) -> RailDecision:
@@ -73,7 +73,7 @@ async def check_prompt(
         "message": message,
         "workflow_context": workflow_context,
         "uploaded_documents": uploaded_documents or [],
-        "conversation_history": conversation_history or [],
+        "conversation_history": conversation_history if isinstance(conversation_history, list) else [],
         "project_context": project_context,
         "guardrails_confirmed": guardrails_confirmed,
     }
