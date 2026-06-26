@@ -21,12 +21,18 @@
 !tsconfig.base.json
 !web/**
 
+# Keep construct-ui and riai-framework for construct-ui Docker builds.
+!construct-ui/**
+!riai-framework/**
+
 # Keep OPA service files for OPA image builds.
 !opa/**
 
-# Do not send web dependency/build outputs.
+# Do not send web/construct-ui dependency/build outputs.
 web/node_modules/
 web/dist/
+construct-ui/node_modules/
+construct-ui/dist/
 
 # If present, still ignore noisy/generated files under kept paths.
 backend/__pycache__/
