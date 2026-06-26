@@ -452,6 +452,7 @@ const HomePage: React.FC = () => {
                               openProjectConfiguration: true,
                               projectConfigMode: "save",
                               initialMessage: "Hello",
+                              projectCreationTriggeredBy: "home_create_project",
                             },
                           });
                         } catch (error) {

@@ -16,6 +16,7 @@ import {
 
 import {
   useCreateJourneyVersion,
+  useDeleteChatSession,
   type JourneyExecutionTimingResponse,
   useGetJourneyDetails,
   useGetJourneyExecutionTiming,
@@ -37,6 +38,7 @@ import {
   useStrategyFlowStore,
   useTabContentStore,
 } from "../stores";
+import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import type { TabMetadataStore } from "../stores/useTabMetadataStore";
 import { useTabMetadataStore } from "../stores/useTabMetadataStore";
@@ -437,6 +439,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const pendingChatBindingTabRef = useRef<string | null>(null);
   const handledAgentCreationLocationKeyRef = useRef<string | null>(null);
   const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
+  const projectCreationTriggeredByRef = useRef<"sidebar_create_project" | "projects_page_create_project" | "home_create_project" | null>(null);
   const closingActiveChatSessionIdRef = useRef<string | null>(null);
   const lastActiveChatSessionIdRef = useRef<string | undefined>(
     activeChatSessionId,
@@ -515,6 +518,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
   const createJourneyVersion = useCreateJourneyVersion();
+  const deleteChatSession = useDeleteChatSession();
   const { resetProgress } = useStepProgress();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -535,6 +539,7 @@ const Canvas: React.FC<CanvasProps> = ({
     amsChatSessionId?: string;
     openAmsDashboard?: boolean;
     openDashboard?: boolean;
+    projectCreationTriggeredBy?: "sidebar_create_project" | "projects_page_create_project" | "home_create_project";
   } | null;
   const navigationJourneyId = useMemo(
     () => journeyIdFromLocationState(locationState),
@@ -675,29 +680,29 @@ const Canvas: React.FC<CanvasProps> = ({
     });
 
   // Debug logging
-  useEffect(() => {
-    console.log("[Canvas] Journey state:", {
-      sessionJourneyId,
-      persistedJourneyId,
-      resolvedJourneyId,
-      hierarchicalDocument: hierarchicalDocument ? "present" : "null",
-      isHierarchicalLoading,
-      phasesCount: hierarchicalDocument?.phases?.length ?? 0,
-      isPendingBindingActiveTab,
-      isCanvasWorkspace,
-      isAskModeSession,
-      pendingChatBindingTab: !!pendingChatBindingTabRef.current,
-    });
-  }, [
-    sessionJourneyId,
-    persistedJourneyId,
-    resolvedJourneyId,
-    hierarchicalDocument,
-    isHierarchicalLoading,
-    isPendingBindingActiveTab,
-    isCanvasWorkspace,
-    isAskModeSession,
-  ]);
+  // useEffect(() => {
+  //   console.log("[Canvas] Journey state:", {
+  //     sessionJourneyId,
+  //     persistedJourneyId,
+  //     resolvedJourneyId,
+  //     hierarchicalDocument: hierarchicalDocument ? "present" : "null",
+  //     isHierarchicalLoading,
+  //     phasesCount: hierarchicalDocument?.phases?.length ?? 0,
+  //     isPendingBindingActiveTab,
+  //     isCanvasWorkspace,
+  //     isAskModeSession,
+  //     pendingChatBindingTab: !!pendingChatBindingTabRef.current,
+  //   });
+  // }, [
+  //   sessionJourneyId,
+  //   persistedJourneyId,
+  //   resolvedJourneyId,
+  //   hierarchicalDocument,
+  //   isHierarchicalLoading,
+  //   isPendingBindingActiveTab,
+  //   isCanvasWorkspace,
+  //   isAskModeSession,
+  // ]);
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -1862,11 +1867,17 @@ const Canvas: React.FC<CanvasProps> = ({
 
     openProjectConfigurationForActiveChat(requestedMode);
 
+    // Capture the trigger source before clearing it from state.
+    if (locationState.projectCreationTriggeredBy) {
+      projectCreationTriggeredByRef.current = locationState.projectCreationTriggeredBy;
+    }
+
     const nextState = { ...(locationState ?? {}) };
     delete nextState.openProjectConfiguration;
     delete nextState.projectConfigMode;
     delete nextState.projectId;
     delete nextState.project_id;
+    delete nextState.projectCreationTriggeredBy;
 
     navigate(location.pathname + location.search, {
       replace: true,
@@ -2386,6 +2397,12 @@ const Canvas: React.FC<CanvasProps> = ({
               : tab,
           ),
         );
+        // Notify the sidebar so its recent-chats list reflects the new title immediately.
+        useEntitySyncStore.getState().markChatUpdated({
+          chatId: targetChatSessionId,
+          title: titleStr,
+          kind: "renamed",
+        });
       }
       return;
     }
@@ -2918,6 +2935,8 @@ const Canvas: React.FC<CanvasProps> = ({
       if (projectId) {
         setEffectiveProjectId(projectId);
       }
+      // Clear the creation-trigger ref so a late close does not mistakenly delete the session.
+      projectCreationTriggeredByRef.current = null;
       if (activeChatSessionId) {
         setTabSessionSnapshot(activeChatSessionId, {
           projectId: resolvedId ?? null,
@@ -2948,7 +2967,7 @@ const Canvas: React.FC<CanvasProps> = ({
     ],
   );
 
-  // Handle project configuration close
+  // Handle project configuration close (called after a successful save).
   const handleProjectClose = useCallback(() => {
     setShowProjectConfigurationForActiveChat(false);
     resetActivityLogState();
@@ -2959,6 +2978,53 @@ const Canvas: React.FC<CanvasProps> = ({
       }),
     );
   }, [sessionProjectId, setShowProjectConfigurationForActiveChat]);
+
+  // Handle project configuration cancel — user clicked the X without saving.
+  // If the panel was opened from a dedicated-session creation flow (sidebar or
+  // ProjectsPage), delete the orphaned chat session and close the tab.
+  const handleProjectCancel = useCallback(() => {
+    setShowProjectConfigurationForActiveChat(false);
+    resetActivityLogState();
+
+    const trigger = projectCreationTriggeredByRef.current;
+    projectCreationTriggeredByRef.current = null;
+
+    const shouldDeleteSession =
+      (trigger === "sidebar_create_project" ||
+        trigger === "projects_page_create_project" ||
+        trigger === "home_create_project") &&
+      !effectiveProjectId;
+
+    if (shouldDeleteSession && activeChatSessionId) {
+      void deleteChatSession(activeChatSessionId).catch((err: unknown) => {
+        console.error(
+          "[Canvas] Failed to delete chat session on project creation cancel:",
+          err,
+        );
+      });
+      // Close the tab as if the user dismissed the chat session — this
+      // dispatches the same "canvas-chat-session-deleted" event that the
+      // Sidebar deletion path uses, so AppShell, tabs and navigation are
+      // all updated consistently.
+      window.dispatchEvent(
+        new CustomEvent("canvas-chat-session-deleted", {
+          detail: { chatSessionId: activeChatSessionId },
+        }),
+      );
+    }
+
+    window.dispatchEvent(
+      new CustomEvent("project-configuration-closed", {
+        detail: { projectId: sessionProjectId },
+      }),
+    );
+  }, [
+    activeChatSessionId,
+    deleteChatSession,
+    effectiveProjectId,
+    sessionProjectId,
+    setShowProjectConfigurationForActiveChat,
+  ]);
 
   const handleJourneySave = useCallback(async () => {
     if (!resolvedJourneyId) {
@@ -3018,6 +3084,17 @@ const Canvas: React.FC<CanvasProps> = ({
     setActiveDocTabId(id);
     onRequestNewChatTab?.();
   };
+
+  // Sidebar "Start new chat" while on playground — behaves identically to the + button.
+  // A ref keeps the listener stable so it isn't re-registered on every render while
+  // still always calling the latest handleNewDocTab (which closes over onRequestNewChatTab).
+  const handleNewDocTabRef = useRef(handleNewDocTab);
+  handleNewDocTabRef.current = handleNewDocTab;
+  useEffect(() => {
+    const handler = () => handleNewDocTabRef.current();
+    window.addEventListener("new-draft-chat-tab", handler);
+    return () => window.removeEventListener("new-draft-chat-tab", handler);
+  }, []); // empty — stable listener; latest logic is always in the ref
 
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
@@ -3099,7 +3176,29 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     if (selectedTab?.chatSessionId) {
+      // User explicitly selected a real session tab — abandon any pending "+" binding
+      // so the pending-tab effect doesn't fight this deliberate selection.
+      pendingChatBindingTabRef.current = null;
       onSelectChatTab?.(selectedTab.chatSessionId);
+    } else if (
+      selectedTab &&
+      !selectedTab.isAmsDashboard &&
+      !selectedTab.isAgentCreation &&
+      !selectedTab.isMarketplace &&
+      !selectedTab.isMcpCanvas &&
+      !selectedTab.isDashboard &&
+      !selectedTab.isUserDashboard &&
+      !selectedTab.microFrontendId &&
+      !selectedTab.isAgents &&
+      !selectedTab.isWorklist &&
+      !selectedTab.isCollections &&
+      !selectedTab.isProjects &&
+      !selectedTab.isFavorites
+    ) {
+      // Pending/draft chat tab (no session yet) — re-register binding and reset
+      // AppShell to draft mode so the chat panel shows a blank composer.
+      pendingChatBindingTabRef.current = selectedTab.id;
+      onRequestNewChatTab?.();
     }
   };
 
@@ -3457,8 +3556,31 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     const isAmsAskAiContext =
       activeTab?.isAmsDashboard === true && isAmsAskAiTabActive;
+    // A tab is a journey tab (shows the chat right-panel) if:
+    //   a) it has a real chatSessionId and is not a special UI tab, OR
+    //   b) it is a pending/draft chat tab (no chatSessionId yet, created by
+    //      the "+" button) — identified by the pending-binding ref.
+    const isPendingDraftTab =
+      activeTab !== undefined &&
+      !activeTab.chatSessionId &&
+      !activeTab.isAmsDashboard &&
+      !activeTab.isAgentCreation &&
+      !activeTab.isMarketplace &&
+      !activeTab.isMcpCanvas &&
+      !activeTab.isDashboard &&
+      !activeTab.isUserDashboard &&
+      !activeTab.microFrontendId &&
+      !activeTab.isAgents &&
+      !activeTab.isWorklist &&
+      !activeTab.isCollections &&
+      !activeTab.isProjects &&
+      !activeTab.isFavorites &&
+      pendingChatBindingTabRef.current === activeTab.id;
     const isJourneyTab =
-      (!!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true && activeTab?.isAgentCreation !== true) ||
+      (!!activeTab?.chatSessionId &&
+        activeTab?.isAmsDashboard !== true &&
+        activeTab?.isAgentCreation !== true) ||
+      isPendingDraftTab ||
       isAmsAskAiContext;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
@@ -3997,6 +4119,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                     chatSessionId={chatId}
                                     onSave={handleProjectSave}
                                     onClose={handleProjectClose}
+                                    onCancel={handleProjectCancel}
                                     existingProjectId={resolvedProjectId}
                                     initialTab={projectConfigInitialTab}
                                     initialTabVersion={projectConfigInitialTabVersion}

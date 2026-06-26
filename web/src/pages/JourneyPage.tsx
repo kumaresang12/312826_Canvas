@@ -366,6 +366,7 @@ const JourneyPage: React.FC = () => {
           openProjectConfiguration?: boolean;
           openAgentCreation?: boolean;
           projectConfigMode?: 'save' | 'view';
+          projectCreationTriggeredBy?: "sidebar_create_project" | "projects_page_create_project" | "home_create_project";
           isViewTask?: boolean;
           isReadOnly?: boolean;
           openAmsRemediateChat?: boolean;
@@ -406,6 +407,7 @@ const JourneyPage: React.FC = () => {
             openProjectConfiguration: latestState?.openProjectConfiguration,
             openAgentCreation: latestState?.openAgentCreation,
             projectConfigMode: latestState?.projectConfigMode,
+            projectCreationTriggeredBy: latestState?.projectCreationTriggeredBy,
             projectId: (
               locationStateRef.current as { projectId?: string } | null
             )?.projectId,

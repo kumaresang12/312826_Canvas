@@ -936,7 +936,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           // Add this only for create-new (no existing projectId):
           ...(projectId
             ? { projectId, project_id: projectId }
-            : { initialMessage: "Hello" }),
+            : { initialMessage: "Hello", projectCreationTriggeredBy: "sidebar_create_project" }),
         },
       });
     } catch (error) {
@@ -958,7 +958,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     setActiveItem(itemId);
 
     if (itemId === "NewChat") {
-      if (location.pathname !== ROUTE_PATHS.HOME) {
+      if (isCanvasShellRoute) {
+        // On playground — create a draft tab (same as the + button) without navigating away.
+        window.dispatchEvent(new CustomEvent("new-draft-chat-tab"));
+      } else if (location.pathname !== ROUTE_PATHS.HOME) {
         navigate(ROUTE_PATHS.HOME);
       }
       return;
@@ -2046,7 +2049,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                       type="button"
                       className="group/start-chat grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-0 py-[var(--spacing-2xs)] min-h-[22px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
                       onClick={() => {
-                        if (location.pathname !== ROUTE_PATHS.HOME) {
+                        if (isCanvasShellRoute) {
+                          // On playground — create a draft tab (same as the + button).
+                          window.dispatchEvent(new CustomEvent("new-draft-chat-tab"));
+                        } else if (location.pathname !== ROUTE_PATHS.HOME) {
                           navigate(ROUTE_PATHS.HOME);
                         }
                         setActiveItem("NewChat");
