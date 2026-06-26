@@ -95,7 +95,7 @@ async def generate_chat_title(user_message: str, assistant_response: str = "") -
     """Generate a short conversation title using the LLM.
 
     Uses the user's first message (and optionally the assistant's response)
-    to produce a concise 4–8 word title. Falls back to truncating the user
+    to produce a concise 1-4 word title. Falls back to truncating the user
     message if the LLM call fails.
     """
     context = user_message.strip()
@@ -114,7 +114,7 @@ async def generate_chat_title(user_message: str, assistant_response: str = "") -
                     "content": (
                         "You generate short, human-friendly conversation titles.\n"
                         "Given a user message (and optionally the assistant's reply), "
-                        "produce a concise title of 4–8 words that summarises the topic.\n"
+                        "produce a concise title of 1-4 words that summarises the topic.\n"
                         "Return only the title — no punctuation marks around it, no quotes, no explanation."
                     ),
                 },
@@ -1843,6 +1843,7 @@ async def stream_and_log_chat_completion(
     ask_mode: bool = False,
     external_ref: dict | None = None,
     itsm_mode: bool = False,
+    generate_title: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1873,6 +1874,7 @@ async def stream_and_log_chat_completion(
     """
 
     _stream_start_time = time.monotonic()
+    _title_task: asyncio.Task | None = None  # concurrent title generation task
 
     # Build messages array with a rolling summary block + full conversation history.
     # Falls back to full history if summarization raises an unexpected error.
@@ -2073,6 +2075,18 @@ async def stream_and_log_chat_completion(
         # non-fatal if client disconnects immediately
         logger.debug("Failed to yield initial stream_start event")
 
+    # Kick off concurrent title generation when the session has no title yet.
+    # The task runs alongside the IH stream and is awaited before stream_end.
+    if generate_title:
+        title_prompt = message or ""
+        if "<!-- USER_PROMPT_START -->" in title_prompt:
+            title_prompt = title_prompt.split("<!-- USER_PROMPT_START -->", 1)[1]
+        title_prompt = title_prompt.split("<!-- CHAT_CONTEXT -->", 1)[0]
+        _title_task = asyncio.create_task(
+            generate_chat_title(title_prompt),
+            name=f"gen-title-{chat_id}",
+        )
+
     # Early-exit: ask-mode project-save intent — skip IH entirely and return the
     # canned project-init response.  The IH response is never used in this path
     # so the round-trip would be wasted.  Must come after stream_start so the
@@ -2112,6 +2126,10 @@ async def stream_and_log_chat_completion(
                 )
             except Exception:
                 logger.exception("Failed to persist project-init canned response to DB")
+            # Cancel the title task — canned response doesn't need a generated title
+            if _title_task is not None:
+                _title_task.cancel()
+                _title_task = None
             return
 
     # context with callbacks and dynamic values for handlers
@@ -2446,6 +2464,9 @@ async def stream_and_log_chat_completion(
         except Exception:
             logger.exception("Failed to yield error event")
         # Optionally yield stream_end and [DONE] markers
+        if _title_task is not None:
+            _title_task.cancel()
+            _title_task = None
         try:
             _err_ms = int((time.monotonic() - _stream_start_time) * 1000)
             yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
@@ -2477,6 +2498,9 @@ async def stream_and_log_chat_completion(
             yield "data: " + json.dumps(error_event) + "\n\n"
         except Exception:
             logger.exception("Failed to yield error event")
+        if _title_task is not None:
+            _title_task.cancel()
+            _title_task = None
         try:
             _err_ms = int((time.monotonic() - _stream_start_time) * 1000)
             yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
@@ -2649,23 +2673,59 @@ async def stream_and_log_chat_completion(
         except Exception:
             logger.debug("Failed to run post-stream IH processing")
 
-        # Auto-generate a conversation title via LLM when IH didn't provide one
-        try:
-            if not _stream_state.get("journey_title") and _is_first_message(chat_id, tenant_id):
-                assistant_text = "".join(_stream_state.get("chat_response_parts", []))
-                raw_title = await generate_chat_title(message or "", assistant_text)
-                if raw_title:
-                    import html as _html
-                    escaped = _html.escape(raw_title, quote=True).replace('"', "&quot;")
-                    field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
-                    yield "data: " + json.dumps({"type": "content", "content": field_xml}) + "\n\n"
-                    _stream_state["journey_title"] = raw_title
-                    try:
-                        update_chat_session_title(str(chat_id), raw_title)
-                    except Exception:
-                        logger.debug("Failed to persist auto-generated conversation title")
-        except Exception:
-            logger.debug("Failed to auto-generate conversation title")
+        # Emit auto-generated title if session had no title when stream started.
+        # The task was started concurrently with the IH stream; we await it here
+        # so the title event is sent before stream_end.
+        # Guard only on ih_sent_conversation_title — not journey_title, which is
+        # also set by generate_journey_summary_fields and would silently suppress
+        # the chat-session title even when IH never sent a conversation_title event.
+        if _title_task is not None:
+            if _stream_state.get("ih_sent_conversation_title"):
+                # IH already provided a title — discard the LLM result and free the task.
+                _title_task.cancel()
+                _title_task = None
+            else:
+                try:
+                    raw_title = await asyncio.wait_for(_title_task, timeout=15.0)
+                    _title_task = None
+                    if raw_title:
+                        try:
+                            update_chat_session_title(str(chat_id), raw_title)
+                        except Exception:
+                            logger.debug(
+                                "Failed to persist auto-generated title for chat %s", chat_id
+                            )
+                        title_event = {
+                            "type": "system_generated",
+                            "metadata": {
+                                "event": "conversation_title",
+                                "title": raw_title,
+                                "chat_id": str(chat_id),
+                                "source": "llm",
+                            },
+                        }
+                        try:
+                            # Legacy hidden-field event for existing frontend title parsers.
+                            import html as _html
+                            escaped = _html.escape(raw_title, quote=True)
+                            field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
+                            yield "data: " + json.dumps({"type": "content", "content": field_xml}) + "\n\n"
+                            yield "data: " + json.dumps(title_event) + "\n\n"
+                            _stream_state["journey_title"] = raw_title
+                        except Exception:
+                            logger.debug(
+                                "Failed to yield auto-generated title event for chat %s",
+                                chat_id,
+                            )
+                except asyncio.TimeoutError:
+                    logger.debug("Auto-title generation timed out for chat %s", chat_id)
+                    if _title_task is not None:
+                        _title_task.cancel()
+                        _title_task = None
+                except Exception:
+                    logger.debug(
+                        "Auto-title generation failed for chat %s", chat_id, exc_info=True
+                    )
 
         # Emit IH debug logger events (outgoing payload + all raw IH events in order)
         try:

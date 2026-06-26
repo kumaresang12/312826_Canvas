@@ -35,6 +35,10 @@ const JourneyPage: React.FC = () => {
       }
     ).__openDashboardIntent === true;
 
+  const isAgentCreationIntent =
+    (location.state as { openAgentCreation?: boolean } | null)
+      ?.openAgentCreation === true;
+
   const [currentChatID, setCurrentChatID] = useState<string | null>(null);
   const persistedTabs = useCanvasSessionStore((s) => s.persistedTabs);
   const playgroundChatSessions = getChatIdsFromPersistedTabs(persistedTabs);
@@ -48,6 +52,7 @@ const JourneyPage: React.FC = () => {
   const createChatSessionRef = useRef(createChatSession);
   const navigateRef = useRef(navigate);
   const dashboardModeRef = useRef(isDashboardIntent);
+  const agentCreationModeRef = useRef(isAgentCreationIntent);
   const initInFlightRef = useRef(false);
   const initKeyRef = useRef<string | null>(null);
   const createdSessionIdRef = useRef<string | null>(null);
@@ -70,10 +75,17 @@ const JourneyPage: React.FC = () => {
   }, [location.state, clearPersistedTabs, chatSessionIdParam, currentChatID]);
 
   useEffect(() => {
-    if (isDashboardIntent) {
-      dashboardModeRef.current = true;
-    }
+    if (!isDashboardIntent) return;
+    dashboardModeRef.current = true;
+    // Dashboard is UI-only — do not resurrect a prior chat from sessionStorage.
+    sessionStorage.removeItem("canvas-active-chat-tab");
   }, [isDashboardIntent]);
+
+  useEffect(() => {
+    if (isAgentCreationIntent) {
+      agentCreationModeRef.current = true;
+    }
+  }, [isAgentCreationIntent]);
 
   useEffect(() => {
     if (currentChatID) {
@@ -225,7 +237,15 @@ const JourneyPage: React.FC = () => {
       savedChatSessionId || chatSessionIdParam || stateSessionId || amsSessionIdForBootstrap || null;
     const initKey = requestedSessionId || "__create__";
 
-    if (dashboardModeRef.current && !requestedSessionId && !currentChatID) {
+    if (dashboardModeRef.current && !currentChatID) {
+      sessionStorage.removeItem("canvas-active-chat-tab");
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
+    // Agent creation tabs don't need a backing chat session — skip creation entirely.
+    if (agentCreationModeRef.current && !requestedSessionId && !currentChatID) {
       setIsPageLoading(false);
       setError(null);
       return;
@@ -366,6 +386,7 @@ const JourneyPage: React.FC = () => {
           openProjectConfiguration?: boolean;
           openAgentCreation?: boolean;
           projectConfigMode?: 'save' | 'view';
+          projectCreationTriggeredBy?: "sidebar_create_project" | "projects_page_create_project" | "home_create_project";
           isViewTask?: boolean;
           isReadOnly?: boolean;
           openAmsRemediateChat?: boolean;
@@ -406,6 +427,7 @@ const JourneyPage: React.FC = () => {
             openProjectConfiguration: latestState?.openProjectConfiguration,
             openAgentCreation: latestState?.openAgentCreation,
             projectConfigMode: latestState?.projectConfigMode,
+            projectCreationTriggeredBy: latestState?.projectCreationTriggeredBy,
             projectId: (
               locationStateRef.current as { projectId?: string } | null
             )?.projectId,
@@ -452,6 +474,7 @@ const JourneyPage: React.FC = () => {
     currentChatID,
     location.state,
     isDashboardIntent,
+    isAgentCreationIntent,
     trackPlaygroundChatSession,
   ]);
 
@@ -481,7 +504,7 @@ const JourneyPage: React.FC = () => {
 
   // Show fullscreen loader only before the first session is resolved.
   // During chat-to-chat switches keep AppShell mounted so canvas tabs are preserved.
-  if (!currentChatID && !dashboardModeRef.current && !error) {
+  if (!currentChatID && !dashboardModeRef.current && !agentCreationModeRef.current && !error) {
     return (
       <div
         className="fixed top-0 left-0 right-0 bottom-0 w-full h-screen-dynamic z-[9999] flex flex-col items-center justify-center bg-bg-default"
