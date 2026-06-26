@@ -931,6 +931,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     if (currentChatIDState !== chatId) return;
     justCreatedChatIdRef.current = null;
     pendingDraftMessageRef.current = null;
+    // Reset "creating session" state so the UI unlocks and a new chat can be started.
+    setPendingNewChatId(null);
+    setIsCreatingChatSession(false);
+    creatingChatSessionRef.current = false;
     // Best-effort delete the orphan session.
     void deleteChatSession(chatId).catch(() => {});
     // Revert the tab back to a fresh draft.

@@ -2068,8 +2068,12 @@ async def stream_and_log_chat_completion(
     # Kick off concurrent title generation when the session has no title yet.
     # The task runs alongside the IH stream and is awaited before stream_end.
     if generate_title:
+        title_prompt = message or ""
+        if "<!-- USER_PROMPT_START -->" in title_prompt:
+            title_prompt = title_prompt.split("<!-- USER_PROMPT_START -->", 1)[1]
+        title_prompt = title_prompt.split("<!-- CHAT_CONTEXT -->", 1)[0]
         _title_task = asyncio.create_task(
-            generate_chat_title(message or ""),
+            generate_chat_title(title_prompt),
             name=f"gen-title-{chat_id}",
         )
 
@@ -2691,11 +2695,17 @@ async def stream_and_log_chat_completion(
                             },
                         }
                         try:
+                            # Legacy hidden-field event for existing frontend title parsers.
+                            import html as _html
+                            escaped = _html.escape(raw_title, quote=True)
+                            field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
+                            yield "data: " + json.dumps({"type": "content", "content": field_xml}) + "\n\n"
                             yield "data: " + json.dumps(title_event) + "\n\n"
                             _stream_state["journey_title"] = raw_title
                         except Exception:
                             logger.debug(
-                                "Failed to yield auto-generated title event for chat %s", chat_id
+                                "Failed to yield auto-generated title event for chat %s",
+                                chat_id,
                             )
                 except asyncio.TimeoutError:
                     logger.debug("Auto-title generation timed out for chat %s", chat_id)

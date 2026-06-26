@@ -3514,6 +3514,11 @@ def handle_conversation_title(event_data: Dict[str, Any], state: Dict, context: 
                     },
                 })
             )
+            # Also emit the legacy hidden-field content so existing frontend parsers
+            # (ConversationTitle regex + metadata detector) continue to work.
+            escaped = _escape_field_value(title)
+            field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
+            events.append(_make_sse({"type": "content", "content": field_xml}))
 
     except Exception:
         logger.exception("Error handling conversation_title event")
