@@ -1,7 +1,7 @@
-import React from 'react';
-import { HeaderBar } from '@riai/canvas-ui';
-import { HeaderBrand } from './HeaderBrand';
-import { HeaderActions } from './HeaderActions';
+import React from "react";
+import { HeaderBar } from "@riai/canvas-ui";
+import { HeaderBrand } from "./HeaderBrand";
+import { HeaderActions } from "./HeaderActions";
 
 /**
  * Shell header — a thin composition of the slotted HeaderBar (@riai/canvas-ui) with

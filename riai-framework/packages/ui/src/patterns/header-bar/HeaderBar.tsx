@@ -41,7 +41,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   <nav
     aria-label={ariaLabel}
     className={cx(
-      "relative flex h-14 shrink-0 items-center px-6",
+      "relative flex h-14 w-full shrink-0 items-center px-6",
       "bg-bg-primary font-sans",
       className,
     )}
