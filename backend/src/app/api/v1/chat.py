@@ -1047,6 +1047,10 @@ async def stream_chat_handler(
                 content = (m.get("content") or "").strip().replace("\n", " ")
                 if not content or role not in {"user", "assistant"}:
                     continue
+                # Skip auto-generated project-save notifications — they look
+                # like system-feedback impersonation to the injection classifier.
+                if m.get("source") == "canvas_auto":
+                    continue
                 # Keep assistant turns shorter — they're usually verbose.
                 cap = 250 if role == "user" else 350
                 recent_turns.append(f"{role}: {content[:cap]}")
@@ -1218,6 +1222,10 @@ async def stream_chat_handler(
             role="User",
             message_type="chat_message",
             ask_mode=ask_mode,
+            # Auto-messages triggered by project-save events look like system
+            # feedback to the injection classifier. Tag them so the guardrails
+            # history builder can skip them.
+            source="canvas_auto" if payload.share_project_context else None,
         )
 
         # Stream from Integration Hub and log assistant response
