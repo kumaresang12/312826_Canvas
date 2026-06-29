@@ -3968,8 +3968,10 @@ const Canvas: React.FC<CanvasProps> = ({
                           </div>
                         )}
                         {isPendingBindingActiveTab ? (
-                          <div className="flex min-h-0 flex-1">
-                            <JourneyFlowEmptyState loading />
+                          <div className="flex min-h-0 flex-1 items-center justify-center">
+                            <Typography color="secondary">
+                              Loading journey flow...
+                            </Typography>
                           </div>
                         ) : pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
@@ -4002,8 +4004,10 @@ const Canvas: React.FC<CanvasProps> = ({
                             onShowNotificationToast={setJourneySaveToast}
                           />
                         ) : isHierarchicalLoading ? (
-                          <div className="flex min-h-0 flex-1">
-                            <JourneyFlowEmptyState loading />
+                          <div className="flex min-h-0 flex-1 items-center justify-center">
+                            <Typography color="secondary">
+                              Loading journey flow...
+                            </Typography>
                           </div>
                         ) : (
                           <div className="flex min-h-0 flex-1">
