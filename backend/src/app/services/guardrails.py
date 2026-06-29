@@ -96,6 +96,111 @@ async def check_prompt(
         return _fail_open()
 
 
+@dataclass
+class DocumentCheckResult:
+    file_name: str
+    status: str  # "allowed" | "soft_blocked" | "hard_blocked"
+    rule_violated: str | None = None
+    reason: str | None = None
+    confirmation_message: str | None = None
+    suggested_actions: list[str] = field(default_factory=list)
+
+
+@dataclass
+class BatchDocumentDecision:
+    allowed_documents: list[str] = field(default_factory=list)
+    soft_blocked_documents: list[DocumentCheckResult] = field(default_factory=list)
+    hard_blocked_documents: list[DocumentCheckResult] = field(default_factory=list)
+    request_allowed: bool = True
+    requires_user_confirmation: bool = False
+    can_proceed_partially: bool = False
+    confirmation_type: str = "none"
+    message: str = ""
+    suggested_actions: list[str] = field(default_factory=list)
+    latency_ms: float = 0
+
+
+def _fail_open_batch(file_names: list[str]) -> BatchDocumentDecision:
+    return BatchDocumentDecision(allowed_documents=file_names)
+
+
+def _parse_doc_result(r: dict[str, Any]) -> DocumentCheckResult:
+    return DocumentCheckResult(
+        file_name=r.get("file_name", ""),
+        status=r.get("status", "allowed"),
+        rule_violated=r.get("rule_violated"),
+        reason=r.get("reason"),
+        confirmation_message=r.get("confirmation_message"),
+        suggested_actions=r.get("suggested_actions") or [],
+    )
+
+
+def _parse_batch(data: dict[str, Any]) -> BatchDocumentDecision:
+    return BatchDocumentDecision(
+        allowed_documents=data.get("allowed_documents") or [],
+        soft_blocked_documents=[_parse_doc_result(r) for r in data.get("soft_blocked_documents") or []],
+        hard_blocked_documents=[_parse_doc_result(r) for r in data.get("hard_blocked_documents") or []],
+        request_allowed=data.get("request_allowed", True),
+        requires_user_confirmation=data.get("requires_user_confirmation", False),
+        can_proceed_partially=data.get("can_proceed_partially", False),
+        confirmation_type=data.get("confirmation_type", "none"),
+        message=data.get("message", ""),
+        suggested_actions=data.get("suggested_actions") or [],
+        latency_ms=data.get("latency_ms", 0),
+    )
+
+
+async def check_documents_batch(
+    *,
+    documents: list[dict[str, Any]],  # [{"file_name": str, "file_bytes": bytes, "declared_type": str}]
+    access_token: str,
+    session_id: str = "",
+    chat_id: str = "",
+    workflow_context: str = "",
+    project_context: str = "",
+    guardrails_confirmed: bool = False,
+    confidential_confirmed: bool = False,
+) -> BatchDocumentDecision:
+    file_names = [d["file_name"] for d in documents]
+    if not settings.guardrails_service_url:
+        return _fail_open_batch(file_names)
+
+    docs_payload = [
+        {
+            "file_name": d["file_name"],
+            "file_content_b64": base64.b64encode(d["file_bytes"]).decode(),
+            "declared_type": d.get("declared_type", ""),
+        }
+        for d in documents
+    ]
+    payload = {
+        "session_id": session_id or chat_id,
+        "chat_id": chat_id,
+        "documents": docs_payload,
+        "workflow_context": workflow_context or "",
+        "project_context": project_context or "",
+        "guardrails_confirmed": guardrails_confirmed,
+        "confidential_confirmed": confidential_confirmed,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=settings.guardrails_service_timeout) as http:
+            resp = await http.post(
+                f"{settings.guardrails_service_url.rstrip('/')}/v1/check/documents",
+                json=payload,
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Type": "application/json",
+                },
+            )
+            if resp.status_code == 422:
+                logger.error("guardrails.check_documents 422 body: %s", resp.text)
+            resp.raise_for_status()
+            return _parse_batch(resp.json())
+    except Exception as exc:
+        logger.error("guardrails.check_documents failed: %s — failing open", exc)
+        return _fail_open_batch(file_names)
+
+
 async def check_document(
     *,
     file_name: str,

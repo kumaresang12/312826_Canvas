@@ -144,6 +144,8 @@ data:
   GUARDRAILS_SERVICE_URL: "http://canvas-guardrails:8000"
   GUARDRAILS_SERVICE_TIMEOUT: "30"
   GUARDRAILS_ENFORCE: "true"
+  GUARDRAILS_INPUT_ENABLED: "true"
+  GUARDRAILS_DOC_ENABLED: "true"
 
   # =========================
   # Marketplace settings

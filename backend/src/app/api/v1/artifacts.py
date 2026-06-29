@@ -33,7 +33,12 @@ from app.utils.file_validation import (
     validate_file_type_allowed,
 )
 from app.utils.minio_client import build_object_path
-from app.services.guardrails import RailDecision, check_prompt as guardrails_check_prompt, check_document as guardrails_check_document
+from app.services.guardrails import (
+    RailDecision,
+    check_prompt as guardrails_check_prompt,
+    check_document as guardrails_check_document,
+    check_documents_batch as guardrails_check_documents_batch,
+)
 from app.utils.reason_sanitizer import sanitize_user_visible_reason
 from app.services.project_service_new import get_project_context_for_ih
 
@@ -291,6 +296,8 @@ async def upload_document(
 
         workflow_context = "; ".join(context_parts) if context_parts else f"chat_id={chat_id}"
 
+        # Phase 1 — validate all files and read bytes before any guardrails calls
+        all_file_data: list[tuple[bytes, str, str, str]] = []  # (bytes, filename, content_type, declared_type)
         for upload in files:
             content_type = upload.content_type or "application/octet-stream"
             validation_content_type = resolve_content_type_for_validation(
@@ -298,111 +305,77 @@ async def upload_document(
                 content_type,
             )
             validate_file_type_allowed(upload.filename, content_type)
-
             file_bytes = await read_upload_file_bytes(upload)
             validate_file_content(file_bytes, validation_content_type)
+            all_file_data.append((file_bytes, upload.filename or "unnamed", content_type, validation_content_type))
 
-            filename = upload.filename or "unnamed"
+        # Phase 2 — single batch guardrails call for all documents
+        logger.info(
+            "upload.guardrails.batch.calling chat=%s files=%d project_context_set=%s",
+            chat_id, len(all_file_data), bool(guardrail_project_context),
+        )
+        batch_decision = await guardrails_check_documents_batch(
+            documents=[
+                {"file_name": fn, "file_bytes": fb, "declared_type": dt}
+                for fb, fn, _ct, dt in all_file_data
+            ],
+            access_token=credentials.credentials,
+            session_id=str(chat_id),
+            chat_id=str(chat_id),
+            workflow_context=workflow_context,
+            project_context=guardrail_project_context,
+            guardrails_confirmed=guardrails_confirmed,
+            confidential_confirmed=confidential_confirmed,
+        )
+        logger.info(
+            "upload.guardrails.batch.decision chat=%s allowed=%d soft=%d hard=%d "
+            "request_allowed=%s requires_confirmation=%s type=%s",
+            chat_id,
+            len(batch_decision.allowed_documents),
+            len(batch_decision.soft_blocked_documents),
+            len(batch_decision.hard_blocked_documents),
+            batch_decision.request_allowed,
+            batch_decision.requires_user_confirmation,
+            batch_decision.confirmation_type,
+        )
 
-            # Run document guardrails via the external Guardrails Service.
-            # File bytes are sent to the service which handles extraction internally.
-            logger.info(
-                "upload.guardrails.calling chat=%s file=%s project_context_set=%s",
-                chat_id, filename, bool(guardrail_project_context),
+        # Phase 3 — handle aggregate decision
+        if batch_decision.requires_user_confirmation:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": f"{batch_decision.confirmation_type}_required",
+                    "confirmation_type": batch_decision.confirmation_type,
+                    "message": batch_decision.message,
+                    "soft_blocked_files": [d.file_name for d in batch_decision.soft_blocked_documents],
+                    "hard_blocked_files": [d.file_name for d in batch_decision.hard_blocked_documents],
+                    "allowed_files": batch_decision.allowed_documents,
+                    "can_proceed_partially": batch_decision.can_proceed_partially,
+                    "original_message": (message or "").strip(),
+                    "actions": batch_decision.suggested_actions or ["confirm", "cancel"],
+                },
             )
-            doc_decision = await guardrails_check_document(
-                file_name=filename,
-                file_bytes=file_bytes,
-                access_token=credentials.credentials,
-                declared_type=validation_content_type,
-                workflow_context=workflow_context,
-                chat_id=str(chat_id),
-                session_id=str(chat_id),
-                confirmations=["doc_client_confidential"] if confidential_confirmed else [],
-                project_context=guardrail_project_context,
+        if not batch_decision.request_allowed:
+            hard = batch_decision.hard_blocked_documents
+            rule = hard[0].rule_violated if hard else None
+            category = _format_rule_category(rule)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "policy_reject",
+                    "rule": rule,
+                    "category": category,
+                    "message": batch_decision.message,
+                    "blocked_files": [d.file_name for d in hard],
+                },
             )
-            logger.info(
-                "upload.guardrails.decision chat=%s file=%s allowed=%s rule=%s "
-                "block=%s requires_confirmation=%s suggested_actions=%s",
-                chat_id, filename,
-                doc_decision.allowed, doc_decision.rule_violated,
-                doc_decision.block, doc_decision.requires_confirmation,
-                doc_decision.suggested_actions,
-            )
-            if doc_decision.requires_confirmation:
-                safe_doc_reason = sanitize_user_visible_reason(doc_decision.reason)
-                if doc_decision.rule_violated == "doc_client_confidential" and not confidential_confirmed:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail={
-                            "code": "confidential_confirmation_required",
-                            "rule": doc_decision.rule_violated,
-                            "reason": safe_doc_reason,
-                            "message": doc_decision.confirmation_message
-                            or "This document is marked as confidential. Proceed?",
-                            "filename": filename,
-                            "original_message": (message or "").strip(),
-                            "actions": doc_decision.suggested_actions or ["yes", "no"],
-                        },
-                    )
-                elif not guardrails_confirmed:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail={
-                            "code": "context_switch_confirmation_required",
-                            "rule": doc_decision.rule_violated,
-                            "reason": safe_doc_reason,
-                            "message": doc_decision.confirmation_message
-                            or "This looks like a context switch. Proceed?",
-                            "filename": filename,
-                            "original_message": (message or "").strip(),
-                            "actions": doc_decision.suggested_actions or ["yes", "no"],
-                        },
-                    )
-            if doc_decision.block:
-                    category = _format_rule_category(doc_decision.rule_violated)
-                    reason = sanitize_user_visible_reason(doc_decision.reason)
-                    rule = (doc_decision.rule_violated or "").strip()
-                    # Compose the user-facing message: prefer the LLM's
-                    # rationale when available, fall back to the static
-                    # default rejection text + category label otherwise.
-                    if reason and rule:
-                        composed_message = (
-                            f"{doc_decision.message}\n\n"
-                            f"Blocked Category: {category}\n"
-                            f"Failed Rule: {rule}\n"
-                            f"Reason: {reason}"
-                        )
-                    elif reason:
-                        composed_message = (
-                            f"{doc_decision.message}\n\n"
-                            f"Blocked Category: {category}\n"
-                            f"Reason: {reason}"
-                        )
-                    elif rule:
-                        composed_message = (
-                            f"{doc_decision.message}\n\n"
-                            f"Blocked Category: {category}\n"
-                            f"Failed Rule: {rule}"
-                        )
-                    else:
-                        composed_message = (
-                            f"{doc_decision.message}\n\nBlocked Category: {category}"
-                        )
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail={
-                            "code": "policy_reject",
-                            "rule": doc_decision.rule_violated,
-                            "category": category,
-                            "reason": reason,
-                            "message": composed_message,
-                            "filename": filename,
-                        },
-                    )
 
-            prepared_files.append((file_bytes, filename, content_type))
-            filenames.append(filename)
+        # Phase 4 — only keep files that the batch decision allowed
+        allowed_set = set(batch_decision.allowed_documents)
+        for file_bytes, filename, content_type, _dt in all_file_data:
+            if filename in allowed_set:
+                prepared_files.append((file_bytes, filename, content_type))
+                filenames.append(filename)
 
         # Apply prompt guardrails to the optional message attached to upload.
         # This keeps upload-with-text behavior consistent across Ask and Agent modes.
