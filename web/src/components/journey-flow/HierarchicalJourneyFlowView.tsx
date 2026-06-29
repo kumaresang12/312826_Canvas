@@ -68,6 +68,7 @@ import {
   postHitlResponse,
   saveJourneyTemplate,
   fetchJourneyTemplates,
+  DuplicateJourneyTemplateError,
   type SaveJourneyTemplateRequest,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
@@ -3067,6 +3068,7 @@ interface PublishTemplateDialogProps {
   sourceType?: string | null;
   readOnly?: boolean;
   readOnlyData?: TemplateContext;
+  duplicateTemplateError?: { id: string; name: string } | null;
   onClose: () => void;
   onChange: (next: Partial<PublishTemplateFormState>) => void;
   onBack: () => void;
@@ -3078,7 +3080,6 @@ interface PublishTemplateSuccessDialogProps {
   isOpen: boolean;
   templateName: string;
   onClose: () => void;
-  onGoToMyTemplates: () => void;
 }
 
 const PUBLISH_TEMPLATE_BUYER_PERSONA_OPTIONS = [
@@ -3144,6 +3145,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   sourceType,
   readOnly,
   readOnlyData,
+  duplicateTemplateError,
   onClose,
   onChange,
   onBack,
@@ -3154,7 +3156,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     ? {
         templateName: readOnlyData.templateName ?? "",
         templateDescription: readOnlyData.templateDescription ?? "",
-        visibility: (readOnlyData.visibility as PublishTemplateFormState["visibility"]) ?? "private",
+        visibility: ((readOnlyData.visibility ?? "private").toLowerCase() as PublishTemplateFormState["visibility"]),
         buyerPersona: readOnlyData.buyerPersona?.map((b) => (typeof b === "string" ? b : b.group)) ?? [],
         sellerPersona: readOnlyData.role ?? [],
         industry: readOnlyData.industry ?? [],
@@ -3495,7 +3497,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   <input
                     type="text"
                     className={`h-11 rounded-lg border px-3 text-sm ${
-                      existingTemplateNames.some(
+                      !readOnly && existingTemplateNames.some(
                         (n) => n.toLowerCase() === displayForm.templateName.trim().toLowerCase(),
                       )
                         ? "border-red-400"
@@ -3523,21 +3525,19 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     }
                   />
                 </div>
-                {sourceType && (
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-medium text-[var(--color-text-muted)]">Source Type</label>
-                    <input
-                      type="text"
-                      readOnly
-                      className="h-11 rounded-lg border border-[var(--color-border-default)] bg-[#f8fafc] px-3 text-sm cursor-default"
-                      value={sourceType}
-                    />
-                  </div>
-                )}
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">Source Type</label>
+                  <input
+                    type="text"
+                    readOnly
+                    className="h-11 rounded-lg border border-[var(--color-border-default)] bg-[#f8fafc] px-3 text-sm cursor-default"
+                    value={sourceType ?? ""}
+                  />
+                </div>
               </div>
             )}
 
-            {step === "visibility" && (
+            {!duplicateTemplateError && step === "visibility" && (
               <div className="space-y-4">
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-medium text-[var(--color-text-muted)]">Publish to</label>
@@ -3615,7 +3615,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
               </div>
             )}
 
-            {step === "context" && (
+            {!duplicateTemplateError && step === "context" && (
               <div className="space-y-4">
                 {renderDropdownMultiSelect(
                   "buyerPersona",
@@ -3681,36 +3681,38 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
             )}
           </div>
 
-          <footer className="flex items-center justify-between border-t border-[var(--color-border-default)] px-6 py-4">
-            <button
-              type="button"
-              className="rounded-md border border-[var(--color-border-default)] px-4 py-2 text-sm text-[var(--color-text-default)] disabled:opacity-40"
-              onClick={onBack}
-              disabled={isFirstStep || isPublishing}
-            >
-              Back
-            </button>
-            {isLastStep ? (
-              !readOnly && (
-                <button
-                  type="button"
-                  className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
-                  onClick={onPublish}
-                  disabled={isPublishing}
-                >
-                  {isPublishing ? "Publishing..." : "Publish"}
-                </button>
-              )
-            ) : (
+          {!duplicateTemplateError && (
+            <footer className="flex items-center justify-between border-t border-[var(--color-border-default)] px-6 py-4">
               <button
                 type="button"
-                className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white"
-                onClick={onNext}
+                className="rounded-md border border-[var(--color-border-default)] px-4 py-2 text-sm text-[var(--color-text-default)] disabled:opacity-40"
+                onClick={onBack}
+                disabled={isFirstStep || isPublishing}
               >
-                Next
+                Back
               </button>
-            )}
-          </footer>
+              {isLastStep ? (
+                !readOnly && (
+                  <button
+                    type="button"
+                    className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+                    onClick={onPublish}
+                    disabled={isPublishing}
+                  >
+                    {isPublishing ? "Publishing..." : "Publish"}
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white"
+                  onClick={onNext}
+                >
+                  Next
+                </button>
+              )}
+            </footer>
+          )}
         </section>
       </div>
     </div>,
@@ -3722,7 +3724,6 @@ const PublishTemplateSuccessDialog: React.FC<PublishTemplateSuccessDialogProps> 
   isOpen,
   templateName,
   onClose,
-  onGoToMyTemplates,
 }) => {
   useEffect(() => {
     if (!isOpen) return;
@@ -3741,41 +3742,69 @@ const PublishTemplateSuccessDialog: React.FC<PublishTemplateSuccessDialogProps> 
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Template published"
+      aria-label="Template submitting"
     >
       <div
-        className="relative w-full max-w-[820px] rounded-xl bg-[var(--color-bg-default)] px-10 py-14 text-center shadow-2xl"
+        className="relative w-full max-w-[540px] rounded-2xl bg-white px-10 py-12 text-center shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <button
           type="button"
           className="absolute right-5 top-5 text-xl text-[var(--color-text-muted)]"
           onClick={onClose}
-          aria-label="Close template published dialog"
+          aria-label="Close"
         >
-          x
+          ×
         </button>
 
-        <div className="mx-auto mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] text-4xl text-white">
-          <MdCheck />
+        <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center">
+          <div className="relative h-20 w-20">
+            {/* spinning arc */}
+            <svg
+              className="absolute inset-0 animate-spin"
+              style={{ animationDuration: "1.4s" }}
+              width="80"
+              height="80"
+              viewBox="0 0 80 80"
+              fill="none"
+            >
+              <circle cx="40" cy="40" r="36" stroke="#e0f4f5" strokeWidth="4" />
+              <circle
+                cx="40"
+                cy="40"
+                r="36"
+                stroke="#46AFB8"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray="160"
+                strokeDashoffset="60"
+              />
+            </svg>
+            {/* static hourglass in centre */}
+            <div className="absolute inset-0 flex items-center justify-center text-[#46AFB8]">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 22h14" /><path d="M5 2h14" />
+                <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+                <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
+              </svg>
+            </div>
+          </div>
         </div>
 
-        <h3 className="text-[42px] font-semibold leading-tight text-[var(--color-text-default)]">
-          Submission in Progress
+        <h3 className="text-2xl font-semibold text-[var(--color-text-default)]">
+          Submitting Template
         </h3>
-        <p className="mx-auto mt-4 max-w-[560px] text-base leading-7 text-[var(--color-text-muted)]">
-          Your <strong className="text-[var(--color-text-default)]">{templateName || "template"}</strong> template submission is in progress. Once ready, it will be visible in My Templates.
-        </p>
-        <p className="mx-auto mt-2 max-w-[560px] text-sm text-[var(--color-text-muted)]">
-          You can freely navigate — you'll receive a notification when it's done.
+        <p className="mx-auto mt-4 max-w-[420px] text-sm leading-6 text-[var(--color-text-muted)]">
+          Your template is being processed in the background. You can continue working while we complete the submission. It will appear in{" "}
+          <strong className="text-[var(--color-text-default)]">My Templates</strong> once it&apos;s ready.
         </p>
 
         <button
           type="button"
-          className="mt-10 rounded-lg bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] px-8 py-3 text-sm font-medium text-white"
-          onClick={onGoToMyTemplates}
+          className="mt-8 rounded-lg bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] px-8 py-3 text-sm font-medium text-white"
+          onClick={onClose}
         >
-          Go to My Templates
+          Continue Working
         </button>
       </div>
     </div>,
@@ -4939,6 +4968,7 @@ const HierarchicalJourneyFlowView: React.FC<
   const [isTemplateDetailsReadOnly, setIsTemplateDetailsReadOnly] = useState(false);
   const [readOnlyTemplateContext, setReadOnlyTemplateContext] = useState<TemplateContext | null>(null);
   const [isPublishTemplateSuccessDialogOpen, setIsPublishTemplateSuccessDialogOpen] = useState(false);
+  const [duplicateTemplateError, setDuplicateTemplateError] = useState<{ id: string; name: string } | null>(null);
   const [publishedTemplateName, setPublishedTemplateName] = useState("");
   const [publishTemplateStep, setPublishTemplateStep] = useState<PublishTemplateStep>("description");
   const [adminUsers, setAdminUsers] = useState<UserItem[]>([]);
@@ -4986,6 +5016,7 @@ const HierarchicalJourneyFlowView: React.FC<
         currentDocument.journey_description?.trim() || prev.templateDescription || "",
     }));
     setPublishTemplateStep("description");
+    setDuplicateTemplateError(null);
     setIsPublishTemplateDialogOpen(true);
   }, [currentDocument, journeyTitle]);
 
@@ -5123,14 +5154,23 @@ const HierarchicalJourneyFlowView: React.FC<
         }),
       );
     } catch (error) {
-      onShowNotificationToast?.({
-        title: "Publish failed",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Could not publish template. Please try again.",
-        variant: "error",
-      });
+      if (error instanceof DuplicateJourneyTemplateError) {
+        setIsPublishTemplateDialogOpen(false);
+        onShowNotificationToast?.({
+          title: "Template already exists",
+          message: `"${error.existingTemplateName}" has already been submitted from this journey. View it in My Templates.`,
+          variant: "error",
+        });
+      } else {
+        onShowNotificationToast?.({
+          title: "Publish failed",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Could not publish template. Please try again.",
+          variant: "error",
+        });
+      }
     } finally {
       isPublishingRef.current = false;
       setIsPublishingTemplate(false);
@@ -5145,10 +5185,6 @@ const HierarchicalJourneyFlowView: React.FC<
     projectId,
   ]);
 
-  const handleGoToMyTemplates = useCallback(() => {
-    setIsPublishTemplateSuccessDialogOpen(false);
-    navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
-  }, [navigate]);
 
   const handlePublishTemplateFormChange = useCallback(
     (next: Partial<PublishTemplateFormState>) => {
@@ -5204,15 +5240,20 @@ const HierarchicalJourneyFlowView: React.FC<
         }
       });
 
-    fetchJourneyTemplates({ templateType: "journey", pageSize: 1000 })
-      .then((res) => {
+    Promise.all([
+      fetchJourneyTemplates({ templateType: "journey", pageSize: 100 }),
+      fetchJourneyTemplates({ templateType: "journey", pageSize: 100, myTemplates: true }),
+    ])
+      .then(([allRes, myRes]) => {
         if (!cancelled) {
-          setExistingTemplateNames(
-            res.items.map((t) => t.template_name).filter((n): n is string => Boolean(n)),
-          );
+          const names = new Set<string>();
+          for (const t of [...allRes.items, ...myRes.items]) {
+            if (t.template_name) names.add(t.template_name);
+          }
+          setExistingTemplateNames(Array.from(names));
         }
       })
-      .catch(() => {});
+      .catch((err) => console.warn("[PublishTemplate] Failed to fetch existing template names:", err));
 
     return () => {
       cancelled = true;
@@ -6766,10 +6807,12 @@ const HierarchicalJourneyFlowView: React.FC<
         sourceType={journeyTiming?.source_type}
         readOnly={isTemplateDetailsReadOnly}
         readOnlyData={readOnlyTemplateContext ?? undefined}
+        duplicateTemplateError={duplicateTemplateError}
         onClose={() => {
           setIsPublishTemplateDialogOpen(false);
           setIsTemplateDetailsReadOnly(false);
           setReadOnlyTemplateContext(null);
+          setDuplicateTemplateError(null);
         }}
         onChange={handlePublishTemplateFormChange}
         onBack={handlePublishTemplateBackStep}
@@ -6781,7 +6824,6 @@ const HierarchicalJourneyFlowView: React.FC<
         isOpen={isPublishTemplateSuccessDialogOpen}
         templateName={publishedTemplateName}
         onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
-        onGoToMyTemplates={handleGoToMyTemplates}
       />
 
       {/* Journey Elapsed Timer – hidden in template preview */}

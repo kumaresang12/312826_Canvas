@@ -1224,6 +1224,11 @@ const PromptLibrary: React.FC = () => {
               templateStatus: asMyTemplate.status,
               creatorName: prompt.creatorName,
               createdAt: prompt.createdAt,
+              templateDescription: prompt.prompt,
+              visibility: asMyTemplate.visibility?.toLowerCase(),
+              role: prompt.sellerRoleChips,
+              industry: prompt.industryChips,
+              buyerPersona: prompt.buyerPersonaChips?.map((group) => ({ group, cxo_level: prompt.cxoPersonas ?? [], vp_level: prompt.vpPersonas ?? [] })),
             }
           : undefined;
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {

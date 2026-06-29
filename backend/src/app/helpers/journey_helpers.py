@@ -1449,7 +1449,7 @@ def persist_flow_json_and_emit_event(
             execution_payload=execution_payload,
             project_id=str(project_id) if project_id else None,
             tenant_id=tenant_id,
-            source_type=None,
+            source_type="User-created",
             repo_config=None,
             ih_workflow_id=ih_workflow_id,
         )
@@ -1481,7 +1481,7 @@ def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: 
         flow_json=flow_json,
         project_id=str(project_id) if project_id else None,
         tenant_id=tenant_id,
-        source_type=None,
+        source_type="User-created",
         repo_config=None,
     )
     return UUID(journey_dict["journey_id"])

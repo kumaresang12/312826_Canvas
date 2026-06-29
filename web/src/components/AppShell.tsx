@@ -10,6 +10,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   cancelTemplateReview,
+  fetchJourneyTemplates,
   getTemplateChatSessionType,
   useCreateChatSession,
   useGetJourneyDetails,
@@ -542,8 +543,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       if (!detail.templateId) return;
       const templateId = detail.templateId;
       const templateName = detail.templateName ?? "template";
-      const INTERVAL_MS = 5000;
-      const MAX_ATTEMPTS = 24; // 2 minutes total
+      const INTERVAL_MS = 10000;
+      const MAX_ATTEMPTS = 24; // 4 minutes total
       let attempts = 0;
       const intervalId = setInterval(() => {
         attempts += 1;
@@ -556,56 +557,47 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   {
                     id: `template-published-${templateId}`,
                     type: "tool_completed" as const,
-                    title: "Template submission successful",
-                    description: `"${templateName}" is now visible in My Templates.`,
+                    title: "Template Submitted",
+                    description: `Your template has been submitted successfully for approval. It is now pending review and is available in My Templates.`,
                     createdAt: new Date().toISOString(),
                     priority: "Medium" as const,
                     status: "unread" as const,
+                    icon: "check",
                     relatedObject: { kind: "journey" as const, id: templateId, name: templateName },
-                  },
+                    templateContext: { templateId, templateName },
+                    projectId: "",
+                  } as import("../types/notifications").Notification,
                   ...s.notifications,
                 ],
                 unreadCount: s.unreadCount + 1,
               }));
-            } else if (attempts >= MAX_ATTEMPTS) {
-              clearInterval(intervalId);
-              useNotificationStore.setState((s) => ({
-                notifications: [
-                  {
-                    id: `template-failed-${templateId}`,
-                    type: "tool_completed" as const,
-                    title: "Template submission failed",
-                    description: `"${templateName}" could not be published. Please try again.`,
-                    createdAt: new Date().toISOString(),
-                    priority: "High" as const,
-                    status: "unread" as const,
-                    relatedObject: { kind: "journey" as const, id: templateId, name: templateName },
-                  },
-                  ...s.notifications,
-                ],
-                unreadCount: s.unreadCount + 1,
-              }));
+            } else {
+              if (attempts >= MAX_ATTEMPTS) {
+                clearInterval(intervalId);
+                useNotificationStore.setState((s) => ({
+                  notifications: [
+                    {
+                      id: `template-failed-${templateId}`,
+                      type: "tool_completed" as const,
+                      title: "Template submission failed",
+                      description: `"${templateName}" could not be published. Please try again.`,
+                      createdAt: new Date().toISOString(),
+                      priority: "High" as const,
+                      status: "unread" as const,
+                      relatedObject: { kind: "journey" as const, id: templateId, name: templateName },
+                      projectId: "",
+                    } as import("../types/notifications").Notification,
+                    ...s.notifications,
+                  ],
+                  unreadCount: s.unreadCount + 1,
+                }));
+              }
             }
           })
           .catch(() => {
+            // API error means we can't determine outcome — don't treat as failure, just keep polling.
             if (attempts >= MAX_ATTEMPTS) {
               clearInterval(intervalId);
-              useNotificationStore.setState((s) => ({
-                notifications: [
-                  {
-                    id: `template-failed-${templateId}`,
-                    type: "tool_completed" as const,
-                    title: "Template submission failed",
-                    description: `"${templateName}" could not be published. Please try again.`,
-                    createdAt: new Date().toISOString(),
-                    priority: "High" as const,
-                    status: "unread" as const,
-                    relatedObject: { kind: "journey" as const, id: templateId, name: templateName },
-                  },
-                  ...s.notifications,
-                ],
-                unreadCount: s.unreadCount + 1,
-              }));
             }
           });
       }, INTERVAL_MS);
@@ -981,48 +973,44 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   ]);
 
   // When a session loads and the backend says it belongs to a template,
-  // auto-resolve template context via the chat-session-type API so that
+  // auto-resolve template context from my templates list so that
   // template preview mode works without needing navigation state.
   useEffect(() => {
-    const chatId = session?.sessionId;
     const templateId = session?.templateId;
-    if (status !== "ready" || !chatId || !templateId) return;
-    // Already set from navigation state or sessionStorage — skip.
+    if (status !== "ready" || !templateId) return;
     if (activeTemplateContext?.templateId) return;
-    // Already stored for this chat — apply it and skip.
-    const stored = sessionStorage.getItem(`template_ctx_${chatId}`);
-    if (stored) {
-      setActiveTemplateContext(JSON.parse(stored) as TemplateContext);
-      return;
-    }
 
     let cancelled = false;
-    getTemplateChatSessionType(templateId)
+    fetchJourneyTemplates({ templateType: "journey", pageSize: 100, myTemplates: true })
       .then((res) => {
         if (cancelled) return;
-        if (!res.template_name) return;
-        const rawStatus = (res.template_status ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+        const full = res.items.find((t) => t.template_id === templateId);
+        if (!full) return;
+        const rawStatus = (full.status ?? "").trim().toLowerCase().replace(/\s+/g, "_");
         const mappedStatus =
           rawStatus === "pending_approval" ? "Pending Approval"
           : rawStatus === "pending_removal" ? "Pending Removal"
           : rawStatus === "rejected" ? "Rejected"
           : rawStatus === "disabled" ? "Disabled"
           : "Published";
-        const ctx: TemplateContext = {
-          templateId,
-          templateName: res.template_name,
+        setActiveTemplateContext({
+          templateId: full.template_id,
+          templateName: full.template_name ?? full.title ?? "",
           templateStatus: mappedStatus,
-          creatorName: res.creator_name,
-          createdAt: res.created_at,
-        };
-        sessionStorage.setItem(`template_ctx_${chatId}`, JSON.stringify(ctx));
-        setActiveTemplateContext(ctx);
+          creatorName: full.creator_name,
+          createdAt: full.created_at,
+          templateDescription: full.template_description,
+          visibility: full.visibility,
+          buyerPersona: full.buyer_persona,
+          role: full.role,
+          industry: full.industry,
+        });
       })
       .catch(() => {
         // Non-fatal — template context just won't show
       });
     return () => { cancelled = true; };
-  }, [status, session?.sessionId, session?.templateId, activeTemplateContext?.templateId]);
+  }, [status, session?.templateId, activeTemplateContext?.templateId]);
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;

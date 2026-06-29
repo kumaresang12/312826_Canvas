@@ -533,7 +533,7 @@ async def api_create_journey(
             chat_id=request.chat_id,
             flow_json=request.flow_json,
             tenant_id=tenant_id,
-            source_type=None,
+            source_type="User-created",
             repo_config=None
         )
 
@@ -1656,7 +1656,8 @@ async def api_get_template_chat_session_type(
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
 
         from app.db.models import JourneyTemplate as JourneyTemplateModel
-        from sqlmodel import select as sql_select
+        from sqlmodel import Session, select as sql_select
+        from app.db.engine import engine
 
         with Session(engine) as _s:
             tmpl = _s.exec(
@@ -1673,29 +1674,26 @@ async def api_get_template_chat_session_type(
             )
 
         journey_id = tmpl.new_journey_id
-        if not journey_id:
-            return {
-                "type": None,
-                "template_id": str(template_id),
-                "template_name": tmpl.template_name,
-                "template_status": tmpl.status,
-                "creator_name": tmpl.creator_name,
-                "created_at": tmpl.created_at.isoformat() if tmpl.created_at else None,
-            }
-
-        session_type = get_chat_session_type_for_journey(
-            journey_id=str(journey_id),
-            user_id=str(user_id),
-        )
-        return {
-            "type": session_type,
+        base = {
             "template_id": str(template_id),
-            "journey_id": str(journey_id),
             "template_name": tmpl.template_name,
             "template_status": tmpl.status,
             "creator_name": tmpl.creator_name,
             "created_at": tmpl.created_at.isoformat() if tmpl.created_at else None,
         }
+
+        if not journey_id:
+            return {**base, "type": None}
+
+        try:
+            session_type = get_chat_session_type_for_journey(
+                journey_id=str(journey_id),
+                user_id=str(user_id),
+            )
+        except Exception:
+            session_type = None
+
+        return {**base, "type": session_type, "journey_id": str(journey_id)}
 
     except HTTPException:
         raise
@@ -1703,6 +1701,9 @@ async def api_get_template_chat_session_type(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
     except DatabaseError as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+    except Exception as e:
+        logger.error("Unexpected error in api_get_template_chat_session_type: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)) from e
 
 
 @router.delete("/template/{template_id}", status_code=status.HTTP_204_NO_CONTENT)

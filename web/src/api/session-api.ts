@@ -4441,6 +4441,17 @@ export interface SaveJourneyTemplateResponse {
   flow_json: Record<string, unknown>;
 }
 
+export class DuplicateJourneyTemplateError extends Error {
+  existingTemplateId: string;
+  existingTemplateName: string;
+  constructor(message: string, existingTemplateId: string, existingTemplateName: string) {
+    super(message);
+    this.name = "DuplicateJourneyTemplateError";
+    this.existingTemplateId = existingTemplateId;
+    this.existingTemplateName = existingTemplateName;
+  }
+}
+
 export async function saveJourneyTemplate(
   payload: SaveJourneyTemplateRequest,
 ): Promise<SaveJourneyTemplateResponse> {
@@ -4467,6 +4478,15 @@ export async function saveJourneyTemplate(
       message = detail.map((d) => (typeof d === "object" && d !== null && "msg" in d ? String((d as Record<string, unknown>).msg) : String(d))).join("; ");
     } else if (typeof detail === "object" && detail !== null && "message" in detail) {
       message = String((detail as Record<string, unknown>).message);
+      const details = (detail as Record<string, unknown>).details;
+      if (typeof details === "object" && details !== null && "existing_template_id" in details) {
+        const d = details as Record<string, unknown>;
+        throw new DuplicateJourneyTemplateError(
+          message,
+          String(d.existing_template_id),
+          String(d.existing_template_name ?? ""),
+        );
+      }
     }
     throw new Error(message || `Failed to publish template (HTTP ${response.status})`);
   }
