@@ -2988,14 +2988,21 @@ def get_journey_template_for_user(
             templates = template_result.all()
 
             # Resolve chat_id via: new_journey_id → JourneyChatSession → chat_id
+            # Also resolve source_chat_id via: source_journey_id → JourneyChatSession → chat_id
             new_journey_ids = [
                 t.new_journey_id for t in templates if t.new_journey_id is not None
             ]
+            source_journey_ids = [
+                t.source_journey_id for t in templates if t.source_journey_id is not None
+            ]
+            all_journey_ids = list(set(
+                [str(j) for j in new_journey_ids] + [str(j) for j in source_journey_ids]
+            ))
             journey_chat_map: dict = {}
-            if new_journey_ids:
+            if all_journey_ids:
                 chat_rows = session.exec(
                     select(JourneyChatSession.journey_id, JourneyChatSession.chat_id)
-                    .where(JourneyChatSession.journey_id.in_(new_journey_ids))
+                    .where(JourneyChatSession.journey_id.in_(all_journey_ids))
                 ).all()
                 journey_chat_map = {str(row[0]): str(row[1]) for row in chat_rows}
 
@@ -3023,6 +3030,9 @@ def get_journey_template_for_user(
                     "new_journey_id": template.new_journey_id,
                     "chat_id": journey_chat_map.get(str(template.new_journey_id))
                     if template.new_journey_id
+                    else None,
+                    "source_chat_id": journey_chat_map.get(str(template.source_journey_id))
+                    if template.source_journey_id
                     else None,
                 }
                 for template in templates
@@ -3456,6 +3466,60 @@ def cancel_template_review(
         raise DatabaseError(
             message="Failed to cancel template review", details=str(e)
         ) from e
+
+
+def discard_template(
+    *,
+    template_id: str,
+    caller_id: str,
+    tenant_id: str,
+) -> None:
+    """Discard a pending_approval template (PV-discard).
+
+    Cancels the in-flight review, soft-deletes the worklist task, and
+    hard-deletes the template row so it disappears from My Templates.
+    Only the template creator can discard.
+    """
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            if tmpl.creator_id and tmpl.creator_id != caller_id:
+                raise ValidationError(
+                    message="Only the template creator can discard a template",
+                    details={},
+                )
+
+            if tmpl.status != "pending_approval":
+                raise ValidationError(
+                    message=f"Only pending_approval templates can be discarded (current status: '{tmpl.status}')",
+                    details={"current_status": tmpl.status},
+                )
+
+            session.delete(tmpl)
+            session.commit()
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error discarding template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to discard template", details=str(e)
+        ) from e
+
+    # Soft-delete worklist tasks outside main tx — non-fatal.
+    try:
+        from app.services.worklist_service import soft_delete_template_approval_tasks
+        soft_delete_template_approval_tasks(
+            tenant_id=tenant_id,
+            template_id=template_id,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to soft-delete worklist tasks on discard for template %s", template_id
+        )
 
 
 def approve_template(

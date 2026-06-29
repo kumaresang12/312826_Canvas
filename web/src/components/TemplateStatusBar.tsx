@@ -20,11 +20,12 @@ export interface TemplateContext {
   role?: string[];
   industry?: string[];
   tags?: string[];
+  sourceChatId?: string;
 }
 
 interface TemplateStatusBarProps {
   context: TemplateContext;
-  onWithdrawApproval?: () => void;
+  onDiscard?: () => void;
   onWithdrawRemoval?: () => void;
   onViewDetails?: () => void;
 }
@@ -52,7 +53,7 @@ const formatDate = (iso?: string): string => {
 
 const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   context,
-  onWithdrawApproval,
+  onDiscard,
   onWithdrawRemoval,
   onViewDetails,
 }) => {
@@ -62,7 +63,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
 
   const withdrawAction =
     templateStatus === "Pending Approval"
-      ? { label: "Withdraw Approval", handler: onWithdrawApproval }
+      ? { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"
         ? { label: "Withdraw Removal", handler: onWithdrawRemoval }
         : null;

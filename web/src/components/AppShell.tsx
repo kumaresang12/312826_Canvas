@@ -9,7 +9,7 @@ import { Toast } from '@reinvention-ai/canvas-core';
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
-  cancelTemplateReview,
+  discardTemplate,
   fetchJourneyTemplates,
   useCreateChatSession,
   useGetJourneyDetails,
@@ -493,16 +493,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setActiveTemplateContext(stored ? (JSON.parse(stored) as TemplateContext) : null);
   }, [currentChatIDState, location.pathname, location.state]);
 
-  const handleWithdrawApproval = useCallback(async () => {
+  const handleDiscard = useCallback(async () => {
     if (!activeTemplateContext?.templateId) return;
     try {
-      await cancelTemplateReview(activeTemplateContext.templateId);
+      const { sourceChatId } = activeTemplateContext;
+      await discardTemplate(activeTemplateContext.templateId);
       const chatId = currentChatIDState ?? location.pathname.split("/").pop();
       if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
       setActiveTemplateContext(null);
-      navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
+      if (sourceChatId) {
+        navigate(`${ROUTE_PATHS.PLAYGROUND}/${sourceChatId}`);
+      } else {
+        navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
+      }
     } catch (err) {
-      console.error("Failed to withdraw approval:", err);
+      console.error("Failed to discard template:", err);
     }
   }, [activeTemplateContext, currentChatIDState, location.pathname, navigate]);
 
@@ -1405,9 +1410,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                 {activeTemplateContext && !isEditingRejectedTemplate && isJourneyTabActive && (
                   <TemplateStatusBar
                     context={activeTemplateContext}
-                    onWithdrawApproval={
+                    onDiscard={
                       activeTemplateContext.templateStatus === "Pending Approval"
-                        ? handleWithdrawApproval
+                        ? handleDiscard
                         : undefined
                     }
                     onViewDetails={() =>

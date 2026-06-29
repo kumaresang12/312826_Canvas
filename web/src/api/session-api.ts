@@ -4185,6 +4185,7 @@ export interface JourneyTemplateItem {
   chat_id?: string;
   new_journey_id?: string;
   source_journey_id?: string;
+  source_chat_id?: string;
   creator_name?: string;
   created_at?: string;
 }
@@ -4503,6 +4504,19 @@ export async function cancelTemplateReview(templateId: string): Promise<void> {
     const body = await response.json().catch(() => null) as { detail?: unknown } | null;
     const detail = body?.detail;
     const message = typeof detail === "string" ? detail : `Failed to cancel review (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+}
+
+export async function discardTemplate(templateId: string): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/discard`,
+    { method: "POST", headers: { Accept: "application/json" } },
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const detail = body?.detail;
+    const message = typeof detail === "string" ? detail : `Failed to discard template (HTTP ${response.status})`;
     throw new Error(message);
   }
 }

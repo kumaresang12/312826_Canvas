@@ -56,6 +56,7 @@ from app.services.journey_service import (
     run_template_journey_background,
     publish_template_for_review,
     cancel_template_review,
+    discard_template,
     approve_template,
     deny_template,
     disable_template,
@@ -1499,6 +1500,33 @@ async def api_cancel_template_review(
             tenant_id=tenant_id,
         )
         return result
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+    except DatabaseError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+
+
+@router.post("/template/{template_id}/discard", status_code=status.HTTP_204_NO_CONTENT)
+async def api_discard_template(
+    template_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Discard a pending_approval template — cancels the review and deletes the template row.
+
+    Only the template creator can call this. Only allowed when status == 'pending_approval'.
+    """
+    try:
+        tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
+        discard_template(
+            template_id=str(template_id),
+            caller_id=str(user_id),
+            tenant_id=tenant_id,
+        )
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
     except ValidationError as e:

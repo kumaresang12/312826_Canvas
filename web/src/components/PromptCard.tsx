@@ -11,6 +11,7 @@ import Journey from "/images/journey.svg";
 type PromptCardMenuItem = {
   label: string;
   onClick: () => void;
+  disabled?: boolean;
 };
 
 interface PromptCardProps {
@@ -338,7 +339,8 @@ const PromptCard: React.FC<PromptCardProps> = ({
                         <button
                           key={action.label}
                           type="button"
-                          className="prompt-card-menu-item"
+                          className={`prompt-card-menu-item${action.disabled ? ' prompt-card-menu-item--disabled' : ''}`}
+                          disabled={action.disabled}
                           onClick={(event) =>
                             handleTemplateMenuAction(event, action)
                           }

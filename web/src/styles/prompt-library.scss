@@ -862,6 +862,13 @@ body:has(.prompt-library-page) {
   outline: 0;
 }
 
+.prompt-card-menu-item:disabled,
+.prompt-card-menu-item--disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .prompt-card-menu-btn svg {
   width: 16px;
   height: 16px;
