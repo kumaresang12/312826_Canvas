@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import './styles.css';
-import { DoubleChevronLeftIcon } from '../../icons';
-import { Avatar } from '../header-bar/Avatar';
-import { componentOverrideRegistry } from '../../overrides/services/ComponentOverrideRegistry';
+import React, { useEffect, useRef, useState } from "react";
+import { ChevronLeft } from "@untitledui/icons";
+import { cx } from "../../utils/cx";
+import { img } from "../../assets";
+import { componentOverrideRegistry } from "../../overrides/services/ComponentOverrideRegistry";
 
 export interface SidebarUser {
   name?: string;
@@ -31,12 +31,30 @@ export interface SidebarProps {
    * Override per-app so shell and construct-ui don't share the same key.
    */
   storageKey?: string;
+  className?: string;
 }
 
-const DEFAULT_STORAGE_KEY = 'canvas-sidebar-collapsed';
+const DEFAULT_STORAGE_KEY = "canvas-sidebar-collapsed";
 
+/**
+ * Presentational sidebar — collapse/expand, nav slot, scrollable children, user footer.
+ *
+ * Built with Untitled UI tokens + Tailwind. The shell wires this to the plugin
+ * registry, auth, and router. Overrideable via componentOverrideRegistry('Sidebar').
+ *
+ * @example
+ * ```tsx
+ * <Sidebar
+ *   nav={<SidebarNavItem to="/home" label="Home" icon="home" />}
+ *   user={{ name: 'Jane', email: 'jane@example.com' }}
+ *   onSignOut={() => logout()}
+ * />
+ * ```
+ */
 export const Sidebar: React.FC<SidebarProps> = (props) => {
-  const Override = componentOverrideRegistry.resolve('Sidebar') as React.ComponentType<SidebarProps> | null;
+  const Override = componentOverrideRegistry.resolve(
+    "Sidebar",
+  ) as React.ComponentType<SidebarProps> | null;
   if (Override) return <Override {...props} />;
 
   const {
@@ -46,11 +64,12 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     onSignOut,
     onProfileClick,
     storageKey = DEFAULT_STORAGE_KEY,
+    className,
   } = props;
 
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(storageKey) === 'true';
+      return localStorage.getItem(storageKey) === "true";
     } catch {
       return false;
     }
@@ -65,8 +84,8 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         setUserMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
   }, [userMenuOpen]);
 
   const toggleCollapsed = () =>
@@ -80,33 +99,71 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
       return next;
     });
 
-  const displayName = user?.name || user?.email || 'Account';
+  const displayName = user?.name || user?.email || "Account";
   const hasUser = !!(user || onSignOut || onProfileClick);
 
   return (
     <aside
-      className={[
-        'canvas-sidebar',
-        collapsed ? 'canvas-sidebar--collapsed' : '',
-        children ? 'canvas-sidebar--has-scroll' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      data-collapsed={collapsed}
+      data-has-scroll={!!children}
+      className={cx(
+        // Base layout + group for child nav items to detect collapsed state
+        "group/sidebar flex h-[98%] flex-col self-start overflow-hidden font-sans",
+        "border-y border-r border-border-secondary bg-bg-primary",
+        "rounded-r-xl transition-[width] duration-300 ease-out",
+        // Width: expanded 248px / collapsed 74px
+        collapsed ? "w-[74px]" : "w-[248px]",
+        className,
+      )}
     >
-      {nav && <div className="canvas-sidebar__nav">{nav}</div>}
+      {/* Nav slot — fixed at top */}
+      {nav && (
+        <nav
+          aria-label="Main navigation"
+          className={cx(
+            "flex flex-col gap-1 overflow-x-hidden p-2",
+            // When no scroll section, let nav fill remaining height
+            !children && "min-h-0 flex-1 overflow-y-auto",
+          )}
+        >
+          {nav}
+        </nav>
+      )}
 
-      {children && <div className="canvas-sidebar__scroll">{children}</div>}
+      {/* Scrollable middle section (projects, chats, etc.) */}
+      {children && (
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3">
+          {children}
+        </div>
+      )}
 
-      <div className="canvas-sidebar__footer">
+      {/* Footer: user profile + collapse toggle */}
+      <div
+        className={cx(
+          "mt-auto flex items-center gap-1 p-2",
+          collapsed && "flex-col items-stretch",
+        )}
+      >
         {hasUser && (
-          <div ref={userRef} style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+          <div ref={userRef} className="relative min-w-0 flex-1">
+            {/* User dropdown menu */}
             {userMenuOpen && (
-              <div className="canvas-sidebar__user-menu" role="menu">
+              <div
+                role="menu"
+                className={cx(
+                  "absolute bottom-full left-2 right-2 z-50 mb-1",
+                  "flex flex-col rounded-lg border border-border-secondary",
+                  "bg-bg-primary p-1 shadow-lg",
+                )}
+              >
                 {onProfileClick && (
                   <button
                     type="button"
-                    className="canvas-sidebar__user-menu-item"
                     role="menuitem"
+                    className={cx(
+                      "flex items-center gap-2 rounded-md px-3 py-2",
+                      "text-sm text-text-secondary hover:bg-bg-secondary hover:text-text-primary",
+                    )}
                     onClick={() => {
                       setUserMenuOpen(false);
                       onProfileClick();
@@ -119,8 +176,11 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
                 {onSignOut && (
                   <button
                     type="button"
-                    className="canvas-sidebar__user-menu-item"
                     role="menuitem"
+                    className={cx(
+                      "flex items-center gap-2 rounded-md px-3 py-2",
+                      "text-sm text-text-secondary hover:bg-bg-secondary hover:text-text-primary",
+                    )}
                     onClick={() => {
                       setUserMenuOpen(false);
                       onSignOut();
@@ -132,37 +192,70 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
                 )}
               </div>
             )}
+
+            {/* User button */}
             <button
               type="button"
-              className="canvas-sidebar__user"
+              className={cx(
+                "flex w-full items-center gap-2 rounded-lg border-none bg-transparent p-1",
+                "text-left text-text-primary transition-colors hover:bg-bg-secondary",
+                collapsed && "justify-center",
+              )}
               onClick={() => setUserMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={userMenuOpen}
               title={displayName}
             >
-              <span className="canvas-sidebar__avatar-ring">
-                <Avatar src={user?.avatarSrc} name={displayName} size="100%" />
-                <span className="canvas-sidebar__status-dot" aria-hidden="true" />
+              {/* Avatar with gradient ring + status dot */}
+              <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[rgb(183,168,249)] to-[rgb(255,210,212)] p-[1.5px]">
+                <img
+                  src={user?.avatarSrc || img("user_avatar.svg")}
+                  alt={displayName ? `${displayName} avatar` : "User avatar"}
+                  className="size-full rounded-full border border-bg-primary object-cover"
+                />
+                <span
+                  className="absolute right-0 top-1.5 size-2 rounded-full border-[1.5px] border-bg-primary bg-fg-success-secondary"
+                  aria-hidden="true"
+                />
               </span>
-              <span className="canvas-sidebar__user-meta">
-                <span className="canvas-sidebar__user-name">{displayName}</span>
-                {user?.email && (
-                  <span className="canvas-sidebar__user-email">{user.email}</span>
-                )}
-              </span>
+
+              {/* User name + email (hidden when collapsed) */}
+              {!collapsed && (
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-xs font-medium leading-4 text-text-primary">
+                    {displayName}
+                  </span>
+                  {user?.email && (
+                    <span className="truncate text-[10px] leading-tight text-text-tertiary">
+                      {user.email}
+                    </span>
+                  )}
+                </span>
+              )}
             </button>
           </div>
         )}
 
+        {/* Collapse toggle */}
         <button
           type="button"
-          className="canvas-sidebar__collapse-toggle"
+          className={cx(
+            "flex size-6 shrink-0 items-center justify-center",
+            "rounded-full border-none bg-transparent text-fg-quinary",
+            "cursor-pointer transition-colors hover:text-text-primary",
+          )}
           onClick={toggleCollapsed}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-pressed={collapsed}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
-          <DoubleChevronLeftIcon size={18} className="canvas-sidebar__collapse-icon" />
+          <ChevronLeft
+            size={18}
+            className={cx(
+              "transition-transform duration-200",
+              collapsed && "rotate-180",
+            )}
+          />
         </button>
       </div>
     </aside>
