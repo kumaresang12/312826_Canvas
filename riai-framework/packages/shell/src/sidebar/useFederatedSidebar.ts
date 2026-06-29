@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { pluginRegistry } from '../services/PluginRegistry';
+import { useMemo } from 'react';
+import { usePlugins } from '@riai/canvas-contracts';
 import type { LoadedPlugin } from '@riai/canvas-contracts';
 
 export interface FederatedSidebarItem {
+  id: string;
   path: string;
   label: string;
   icon?: string;
@@ -21,7 +22,7 @@ function buildFederatedItems(plugins: LoadedPlugin[]): FederatedSidebarItem[] {
         p.module?.routeManifest?.routes.find((r) => !r.bypassLayout)?.path ??
         '/';
 
-      return { path, label, icon };
+      return { id: p.config.id, path, label, icon };
     });
 }
 
@@ -30,14 +31,6 @@ function buildFederatedItems(plugins: LoadedPlugin[]): FederatedSidebarItem[] {
  * via `appearInSidebar: true` on their PluginConfig.
  */
 export function useFederatedSidebar(): FederatedSidebarItem[] {
-  const [items, setItems] = useState<FederatedSidebarItem[]>(() =>
-    buildFederatedItems(pluginRegistry.getAllPlugins()),
-  );
-
-  useEffect(
-    () => pluginRegistry.onChange(() => setItems(buildFederatedItems(pluginRegistry.getAllPlugins()))),
-    [],
-  );
-
-  return items;
+  const plugins = usePlugins();
+  return useMemo(() => buildFederatedItems(plugins), [plugins]);
 }

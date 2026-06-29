@@ -1,25 +1,8 @@
 /**
- * @riai/canvas-contracts — Project API domain
+ * @riai/canvas-contracts — Project API domain types.
  *
- * Types and route constants for the RIAI projects API.
+ * Route constants live in @riai/canvas-shell (BFF routing is a shell concern).
  */
-
-// ── Route constants ────────────────────────────────────────────────────────────
-
-export const PROJECT_ROUTES = {
-  /** GET /v1/projects/ — list active (non-archived) projects */
-  list: '/v1/projects/',
-  /** GET /v1/projects/archived — list archived projects */
-  archived: '/v1/projects/archived',
-  /** PUT /v1/projects/edit/{projectId} */
-  edit: (projectId: string) => `/v1/projects/edit/${projectId}`,
-  /** DELETE /v1/projects/{projectId} — soft-delete / archive */
-  archive: (projectId: string) => `/v1/projects/${projectId}`,
-  /** POST /v1/projects/{projectId}/restore */
-  restore: (projectId: string) => `/v1/projects/${projectId}/restore`,
-  /** GET /v1/projects/{projectId} — single project detail */
-  detail: (projectId: string) => `/v1/projects/${projectId}`,
-} as const;
 
 // ── Entity types ───────────────────────────────────────────────────────────────
 

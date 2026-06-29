@@ -28,6 +28,8 @@ const configs = import.meta.glob('../../packages/*/plugin.config.json', { eager:
       version?: string;
       description?: string;
       author?: string;
+      /** 'dev' = only register in development (import.meta.env.DEV). Omit for all envs. */
+      env?: 'dev';
       // Federation sidebar fields (§6 of sidebar-shell-migration spec)
       appearInSidebar?: boolean;
       sidebarLabel?: string;
@@ -82,6 +84,7 @@ export function registerPlugins(registry: PluginRegistry): void {
     };
 
     if (disabled.has(config.id)) continue; // skipped via VITE_CANVAS_DISABLED_PLUGINS
+    if (cfg.env === 'dev' && !import.meta.env.DEV) continue; // dev-only fixture
 
     registry.registerStatic(config, plugin);
   }

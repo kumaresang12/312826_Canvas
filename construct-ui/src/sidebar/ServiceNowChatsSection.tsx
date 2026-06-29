@@ -1,27 +1,29 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { SidebarSection } from '@riai/canvas-ui';
-import { useSidebarData, useSidebarActions } from '../../../sidebar';
-import { ChatItem } from './ChatItem';
+import { useSidebarData, useSidebarActions } from '@riai/canvas-shell/sidebar';
+import { ChatItem } from '@riai/canvas-shell';
+import { selectServiceNowChats } from './selectors';
 
-export const CollabChatsSection: React.FC = () => {
-  const { collabChats, isLoading, errors } = useSidebarData();
+export const ServiceNowChatsSection: React.FC = () => {
+  const { allChats, isLoading, errors } = useSidebarData();
   const { renameChat, deleteChat } = useSidebarActions();
+  const chats = useMemo(() => selectServiceNowChats(allChats), [allChats]);
 
   // Hide when there's no data AND no error — never hide if the fetch failed
-  if (!isLoading.chats && collabChats.length === 0 && !errors.chats) return null;
+  if (!isLoading.chats && chats.length === 0 && !errors.chats) return null;
 
   return (
-    <SidebarSection title="Collab Chats" defaultOpen>
+    <SidebarSection title="ServiceNow Chats" defaultOpen>
       {isLoading.chats && (
         <div className="canvas-sidebar-skeleton-row">
           <div className="canvas-sidebar-skeleton-icon" />
-          <div className="canvas-sidebar-skeleton-text" style={{ width: '60%' }} />
+          <div className="canvas-sidebar-skeleton-text" style={{ width: '65%' }} />
         </div>
       )}
       {!isLoading.chats && errors.chats && (
         <p className="canvas-sidebar__empty">Failed to fetch</p>
       )}
-      {collabChats.map((chat) => (
+      {chats.map((chat) => (
         <ChatItem
           key={chat.chat_id}
           chat={chat}

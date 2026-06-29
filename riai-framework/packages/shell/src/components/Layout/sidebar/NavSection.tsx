@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { pluginRegistry } from '../../../services/PluginRegistry';
+import React, { useMemo } from 'react';
+import { usePlugins } from '@riai/canvas-contracts';
 import type { LoadedPlugin } from '@riai/canvas-contracts';
 import { SidebarNavItem } from '../SidebarNavItem';
 
@@ -9,11 +9,21 @@ interface NavItem {
   icon?: string;
 }
 
+type LoadedWithManifest = LoadedPlugin & {
+  module: NonNullable<LoadedPlugin['module']> & {
+    routeManifest: NonNullable<NonNullable<LoadedPlugin['module']>['routeManifest']>;
+  };
+};
+
+function hasManifest(p: LoadedPlugin): p is LoadedWithManifest {
+  return p.isLoaded && !!p.module?.routeManifest;
+}
+
 function buildNavItems(plugins: LoadedPlugin[]): NavItem[] {
   return plugins
-    .filter((p) => p.isLoaded && p.module?.routeManifest)
+    .filter(hasManifest)
     .flatMap((p) =>
-      p.module!.routeManifest!.routes
+      p.module.routeManifest.routes
         .filter((r) => !r.bypassLayout && r.navLabel)
         .map((r) => ({ path: r.path, label: r.navLabel!, icon: r.navIcon })),
     );
@@ -24,14 +34,8 @@ function buildNavItems(plugins: LoadedPlugin[]): NavItem[] {
  * that have a navLabel. Extracted from Sidebar.tsx so the orchestrator can compose it.
  */
 export const NavSection: React.FC = () => {
-  const [navItems, setNavItems] = useState<NavItem[]>(() =>
-    buildNavItems(pluginRegistry.getAllPlugins()),
-  );
-
-  useEffect(
-    () => pluginRegistry.onChange(() => setNavItems(buildNavItems(pluginRegistry.getAllPlugins()))),
-    [],
-  );
+  const plugins = usePlugins();
+  const navItems = useMemo(() => buildNavItems(plugins), [plugins]);
 
   if (navItems.length === 0) return null;
 

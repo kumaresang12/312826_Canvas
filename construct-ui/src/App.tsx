@@ -25,6 +25,19 @@ const sidebarAdapter = new RiaiSidebarAdapter(
   import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL ?? ''),
 );
 
+// Stable module-level config objects — avoid inline literals in JSX props which
+// would create new object references every render and break CanvasProvider's memoization.
+const SIDEBAR_CONFIG = {
+  adapter: sidebarAdapter,
+  sections: { favorites: false },          // favorites is a nav link in RIAI, not a data section
+} as const;
+
+const AUTH_CONFIG = {
+  autoLogin: false,
+  loginPath: '/',
+  onAuthenticated: handleAuthenticated,
+} as const;
+
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
 
 // Vite sets BASE_URL from the `base` config option (driven by VITE_BASE_PATH env var).
@@ -43,16 +56,8 @@ export function App() {
       <CanvasProvider
         branding={{ appName: 'Reinvention AI' }}
         splash={<></>}
-        auth={{
-          autoLogin: false,
-          loginPath: '/',
-          onAuthenticated: handleAuthenticated,
-        }}
-        sidebar={{
-          adapter: sidebarAdapter,
-          // Favorites is a nav link in RIAI, not a separate data section
-          sections: { favorites: false },
-        }}
+        auth={AUTH_CONFIG}
+        sidebar={SIDEBAR_CONFIG}
       >
         <CanvasAuthBridge />
         <BrowserRouter basename={routerBasename}>

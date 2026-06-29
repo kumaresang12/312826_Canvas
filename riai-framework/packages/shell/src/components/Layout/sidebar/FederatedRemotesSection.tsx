@@ -14,7 +14,8 @@ export const FederatedRemotesSection: React.FC = () => {
   return (
     <SidebarSection title={label} defaultOpen>
       {items.map((item) => (
-        <SidebarNavItem key={item.path} to={item.path} label={item.label} icon={item.icon} />
+        // Use id as key — path is not guaranteed unique if two remotes share a base href
+        <SidebarNavItem key={item.id ?? item.path} to={item.path} label={item.label} icon={item.icon} />
       ))}
     </SidebarSection>
   );

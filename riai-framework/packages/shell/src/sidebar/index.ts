@@ -14,9 +14,6 @@ export type { SidebarDataContextValue, SidebarLoadingState, SidebarErrorState, S
 export { useSidebarData } from './useSidebarData';
 export { useSidebarActions } from './useSidebarActions';
 export {
-  selectRecentChats,
-  selectServiceNowChats,
-  selectCollabChats,
   selectFavoritedProjectIds,
   selectFavoritedChatIds,
   isProjectOwner,

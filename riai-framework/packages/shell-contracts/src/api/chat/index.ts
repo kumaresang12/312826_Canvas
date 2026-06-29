@@ -1,22 +1,9 @@
 /**
- * @riai/canvas-contracts — Chat API domain
+ * @riai/canvas-contracts — Chat API domain types.
  *
- * Types and route constants for the RIAI chat-sessions API.
- * Import these in adapters and API clients rather than hard-coding strings.
+ * Route constants (CHAT_ROUTES etc.) live in @riai/canvas-shell — BFF routing
+ * is a shell concern, not an interface contract. Import them from the shell package.
  */
-
-// ── Route constants ────────────────────────────────────────────────────────────
-
-export const CHAT_ROUTES = {
-  /** GET /v1/chat-sessions — list all user chat sessions */
-  list: '/v1/chat-sessions',
-  /** POST /v1/chat-sessions — create a new chat session */
-  create: '/v1/chat-sessions',
-  /** PUT /v1/chat-sessions/rename/{chatId} */
-  rename: (chatId: string) => `/v1/chat-sessions/rename/${chatId}`,
-  /** DELETE /v1/chat-sessions/{chatId} — soft-delete */
-  delete: (chatId: string) => `/v1/chat-sessions/${chatId}`,
-} as const;
 
 // ── Entity types ───────────────────────────────────────────────────────────────
 

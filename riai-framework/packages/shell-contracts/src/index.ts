@@ -5,16 +5,13 @@ export type { RuntimeConfig, GetConfig } from './config';
 export type { TenantContextValue } from './tenant';
 
 // ── API domain types ───────────────────────────────────────────────────────────
-// These are entity types and route constants for the RIAI backend API.
-// Import from the specific domain module for better tree-shaking and discoverability:
-//   import type { ChatEntry, CHAT_ROUTES } from '@riai/canvas-contracts/api/chat'
-// Or import from the root for convenience:
+// Entity types for the RIAI backend API. Import from the domain subpath for
+// tree-shaking: import type { ChatEntry } from '@riai/canvas-contracts/api/chat'
+// Route constants (CHAT_ROUTES etc.) live in @riai/canvas-shell — BFF routing
+// is a shell concern, not an interface contract.
 export type { ChatEntry, CreateChatPayload, CreateChatResponse, RenameChatPayload } from './api/chat';
-export { CHAT_ROUTES } from './api/chat';
 export type { ProjectEntry, ProjectTeamMember, ProjectChatRef, UpdateProjectPayload } from './api/project';
-export { PROJECT_ROUTES } from './api/project';
 export type { FavoriteEntry, ToggleFavoritePayload } from './api/favorites';
-export { FAVORITES_ROUTES } from './api/favorites';
 
 // ── Sidebar ────────────────────────────────────────────────────────────────────
 export type { SidebarDataAdapter } from './sidebar/adapter';

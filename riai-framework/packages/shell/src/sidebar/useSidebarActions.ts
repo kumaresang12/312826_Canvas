@@ -37,8 +37,9 @@ export function useSidebarActions() {
   }
 
   async function renameChat(chatId: string, title: string): Promise<void> {
+    if (!adapter) throw new Error('No sidebar adapter configured');
     const trimmed = title.trim();
-    if (!trimmed || !adapter) return;
+    if (!trimmed) return;
     setIsRenamingChat(true);
     try {
       await adapter.renameChat(chatId, trimmed);
@@ -60,8 +61,9 @@ export function useSidebarActions() {
   }
 
   async function renameProject(projectId: string, name: string): Promise<void> {
+    if (!adapter) throw new Error('No sidebar adapter configured');
     const trimmed = name.trim();
-    if (!trimmed || !adapter) return;
+    if (!trimmed) return;
     setIsRenamingProject(true);
     try {
       await adapter.renameProject(projectId, trimmed);

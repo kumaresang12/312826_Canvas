@@ -5,8 +5,8 @@
 // default home/profile/404 and owns the whole path space. Because it's a single mounted
 // component, the legacy app's providers (Auth/Projects/Theme) persist across navigation.
 //
-// `bypassLayout: true` — the legacy app brings its OWN chrome (sidebar/header via its old
-// Layout), so we don't render the Canvas shell chrome on top.
+// bypassLayout is false when VITE_NEW_SIDEBAR !== 'false' — shell owns chrome.
+// Set VITE_NEW_SIDEBAR=false to roll back to legacy chrome (bypassLayout: true).
 //
 // LegacyApp is React.lazy so the (heavy) legacy bundle is code-split and only fetched when
 // a legacy route is actually visited — not at boot.
@@ -29,7 +29,7 @@ const legacyPlugin: PluginModule = {
     routes: [{
       path: '*',
       component: LegacyApp,
-      bypassLayout: false,
+      bypassLayout: import.meta.env.VITE_NEW_SIDEBAR === 'false',
     }],
   },
 };

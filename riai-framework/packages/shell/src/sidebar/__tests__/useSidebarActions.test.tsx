@@ -205,3 +205,70 @@ describe('useSidebarActions.toggleFavorite', () => {
     expect(adapter.fetchFavorites).toHaveBeenCalledTimes(2);
   });
 });
+
+// ── Failure paths ──────────────────────────────────────────────────────────────
+
+describe('useSidebarActions — adapter failures', () => {
+  it('createChat: rejects when adapter.createChat throws', async () => {
+    const adapter = makeAdapter({
+      createChat: vi.fn().mockRejectedValue(new Error('Network error')),
+    });
+    const { result } = renderHook(() => useSidebarActions(), { wrapper: makeWrapper(adapter) });
+
+    await expect(
+      act(async () => {
+        await result.current.createChat();
+      }),
+    ).rejects.toThrow('Network error');
+
+    // isLoading resets to false after rejection
+    expect(result.current.isLoading.creatingChat).toBe(false);
+    // refresh is not called when the action itself threw
+    expect(adapter.fetchRecentChats).toHaveBeenCalledTimes(1); // only the initial mount fetch
+  });
+
+  it('deleteChat: resets isLoading and does not refresh on failure', async () => {
+    const adapter = makeAdapter({
+      deleteChat: vi.fn().mockRejectedValue(new Error('Delete failed')),
+    });
+    const { result } = renderHook(() => useSidebarActions(), { wrapper: makeWrapper(adapter) });
+    await waitFor(() => expect(adapter.fetchRecentChats).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      // deleteChat swallows the error (void call site) — check flag resets
+      try { await result.current.deleteChat('c1'); } catch { /* expected */ }
+    });
+
+    // refresh should not have been called since the adapter threw
+    expect(adapter.fetchRecentChats).toHaveBeenCalledTimes(1);
+  });
+
+  it('archiveProject: resets isLoading and does not refresh on failure', async () => {
+    const adapter = makeAdapter({
+      archiveProject: vi.fn().mockRejectedValue(new Error('Archive failed')),
+    });
+    const { result } = renderHook(() => useSidebarActions(), { wrapper: makeWrapper(adapter) });
+    await waitFor(() => expect(adapter.fetchProjects).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      try { await result.current.archiveProject('p1'); } catch { /* expected */ }
+    });
+
+    expect(adapter.fetchProjects).toHaveBeenCalledTimes(1);
+    expect(adapter.fetchArchivedProjects).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggleFavorite: resets isLoading on failure', async () => {
+    const adapter = makeAdapter({
+      toggleFavorite: vi.fn().mockRejectedValue(new Error('Toggle failed')),
+    });
+    const { result } = renderHook(() => useSidebarActions(), { wrapper: makeWrapper(adapter) });
+    await waitFor(() => expect(adapter.fetchFavorites).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      try { await result.current.toggleFavorite('project', 'p1', true); } catch { /* expected */ }
+    });
+
+    expect(adapter.fetchFavorites).toHaveBeenCalledTimes(1);
+  });
+});

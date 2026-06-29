@@ -78,76 +78,90 @@ export const SidebarDataProvider: React.FC<{
   const [archivedProjects, setArchivedProjects] = useState<ProjectEntry[]>([]);
   const [favorites, setFavorites] = useState<FavoriteEntry[]>([]);
 
-  const [loadingChats, setLoadingChats] = useState(false);
-  const [loadingProjects, setLoadingProjects] = useState(false);
-  const [loadingArchived, setLoadingArchived] = useState(false);
-  const [loadingFavorites, setLoadingFavorites] = useState(false);
+  // Start in loading state when an adapter is present so sections show a
+  // spinner instead of "No items" during the auth→fetch round-trip.
+  const [loadingChats, setLoadingChats] = useState(!!adapter);
+  const [loadingProjects, setLoadingProjects] = useState(!!adapter);
+  const [loadingArchived, setLoadingArchived] = useState(!!adapter);
+  const [loadingFavorites, setLoadingFavorites] = useState(!!adapter);
 
   const [errorChats, setErrorChats] = useState<string | null>(null);
   const [errorProjects, setErrorProjects] = useState<string | null>(null);
   const [errorArchived, setErrorArchived] = useState<string | null>(null);
   const [errorFavorites, setErrorFavorites] = useState<string | null>(null);
 
-  const loadChats = useCallback(async () => {
+  // Each loadX accepts an optional isCancelled guard. When called from the
+  // useEffect below, the guard prevents a stale in-flight fetch from calling
+  // setState after the adapter or user has changed. When called from refresh
+  // (user-triggered), the default () => false means setState always fires.
+  const loadChats = useCallback(async (isCancelled: () => boolean = () => false) => {
     if (!adapter || !user) return;
     setLoadingChats(true);
     setErrorChats(null);
     try {
-      setAllChats(await adapter.fetchRecentChats());
+      const data = await adapter.fetchRecentChats();
+      if (!isCancelled()) setAllChats(data);
     } catch (err) {
-      setErrorChats(err instanceof Error ? err.message : 'Failed to load chats');
+      if (!isCancelled()) setErrorChats(err instanceof Error ? err.message : 'Failed to load chats');
     } finally {
-      setLoadingChats(false);
+      if (!isCancelled()) setLoadingChats(false);
     }
   }, [adapter, user]);
 
-  const loadProjects = useCallback(async () => {
+  const loadProjects = useCallback(async (isCancelled: () => boolean = () => false) => {
     if (!adapter || !user) return;
     setLoadingProjects(true);
     setErrorProjects(null);
     try {
-      setProjects(await adapter.fetchProjects());
+      const data = await adapter.fetchProjects();
+      if (!isCancelled()) setProjects(data);
     } catch (err) {
-      setErrorProjects(err instanceof Error ? err.message : 'Failed to load projects');
+      if (!isCancelled()) setErrorProjects(err instanceof Error ? err.message : 'Failed to load projects');
     } finally {
-      setLoadingProjects(false);
+      if (!isCancelled()) setLoadingProjects(false);
     }
   }, [adapter, user]);
 
-  const loadArchived = useCallback(async () => {
+  const loadArchived = useCallback(async (isCancelled: () => boolean = () => false) => {
     if (!adapter || !user) return;
     setLoadingArchived(true);
     setErrorArchived(null);
     try {
-      setArchivedProjects(await adapter.fetchArchivedProjects());
+      const data = await adapter.fetchArchivedProjects();
+      if (!isCancelled()) setArchivedProjects(data);
     } catch (err) {
-      setErrorArchived(err instanceof Error ? err.message : 'Failed to load archived projects');
+      if (!isCancelled()) setErrorArchived(err instanceof Error ? err.message : 'Failed to load archived projects');
     } finally {
-      setLoadingArchived(false);
+      if (!isCancelled()) setLoadingArchived(false);
     }
   }, [adapter, user]);
 
-  const loadFavorites = useCallback(async () => {
+  const loadFavorites = useCallback(async (isCancelled: () => boolean = () => false) => {
     if (!adapter || !user) return;
     setLoadingFavorites(true);
     setErrorFavorites(null);
     try {
-      setFavorites(await adapter.fetchFavorites());
+      const data = await adapter.fetchFavorites();
+      if (!isCancelled()) setFavorites(data);
     } catch (err) {
-      setErrorFavorites(err instanceof Error ? err.message : 'Failed to load favorites');
+      if (!isCancelled()) setErrorFavorites(err instanceof Error ? err.message : 'Failed to load favorites');
     } finally {
-      setLoadingFavorites(false);
+      if (!isCancelled()) setLoadingFavorites(false);
     }
   }, [adapter, user]);
 
   // Fetch all data when user authenticates or adapter changes.
-  // Archived projects also load on mount so the archive section works immediately.
+  // The cleanup sets cancelled=true so any in-flight setState calls from the
+  // previous render cycle are silently dropped rather than clobbering new results.
   useEffect(() => {
     if (!adapter || !user) return;
-    void loadChats();
-    void loadProjects();
-    void loadArchived();
-    void loadFavorites();
+    let cancelled = false;
+    const isCancelled = () => cancelled;
+    void loadChats(isCancelled);
+    void loadProjects(isCancelled);
+    void loadArchived(isCancelled);
+    void loadFavorites(isCancelled);
+    return () => { cancelled = true; };
   }, [adapter, user, loadChats, loadProjects, loadArchived, loadFavorites]);
 
   const value = useMemo<SidebarDataContextValue>(

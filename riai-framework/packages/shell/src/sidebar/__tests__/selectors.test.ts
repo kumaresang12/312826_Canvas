@@ -1,30 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import type { ChatEntry, FavoriteEntry, ProjectEntry } from '@riai/canvas-contracts';
+import type { FavoriteEntry, ProjectEntry } from '@riai/canvas-contracts';
 import {
   isProjectEditable,
   isProjectOwner,
-  selectCollabChats,
   selectFavoritedChatIds,
   selectFavoritedProjectIds,
-  selectRecentChats,
-  selectServiceNowChats,
 } from '../selectors';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
-
-function makeChat(overrides: Partial<ChatEntry> = {}): ChatEntry {
-  return {
-    chat_id: 'chat-1',
-    project_id: null,
-    title: 'Test chat',
-    created_from: null,
-    type: null,
-    journey_ids: [],
-    created_at: '2026-01-01T00:00:00Z',
-    last_activity_at: '2026-01-01T00:00:00Z',
-    ...overrides,
-  };
-}
 
 function makeProject(overrides: Partial<ProjectEntry> = {}): ProjectEntry {
   return {
@@ -46,70 +29,6 @@ function makeFavorite(overrides: Partial<FavoriteEntry> = {}): FavoriteEntry {
     ...overrides,
   };
 }
-
-// ── selectRecentChats ──────────────────────────────────────────────────────────
-
-describe('selectRecentChats', () => {
-  it('includes regular chats (created_from null, type null)', () => {
-    const chat = makeChat();
-    expect(selectRecentChats([chat])).toHaveLength(1);
-  });
-
-  it('excludes worklist chats', () => {
-    const chat = makeChat({ created_from: 'worklist' });
-    expect(selectRecentChats([chat])).toHaveLength(0);
-  });
-
-  it('excludes servicenow_remediate chats', () => {
-    const chat = makeChat({ created_from: 'servicenow_remediate' });
-    expect(selectRecentChats([chat])).toHaveLength(0);
-  });
-
-  it('excludes collab chats', () => {
-    const chat = makeChat({ type: 'collab-chat' });
-    expect(selectRecentChats([chat])).toHaveLength(0);
-  });
-
-  it('returns empty array for empty input', () => {
-    expect(selectRecentChats([])).toHaveLength(0);
-  });
-});
-
-// ── selectServiceNowChats ──────────────────────────────────────────────────────
-
-describe('selectServiceNowChats', () => {
-  it('includes servicenow_remediate chats that are not collab', () => {
-    const chat = makeChat({ created_from: 'servicenow_remediate' });
-    expect(selectServiceNowChats([chat])).toHaveLength(1);
-  });
-
-  it('excludes regular chats', () => {
-    expect(selectServiceNowChats([makeChat()])).toHaveLength(0);
-  });
-
-  it('excludes servicenow chats that are also collab-chat type', () => {
-    const chat = makeChat({ created_from: 'servicenow_remediate', type: 'collab-chat' });
-    expect(selectServiceNowChats([chat])).toHaveLength(0);
-  });
-});
-
-// ── selectCollabChats ──────────────────────────────────────────────────────────
-
-describe('selectCollabChats', () => {
-  it('includes collab-chat type chats', () => {
-    const chat = makeChat({ type: 'collab-chat' });
-    expect(selectCollabChats([chat])).toHaveLength(1);
-  });
-
-  it('includes collab-chat regardless of created_from', () => {
-    const chat = makeChat({ type: 'collab-chat', created_from: 'servicenow_remediate' });
-    expect(selectCollabChats([chat])).toHaveLength(1);
-  });
-
-  it('excludes regular chats', () => {
-    expect(selectCollabChats([makeChat()])).toHaveLength(0);
-  });
-});
 
 // ── selectFavoritedProjectIds ──────────────────────────────────────────────────
 

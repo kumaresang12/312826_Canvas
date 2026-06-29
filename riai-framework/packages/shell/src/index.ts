@@ -14,6 +14,11 @@
  * This barrel re-exports useAuth for shell-internal use only.
  */
 
+// BFF route constants — import these in adapters rather than hard-coding paths.
+// Route constants belong in the shell (not contracts) because BFF routing is a
+// shell concern; the adapter interface in @riai/canvas-contracts is path-agnostic.
+export { CHAT_ROUTES, PROJECT_ROUTES, FAVORITES_ROUTES } from './api/routes';
+
 // Host app API — wire up your Canvas shell in App.tsx
 export { AppRoutes } from './router/routes';
 export type { AppRoutesProps } from './router/routes';
@@ -60,9 +65,6 @@ export { useSidebarActions } from './sidebar';
 export { useFederatedSidebar } from './sidebar';
 export type { FederatedSidebarItem } from './sidebar';
 export {
-  selectRecentChats,
-  selectServiceNowChats,
-  selectCollabChats,
   selectFavoritedProjectIds,
   selectFavoritedChatIds,
   isProjectOwner,
@@ -71,11 +73,12 @@ export {
 
 // Default sidebar section components — consume these directly or build custom sections
 // using the headless hooks (useSidebarData, useSidebarActions) above.
+// Product-specific sections (e.g. ServiceNow, Collab) are not exported from the framework.
+export { ChatItem } from './components/Layout/sidebar/ChatItem';
 export { NavSection } from './components/Layout/sidebar/NavSection';
 export { RecentChatsSection } from './components/Layout/sidebar/RecentChatsSection';
-export { ServiceNowChatsSection } from './components/Layout/sidebar/ServiceNowChatsSection';
-export { CollabChatsSection } from './components/Layout/sidebar/CollabChatsSection';
 export { FavoritesSection } from './components/Layout/sidebar/FavoritesSection';
+export type { FavoritesSectionProps } from './components/Layout/sidebar/FavoritesSection';
 export { ProjectsSection } from './components/Layout/sidebar/ProjectsSection';
 export { ArchivedSection } from './components/Layout/sidebar/ArchivedSection';
 export { FederatedRemotesSection } from './components/Layout/sidebar/FederatedRemotesSection';

@@ -14,6 +14,10 @@
       "@riai/canvas-shell": ["./src/index.ts"],
       "@riai/canvas-ui": ["../ui/src/index.ts"],
       "@riai/canvas-contracts": ["../shell-contracts/src/index.ts"],
+      "@riai/canvas-contracts/sidebar": ["../shell-contracts/src/sidebar/index.ts"],
+      "@riai/canvas-contracts/api/chat": ["../shell-contracts/src/api/chat/index.ts"],
+      "@riai/canvas-contracts/api/project": ["../shell-contracts/src/api/project/index.ts"],
+      "@riai/canvas-contracts/api/favorites": ["../shell-contracts/src/api/favorites/index.ts"],
       "@riai/canvas-example-plugin": ["../plugins/hello-world-plugin/src/index.tsx"],
       "@riai/canvas-kitchen-sink": ["../plugins/kitchen-sink-plugin/src/index.tsx"]
     }

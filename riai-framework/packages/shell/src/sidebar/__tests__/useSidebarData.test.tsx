@@ -54,7 +54,7 @@ describe('useSidebarData — no adapter', () => {
 
   it('returns empty arrays and isLoading false when no adapter', () => {
     const { result } = renderHook(() => useSidebarData(), { wrapper: makeWrapper() });
-    expect(result.current.recentChats).toHaveLength(0);
+    expect(result.current.allChats).toHaveLength(0);
     expect(result.current.projects).toHaveLength(0);
     expect(result.current.archivedProjects).toHaveLength(0);
     expect(result.current.favorites).toHaveLength(0);
@@ -93,23 +93,15 @@ describe('useSidebarData — with adapter', () => {
     });
   });
 
-  it('separates chats into recentChats, serviceNowChats, collabChats and hides worklist', async () => {
+  it('exposes allChats containing all fetched chats (including worklist, ServiceNow, Collab)', async () => {
     const { result } = renderHook(() => useSidebarData(), { wrapper: makeWrapper({ adapter }) });
-    await waitFor(() => expect(result.current.recentChats).toHaveLength(1));
+    await waitFor(() => expect(result.current.allChats).toHaveLength(4));
 
-    expect(result.current.recentChats[0].chat_id).toBe('c1');
-    expect(result.current.serviceNowChats).toHaveLength(1);
-    expect(result.current.serviceNowChats[0].chat_id).toBe('c2');
-    expect(result.current.collabChats).toHaveLength(1);
-    expect(result.current.collabChats[0].chat_id).toBe('c3');
-
-    // worklist chat hidden from all sections
-    const allVisible = [
-      ...result.current.recentChats,
-      ...result.current.serviceNowChats,
-      ...result.current.collabChats,
-    ];
-    expect(allVisible.some((c) => c.chat_id === 'c4')).toBe(false);
+    const ids = result.current.allChats.map((c) => c.chat_id);
+    expect(ids).toContain('c1');
+    expect(ids).toContain('c2');
+    expect(ids).toContain('c3');
+    expect(ids).toContain('c4');
   });
 
   it('returns projects list', async () => {
@@ -172,7 +164,7 @@ describe('useSidebarData — error handling', () => {
     });
     const { result } = renderHook(() => useSidebarData(), { wrapper: makeWrapper({ adapter }) });
     await waitFor(() => expect(result.current.errors.chats).toBe('Network failure'));
-    expect(result.current.recentChats).toHaveLength(0);
+    expect(result.current.allChats).toHaveLength(0);
   });
 
   it('falls back to generic message for non-Error rejections', async () => {

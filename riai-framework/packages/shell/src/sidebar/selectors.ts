@@ -1,26 +1,4 @@
-import type { ChatEntry, FavoriteEntry, ProjectEntry } from '@riai/canvas-contracts';
-
-/** Chats shown in the "Recent Chats" section — excludes worklist, AMS, and collab. */
-export function selectRecentChats(chats: ChatEntry[]): ChatEntry[] {
-  return chats.filter(
-    (c) =>
-      c.created_from !== 'worklist' &&
-      c.created_from !== 'servicenow_remediate' &&
-      c.type !== 'collab-chat',
-  );
-}
-
-/** Chats shown in the "ServiceNow Chats" section. */
-export function selectServiceNowChats(chats: ChatEntry[]): ChatEntry[] {
-  return chats.filter(
-    (c) => c.created_from === 'servicenow_remediate' && c.type !== 'collab-chat',
-  );
-}
-
-/** Chats shown in the "Collab Chats" section. */
-export function selectCollabChats(chats: ChatEntry[]): ChatEntry[] {
-  return chats.filter((c) => c.type === 'collab-chat');
-}
+import type { FavoriteEntry, ProjectEntry } from '@riai/canvas-contracts';
 
 /** Set of favorited project IDs for O(1) lookup. */
 export function selectFavoritedProjectIds(favorites: FavoriteEntry[]): Set<string> {

@@ -180,6 +180,11 @@ export const CanvasProvider: React.FC<{
   const [adapter, setAdapterState] = useState<AuthAdapter | null>(null);
   const resolvedFlags = useMemo(() => ({ ...envFlags(), ...(flags ?? {}) }), [flags]);
   const authConfig = useMemo<AuthConfig>(() => ({ ...DEFAULT_AUTH_CONFIG, ...auth }), [auth]);
+  // Stabilize the sidebar config object so SidebarDataProvider doesn't re-fetch
+  // when the host app passes an inline object literal. The adapter instance is the
+  // meaningful identity — sections are static config that don't drive re-fetches.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sidebarConfig = useMemo(() => sidebar, [sidebar?.adapter]);
 
   useEffect(() => {
     let mounted = true;
@@ -203,7 +208,7 @@ export const CanvasProvider: React.FC<{
             <PluginRegistryProvider>
               <ToastProvider>
                 <InitGate init={init} splash={splashNode}>
-                  <SidebarDataProvider config={sidebar}>
+                  <SidebarDataProvider config={sidebarConfig}>
                     {children}
                   </SidebarDataProvider>
                 </InitGate>

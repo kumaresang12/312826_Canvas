@@ -23,8 +23,12 @@ import { LegacyRoutes } from './LegacyRoutes';
 import '@/monaco-env';
 import '@/styles/index.scss';
 
+// New sidebar is active by default (VITE_NEW_SIDEBAR unset or any value other than 'false').
+// Set VITE_NEW_SIDEBAR=false to roll back to the legacy chrome — e.g. on a visual regression.
+const hideLegacyChrome = import.meta.env.VITE_NEW_SIDEBAR !== 'false';
+
 export const LegacyApp: React.FC = () => (
-  <LegacyChromeProvider value={{ hideLegacyChrome: true }}>
+  <LegacyChromeProvider value={{ hideLegacyChrome }}>
     <ThemeProvider initialTenant="default" initialMode="light">
       <AuthProvider>
         <ProjectsProvider>

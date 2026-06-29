@@ -443,6 +443,14 @@
   color: var(--color-text-primary);
   font-weight: 500;
 }
+.canvas-sidebar-list-item--muted {
+  opacity: 0.55;
+  cursor: default;
+}
+.canvas-sidebar-list-item--muted:hover {
+  background: transparent;
+  color: var(--color-text-secondary);
+}
 .canvas-sidebar-list-item__icon {
   flex-shrink: 0;
   width: 16px;

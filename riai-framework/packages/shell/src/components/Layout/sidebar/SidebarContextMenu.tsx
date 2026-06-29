@@ -19,22 +19,26 @@ export interface SidebarContextMenuProps {
  */
 export const SidebarContextMenu: React.FC<SidebarContextMenuProps> = ({ items, onClose }) => {
   const ref = useRef<HTMLDivElement>(null);
+  // Keep a ref to onClose so the mousedown listener never needs to be
+  // re-registered when the caller re-renders with a new inline arrow function.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; });
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) {
-        onClose();
+        onCloseRef.current();
       }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, [onClose]);
+  }, []); // empty — ref keeps the callback fresh without re-registering the listener
 
   return (
     <div className="sidebar-context-menu" ref={ref} role="menu">
-      {items.map((item, i) => (
+      {items.map((item) => (
         <button
-          key={i}
+          key={item.label}
           type="button"
           role="menuitem"
           className={[

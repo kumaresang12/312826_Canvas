@@ -21,7 +21,8 @@ export const ArchivedSection: React.FC = () => {
       )}
       {archivedProjects.map((project) => {
         const isMenuOpen = menuOpenId === project.project_id;
-        const menuItems: ContextMenuItem[] = canRestoreProject(project.project_id)
+        const isOwner = canRestoreProject(project.project_id);
+        const menuItems: ContextMenuItem[] = isOwner
           ? [{ label: 'Restore', onClick: () => void restoreProject(project.project_id) }]
           : [];
 
@@ -30,6 +31,7 @@ export const ArchivedSection: React.FC = () => {
             key={project.project_id}
             icon={<FolderIcon size={14} />}
             label={project.project_name}
+            muted={!isOwner}
             menuOpen={isMenuOpen}
             trailing={
               menuItems.length > 0 ? (

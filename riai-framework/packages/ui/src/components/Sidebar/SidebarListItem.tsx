@@ -13,6 +13,8 @@ export interface SidebarListItemProps {
   trailing?: React.ReactNode;
   /** Force trailing to stay visible (use when context menu is open). */
   menuOpen?: boolean;
+  /** Visually de-emphasises the item — use for read-only or non-actionable entries. */
+  muted?: boolean;
   onClick?: () => void;
   className?: string;
 }
@@ -31,6 +33,7 @@ export const SidebarListItem: React.FC<SidebarListItemProps> = ({
   indent,
   trailing,
   menuOpen,
+  muted,
   onClick,
   className = '',
 }) => {
@@ -39,6 +42,7 @@ export const SidebarListItem: React.FC<SidebarListItemProps> = ({
     isActive ? 'canvas-sidebar-list-item--active' : '',
     indent ? 'canvas-sidebar-list-item--indented' : '',
     menuOpen ? 'canvas-sidebar-list-item--menu-open' : '',
+    muted ? 'canvas-sidebar-list-item--muted' : '',
     className,
   ]
     .filter(Boolean)
@@ -49,9 +53,14 @@ export const SidebarListItem: React.FC<SidebarListItemProps> = ({
       {icon && <span className="canvas-sidebar-list-item__icon">{icon}</span>}
       <span className="canvas-sidebar-list-item__label">{label}</span>
       {trailing && (
+        // onMouseDown+preventDefault stops the outer button's click from firing
+        // before the trailing element's own click handler (e.g. a context menu trigger).
+        // Using mousedown instead of click also works correctly for keyboard users since
+        // keyboard activation goes through the nested button directly, not the outer one.
         <span
           className="canvas-sidebar-list-item__trailing"
-          onClick={(e) => e.stopPropagation()}
+          role="presentation"
+          onMouseDown={(e) => e.preventDefault()}
         >
           {trailing}
         </span>

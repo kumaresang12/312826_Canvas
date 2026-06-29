@@ -1,17 +1,8 @@
 /**
- * @riai/canvas-contracts — Favorites API domain
+ * @riai/canvas-contracts — Favorites API domain types.
  *
- * Types and route constants for the RIAI favorites API.
+ * Route constants live in @riai/canvas-shell (BFF routing is a shell concern).
  */
-
-// ── Route constants ────────────────────────────────────────────────────────────
-
-export const FAVORITES_ROUTES = {
-  /** GET /v1/favorites — list all favorited entities for the current user */
-  list: '/v1/favorites',
-  /** POST /v1/favorites — add or remove a favorite (flag=true adds, false removes) */
-  toggle: '/v1/favorites',
-} as const;
 
 // ── Entity types ───────────────────────────────────────────────────────────────
 

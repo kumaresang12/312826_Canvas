@@ -7,8 +7,6 @@ import type { SidebarDataAdapter } from './adapter';
 export type SidebarSectionKey =
   | 'nav'              // plugin-registry nav links — always visible, cannot be hidden
   | 'recentChats'
-  | 'serviceNowChats'
-  | 'collabChats'
   | 'projects'
   | 'favorites'
   | 'archived'
@@ -39,12 +37,13 @@ export interface SidebarConfig {
    * Defaults:
    *   nav              true
    *   recentChats      true (hidden when no adapter)
-   *   serviceNowChats  true (hidden when no adapter)
-   *   collabChats      true (hidden when no adapter)
    *   projects         true (hidden when no adapter)
    *   favorites        true (hidden when no adapter)
    *   archived         false
    *   federatedRemotes true (auto-hides when no remotes configured)
+   *
+   * Product-specific sections (e.g. ServiceNow, Collab) are not part of the framework.
+   * Render them as additional children inside your custom sidebar component.
    */
   sections?: Partial<Record<SidebarSectionKey, boolean>>;
   /** Label for the federated remotes section. Default: 'Connected Apps'. */

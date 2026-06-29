@@ -4,12 +4,13 @@ import { Sidebar } from '@riai/canvas-ui';
 import {
   SidebarNavItem,
   RecentChatsSection,
-  ServiceNowChatsSection,
-  CollabChatsSection,
   ProjectsSection,
   ArchivedSection,
 } from '@riai/canvas-shell';
 import { useAuth } from '@riai/canvas-contracts';
+import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
+import { CollabChatsSection } from '../sidebar/CollabChatsSection';
+import { selectRiaiRecentChats } from '../sidebar/selectors';
 
 /**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
@@ -40,7 +41,7 @@ export const AppSidebar: React.FC = () => {
       storageKey="riai-sidebar-collapsed"
     >
       <ProjectsSection />
-      <RecentChatsSection />
+      <RecentChatsSection filter={selectRiaiRecentChats} />
       <ServiceNowChatsSection />
       <CollabChatsSection />
       <ArchivedSection />

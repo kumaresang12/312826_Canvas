@@ -1,11 +1,25 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import type { ChatEntry } from '@riai/canvas-contracts';
 import { SidebarSection, SidebarListItem, ChatIcon } from '@riai/canvas-ui';
 import { useSidebarData, useSidebarActions } from '../../../sidebar';
 import { useSidebarContext } from '../../../sidebar/SidebarDataContext';
 import { ChatItem } from './ChatItem';
 
-export const RecentChatsSection: React.FC = () => {
-  const { recentChats, isLoading, errors } = useSidebarData();
+interface Props {
+  /**
+   * Optional filter applied to `allChats` before rendering.
+   * Use this to supply product-specific chat partitioning (e.g. exclude ServiceNow chats).
+   * Default: shows all chats.
+   */
+  filter?: (chats: ChatEntry[]) => ChatEntry[];
+}
+
+export const RecentChatsSection: React.FC<Props> = ({ filter }) => {
+  const { allChats, isLoading, errors } = useSidebarData();
+  const recentChats = useMemo(
+    () => (filter ? filter(allChats) : allChats),
+    [allChats, filter],
+  );
   const { createChat, renameChat, deleteChat } = useSidebarActions();
   const { config } = useSidebarContext();
   const hasAdapter = !!config?.adapter;

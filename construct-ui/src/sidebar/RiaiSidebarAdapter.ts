@@ -2,6 +2,7 @@ import type { SidebarDataAdapter } from '@riai/canvas-contracts/sidebar';
 import type { ChatEntry } from '@riai/canvas-contracts/api/chat';
 import type { ProjectEntry } from '@riai/canvas-contracts/api/project';
 import type { FavoriteEntry } from '@riai/canvas-contracts/api/favorites';
+import { CHAT_ROUTES, PROJECT_ROUTES, FAVORITES_ROUTES } from '@riai/canvas-shell';
 
 // Raw API shapes (before mapping to framework types)
 interface ApiChatSession {
@@ -95,7 +96,7 @@ export class RiaiSidebarAdapter implements SidebarDataAdapter {
   }
 
   async fetchRecentChats(): Promise<ChatEntry[]> {
-    const data = await this.get<ApiChatSession[]>('/v1/chat-sessions');
+    const data = await this.get<ApiChatSession[]>(CHAT_ROUTES.list);
     return data.map((s) => ({
       chat_id: s.chat_id,
       project_id: s.project_id,
@@ -112,7 +113,7 @@ export class RiaiSidebarAdapter implements SidebarDataAdapter {
   }
 
   async fetchProjects(): Promise<ProjectEntry[]> {
-    const data = await this.get<ApiProjectsResponse>('/v1/projects/');
+    const data = await this.get<ApiProjectsResponse>(PROJECT_ROUTES.list);
     // Merge created_by_me + assigned_to_me and deduplicate
     const all = [...(data.created_by_me ?? []), ...(data.assigned_to_me ?? [])];
     const seen = new Set<string>();
@@ -122,12 +123,15 @@ export class RiaiSidebarAdapter implements SidebarDataAdapter {
   }
 
   async fetchArchivedProjects(): Promise<ProjectEntry[]> {
-    const data = await this.get<ApiProjectItem[]>('/v1/projects/archived');
+    const data = await this.get<ApiProjectItem[]>(PROJECT_ROUTES.archived);
     return data.map(mapProject);
   }
 
   async fetchFavorites(): Promise<FavoriteEntry[]> {
-    return this.get<FavoriteEntry[]>('/v1/favorites');
+    // The /v1/favorites response shape matches FavoriteEntry exactly:
+    //   { entity_type, project_id | null, chat_session_id | null, is_favorite }
+    // No mapping required — verify against web/src/api/favorites.ts if the shape drifts.
+    return this.get<FavoriteEntry[]>(FAVORITES_ROUTES.list);
   }
 
   async createChat(opts?: {
@@ -141,32 +145,32 @@ export class RiaiSidebarAdapter implements SidebarDataAdapter {
     if (opts?.createdFrom) body.created_from = opts.createdFrom;
     const data = await this.send<{ chat_id: string; project_id?: string | null }>(
       'POST',
-      '/v1/chat-sessions',
+      CHAT_ROUTES.create,
       body,
     );
     return { chatId: data.chat_id, projectId: data.project_id };
   }
 
   async renameChat(chatId: string, title: string): Promise<void> {
-    await this.send('PUT', `/v1/chat-sessions/rename/${chatId}`, { title });
+    await this.send('PUT', CHAT_ROUTES.rename(chatId), { title });
   }
 
   async deleteChat(chatId: string): Promise<void> {
-    await this.send('DELETE', `/v1/chat-sessions/${chatId}`);
+    await this.send('DELETE', CHAT_ROUTES.delete(chatId));
   }
 
   async renameProject(projectId: string, name: string): Promise<void> {
     // Backend expects multipart/form-data for project edits
-    await this.send('PUT', `/v1/projects/edit/${projectId}`, { project_name: name }, true);
+    await this.send('PUT', PROJECT_ROUTES.edit(projectId), { project_name: name }, true);
   }
 
   async archiveProject(projectId: string): Promise<void> {
     // DELETE soft-deletes the project (sets deleted_at)
-    await this.send('DELETE', `/v1/projects/${projectId}`);
+    await this.send('DELETE', PROJECT_ROUTES.archive(projectId));
   }
 
   async restoreProject(projectId: string): Promise<void> {
-    await this.send('POST', `/v1/projects/${projectId}/restore`);
+    await this.send('POST', PROJECT_ROUTES.restore(projectId));
   }
 
   async toggleFavorite(
@@ -174,7 +178,7 @@ export class RiaiSidebarAdapter implements SidebarDataAdapter {
     id: string,
     flag: boolean,
   ): Promise<void> {
-    await this.send('POST', '/v1/favorites', {
+    await this.send('POST', FAVORITES_ROUTES.toggle, {
       entity_type: entityType,
       ...(entityType === 'project' ? { project_id: id } : { chat_session_id: id }),
       flag,
