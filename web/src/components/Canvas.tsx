@@ -514,7 +514,6 @@ const Canvas: React.FC<CanvasProps> = ({
     (s) => s.resetActivityLogState,
   );
   const getSelectedAgent = useTabUiStore((state) => state.getSelectedAgent);
-  const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
   const createJourneyVersion = useCreateJourneyVersion();
   const deleteChatSession = useDeleteChatSession();
