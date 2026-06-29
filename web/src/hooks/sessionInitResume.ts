@@ -331,7 +331,7 @@ export async function runResumeSession(
     // the Resume banner appears in PreviewMarkdown on page reload.
     const journeyStatus = sessionResponse?.journey_status;
     const isInterrupted =
-      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed';
+      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed' || journeyStatus === 'execution_paused';
     useStepProgressStore.getState().setJourneyInterrupted(isInterrupted);
 
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.

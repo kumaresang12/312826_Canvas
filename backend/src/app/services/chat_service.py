@@ -78,11 +78,13 @@ from app.utils.keycloak import exchange_token_for_access
 logger = logging.getLogger(__name__)
 
 JOURNEY_STATUS_EXECUTION_STARTED = "execution_started"
+JOURNEY_STATUS_EXECUTION_PAUSED = "execution_paused"
 JOURNEY_STATUS_EXECUTION_COMPLETED = "execution_completed"
 JOURNEY_STATUS_EXECUTION_FAILED = "execution_failed"
 JOURNEY_STATUS_PARTIALLY_EXECUTED = "partially_executed"
 _VALID_JOURNEY_EXECUTION_STATUSES = {
     JOURNEY_STATUS_EXECUTION_STARTED,
+    JOURNEY_STATUS_EXECUTION_PAUSED,
     JOURNEY_STATUS_EXECUTION_COMPLETED,
     JOURNEY_STATUS_EXECUTION_FAILED,
 }
@@ -404,6 +406,14 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
     if name_lc == "journey_run_completed":
         return True
     if name_lc == "journey_run_failed":
+        return True
+    # Pause/resume lifecycle events must reach the frontend in real-time so the
+    # Pause/Resume button transitions immediately. Without bypassing the queue
+    # these events are held until the full formatted LLM response is produced,
+    # which means they never arrive while the stream is still open.
+    if name_lc == "journey_run_paused":
+        return True
+    if name_lc == "journey_run_resumed":
         return True
     if name_lc == "journey_started":
         return True
