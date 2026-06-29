@@ -6,6 +6,7 @@ import { getConfig } from '../config/runtime';
 import { ROUTE_PATHS } from '../router/paths';
 import { useNotificationStore } from '../stores/notificationStore';
 
+import { useLegacyChromeContext } from '../contexts/LegacyChromeContext';
 import { BackgroundGradient } from './BackgroundGradient';
 import Header from './Header';
 import { NotificationCenter } from './NotificationCenter';
@@ -45,6 +46,12 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const { logout } = useAuth();
+  const { hideLegacyChrome } = useLegacyChromeContext();
+
+  // Shell owns all chrome — drop every Layout wrapper and just render content.
+  if (hideLegacyChrome) {
+    return <Outlet />;
+  }
 
   // Public routes: Header (logo only, no right icons) + main content.
   // overflow-y-auto so content (e.g. AuthLogoutPage with min-h-screen) can scroll.

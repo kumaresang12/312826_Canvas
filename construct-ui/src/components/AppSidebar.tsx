@@ -1,17 +1,22 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sidebar } from '@riai/canvas-ui';
-import { SidebarNavItem } from '@riai/canvas-shell';
+import {
+  SidebarNavItem,
+  RecentChatsSection,
+  ServiceNowChatsSection,
+  CollabChatsSection,
+  ProjectsSection,
+  ArchivedSection,
+} from '@riai/canvas-shell';
 import { useAuth } from '@riai/canvas-contracts';
 
 /**
- * construct-ui's smart sidebar — uses the dumb @riai/canvas-ui Sidebar for the chrome
- * and wires it to real auth + router. Nav items are defined here (not driven
- * by the plugin registry, unlike the shell's default Sidebar).
+ * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
+ * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
  *
- * Extend this component as pages are migrated out of web:
- *   - Add nav items for each new route below
- *   - Add a <children> slot content for the projects/chats list (replacing web's Sidebar.tsx)
+ * Nav items intentionally avoid plugin-registry discovery: these are RIAI product
+ * links, not framework plugin routes. Add items here as pages are extracted from web/.
  */
 export const AppSidebar: React.FC = () => {
   const { user, logout } = useAuth();
@@ -21,10 +26,12 @@ export const AppSidebar: React.FC = () => {
     <Sidebar
       nav={
         <>
-          <SidebarNavItem to="/" end label="Home" icon="home" />
-          <SidebarNavItem to="/dashboard" label="Dashboard" icon="dashboard" />
-          <SidebarNavItem to="/marketplace" label="Marketplace" icon="grid" />
-          <SidebarNavItem to="/agents" label="Agents" icon="bot" />
+          <SidebarNavItem to="/home" end label="New chat" icon="sparkles" />
+          <SidebarNavItem to="/home/dashboard" label="Dashboard" icon="dashboard" />
+          <SidebarNavItem to="/home/marketplace" label="Marketplace" icon="marketplace" />
+          <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
+          <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
+          <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
         </>
       }
       user={{ name: user?.name, email: user?.email }}
@@ -32,7 +39,11 @@ export const AppSidebar: React.FC = () => {
       onProfileClick={() => navigate('/profile')}
       storageKey="riai-sidebar-collapsed"
     >
-      {/* Projects and chats list goes here — migrated from web/src/components/Sidebar.tsx */}
+      <ProjectsSection />
+      <RecentChatsSection />
+      <ServiceNowChatsSection />
+      <CollabChatsSection />
+      <ArchivedSection />
     </Sidebar>
   );
 };

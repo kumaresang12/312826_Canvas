@@ -26,10 +26,10 @@ const legacyPlugin: PluginModule = {
   routeManifest: {
     guestId: 'legacy-web',
     basePath: '/',
-    routes: [{ 
+    routes: [{
       path: '*',
       component: LegacyApp,
-      bypassLayout: true 
+      bypassLayout: false,
     }],
   },
 };

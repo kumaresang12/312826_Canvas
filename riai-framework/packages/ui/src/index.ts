@@ -22,8 +22,8 @@ export type { LandingPageProps } from './components/LandingPage';
 // Sidebar — dumb presentational sidebar chrome with collapse logic.
 // Shell consumers: feed nav items via the nav prop using @riai/canvas-shell SidebarNavItem.
 // construct-ui: wrap this and add a children slot for projects/chats.
-export { Sidebar } from './components/Sidebar';
-export type { SidebarProps, SidebarUser } from './components/Sidebar';
+export { Sidebar, SidebarSection, SidebarListItem } from './components/Sidebar';
+export type { SidebarProps, SidebarUser, SidebarSectionProps, SidebarListItemProps } from './components/Sidebar';
 
 // Page layout variants — core but overrideable via componentOverrideRegistry.
 // Override one style by name ('StandardPageLayout' | 'CenteredPageLayout' |

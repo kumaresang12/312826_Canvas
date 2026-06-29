@@ -14,6 +14,7 @@
 import React from 'react';
 
 import { AuthProvider } from '@/auth/context/AuthProvider';
+import { LegacyChromeProvider } from '@/contexts/LegacyChromeContext';
 import { ProjectsProvider } from '@/contexts/ProjectsContext';
 import { ThemeProvider } from '@/theme';
 
@@ -23,11 +24,13 @@ import '@/monaco-env';
 import '@/styles/index.scss';
 
 export const LegacyApp: React.FC = () => (
-  <ThemeProvider initialTenant="default" initialMode="light">
-    <AuthProvider>
-      <ProjectsProvider>
-        <LegacyRoutes />
-      </ProjectsProvider>
-    </AuthProvider>
-  </ThemeProvider>
+  <LegacyChromeProvider value={{ hideLegacyChrome: true }}>
+    <ThemeProvider initialTenant="default" initialMode="light">
+      <AuthProvider>
+        <ProjectsProvider>
+          <LegacyRoutes />
+        </ProjectsProvider>
+      </AuthProvider>
+    </ThemeProvider>
+  </LegacyChromeProvider>
 );

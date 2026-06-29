@@ -352,6 +352,213 @@
   color: var(--color-text-tertiary);
 }
 
+/* Hide data sections (scroll slot) when sidebar is collapsed */
+.canvas-sidebar--collapsed .canvas-sidebar__scroll {
+  display: none;
+}
+
+/* ============================================================
+   SidebarSection — collapsible accordion section header
+   ============================================================ */
+.canvas-sidebar-section {
+  /* spacing between sections handled by parent scroll padding + section gaps */
+}
+.canvas-sidebar-section__header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  width: 100%;
+  padding: var(--spacing-xs);
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-primary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  border-radius: var(--radius-sm);
+  transition: color var(--transition-base), background var(--transition-base);
+}
+.canvas-sidebar-section__header:hover {
+  background: var(--color-bg-muted);
+  color: var(--color-text-secondary);
+}
+.canvas-sidebar-section__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-sidebar-section__action {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.canvas-sidebar-section__chevron {
+  flex-shrink: 0;
+  transition: transform var(--transition-base);
+  transform: rotate(0deg); /* closed: ∨ points down */
+}
+.canvas-sidebar-section--open .canvas-sidebar-section__chevron {
+  transform: rotate(180deg); /* open: ∧ points up */
+}
+.canvas-sidebar-section__content {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-bottom: var(--spacing-xs);
+}
+
+/* ============================================================
+   SidebarListItem — generic sidebar list row
+   ============================================================ */
+.canvas-sidebar-list-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-height: 32px;
+  padding: var(--spacing-2xs) var(--spacing-xs);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-body-sm);
+  transition: background var(--transition-base), color var(--transition-base);
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+}
+.canvas-sidebar-list-item:hover {
+  background: var(--color-bg-muted);
+  color: var(--color-text-primary);
+}
+.canvas-sidebar-list-item--active {
+  background: var(--color-bg-muted);
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+.canvas-sidebar-list-item__icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--color-icon-default);
+}
+.canvas-sidebar-list-item__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+.canvas-sidebar-list-item__trailing {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity var(--transition-base);
+}
+.canvas-sidebar-list-item:hover .canvas-sidebar-list-item__trailing,
+.canvas-sidebar-list-item--menu-open .canvas-sidebar-list-item__trailing {
+  opacity: 1;
+}
+.canvas-sidebar-list-item--indented {
+  padding-left: calc(var(--spacing-xs) + 20px);
+}
+
+/* Context menu trigger button (⋯) */
+.canvas-sidebar-list-item__menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0;
+  transition: background var(--transition-base), color var(--transition-base);
+}
+.canvas-sidebar-list-item__menu-trigger:hover {
+  background: var(--color-bg-hover, var(--color-bg-muted));
+  color: var(--color-text-primary);
+}
+
+/* Position context menu relative to its trigger wrapper */
+.sidebar-context-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: var(--z-popover);
+  min-width: var(--size-user-menu-width, 160px);
+}
+
+/* Section new-item button (+ add button in section header) */
+.canvas-sidebar-section__add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  background: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0;
+  transition: background var(--transition-base), color var(--transition-base);
+}
+.canvas-sidebar-section__add-btn:hover {
+  background: var(--color-bg-muted);
+  color: var(--color-text-primary);
+}
+
+/* ============================================================
+   Skeleton loading states
+   ============================================================ */
+@keyframes canvas-skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.45; }
+}
+.canvas-sidebar-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-2xs) var(--spacing-xs);
+  min-height: 32px;
+}
+.canvas-sidebar-skeleton-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-muted);
+  flex-shrink: 0;
+  animation: canvas-skeleton-pulse 1.4s ease-in-out infinite;
+}
+.canvas-sidebar-skeleton-text {
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-muted);
+  animation: canvas-skeleton-pulse 1.4s ease-in-out infinite;
+  flex: 1;
+}
+
 /* Inline project / chat rename field */
 .sidebar-project-rename-input {
   flex: 1;

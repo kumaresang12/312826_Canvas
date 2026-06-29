@@ -9,6 +9,7 @@ import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
+import { RiaiSidebarAdapter } from './sidebar/RiaiSidebarAdapter';
 
 registerPlugins(pluginRegistry);
 
@@ -17,6 +18,9 @@ function handleAuthenticated() {
     console.warn('[Auth] Failed to sync user:', err),
   );
 }
+
+// Sidebar adapter — BFF cookie auth, proxied /v1 in dev, VITE_API_BASE_URL in prod
+const sidebarAdapter = new RiaiSidebarAdapter(import.meta.env.VITE_API_BASE_URL ?? '');
 
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
 
@@ -40,6 +44,11 @@ export function App() {
           autoLogin: false,
           loginPath: '/',
           onAuthenticated: handleAuthenticated,
+        }}
+        sidebar={{
+          adapter: sidebarAdapter,
+          // Favorites is a nav link in RIAI, not a separate data section
+          sections: { favorites: false },
         }}
       >
         <CanvasAuthBridge />

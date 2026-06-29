@@ -57,6 +57,21 @@ export interface PluginConfig {
     icon?: string;
     tags?: string[];
   };
+  /**
+   * When true, this federated remote appears in the sidebar's "Connected Apps" section.
+   * Only meaningful for Phase 2 remote plugins (those with an entryPoint URL).
+   */
+  appearInSidebar?: boolean;
+  /** Display label in the sidebar. Defaults to `name`. */
+  sidebarLabel?: string;
+  /** Emoji or icon identifier shown next to the label. */
+  sidebarIcon?: string;
+  /**
+   * Direct href for sidebar navigation. If the remote registers a RouteManifest,
+   * the shell resolves the path automatically — use this only for remotes that
+   * expose no routes (e.g. embedded iframes or external tools).
+   */
+  sidebarHref?: string;
 }
 
 export interface LoadedPlugin {

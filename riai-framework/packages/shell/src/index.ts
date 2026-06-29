@@ -51,6 +51,35 @@ export type { LayoutProps } from './components/Layout/Layout';
 export { SidebarNavItem } from './components/Layout/SidebarNavItem';
 export type { SidebarNavItemProps } from './components/Layout/SidebarNavItem';
 
+// Sidebar headless core — also available as '@riai/canvas-shell/sidebar' subpath.
+// Use the subpath for consumers that only need the data layer (no full shell import).
+export { SidebarDataProvider, SidebarDataContext, useSidebarContext } from './sidebar';
+export type { SidebarDataContextValue, SidebarLoadingState, SidebarErrorState, SidebarRefreshFns } from './sidebar';
+export { useSidebarData } from './sidebar';
+export { useSidebarActions } from './sidebar';
+export { useFederatedSidebar } from './sidebar';
+export type { FederatedSidebarItem } from './sidebar';
+export {
+  selectRecentChats,
+  selectServiceNowChats,
+  selectCollabChats,
+  selectFavoritedProjectIds,
+  selectFavoritedChatIds,
+  isProjectOwner,
+  isProjectEditable,
+} from './sidebar';
+
+// Default sidebar section components — consume these directly or build custom sections
+// using the headless hooks (useSidebarData, useSidebarActions) above.
+export { NavSection } from './components/Layout/sidebar/NavSection';
+export { RecentChatsSection } from './components/Layout/sidebar/RecentChatsSection';
+export { ServiceNowChatsSection } from './components/Layout/sidebar/ServiceNowChatsSection';
+export { CollabChatsSection } from './components/Layout/sidebar/CollabChatsSection';
+export { FavoritesSection } from './components/Layout/sidebar/FavoritesSection';
+export { ProjectsSection } from './components/Layout/sidebar/ProjectsSection';
+export { ArchivedSection } from './components/Layout/sidebar/ArchivedSection';
+export { FederatedRemotesSection } from './components/Layout/sidebar/FederatedRemotesSection';
+
 // Landing page — wires branding + auth to @riai/canvas-ui LandingPage.
 // Host apps that need a fully custom design should use LandingPage from @riai/canvas-ui directly.
 export { CanvasLandingPage } from './components/LandingPage/CanvasLandingPage';

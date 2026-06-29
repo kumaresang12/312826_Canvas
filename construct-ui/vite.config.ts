@@ -115,9 +115,16 @@ export default defineConfig({
   resolve: {
     alias: {
       // RIAI framework (the product's dependency) — from sibling source.
-      '@riai/canvas-contracts': resolve(__dirname, '../riai-framework/packages/shell-contracts/src/index.ts'),
-      '@riai/canvas-ui':        resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
-      '@riai/canvas-shell':     resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),
+      // Subpath exports (e.g. @riai/canvas-shell/sidebar) must be listed BEFORE the
+      // bare specifier so Vite's alias matcher sees the more-specific entry first.
+      '@riai/canvas-contracts/api/chat':      resolve(__dirname, '../riai-framework/packages/shell-contracts/src/api/chat/index.ts'),
+      '@riai/canvas-contracts/api/project':   resolve(__dirname, '../riai-framework/packages/shell-contracts/src/api/project/index.ts'),
+      '@riai/canvas-contracts/api/favorites': resolve(__dirname, '../riai-framework/packages/shell-contracts/src/api/favorites/index.ts'),
+      '@riai/canvas-contracts/sidebar':       resolve(__dirname, '../riai-framework/packages/shell-contracts/src/sidebar/index.ts'),
+      '@riai/canvas-contracts':               resolve(__dirname, '../riai-framework/packages/shell-contracts/src/index.ts'),
+      '@riai/canvas-shell/sidebar':           resolve(__dirname, '../riai-framework/packages/shell/src/sidebar/index.ts'),
+      '@riai/canvas-shell':                   resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),
+      '@riai/canvas-ui':                      resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
       // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
       // stays the single source of truth (teams keep working there; construct-ui reflects it).
       // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
