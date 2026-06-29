@@ -212,17 +212,19 @@ jobs:
           pnpm --filter @riai/canvas-shell build
 
       - name: Pack packages into tarballs
-        # pnpm pack replaces workspace:* → resolved version in the tarball.
-        # These are the exact files that will be published.
+        # pnpm pack must run from inside each package dir — pnpm v10 does not
+        # support `pnpm --filter <pkg> pack` (treats it as recursive, which pack
+        # does not support). workspace:* refs are replaced with resolved versions
+        # automatically.
         working-directory: ${{ env.WORKING_DIR }}
         run: |
           mkdir -p /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-contracts pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-ui pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-federation pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-shell pack --pack-destination /tmp/canvas-tarballs
+          (cd packages/shell-contracts && pnpm pack --pack-destination /tmp/canvas-tarballs)
+          (cd packages/ui              && pnpm pack --pack-destination /tmp/canvas-tarballs)
+          (cd packages/federation      && pnpm pack --pack-destination /tmp/canvas-tarballs)
+          (cd packages/shell           && pnpm pack --pack-destination /tmp/canvas-tarballs)
           echo ""
-          echo "📦 Tarballs created:"
+          echo "Tarballs created:"
           ls -lh /tmp/canvas-tarballs/
 
       - name: Upload tarballs as artifact
