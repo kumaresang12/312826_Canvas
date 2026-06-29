@@ -43,11 +43,12 @@ _VISIBLE_TASK_BASE_WHERE: list[str] = [
     "wt.assignee_user_id = %s",
     "wt.is_deleted = FALSE",
     "wt.is_valid = TRUE",
-    "p.project_id IS NOT NULL",
-    "p.deleted_at IS NULL",
-    "wt.journey_id IS NOT NULL",
-    "j.journey_id IS NOT NULL",
-    "wt.step_id IS NOT NULL",
+    # template_approval tasks have no project/journey/step — exempt them from those checks.
+    "(COALESCE(wt.task_category, 'step') = 'template_approval' OR p.project_id IS NOT NULL)",
+    "(COALESCE(wt.task_category, 'step') = 'template_approval' OR p.deleted_at IS NULL)",
+    "(COALESCE(wt.task_category, 'step') = 'template_approval' OR wt.journey_id IS NOT NULL)",
+    "(COALESCE(wt.task_category, 'step') = 'template_approval' OR j.journey_id IS NOT NULL)",
+    "(COALESCE(wt.task_category, 'step') = 'template_approval' OR wt.step_id IS NOT NULL)",
 ]
 
 
@@ -88,6 +89,7 @@ def _soft_delete_invalid_tasks_for_user(
             WHERE wt.tenant_id = %s
               AND wt.assignee_user_id = %s
               AND wt.is_deleted = FALSE
+              AND COALESCE(wt.task_category, 'step') != 'template_approval'
               AND (
                   p.project_id IS NULL
                   OR p.deleted_at IS NOT NULL
@@ -95,13 +97,21 @@ def _soft_delete_invalid_tasks_for_user(
                   OR j.journey_id IS NULL
                   OR wt.step_id IS NULL
                   OR ld.journey_id IS NULL
-                  OR NOT EXISTS (
-                      SELECT 1
-                      FROM jsonb_array_elements(COALESCE(ld.flow_json -> 'steps', '[]'::jsonb)) AS step_obj
-                      WHERE COALESCE(step_obj ->> 'id', '') = wt.step_id
-                  )
+                  -- Step existence in draft only applies to regular step tasks,
+                  -- not template_approval tasks which use a synthetic step_id.
                   OR (
-                      EXISTS (
+                      COALESCE(wt.task_category, 'step') = 'step'
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM jsonb_array_elements(COALESCE(ld.flow_json -> 'steps', '[]'::jsonb)) AS step_obj
+                          WHERE COALESCE(step_obj ->> 'id', '') = wt.step_id
+                      )
+                  )
+                  -- Project team membership is only enforced for step tasks;
+                  -- approvers may not be project members.
+                  OR (
+                      COALESCE(wt.task_category, 'step') = 'step'
+                      AND EXISTS (
                           SELECT 1
                           FROM project_team_member ptm_any
                           WHERE ptm_any.project_id = wt.project_id
@@ -226,6 +236,179 @@ def soft_delete_worklist_tasks_for_removed_users(
         params=[project_id, normalized_user_ids],
     )
 
+
+def create_template_approval_worklist_task(
+    *,
+    tenant_id: str,
+    template_id: str,
+    template_name: str,
+    approver_id: str,
+    journey_id: str,
+    project_id: str,
+    project_name: str,
+    client_name: str | None = None,
+    message: str | None = None,
+) -> WorklistTaskResponse:
+    """Create a worklist task assigned to the approver for a public template request.
+
+    Uses task_category='template_approval' so the soft-delete logic does not
+    require the synthetic step_id to exist in the journey draft, and so the
+    approver does not need to be a project team member.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            # Validate the approver user exists.
+            _validate_assignee(cur, approver_id)
+
+            now = datetime.now(timezone.utc)
+            # step_id is a stable synthetic key that uniquely identifies this
+            # template approval request in the worklist.
+            synthetic_step_id = f"tpl:{template_id}"
+
+            created_row = _insert_worklist_task(
+                cur,
+                tenant_id=tenant_id,
+                assignee_user_id=approver_id,
+                project_id=project_id,
+                journey_id=journey_id,
+                step_id=synthetic_step_id,
+                chat_id=None,
+                phase_id="template-approval",
+                phase_name="Template Approval",
+                project_name=project_name,
+                client_name=client_name,
+                step_name=template_name,
+                task_type=WorklistTaskType.APPROVE,
+                task_status=WorklistTaskStatus.PENDING.value,
+                due_date=None,
+                message=message,
+                completed_at=None,
+                is_valid=True,
+                assigned_at=now,
+                task_category="template_approval",
+                template_id=template_id,
+            )
+            conn.commit()
+            return WorklistTaskResponse.model_validate(_serialize_task_row(created_row))
+
+    except NotFoundError:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+        raise
+    except Exception as e:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+        logger.error(
+            "Error creating template approval worklist task for template %s: %s",
+            template_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to create template approval worklist task", details=str(e)
+        ) from e
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def close_template_approval_task(
+    *,
+    tenant_id: str,
+    template_id: str,
+    approver_id: str,
+) -> None:
+    """Mark the pending template-approval worklist task as completed.
+
+    Uses the approver_id as the assignee since template-approval tasks are
+    assigned to the approver.  Silently no-ops if no matching task is found
+    (already closed or never created).
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            now = datetime.now(timezone.utc)
+            cur.execute(
+                """
+                UPDATE worklist_task
+                SET status = 'completed',
+                    completed_at = COALESCE(completed_at, %s::timestamptz),
+                    updated_at   = %s::timestamptz
+                WHERE tenant_id         = %s
+                  AND template_id       = %s
+                  AND assignee_user_id  = %s
+                  AND task_category     = 'template_approval'
+                  AND is_deleted        = FALSE
+                  AND status           != 'completed'
+                """,
+                [now, now, tenant_id, template_id, approver_id],
+            )
+            conn.commit()
+    except Exception as e:
+        logger.warning(
+            "close_template_approval_task: non-fatal error closing task for template %s: %s",
+            template_id,
+            e,
+        )
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def soft_delete_template_approval_tasks(
+    *,
+    tenant_id: str,
+    template_id: str,
+) -> None:
+    """Soft-delete ALL pending template-approval tasks for a template.
+
+    Used when the owner cancels a pending review — the approver is not the
+    caller, so we cannot use the user-scoped close functions.  Silently
+    no-ops if no tasks exist.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            now = datetime.now(timezone.utc)
+            cur.execute(
+                """
+                UPDATE worklist_task
+                SET is_deleted   = TRUE,
+                    updated_at   = %s::timestamptz
+                WHERE tenant_id    = %s
+                  AND template_id  = %s
+                  AND task_category = 'template_approval'
+                  AND is_deleted    = FALSE
+                """,
+                [now, tenant_id, template_id],
+            )
+            conn.commit()
+    except Exception as e:
+        logger.warning(
+            "soft_delete_template_approval_tasks: non-fatal error for template %s: %s",
+            template_id,
+            e,
+        )
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
 def _serialize_task_row(row: dict[str, object]) -> dict[str, object]:
     payload = dict(row)
     assignee_user_id = payload.pop("assignee_user_id", None)
@@ -246,6 +429,13 @@ def _serialize_task_row(row: dict[str, object]) -> dict[str, object]:
     payload.pop("is_valid", None)
 
     payload["completed"] = bool(task_status == WorklistTaskStatus.COMPLETED.value)
+
+    # Ensure new discriminator fields are always present (NULL-safe).
+    if "task_category" not in payload:
+        payload["task_category"] = "step"
+    if "template_id" not in payload:
+        payload["template_id"] = None
+
     return payload
 
 
@@ -484,6 +674,8 @@ def _insert_worklist_task(
     completed_at: datetime | None,
     is_valid: bool,
     assigned_at: datetime,
+    task_category: str = "step",
+    template_id: str | None = None,
 ) -> dict[str, object]:
     task_id = str(uuid4())
     cur.execute(
@@ -510,10 +702,12 @@ def _insert_worklist_task(
             is_valid,
             is_deleted,
             created_at,
-            updated_at
+            updated_at,
+            task_category,
+            template_id
         )
         VALUES (
-            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
         )
         RETURNING
             task_id,
@@ -533,7 +727,9 @@ def _insert_worklist_task(
             LOWER(status) AS status,
             is_valid,
             assigned_at,
-            completed_at
+            completed_at,
+            task_category,
+            template_id
         """,
         [
             task_id,
@@ -558,6 +754,8 @@ def _insert_worklist_task(
             False,
             assigned_at,
             assigned_at,
+            task_category,
+            template_id,
         ],
     )
     created_row = cur.fetchone()
@@ -680,7 +878,9 @@ def list_worklist_tasks(
                     LOWER(wt.status) AS status,
                     wt.is_valid,
                     wt.assigned_at,
-                    wt.completed_at
+                    wt.completed_at,
+                    COALESCE(wt.task_category, 'step') AS task_category,
+                    wt.template_id
                 {base_from_sql}
                 WHERE {where_sql}
                 ORDER BY {sort_sql} {sort_direction}, wt.assigned_at DESC

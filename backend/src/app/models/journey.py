@@ -115,15 +115,33 @@ class TemplateMode(str, Enum):
     AGENT = "agent"
 
 
+class TemplateVisibility(str, Enum):
+    PRIVATE = "private"
+    PUBLIC = "public"
+
+
+class TemplateStatus(str, Enum):
+    PUBLISHED = "published"
+    PENDING_APPROVAL = "pending_approval"
+    PENDING_REMOVAL = "pending_removal"
+    DISABLED = "disabled"
+    REJECTED = "rejected"
+
+
 class JourneyTemplateRequest(BaseModel):
     draft_id: Optional[UUID] = None
-    template_title: str
-    template_prompt: str
+    template_name: str = Field(..., min_length=1)
+    template_description: str = Field(..., min_length=1)
     mode: TemplateMode = TemplateMode.ASK
-    role: list[str]
-    buyer_persona: list[JourneyTemplateBuyerPersonaItem]
-    industry: list[str]
+    role: list[str] = Field(default_factory=list)  # seller persona
+    buyer_persona: list[JourneyTemplateBuyerPersonaItem] = Field(default_factory=list)
+    industry: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
     template_type: TemplateType
+    visibility: TemplateVisibility
+    approver_id: Optional[str] = None
+    approver_name: Optional[str] = None
+    status: TemplateStatus = TemplateStatus.PUBLISHED
 
     @model_validator(mode="after")
     def check_draft_id_required(self):
@@ -132,6 +150,26 @@ class JourneyTemplateRequest(BaseModel):
         if self.template_type == TemplateType.PROMPT and self.draft_id:
             raise ValueError("draft_id is not allowed when template_type is prompt")
         return self
+    
+    # Status is always set server-side based on visibility — never trust client value
+    @model_validator(mode="after")
+    def set_status_based_on_visibility(self):
+        if self.visibility == TemplateVisibility.PUBLIC:
+            self.status = TemplateStatus.PENDING_APPROVAL
+        else:
+            self.status = TemplateStatus.PUBLISHED
+        return self
+    
+    @model_validator(mode="after")
+    def check_approver_required_for_public(self):
+        if self.visibility == TemplateVisibility.PUBLIC:
+            if not self.approver_id:
+                raise ValueError("approver_id is required when visibility is public")
+            if not self.approver_name:
+                raise ValueError("approver_name is required when visibility is public")
+        return self
+    
+
 class JourneyTemplateDraftRequest(BaseModel):
     template_id: UUID
     chat_id: UUID
@@ -174,3 +212,39 @@ class BackfillCompletedStepsResponse(BaseModel):
     backfilled_steps: list[str] = Field(default_factory=list)
     remaining_steps: list[str] = Field(default_factory=list)
     ih_status: str
+
+
+# ---------------------------------------------------------------------------
+# Admin flow — request / response models
+# ---------------------------------------------------------------------------
+
+class TemplateApproveRequest(BaseModel):
+    comment: Optional[str] = Field(
+        default=None,
+        description="Optional comments from the approver (stored as approver_comments)",
+    )
+
+
+class TemplateDenyRequest(BaseModel):
+    comment: str = Field(..., min_length=1, description="Reason for rejection (required)")
+
+
+class TemplateDisableRequest(BaseModel):
+    reason: str = Field(..., min_length=1, description="Reason for disabling the template (required)")
+
+
+class TemplatePublishForReviewRequest(BaseModel):
+    """Optional body for re-publishing a template for review.
+    
+    approver_id / approver_name can be changed on re-submission.
+    If omitted, the existing approver on the template is used.
+    """
+    approver_id: Optional[str] = None
+    approver_name: Optional[str] = None
+
+
+class TemplateAdminActionResponse(BaseModel):
+    template_id: UUID
+    status: str
+    approved_journey_version_id: Optional[UUID] = None
+    pending_journey_version_id: Optional[UUID] = None

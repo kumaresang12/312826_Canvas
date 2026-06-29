@@ -5186,17 +5186,26 @@ export function useSaveVisualization() {
 
 export interface JourneyTemplateItem {
   template_id: string;
-  title: string;
-  template_prompt: string;
+  title?: string;
+  template_name?: string;
+  template_prompt?: string;
+  template_description?: string;
   mode?: "ask" | "agent";
   template_type?: "journey" | "prompt";
   role: string[];
+  visibility?: string;
+  status?: string;
   buyer_persona: Array<{
     group: string;
     cxo_level: string[];
     vp_level: string[];
   }>;
   industry: string[];
+  chat_id?: string;
+  new_journey_id?: string;
+  source_journey_id?: string;
+  creator_name?: string;
+  created_at?: string;
 }
 
 export interface JourneyTemplatesResponse {
@@ -5210,13 +5219,15 @@ export interface JourneyTemplatesResponse {
 
 export interface FetchJourneyTemplatesParams {
   templateType?: "journey" | "prompt";
+  myTemplates?: boolean;
   page?: number;
   pageSize?: number;
   roles?: string[];
   industries?: string[];
-  buyerPersonaGroup?: string[];
-  cxoLevel?: string[];
-  vpLevel?: string[];
+  buyerPersonaGroup?: string;
+  buyerPersonaGroups?: string[];
+  cxoLevel?: string;
+  vpLevel?: string;
   description?: string;
 }
 
@@ -5239,6 +5250,9 @@ export async function fetchJourneyTemplates(
   if (params?.templateType) {
     searchParams.set("template_type", params.templateType);
   }
+  if (params?.myTemplates) {
+    searchParams.set("my_templates", "true");
+  }
   if (params?.roles && params.roles.length > 0) {
     params.roles.forEach((role) => searchParams.append("role", role));
   }
@@ -5247,10 +5261,12 @@ export async function fetchJourneyTemplates(
       searchParams.append("industry", industry),
     );
   }
-  if (params?.buyerPersonaGroup && params.buyerPersonaGroup.length > 0) {
-    params.buyerPersonaGroup.forEach((group) =>
+  if (params?.buyerPersonaGroups && params.buyerPersonaGroups.length > 0) {
+    params.buyerPersonaGroups.forEach((group) =>
       searchParams.append("buyer_persona_group", group),
     );
+  } else if (params?.buyerPersonaGroup) {
+    searchParams.set("buyer_persona_group", params.buyerPersonaGroup);
   }
   if (params?.cxoLevel && params.cxoLevel.length > 0) {
     params.cxoLevel.forEach((value) => searchParams.append("cxo_level", value));
@@ -5409,6 +5425,83 @@ export function useCreateSession() {
     const data: CreateSessionResponse = await response.json();
     return data;
   };
+}
+
+// ============================================================================
+// JOURNEY TEMPLATE API
+// ============================================================================
+
+export interface SaveJourneyTemplateBuyerPersona {
+  group: string;
+  cxo_level: string[];
+  vp_level: string[];
+}
+
+export interface SaveJourneyTemplateRequest {
+  draft_id: string;
+  template_name: string;
+  template_description: string;
+  role: string[];
+  tags: string[];
+  buyer_persona: SaveJourneyTemplateBuyerPersona[];
+  industry: string[];
+  visibility: "private" | "public";
+  approver_id?: string;
+  approver_name?: string;
+  template_type: string;
+}
+
+export interface SaveJourneyTemplateResponse {
+  template_id: string;
+  journey_id: string;
+  project_id: string | null;
+  project_name: string;
+  execution_payload: Record<string, unknown>;
+  flow_json: Record<string, unknown>;
+}
+
+export async function saveJourneyTemplate(
+  payload: SaveJourneyTemplateRequest,
+): Promise<SaveJourneyTemplateResponse> {
+  const response = await authFetch(`${API_BASE_URL}/v1/journeys/save/template`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const responseBody = (await response.json().catch(() => null)) as {
+    template_id?: string;
+    detail?: unknown;
+  } | null;
+
+  if (!response.ok) {
+    const detail = responseBody?.detail;
+    let message: string | null = null;
+    if (typeof detail === "string") {
+      message = detail;
+    } else if (Array.isArray(detail)) {
+      message = detail.map((d) => (typeof d === "object" && d !== null && "msg" in d ? String((d as Record<string, unknown>).msg) : String(d))).join("; ");
+    }
+    throw new Error(message || `Failed to publish template (HTTP ${response.status})`);
+  }
+
+  return responseBody as unknown as SaveJourneyTemplateResponse;
+}
+
+export async function cancelTemplateReview(templateId: string): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/cancel-review`,
+    { method: "POST", headers: { Accept: "application/json" } },
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const detail = body?.detail;
+    const message = typeof detail === "string" ? detail : `Failed to cancel review (HTTP ${response.status})`;
+    throw new Error(message);
+  }
 }
 
 // ============================================================================

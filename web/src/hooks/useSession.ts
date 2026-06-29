@@ -346,6 +346,7 @@ export const useSession = (
     askMode?: boolean | null;
     isReadOnly?: boolean;
     templateId?: string;
+    welcomeMessage?: string;
   } | null;
   const journeyId =
     params.journeyId ||
@@ -3378,6 +3379,24 @@ export const useSession = (
     locationKey,
     cancelRequest,
   ]);
+
+  // Inject welcome message for template sessions on first load.
+  // No message-count guard — template chats have all their messages filtered
+  // out (type=template_context), so messages is always empty on arrival.
+  const welcomeMessageTriggeredRef = useRef(false);
+  useEffect(() => {
+    const welcomeMessage = locationState?.welcomeMessage;
+    if (
+      !welcomeMessage ||
+      status !== "ready" ||
+      !session?.sessionId ||
+      welcomeMessageTriggeredRef.current
+    ) {
+      return;
+    }
+    welcomeMessageTriggeredRef.current = true;
+    addAssistantMessageOnly(welcomeMessage);
+  }, [status, session?.sessionId, locationState?.welcomeMessage, addAssistantMessageOnly]);
 
   // Handler for metadata form submission
   const handleMetadataSubmit = useCallback((messageId: string) => {

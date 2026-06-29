@@ -289,6 +289,21 @@ class WorklistTask(SQLModel, table=True):
         sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
     )
 
+    # 'step' (default) = a regular journey-step task
+    # 'template_approval' = a public-template approval request
+    task_category: str = Field(
+        default="step",
+        max_length=50,
+        sa_column=Column(String(50), nullable=False, server_default=text("'step'")),
+    )
+    template_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("journey_template.template_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+
     is_valid: bool = Field(
         default=True,
         sa_column=Column(Boolean, nullable=False, server_default=text("true")),
@@ -503,6 +518,14 @@ class Journey(SQLModel, table=True):
     tenant_id: Optional[str] = Field(
         default=None,
         sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=True),
+    )
+    type: str = Field(
+        default="journey",
+        sa_column=Column(String(20), nullable=False, server_default=text("'journey'")),
+    )
+    no_execute: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
     )
     source_type: Optional[str] = Field(
         default=None,
@@ -1053,8 +1076,10 @@ class JourneyTemplate(SQLModel, table=True):
         return "journey_template"
 
     template_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
-    title: str = Field(max_length=255)
-    template_prompt: str = Field(
+    template_name: str = Field(
+        sa_column=Column(Text, max_length=255, nullable=False, server_default=text("''::text"))
+    )
+    template_description: str = Field(
         sa_column=Column(Text, nullable=False, server_default=text("''::text"))
     )
     mode: str = Field(
@@ -1075,19 +1100,83 @@ class JourneyTemplate(SQLModel, table=True):
             server_default=text("'{}'::jsonb")
         )
     )
+    # role = seller_persona
     role: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     buyer_persona: list[dict[str, Any]] = Field(sa_column=Column(JSONB), default_factory=list)
     industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    tags: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     template_type: str = Field(
         default="journey",
         sa_column=Column(String(20), nullable=True, server_default=text("'journey'")),
+    )
+    visibility: str = Field(
+        default="private",
+        sa_column=Column(String(20), nullable=False, server_default=text("'private'")),
+    )
+    status: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(50), nullable=True),
+    )
+    version: int = Field(
+        default=1,
+        sa_column=Column(Integer, nullable=False, server_default=text("1")),
+    )
+    creator_id: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    creator_name: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
     )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
     )
-
-
+    source_journey_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
+    is_archived: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    approver_id: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    approver_name: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    approver_comments: Optional[str] = Field(
+        default=None,
+        sa_column=Column(Text, nullable=True),
+    )
+    new_journey_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
+    approved_journey_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            PG_UUID(as_uuid=True),
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    pending_journey_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            PG_UUID(as_uuid=True),
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    em_template_id: Optional[str] = Field(
+        default=None,
+        sa_column=Column(Text, nullable=True),
+    )
 # --------------------
 # Agent
 # --------------------
