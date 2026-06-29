@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import AmsTicketDetails from "../../mcp/components/AmsTicketDetails";
 import type { AmsTicketDetailsPayload } from "../../mcp/components/AmsTicketDetails";
 import CommitDiffViewer from "../../components/CommitDiffViewer";
-import { tryConvertJsonToMarkdown } from "../../utils/jsonToMarkdown";
+import { getMarkdownFromVisualizationResponse } from "../../utils/getMarkdownFromVisualizationResponse";
 import {
   type JourneyStepStatusFromApi,
   useGetAllVisualizationsByStepId,
@@ -195,41 +195,7 @@ const normalizeVisualizationType = (value: unknown): string =>
     ? value.trim().toLowerCase().replace(/_/g, "-")
     : "";
 
-// Aligned with FullScreenMarkdownPreview's getMarkdownFromPreviewResponse so every
-// field path is covered including raw.result.output and raw.step_output.
-const getVisualizationContent = (
-  response: VisualizationApiResponse | null | undefined,
-): string => {
-  if (!response || typeof response !== "object") return "";
-
-  const data = response.data as Record<string, unknown> | undefined;
-  const raw = response.raw_output as Record<string, unknown> | undefined;
-
-  const fromData =
-    (data?.visualization_output as string) ??
-    (data?.markdown as string) ??
-    (data?.content as string) ??
-    (data?.output as string);
-  if (typeof fromData === "string" && fromData.length > 0) return fromData;
-
-  const result = raw?.result as Record<string, unknown> | undefined;
-  const fromRaw =
-    (raw?.visualization_output as string) ??
-    (raw?.markdown as string) ??
-    (raw?.content as string) ??
-    (raw?.output as string) ??
-    (raw?.step_output as string) ??
-    (result?.output as string);
-  if (typeof fromRaw === "string" && fromRaw.length > 0) return fromRaw;
-
-  const fromRoot =
-    (response as Record<string, unknown>)?.visualization_output ??
-    (response as Record<string, unknown>)?.markdown ??
-    (response as Record<string, unknown>)?.content;
-  if (typeof fromRoot === "string" && fromRoot.length > 0) return fromRoot;
-
-  return "";
-};
+const getVisualizationContent = getMarkdownFromVisualizationResponse;
 
 const getPullRequestInfoFromVisualization = (
   response: VisualizationApiResponse | null | undefined,
