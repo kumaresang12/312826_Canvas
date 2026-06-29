@@ -8,6 +8,27 @@ import type { ChatMessage, MessagePart, SessionData } from "./sessionTypes";
 import type { SSEMessage } from "./useSSE";
 
 /**
+ * Window event dispatched when the upload endpoint returns a 409 guardrails
+ * confirmation (confidential doc, context-switch, or mixed batch).
+ * ChatPanel listens for this and renders a confirmation card.
+ */
+export const GUARDRAILS_UPLOAD_CONFIRMATION_EVENT =
+  "guardrails-upload-confirmation";
+
+export interface GuardrailsUploadConfirmationDetail {
+  confirmationCode: string;
+  confirmationType: string;
+  message: string;
+  softBlockedFiles: string[];
+  hardBlockedFiles: string[];
+  allowedFiles: string[];
+  canProceedPartially: boolean;
+  originalMessage: string;
+  actions: string[];
+  files: File[];
+}
+
+/**
  * Context passed to createSessionUploadActions. Contains refs and setters
  * needed for file upload and upload-stream handling.
  */
@@ -51,6 +72,10 @@ export interface SessionUploadActions {
     message?: string,
     askMode?: boolean,
     model?: string,
+    confirmations?: {
+      guardrailsConfirmed?: boolean;
+      confidentialConfirmed?: boolean;
+    },
   ) => Promise<void>;
   failUploadStream: () => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
@@ -162,10 +187,13 @@ export function createSessionUploadActions(
     message?: string,
     askMode?: boolean,
     model?: string,
+    confirmations?: {
+      guardrailsConfirmed?: boolean;
+      confidentialConfirmed?: boolean;
+    },
   ): Promise<void> {
     if (files.length === 0) return;
     const formData = new FormData();
-    // Backend expects repeated "files" parts; one per file in the batch.
     for (const file of files) {
       formData.append("files", file);
     }
@@ -175,13 +203,87 @@ export function createSessionUploadActions(
     if (message) params.set("message", message);
     if (askMode) params.set("ask_mode", "true");
     if (model) params.set("model", model);
+    if (confirmations?.guardrailsConfirmed) params.set("guardrails_confirmed", "true");
+    if (confirmations?.confidentialConfirmed) params.set("confidential_confirmed", "true");
     const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
     const res = await fetch(url, {
       method: "POST",
       body: formData,
       credentials: "include",
     });
-    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+
+    if (!res.ok) {
+      if (res.status === 409) {
+        // Guardrails batch confirmation required
+        try {
+          const body = await res.clone().json() as {
+            detail?: {
+              code?: string;
+              confirmation_type?: string;
+              message?: string;
+              soft_blocked_files?: string[];
+              hard_blocked_files?: string[];
+              allowed_files?: string[];
+              can_proceed_partially?: boolean;
+              original_message?: string;
+              actions?: string[];
+            };
+          };
+          const detail = body.detail ?? {};
+          window.dispatchEvent(
+            new CustomEvent<GuardrailsUploadConfirmationDetail>(
+              GUARDRAILS_UPLOAD_CONFIRMATION_EVENT,
+              {
+                detail: {
+                  confirmationCode: detail.code ?? "batch_confirmation_required",
+                  confirmationType: detail.confirmation_type ?? "batch_mixed",
+                  message: detail.message ?? "Some documents require confirmation before uploading.",
+                  softBlockedFiles: detail.soft_blocked_files ?? [],
+                  hardBlockedFiles: detail.hard_blocked_files ?? [],
+                  allowedFiles: detail.allowed_files ?? [],
+                  canProceedPartially: detail.can_proceed_partially ?? false,
+                  originalMessage: detail.original_message ?? message ?? "",
+                  actions: detail.actions ?? ["confirm", "cancel"],
+                  files,
+                },
+              },
+            ),
+          );
+          failUploadStream();
+          return;
+        } catch {
+          // fall through to generic error
+        }
+      }
+      if (res.status === 400) {
+        // Hard block — show policy rejection in the streaming bubble
+        try {
+          const body = await res.clone().json() as { detail?: { message?: string; blocked_files?: string[] } };
+          const detail = body.detail ?? {};
+          const blockedList = (detail.blocked_files ?? []).join(", ");
+          const errMsg = detail.message ?? "One or more documents were blocked by policy.";
+          const displayMsg = blockedList ? `${errMsg}\n\nBlocked files: ${blockedList}` : errMsg;
+          setSession((prev) => {
+            if (!prev) return prev;
+            const updated = [...prev.messages];
+            const msgId = streamingMessageIdRef.current;
+            if (msgId) {
+              const idx = updated.findIndex((m) => m.id === msgId);
+              if (idx !== -1) {
+                updated[idx] = { ...updated[idx], isStreaming: false, isFinal: true, content: displayMsg };
+              }
+            }
+            return { ...prev, messages: updated };
+          });
+          failUploadStream();
+          return;
+        } catch {
+          // fall through to generic error
+        }
+      }
+      throw new Error(`Upload failed: ${res.status}`);
+    }
+
     if (!res.body) return;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
