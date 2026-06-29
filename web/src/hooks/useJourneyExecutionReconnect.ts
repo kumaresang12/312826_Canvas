@@ -90,7 +90,8 @@ export function useJourneyExecutionReconnect({
 
         onTimingFetchedRef.current(journeyId, timing);
 
-        if (timing.status !== "execution_started") return;
+        const isPaused = timing.status === "execution_paused";
+        if (timing.status !== "execution_started" && !isPaused) return;
 
         // Preload visualizations for steps already completed in the timing snapshot.
         for (const s of timing.step_execution ?? []) {
@@ -112,6 +113,20 @@ export function useJourneyExecutionReconnect({
             },
           }),
         );
+
+        // Hydrate paused state: set isExecutionPaused so the button shows
+        // "Resume" (not "Run") and the chat panel spinner shows "Paused...".
+        if (isPaused) {
+          window.dispatchEvent(
+            new CustomEvent("llm-system-event", {
+              detail: {
+                event: "journey_run_paused",
+                eventStatus: "journey_run_paused",
+                chatSessionId: activeChatSessionId ?? undefined,
+              },
+            }),
+          );
+        }
 
         const handlers = draftHandlersRef.current;
 
