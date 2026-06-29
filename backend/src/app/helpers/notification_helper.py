@@ -247,17 +247,18 @@ async def _publish(notifications: list, access_token: str | None = None) -> None
                         headers=headers,
                     )
                     response.raise_for_status()
-                    logger.debug(
+                    logger.info(
                         "Notification sent: type=%s recipient=%s",
                         getattr(notif, "type", "?"),
                         getattr(notif, "recipient_user_id", "?"),
                     )
                 except httpx.HTTPStatusError as exc:
                     logger.warning(
-                        "Notification publish failed with status type=%s status=%s url=%s",
+                        "Notification publish failed with status type=%s status=%s url=%s body=%s",
                         getattr(notif, "type", "?"),
                         exc.response.status_code,
                         str(exc.request.url),
+                        exc.response.text[:500],
                     )
                 except httpx.RequestError as exc:
                     logger.warning(
@@ -1090,7 +1091,11 @@ async def _notify_template_approval_requested(
     access_token: str | None = None,
 ) -> None:
     try:
-        action_url = f"/canvas/templates/{template_id}?task_id={task_id}"
+        action_url = (
+            f"/canvas/templates/{template_id}?task_id={task_id}"
+            if task_id
+            else f"/canvas/templates/{template_id}"
+        )
 
         notif = Notification(
             title="Template approval requested",
@@ -1109,10 +1114,12 @@ async def _notify_template_approval_requested(
                 f"Please review and approve or reject it."
             ),
             key_details=[
-                KeyDetail(label="Template", value=template_name),
-                KeyDetail(label="Project", value=project_name),
-                KeyDetail(label="Requested by", value=creator_name),
-                KeyDetail(label="Task ID", value=task_id),
+                kd for kd in [
+                    KeyDetail(label="Template", value=template_name),
+                    KeyDetail(label="Project", value=project_name),
+                    KeyDetail(label="Requested by", value=creator_name),
+                    KeyDetail(label="Task ID", value=task_id) if task_id else None,
+                ] if kd is not None
             ],
             actor_name=creator_name,
             actor_id=creator_id,
@@ -1307,6 +1314,65 @@ def fire_template_rejected(
             creator_id=creator_id,
             approver_name=resolved_approver_name,
             comment=comment,
+            access_token=access_token,
+        )
+    )
+
+
+async def _notify_template_submitted(
+    *,
+    tenant_id: str,
+    template_id: str,
+    template_name: str,
+    creator_id: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        action_url = f"/canvas/templates/{template_id}"
+        notif = Notification(
+            title="Template Submitted",
+            description=f'Your template "{template_name}" has been submitted successfully for approval.',
+            priority=Priority.MEDIUM,
+            type="template_submitted",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=creator_id,
+            action_url=action_url,
+            action_label="View template",
+            detail_body=(
+                f'Your journey template "{template_name}" has been submitted for public visibility approval. '
+                "It is now pending review and is available in My Templates."
+            ),
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+            ],
+            entity_id=template_id,
+            entity_type="journey_template",
+            tags=["template", "submitted"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building template_submitted notification")
+
+
+def fire_template_submitted(
+    *,
+    tenant_id: str,
+    template_id: str,
+    template_name: str,
+    creator_id: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a template_submitted notification to the template creator."""
+    if not _is_enabled():
+        return
+    _fire(
+        _notify_template_submitted(
+            tenant_id=tenant_id,
+            template_id=template_id,
+            template_name=template_name,
+            creator_id=creator_id,
             access_token=access_token,
         )
     )

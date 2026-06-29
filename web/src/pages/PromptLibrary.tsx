@@ -14,6 +14,7 @@ import {
   type JourneyTemplatesResponse,
   type FetchJourneyTemplatesParams,
   useCreateChatSession,
+  cancelTemplateReview,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
 import PromptTemplateActionDialog from "../components/PromptTemplateActionDialog";
@@ -1274,10 +1275,29 @@ const PromptLibrary: React.FC = () => {
         void handlePromptClick(prompt);
       },
     };
-    const viewCommentsAction = {
-      label: "View comments",
+    const commentsAction = {
+      label: "Comments",
       onClick: () => {},
     };
+
+    if (prompt.status === "Pending Approval") {
+      return [
+        viewAction,
+        commentsAction,
+        {
+          label: "Discard",
+          onClick: () => {
+            cancelTemplateReview(prompt.promptId)
+              .then(() => {
+                handleMyTemplateStatusChange(prompt.promptId, "Published");
+              })
+              .catch((err: unknown) => {
+                console.error("Failed to discard template review:", err);
+              });
+          },
+        },
+      ];
+    }
 
     if (prompt.visibility === "Private") {
       if (prompt.status === "Published") {
@@ -1314,18 +1334,15 @@ const PromptLibrary: React.FC = () => {
           onClick: () =>
             handleMyTemplateStatusChange(prompt.promptId, "Published"),
         },
-        viewCommentsAction,
+        commentsAction,
       ];
     }
 
     const statusActionLabel =
-      prompt.status === "Pending Approval"
-        ? "Withdraw approval"
-        : prompt.status === "Pending Removal"
-          ? "Withdraw removal"
-          : "Disable";
-    const nextStatus =
-      prompt.status === "Published" ? "Disabled" : "Published";
+      prompt.status === "Pending Removal"
+        ? "Withdraw removal"
+        : "Disable";
+    const nextStatus = "Published";
 
     return [
       viewAction,
@@ -1336,7 +1353,7 @@ const PromptLibrary: React.FC = () => {
             ? openDisableTemplateDialog(prompt)
             : handleMyTemplateStatusChange(prompt.promptId, nextStatus),
       },
-      viewCommentsAction,
+      commentsAction,
     ];
   };
 

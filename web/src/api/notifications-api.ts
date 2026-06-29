@@ -31,7 +31,11 @@ export interface NotificationProjectOption {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function getNotifBaseUrl(): string {
-  return getConfig('VITE_NOTIFICATION_API_URL').trim();
+  const raw = getConfig('VITE_NOTIFICATION_API_URL').trim();
+  if (raw.startsWith('/')) {
+    return `${window.location.origin}${raw}`;
+  }
+  return raw;
 }
 
 function isRealApiConfigured(): boolean {
@@ -135,6 +139,34 @@ function inferExportFormatFromKey(keyValue: string): NotificationExportContext['
   return undefined;
 }
 
+const TEMPLATE_NOTIFICATION_TYPES = new Set([
+  'template_submitted',
+  'template_approval_requested',
+  'template_approved',
+  'template_rejected',
+  'template_disabled',
+]);
+
+function buildTemplateContext(
+  raw: Record<string, unknown>,
+  keyDetails: NotificationKeyDetail[],
+  type: string,
+): { templateId: string; templateName?: string } | undefined {
+  if (!TEMPLATE_NOTIFICATION_TYPES.has(type)) return undefined;
+  const actionUrlMatch = String(raw.action_url ?? '').match(/\/canvas\/templates\/([a-f0-9-]{36})/);
+  const templateId =
+    String(raw.entity_id ?? '').trim() ||
+    keyDetailValue(keyDetails, 'template id') ||
+    (actionUrlMatch ? actionUrlMatch[1] : '') ||
+    '';
+  if (!templateId) return undefined;
+  const templateName =
+    keyDetailValue(keyDetails, 'template') ||
+    String(raw.entity_name ?? '').trim() ||
+    undefined;
+  return { templateId, templateName };
+}
+
 function buildExportContext(
   raw: Record<string, unknown>,
   keyDetails: NotificationKeyDetail[],
@@ -200,6 +232,7 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
     projectDisplayName
   );
   const exportContext = buildExportContext(raw, keyDetails, notificationType);
+  const templateContext = buildTemplateContext(raw, keyDetails, notificationType);
   const resolvedProjectId =
     taskContext?.projectId?.trim() ||
     String(raw.project_id ?? '').trim() ||
@@ -224,6 +257,7 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
     keyDetails,
     taskContext,
     exportContext,
+    templateContext,
     projectId: resolvedProjectId,
     icon: String(raw.type ?? 'alert'),
     raw,

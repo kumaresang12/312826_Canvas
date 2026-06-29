@@ -178,7 +178,11 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     e.stopPropagation();
     if (isUnread) markAsRead(notification.id);
     closePanel();
-    navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
+    if (notification.type === 'template_approval_requested') {
+      navigate(ROUTE_PATHS.WORKLIST);
+    } else {
+      navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
+    }
   };
 
   const handleInviteResponse = async (e: React.MouseEvent, _action: 'accept' | 'decline') => {

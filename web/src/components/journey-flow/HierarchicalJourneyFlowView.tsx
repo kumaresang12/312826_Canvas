@@ -5139,10 +5139,7 @@ const HierarchicalJourneyFlowView: React.FC<
         new CustomEvent("canvas-template-published", {
           detail: {
             templateId,
-            journeyId,
-            draftId,
             chatSessionId,
-            projectId,
             templateName: publishTemplateForm.templateName.trim() || journeyTitle?.trim(),
             templateDescription: publishTemplateForm.templateDescription.trim(),
             visibility: publishTemplateForm.visibility,

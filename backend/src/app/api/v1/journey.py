@@ -66,7 +66,6 @@ from app.services.chat_service import stream_and_log_chat_completion, update_jou
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
-from app.helpers.notification_helper import fire_template_approval_requested
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
@@ -1166,7 +1165,7 @@ async def api_save_promptlibrary_template(
             _project_id_for_task = str(template.get("project_id") or "") if isinstance(template, dict) else ""
             _project_name_for_task = str(template.get("project_name") or request.template_name)
 
-            if _journey_id_for_task and _project_id_for_task:
+            if _journey_id_for_task:
                 try:
                     worklist_task = create_template_approval_worklist_task(
                         tenant_id=tenant_id,
@@ -1181,18 +1180,6 @@ async def api_save_promptlibrary_template(
                         ),
                     )
                     worklist_task_id = str(worklist_task.task_id)
-                    fire_template_approval_requested(
-                        tenant_id=tenant_id,
-                        template_id=str(template_id),
-                        template_name=request.template_name,
-                        approver_id=str(request.approver_id),
-                        creator_id=str(user_id),
-                        creator_name=actor_name,
-                        project_id=_project_id_for_task,
-                        project_name=_project_name_for_task,
-                        task_id=worklist_task_id,
-                        access_token=credentials.credentials if credentials else None,
-                    )
                 except NotFoundError:
                     logger.warning(
                         "Approver user %s not found; skipping worklist task for template %s",
@@ -1221,6 +1208,8 @@ async def api_save_promptlibrary_template(
                     flow_json=template_dict.get("flow_json") or {},
                     tenant_id=tenant_id,
                     user_id=str(user_id),
+                    approver_id=str(request.approver_id) if request.approver_id else None,
+                    worklist_task_id=worklist_task_id,
                 )
                 template_chat_id = str(prepared["chat_id"])
                 asyncio.create_task(
@@ -1233,6 +1222,13 @@ async def api_save_promptlibrary_template(
                         user_id=str(user_id),
                         external_ref=prepared["external_ref"],
                         chat_title=prepared["chat_title"],
+                        approver_chat_id=prepared.get("approver_chat_id"),
+                        worklist_task_id=prepared.get("worklist_task_id"),
+                        approver_id=str(request.approver_id) if request.approver_id else None,
+                        creator_id=str(user_id),
+                        creator_name=actor_name,
+                        project_name=_project_name_for_task if worklist_task_id else "",
+                        template_name=request.template_name,
                     )
                 )
             except Exception:

@@ -2212,6 +2212,8 @@ def prepare_template_journey(
     flow_json: dict,
     tenant_id: str,
     user_id: str,
+    approver_id: str | None = None,
+    worklist_task_id: str | None = None,
 ) -> dict:
     """Create a chat session and prepare the IH message for a template-based journey.
 
@@ -2228,11 +2230,13 @@ def prepare_template_journey(
             project_id if isinstance(project_id, UUID) else UUID(str(project_id))
         )
 
+    # Creator session — type="template-noedit" so the FE renders read-only template preview mode.
     chat_session = create_chat_session(
         tenant_id=tenant_id,
         user_id=user_id,
         project_id=resolved_project_id,
         created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+        session_type="template-noedit",
     )
     chat_id = chat_session["chat_id"]
 
@@ -2245,6 +2249,33 @@ def prepare_template_journey(
             chat_id,
             template_id,
         )
+
+    # Approver session — type="template-noedit" so the FE renders read-only view.
+    approver_chat_id: UUID | None = None
+    if approver_id:
+        try:
+            approver_session = create_chat_session(
+                tenant_id=tenant_id,
+                user_id=approver_id,
+                project_id=resolved_project_id,
+                created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+                session_type="template-noedit",
+            )
+            approver_chat_id = approver_session["chat_id"]
+            try:
+                update_chat_session_title(str(approver_chat_id), chat_title)
+            except Exception:
+                logger.exception(
+                    "Failed to set chat title for approver template chat=%s template=%s",
+                    approver_chat_id,
+                    template_id,
+                )
+        except Exception:
+            logger.exception(
+                "Failed to create approver chat session for template=%s approver=%s",
+                template_id,
+                approver_id,
+            )
 
     project_context: dict | None = None
     if resolved_project_id:
@@ -2276,6 +2307,8 @@ def prepare_template_journey(
     return {
         "message": message,
         "chat_id": chat_id,
+        "approver_chat_id": approver_chat_id,
+        "worklist_task_id": worklist_task_id,
         "project_id": resolved_project_id,
         "external_ref": external_ref,
         "chat_title": chat_title,
@@ -2333,6 +2366,76 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
         )
 
 
+def _set_journey_no_execute(journey_id: UUID) -> None:
+    """Mark a journey as no_execute=True so it cannot be executed."""
+    try:
+        with Session(engine) as session:
+            journey = session.exec(
+                select(Journey).where(Journey.journey_id == journey_id)
+            ).first()
+            if journey is None:
+                logger.warning("Journey %s not found; cannot set no_execute", journey_id)
+                return
+            journey.no_execute = True
+            session.add(journey)
+            session.commit()
+            logger.info("Set no_execute=True on journey %s", journey_id)
+    except Exception:
+        logger.exception("Failed to set no_execute on journey %s", journey_id)
+
+
+def _link_chat_to_journey(chat_id: UUID, journey_id: UUID) -> None:
+    """Create a JourneyChatSession link between an existing chat session and a journey."""
+    try:
+        with Session(engine) as session:
+            existing = session.exec(
+                select(JourneyChatSession).where(
+                    JourneyChatSession.chat_id == chat_id,
+                    JourneyChatSession.journey_id == journey_id,
+                )
+            ).first()
+            if existing:
+                return
+            chat_session = session.exec(
+                select(ChatSession).where(ChatSession.chat_id == chat_id)
+            ).first()
+            if chat_session is None:
+                logger.warning("Chat session %s not found; cannot link to journey", chat_id)
+                return
+            link = JourneyChatSession(
+                chat_id=chat_id,
+                journey_id=journey_id,
+                user_id=chat_session.user_id,
+                created_at=datetime.now(timezone.utc),
+            )
+            session.add(link)
+            session.commit()
+            logger.info("Linked approver chat=%s to journey=%s", chat_id, journey_id)
+    except Exception:
+        logger.exception("Failed to link chat=%s to journey=%s", chat_id, journey_id)
+
+
+def _update_worklist_task_chat_id(task_id: str, chat_id: str) -> None:
+    """Directly update worklist_task.chat_id without requiring assignee auth check."""
+    try:
+        from app.db.engine import get_connection
+        from psycopg.rows import dict_row
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                UPDATE worklist_task
+                SET chat_id = %s, updated_at = NOW()
+                WHERE task_id = %s AND is_deleted = FALSE
+                """,
+                [chat_id, task_id],
+            )
+        conn.commit()
+        logger.info("Updated worklist task %s chat_id=%s", task_id, chat_id)
+    except Exception:
+        logger.exception("Failed to update worklist task %s chat_id", task_id)
+
+
 def _hide_template_chat_messages(chat_id: UUID) -> None:
     """Soft-delete chat_message rows for *chat_id* after the IH background stream.
 
@@ -2368,6 +2471,13 @@ async def run_template_journey_background(
     user_id: str,
     external_ref: dict,
     chat_title: str | None = None,
+    approver_chat_id: UUID | None = None,
+    worklist_task_id: str | None = None,
+    approver_id: str | None = None,
+    creator_id: str | None = None,
+    creator_name: str | None = None,
+    project_name: str = "",
+    template_name: str = "",
 ) -> None:
     """Run the template-based journey IH stream as a detached background task.
 
@@ -2436,6 +2546,59 @@ async def run_template_journey_background(
                     template_id_str,
                     new_journey_id,
                 )
+                # Mark the new journey as no_execute=True so it is never run.
+                await asyncio.to_thread(_set_journey_no_execute, new_journey_id)
+                # Notify creator that the template was submitted successfully.
+                if creator_id:
+                    try:
+                        from app.helpers.notification_helper import fire_template_submitted
+                        fire_template_submitted(
+                            tenant_id=tenant_id,
+                            template_id=template_id_str,
+                            template_name=template_name,
+                            creator_id=creator_id,
+                            access_token=access_token,
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Failed to send template_submitted notification for template=%s",
+                            template_id_str,
+                        )
+                # Link the approver chat session to the new journey.
+                if approver_chat_id is not None:
+                    await asyncio.to_thread(
+                        _link_chat_to_journey, approver_chat_id, new_journey_id
+                    )
+                    # Update the worklist task with the approver's chat_id.
+                    if worklist_task_id:
+                        await asyncio.to_thread(
+                            _update_worklist_task_chat_id,
+                            worklist_task_id,
+                            str(approver_chat_id),
+                        )
+                    # Notify approver regardless of whether worklist task exists.
+                    if approver_id and creator_id:
+                        try:
+                            from app.helpers.notification_helper import (
+                                fire_template_approval_requested,
+                            )
+                            fire_template_approval_requested(
+                                tenant_id=tenant_id,
+                                template_id=template_id_str,
+                                template_name=template_name,
+                                approver_id=approver_id,
+                                creator_id=creator_id,
+                                creator_name=creator_name or creator_id,
+                                project_id=str(project_id) if project_id else "",
+                                project_name=project_name,
+                                task_id=worklist_task_id,
+                                access_token=access_token,
+                            )
+                        except Exception:
+                            logger.exception(
+                                "Failed to send approval notification for template=%s",
+                                template_id_str,
+                            )
             else:
                 logger.warning(
                     "No journey found for chat=%s; skipping template new_journey_id update for template=%s",

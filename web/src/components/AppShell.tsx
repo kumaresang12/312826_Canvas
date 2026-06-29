@@ -11,7 +11,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   cancelTemplateReview,
   fetchJourneyTemplates,
-  getTemplateChatSessionType,
   useCreateChatSession,
   useGetJourneyDetails,
   usePostCustomChatMessage,
@@ -538,69 +537,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         return updated;
       });
       setIsEditingRejectedTemplate(false);
-
-      // Poll until the async background job sets journey_id on the template.
-      if (!detail.templateId) return;
-      const templateId = detail.templateId;
-      const templateName = detail.templateName ?? "template";
-      const INTERVAL_MS = 10000;
-      const MAX_ATTEMPTS = 24; // 4 minutes total
-      let attempts = 0;
-      const intervalId = setInterval(() => {
-        attempts += 1;
-        getTemplateChatSessionType(templateId)
-          .then((res) => {
-            if (res.journey_id) {
-              clearInterval(intervalId);
-              useNotificationStore.setState((s) => ({
-                notifications: [
-                  {
-                    id: `template-published-${templateId}`,
-                    type: "tool_completed" as const,
-                    title: "Template Submitted",
-                    description: `Your template has been submitted successfully for approval. It is now pending review and is available in My Templates.`,
-                    createdAt: new Date().toISOString(),
-                    priority: "Medium" as const,
-                    status: "unread" as const,
-                    icon: "check",
-                    relatedObject: { kind: "journey" as const, id: templateId, name: templateName },
-                    templateContext: { templateId, templateName },
-                    projectId: "",
-                  } as import("../types/notifications").Notification,
-                  ...s.notifications,
-                ],
-                unreadCount: s.unreadCount + 1,
-              }));
-            } else {
-              if (attempts >= MAX_ATTEMPTS) {
-                clearInterval(intervalId);
-                useNotificationStore.setState((s) => ({
-                  notifications: [
-                    {
-                      id: `template-failed-${templateId}`,
-                      type: "tool_completed" as const,
-                      title: "Template submission failed",
-                      description: `"${templateName}" could not be published. Please try again.`,
-                      createdAt: new Date().toISOString(),
-                      priority: "High" as const,
-                      status: "unread" as const,
-                      relatedObject: { kind: "journey" as const, id: templateId, name: templateName },
-                      projectId: "",
-                    } as import("../types/notifications").Notification,
-                    ...s.notifications,
-                  ],
-                  unreadCount: s.unreadCount + 1,
-                }));
-              }
-            }
-          })
-          .catch(() => {
-            // API error means we can't determine outcome — don't treat as failure, just keep polling.
-            if (attempts >= MAX_ATTEMPTS) {
-              clearInterval(intervalId);
-            }
-          });
-      }, INTERVAL_MS);
     };
     window.addEventListener("canvas-template-published", handler);
     return () => window.removeEventListener("canvas-template-published", handler);
