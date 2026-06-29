@@ -71,9 +71,15 @@ from app.services.ih_service import (
     get_ih_step_output,
 )
 from app.services.visualization_service import VisualizationService
+from app.helpers.visualization_helpers import (
+    resolve_reconnect_step_uuid,
+    reconnect_log_if_missing,
+    reconnect_save_viz_if_missing,
+)
 from app.db.engine import engine
+from sqlalchemy import desc
 from sqlmodel import Session, select
-from app.db.models import JourneyChatSession
+from app.db.models import JourneyChatSession, JourneyDraft
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -1850,6 +1856,7 @@ async def stream_reconnect_with_lifecycle(
         )
 
     execution_source = "chatpanel" if reconnect_mode == "chat" else "canvas"
+
     _stream_context: dict = {
         "chat_id": chat_id,
         "tenant_id": tenant_id,
@@ -1857,6 +1864,13 @@ async def stream_reconnect_with_lifecycle(
         "update_journey_execution_status": update_journey_execution_status,
         "update_journey_step_status": update_journey_step_status,
         "execution_source": execution_source,
+        # Log conversation messages idempotently — returns the existing message_id
+        # when the step's visualization already carries one, so no duplicate chat
+        # history entries are created across reconnects.
+        "log_conversation_message": functools.partial(reconnect_log_if_missing, canvas_journey_id),
+        # Persist step outputs identical to the execute path, but only when no
+        # visualization exists yet (prevents duplicate visualization rows).
+        "save_visualization_for_step": functools.partial(reconnect_save_viz_if_missing, canvas_journey_id),
     }
 
     # --- TOKEN EXCHANGE FOR IH ---
