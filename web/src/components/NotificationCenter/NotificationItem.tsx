@@ -114,7 +114,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
         markAsRead(notification.id);
       }
       closePanel();
-      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: {
           sessionId: chatId,
           conversationTitle: projectName ?? notification.relatedObject?.name,

@@ -25,7 +25,7 @@ import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { ROUTE_PATHS } from '../router/paths';
 import { getConfig } from '../config/runtime';
-import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useCanvasSessionStore, clearCanvasTabPersistence } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -292,6 +292,7 @@ interface AppShellInnerProps {
     initiator: "new-tab" | "home" | "journey-page",
   ) => void;
   onChatTabClosed?: (chatId: string) => void;
+  onActiveChatSelected?: (chatId: string) => void;
 }
 
 const AppShellInner: React.FC<AppShellInnerProps> = ({
@@ -299,6 +300,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   activeChatIDs,
   onCurrentChatCreated,
   onChatTabClosed,
+  onActiveChatSelected,
 }) => {
   const location = useLocation();
   const { logout } = useAuth();
@@ -959,12 +961,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
-    // Re-selecting a chat clears any stale "closed" mark (e.g. reopened from sidebar).
     closedChatIdsRef.current.delete(chatId);
     setKnownChatIds((prev) =>
       prev.includes(chatId) ? prev : [...prev, chatId],
     );
     setCurrentChatIDState(chatId);
+    onActiveChatSelected?.(chatId);
   };
 
   const handleCloseChatTab = (chatId: string) => {
@@ -1310,6 +1312,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleLogout = () => {
     setIsUserMenuOpen(false);
+    clearCanvasTabPersistence();
     logout();
   };
 
@@ -1365,9 +1368,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       ? cachedMessagesForCurrentChat
       : messages;
   const isChatLoading = shouldShowTabSwitchLoader;
-  const isPlaygroundRoute =
-    location.pathname === ROUTE_PATHS.PLAYGROUND ||
-    location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+  const isPlaygroundRoute = location.pathname === ROUTE_PATHS.PLAYGROUND;
   const hasGradientBackground = isPlaygroundRoute;
   const isExpanded = useNotificationStore((s) => s.isExpanded);
 
@@ -1536,6 +1537,7 @@ interface AppShellProps {
     initiator: "new-tab" | "home" | "journey-page",
   ) => void;
   onChatTabClosed?: (chatId: string) => void;
+  onActiveChatSelected?: (chatId: string) => void;
 }
 
 /**
@@ -1547,6 +1549,7 @@ const AppShell: React.FC<AppShellProps> = ({
   activeChatIDs,
   onCurrentChatCreated,
   onChatTabClosed,
+  onActiveChatSelected,
 }) => {
   return (
     <StrategyFlowChannelEffects>
@@ -1556,6 +1559,7 @@ const AppShell: React.FC<AppShellProps> = ({
           activeChatIDs={activeChatIDs}
           onCurrentChatCreated={onCurrentChatCreated}
           onChatTabClosed={onChatTabClosed}
+          onActiveChatSelected={onActiveChatSelected}
         />
       </StepProgressEffects>
     </StrategyFlowChannelEffects>

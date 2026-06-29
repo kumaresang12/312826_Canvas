@@ -204,3 +204,45 @@ export const getChatIdsFromPersistedTabs = (tabs: string[]): string[] =>
 /** Extract UI tab kinds from persistedTabs in order */
 export const getUiKindsFromPersistedTabs = (tabs: string[]): string[] =>
   tabs.filter((e) => e.startsWith('ui:')).map((e) => e.slice(3));
+
+export const CANVAS_ACTIVE_CHAT_TAB_KEY = 'canvas-active-chat-tab';
+export const CANVAS_PROJECT_CONFIG_KEY = 'canvas-project-config';
+
+/** Canonical doc-tab id for a playground chat session (must match Canvas tab creation). */
+export const chatTabIdForSession = (chatSessionId: string): string =>
+  `chat-${chatSessionId}`;
+
+/** True only for a real browser reload (F5), not SPA navigations. */
+export function isBrowserPageReload(): boolean {
+  if (typeof performance === 'undefined') return false;
+  const nav = performance.getEntriesByType('navigation')[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  if (nav?.type === 'reload') return true;
+  const legacy = (performance as Performance & { navigation?: { type?: number } })
+    .navigation;
+  return legacy?.type === 1;
+}
+
+/** Clear tab-bar persistence so SPA navigation does not resurrect stale tabs. */
+export function clearCanvasTabPersistence(): void {
+  useCanvasSessionStore.getState().clearPersistedTabs();
+  try {
+    sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+    sessionStorage.removeItem(CANVAS_PROJECT_CONFIG_KEY);
+  } catch {
+    // ignore quota / private-mode errors
+  }
+}
+
+/** Read persistedTabs directly from sessionStorage (Zustand rehydration may lag). */
+export function readPersistedTabsFromStorage(): string[] {
+  try {
+    const raw = sessionStorage.getItem('canvas-session');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { state?: { persistedTabs?: string[] } };
+    return parsed?.state?.persistedTabs ?? [];
+  } catch {
+    return [];
+  }
+}

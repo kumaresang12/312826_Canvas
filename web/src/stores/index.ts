@@ -13,7 +13,17 @@ export { useConversationTitle, useConversationTitleStore } from './conversationT
 export { useStepProgress, useStepProgressStore, useIsStepLocked } from './stepProgressStore';
 export type { StepProgressStore } from './stepProgressStore';
 
-export { useCanvasSessionStore, getChatIdsFromPersistedTabs, getUiKindsFromPersistedTabs } from './canvasSessionStore';
+export {
+  useCanvasSessionStore,
+  getChatIdsFromPersistedTabs,
+  getUiKindsFromPersistedTabs,
+  chatTabIdForSession,
+  CANVAS_ACTIVE_CHAT_TAB_KEY,
+  CANVAS_PROJECT_CONFIG_KEY,
+  isBrowserPageReload,
+  clearCanvasTabPersistence,
+  readPersistedTabsFromStorage,
+} from './canvasSessionStore';
 export type { CanvasSessionStore } from './canvasSessionStore';
 
 export { useDraftStreamStore } from './useDraftStreamStore';

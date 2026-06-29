@@ -447,9 +447,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               sessionId?: string;
             }
           | null) ?? null;
-      const pathSessionId = pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`)
-        ? pathname.slice(`${ROUTE_PATHS.PLAYGROUND}/`.length).split("/")[0]
-        : undefined;
+      const pathSessionId = useCanvasSessionStore.getState().chatId ?? undefined;
       const activeSessionId = currentState?.sessionId ?? pathSessionId;
 
       // Remove from persisted tabs store (keeps storage consistent when Canvas
@@ -468,9 +466,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
       // Safety net: if the deleted chat is the active route session but Canvas is
       // NOT mounted to handle it (e.g. an unexpected state), fall back to home.
-      const isCanvasMounted =
-        pathname === ROUTE_PATHS.PLAYGROUND ||
-        pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+      const isCanvasMounted = pathname === ROUTE_PATHS.PLAYGROUND;
       if (activeSessionId === chatDeleteTarget.chatId && !isCanvasMounted) {
         navigate(ROUTE_PATHS.HOME, { replace: true });
       }
