@@ -514,7 +514,6 @@ const Canvas: React.FC<CanvasProps> = ({
     (s) => s.resetActivityLogState,
   );
   const getSelectedAgent = useTabUiStore((state) => state.getSelectedAgent);
-  const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
   const createJourneyVersion = useCreateJourneyVersion();
   const deleteChatSession = useDeleteChatSession();
@@ -710,6 +709,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (resolvedJourneyStatusForActiveTab == null) return;
     if (
       resolvedJourneyStatusForActiveTab === "execution_started" ||
+      resolvedJourneyStatusForActiveTab === "execution_paused" ||
       resolvedJourneyStatusForActiveTab === "execution_completed" ||
       resolvedJourneyStatusForActiveTab === "execution_failed" ||
       resolvedJourneyStatusForActiveTab === "partially_executed"
@@ -3967,10 +3967,8 @@ const Canvas: React.FC<CanvasProps> = ({
                           </div>
                         )}
                         {isPendingBindingActiveTab ? (
-                          <div className="flex min-h-0 flex-1 items-center justify-center">
-                            <Typography color="secondary">
-                              Loading journey flow...
-                            </Typography>
+                          <div className="flex min-h-0 flex-1">
+                            <JourneyFlowEmptyState />
                           </div>
                         ) : pendingChatBindingTabRef.current ? null : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
@@ -4003,10 +4001,8 @@ const Canvas: React.FC<CanvasProps> = ({
                             onShowNotificationToast={setJourneySaveToast}
                           />
                         ) : isHierarchicalLoading ? (
-                          <div className="flex min-h-0 flex-1 items-center justify-center">
-                            <Typography color="secondary">
-                              Loading journey flow...
-                            </Typography>
+                          <div className="flex min-h-0 flex-1">
+                           <JourneyFlowEmptyState />
                           </div>
                         ) : (
                           <div className="flex min-h-0 flex-1">

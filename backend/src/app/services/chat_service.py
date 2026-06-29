@@ -78,11 +78,13 @@ from app.utils.keycloak import exchange_token_for_access
 logger = logging.getLogger(__name__)
 
 JOURNEY_STATUS_EXECUTION_STARTED = "execution_started"
+JOURNEY_STATUS_EXECUTION_PAUSED = "execution_paused"
 JOURNEY_STATUS_EXECUTION_COMPLETED = "execution_completed"
 JOURNEY_STATUS_EXECUTION_FAILED = "execution_failed"
 JOURNEY_STATUS_PARTIALLY_EXECUTED = "partially_executed"
 _VALID_JOURNEY_EXECUTION_STATUSES = {
     JOURNEY_STATUS_EXECUTION_STARTED,
+    JOURNEY_STATUS_EXECUTION_PAUSED,
     JOURNEY_STATUS_EXECUTION_COMPLETED,
     JOURNEY_STATUS_EXECUTION_FAILED,
 }
@@ -404,6 +406,14 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
     if name_lc == "journey_run_completed":
         return True
     if name_lc == "journey_run_failed":
+        return True
+    # Pause/resume lifecycle events must reach the frontend in real-time so the
+    # Pause/Resume button transitions immediately. Without bypassing the queue
+    # these events are held until the full formatted LLM response is produced,
+    # which means they never arrive while the stream is still open.
+    if name_lc == "journey_run_paused":
+        return True
+    if name_lc == "journey_run_resumed":
         return True
     if name_lc == "journey_started":
         return True
@@ -2281,7 +2291,14 @@ async def stream_and_log_chat_completion(
                                             )
 
                                             formatted_chat_response = ""
-                                            _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                                            # _journey_plan_json was previously passed to the formatter LLM, which used it
+                                            # to explicitly reconstruct the Phase → SubPhase → Activity bullet list in
+                                            # the chat panel. Discarding it here (using _) stops the formatter from
+                                            # rebuilding phases while keeping all backend storage/IH-replay logic intact.
+                                            # _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                                            #     chat_response_for_formatting
+                                            # )
+                                            _fmt_in, _mcp_src, _ = extract_standalone_json_fences(
                                                 chat_response_for_formatting
                                             )
                                             if ask_mode:
@@ -2334,7 +2351,11 @@ async def stream_and_log_chat_completion(
                                                         if canvas_sse:
                                                             yield canvas_sse
                                             else:
-                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                # _journey_plan_json was previously passed as a second argument here.
+                                                # Removed so the formatter LLM no longer reconstructs Phase → SubPhase
+                                                # → Activity bullets in the chat panel.
+                                                # async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                                                     formatted_chat_response += chunk
                                                     yield (
                                                         "data: "
@@ -2512,7 +2533,14 @@ async def stream_and_log_chat_completion(
                     )
 
                     formatted_chat_response = ""
-                    _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                    # _journey_plan_json was previously passed to the formatter LLM, which used it
+                    # to explicitly reconstruct the Phase → SubPhase → Activity bullet list in
+                    # the chat panel. Discarding it here (using _) stops the formatter from
+                    # rebuilding phases while keeping all backend storage/IH-replay logic intact.
+                    # _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                    #     chat_response_for_formatting
+                    # )
+                    _fmt_in, _mcp_src, _ = extract_standalone_json_fences(
                         chat_response_for_formatting
                     )
                     if ask_mode:
@@ -2564,7 +2592,11 @@ async def stream_and_log_chat_completion(
                                 if canvas_sse:
                                     yield canvas_sse
                     else:
-                        async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                        # _journey_plan_json was previously passed as a second argument here.
+                        # Removed so the formatter LLM no longer reconstructs Phase → SubPhase
+                        # → Activity bullets in the chat panel.
+                        # async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                        async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                             formatted_chat_response += chunk
                             yield (
                                 "data: "
