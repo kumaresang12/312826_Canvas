@@ -147,7 +147,7 @@ export default function ProjectsPage() {
           chatInitiator: 'journey-page',
           openProjectConfiguration: true,
           projectConfigMode,
-          ...(projectId ? { projectId, project_id: projectId } : { initialMessage: 'Hello' }),
+          ...(projectId ? { projectId, project_id: projectId } : { initialMessage: 'Hello', projectCreationTriggeredBy: 'projects_page_create_project' }),
         },
       });
     } catch (error) {
