@@ -6,6 +6,7 @@ Authentication: BFF session cookie first, with optional bearer fallback.
 """
 
 import logging
+import json
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -34,6 +35,13 @@ from app.helpers.authorization_helpers import (
     get_uninvited_project_members,
 )
 from app.core.config import settings
+from app.helpers.visualization_helpers import (
+    build_type_specific_raw_output,
+    extract_app_url_visualization,
+    extract_source_code_visualization,
+    extract_visualization_content,
+    normalize_image_url,
+)
 from app.services.audit_service import emit_audit_event
 from app.services.ih_service import get_ih_step_output
 from app.services.journey_service import get_workflowid_for_journey
@@ -149,14 +157,80 @@ async def _try_ih_visualization_fallback(
         "completed_at": step_data.get("completed_at"),
     }
 
+    parsed_output = None
+    if isinstance(output_text, str):
+        try:
+            parsed_output = json.loads(output_text)
+        except (json.JSONDecodeError, TypeError):
+            parsed_output = None
+    elif isinstance(output_text, dict):
+        parsed_output = output_text
+
+    source_code_viz = (
+        extract_source_code_visualization(parsed_output)
+        if isinstance(parsed_output, dict)
+        else None
+    )
+    app_url_viz = (
+        extract_app_url_visualization(parsed_output)
+        if source_code_viz is None and isinstance(parsed_output, dict)
+        else None
+    )
+
     try:
-        viz_service.store_visual_output(
-            step_id=step_uuid,
-            visualization_output=output_text,
-            journey_id=journey_id,
-            raw_output=raw_output,
-            visualization_type="markdown",
-        )
+        if source_code_viz is not None:
+            viz_service.store_visual_output(
+                step_id=step_uuid,
+                visualization_output=source_code_viz["data"],
+                journey_id=journey_id,
+                raw_output=source_code_viz["raw_output"],
+                visualization_type="source-code",
+            )
+        elif app_url_viz is not None:
+            viz_service.store_visual_output(
+                step_id=step_uuid,
+                visualization_output=app_url_viz["data"],
+                journey_id=journey_id,
+                raw_output=app_url_viz["raw_output"],
+                visualization_type="app-url",
+            )
+        else:
+            extracted = extract_visualization_content(output_text)
+            html_output = extracted["html_output"]
+            md_output = extracted["md_output"]
+            image_url = normalize_image_url(extracted.get("image_url"))
+
+            if md_output:
+                markdown_raw_output = build_type_specific_raw_output(
+                    event_data=raw_output,
+                    visualization_type="markdown",
+                    html_output=html_output,
+                    md_output=md_output,
+                    image_url=image_url,
+                )
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=md_output,
+                    journey_id=journey_id,
+                    raw_output=markdown_raw_output,
+                    visualization_type="markdown",
+                )
+            elif html_output:
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=html_output,
+                    journey_id=journey_id,
+                    raw_output=raw_output,
+                    visualization_type="html",
+                )
+            else:
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=output_text,
+                    journey_id=journey_id,
+                    raw_output=raw_output,
+                    visualization_type="markdown",
+                )
     except Exception:
         logger.warning(
             "IH fallback: store_visual_output failed for step=%s", step_uuid, exc_info=True,

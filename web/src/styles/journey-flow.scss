@@ -1904,9 +1904,55 @@ $journey-flow-step-label-color: var(--color-text-primary);
   transform: none !important;
   left: auto !important;
   top: auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
   height: auto !important;
   overflow: visible !important;
-  width: 1200px !important;
+  visibility: visible !important;
+  box-sizing: border-box;
+}
+
+.journey-section-reactflow-phase {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.journey-section-scroll-surface {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.journey-section-scroll-surface.cursor-grab {
+  cursor: grab;
+}
+
+.journey-section-scroll-surface.cursor-grabbing {
+  cursor: grabbing;
+}
+
+.journey-section-scroll-surface.cursor-grabbing * {
+  cursor: grabbing;
+}
+
+/* Section mode: content grows inside a native scroll container (matches flow mode). */
+.journey-flow-react-flow--section {
+  overflow: visible !important;
+  /* Let phase/step cards receive hover and click; RF pane/renderer are pass-through. */
+  pointer-events: none !important;
+}
+
+.journey-flow-react-flow--section .react-flow__renderer,
+.journey-flow-react-flow--section .react-flow__pane,
+.journey-flow-react-flow--section .react-flow__background {
+  overflow: visible !important;
+  pointer-events: none !important;
+}
+
+.journey-flow-react-flow--section .react-flow__viewport,
+.journey-flow-react-flow--section .react-flow__nodes,
+.journey-flow-react-flow--section .react-flow__node {
+  pointer-events: auto !important;
 }
 
 .dark .journey-dotted-surface {

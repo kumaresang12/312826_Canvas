@@ -485,7 +485,7 @@ class Journey(SQLModel, table=True):
     __table_args__ = (
         CheckConstraint(
             "status IN ('DRAFT', 'PUBLISHED', 'ARCHIVED', 'APPROVED', "
-            "'execution_started', 'execution_completed', 'execution_failed')",
+            "'execution_started', 'execution_paused', 'execution_completed', 'execution_failed')",
             name="journey_status_check"
         ),
     )
@@ -533,6 +533,10 @@ class Journey(SQLModel, table=True):
     execution_ended_at: Optional[datetime] = Field(
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True), nullable=True)
+    )
+    execution_source: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(50), nullable=True),
     )
     created_at: datetime = Field(
         sa_column=Column(

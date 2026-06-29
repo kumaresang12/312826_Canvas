@@ -52,14 +52,14 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   // Mask secrets first, then sanitize for XSS.
   const maskedContent = useMemo(() => maskSecrets(content ?? ""), [content]);
 
-  // Sanitize before rendering: removes <script>, <style>, <iframe> and all
-  // event-handler attributes that could be injected via user or bot messages.
-  // sanitizeMarkdownContent (DOMPurify) preserves valid markdown HTML
-  // (headings, code, tables, etc.) while stripping dangerous execution
-  // contexts. NOTE: ``sanitizeMarkdownContent`` is intentionally NOT wrapped
-  // in ``useMemo`` because the hooks order must stay stable — and the
-  // operation is cheap for chat-sized markdown blobs.
-  const safeContent = sanitizeMarkdownContent(maskedContent);
+  // Sanitize before rendering: removes <script>, <style>, <iframe> and all event-handler
+  // attributes that could be injected via user or bot messages.
+  // sanitizeMarkdownContent (DOMPurify) preserves valid markdown HTML (headings, code,
+  // tables, etc.) while stripping dangerous execution contexts.
+  const safeContent = useMemo(
+    () => sanitizeMarkdownContent(maskedContent),
+    [maskedContent],
+  );
   const normalizedContent = useMemo(
     () => normalizeMarkdown(safeContent),
     [safeContent],
@@ -69,10 +69,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     [normalizedContent],
   );
 
-  // ALL hooks above. Early-returns must come AFTER every hook call to
-  // satisfy React's Rules of Hooks (otherwise renders where ``content``
-  // toggles between empty and non-empty trigger
-  // "Rendered more hooks than during the previous render").
+  // Early return must come AFTER all hooks to satisfy the Rules of Hooks.
   if (!maskedContent || maskedContent.trim() === "") return null;
 
   return (

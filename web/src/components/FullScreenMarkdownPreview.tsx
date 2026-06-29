@@ -246,12 +246,9 @@ function buildAppUrlLaunchRequest(
     return null;
 
   const data = response.data as Record<string, unknown> | undefined;
-  const healthCheck = String(data?.health_check ?? "")
-    .trim()
-    .toLowerCase();
   const appUrl = typeof data?.app_url === "string" ? data.app_url.trim() : "";
 
-  if (healthCheck !== "passed" || appUrl.length === 0) return null;
+  if (appUrl.length === 0) return null;
 
   return { appUrl };
 }
@@ -888,7 +885,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       stepKeyByStepId,
     );
 
-    return `${status}:${currentStepId ?? ""}`;
+    // Return only the selected step's own status — NOT the global currentStepId.
+    // currentStepId changes on every step completion, which would trigger a
+    // spurious re-fetch for the already-completed selected step on each
+    // subsequent step's completion event.
+    return status;
   }, [
     journeyDocument,
     selectedStepId,

@@ -93,6 +93,12 @@ interface ProjectConfigurationTabsProps {
   className?: string;
   onSave?: (projectId?: string) => void;
   onClose?: () => void;
+  /**
+   * Called when the user explicitly cancels (clicks the X button) without saving.
+   * When provided, takes precedence over `onClose` for the X-button click path.
+   * Use this to distinguish a user-initiated cancel from a programmatic close after save.
+   */
+  onCancel?: () => void;
   chatSessionId?: string;
   initialTab?: TabId;
   initialTabVersion?: number;
@@ -464,22 +470,16 @@ function buildUniqueProjectName(
   return candidate;
 }
 
-const VALID_TEAM_MEMBER_ROLES = new Set([
-  "Sub Journey Owner",
-  "Journey Orchestrator",
-  "Step Owner",
-  "Step Executor",
-  "Reviewer",
-]);
+const VALID_TEAM_MEMBER_ROLES = new Set(["owner", "editor", "member"]);
 
 function normalizeTeamMemberRole(value: unknown): TeamMember["role"] {
   if (typeof value !== "string") return undefined;
-  const role = value.trim();
+  const role = value.trim().toLowerCase();
   if (!VALID_TEAM_MEMBER_ROLES.has(role)) return undefined;
   return role as TeamMember["role"];
 }
 
-const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "Sub Journey Owner";
+const PROJECT_OWNER_TEAM_ROLE: TeamMemberRole = "owner";
 
 function teamMemberFromAuthUser(user: User): TeamMember {
   const raw = (user.name || "").trim();
@@ -564,6 +564,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   className = "",
   onSave,
   onClose,
+  onCancel,
   chatSessionId,
   initialTab,
   initialTabVersion,
@@ -1702,7 +1703,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   };
 
   const handleCloseClick = () => {
-    onClose?.();
+    // Use onCancel if provided (distinguishes user-cancel from programmatic close after save).
+    // Fall back to onClose for backwards compatibility.
+    (onCancel ?? onClose)?.();
     // Only emit the "no changes" chat message if the user actually opened the
     // panel without saving anything (i.e. there is a known baseline and it
     // matches the current state).  If the baseline is absent (new-project
