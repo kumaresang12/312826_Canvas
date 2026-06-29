@@ -28,7 +28,14 @@ packages/shell/src/
 │   └── Layout/
 │       ├── Layout.tsx        — sidebar + header + main content area
 │       ├── Header.tsx        — app title, theme toggle, user email, sign out
-│       └── Sidebar.tsx       — auto-built from plugin RouteManifests
+│       └── sidebar/
+│           ├── Sidebar.tsx            — sidebar shell; composes enabled sections
+│           ├── RecentChatsSection.tsx — renders recent chat list
+│           ├── ProjectsSection.tsx    — renders projects list
+│           ├── FavoritesSection.tsx   — renders favorites list
+│           ├── ArchivedSection.tsx    — renders archived projects list
+│           ├── FederatedRemotesSection.tsx — renders federation sidebar entries
+│           └── NavSection.tsx         — plugin-registry nav links
 │
 ├── config/
 │   └── runtime.ts            — getConfig(): reads window.__CANVAS_CONFIG__ → import.meta.env
@@ -47,9 +54,16 @@ packages/shell/src/
 │   ├── paths.ts              — ROUTE_PATHS constants
 │   └── routes.tsx            — AppRoutes: assembles all registered plugin routes + shell home
 │
-└── services/
-    ├── PluginRegistry.ts     — stores loaded plugins, fires change events
-    └── PluginInitializer.ts  — registers plugins at startup
+├── services/
+│   ├── PluginRegistry.ts     — stores loaded plugins, fires change events
+│   └── PluginInitializer.ts  — registers plugins at startup
+│
+└── sidebar/
+    ├── SidebarDataProvider.tsx  — provides SidebarDataContext; calls adapter, exposes hooks
+    ├── useSidebarData.ts        — hook: chat/project/favorites data + loading/error state
+    ├── useSidebarActions.ts     — hook: create/rename/delete/archive/restore/toggleFavorite
+    ├── useFederatedSidebar.ts   — hook: plugins with appearInSidebar: true
+    └── routes.ts                — CHAT_ROUTES, PROJECT_ROUTES, FAVORITES_ROUTES constants
 ```
 
 ---
@@ -159,21 +173,199 @@ For Phase 2, plugins are registered automatically from `VITE_CANVAS_PLUGINS` con
 
 ---
 
-## AppRoutes and Sidebar
+## AppRoutes
 
-Both are fully data-driven. Neither file needs to change when a new plugin is added.
-
-**AppRoutes** (`router/routes.tsx`):
+`AppRoutes` is fully data-driven. It does not need to change when a new plugin is added.
 
 - Renders the shell home route at `/`
 - Iterates `pluginRegistry.getAllPlugins()` and flattens all `routeManifest.routes` into `<Routes>`
 - Wraps each plugin's routes in a `PluginScopeWrapper` that applies `themeTokens` (if declared) as CSS custom properties
 
-**Sidebar** (`components/Layout/Sidebar.tsx`):
+---
 
-- Subscribes to `pluginRegistry.onChange()` and re-renders on changes
-- Builds nav items from routes where `navLabel` is set
-- Highlights the active route with a left border accent
+## Sidebar
+
+The sidebar is a headless, data-driven system. The shell provides:
+
+- **`SidebarDataProvider`** — React context that calls the adapter and distributes data to hooks
+- **Headless hooks** — `useSidebarData`, `useSidebarActions`, `useFederatedSidebar` (importable from `@riai/canvas-shell/sidebar`)
+- **Default section components** — composable React components that consume the hooks internally; importable from `@riai/canvas-shell`
+
+Consumer apps supply a `SidebarDataAdapter` implementation. The shell renders the default sections unless the host app replaces them.
+
+### Wiring via `CanvasProvider`
+
+```tsx
+import { CanvasProvider } from '@riai/canvas-shell';
+import { myAdapter } from './sidebar/myAdapter';
+
+<CanvasProvider
+  sidebar={{
+    adapter: myAdapter,
+    sections: { archived: true },   // override section visibility defaults
+    federatedSectionLabel: 'Tools', // label for the federated-remotes section
+  }}
+>
+  <BrowserRouter><AppRoutes /></BrowserRouter>
+</CanvasProvider>
+```
+
+The `sidebar` prop wires the adapter into `SidebarDataProvider` automatically — no manual provider setup required.
+
+### `SidebarDataAdapter` interface
+
+Defined in `@riai/canvas-contracts`. Consumer apps implement this to connect the sidebar to their backend.
+
+```ts
+interface SidebarDataAdapter {
+  // Fetch
+  fetchRecentChats(): Promise<ChatEntry[]>;
+  fetchProjects(): Promise<ProjectEntry[]>;
+  fetchArchivedProjects(): Promise<ProjectEntry[]>;
+  fetchFavorites(): Promise<FavoriteEntry[]>;
+
+  // Chat actions
+  createChat(title?: string): Promise<ChatEntry>;
+  renameChat(id: string, title: string): Promise<void>;
+  deleteChat(id: string): Promise<void>;
+
+  // Project actions
+  renameProject(id: string, name: string): Promise<void>;
+  archiveProject(id: string): Promise<void>;
+  restoreProject(id: string): Promise<void>;
+
+  // Favorites
+  toggleFavorite(id: string, type: FavoriteType): Promise<void>;
+}
+```
+
+Methods that are not applicable to a given app may return resolved no-ops. The hooks expose capability flags (`canArchiveProject`, `canRenameProject`, `canRestoreProject`) that reflect whether the adapter implements those methods; section components use these to hide unavailable actions.
+
+### Headless hooks — `@riai/canvas-shell/sidebar`
+
+Import via the `sidebar` subpath export. Do not import from `@riai/canvas-shell` directly to avoid pulling in React component code.
+
+**`useSidebarData()`**
+
+```ts
+import { useSidebarData } from '@riai/canvas-shell/sidebar';
+
+const {
+  allChats,            // ChatEntry[]
+  projects,            // ProjectEntry[]
+  archivedProjects,    // ProjectEntry[]
+  favorites,           // FavoriteEntry[]
+  isLoading,           // boolean
+  errors,              // Record<string, Error | null>
+  refresh,             // () => void — re-fetches all data
+  canArchiveProject,   // boolean
+  canRenameProject,    // boolean
+  canRestoreProject,   // boolean
+} = useSidebarData();
+```
+
+**`useSidebarActions()`**
+
+```ts
+import { useSidebarActions } from '@riai/canvas-shell/sidebar';
+
+const {
+  createChat,      // (title?: string) => Promise<ChatEntry>
+  renameChat,      // (id: string, title: string) => Promise<void>
+  deleteChat,      // (id: string) => Promise<void>
+  renameProject,   // (id: string, name: string) => Promise<void>
+  archiveProject,  // (id: string) => Promise<void>
+  restoreProject,  // (id: string) => Promise<void>
+  toggleFavorite,  // (id: string, type: FavoriteType) => Promise<void>
+  isLoading,       // boolean — true while any action is in-flight
+} = useSidebarActions();
+```
+
+Each action calls the adapter method and then calls `refresh()` automatically on success.
+
+**`useFederatedSidebar()`**
+
+```ts
+import { useFederatedSidebar } from '@riai/canvas-shell/sidebar';
+
+const items: FederatedSidebarItem[] = useFederatedSidebar();
+// FederatedSidebarItem: { pluginId, label, icon?, href? }
+```
+
+Returns all registered plugins where `PluginConfig.appearInSidebar === true`.
+
+### Default section components
+
+All components are importable from `@riai/canvas-shell`. They consume the sidebar hooks internally — no props required except optional overrides.
+
+| Component | Key prop(s) |
+|---|---|
+| `NavSection` | — | Renders plugin-registry nav links. |
+| `RecentChatsSection` | `filter?: (chats: ChatEntry[]) => ChatEntry[]` — client-side filter before render. |
+| `ProjectsSection` | — |
+| `FavoritesSection` | — |
+| `ArchivedSection` | — |
+| `FederatedRemotesSection` | — |
+
+Host apps can render these individually to build a custom sidebar layout, or omit them entirely and render only what the hooks return.
+
+### Section visibility defaults
+
+| Section key | Default | Description |
+|---|---|---|
+| `nav` | `true` | Plugin-registry nav links |
+| `recentChats` | `true` | Recent chat list |
+| `projects` | `true` | Projects list |
+| `favorites` | `true` | Favorites list |
+| `federatedRemotes` | `true` | Federation sidebar entries |
+| `archived` | `false` | Archived projects (hidden by default) |
+
+Override any section via `CanvasProvider sidebar.sections`:
+
+```tsx
+sidebar={{ sections: { archived: true, favorites: false } }}
+```
+
+### Federation sidebar fields on `PluginConfig`
+
+Defined in `@riai/canvas-contracts`. These fields declare that a plugin should appear in the sidebar:
+
+```ts
+interface PluginConfig {
+  // ...existing fields...
+  appearInSidebar?: boolean;  // include this plugin in useFederatedSidebar()
+  sidebarLabel?: string;      // display label; falls back to plugin name
+  sidebarIcon?: string;       // icon identifier
+  sidebarHref?: string;       // navigation target; falls back to plugin's primary route
+}
+```
+
+`FederatedRemotesSection` renders all plugins where `appearInSidebar: true`. Use `useFederatedSidebar()` directly to build a custom renderer.
+
+### BFF route constants
+
+`@riai/canvas-shell` exports route path constants that adapter implementations can import to avoid hardcoding backend paths:
+
+```ts
+import { CHAT_ROUTES, PROJECT_ROUTES, FAVORITES_ROUTES } from '@riai/canvas-shell';
+
+// e.g.
+CHAT_ROUTES.list        // GET  — list all chats
+CHAT_ROUTES.create      // POST — create a chat
+CHAT_ROUTES.rename      // PATCH
+CHAT_ROUTES.delete      // DELETE
+
+PROJECT_ROUTES.list
+PROJECT_ROUTES.rename
+PROJECT_ROUTES.archive
+PROJECT_ROUTES.restore
+PROJECT_ROUTES.archived // GET — list archived projects
+
+FAVORITES_ROUTES.list
+FAVORITES_ROUTES.toggle
+```
+
+These constants are for **adapter implementations** (host-app code) only. They are not consumed by framework internals.
 
 ---
 

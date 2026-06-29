@@ -51,6 +51,38 @@ each is deleted when its last consuming page migrates. See **auth** below as the
 migrate with the auth-page retirement). Follow-up: shim doesn't sync `notificationStore.setCurrentUser`
 (avoids a circular import) → notifications won't populate until `notificationStore` migrates (no crash).
 
+### ✅ Done: sidebar (shell now owns chrome; legacy sidebar suppressed)
+
+The shell sidebar (`@riai/canvas-shell`) now owns the full navigation chrome — projects, chats,
+favorites, archive, and federated remotes. The legacy `web/` sidebar is suppressed via the
+`hideLegacyChrome` prop on `LegacyApp.tsx` (controlled by `VITE_NEW_SIDEBAR`). Key pieces:
+
+- `construct-ui/src/sidebar/RiaiSidebarAdapter.ts` — implements `SidebarDataAdapter`, maps RIAI BFF
+  endpoints to framework types (`ChatEntry`, `ProjectEntry`, `FavoriteEntry`).
+- `construct-ui/src/sidebar/selectors.ts` — `selectRiaiRecentChats`, `selectServiceNowChats`,
+  `selectCollabChats` partition the chat list by `created_from`/`type` (RIAI backend concepts, so
+  these selectors live here, not in the framework).
+- `construct-ui/src/components/AppSidebar.tsx` — overrides the shell's default sidebar to add RIAI
+  product nav links (New Chat, Dashboard, Marketplace, Projects, Agents, Favorites) that are not
+  driven by the plugin registry.
+- `construct-ui/src/App.tsx` — wires `RiaiSidebarAdapter` into `<CanvasProvider sidebar={...}>`.
+
+**Rollback:** set `VITE_NEW_SIDEBAR=false` to restore the legacy `web/` chrome instantly (no
+redeploy needed). Omitting the variable or any other value keeps the new sidebar active.
+
+**Still in `web/` pending QA sign-off and deletion (S6 of the sidebar spec):**
+- `web/src/components/Sidebar.tsx` — the 2947-line legacy monolith
+- `web/src/styles/app-shell/sidebar.scss`
+- Sidebar-only hooks/stores (`useConversationTitleByChatStore`, `useSidebarGroupStore`, and any store
+  only read by `Sidebar.tsx`)
+
+**Known follow-ups** (tracked in the sidebar spec's validation checklist):
+- Inline rename and delete actions (context-menu UI; `useSidebarActions()` is wired but the
+  in-sidebar text input is not yet built).
+- `createChat` surface in the sidebar (New Chat button behaviour for different chat types).
+- Navigation state for `journey_id` items (click handlers for opening specific journeys/chats
+  from the sidebar).
+
 ---
 
 ## 2. The three homes for code
