@@ -1,71 +1,76 @@
 {
-  "generatedAt": "2026-06-23T15:11:28.241Z",
+  "generatedAt": "2026-06-29T16:29:21.169Z",
   "chunks": [
     {
       "name": "ts.worker",
       "files": [
-        "ts.worker-BQK-3bkM.js"
+        "ts.worker-59MjiAqk.js"
       ],
-      "sizeBytes": 7011345,
-      "gzipBytes": 1539569
+      "sizeBytes": 7021308,
+      "gzipBytes": 1541770
     },
     {
       "name": "JourneyPage",
       "files": [
-        "JourneyPage-DqhuEtk0.js"
+        "JourneyPage-OAhA57bo.js"
       ],
-      "sizeBytes": 4560806,
-      "gzipBytes": 1198232,
+      "sizeBytes": 4631824,
+      "gzipBytes": 1218696,
       "subChunks": [
         {
           "name": "vendor",
-          "sizeBytes": 4072302,
-          "gzipBytes": 1069890
+          "sizeBytes": 4123099,
+          "gzipBytes": 1084843
         },
         {
           "name": "legacy (web)",
-          "sizeBytes": 488504,
-          "gzipBytes": 128342
+          "sizeBytes": 508725,
+          "gzipBytes": 133853
         }
       ]
     },
     {
-      "name": "Toast",
+      "name": "LegacyApp",
       "files": [
-        "Toast-CE6eElon.js"
+        "LegacyApp-DFwgOBA5.js"
       ],
-      "sizeBytes": 1950308,
-      "gzipBytes": 441712,
+      "sizeBytes": 3840657,
+      "gzipBytes": 952114,
       "subChunks": [
         {
           "name": "vendor",
-          "sizeBytes": 1904725,
-          "gzipBytes": 431388
+          "sizeBytes": 3071572,
+          "gzipBytes": 761455
         },
         {
           "name": "legacy (web)",
-          "sizeBytes": 45583,
-          "gzipBytes": 10324
+          "sizeBytes": 766893,
+          "gzipBytes": 190116
+        },
+        {
+          "name": "your app",
+          "sizeBytes": 2193,
+          "gzipBytes": 544
         }
       ]
     },
     {
       "name": "PptxPreview",
       "files": [
-        "PptxPreview-LnJ19SnJ.js"
+        "PptxPreview-BPukPqHF.js"
       ],
-      "sizeBytes": 1356134,
-      "gzipBytes": 431856,
+      "sizeBytes": 1356776,
+      "gzipBytes": 431884,
       "subChunks": [
         {
           "name": "vendor",
-          "sizeBytes": 1352858,
-          "gzipBytes": 430813
+          "sizeBytes": 1353503,
+          "gzipBytes": 430842
         },
         {
           "name": "legacy (web)",
-          "sizeBytes": 3182,
-          "gzipBytes": 1013
+          "sizeBytes": 3179,
+          "gzipBytes": 1012
         },
         {
           "name": "your app",
@@ -75,328 +80,253 @@
       ]
     },
     {
-      "name": "MarkdownRenderer",
-      "files": [
-        "MarkdownRenderer-DP_Gmlh9.js"
-      ],
-      "sizeBytes": 1124964,
-      "gzipBytes": 301113,
-      "subChunks": [
-        {
-          "name": "vendor",
-          "sizeBytes": 1111876,
-          "gzipBytes": 297610
-        },
-        {
-          "name": "legacy (web)",
-          "sizeBytes": 13088,
-          "gzipBytes": 3503
-        }
-      ]
-    },
-    {
       "name": "css.worker",
       "files": [
-        "css.worker-NZNbQL3P.js"
+        "css.worker-B4z49cGk.js"
       ],
-      "sizeBytes": 1030267,
-      "gzipBytes": 231619
+      "sizeBytes": 1032178,
+      "gzipBytes": 232528
     },
     {
       "name": "html.worker",
       "files": [
-        "html.worker-eZJr__P7.js"
+        "html.worker-DtiGdgqp.js"
       ],
-      "sizeBytes": 693071,
-      "gzipBytes": 180387
-    },
-    {
-      "name": "routes",
-      "files": [
-        "routes-lTGNscZb.js"
-      ],
-      "sizeBytes": 565638,
-      "gzipBytes": 164650,
-      "subChunks": [
-        {
-          "name": "legacy (web)",
-          "sizeBytes": 408910,
-          "gzipBytes": 119029
-        },
-        {
-          "name": "vendor",
-          "sizeBytes": 156575,
-          "gzipBytes": 45577
-        },
-        {
-          "name": "your app",
-          "sizeBytes": 153,
-          "gzipBytes": 45
-        }
-      ]
+      "sizeBytes": 694859,
+      "gzipBytes": 181256
     },
     {
       "name": "HelpSupportPage",
       "files": [
-        "HelpSupportPage-Ce_iK0qu.js"
+        "HelpSupportPage-DBd0uYIC.js"
       ],
-      "sizeBytes": 510355,
-      "gzipBytes": 155914,
+      "sizeBytes": 554039,
+      "gzipBytes": 168578,
       "subChunks": [
         {
           "name": "vendor",
-          "sizeBytes": 477160,
-          "gzipBytes": 145773
+          "sizeBytes": 517970,
+          "gzipBytes": 157603
         },
         {
           "name": "legacy (web)",
-          "sizeBytes": 33195,
-          "gzipBytes": 10141
+          "sizeBytes": 36069,
+          "gzipBytes": 10975
         }
       ]
     },
     {
       "name": "wardley-L42UT6IY",
       "files": [
-        "wardley-L42UT6IY-BV2g6kO5.js"
+        "wardley-L42UT6IY-BpwYj87q.js"
       ],
-      "sizeBytes": 612662,
-      "gzipBytes": 144850
+      "sizeBytes": 615456,
+      "gzipBytes": 147951
     },
     {
       "name": "cytoscape.esm",
       "files": [
-        "cytoscape.esm-BM_eiZzj.js"
+        "cytoscape.esm-D_LviqZs.js"
       ],
-      "sizeBytes": 442566,
-      "gzipBytes": 141355
+      "sizeBytes": 442600,
+      "gzipBytes": 141358
     },
     {
       "name": "jspdf.es.min",
       "files": [
-        "jspdf.es.min-BD1rAZEw.js"
+        "jspdf.es.min-CeDqn5Xo.js"
       ],
-      "sizeBytes": 390066,
-      "gzipBytes": 127198
+      "sizeBytes": 390591,
+      "gzipBytes": 127319
     },
     {
       "name": "json.worker",
       "files": [
-        "json.worker-C838mOW9.js"
+        "json.worker-leyajbqV.js"
       ],
-      "sizeBytes": 382965,
-      "gzipBytes": 113106
+      "sizeBytes": 385058,
+      "gzipBytes": 114131
     },
     {
       "name": "styles",
       "files": [
-        "CreateAgentPage-Cgiaibwe.css",
-        "DevPanel-Bvx53aAY.css",
-        "EarlyPreviewPage-CBFOJz1e.css",
-        "JourneyPage-CMPLNf5e.css",
-        "LegacyApp-Gm8vk_Sg.css",
-        "MarkdownRenderer-CDuHhues.css",
-        "PromptLibrary-DdQsEmDd.css",
-        "Toast-DKcUIOvx.css",
-        "routes-BVa1pula.css",
-        "stars-DMVYPGa8.css"
+        "CreateAgentPage-BHx0GG0v.css",
+        "EarlyPreviewPage-C_4ycpub.css",
+        "JourneyPage-jkDLDoZX.css",
+        "LegacyApp-UWeu-PcK.css",
+        "PromptLibrary-mbHYfloh.css",
+        "index-CpFX1Hii.css",
+        "stars-Cr0LSg-O.css"
       ],
-      "sizeBytes": 635869,
-      "gzipBytes": 106080
-    },
-    {
-      "name": "katex",
-      "files": [
-        "katex-DHMw6HUq.js"
-      ],
-      "sizeBytes": 259053,
-      "gzipBytes": 76676
-    },
-    {
-      "name": "editor.worker",
-      "files": [
-        "editor.worker-C2_AfrSl.js"
-      ],
-      "sizeBytes": 251684,
-      "gzipBytes": 75417
+      "sizeBytes": 641245,
+      "gzipBytes": 105616
     },
     {
       "name": "app",
       "files": [
-        "index-0VoRpN6-.js",
-        "index-B8o4VouF.js",
-        "index-C14NtFDJ.js",
-        "index-CG-3pb72.js",
-        "index-CfLXpdx_.js",
-        "index-DLhkApkL.js",
-        "index-DS_m-fmm.js",
-        "index-yBjzXJbu.js"
+        "index-BGXG-DR1.js"
       ],
-      "sizeBytes": 191378,
-      "gzipBytes": 62001,
+      "sizeBytes": 287640,
+      "gzipBytes": 92782,
       "subChunks": [
         {
-          "name": "react",
-          "sizeBytes": 116203,
-          "gzipBytes": 37646
+          "name": "vendor",
+          "sizeBytes": 125038,
+          "gzipBytes": 40333
         },
         {
-          "name": "vendor",
-          "sizeBytes": 69070,
-          "gzipBytes": 22377
+          "name": "react",
+          "sizeBytes": 97992,
+          "gzipBytes": 31609
+        },
+        {
+          "name": "canvas (framework)",
+          "sizeBytes": 59153,
+          "gzipBytes": 19081
         },
         {
           "name": "your app",
-          "sizeBytes": 4526,
-          "gzipBytes": 1466
-        },
-        {
-          "name": "legacy (web)",
-          "sizeBytes": 1579,
-          "gzipBytes": 512
+          "sizeBytes": 5456,
+          "gzipBytes": 1760
         }
       ]
+    },
+    {
+      "name": "katex",
+      "files": [
+        "katex-DkKDou_j.js"
+      ],
+      "sizeBytes": 259069,
+      "gzipBytes": 76681
+    },
+    {
+      "name": "editor.worker",
+      "files": [
+        "editor.worker-DyuDvpVp.js"
+      ],
+      "sizeBytes": 253017,
+      "gzipBytes": 76151
     },
     {
       "name": "NavigatedViewer",
       "files": [
-        "NavigatedViewer-Do5SvVyo.js"
+        "NavigatedViewer-9EAC_OUQ.js"
       ],
-      "sizeBytes": 194302,
-      "gzipBytes": 56026
+      "sizeBytes": 194325,
+      "gzipBytes": 56036
     },
     {
       "name": "index.es",
       "files": [
-        "index.es-vDg0w_JX.js"
+        "index.es-evv3qAzn.js"
       ],
-      "sizeBytes": 159645,
-      "gzipBytes": 53388
+      "sizeBytes": 159638,
+      "gzipBytes": 53380
     },
     {
       "name": "html2canvas.esm",
       "files": [
-        "html2canvas.esm-B0tyYwQk.js"
+        "html2canvas.esm-QH1iLAAe.js"
       ],
-      "sizeBytes": 202363,
-      "gzipBytes": 47699
+      "sizeBytes": 202379,
+      "gzipBytes": 47707
     },
     {
       "name": "architectureDiagram-3BPJPVTR",
       "files": [
-        "architectureDiagram-3BPJPVTR-LJM2dsUi.js"
+        "architectureDiagram-3BPJPVTR-B31jQyZw.js"
       ],
-      "sizeBytes": 149448,
-      "gzipBytes": 41868
-    },
-    {
-      "name": "DevPanel",
-      "files": [
-        "DevPanel-BElvziMH.js"
-      ],
-      "sizeBytes": 113549,
-      "gzipBytes": 36355,
-      "subChunks": [
-        {
-          "name": "vendor",
-          "sizeBytes": 66618,
-          "gzipBytes": 21329
-        },
-        {
-          "name": "canvas (framework)",
-          "sizeBytes": 46931,
-          "gzipBytes": 15026
-        }
-      ]
+      "sizeBytes": 149760,
+      "gzipBytes": 42003
     },
     {
       "name": "sequenceDiagram-3UESZ5HK",
       "files": [
-        "sequenceDiagram-3UESZ5HK-CkREPStb.js"
+        "sequenceDiagram-3UESZ5HK-CGhvCwog.js"
       ],
-      "sizeBytes": 116845,
-      "gzipBytes": 30775
+      "sizeBytes": 117320,
+      "gzipBytes": 30941
     },
     {
       "name": "ganttDiagram-6RSMTGT7",
       "files": [
-        "ganttDiagram-6RSMTGT7-BHNPyuyH.js"
+        "ganttDiagram-6RSMTGT7-CLNsSn9p.js"
       ],
-      "sizeBytes": 69551,
-      "gzipBytes": 23238
+      "sizeBytes": 69598,
+      "gzipBytes": 23262
     },
     {
       "name": "cose-bilkent-S5V4N54A",
       "files": [
-        "cose-bilkent-S5V4N54A-BAk_2f5Z.js"
+        "cose-bilkent-S5V4N54A-DCCqcoOw.js"
       ],
-      "sizeBytes": 81716,
-      "gzipBytes": 22399
+      "sizeBytes": 81714,
+      "gzipBytes": 22386
     },
     {
       "name": "blockDiagram-GPEHLZMM",
       "files": [
-        "blockDiagram-GPEHLZMM-BmDM9wBY.js"
+        "blockDiagram-GPEHLZMM-Bs7BtXB9.js"
       ],
-      "sizeBytes": 73536,
-      "gzipBytes": 21051
+      "sizeBytes": 74929,
+      "gzipBytes": 21403
     },
     {
       "name": "c4Diagram-AAUBKEIU",
       "files": [
-        "c4Diagram-AAUBKEIU-DNDpU0aT.js"
+        "c4Diagram-AAUBKEIU-BsBQtObU.js"
       ],
-      "sizeBytes": 69916,
-      "gzipBytes": 19455
+      "sizeBytes": 69967,
+      "gzipBytes": 19497
     },
     {
       "name": "flowDiagram-I6XJVG4X",
       "files": [
-        "flowDiagram-I6XJVG4X-CW3FBFOk.js"
+        "flowDiagram-I6XJVG4X-CNg2WnwU.js"
       ],
-      "sizeBytes": 60470,
-      "gzipBytes": 19072
+      "sizeBytes": 61184,
+      "gzipBytes": 19250
     },
     {
       "name": "CreateAgentPage",
       "files": [
-        "CreateAgentPage-DcHPa77V.js"
+        "CreateAgentPage-CHhqj5zU.js"
       ],
-      "sizeBytes": 61347,
-      "gzipBytes": 17520
+      "sizeBytes": 62341,
+      "gzipBytes": 17573
     },
     {
       "name": "chunk-727SXJPM",
       "files": [
-        "chunk-727SXJPM-p_l7F6nJ.js"
+        "chunk-727SXJPM-CDJbrb5i.js"
       ],
-      "sizeBytes": 48944,
-      "gzipBytes": 15511
+      "sizeBytes": 49063,
+      "gzipBytes": 15554
     },
     {
       "name": "vennDiagram-CIIHVFJN",
       "files": [
-        "vennDiagram-CIIHVFJN-3lUO8lHr.js"
+        "vennDiagram-CIIHVFJN-DW-2V6sV.js"
       ],
-      "sizeBytes": 41405,
-      "gzipBytes": 15319
+      "sizeBytes": 41839,
+      "gzipBytes": 15441
     },
     {
       "name": "ProjectTeamMembers",
       "files": [
-        "ProjectTeamMembers-CkErmOSH.js"
+        "ProjectTeamMembers-D-XAano0.js"
       ],
-      "sizeBytes": 57967,
-      "gzipBytes": 15036,
+      "sizeBytes": 58471,
+      "gzipBytes": 15077,
       "subChunks": [
         {
           "name": "legacy (web)",
-          "sizeBytes": 57530,
-          "gzipBytes": 14923
+          "sizeBytes": 58031,
+          "gzipBytes": 14964
         },
         {
           "name": "vendor",
-          "sizeBytes": 437,
+          "sizeBytes": 440,
           "gzipBytes": 113
         }
       ]
@@ -404,255 +334,214 @@
     {
       "name": "ProjectDetailPage",
       "files": [
-        "ProjectDetailPage-CPfjzRwp.js"
+        "ProjectDetailPage-CEyLKxmQ.js"
       ],
-      "sizeBytes": 51911,
-      "gzipBytes": 13975
-    },
-    {
-      "name": "session-api",
-      "files": [
-        "session-api-TtxzS7v4.js"
-      ],
-      "sizeBytes": 59475,
-      "gzipBytes": 13548,
-      "subChunks": [
-        {
-          "name": "legacy (web)",
-          "sizeBytes": 55933,
-          "gzipBytes": 12741
-        },
-        {
-          "name": "vendor",
-          "sizeBytes": 2680,
-          "gzipBytes": 610
-        },
-        {
-          "name": "your app",
-          "sizeBytes": 862,
-          "gzipBytes": 196
-        }
-      ]
+      "sizeBytes": 53059,
+      "gzipBytes": 14054
     },
     {
       "name": "layout",
       "files": [
-        "layout-SsrduOYp.js"
+        "layout-DGIYPm2g.js"
       ],
       "sizeBytes": 35838,
-      "gzipBytes": 12849
+      "gzipBytes": 12848
     },
     {
       "name": "chunk-AQP2D5EJ",
       "files": [
-        "chunk-AQP2D5EJ-C-71ganZ.js"
+        "chunk-AQP2D5EJ-DRdZbTNv.js"
       ],
-      "sizeBytes": 37118,
-      "gzipBytes": 11963
+      "sizeBytes": 37570,
+      "gzipBytes": 12109
     },
     {
       "name": "xychartDiagram-2RQKCTM6",
       "files": [
-        "xychartDiagram-2RQKCTM6-BBN4fH-X.js"
+        "xychartDiagram-2RQKCTM6-D8TTTia4.js"
       ],
-      "sizeBytes": 40307,
-      "gzipBytes": 11339
+      "sizeBytes": 40425,
+      "gzipBytes": 11492
     },
     {
       "name": "timeline-definition-PNZ67QCA",
       "files": [
-        "timeline-definition-PNZ67QCA-C68HwJHJ.js"
+        "timeline-definition-PNZ67QCA-CIRRtYOE.js"
       ],
-      "sizeBytes": 30811,
-      "gzipBytes": 10088
-    },
-    {
-      "name": "jspdf.plugin.autotable",
-      "files": [
-        "jspdf.plugin.autotable-KFqWVtFs.js"
-      ],
-      "sizeBytes": 31021,
-      "gzipBytes": 9915
+      "sizeBytes": 31351,
+      "gzipBytes": 10372
     },
     {
       "name": "quadrantDiagram-W4KKPZXB",
       "files": [
-        "quadrantDiagram-W4KKPZXB-fgCOqQ6Z.js"
+        "quadrantDiagram-W4KKPZXB-kkOlpJ1T.js"
       ],
-      "sizeBytes": 33934,
-      "gzipBytes": 9808
+      "sizeBytes": 34531,
+      "gzipBytes": 10036
+    },
+    {
+      "name": "jspdf.plugin.autotable",
+      "files": [
+        "jspdf.plugin.autotable-Cz_YoQo_.js"
+      ],
+      "sizeBytes": 31097,
+      "gzipBytes": 9929
     },
     {
       "name": "requirementDiagram-4Y6WPE33",
       "files": [
-        "requirementDiagram-4Y6WPE33-B2J65AUJ.js"
+        "requirementDiagram-4Y6WPE33-h7KivB5r.js"
       ],
-      "sizeBytes": 30974,
-      "gzipBytes": 9596
+      "sizeBytes": 31208,
+      "gzipBytes": 9697
     },
     {
       "name": "erDiagram-TEJ5UH35",
       "files": [
-        "erDiagram-TEJ5UH35-VWq1c2Zv.js"
+        "erDiagram-TEJ5UH35-DESCNl-s.js"
       ],
-      "sizeBytes": 26828,
-      "gzipBytes": 9236
+      "sizeBytes": 26972,
+      "gzipBytes": 9291
     },
     {
       "name": "AgentMarketplacePanel",
       "files": [
-        "AgentMarketplacePanel-efSVcrdl.js"
+        "AgentMarketplacePanel-D-I6ikZf.js"
       ],
-      "sizeBytes": 35481,
-      "gzipBytes": 8803
+      "sizeBytes": 36083,
+      "gzipBytes": 8941
     },
     {
       "name": "gitGraphDiagram-PVQCEYII",
       "files": [
-        "gitGraphDiagram-PVQCEYII-DIbArajX.js"
+        "gitGraphDiagram-PVQCEYII-Cs7Ehs8n.js"
       ],
-      "sizeBytes": 29393,
-      "gzipBytes": 8657
+      "sizeBytes": 29938,
+      "gzipBytes": 8861
     },
     {
       "name": "sankeyDiagram-5OEKKPKP",
       "files": [
-        "sankeyDiagram-5OEKKPKP-Bv8WxpsS.js"
+        "sankeyDiagram-5OEKKPKP-CkoIkNoX.js"
       ],
-      "sizeBytes": 23155,
-      "gzipBytes": 8479
-    },
-    {
-      "name": "graph",
-      "files": [
-        "graph--OzhPTMs.js"
-      ],
-      "sizeBytes": 23924,
-      "gzipBytes": 8302
+      "sizeBytes": 23389,
+      "gzipBytes": 8540
     },
     {
       "name": "journeyDiagram-JHISSGLW",
       "files": [
-        "journeyDiagram-JHISSGLW-hQFYXf6t.js"
+        "journeyDiagram-JHISSGLW-Dl8DGskw.js"
       ],
-      "sizeBytes": 23546,
-      "gzipBytes": 8288
+      "sizeBytes": 23568,
+      "gzipBytes": 8308
+    },
+    {
+      "name": "graph",
+      "files": [
+        "graph-CAnANduQ.js"
+      ],
+      "sizeBytes": 23950,
+      "gzipBytes": 8304
     },
     {
       "name": "ReviewAndPublish",
       "files": [
-        "ReviewAndPublish-Bz3UP7Hc.js"
+        "ReviewAndPublish-BD3GFzhJ.js"
       ],
-      "sizeBytes": 23278,
-      "gzipBytes": 8152
+      "sizeBytes": 23215,
+      "gzipBytes": 8091
     },
     {
       "name": "mindmap-definition-RKZ34NQL",
       "files": [
-        "mindmap-definition-RKZ34NQL-UDpa5MQI.js"
+        "mindmap-definition-RKZ34NQL-DU0Avped.js"
       ],
-      "sizeBytes": 23153,
-      "gzipBytes": 7719
+      "sizeBytes": 23362,
+      "gzipBytes": 7812
     },
     {
       "name": "lspLanguageFeatures",
       "files": [
-        "lspLanguageFeatures-BAFKlBGl.js"
+        "lspLanguageFeatures-C943oOcc.js"
       ],
       "sizeBytes": 28689,
-      "gzipBytes": 7712
+      "gzipBytes": 7714
     },
     {
       "name": "kanban-definition-UN3LZRKU",
       "files": [
-        "kanban-definition-UN3LZRKU-Btg64IAd.js"
+        "kanban-definition-UN3LZRKU-DatgFbzo.js"
       ],
-      "sizeBytes": 20271,
-      "gzipBytes": 7118
-    },
-    {
-      "name": "FavoritesPage",
-      "files": [
-        "FavoritesPage-D0WRMVp4.js"
-      ],
-      "sizeBytes": 21030,
-      "gzipBytes": 6927
+      "sizeBytes": 20700,
+      "gzipBytes": 7224
     },
     {
       "name": "wardleyDiagram-YWT4CUSO",
       "files": [
-        "wardleyDiagram-YWT4CUSO-_0wl5rGu.js"
+        "wardleyDiagram-YWT4CUSO-agpNS7J6.js"
       ],
-      "sizeBytes": 25478,
-      "gzipBytes": 6736
+      "sizeBytes": 26098,
+      "gzipBytes": 6903
+    },
+    {
+      "name": "FavoritesPage",
+      "files": [
+        "FavoritesPage-Cxk-Ngbj.js"
+      ],
+      "sizeBytes": 21161,
+      "gzipBytes": 6863
     },
     {
       "name": "ishikawaDiagram-YF4QCWOH",
       "files": [
-        "ishikawaDiagram-YF4QCWOH-xrkBlM-m.js"
+        "ishikawaDiagram-YF4QCWOH-BXux7jfx.js"
       ],
-      "sizeBytes": 17445,
-      "gzipBytes": 6591
+      "sizeBytes": 17566,
+      "gzipBytes": 6632
     },
     {
       "name": "tsMode",
       "files": [
-        "tsMode-CxKjKjl2.js"
+        "tsMode-DDDkNOuc.js"
       ],
-      "sizeBytes": 21963,
-      "gzipBytes": 6224
+      "sizeBytes": 22724,
+      "gzipBytes": 6615
     },
     {
       "name": "PromptLibrary",
       "files": [
-        "PromptLibrary-nrtn48Xs.js"
+        "PromptLibrary-NDUKLsV_.js"
       ],
-      "sizeBytes": 18367,
-      "gzipBytes": 5903,
+      "sizeBytes": 18062,
+      "gzipBytes": 5758,
       "subChunks": [
         {
           "name": "legacy (web)",
-          "sizeBytes": 18347,
-          "gzipBytes": 5896
+          "sizeBytes": 18042,
+          "gzipBytes": 5752
         },
         {
           "name": "your app",
           "sizeBytes": 20,
-          "gzipBytes": 7
+          "gzipBytes": 6
         }
       ]
     },
     {
       "name": "diagram-OG6HWLK6",
       "files": [
-        "diagram-OG6HWLK6-CZtxDXnE.js"
+        "diagram-OG6HWLK6-Ljzc1d5o.js"
       ],
-      "sizeBytes": 15754,
-      "gzipBytes": 5633
+      "sizeBytes": 15923,
+      "gzipBytes": 5691
     },
     {
       "name": "CollectionsPage",
       "files": [
-        "CollectionsPage-CwH-Bxda.js"
+        "CollectionsPage-xgepkN1I.js"
       ],
-      "sizeBytes": 18564,
-      "gzipBytes": 5467
-    },
-    {
-      "name": "notificationStore",
-      "files": [
-        "notificationStore-Djfbf4-N.js"
-      ],
-      "sizeBytes": 17168,
-      "gzipBytes": 5349
-    },
-    {
-      "name": "ProjectsPage",
-      "files": [
-        "ProjectsPage-BXzEDSU8.js"
-      ],
-      "sizeBytes": 16535,
-      "gzipBytes": 5277
+      "sizeBytes": 18471,
+      "gzipBytes": 5403
     },
     {
       "name": "abap",
@@ -663,12 +552,28 @@
       "gzipBytes": 5275
     },
     {
+      "name": "ProjectsPage",
+      "files": [
+        "ProjectsPage-BIKrk61S.js"
+      ],
+      "sizeBytes": 16521,
+      "gzipBytes": 5191
+    },
+    {
       "name": "WorklistView",
       "files": [
-        "WorklistView-B_AVgpEJ.js"
+        "WorklistView-Dkyd7Id-.js"
       ],
-      "sizeBytes": 19562,
-      "gzipBytes": 5202
+      "sizeBytes": 19682,
+      "gzipBytes": 5113
+    },
+    {
+      "name": "jsonMode",
+      "files": [
+        "jsonMode-CRcNa-Fc.js"
+      ],
+      "sizeBytes": 13122,
+      "gzipBytes": 4889
     },
     {
       "name": "powerquery",
@@ -679,28 +584,20 @@
       "gzipBytes": 4812
     },
     {
-      "name": "HomePage",
-      "files": [
-        "HomePage-Dmbp7I5x.js"
-      ],
-      "sizeBytes": 12001,
-      "gzipBytes": 4532
-    },
-    {
-      "name": "jsonMode",
-      "files": [
-        "jsonMode-DA5ceSKS.js"
-      ],
-      "sizeBytes": 12393,
-      "gzipBytes": 4523
-    },
-    {
       "name": "pgsql",
       "files": [
         "pgsql-BlNEE0v7.js"
       ],
       "sizeBytes": 13326,
       "gzipBytes": 4436
+    },
+    {
+      "name": "HomePage",
+      "files": [
+        "HomePage-ETe6oImV.js"
+      ],
+      "sizeBytes": 11769,
+      "gzipBytes": 4378
     },
     {
       "name": "solidity",
@@ -719,20 +616,28 @@
       "gzipBytes": 4269
     },
     {
-      "name": "diagram-KO2AKTUF",
+      "name": "freemarker2",
       "files": [
-        "diagram-KO2AKTUF-B3930c97.js"
+        "freemarker2-DtZP2hQ6.js"
       ],
-      "sizeBytes": 10714,
-      "gzipBytes": 4141
+      "sizeBytes": 16329,
+      "gzipBytes": 4260
     },
     {
       "name": "dagre-BM42HDAG",
       "files": [
-        "dagre-BM42HDAG-BBXpKiIV.js"
+        "dagre-BM42HDAG-Cyvd3EZJ.js"
       ],
-      "sizeBytes": 11112,
-      "gzipBytes": 4094
+      "sizeBytes": 11397,
+      "gzipBytes": 4210
+    },
+    {
+      "name": "diagram-KO2AKTUF",
+      "files": [
+        "diagram-KO2AKTUF-d_D84s-c.js"
+      ],
+      "sizeBytes": 10820,
+      "gzipBytes": 4182
     },
     {
       "name": "mysql",
@@ -743,34 +648,6 @@
       "gzipBytes": 3989
     },
     {
-      "name": "freemarker2",
-      "files": [
-        "freemarker2-SqXf12mp.js"
-      ],
-      "sizeBytes": 15600,
-      "gzipBytes": 3873
-    },
-    {
-      "name": "canvasHostStore",
-      "files": [
-        "canvasHostStore-DUUKKOXa.js"
-      ],
-      "sizeBytes": 13020,
-      "gzipBytes": 3809,
-      "subChunks": [
-        {
-          "name": "legacy (web)",
-          "sizeBytes": 12128,
-          "gzipBytes": 3548
-        },
-        {
-          "name": "vendor",
-          "sizeBytes": 892,
-          "gzipBytes": 261
-        }
-      ]
-    },
-    {
       "name": "sql",
       "files": [
         "sql-ClhHkBeG.js"
@@ -779,20 +656,20 @@
       "gzipBytes": 3768
     },
     {
-      "name": "EarlyPreviewPage",
-      "files": [
-        "EarlyPreviewPage-DjXYeC8N.js"
-      ],
-      "sizeBytes": 11212,
-      "gzipBytes": 3699
-    },
-    {
       "name": "stateDiagram-AJRCARHV",
       "files": [
-        "stateDiagram-AJRCARHV-Bq1grLZZ.js"
+        "stateDiagram-AJRCARHV-H_7OqlEP.js"
       ],
-      "sizeBytes": 10262,
-      "gzipBytes": 3566
+      "sizeBytes": 10357,
+      "gzipBytes": 3618
+    },
+    {
+      "name": "EarlyPreviewPage",
+      "files": [
+        "EarlyPreviewPage-CybzQhJH.js"
+      ],
+      "sizeBytes": 11097,
+      "gzipBytes": 3617
     },
     {
       "name": "clojure",
@@ -813,42 +690,18 @@
     {
       "name": "AgentsPage",
       "files": [
-        "AgentsPage-BATDbcPB.js"
+        "AgentsPage-CFjABPt7.js"
       ],
-      "sizeBytes": 8375,
-      "gzipBytes": 3033
-    },
-    {
-      "name": "BrainModelMenu",
-      "files": [
-        "BrainModelMenu-BfxquyYi.js"
-      ],
-      "sizeBytes": 7815,
-      "gzipBytes": 2917
-    },
-    {
-      "name": "ThemeProvider",
-      "files": [
-        "ThemeProvider-DBAIlQzJ.js"
-      ],
-      "sizeBytes": 7427,
-      "gzipBytes": 2789
+      "sizeBytes": 8243,
+      "gzipBytes": 2943
     },
     {
       "name": "wgsl",
       "files": [
-        "wgsl-DumH7NcR.js"
+        "wgsl-BTesnYfV.js"
       ],
-      "sizeBytes": 7193,
-      "gzipBytes": 2706
-    },
-    {
-      "name": "folder-green",
-      "files": [
-        "folder-green-DVT4MnUX.js"
-      ],
-      "sizeBytes": 6204,
-      "gzipBytes": 2700
+      "sizeBytes": 7210,
+      "gzipBytes": 2719
     },
     {
       "name": "systemverilog",
@@ -875,6 +728,14 @@
       "gzipBytes": 2516
     },
     {
+      "name": "diagram-2AECGRRQ",
+      "files": [
+        "diagram-2AECGRRQ-BgBIgVPc.js"
+      ],
+      "sizeBytes": 5970,
+      "gzipBytes": 2509
+    },
+    {
       "name": "elixir",
       "files": [
         "elixir-BkW5O-1t.js"
@@ -883,12 +744,12 @@
       "gzipBytes": 2463
     },
     {
-      "name": "diagram-2AECGRRQ",
+      "name": "razor",
       "files": [
-        "diagram-2AECGRRQ-DUzGgy2_.js"
+        "razor-bDRjwG7G.js"
       ],
-      "sizeBytes": 5796,
-      "gzipBytes": 2438
+      "sizeBytes": 9029,
+      "gzipBytes": 2425
     },
     {
       "name": "postiats",
@@ -901,10 +762,18 @@
     {
       "name": "pieDiagram-4H26LBE5",
       "files": [
-        "pieDiagram-4H26LBE5-ochwhEf_.js"
+        "pieDiagram-4H26LBE5-EkNFOfGo.js"
       ],
-      "sizeBytes": 5218,
-      "gzipBytes": 2320
+      "sizeBytes": 5319,
+      "gzipBytes": 2365
+    },
+    {
+      "name": "typescript",
+      "files": [
+        "typescript-BdULe5JN.js"
+      ],
+      "sizeBytes": 5638,
+      "gzipBytes": 2312
     },
     {
       "name": "ecl",
@@ -933,38 +802,10 @@
     {
       "name": "DropdownDemo",
       "files": [
-        "DropdownDemo-CP4O7Rix.js"
+        "DropdownDemo-Bfx9IX69.js"
       ],
-      "sizeBytes": 9254,
-      "gzipBytes": 2135
-    },
-    {
-      "name": "MicroFrontendHost",
-      "files": [
-        "MicroFrontendHost-Vt03QWvC.js"
-      ],
-      "sizeBytes": 4725,
-      "gzipBytes": 2096,
-      "subChunks": [
-        {
-          "name": "legacy (web)",
-          "sizeBytes": 2967,
-          "gzipBytes": 1316
-        },
-        {
-          "name": "your app",
-          "sizeBytes": 1758,
-          "gzipBytes": 780
-        }
-      ]
-    },
-    {
-      "name": "razor",
-      "files": [
-        "razor-DJnu6vHp.js"
-      ],
-      "sizeBytes": 8300,
-      "gzipBytes": 2052
+      "sizeBytes": 9180,
+      "gzipBytes": 2080
     },
     {
       "name": "swift",
@@ -1015,40 +856,40 @@
       "gzipBytes": 2006
     },
     {
-      "name": "_virtual___federation_fn_import",
+      "name": "MicroFrontendHost",
       "files": [
-        "_virtual___federation_fn_import-C_S_hetu.js"
+        "MicroFrontendHost-Ywj_s54d.js"
       ],
-      "sizeBytes": 4976,
-      "gzipBytes": 1990,
+      "sizeBytes": 4426,
+      "gzipBytes": 1959,
       "subChunks": [
         {
-          "name": "vendor",
-          "sizeBytes": 4047,
-          "gzipBytes": 1619
+          "name": "legacy (web)",
+          "sizeBytes": 3598,
+          "gzipBytes": 1592
         },
         {
-          "name": "your app",
-          "sizeBytes": 929,
-          "gzipBytes": 371
+          "name": "canvas (framework)",
+          "sizeBytes": 828,
+          "gzipBytes": 367
         }
       ]
     },
     {
-      "name": "typescript",
-      "files": [
-        "typescript-DJWOeNn9.js"
-      ],
-      "sizeBytes": 4909,
-      "gzipBytes": 1929
-    },
-    {
       "name": "linear",
       "files": [
-        "linear-JUwGyInI.js"
+        "linear-CTsdQwac.js"
       ],
-      "sizeBytes": 4669,
-      "gzipBytes": 1917
+      "sizeBytes": 4662,
+      "gzipBytes": 1911
+    },
+    {
+      "name": "CanvasPage",
+      "files": [
+        "CanvasPage-lJOI9wTx.js"
+      ],
+      "sizeBytes": 5562,
+      "gzipBytes": 1901
     },
     {
       "name": "msdax",
@@ -1061,18 +902,26 @@
     {
       "name": "diagram-LMA3HP47",
       "files": [
-        "diagram-LMA3HP47-DMbOEFeg.js"
+        "diagram-LMA3HP47-DIhQ5POo.js"
       ],
-      "sizeBytes": 4189,
-      "gzipBytes": 1813
+      "sizeBytes": 4246,
+      "gzipBytes": 1850
     },
     {
-      "name": "CanvasPage",
+      "name": "python",
       "files": [
-        "CanvasPage-ujaxHV7h.js"
+        "python-DwqK0RIV.js"
       ],
-      "sizeBytes": 5232,
-      "gzipBytes": 1807
+      "sizeBytes": 4455,
+      "gzipBytes": 1834
+    },
+    {
+      "name": "liquid",
+      "files": [
+        "liquid-DDHxTxrt.js"
+      ],
+      "sizeBytes": 4211,
+      "gzipBytes": 1799
     },
     {
       "name": "rust",
@@ -1083,24 +932,12 @@
       "gzipBytes": 1771
     },
     {
-      "name": "auth-fetch",
+      "name": "handlebars",
       "files": [
-        "auth-fetch-D0P9O8b2.js"
+        "handlebars-C2mGs2-_.js"
       ],
-      "sizeBytes": 4021,
-      "gzipBytes": 1765,
-      "subChunks": [
-        {
-          "name": "legacy (web)",
-          "sizeBytes": 3028,
-          "gzipBytes": 1329
-        },
-        {
-          "name": "vendor",
-          "sizeBytes": 993,
-          "gzipBytes": 436
-        }
-      ]
+      "sizeBytes": 7025,
+      "gzipBytes": 1746
     },
     {
       "name": "apex",
@@ -1127,6 +964,30 @@
       "gzipBytes": 1679
     },
     {
+      "name": "yaml",
+      "files": [
+        "yaml-DEhM910D.js"
+      ],
+      "sizeBytes": 4276,
+      "gzipBytes": 1653
+    },
+    {
+      "name": "htmlMode",
+      "files": [
+        "htmlMode-Dfi02jKM.js"
+      ],
+      "sizeBytes": 4215,
+      "gzipBytes": 1627
+    },
+    {
+      "name": "mdx",
+      "files": [
+        "mdx-D7utLnQP.js"
+      ],
+      "sizeBytes": 5056,
+      "gzipBytes": 1597
+    },
+    {
       "name": "pug",
       "files": [
         "pug-8SOpv6rk.js"
@@ -1145,26 +1006,42 @@
     {
       "name": "ExampleScreen",
       "files": [
-        "ExampleScreen-BMbl5nIh.js"
+        "ExampleScreen-BEnpyZ29.js"
       ],
-      "sizeBytes": 6371,
-      "gzipBytes": 1579
+      "sizeBytes": 6308,
+      "gzipBytes": 1536
+    },
+    {
+      "name": "html",
+      "files": [
+        "html-DnZZuyRL.js"
+      ],
+      "sizeBytes": 5265,
+      "gzipBytes": 1533
     },
     {
       "name": "folder",
       "files": [
-        "folder-CCHwoEgR.js"
+        "folder-DR8cQQrk.js"
       ],
-      "sizeBytes": 3885,
-      "gzipBytes": 1564
+      "sizeBytes": 3794,
+      "gzipBytes": 1517
+    },
+    {
+      "name": "cssMode",
+      "files": [
+        "cssMode-BGjsCodQ.js"
+      ],
+      "sizeBytes": 3752,
+      "gzipBytes": 1513
     },
     {
       "name": "IconShowcasePage",
       "files": [
-        "IconShowcasePage-DpO0ywy-.js"
+        "IconShowcasePage-C7p2A2S_.js"
       ],
-      "sizeBytes": 3623,
-      "gzipBytes": 1544
+      "sizeBytes": 3559,
+      "gzipBytes": 1502
     },
     {
       "name": "twig",
@@ -1175,20 +1052,12 @@
       "gzipBytes": 1469
     },
     {
-      "name": "python",
-      "files": [
-        "python-DUw0z123.js"
-      ],
-      "sizeBytes": 3726,
-      "gzipBytes": 1454
-    },
-    {
       "name": "arc",
       "files": [
-        "arc-D5Yfew0v.js"
+        "arc-DkAt9uhh.js"
       ],
-      "sizeBytes": 3426,
-      "gzipBytes": 1451
+      "sizeBytes": 3438,
+      "gzipBytes": 1454
     },
     {
       "name": "hcl",
@@ -1215,14 +1084,6 @@
       "gzipBytes": 1413
     },
     {
-      "name": "liquid",
-      "files": [
-        "liquid-DZKHFMW0.js"
-      ],
-      "sizeBytes": 3482,
-      "gzipBytes": 1412
-    },
-    {
       "name": "cypher",
       "files": [
         "cypher-cTPe9QuQ.js"
@@ -1231,12 +1092,21 @@
       "gzipBytes": 1386
     },
     {
-      "name": "handlebars",
+      "name": "auth-adapters",
       "files": [
-        "handlebars-DUsDJleu.js"
+        "BffCookieAdapter-BzCJrRBB.js",
+        "OfflineDevelopmentAdapter-DcTDkEcA.js"
       ],
-      "sizeBytes": 6296,
-      "gzipBytes": 1369
+      "sizeBytes": 2731,
+      "gzipBytes": 1384
+    },
+    {
+      "name": "diagram-5GNKFQAL",
+      "files": [
+        "diagram-5GNKFQAL-Dca1LkV4.js"
+      ],
+      "sizeBytes": 2755,
+      "gzipBytes": 1376
     },
     {
       "name": "less",
@@ -1253,14 +1123,6 @@
       ],
       "sizeBytes": 3051,
       "gzipBytes": 1366
-    },
-    {
-      "name": "diagram-5GNKFQAL",
-      "files": [
-        "diagram-5GNKFQAL-BgpAnq3X.js"
-      ],
-      "sizeBytes": 2729,
-      "gzipBytes": 1356
     },
     {
       "name": "pascal",
@@ -1311,15 +1173,6 @@
       "gzipBytes": 1321
     },
     {
-      "name": "auth-adapters",
-      "files": [
-        "BffCookieAdapter-BOQzdMK2.js",
-        "OfflineDevelopmentAdapter-DcTDkEcA.js"
-      ],
-      "sizeBytes": 2658,
-      "gzipBytes": 1319
-    },
-    {
       "name": "tcl",
       "files": [
         "tcl-Dm6ycUr_.js"
@@ -1328,36 +1181,12 @@
       "gzipBytes": 1319
     },
     {
-      "name": "useFavoritesStore",
-      "files": [
-        "useFavoritesStore-BPVT19E7.js"
-      ],
-      "sizeBytes": 5369,
-      "gzipBytes": 1317
-    },
-    {
-      "name": "yaml",
-      "files": [
-        "yaml-CD64O7de.js"
-      ],
-      "sizeBytes": 3547,
-      "gzipBytes": 1281
-    },
-    {
       "name": "fsharp",
       "files": [
         "fsharp-PahG7c26.js"
       ],
       "sizeBytes": 2845,
       "gzipBytes": 1274
-    },
-    {
-      "name": "htmlMode",
-      "files": [
-        "htmlMode-BzcniMxD.js"
-      ],
-      "sizeBytes": 3474,
-      "gzipBytes": 1265
     },
     {
       "name": "coffee",
@@ -1376,36 +1205,20 @@
       "gzipBytes": 1257
     },
     {
+      "name": "agent-api",
+      "files": [
+        "agent-api-DnX76VmF.js"
+      ],
+      "sizeBytes": 3949,
+      "gzipBytes": 1250
+    },
+    {
       "name": "r",
       "files": [
         "r-j7ic8hl3.js"
       ],
       "sizeBytes": 2993,
       "gzipBytes": 1242
-    },
-    {
-      "name": "agent-api",
-      "files": [
-        "agent-api-CkuSbk9v.js"
-      ],
-      "sizeBytes": 3895,
-      "gzipBytes": 1221
-    },
-    {
-      "name": "mdx",
-      "files": [
-        "mdx-D79qBLvK.js"
-      ],
-      "sizeBytes": 4327,
-      "gzipBytes": 1214
-    },
-    {
-      "name": "html",
-      "files": [
-        "html-he1sYRoN.js"
-      ],
-      "sizeBytes": 4536,
-      "gzipBytes": 1159
     },
     {
       "name": "sophia",
@@ -1424,22 +1237,6 @@
       "gzipBytes": 1154
     },
     {
-      "name": "cssMode",
-      "files": [
-        "cssMode-Bnkyg_LE.js"
-      ],
-      "sizeBytes": 3015,
-      "gzipBytes": 1145
-    },
-    {
-      "name": "iconBase",
-      "files": [
-        "iconBase-Q0t89mQd.js"
-      ],
-      "sizeBytes": 2524,
-      "gzipBytes": 1123
-    },
-    {
       "name": "sparql",
       "files": [
         "sparql-CJmd_6j2.js"
@@ -1448,20 +1245,20 @@
       "gzipBytes": 1119
     },
     {
+      "name": "xml",
+      "files": [
+        "xml-B_XcYEdi.js"
+      ],
+      "sizeBytes": 2664,
+      "gzipBytes": 1111
+    },
+    {
       "name": "go",
       "files": [
         "go-acbASCJo.js"
       ],
       "sizeBytes": 2519,
       "gzipBytes": 1101
-    },
-    {
-      "name": "validation",
-      "files": [
-        "validation-DQHeELrd.js"
-      ],
-      "sizeBytes": 2315,
-      "gzipBytes": 1095
     },
     {
       "name": "typespec",
@@ -1488,14 +1285,6 @@
       "gzipBytes": 1012
     },
     {
-      "name": "AuthCallback",
-      "files": [
-        "AuthCallback-BaWJHoTI.js"
-      ],
-      "sizeBytes": 4169,
-      "gzipBytes": 1006
-    },
-    {
       "name": "graphql",
       "files": [
         "graphql-BxJiqAUM.js"
@@ -1504,20 +1293,20 @@
       "gzipBytes": 981
     },
     {
+      "name": "AuthCallback",
+      "files": [
+        "AuthCallback-CWz3neaP.js"
+      ],
+      "sizeBytes": 4055,
+      "gzipBytes": 947
+    },
+    {
       "name": "bicep",
       "files": [
         "bicep-CFznDFnq.js"
       ],
       "sizeBytes": 2398,
       "gzipBytes": 925
-    },
-    {
-      "name": "AppTooltip",
-      "files": [
-        "AppTooltip-REIVLHHL.js"
-      ],
-      "sizeBytes": 1826,
-      "gzipBytes": 917
     },
     {
       "name": "cameligo",
@@ -1554,18 +1343,10 @@
     {
       "name": "chunk-ND2GUHAM",
       "files": [
-        "chunk-ND2GUHAM-D1_xjtaK.js"
+        "chunk-ND2GUHAM-DVZUdomF.js"
       ],
-      "sizeBytes": 1887,
-      "gzipBytes": 837
-    },
-    {
-      "name": "assets",
-      "files": [
-        "assets-DEj3PjFU.js"
-      ],
-      "sizeBytes": 1755,
-      "gzipBytes": 828
+      "sizeBytes": 1880,
+      "gzipBytes": 834
     },
     {
       "name": "bat",
@@ -1576,12 +1357,12 @@
       "gzipBytes": 823
     },
     {
-      "name": "EllipseLoader",
+      "name": "javascript",
       "files": [
-        "EllipseLoader-BYlen39T.js"
+        "javascript-Csf3JLRt.js"
       ],
-      "sizeBytes": 1977,
-      "gzipBytes": 816
+      "sizeBytes": 1537,
+      "gzipBytes": 807
     },
     {
       "name": "flow9",
@@ -1590,31 +1371,6 @@
       ],
       "sizeBytes": 1672,
       "gzipBytes": 801
-    },
-    {
-      "name": "LegacyApp",
-      "files": [
-        "LegacyApp-CBDEr_Mw.js"
-      ],
-      "sizeBytes": 1617,
-      "gzipBytes": 792,
-      "subChunks": [
-        {
-          "name": "your app",
-          "sizeBytes": 790,
-          "gzipBytes": 387
-        },
-        {
-          "name": "vendor",
-          "sizeBytes": 548,
-          "gzipBytes": 269
-        },
-        {
-          "name": "legacy (web)",
-          "sizeBytes": 279,
-          "gzipBytes": 136
-        }
-      ]
     },
     {
       "name": "sb",
@@ -1633,30 +1389,6 @@
       "gzipBytes": 768
     },
     {
-      "name": "xml",
-      "files": [
-        "xml-CPfo9_o_.js"
-      ],
-      "sizeBytes": 1935,
-      "gzipBytes": 734
-    },
-    {
-      "name": "AuthLogoutPage",
-      "files": [
-        "AuthLogoutPage-Byu1dGAA.js"
-      ],
-      "sizeBytes": 1473,
-      "gzipBytes": 707
-    },
-    {
-      "name": "preload-helper",
-      "files": [
-        "preload-helper-bFjQlsqE.js"
-      ],
-      "sizeBytes": 1254,
-      "gzipBytes": 705
-    },
-    {
       "name": "No_activity_log",
       "files": [
         "No_activity_log-BhtlPbkp.js"
@@ -1667,18 +1399,18 @@
     {
       "name": "Button",
       "files": [
-        "Button-Dx9sCVpY.js"
+        "Button-DoCz25dK.js"
       ],
-      "sizeBytes": 1295,
-      "gzipBytes": 653
+      "sizeBytes": 1304,
+      "gzipBytes": 662
     },
     {
-      "name": "AgentDetailPage",
+      "name": "AuthLogoutPage",
       "files": [
-        "AgentDetailPage-ClTgtoQA.js"
+        "AuthLogoutPage-CE46k5HY.js"
       ],
-      "sizeBytes": 1077,
-      "gzipBytes": 635
+      "sizeBytes": 1372,
+      "gzipBytes": 661
     },
     {
       "name": "dockerfile",
@@ -1689,20 +1421,20 @@
       "gzipBytes": 625
     },
     {
-      "name": "jsx-runtime",
-      "files": [
-        "jsx-runtime-Cf8x2fCZ.js"
-      ],
-      "sizeBytes": 1002,
-      "gzipBytes": 620
-    },
-    {
       "name": "Input",
       "files": [
-        "Input-Bqh0rXhr.js"
+        "Input-87bWm7cK.js"
       ],
-      "sizeBytes": 1406,
-      "gzipBytes": 619
+      "sizeBytes": 1400,
+      "gzipBytes": 617
+    },
+    {
+      "name": "AgentDetailPage",
+      "files": [
+        "AgentDetailPage-CGBYbz22.js"
+      ],
+      "sizeBytes": 1012,
+      "gzipBytes": 604
     },
     {
       "name": "pla",
@@ -1713,14 +1445,6 @@
       "gzipBytes": 604
     },
     {
-      "name": "value",
-      "files": [
-        "value-KI_r6Np9.js"
-      ],
-      "sizeBytes": 1085,
-      "gzipBytes": 575
-    },
-    {
       "name": "ordinal",
       "files": [
         "ordinal-Cboi1Yqb.js"
@@ -1729,20 +1453,12 @@
       "gzipBytes": 574
     },
     {
-      "name": "paths",
+      "name": "value",
       "files": [
-        "paths-DYgz24Vx.js"
+        "value-ByQAJ45G.js"
       ],
-      "sizeBytes": 725,
-      "gzipBytes": 519
-    },
-    {
-      "name": "Typography",
-      "files": [
-        "Typography-CN9eqIvl.js"
-      ],
-      "sizeBytes": 1424,
-      "gzipBytes": 501
+      "sizeBytes": 1078,
+      "gzipBytes": 566
     },
     {
       "name": "ini",
@@ -1761,44 +1477,20 @@
       "gzipBytes": 486
     },
     {
-      "name": "file",
-      "files": [
-        "file-DN5Uc-7-.js"
-      ],
-      "sizeBytes": 949,
-      "gzipBytes": 481
-    },
-    {
       "name": "NotFoundPage",
       "files": [
-        "NotFoundPage-By3wI5fl.js"
+        "NotFoundPage-Fb0oKYfv.js"
       ],
-      "sizeBytes": 855,
-      "gzipBytes": 462
+      "sizeBytes": 820,
+      "gzipBytes": 449
     },
     {
       "name": "TypographyDemo",
       "files": [
-        "TypographyDemo-BP847b9s.js"
+        "TypographyDemo-CCFbu4Gx.js"
       ],
-      "sizeBytes": 1109,
-      "gzipBytes": 441
-    },
-    {
-      "name": "react",
-      "files": [
-        "react-D21mHupB.js"
-      ],
-      "sizeBytes": 704,
-      "gzipBytes": 439
-    },
-    {
-      "name": "javascript",
-      "files": [
-        "javascript-ewMwWXg-.js"
-      ],
-      "sizeBytes": 774,
-      "gzipBytes": 420
+      "sizeBytes": 1074,
+      "gzipBytes": 425
     },
     {
       "name": "dots-vertical",
@@ -1811,58 +1503,50 @@
     {
       "name": "infoDiagram-5YYISTIA",
       "files": [
-        "infoDiagram-5YYISTIA-vyjTblBS.js"
+        "infoDiagram-5YYISTIA-09zQE9CW.js"
       ],
-      "sizeBytes": 563,
-      "gzipBytes": 391
-    },
-    {
-      "name": "marketplaceAgentsStore",
-      "files": [
-        "marketplaceAgentsStore-BPgtKlNl.js"
-      ],
-      "sizeBytes": 636,
-      "gzipBytes": 379
+      "sizeBytes": 585,
+      "gzipBytes": 407
     },
     {
       "name": "chunk-2J33WTMH",
       "files": [
-        "chunk-2J33WTMH-9L6HZ_YA.js"
+        "chunk-2J33WTMH-C53KotU8.js"
       ],
-      "sizeBytes": 510,
-      "gzipBytes": 357
+      "sizeBytes": 529,
+      "gzipBytes": 373
     },
     {
-      "name": "AppLandingPage",
+      "name": "classDiagram-4FO5ZUOK",
       "files": [
-        "AppLandingPage-LHQAYKIq.js"
+        "classDiagram-4FO5ZUOK-DCjnZzYA.js"
       ],
-      "sizeBytes": 485,
-      "gzipBytes": 349
+      "sizeBytes": 464,
+      "gzipBytes": 317
     },
     {
-      "name": "useCanvasStore",
+      "name": "classDiagram-v2-Q7XG4LA2",
       "files": [
-        "useCanvasStore-C1n5jHAa.js"
+        "classDiagram-v2-Q7XG4LA2-DCjnZzYA.js"
       ],
-      "sizeBytes": 646,
-      "gzipBytes": 338
+      "sizeBytes": 464,
+      "gzipBytes": 317
     },
     {
       "name": "UnauthorizedPage",
       "files": [
-        "UnauthorizedPage-DPB8r7ym.js"
+        "UnauthorizedPage-C3lSXXuZ.js"
       ],
-      "sizeBytes": 487,
-      "gzipBytes": 327
+      "sizeBytes": 452,
+      "gzipBytes": 309
     },
     {
-      "name": "downloadFile",
+      "name": "AppLandingPage",
       "files": [
-        "downloadFile-DUoJDIIu.js"
+        "AppLandingPage-2Ud6k27w.js"
       ],
-      "sizeBytes": 448,
-      "gzipBytes": 317
+      "sizeBytes": 415,
+      "gzipBytes": 308
     },
     {
       "name": "search",
@@ -1873,6 +1557,14 @@
       "gzipBytes": 288
     },
     {
+      "name": "stateDiagram-v2-BHNVJYJU",
+      "files": [
+        "stateDiagram-v2-BHNVJYJU-Bf9cO27i.js"
+      ],
+      "sizeBytes": 388,
+      "gzipBytes": 286
+    },
+    {
       "name": "azcli",
       "files": [
         "azcli-Y6nb8tq_.js"
@@ -1881,180 +1573,76 @@
       "gzipBytes": 285
     },
     {
-      "name": "useFlowKindStore",
-      "files": [
-        "useFlowKindStore-lMVRenSh.js"
-      ],
-      "sizeBytes": 410,
-      "gzipBytes": 285
-    },
-    {
-      "name": "WorklistPage",
-      "files": [
-        "WorklistPage-mT_L3LyP.js"
-      ],
-      "sizeBytes": 357,
-      "gzipBytes": 276
-    },
-    {
       "name": "chunk-FMBD7UC4",
       "files": [
-        "chunk-FMBD7UC4-i_5vsVO4.js"
+        "chunk-FMBD7UC4-DKawYDYp.js"
       ],
-      "sizeBytes": 370,
-      "gzipBytes": 275
-    },
-    {
-      "name": "bot",
-      "files": [
-        "bot-C90aSlx2.js"
-      ],
-      "sizeBytes": 671,
-      "gzipBytes": 273
+      "sizeBytes": 363,
+      "gzipBytes": 272
     },
     {
       "name": "TransparentSection",
       "files": [
-        "TransparentSection-C8IjkTge.js"
+        "TransparentSection-CRWajpbX.js"
       ],
-      "sizeBytes": 341,
-      "gzipBytes": 248
-    },
-    {
-      "name": "AgentNewPage",
-      "files": [
-        "AgentNewPage-By6FReQH.js"
-      ],
-      "sizeBytes": 310,
+      "sizeBytes": 335,
       "gzipBytes": 247
-    },
-    {
-      "name": "hooks",
-      "files": [
-        "hooks-x6nyQd3h.js"
-      ],
-      "sizeBytes": 376,
-      "gzipBytes": 246
-    },
-    {
-      "name": "stateDiagram-v2-BHNVJYJU",
-      "files": [
-        "stateDiagram-v2-BHNVJYJU-CTVc10Zx.js"
-      ],
-      "sizeBytes": 298,
-      "gzipBytes": 233
-    },
-    {
-      "name": "successToastExample",
-      "files": [
-        "successToastExample-BwWDD4KM.js"
-      ],
-      "sizeBytes": 294,
-      "gzipBytes": 233
-    },
-    {
-      "name": "classDiagram-4FO5ZUOK",
-      "files": [
-        "classDiagram-4FO5ZUOK-kH81g0ua.js"
-      ],
-      "sizeBytes": 295,
-      "gzipBytes": 232
-    },
-    {
-      "name": "classDiagram-v2-Q7XG4LA2",
-      "files": [
-        "classDiagram-v2-Q7XG4LA2-kH81g0ua.js"
-      ],
-      "sizeBytes": 295,
-      "gzipBytes": 232
-    },
-    {
-      "name": "plus",
-      "files": [
-        "plus-Du1Us_mz.js"
-      ],
-      "sizeBytes": 314,
-      "gzipBytes": 232
-    },
-    {
-      "name": "supportVideoPreviewStore",
-      "files": [
-        "supportVideoPreviewStore-fzfb_gft.js"
-      ],
-      "sizeBytes": 356,
-      "gzipBytes": 215
-    },
-    {
-      "name": "chunk-55IACEB6",
-      "files": [
-        "chunk-55IACEB6-B4SogO8j.js"
-      ],
-      "sizeBytes": 239,
-      "gzipBytes": 212
     },
     {
       "name": "MarketplacePage",
       "files": [
-        "MarketplacePage-BoY1Yejc.js"
+        "MarketplacePage-CNs3vUA6.js"
       ],
-      "sizeBytes": 240,
-      "gzipBytes": 205
+      "sizeBytes": 294,
+      "gzipBytes": 243
     },
     {
-      "name": "useEntitySyncStore",
+      "name": "WorklistPage",
       "files": [
-        "useEntitySyncStore-BIupqv1D.js"
+        "WorklistPage-DXqQdT52.js"
       ],
-      "sizeBytes": 395,
-      "gzipBytes": 202
+      "sizeBytes": 292,
+      "gzipBytes": 243
     },
     {
-      "name": "_commonjsHelpers",
+      "name": "successToastExample",
       "files": [
-        "_commonjsHelpers-Cpj98o6Y.js"
+        "successToastExample-D4c67VZS.js"
       ],
-      "sizeBytes": 236,
-      "gzipBytes": 179
+      "sizeBytes": 292,
+      "gzipBytes": 238
+    },
+    {
+      "name": "AgentNewPage",
+      "files": [
+        "AgentNewPage-pwoAd-x1.js"
+      ],
+      "sizeBytes": 229,
+      "gzipBytes": 210
+    },
+    {
+      "name": "chunk-55IACEB6",
+      "files": [
+        "chunk-55IACEB6-DIWaGdbD.js"
+      ],
+      "sizeBytes": 227,
+      "gzipBytes": 208
     },
     {
       "name": "chunk-4BX2VUAB",
       "files": [
-        "chunk-4BX2VUAB-1ULpKwrU.js"
+        "chunk-4BX2VUAB-MM4B8TbA.js"
       ],
-      "sizeBytes": 231,
-      "gzipBytes": 176
+      "sizeBytes": 294,
+      "gzipBytes": 203
     },
     {
       "name": "chunk-QZHKN3VN",
       "files": [
-        "chunk-QZHKN3VN-5mfZCj-w.js"
+        "chunk-QZHKN3VN-D7X4ydQn.js"
       ],
-      "sizeBytes": 199,
-      "gzipBytes": 166
-    },
-    {
-      "name": "__federation_shared_react",
-      "files": [
-        "__federation_shared_react-DwEYokzg.js"
-      ],
-      "sizeBytes": 136,
-      "gzipBytes": 136
-    },
-    {
-      "name": "__federation_shared_react-dom",
-      "files": [
-        "__federation_shared_react-dom-BsdAncFY.js"
-      ],
-      "sizeBytes": 136,
-      "gzipBytes": 136
-    },
-    {
-      "name": "channel",
-      "files": [
-        "channel-JylBNfue.js"
-      ],
-      "sizeBytes": 117,
-      "gzipBytes": 130
+      "sizeBytes": 190,
+      "gzipBytes": 164
     },
     {
       "name": "init",
@@ -2065,9 +1653,17 @@
       "gzipBytes": 130
     },
     {
+      "name": "channel",
+      "files": [
+        "channel-DEWDxjdO.js"
+      ],
+      "sizeBytes": 112,
+      "gzipBytes": 125
+    },
+    {
       "name": "stars",
       "files": [
-        "stars-BHBhkWt6.js"
+        "stars-ZLhPSjyu.js"
       ],
       "sizeBytes": 44,
       "gzipBytes": 64

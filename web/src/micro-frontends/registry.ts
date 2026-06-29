@@ -1,3 +1,4 @@
+import { loadPlugin } from '@riai/canvas-federation/runtime';
 import type { ComponentType } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
@@ -7,25 +8,16 @@ export type MicroFrontendId = 'enterprise-memory-admin';
 
 export type MicroFrontendOpenEvent = `open-${MicroFrontendId}`;
 
-/** Local module federation wiring (Canvas dev server → remote preview server). */
-export type MicroFrontendDevRemote = {
-  /** Proxied on Canvas in local dev, e.g. /riai/canvas-em-web → remote preview. */
-  proxyPath: string;
-  /** Remote `vite preview` origin. */
-  previewOrigin: string;
-  /** Path to remoteEntry on the preview server (usually /assets/remoteEntry.js). */
-  remoteEntryPath: string;
-  /** Path from `web/` to the cloned remote package (sibling of 312826_Canvas). */
-  packagePath: string;
-};
-
 export type MicroFrontendAppConfig = {
   id: MicroFrontendId;
-  /** Federation `remotes` key in vite.config. */
-  remoteName: string;
-  /** Exposed module name (matches remote `exposes` key without `./`). */
+  /** Module Federation v2 remote name — matches the `name` in createPluginConfig(). */
+  remoteId: string;
+  /** Exposed module path — matches the `exposes` key in createPluginConfig() (always './plugin'). */
   exposedModule: string;
-  dev: MicroFrontendDevRemote;
+  /** Entry URL for the remote — read from env var at runtime. Falls back to same-origin path. */
+  remoteEntry: string;
+  /** Path from `web/` to the cloned remote package (for error messages). */
+  packagePath: string;
   tabTitle: string;
   openEvent: MicroFrontendOpenEvent;
   route?: string;
@@ -40,18 +32,17 @@ export type MicroFrontendAppConfig = {
   };
 };
 
-/** Register child apps here. Keep `dev` paths in sync with `scripts/start-remotes.mjs`. */
+/** Register child apps here. Keep remote entry paths in sync with each remote's vite.config.ts. */
 export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
   {
     id: 'enterprise-memory-admin',
-    remoteName: 'canvasEmWeb',
-    exposedModule: 'EnterpriseMemoryAdminApp',
-    dev: {
-      proxyPath: '/riai/canvas-em-web',
-      previewOrigin: 'http://localhost:5174',
-      remoteEntryPath: '/assets/remoteEntry.js',
-      packagePath: '../../312826_canvas-enterprise-memory/web',
-    },
+    remoteId: 'enterprise-memory-admin',
+    exposedModule: './plugin',
+    // VITE_EM_REMOTE_URL overrides the default same-origin path for non-standard deployments.
+    remoteEntry:
+      (import.meta.env.VITE_EM_REMOTE_URL as string | undefined)?.trim() ||
+      `${typeof window !== 'undefined' ? window.location.origin : ''}/riai/canvas-em-web/remoteEntry.js`,
+    packagePath: '../../312826_canvas-enterprise-memory/web',
     tabTitle: 'Enterprise Memory Admin',
     openEvent: 'open-enterprise-memory-admin',
     route: '/home/enterprise-memory-admin',
@@ -76,14 +67,6 @@ export function getMicroFrontendByOpenEvent(openEvent: string): MicroFrontendApp
   return appsByOpenEvent.get(openEvent as MicroFrontendOpenEvent);
 }
 
-/** URL the browser loads in local dev (Canvas proxy → remote preview). */
-export function getMicroFrontendDevRemoteEntryUrl(
-  app: MicroFrontendAppConfig,
-  canvasOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000',
-): string {
-  return `${canvasOrigin}${app.dev.proxyPath}${app.dev.remoteEntryPath}`;
-}
-
 export function getMicroFrontendGalleryItems(): DashboardGalleryItem[] {
   return MICRO_FRONTEND_APPS.filter((app) => app.gallery).map((app) => ({
     id: app.id,
@@ -101,9 +84,12 @@ export function getMicroFrontendGalleryItems(): DashboardGalleryItem[] {
 
 type MicroFrontendLoader = () => Promise<{ default: ComponentType }>;
 
-/** One static import per app (resolved via module federation at runtime). */
 export const MICRO_FRONTEND_LOADERS: Record<MicroFrontendId, MicroFrontendLoader> = {
-  'enterprise-memory-admin': () => import('canvasEmWeb/EnterpriseMemoryAdminApp'),
+  'enterprise-memory-admin': async () => {
+    const app = getMicroFrontendApp('enterprise-memory-admin');
+    const component = await loadPlugin(app.remoteId, app.remoteEntry);
+    return { default: component };
+  },
 };
 
 export function registerMicroFrontendTabListeners<T extends { id: string; title: string; microFrontendId?: MicroFrontendId }>({

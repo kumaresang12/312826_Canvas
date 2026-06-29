@@ -1,6 +1,5 @@
-import { defineConfig } from 'vite';
+import { createLogger, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import federation from '@originjs/vite-plugin-federation';
 import { resolve, dirname, join, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -50,35 +49,6 @@ function legacyAuthShim() {
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Module Federation (MF v1) — temporary bridge for Enterprise Memory
-//
-// Enterprise Memory is deployed independently at /riai/canvas-em-web/ and
-// builds with @originjs/vite-plugin-federation (MF v1). This config makes
-// construct-ui a MF v1 host so import('canvasEmWeb/EnterpriseMemoryAdminApp')
-// in web/src/micro-frontends/registry.ts resolves to the real remote at runtime.
-//
-// Same-origin path: works on every environment without a per-environment rebuild.
-//
-// TEMPORARY — remove when the full federation migration is complete:
-// See docs/specs/EnterpriseMemory-Federation-Migration-Spec.md
-// ─────────────────────────────────────────────────────────────────────────────
-const federationPlugin = federation({
-  name: 'construct-ui',
-  filename: 'remoteEntry.js',
-  remotes: {
-    canvasEmWeb: {
-      external: process.env.VITE_MF_CANVASEMWEB_REMOTE_URL || '/riai/canvas-em-web/assets/remoteEntry.js',
-      externalType: 'url',
-      format: 'esm',
-      from: 'vite',
-    },
-  },
-  shared: {
-    react:       { singleton: true, requiredVersion: '^18.3.0', eager: true },
-    'react-dom': { singleton: true, requiredVersion: '^18.3.0', eager: true },
-  },
-});
 
 function bundleBuckets() {
   function classify(id) {
@@ -109,15 +79,42 @@ function bundleBuckets() {
   };
 }
 
+// Suppress Vite's built-in "http proxy error" log lines — these fire when the
+// backend or a remote dev server isn't running locally, and are noisy for anyone
+// not actively using that service.
+const logger = createLogger();
+const _origError = logger.error.bind(logger);
+logger.error = (msg, opts) => {
+  if (msg.includes('http proxy error')) return;
+  _origError(msg, opts);
+};
+
+function silenced(opts: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...opts,
+    configure(proxy: { on: (event: string, cb: (...args: unknown[]) => void) => void }) {
+      proxy.on('error', (_err, _req, res) => {
+        const r = res as { writeHead?: (code: number, h: Record<string, string>) => void; end?: (b: string) => void };
+        r.writeHead?.(502, { 'Content-Type': 'application/json' });
+        r.end?.('{"error":"backend_unavailable"}');
+      });
+    },
+  };
+}
+
 export default defineConfig({
+  customLogger: logger,
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [federationPlugin, legacyAuthShim(), react(), bundleBuckets()],
+  plugins: [legacyAuthShim(), react(), bundleBuckets()],
   resolve: {
     alias: {
       // RIAI framework (the product's dependency) — from sibling source.
-      '@riai/canvas-contracts': resolve(__dirname, '../riai-framework/packages/shell-contracts/src/index.ts'),
-      '@riai/canvas-ui':        resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
-      '@riai/canvas-shell':     resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),
+      '@riai/canvas-contracts':          resolve(__dirname, '../riai-framework/packages/shell-contracts/src/index.ts'),
+      '@riai/canvas-ui':                 resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
+      '@riai/canvas-shell':              resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),
+      // runtime subpath only — the main @riai/canvas-federation index imports Vite
+      // (build-time) and must not be bundled into the browser app.
+      '@riai/canvas-federation/runtime': resolve(__dirname, '../riai-framework/packages/federation/src/runtime.ts'),
       // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
       // stays the single source of truth (teams keep working there; construct-ui reflects it).
       // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
@@ -151,14 +148,16 @@ export default defineConfig({
     },
     // Proxy the legacy app's BFF/API calls to the backend in dev (backend on :8000).
     proxy: {
-      '/v1':     { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
-      '/api':    { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
-      '/login':  { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
-      '/logout': { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
+      '/v1':     silenced({ target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true }),
+      '/api':    silenced({ target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true }),
+      '/login':  silenced({ target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true }),
+      '/logout': silenced({ target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true }),
+      // Proxy EM remote so the browser sees it as same-origin (no CORS).
+      // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
+      '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),
     },
   },
   build: {
-    target: 'esnext',
     manifest: true,
     modulePreload: false,
     commonjsOptions: {
