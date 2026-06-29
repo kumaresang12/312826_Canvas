@@ -321,6 +321,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const knownChatIdsRef = useRef<string[]>([]);
   const currentChatIdRef = useRef<string | undefined>(undefined);
   const closedChatIdsRef = useRef<Set<string>>(new Set());
+  const pendingUserChatSelectionRef = useRef<string | null>(null);
   const creatingChatSessionRef = useRef(false);
   /** Stores the first message queued while the session was being created from the draft tab. */
   const pendingDraftMessageRef = useRef<{ content: string; model?: string; options?: SendMessageOptions } | null>(null);
@@ -467,6 +468,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     )?.isReadOnly === true;
 
   useEffect(() => {
+    if (pendingUserChatSelectionRef.current) {
+      if (currentChatID === pendingUserChatSelectionRef.current) {
+        pendingUserChatSelectionRef.current = null;
+      } else {
+        return;
+      }
+    }
     setCurrentChatIDState(currentChatID);
   }, [currentChatID]);
 
@@ -961,6 +969,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
+    pendingUserChatSelectionRef.current = chatId;
     closedChatIdsRef.current.delete(chatId);
     setKnownChatIds((prev) =>
       prev.includes(chatId) ? prev : [...prev, chatId],
@@ -994,8 +1003,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     });
 
     if (chatId === currentChatIDState) {
-      // Active chat deleted → JourneyPage navigates home; drop the active session
-      // so no stale (404) worker error surfaces during the transition.
+      // Active chat closed — Canvas picks the next tab; clear session worker only.
       setCurrentChatIDState(undefined);
     }
 
@@ -1484,7 +1492,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onCloseChat: handleCloseChat,
                       onMetadataSubmit: handleMetadataSubmit,
                       projectId: effectiveRightPanelProjectId,
-                      chatSessionId: session?.sessionId,
+                      chatSessionId: effectiveActiveChatId ?? session?.sessionId,
                       onAddFileUploadMessages: addFileUploadMessages,
                       startTextStreamOnly,
                       onStartUploadStream: startUploadStream,

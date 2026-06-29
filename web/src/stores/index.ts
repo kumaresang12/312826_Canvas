@@ -21,10 +21,18 @@ export {
   CANVAS_ACTIVE_CHAT_TAB_KEY,
   CANVAS_PROJECT_CONFIG_KEY,
   isBrowserPageReload,
+  shouldRestoreTabPersistence,
   clearCanvasTabPersistence,
   readPersistedTabsFromStorage,
+  readPersistedActiveTabKey,
+  readConversationTitlesFromStorage,
+  getBootstrapChatIdFromPersistence,
+  isDashboardOnlyReload,
+  restorePlaygroundTabsFromStorage,
+  toPersistedTabEntry,
+  toPersistedActiveTabKey,
 } from './canvasSessionStore';
-export type { CanvasSessionStore } from './canvasSessionStore';
+export type { CanvasSessionStore, RestoredPlaygroundTab } from './canvasSessionStore';
 
 export { useDraftStreamStore } from './useDraftStreamStore';
 export type { DraftStreamStore } from './useDraftStreamStore';

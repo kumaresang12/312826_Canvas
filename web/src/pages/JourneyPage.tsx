@@ -9,9 +9,11 @@ import {
   useCanvasSessionStore,
   getChatIdsFromPersistedTabs,
   CANVAS_ACTIVE_CHAT_TAB_KEY,
-  isBrowserPageReload,
+  shouldRestoreTabPersistence,
   clearCanvasTabPersistence,
   readPersistedTabsFromStorage,
+  getBootstrapChatIdFromPersistence,
+  isDashboardOnlyReload,
 } from "../stores/canvasSessionStore";
 
 /**
@@ -26,6 +28,10 @@ const JourneyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const [playgroundBootstrap] = useState(() => ({
+    chatId: getBootstrapChatIdFromPersistence(),
+    dashboardOnly: isDashboardOnlyReload(),
+  }));
   const isDashboardIntent =
     (
       location.state as {
@@ -42,26 +48,44 @@ const JourneyPage: React.FC = () => {
     (location.state as { openAgentCreation?: boolean } | null)
       ?.openAgentCreation === true;
 
-  const [currentChatID, setCurrentChatID] = useState<string | null>(null);
+  const [currentChatID, setCurrentChatID] = useState<string | null>(
+    () => playgroundBootstrap.chatId,
+  );
   const persistedTabs = useCanvasSessionStore((s) => s.persistedTabs);
   const playgroundChatSessions = getChatIdsFromPersistedTabs(persistedTabs);
   const addPersistedTab = useCanvasSessionStore((s) => s.addPersistedTab);
   const removePersistedTab = useCanvasSessionStore((s) => s.removePersistedTab);
-  const [isPageLoading, setIsPageLoading] = useState(true);
+  const [isPageLoading, setIsPageLoading] = useState(
+    () => !playgroundBootstrap.chatId && !playgroundBootstrap.dashboardOnly,
+  );
   const [error, setError] = useState<Error | null>(null);
+  /** Once playground shell has mounted, keep it up when only UI tabs (e.g. Dashboard) remain. */
+  const playgroundShellMountedRef = useRef(
+    isDashboardIntent ||
+      isAgentCreationIntent ||
+      playgroundBootstrap.dashboardOnly ||
+      playgroundBootstrap.chatId != null,
+  );
 
   const locationStateRef = useRef(location.state);
   const createChatSessionRef = useRef(createChatSession);
   const navigateRef = useRef(navigate);
-  const dashboardModeRef = useRef(isDashboardIntent);
+  const dashboardModeRef = useRef(
+    isDashboardIntent || playgroundBootstrap.dashboardOnly,
+  );
   const agentCreationModeRef = useRef(isAgentCreationIntent);
   const initInFlightRef = useRef(false);
   const initKeyRef = useRef<string | null>(null);
   const createdSessionIdRef = useRef<string | null>(null);
   const currentChatIDRef = useRef<string | null>(null);
+  /** Tab-bar selection in flight — blocks stale location.state.sessionId from reverting the session. */
+  const pendingTabBarSessionRef = useRef<string | null>(null);
 
   useEffect(() => {
     currentChatIDRef.current = currentChatID;
+    if (currentChatID) {
+      playgroundShellMountedRef.current = true;
+    }
   }, [currentChatID]);
 
   useEffect(() => {
@@ -76,12 +100,14 @@ const JourneyPage: React.FC = () => {
   useEffect(() => {
     if (isDashboardIntent) {
       dashboardModeRef.current = true;
+      playgroundShellMountedRef.current = true;
     }
   }, [isDashboardIntent]);
 
   useEffect(() => {
     if (isAgentCreationIntent) {
       agentCreationModeRef.current = true;
+      playgroundShellMountedRef.current = true;
     }
   }, [isAgentCreationIntent]);
 
@@ -126,7 +152,7 @@ const JourneyPage: React.FC = () => {
       return;
     }
 
-    if (!isBrowserPageReload()) {
+    if (!shouldRestoreTabPersistence()) {
       clearCanvasTabPersistence();
     }
   }, []);
@@ -145,27 +171,36 @@ const JourneyPage: React.FC = () => {
 
       if (currentChatIDRef.current !== chatId) return;
 
-      const remaining = getChatIdsFromPersistedTabs(
-        useCanvasSessionStore.getState().persistedTabs,
-      );
-      const fallbackId = remaining.find((id) => id !== chatId);
-      if (fallbackId) {
-        setCurrentChatID(fallbackId);
-        navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
-          replace: true,
-          state: { sessionId: fallbackId, chatInitiator: "journey-page" },
-        });
-      } else {
-        setCurrentChatID(null);
-        navigateRef.current(ROUTE_PATHS.HOME, { replace: true });
-      }
+      // Canvas already picked the next tab (Dashboard / Worklist / first chat).
+      // Never auto-select another chat from persistence — that steals focus from UI tabs.
+      pendingTabBarSessionRef.current = null;
+      setCurrentChatID(null);
+      const prevState = (locationStateRef.current ?? {}) as Record<string, unknown>;
+      navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
+        replace: true,
+        state: {
+          ...prevState,
+          sessionId: undefined,
+          chatInitiator: "journey-page",
+        },
+      });
     },
     [removePersistedTab],
   );
 
   const handleActiveChatSelected = useCallback((chatId: string) => {
     if (!chatId) return;
+    pendingTabBarSessionRef.current = chatId;
     setCurrentChatID(chatId);
+    const prevState = (locationStateRef.current ?? {}) as Record<string, unknown>;
+    navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
+      replace: true,
+      state: {
+        ...prevState,
+        sessionId: chatId,
+        chatInitiator: "journey-page",
+      },
+    });
   }, []);
 
   useEffect(() => {
@@ -194,13 +229,19 @@ const JourneyPage: React.FC = () => {
         : null;
 
     const savedActiveChatTab = sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+    const savedUiTabKind =
+      savedActiveChatTab?.startsWith("ui:") ? savedActiveChatTab.slice(3) : null;
+    const reloadWithDashboardOnly =
+      shouldRestoreTabPersistence() &&
+      savedUiTabKind === "dashboard" &&
+      readPersistedTabsFromStorage().some((e) => e === "ui:dashboard");
     const savedChatSessionId =
       !currentChatID && savedActiveChatTab && !savedActiveChatTab.startsWith("ui:")
         ? savedActiveChatTab
         : null;
     const storedChatIds = getChatIdsFromPersistedTabs(readPersistedTabsFromStorage());
     const bootstrapChatFromReload =
-      isBrowserPageReload() && !savedChatSessionId && storedChatIds.length > 0
+      shouldRestoreTabPersistence() && !savedChatSessionId && !reloadWithDashboardOnly && storedChatIds.length > 0
         ? storedChatIds[0]
         : null;
     const requestedSessionId =
@@ -209,7 +250,26 @@ const JourneyPage: React.FC = () => {
       bootstrapChatFromReload ||
       amsSessionIdForBootstrap ||
       null;
-    const initKey = requestedSessionId || "__create__";
+    const initKey = requestedSessionId || (reloadWithDashboardOnly ? "__dashboard__" : "__create__");
+
+    const pendingTabBarSession = pendingTabBarSessionRef.current;
+    if (pendingTabBarSession && currentChatID === pendingTabBarSession) {
+      if (stateSessionId === currentChatID) {
+        pendingTabBarSessionRef.current = null;
+      } else if (stateSessionId && stateSessionId !== currentChatID) {
+        // Route state has not caught up yet — do not snap back to the old sessionId.
+        setIsPageLoading(false);
+        return;
+      }
+    }
+
+    if (reloadWithDashboardOnly && !currentChatID) {
+      dashboardModeRef.current = true;
+      playgroundShellMountedRef.current = true;
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
 
     if (dashboardModeRef.current && !requestedSessionId && !currentChatID) {
       setIsPageLoading(false);
@@ -243,9 +303,29 @@ const JourneyPage: React.FC = () => {
       return;
     }
 
+    if (
+      requestedSessionId &&
+      currentChatID &&
+      requestedSessionId !== currentChatID &&
+      pendingTabBarSessionRef.current === currentChatID
+    ) {
+      setIsPageLoading(false);
+      return;
+    }
+
     if (!requestedSessionId && currentChatID) {
       setIsPageLoading(false);
       return;
+    }
+
+    // Never create a fresh session while a reload snapshot still exists.
+    if (!requestedSessionId && shouldRestoreTabPersistence()) {
+      const storedIds = getChatIdsFromPersistedTabs(readPersistedTabsFromStorage());
+      if (storedIds.length > 0 || reloadWithDashboardOnly) {
+        setIsPageLoading(false);
+        setError(null);
+        return;
+      }
     }
 
     if (initInFlightRef.current && initKeyRef.current === initKey) {
@@ -415,6 +495,7 @@ const JourneyPage: React.FC = () => {
     !currentChatID &&
     !dashboardModeRef.current &&
     !agentCreationModeRef.current &&
+    !playgroundShellMountedRef.current &&
     !error
   ) {
     return (
