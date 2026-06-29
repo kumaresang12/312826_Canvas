@@ -42,6 +42,7 @@ import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
 import { removeStep } from "../../utils/journeyFlowCrud";
 import { img } from "../../utils/assets";
 import HierarchicalJourneyFlowMode from "./HierarchicalJourneyFlowMode";
+import { StepContextMenu } from "./StepContextMenu";
 import { useDragToPan } from "./useDragToPan";
 import FullScreenMarkdownPreview from "../FullScreenMarkdownPreview";
 import agentIcon from "../../icons/agent.svg";
@@ -172,6 +173,25 @@ const SubActivityInput: React.FC<{
     </div>
   );
 };
+
+/** Journey statuses that allow step execution on a hydrated (re-opened) session. */
+const HYDRATION_RUNNABLE_STATUSES = [
+  "APPROVED",
+  "execution_started",
+  "execution_completed",
+  "execution_failed",
+  "partially_executed",
+] as const;
+
+function isHydrationRunnableStatus(status: string | undefined | null): boolean {
+  if (typeof status !== "string") return false;
+  const normalized = status.trim();
+  if (!normalized) return false;
+  return (
+    (HYDRATION_RUNNABLE_STATUSES as readonly string[]).includes(normalized) ||
+    normalized.toLowerCase() === "approved"
+  );
+}
 
 // =============================================================================
 // Types
@@ -1347,110 +1367,8 @@ function useStepMenu(menuKey: string) {
 }
 
 // =============================================================================
-// Step Context Menu Component
+// Step Context Menu — see ./StepContextMenu.tsx
 // =============================================================================
-
-interface StepContextMenuProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onAction: (action: string) => void;
-  triggerRef: React.RefObject<HTMLButtonElement>;
-}
-
-const StepContextMenu: React.FC<StepContextMenuProps> = ({
-  isOpen,
-  onClose,
-  onAction,
-  triggerRef,
-}) => {
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [menuPosition, setMenuPosition] = useState({
-    top: 0,
-    left: 0,
-    openUp: false,
-  });
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (menuRef.current?.contains(target)) return;
-      if (triggerRef.current?.contains(target)) return;
-      onClose();
-    };
-
-    const updatePosition = () => {
-      if (triggerRef.current && isOpen) {
-        const triggerRect = triggerRef.current.getBoundingClientRect();
-        const viewportHeight = window.innerHeight;
-        const menuHeight = 280; // Approximate menu height
-        const spaceBelow = viewportHeight - triggerRect.bottom;
-        const openUp = spaceBelow < menuHeight && triggerRect.top > menuHeight;
-
-        setMenuPosition({
-          top: openUp ? triggerRect.top - menuHeight : triggerRect.bottom + 4,
-          left: triggerRect.right - 180, // Menu width is 180px, align right edge
-          openUp,
-        });
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-      updatePosition();
-      window.addEventListener("scroll", updatePosition, true);
-      window.addEventListener("resize", updatePosition);
-    }
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      window.removeEventListener("scroll", updatePosition, true);
-      window.removeEventListener("resize", updatePosition);
-    };
-  }, [isOpen, onClose, triggerRef]);
-
-  if (!isOpen) return null;
-
-  const menuItems = [
-    { id: "run", label: "Run", enabled: true },
-    { id: "configure", label: "Configure", enabled: true },
-    { id: "duplicate", label: "Duplicate", enabled: false },
-    { id: "add-sub-activity", label: "Add Sub-Activity", enabled: false },
-    { id: "edit", label: "Edit", enabled: true },
-    { id: "delete", label: "Delete", enabled: true },
-  ];
-
-  return createPortal(
-    <div
-      ref={menuRef}
-      className="fixed z-[9999] bg-[var(--color-bg-default)] rounded-lg shadow-lg border border-[var(--color-border-default)] py-1 min-w-[180px]"
-      style={{
-        top: menuPosition.top,
-        left: Math.max(8, menuPosition.left), // Ensure doesn't go off-screen left
-      }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      {menuItems.map((item) => (
-        <button
-          key={item.id}
-          className={`w-full flex items-center px-4 py-2.5 text-sm transition-colors text-left ${item.enabled ? "text-[var(--color-text-default)] hover:bg-[var(--color-bg-hover)]" : "text-[var(--color-text-muted)] cursor-not-allowed opacity-60"}`}
-          disabled={!item.enabled}
-          aria-disabled={!item.enabled}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (!item.enabled) {
-              return;
-            }
-            onAction(item.id);
-            onClose();
-          }}
-        >
-          <span>{item.label}</span>
-        </button>
-      ))}
-    </div>,
-    document.body,
-  );
-};
 
 interface StepAddDropdownProps {
   onAddActivity?: () => void;
@@ -4172,6 +4090,12 @@ const HierarchicalJourneyFlowView: React.FC<
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
   const setJourneyInterrupted = useStepProgressStore((s) => s.setJourneyInterrupted);
+  const {
+    completedSteps,
+    failedSteps,
+    currentStartedStepKey,
+    stepUuidByStepKey,
+  } = useStepProgress();
   const pendingHitl = useHitlStore((s) => s.pending);
   const setPendingHitl = useHitlStore((s) => s.setPending);
 
@@ -5057,35 +4981,24 @@ const HierarchicalJourneyFlowView: React.FC<
   const normalizedJourneyStatus =
     typeof journeyStatus === "string" ? journeyStatus.trim() : "";
 
-  // Journey statuses that allow `/v1/journeys/execute/step` to fire on a
-  // hydrated (re-opened) journey. Mirrors backend `JourneyStatus`:
-  //   APPROVED            — plan approved, never executed → run all pending
-  //   execution_started   — interrupted run → resume pending
-  //   execution_completed — end state, Run is allowed as a Re-run that
-  //                         re-executes every step.
-  //   execution_failed    — end state, same Re-run semantics; lets the
-  //                         user retry the whole flow.
-  // Excluded by design:
-  //   DRAFT/PUBLISHED/ARCHIVED — pre-approval, nothing to execute
-  // The actual "Re-Run" label and rerun-mode guards inside
-  // `executeStepsById` are derived from per-step terminal status (see
-  // `isRerunMode` defined further down), not from the journey-level
-  // status — so a partially-failed journey (e.g. 4/5 completed + 1
-  // failed) is also treated as Re-Run even if the backend hasn't yet
-  // rolled the journey-level status up.
-  const HYDRATION_RUNNABLE_STATUSES = [
-    "APPROVED",
-    "execution_started",
-    "execution_completed",
-    "execution_failed",
-  ];
+  const normalizedTimingStatus =
+    typeof journeyTiming?.status === "string"
+      ? journeyTiming.status.trim()
+      : "";
 
-  // Hydration gate: case-aware match against the backend enum, plus a
-  // defensive lowercase fallback for "approved" (legacy data may still flow
-  // through with that casing).
+  // Re-opened sessions may have step badges seeded from journey_step_statuses
+  // before journeyStatus/timing props arrive — treat that as runnable so
+  // per-step Run works after Recent Chats / refresh.
+  const hasHydratedStepExecution =
+    completedSteps.length > 0 ||
+    failedSteps.length > 0 ||
+    (typeof currentStartedStepKey === "string" && currentStartedStepKey.length > 0);
+
+  // Hydration gate: journey status prop, timing API status, or seeded step progress.
   const isStaticallyRunnable =
-    HYDRATION_RUNNABLE_STATUSES.includes(normalizedJourneyStatus) ||
-    normalizedJourneyStatus.toLowerCase() === "approved";
+    isHydrationRunnableStatus(normalizedJourneyStatus) ||
+    isHydrationRunnableStatus(normalizedTimingStatus) ||
+    hasHydratedStepExecution;
 
   // Approval-equivalent flag — kept for the legacy toast wording inside
   // executeStepsById and any downstream component that still reads this.
@@ -5128,10 +5041,6 @@ const HierarchicalJourneyFlowView: React.FC<
   //      mid-run reports `execution_started` via the journeyStatus prop or
   //      journeyTiming.status (GET /v1/journeys/{id}). Terminal statuses
   //      (execution_completed/failed) leave controls enabled.
-  const normalizedTimingStatus =
-    typeof journeyTiming?.status === "string"
-      ? journeyTiming.status.trim()
-      : "";
   const isJourneyInExecutionMode =
     liveExecutionState === "running"
       ? true
@@ -5468,31 +5377,19 @@ const HierarchicalJourneyFlowView: React.FC<
 
   const handleRunSingleStep = useCallback(
     async (step: StrategyFlowStep) => {
-      if (!isJourneyApproved) {
-        onShowNotificationToast?.({
-          title: "Run unavailable",
-          message: "Run is enabled only after journey approval.",
-          variant: "error",
-        });
-        return;
-      }
+      if (isExecutingRun) return;
 
-      if (isExecutingRun || !isStreamCheckPassed) {
-        return;
-      }
-
-      const stepNumber = selectedStepNumberById.get(step.id);
-      if (!stepNumber) {
-        onShowNotificationToast?.({
-          title: "Run unavailable",
-          message: "Step number not found for this step.",
-          variant: "error",
-        });
-        return;
-      }
-
+      const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
       const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
-      if (liveStatusRecord[step.id] === "completed") {
+      const hasStepReachedTerminal = (stepId: string) => {
+        const status = liveStatusRecord[stepId];
+        return status === "completed" || status === "failed";
+      };
+      const isFullRerunMode =
+        allExecutableStepIds.length > 0 &&
+        allExecutableStepIds.every(hasStepReachedTerminal);
+
+      if (liveStatusRecord[step.id] === "completed" && !isFullRerunMode) {
         onShowNotificationToast?.({
           title: "Already executed",
           message: "This step has already been executed.",
@@ -5501,138 +5398,35 @@ const HierarchicalJourneyFlowView: React.FC<
         return;
       }
 
-      if (!chatSessionId || !journeyId) {
+      await executeStepsById([step.id]);
+    },
+    [executeStepsById, isExecutingRun, onShowNotificationToast, selectedStepNumberById],
+  );
+
+  const handleRunStepById = useCallback(
+    (stepId: string) => {
+      const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
+      const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
+      const hasStepReachedTerminal = (id: string) => {
+        const status = liveStatusRecord[id];
+        return status === "completed" || status === "failed";
+      };
+      const isFullRerunMode =
+        allExecutableStepIds.length > 0 &&
+        allExecutableStepIds.every(hasStepReachedTerminal);
+
+      if (liveStatusRecord[stepId] === "completed" && !isFullRerunMode) {
         onShowNotificationToast?.({
-          title: "Run unavailable",
-          message: "Missing session context. Please refresh and open the journey again.",
+          title: "Already executed",
+          message: "This step has already been executed.",
           variant: "error",
         });
         return;
       }
 
-      try {
-        setIsExecutingRun(true);
-        const response = await authFetch(
-          `${API_BASE_URL}/v1/journeys/execute/step`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              chat_id: chatSessionId,
-              journey_id: journeyId,
-              steps: [stepNumber],
-            }),
-          },
-        );
-
-        if (!response.ok) {
-          let responsePayload: unknown = null;
-          try {
-            responsePayload = await response.json();
-          } catch {
-            responsePayload = null;
-          }
-
-          const apiMessage = parseApiErrorDetail(responsePayload);
-
-          if (response.status === 422) {
-            onShowNotificationToast?.({
-              title: "Run failed",
-              message: apiMessage ?? "Unable to run step due to validation errors.",
-              variant: "error",
-            });
-            return;
-          }
-
-          throw new Error(
-            apiMessage ?? `Execute step request failed with status ${response.status}`,
-          );
-        }
-
-        const { errorMessage: executeStepsErrorMessage, journeyCompleted } =
-          await consumeExecuteStepsSse(
-            response,
-            (payload) => {
-              const mcpContent =
-                payload.type === "hitl-mcp-ui" && payload.content
-                  ? String(payload.content)
-                  : null;
-              const pending = {
-                request_id: String(payload.request_id ?? ""),
-                message: String(
-                  payload.message ?? "An action is required to continue.",
-                ),
-                options: Array.isArray(payload.options)
-                  ? (payload.options as string[])
-                  : ["retry", "skip", "abort"],
-                input_type: String(payload.input_type ?? ""),
-                scenario: String(payload.scenario ?? ""),
-                step_id: payload.step_id != null ? String(payload.step_id) : null,
-                step_name:
-                  payload.stepName != null ? String(payload.stepName) : null,
-                tool_name:
-                  payload.tool_name != null ? String(payload.tool_name) : null,
-                workflow_id:
-                  payload.workflow_id != null
-                    ? String(payload.workflow_id)
-                    : null,
-                mcpContent,
-              };
-              setPendingHitl(pending);
-
-              if (mcpContent) {
-                window.dispatchEvent(
-                  new CustomEvent("hitl-mcp-message", {
-                    detail: { content: mcpContent },
-                  }),
-                );
-              }
-            },
-            draftStreamHandlers,
-            chatSessionId,
-          );
-
-        if (journeyCompleted) {
-          setJourneyInterrupted(false);
-        } else if (!executeStepsErrorMessage) {
-          setJourneyInterrupted(true);
-        }
-
-        if (executeStepsErrorMessage) {
-          onShowNotificationToast?.({
-            title: "Run failed",
-            message: executeStepsErrorMessage,
-            variant: "error",
-          });
-        }
-      } catch (error) {
-        console.error("[HierarchicalJourneyFlowView] Failed to execute step", error);
-        onShowNotificationToast?.({
-          title: "Run failed",
-          message:
-            error instanceof Error && error.message
-              ? error.message
-              : "Unable to run step. Please try again.",
-          variant: "error",
-        });
-      } finally {
-        setIsExecutingRun(false);
-      }
+      void executeStepsById([stepId]);
     },
-    [
-      chatSessionId,
-      isStreamCheckPassed,
-      isExecutingRun,
-      isJourneyApproved,
-      journeyId,
-      onShowNotificationToast,
-      draftStreamHandlers,
-      selectedStepNumberById,
-      setJourneyInterrupted,
-      setPendingHitl,
-    ],
+    [executeStepsById, onShowNotificationToast, selectedStepNumberById],
   );
 
   const togglePhaseExpand = useCallback((phaseId: string) => {
@@ -5773,14 +5567,6 @@ const HierarchicalJourneyFlowView: React.FC<
 
     return () => window.cancelAnimationFrame(animationFrameId);
   }, [activeTab, focusedPhaseId, isJourneyModeView, isViewTask]);
-
-  // Subscribe to live execution status from step progress store
-  const {
-    completedSteps,
-    failedSteps,
-    currentStartedStepKey,
-    stepUuidByStepKey,
-  } = useStepProgress();
 
   // Build a map from step ID → live execution status
   const liveStatusByStepId = useMemo(() => {
@@ -6240,7 +6026,7 @@ const HierarchicalJourneyFlowView: React.FC<
                   ? "A run is already in progress."
                   : !chatSessionId || !journeyId
                     ? "Open a journey to enable Run."
-                    : !isRunOrRerunEnabled && !isJourneyApproved
+                    : !isRunOrRerunEnabled && !isJourneyRunnable
                       ? "Approve the journey plan to enable Run."
                       : !isRunOrRerunEnabled && !isStreamCheckPassed
                         ? "Run will be available once planning finishes."
@@ -6597,6 +6383,9 @@ const HierarchicalJourneyFlowView: React.FC<
           onStepClick={onStepClick}
           onSubStepClick={onSubStepClick}
           onAddStep={handleAddStep}
+          onRunStepById={handleRunStepById}
+          onDeleteStep={handleDeleteStep}
+          isActivityActionDisabled={isJourneyInExecutionMode}
           onExitMode={() => {
             setIsJourneyModeView(false);
             setDependencyView("section");

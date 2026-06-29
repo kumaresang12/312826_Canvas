@@ -19,6 +19,7 @@ import reviewIcon from '../../icons/review.svg';
 import rowsIcon from '../../icons/rows-01.svg';
 import xCloseIcon from '../../icons/x-close.svg';
 import AppTooltip from '../AppTooltip';
+import { StepContextMenu } from './StepContextMenu';
 import { img } from '../../utils/assets';
 import {
 	getPrimaryAgentIdFromStep,
@@ -97,6 +98,13 @@ interface HierarchicalJourneyFlowModeProps {
 	zoomLevel?: number;
 	onSelectedActivityCountChange?: (count: number) => void;
 	onSelectedActivityIdsChange?: (stepIds: string[]) => void;
+	onRunStepById?: (stepId: string) => void | Promise<void>;
+	onDeleteStep?: (
+		step: StrategyFlowStep,
+		subPhase: StrategyFlowSubPhase,
+		phase: StrategyFlowPhase,
+	) => void | Promise<void>;
+	isActivityActionDisabled?: boolean;
 }
 
 const CARD_HEIGHT = 144;
@@ -526,6 +534,9 @@ interface JourneyInfoCardProps {
 	onAddActivity?: () => void;
 	isSelected?: boolean;
 	isInSelectionGroup?: boolean;
+	onActivityMenuAction?: (action: string) => void;
+	showActivityMenu?: boolean;
+	isActivityActionDisabled?: boolean;
 }
 
 const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
@@ -547,15 +558,24 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	onAddActivity,
 	isSelected = false,
 	isInSelectionGroup: _isInSelectionGroup = false,
+	onActivityMenuAction,
+	showActivityMenu = false,
+	isActivityActionDisabled = false,
 }) => {
 	const sizeClass = variant === 'phase' ? 'w-full sm:w-80 h-36' : 'w-full sm:w-72 h-36';
 	const [isHovered, setIsHovered] = useState(false);
 	const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
+	const [isActivityMenuOpen, setIsActivityMenuOpen] = useState(false);
 	const addMenuRef = useRef<HTMLDivElement>(null);
 	const addButtonRef = useRef<HTMLButtonElement>(null);
+	const activityMenuTriggerRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
 	const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
 	const isCardActive = isHovered || isSelected;
+	const showActivityControls =
+		labelPrefix === 'Activity' &&
+		(showActivityMenu || Boolean(onAddActivity)) &&
+		(isHovered || isAddMenuOpen || isActivityMenuOpen || isSelected);
 	const badgeTextColor = isCardActive ? '#FFFFFF' : color;
 	const badgeBackgroundColor = isCardActive ? color : 'var(--color-bg-default)';
 	const badgeBorderColor = isCardActive ? color : colorWithOpacityFn(color, 0.45);
@@ -841,49 +861,86 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 
 			{labelPrefix === 'Activity' ? (
 				<div
-					ref={addMenuRef}
-					className={`absolute bottom-0 z-20 translate-y-1/2 ${journeyId ? 'right-44' : 'right-4'}`}
+					className="absolute bottom-0 right-3 z-20 flex items-center gap-2 translate-y-1/2"
 					style={{
-						opacity: isHovered || isAddMenuOpen || isSelected ? 1 : 0,
+						opacity: showActivityControls ? 1 : 0,
+						pointerEvents: showActivityControls ? 'auto' : 'none',
 					}}
 				>
-					<button
-						ref={addButtonRef}
-						type="button"
-						onClick={(event) => {
-							event.stopPropagation();
-							setIsAddMenuOpen(prev => !prev);
-						}}
-						className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)] transition-opacity duration-150"
-						style={{ borderColor: color }}
-					>
-						<ColoredIcon src={plusIcon} alt="Add" color={color} className="h-4 w-4" />
-					</button>
+					{showActivityMenu && onActivityMenuAction ? (
+						<>
+							<button
+								ref={activityMenuTriggerRef}
+								type="button"
+								disabled={isActivityActionDisabled}
+								onClick={(event) => {
+									event.stopPropagation();
+									setIsActivityMenuOpen((prev) => !prev);
+								}}
+								className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)] transition-opacity duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+								style={{ borderColor: color }}
+								aria-label="Activity actions"
+								aria-expanded={isActivityMenuOpen}
+								aria-haspopup="menu"
+							>
+								<img
+									src={img('journey-vertical.svg')}
+									alt=""
+									className="w-4 h-4"
+									draggable={false}
+								/>
+							</button>
+							<StepContextMenu
+								isOpen={isActivityMenuOpen}
+								onClose={() => setIsActivityMenuOpen(false)}
+								onAction={onActivityMenuAction}
+								triggerRef={activityMenuTriggerRef}
+							/>
+						</>
+					) : null}
 
-					{isAddMenuOpen && createPortal(
-						<div
-							ref={menuRef}
-							className="fixed w-36 h-16 bg-[var(--color-bg-default)] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-[var(--color-border-default)] p-1 z-[10000]"
-							style={{ top: menuPosition.top, left: menuPosition.left }}
-							onClick={(event) => event.stopPropagation()}
-						>
-							<div className="w-28 h-14 justify-start pl-2">
-								<button
-									type="button"
-									onClick={(event) => {
-										event.stopPropagation();
-										setIsAddMenuOpen(false);
-										onAddActivity?.();
-									}}
-									className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
+					{onAddActivity ? (
+						<div ref={addMenuRef}>
+							<button
+								ref={addButtonRef}
+								type="button"
+								disabled={isActivityActionDisabled}
+								onClick={(event) => {
+									event.stopPropagation();
+									setIsAddMenuOpen(prev => !prev);
+								}}
+								className="inline-flex items-center justify-center w-8 h-8 rounded border bg-[var(--color-bg-white)] transition-opacity duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+								style={{ borderColor: color }}
+							>
+								<ColoredIcon src={plusIcon} alt="Add" color={color} className="h-4 w-4" />
+							</button>
+
+							{isAddMenuOpen && createPortal(
+								<div
+									ref={menuRef}
+									className="fixed w-36 h-16 bg-[var(--color-bg-default)] rounded shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] border border-[var(--color-border-default)] p-1 z-[10000]"
+									style={{ top: menuPosition.top, left: menuPosition.left }}
+									onClick={(event) => event.stopPropagation()}
 								>
-									Add Activity
-								</button>
-								<div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
-							</div>
-						</div>,
-						document.body
-					)}
+									<div className="w-28 h-14 justify-start pl-2">
+										<button
+											type="button"
+											onClick={(event) => {
+												event.stopPropagation();
+												setIsAddMenuOpen(false);
+												onAddActivity?.();
+											}}
+											className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
+										>
+											Add Activity
+										</button>
+										<div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
+									</div>
+								</div>,
+								document.body
+							)}
+						</div>
+					) : null}
 				</div>
 			) : null}
 		</div>
@@ -901,6 +958,11 @@ interface ActivityCardData {
 	hasAgent?: boolean;
 	primaryAgentId?: string;
 	onClick?: () => void;
+	step?: StrategyFlowStep;
+	subStep?: StrategyFlowSubStep;
+	isSubActivity?: boolean;
+	phase?: StrategyFlowPhase;
+	subPhase?: StrategyFlowSubPhase;
 }
 
 interface ActivitySelectionGroup {
@@ -929,6 +991,13 @@ interface SubPhaseLaneProps {
 	stepDescriptionById: Map<string, string>;
 	laneRef?: (node: HTMLDivElement | null) => void;
 	onSelectionChange?: (subPhaseId: string, selectedIds: Set<string>) => void;
+	onRunStepById?: (stepId: string) => void | Promise<void>;
+	onDeleteStep?: (
+		step: StrategyFlowStep,
+		subPhase: StrategyFlowSubPhase,
+		phase: StrategyFlowPhase,
+	) => void | Promise<void>;
+	isActivityActionDisabled?: boolean;
 }
 
 const NewActivityDraftCard: React.FC<{
@@ -1024,6 +1093,9 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	stepDescriptionById,
 	laneRef,
 	onSelectionChange,
+	onRunStepById,
+	onDeleteStep,
+	isActivityActionDisabled = false,
 }) => {
 	const [localActivities, setLocalActivities] = useState<ActivityCardData[]>([]);
 	const [draftAnchorIndex, setDraftAnchorIndex] = useState<number | null>(null);
@@ -1059,6 +1131,11 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 					primaryAgentId: getPrimaryAgentIdFromStep(
 						subStep as unknown as Record<string, unknown>,
 					),
+					step,
+					subStep,
+					isSubActivity: true,
+					phase,
+					subPhase,
 					onClick: () => onSubStepClick?.(subStep, step),
 				}));
 			}
@@ -1083,10 +1160,37 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 				primaryAgentId: getPrimaryAgentIdFromStep(
 					step as unknown as Record<string, unknown>,
 				),
+				step,
+				isSubActivity: false,
+				phase,
+				subPhase,
 				onClick: () => onStepClick?.(step, subPhase, phase),
 			}];
 		});
-	}, [subPhase, onStepClick, onSubStepClick, phase, liveStatusByStepId]);
+	}, [subPhase, onStepClick, onSubStepClick, phase, liveStatusByStepId, stepDescriptionById]);
+
+	const handleActivityMenuAction = useCallback(
+		(activity: ActivityCardData, action: string) => {
+			if (action === 'run') {
+				void onRunStepById?.(activity.id);
+				return;
+			}
+
+			if (action === 'configure' || action === 'edit') {
+				if (activity.isSubActivity && activity.subStep && activity.step) {
+					onSubStepClick?.(activity.subStep, activity.step);
+				} else if (activity.step && activity.subPhase && activity.phase) {
+					onStepClick?.(activity.step, activity.subPhase, activity.phase);
+				}
+				return;
+			}
+
+			if (action === 'delete' && activity.step && activity.subPhase && activity.phase) {
+				void onDeleteStep?.(activity.step, activity.subPhase, activity.phase);
+			}
+		},
+		[onDeleteStep, onRunStepById, onStepClick, onSubStepClick],
+	);
 
 	useEffect(() => {
 		setLocalActivities(baseActivityCards);
@@ -1356,6 +1460,9 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 												isInSelectionGroup={false}
 												onClick={(event) => handleActivitySelection(activity, activityIndex, event)}
 												onAddActivity={() => handleOpenAddActivityDraft(activityIndex)}
+												showActivityMenu={Boolean(onRunStepById || onDeleteStep)}
+												onActivityMenuAction={(action) => handleActivityMenuAction(activity, action)}
+												isActivityActionDisabled={isActivityActionDisabled}
 												stats={[
 													...(activity.subActivityCount > 0
 														? [{ icon: gitMergeIcon, alt: 'Sub-Activities', text: `${String(activity.subActivityCount)} ${activity.subActivityCount === 1 ? 'Sub-Activity' : 'Sub-Activities'}` }]
@@ -1439,9 +1546,16 @@ interface PhaseRowProps {
 	liveStatusByStepId: Map<string, string>;
 	stepDescriptionById: Map<string, string>;
 	onSelectionChange?: (subPhaseId: string, selectedIds: Set<string>) => void;
+	onRunStepById?: (stepId: string) => void | Promise<void>;
+	onDeleteStep?: (
+		step: StrategyFlowStep,
+		subPhase: StrategyFlowSubPhase,
+		phase: StrategyFlowPhase,
+	) => void | Promise<void>;
+	isActivityActionDisabled?: boolean;
 }
 
-const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, journeyId, journeyTiming, color, isCollapsedAll, onStepClick, onSubStepClick, onAddStep, colorWithOpacityFn, liveStatusByStepId, stepDescriptionById, onSelectionChange }) => {
+const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, journeyId, journeyTiming, color, isCollapsedAll, onStepClick, onSubStepClick, onAddStep, colorWithOpacityFn, liveStatusByStepId, stepDescriptionById, onSelectionChange, onRunStepById, onDeleteStep, isActivityActionDisabled = false }) => {
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
 	const subPhaseLaneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -1549,6 +1663,9 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, jou
 									stepDescriptionById={stepDescriptionById}
 									laneRef={(node) => registerSubPhaseLaneRef(subPhase.id, node)}
 									onSelectionChange={onSelectionChange}
+									onRunStepById={onRunStepById}
+									onDeleteStep={onDeleteStep}
+									isActivityActionDisabled={isActivityActionDisabled}
 								/>
 							))}
 						</div>
@@ -1595,6 +1712,9 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 	zoomLevel: zoomLevelProp,
 	onSelectedActivityCountChange,
 	onSelectedActivityIdsChange,
+	onRunStepById,
+	onDeleteStep,
+	isActivityActionDisabled = false,
 }) => {
 	const [selectedActivityIdsBySubPhase, setSelectedActivityIdsBySubPhase] = useState<Map<string, Set<string>>>(new Map());
 
@@ -1920,6 +2040,9 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 								liveStatusByStepId={liveStatusByStepId}
 								stepDescriptionById={stepDescriptionById}
 								onSelectionChange={handleSubPhaseSelectionChange}
+								onRunStepById={onRunStepById}
+								onDeleteStep={onDeleteStep}
+								isActivityActionDisabled={isActivityActionDisabled}
 							/>
 						))}
 					</div>
