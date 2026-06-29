@@ -13,6 +13,7 @@ from sqlmodel import Session, select, desc
 from app.db.engine import engine
 from app.db.models import JourneyDraft
 from app.services.visualization_service import VisualizationService
+from app.helpers.conversation_helpers import log_conversation_message as _base_log_conversation_message
 
 logger = logging.getLogger(__name__)
 
@@ -1447,3 +1448,124 @@ async def save_visualization_for_step(
         raise
 
     return visualization_saved, uuid_step
+
+
+# ---------------------------------------------------------------------------
+# Reconnect-stream idempotency helpers
+# ---------------------------------------------------------------------------
+
+def resolve_reconnect_step_uuid(canvas_journey_id: str, event_step_id: str) -> UUID | None:
+    """Resolve the Canvas step UUID from the latest journey draft for a given IH step_id.
+
+    Matches by exact ``step_id`` string equality first, then falls back to numeric index
+    comparison extracted from *event_step_id* (e.g. ``"step_1"`` → index ``1``).
+    Returns ``None`` when the step cannot be found or an error occurs.
+    """
+    try:
+        j_uuid = UUID(canvas_journey_id)
+        with Session(engine) as _s:
+            draft = _s.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == j_uuid)
+                .order_by(desc(JourneyDraft.updated_at))
+            ).first()
+            if not draft:
+                return None
+            flow = draft.flow_json or {}
+            if isinstance(flow, str):
+                flow = json.loads(flow)
+            _num: int | None = None
+            _m = re.search(r"(\d+)", str(event_step_id))
+            if _m:
+                _num = int(_m.group(1))
+            for _step in (flow.get("steps") or []):
+                if not isinstance(_step, dict):
+                    continue
+                _sid = str(_step.get("step_id") or "")
+                _idx = _step.get("stepIndex") if _step.get("stepIndex") is not None else _step.get("order")
+                if _sid == str(event_step_id) or (
+                    _num is not None and _idx is not None and int(_idx) == _num
+                ):
+                    try:
+                        return UUID(str(_step["id"]))
+                    except Exception:
+                        return None
+    except Exception:
+        logger.debug("[reconnect] resolve_reconnect_step_uuid failed", exc_info=True)
+    return None
+
+
+def reconnect_log_if_missing(canvas_journey_id: str, **kwargs) -> str:
+    """Idempotent ``log_conversation_message`` for the reconnect stream.
+
+    Extracts *step_id* from ``raw_message`` (which is ``json.dumps(event_data)``),
+    resolves the step UUID, and returns the existing ``message_id`` when the
+    corresponding visualization row already carries one.  This prevents duplicate
+    chat-history rows across reconnects while still logging messages for steps that
+    have not yet been recorded.
+    """
+    step_uuid: UUID | None = None
+    try:
+        raw = kwargs.get("raw_message") or ""
+        event_parsed = json.loads(raw)
+        event_step_id = event_parsed.get("step_id")
+        if event_step_id:
+            step_uuid = resolve_reconnect_step_uuid(canvas_journey_id, str(event_step_id))
+    except Exception:
+        pass
+
+    if step_uuid is not None:
+        try:
+            with Session(engine) as _vs:
+                existing = VisualizationService(_vs).get_latest_visualization_by_step_id(step_uuid)
+                if existing is not None:
+                    existing_msg_id = getattr(existing.get("visualization"), "message_id", None)
+                    if existing_msg_id is not None:
+                        logger.debug(
+                            "[reconnect] Conversation message already logged for step_uuid=%s (message_id=%s) — skipping",
+                            step_uuid,
+                            existing_msg_id,
+                        )
+                        return existing_msg_id
+        except Exception:
+            logger.debug("[reconnect] message_id existence check failed; proceeding with log", exc_info=True)
+
+    return _base_log_conversation_message(**kwargs)
+
+
+async def reconnect_save_viz_if_missing(
+    canvas_journey_id: str,
+    message_id: str | None,
+    project_id: object,
+    event_data: dict,
+    chat_id: str | None = None,
+) -> Tuple[bool, UUID | None]:
+    """Idempotent ``save_visualization_for_step`` for the reconnect stream.
+
+    Resolves the step UUID and skips persisting when a visualization row already exists,
+    preventing duplicate rows when replaying an already-completed execution.
+    """
+    step_uuid_to_check: UUID | None = None
+    event_step_id = event_data.get("step_id")
+    if event_step_id:
+        step_uuid_to_check = resolve_reconnect_step_uuid(canvas_journey_id, str(event_step_id))
+
+    if step_uuid_to_check is not None:
+        try:
+            with Session(engine) as _vs:
+                existing = VisualizationService(_vs).get_latest_visualization_by_step_id(step_uuid_to_check)
+                if existing is not None:
+                    logger.debug(
+                        "[reconnect] Visualization already exists for step_uuid=%s — skipping persist",
+                        step_uuid_to_check,
+                    )
+                    return False, step_uuid_to_check
+        except Exception:
+            logger.debug("[reconnect] Existence check failed; proceeding with save", exc_info=True)
+
+    return await save_visualization_for_step(
+        message_id=message_id,
+        project_id=project_id,
+        event_data=event_data,
+        chat_id=chat_id,
+    )

@@ -3543,9 +3543,7 @@ def render_itsm_execution_payload(
     try:
         return json.loads(rendered)
     except json.JSONDecodeError:
-        logger.warning(
-            "render_itsm_execution_payload: substitution broke JSON; returning raw template"
-        )
+        logger.warning("render_itsm_execution_payload: substitution broke JSON; returning raw template")
         return template_payload
 
 
@@ -3621,9 +3619,7 @@ def record_step_execution(
             if ended_at is not None:
                 existing.execution_ended_at = ended_at
             if metadata_patch:
-                existing.step_metadata = _deep_merge(
-                    existing.step_metadata or {}, metadata_patch
-                )
+                existing.step_metadata = _deep_merge(existing.step_metadata or {}, metadata_patch)
             existing.updated_at = now
             session.add(existing)
             session.commit()
@@ -3631,10 +3627,7 @@ def record_step_execution(
     except Exception as e:
         logger.error(
             "record_step_execution failed for journey=%s step=%s: %s",
-            journey_id,
-            step_uuid,
-            e,
-            exc_info=True,
+            journey_id, step_uuid, e, exc_info=True,
         )
         return None
 
@@ -3652,15 +3645,11 @@ def record_hitl_response_by_request_id(
     try:
         with Session(engine) as session:
             stmt = select(JourneyStepExecution).where(
-                JourneyStepExecution.step_metadata["_hitl"]["request_id"].astext
-                == request_id
+                JourneyStepExecution.step_metadata["_hitl"]["request_id"].astext == request_id
             )
             row = session.exec(stmt).first()
             if row is None:
-                logger.info(
-                    "record_hitl_response_by_request_id: no row for request_id=%s",
-                    request_id,
-                )
+                logger.info("record_hitl_response_by_request_id: no row for request_id=%s", request_id)
                 return None
             now = datetime.now(timezone.utc)
             patch = {
@@ -3680,9 +3669,7 @@ def record_hitl_response_by_request_id(
     except Exception as e:
         logger.error(
             "record_hitl_response_by_request_id failed for request_id=%s: %s",
-            request_id,
-            e,
-            exc_info=True,
+            request_id, e, exc_info=True,
         )
         return None
 
@@ -3699,12 +3686,7 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 1",
             "step_name": "Collect Ticket Details & History",
             "step_description": "Fetch the ITSM incident details and the full work notes, comments, and resolution history from ServiceNow in a single consolidated call. Produce a structured incident summary with impact, affected components, and a timeline of prior actions and partial fixes. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": [
-                "itsm-ticket-analysis",
-                "code-fix-planning",
-                "code-fix-execution",
-                "github-integration",
-            ],
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -3724,12 +3706,7 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 2",
             "step_name": "Identify Fix Patterns",
             "step_description": "Analyze resolutions from similar prior tickets to identify recurring fix patterns and approaches. Produce a fix strategy document mapping resolution patterns to the affected code areas. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": [
-                "itsm-ticket-analysis",
-                "code-fix-planning",
-                "code-fix-execution",
-                "github-integration",
-            ],
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -3749,12 +3726,7 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 3",
             "step_name": "Analyze Repository & Generate Fix Plan",
             "step_description": "Fetch the GitHub repository at the supplied URL and branch and analyze the relevant source files. Produce a detailed fix plan specifying exact file changes, risk assessment, and rollback strategy. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": [
-                "itsm-ticket-analysis",
-                "code-fix-planning",
-                "code-fix-execution",
-                "github-integration",
-            ],
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -3774,12 +3746,7 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 4",
             "step_name": "Confirm Fix Execution",
             "step_description": "Present the fix plan summary to the user and request explicit approval to proceed. Produce a confirmation gate ensuring no code changes occur without user consent. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": [
-                "itsm-ticket-analysis",
-                "code-fix-planning",
-                "code-fix-execution",
-                "github-integration",
-            ],
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -3799,12 +3766,7 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 5",
             "step_name": "Implement Fix",
             "step_description": "Create a branch, apply the approved code changes, commit with ticket reference, and open a pull request. Produce a pull request URL with all changes ready for review and merge. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": [
-                "itsm-ticket-analysis",
-                "code-fix-planning",
-                "code-fix-execution",
-                "github-integration",
-            ],
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -3824,12 +3786,7 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 6",
             "step_name": "Resolve Ticket",
             "step_description": "Confirm with the user and update the ServiceNow incident with resolution notes and the PR link, then transition it to resolved state. Produce a closed-loop confirmation that the incident is now resolved. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": [
-                "itsm-ticket-analysis",
-                "code-fix-planning",
-                "code-fix-execution",
-                "github-integration",
-            ],
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,
@@ -3849,12 +3806,7 @@ _ITSM_DEFAULT_EXECUTION_PAYLOAD: dict = {
             "stepNumber": "Step: 7",
             "step_name": "Summarize Resolution",
             "step_description": "Synthesize the incident details, fix plan, pull request reference, and ServiceNow resolution into a single end-to-end resolution summary. Produce a stakeholder-ready closure report consolidating all prior step outputs for audit. Context: incident={{incident_id}}. Repository: {{github_url}} | Branch: {{github_branch}}.",
-            "skills": [
-                "itsm-ticket-analysis",
-                "code-fix-planning",
-                "code-fix-execution",
-                "github-integration",
-            ],
+            "skills": ["itsm-ticket-analysis", "code-fix-planning", "code-fix-execution", "github-integration"],
             "justification": "",
             "dependsOn": [],
             "isParallelizable": False,

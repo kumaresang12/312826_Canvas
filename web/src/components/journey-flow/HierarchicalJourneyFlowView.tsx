@@ -1303,6 +1303,17 @@ async function consumeExecuteStepsSse(
       return {};
     }
 
+    // Journey paused — treat as a non-error terminal-like state for the current stream segment.
+    // The stream will remain open; the UI transitions based on the llm-system-event dispatched
+    // by the system_generated branch above.
+    if (
+      eventType === "event" &&
+      payload.eventStatus === "journey_run_paused"
+    ) {
+      // Not a completion, not an error — stream stays open awaiting resume.
+      return {};
+    }
+
     // Execute error
     if (eventType === "error") {
       const metadata = payload.metadata as Record<string, unknown> | undefined;
@@ -5130,9 +5141,17 @@ const HierarchicalJourneyFlowView: React.FC<
   // Track if Plan Approved event is received in this session
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
   const [isExecutingRun, setIsExecutingRun] = useState(false);
-  const setJourneyInterrupted = useStepProgressStore(
-    (s) => s.setJourneyInterrupted,
+  // True when journey is paused (journey_run_paused received). Cleared on journey_run_resumed or new run.
+  // Initialized from journeyStatus prop so the "Resume" button shows immediately on hydration
+  // without waiting for the async reconnect hook to dispatch synthetic events.
+  const [isExecutionPaused, setIsExecutionPaused] = useState(
+    typeof journeyStatus === "string" && journeyStatus.trim() === "execution_paused",
   );
+  // True after Pause is clicked, until journey_run_paused is confirmed by stream.
+  const [isPausePending, setIsPausePending] = useState(false);
+  // True after Resume is clicked, until journey_run_resumed is confirmed by stream.
+  const [isResumePending, setIsResumePending] = useState(false);
+  const setJourneyInterrupted = useStepProgressStore((s) => s.setJourneyInterrupted);
   const pendingHitl = useHitlStore((s) => s.pending);
   const setPendingHitl = useHitlStore((s) => s.setPending);
 
@@ -5199,7 +5218,7 @@ const HierarchicalJourneyFlowView: React.FC<
         raw_url:
           "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/45c89b74e28b3f907710b53787c28b2a5507c182/packages%2Fcanvas%2Fbackend%2Fk8s%2Fdeployment.yaml",
         patch:
-          '@@ -50,7 +50,30 @@ spec:\n                   matchLabels:\n                     app.kubernetes.io/name: canvas-backend\n                 topologyKey: kubernetes.io/hostname\n-\n+      initContainers:\n+        - name: alembic-migration\n+          image: reinvention-ai/canvas-backend:latest\n+          imagePullPolicy: Always\n+          command: ["alembic", "upgrade", "head"]\n+          workingDir: /app\n+          envFrom:\n+            - configMapRef:\n+                name: canvas-backend-config\n+            - secretRef:\n+                name: canvas-backend-secrets\n+          resources:\n+            requests:\n+              cpu: 100m\n+              memory: 256Mi\n+            limits:\n+              cpu: 300m\n+              memory: 512Mi\n+          securityContext:\n+            allowPrivilegeEscalation: false\n+            readOnlyRootFilesystem: true\n+            capabilities:\n+              drop:\n+                - ALL\n       containers:\n         - name: api\n           image: reinvention-ai/canvas-backend:latest',
+          "@@ -50,7 +50,30 @@ spec:\n                   matchLabels:\n                     app.kubernetes.io/name: canvas-backend\n                 topologyKey: kubernetes.io/hostname\n-\n+      initContainers:\n+        - name: alembic-migration\n+          image: reinvention-ai/canvas-backend:latest\n+          imagePullPolicy: Always\n+          command: [\"alembic\", \"upgrade\", \"head\"]\n+          workingDir: /app\n+          envFrom:\n+            - configMapRef:\n+                name: canvas-backend-config\n+            - secretRef:\n+                name: canvas-backend-secrets\n+          resources:\n+            requests:\n+              cpu: 100m\n+              memory: 256Mi\n+            limits:\n+              cpu: 300m\n+              memory: 512Mi\n+          securityContext:\n+            allowPrivilegeEscalation: false\n+            readOnlyRootFilesystem: true\n+            capabilities:\n+              drop:\n+                - ALL\n       containers:\n         - name: api\n           image: reinvention-ai/canvas-backend:latest",
       },
     ],
   };
@@ -5220,8 +5239,7 @@ const HierarchicalJourneyFlowView: React.FC<
       },
       {
         sha: "9a4b7863a1f06ca27db3be38ef14fb86acb4c4d0",
-        filename:
-          "packages/canvas/web/src/components/dashboard/MarketplaceDashboard.tsx",
+        filename: "packages/canvas/web/src/components/dashboard/MarketplaceDashboard.tsx",
         status: "modified",
         raw_url:
           "https://github.com/Accenture-NEU/312826_Reinvention.AI/raw/e0a8d6342603f8592e470b0b41fc802ff6680c04/packages%2Fcanvas%2Fweb%2Fsrc%2Fcomponents%2Fdashboard%2FMarketplaceDashboard.tsx",
@@ -5240,17 +5258,11 @@ const HierarchicalJourneyFlowView: React.FC<
     ],
   };
 
-  const [diffOriginalContent, setDiffOriginalContent] = useState<string | null>(
-    null,
-  );
-  const [diffModifiedContent, setDiffModifiedContent] = useState<string | null>(
-    null,
-  );
+  const [diffOriginalContent, setDiffOriginalContent] = useState<string | null>(null);
+  const [diffModifiedContent, setDiffModifiedContent] = useState<string | null>(null);
   // List of changed files (merged from both commits)
   const [diffFiles, setDiffFiles] = useState<DiffSidebarFile[]>([]);
-  const [selectedDiffFilename, setSelectedDiffFilename] = useState<
-    string | null
-  >(null);
+  const [selectedDiffFilename, setSelectedDiffFilename] = useState<string | null>(null);
   const [isComparingCommits, setIsComparingCommits] = useState(false);
   const [isLoadingDiffFile, setIsLoadingDiffFile] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
@@ -5259,6 +5271,7 @@ const HierarchicalJourneyFlowView: React.FC<
   const [expandedFolderPaths, setExpandedFolderPaths] = useState<Set<string>>(
     new Set(),
   );
+
   const [openStepMenuKey, setOpenStepMenuKey] = useState<string | null>(null);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isPublishingTemplate, setIsPublishingTemplate] = useState(false);
@@ -5582,6 +5595,43 @@ const HierarchicalJourneyFlowView: React.FC<
         eventStatus === "journey_run_failed"
       ) {
         setLiveExecutionState("done");
+      }
+
+      // ── Journey lifecycle: drive Run/Pause/Resume button from stream events ──
+      // This ensures the button state is correct regardless of whether execution
+      // was started from the Run button or from the chat panel.
+      const evName = detail.event as string | undefined;
+      const evStatus = detail.eventStatus as string | undefined;
+
+      if (evName === "journey_run_started" || evStatus === "journey_run_started") {
+        setIsExecutingRun(true);
+        setIsExecutionPaused(false);
+        setIsPausePending(false);
+        setIsResumePending(false);
+      }
+
+      if (
+        evName === "journey_run_completed" || evStatus === "journey_run_completed" ||
+        evName === "journey_run_failed"    || evStatus === "journey_run_failed"
+      ) {
+        setIsExecutingRun(false);
+        setIsExecutionPaused(false);
+        setIsPausePending(false);
+        setIsResumePending(false);
+      }
+
+      if (evName === "journey_run_paused" || evStatus === "journey_run_paused") {
+        // IH confirmed pause — clear pending state and show Resume.
+        setIsExecutingRun(true);
+        setIsExecutionPaused(true);
+        setIsPausePending(false);
+      }
+
+      if (evName === "journey_run_resumed" || evStatus === "journey_run_resumed") {
+        // IH confirmed resume — clear pending state and show Pause.
+        setIsExecutingRun(true);
+        setIsExecutionPaused(false);
+        setIsResumePending(false);
       }
     };
 
@@ -6336,6 +6386,7 @@ const HierarchicalJourneyFlowView: React.FC<
   const HYDRATION_RUNNABLE_STATUSES = [
     "APPROVED",
     "execution_started",
+    "execution_paused",
     "execution_completed",
     "execution_failed",
   ];
@@ -6391,7 +6442,9 @@ const HierarchicalJourneyFlowView: React.FC<
         ? false
         : isExecutingRun ||
           normalizedJourneyStatus === "execution_started" ||
-          normalizedTimingStatus === "execution_started";
+          normalizedJourneyStatus === "execution_paused" ||
+          normalizedTimingStatus === "execution_started" ||
+          normalizedTimingStatus === "execution_paused";
 
   const executeStepsById = useCallback(async (stepIds: string[]) => {
 
@@ -6847,80 +6900,109 @@ const HierarchicalJourneyFlowView: React.FC<
           setJourneyInterrupted(true);
         }
 
-        if (executeStepsErrorMessage) {
-          onShowNotificationToast?.({
-            title: "Run failed",
-            message: executeStepsErrorMessage,
-            variant: "error",
-          });
-        }
-      } catch (error) {
-        console.error(
-          "[HierarchicalJourneyFlowView] Failed to execute selected steps",
-          error,
-        );
-        setJourneyInterrupted(true);
+      if (executeStepsErrorMessage) {
         onShowNotificationToast?.({
           title: "Run failed",
-          message:
-            error instanceof Error && error.message
-              ? error.message
-              : "Unable to run selected steps. Please try again.",
+          message: executeStepsErrorMessage,
           variant: "error",
         });
-      } finally {
-        setIsExecutingRun(false);
       }
-    },
-    [
-      chatSessionId,
-      isStreamCheckPassed,
-      isExecutingRun,
-      isJourneyApproved,
-      isJourneyRunnable,
-      journeyId,
-      journeyStatus,
-      normalizedJourneyStatus,
-      isPlanApprovedInSession,
-      onShowNotificationToast,
-      selectedStepNumberById,
-      setJourneyInterrupted,
-      setPendingHitl,
-    ],
-  );
+    } catch (error) {
+      console.error("[HierarchicalJourneyFlowView] Failed to execute selected steps", error);
+      setJourneyInterrupted(true);
+      onShowNotificationToast?.({
+        title: "Run failed",
+        message:
+          error instanceof Error && error.message
+            ? error.message
+            : "Unable to run selected steps. Please try again.",
+        variant: "error",
+      });
+    } finally {
+      setIsExecutingRun(false);
+      setIsExecutionPaused(false);
+      setIsPausePending(false);
+      setIsResumePending(false);
+    }
+  }, [
+    chatSessionId,
+    isStreamCheckPassed,
+    isExecutingRun,
+    isJourneyApproved,
+    isJourneyRunnable,
+    journeyId,
+    journeyStatus,
+    normalizedJourneyStatus,
+    isPlanApprovedInSession,
+    onShowNotificationToast,
+    selectedStepNumberById,
+    setJourneyInterrupted,
+    setPendingHitl,
+  ]);
 
-  const handleHitlDecision = useCallback(
-    async (decision: string) => {
-      if (!pendingHitl) return;
-      try {
-        await postHitlResponse({
-          request_id: pendingHitl.request_id,
-          workflow_id: pendingHitl.workflow_id ?? undefined,
-          step_id: pendingHitl.step_id ?? undefined,
-          tool_name: pendingHitl.tool_name ?? undefined,
-          scenario: pendingHitl.scenario || undefined,
-          decision,
-          usecase: "ams",
-        });
-      } catch (err) {
-        console.error(
-          "[HierarchicalJourneyFlowView] HITL response failed",
-          err,
-        );
-        onShowNotificationToast?.({
-          title: "Action failed",
-          message:
-            err instanceof Error
-              ? err.message
-              : "Failed to send your decision.",
-          variant: "error",
-        });
-      } finally {
-        setPendingHitl(null);
-      }
-    },
-    [onShowNotificationToast, pendingHitl, setPendingHitl],
-  );
+  const handleHitlDecision = useCallback(async (decision: string) => {
+    if (!pendingHitl) return;
+    try {
+      await postHitlResponse({
+        request_id: pendingHitl.request_id,
+        workflow_id: pendingHitl.workflow_id ?? undefined,
+        step_id: pendingHitl.step_id ?? undefined,
+        tool_name: pendingHitl.tool_name ?? undefined,
+        scenario: pendingHitl.scenario || undefined,
+        decision,
+        usecase: "ams",
+      });
+    } catch (err) {
+      console.error("[HierarchicalJourneyFlowView] HITL response failed", err);
+      onShowNotificationToast?.({
+        title: "Action failed",
+        message: err instanceof Error ? err.message : "Failed to send your decision.",
+        variant: "error",
+      });
+    } finally {
+      setPendingHitl(null);
+    }
+  }, [onShowNotificationToast, pendingHitl, setPendingHitl]);
+
+  const handlePauseExecution = useCallback(async () => {
+    if (!journeyId || !isExecutingRun || isExecutionPaused || isPausePending) return;
+    setIsPausePending(true);
+    try {
+      await postHitlResponse({
+        workflow_id: journeyId,
+        signal: "pause",
+      });
+    } catch (err) {
+      // Signal failed — roll back pending state so the button is usable again.
+      setIsPausePending(false);
+      console.error("[HierarchicalJourneyFlowView] Pause signal failed", err);
+      onShowNotificationToast?.({
+        title: "Pause failed",
+        message: err instanceof Error ? err.message : "Failed to send pause signal.",
+        variant: "error",
+      });
+    }
+  }, [journeyId, isExecutingRun, isExecutionPaused, isPausePending, onShowNotificationToast]);
+
+  const handleResumeExecution = useCallback(async () => {
+    if (!journeyId || !isExecutionPaused || isResumePending) return;
+    setIsResumePending(true);
+    try {
+      await postHitlResponse({
+        workflow_id: journeyId,
+        signal: "resume",
+      });
+    } catch (err) {
+      // Signal failed — roll back pending state so the button is usable again.
+      setIsResumePending(false);
+      console.error("[HierarchicalJourneyFlowView] Resume signal failed", err);
+      onShowNotificationToast?.({
+        title: "Resume failed",
+        message: err instanceof Error ? err.message : "Failed to send resume signal.",
+        variant: "error",
+      });
+    }
+  }, [journeyId, isExecutionPaused, isResumePending, onShowNotificationToast]);
 
   const handleRunSelectedSteps = useCallback(async () => {
     // Skip only when a run is already mid-flight (the button is also
@@ -7093,6 +7175,9 @@ const HierarchicalJourneyFlowView: React.FC<
         });
       } finally {
         setIsExecutingRun(false);
+        setIsExecutionPaused(false);
+        setIsPausePending(false);
+        setIsResumePending(false);
       }
     },
     [
@@ -7690,20 +7775,110 @@ const HierarchicalJourneyFlowView: React.FC<
             </AppTooltip>
           </div>
 
-          {/* Run / Re-Run button. Label is step-level (every step in a
-              terminal state ⇒ "Re-Run"). Enable predicate (`isRunOrRerunEnabled`)
-              ORs the journey-status gate with the same step-level rerun
-              signal so the button stays clickable when all steps are
-              terminal even if the backend hasn't rolled the journey-level
-              status up to a value our whitelist recognizes. The disabled-
-              state tooltip is context-aware so the user knows exactly why
-              it's not clickable instead of just guessing. */}
-          <AppTooltip
-            content={
+          {/* Run / Pause / Resume / Re-Run button.
+              State machine (all transitions driven by stream events):
+                isExecutingRun && !isExecutionPaused && !isPausePending  → Pause (enabled)
+                isExecutingRun && !isExecutionPaused && isPausePending   → Pause (disabled + spinner, waiting for journey_run_paused)
+                isExecutionPaused && !isResumePending                    → Resume (enabled)
+                isExecutionPaused && isResumePending                     → Resume (disabled + spinner, waiting for journey_run_resumed)
+                else                                                      → Run / Re-Run
+          */}
+
+          <HeaderMoreOptionsMenu
+            isOpen={isHeaderMenuOpen}
+            onClose={() => setIsHeaderMenuOpen(false)}
+            triggerRef={moreOptionsButtonRef}
+            onPublishTemplate={openPublishTemplateDialog}
+            isPublishingTemplate={isPublishingTemplate}
+          />
+
+          {isExecutingRun && !isExecutionPaused ? (
+            <AppTooltip content={
               isCollabChat
-                ? "Run isn't available in shared / read-only view."
-                : isExecutingRun
-                  ? "A run is already in progress."
+                ? "Not available in shared / read-only view."
+                : isPausePending
+                  ? "Waiting for the current step to finish before pausing…"
+                  : "Pause execution"
+            }>
+              <button
+                className="ml-3 flex items-center justify-center gap-1.5"
+                disabled={isCollabChat || isPausePending}
+                aria-disabled={isCollabChat || isPausePending}
+                style={{
+                  background: isCollabChat || isPausePending ? 'rgb(167, 216, 222)' : '#E87B45',
+                  color: 'rgb(255, 255, 255)',
+                  fontWeight: 400,
+                  borderRadius: '12px',
+                  minWidth: '64px',
+                  height: '42px',
+                  lineHeight: 1,
+                  borderWidth: 'medium',
+                  borderStyle: 'none',
+                  borderColor: 'currentcolor',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                  letterSpacing: 0,
+                  paddingInline: '14px',
+                  paddingBlock: 0,
+                  cursor: isCollabChat || isPausePending ? 'not-allowed' : 'pointer',
+                  transition: 'background 0.2s',
+                  opacity: isCollabChat || isPausePending ? 0.75 : 1,
+                }}
+                onClick={handlePauseExecution}
+              >
+                {isPausePending && (
+                  <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                  </svg>
+                )}
+                Pause
+              </button>
+            </AppTooltip>
+          ) : isExecutionPaused ? (
+            <AppTooltip content={
+              isCollabChat
+                ? "Not available in shared / read-only view."
+                : isResumePending
+                  ? "Sending resume signal…"
+                  : "Resume execution from the next step"
+            }>
+              <button
+                className="ml-3 flex items-center justify-center gap-1.5"
+                disabled={isCollabChat || isResumePending}
+                aria-disabled={isCollabChat || isResumePending}
+                style={{
+                  background: isCollabChat || isResumePending ? 'rgb(167, 216, 222)' : '#46AFB8',
+                  color: 'rgb(255, 255, 255)',
+                  fontWeight: 400,
+                  borderRadius: '12px',
+                  minWidth: '64px',
+                  height: '42px',
+                  lineHeight: 1,
+                  borderWidth: 'medium',
+                  borderStyle: 'none',
+                  borderColor: 'currentcolor',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                  letterSpacing: 0,
+                  paddingInline: '14px',
+                  paddingBlock: 0,
+                  cursor: isCollabChat || isResumePending ? 'not-allowed' : 'pointer',
+                  transition: 'background 0.2s',
+                  opacity: isCollabChat || isResumePending ? 0.75 : 1,
+                }}
+                onClick={handleResumeExecution}
+              >
+                {isResumePending && (
+                  <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                  </svg>
+                )}
+                Resume
+              </button>
+            </AppTooltip>
+          ) : (
+            <AppTooltip
+              content={
+                isCollabChat
+                  ? "Run isn't available in shared / read-only view."
                   : !chatSessionId || !journeyId
                     ? "Open a journey to enable Run."
                     : !isRunOrRerunEnabled && !isJourneyApproved
@@ -7713,42 +7888,43 @@ const HierarchicalJourneyFlowView: React.FC<
                         : !isRunOrRerunEnabled
                           ? "Run isn't available for the current journey state."
                           : ""
-            }
-          >
-            <button
-              className="ml-3 flex items-center justify-center"
-              disabled={isCollabChat || !isRunOrRerunEnabled}
-              aria-disabled={isCollabChat || !isRunOrRerunEnabled}
-              style={{
-                background:
-                  !isCollabChat && isRunOrRerunEnabled
-                    ? '#46AFB8'
-                    : 'rgb(167, 216, 222)',
-                color: 'rgb(255, 255, 255)',
-                fontWeight: 400,
-                borderRadius: '12px',
-                minWidth: '64px',
-                height: '42px',
-                lineHeight: 1,
-                borderWidth: 'medium',
-                borderStyle: 'none',
-                borderColor: 'currentcolor',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-                letterSpacing: 0,
-                paddingInline: '14px',
-                paddingBlock: 0,
-                cursor:
-                  !isCollabChat && isRunOrRerunEnabled
-                    ? 'pointer'
-                    : 'not-allowed',
-                transition: 'background 0.2s',
-                opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
-              }}
-              onClick={handleRunSelectedSteps}
+              }
             >
-              {isRerunMode ? 'Re-Run' : 'Run'}
-            </button>
-          </AppTooltip>
+              <button
+                className="ml-3 flex items-center justify-center"
+                disabled={isCollabChat || !isRunOrRerunEnabled}
+                aria-disabled={isCollabChat || !isRunOrRerunEnabled}
+                style={{
+                  background:
+                    !isCollabChat && isRunOrRerunEnabled
+                      ? '#46AFB8'
+                      : 'rgb(167, 216, 222)',
+                  color: 'rgb(255, 255, 255)',
+                  fontWeight: 400,
+                  borderRadius: '12px',
+                  minWidth: '64px',
+                  height: '42px',
+                  lineHeight: 1,
+                  borderWidth: 'medium',
+                  borderStyle: 'none',
+                  borderColor: 'currentcolor',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+                  letterSpacing: 0,
+                  paddingInline: '14px',
+                  paddingBlock: 0,
+                  cursor:
+                    !isCollabChat && isRunOrRerunEnabled
+                      ? 'pointer'
+                      : 'not-allowed',
+                  transition: 'background 0.2s',
+                  opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
+                }}
+                onClick={handleRunSelectedSteps}
+              >
+                {isRerunMode ? 'Re-Run' : 'Run'}
+              </button>
+            </AppTooltip>
+          )}
         </div>
       </div>
 
@@ -8735,21 +8911,19 @@ const HierarchicalJourneyFlowView: React.FC<
             />
           )}
 
-          <PublishTemplateDialog
-            isOpen={isPublishTemplateDialogOpen}
-            step={publishTemplateStep}
-            form={publishTemplateForm}
-            adminUsers={adminUsers}
-            isLoadingAdminUsers={isLoadingAdminUsers}
-            isPublishing={isPublishingTemplate}
-            isJourneyApproved={isJourneyApproved}
-            existingTemplateNames={existingTemplateNames}
-            onClose={() => setIsPublishTemplateDialogOpen(false)}
-            onChange={handlePublishTemplateFormChange}
-            onBack={handlePublishTemplateBackStep}
-            onNext={handlePublishTemplateNextStep}
-            onPublish={handlePublishTemplate}
-          />
+      <PublishTemplateDialog
+        isOpen={isPublishTemplateDialogOpen}
+        step={publishTemplateStep}
+        form={publishTemplateForm}
+        adminUsers={adminUsers}
+        isLoadingAdminUsers={isLoadingAdminUsers}
+        isPublishing={isPublishingTemplate}
+        onClose={() => setIsPublishTemplateDialogOpen(false)}
+        onChange={handlePublishTemplateFormChange}
+        onBack={handlePublishTemplateBackStep}
+        onNext={handlePublishTemplateNextStep}
+        onPublish={handlePublishTemplate}
+      />
 
           <PublishTemplateSuccessDialog
             isOpen={isPublishTemplateSuccessDialogOpen}
@@ -8758,19 +8932,14 @@ const HierarchicalJourneyFlowView: React.FC<
             onGoToMyTemplates={handleGoToMyTemplates}
           />
 
-          {/* Journey Elapsed Timer – hidden in template preview */}
-          {journeyId && !isTemplatePreview && (
-            <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
-              <JourneyElapsedTimer
-                journeyId={journeyId}
-                journeyTiming={journeyTiming}
-                isExecutionCompleted={isAllStepsCompleted}
-              />
-            </div>
-          )}
+      {/* Journey Elapsed Timer – always visible bottom-right */}
+      {journeyId && (
+        <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
+          <JourneyElapsedTimer journeyId={journeyId} journeyTiming={journeyTiming} isExecutionCompleted={isAllStepsCompleted} />
         </div>
-      </StepMenuContext.Provider>
-    </TemplatePreviewContext.Provider>
+      )}
+    </div>
+    </StepMenuContext.Provider>
   );
 };
 

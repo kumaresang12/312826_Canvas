@@ -812,6 +812,9 @@ async def stream_chat_handler(
         project_id = chat_session.get("project_id")
         ask_mode = bool(payload.ask_mode)
 
+        # Generate a title on this request when the session has none yet
+        generate_title = not (chat_session.get("title") or "").strip()
+
         # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
         message_to_send, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
@@ -894,6 +897,7 @@ async def stream_chat_handler(
                 user_id=user_id,
                 user_message_id=user_message_id,
                 documents=chat_documents or None,
+                generate_title=generate_title,
             ),
             media_type="text/event-stream",
         )

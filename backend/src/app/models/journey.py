@@ -11,6 +11,7 @@ class JourneyStatus(str, Enum):
     ARCHIVED = "ARCHIVED"
     APPROVED = "APPROVED"
     EXECUTION_STARTED = "execution_started"
+    EXECUTION_PAUSED = "execution_paused"
     EXECUTION_COMPLETED = "execution_completed"
     EXECUTION_FAILED = "execution_failed"
 
