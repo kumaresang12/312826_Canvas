@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import federation from '@originjs/vite-plugin-federation';
 import { resolve, dirname, join, isAbsolute } from 'path';
@@ -109,8 +109,14 @@ function bundleBuckets() {
   };
 }
 
-export default defineConfig({
-  base: process.env.VITE_BASE_PATH || '/',
+export default defineConfig(({ mode }) => {
+  // loadEnv reads from .env.local so VITE_API_PROXY_TARGET doesn't need to be
+  // set as a system env var — just add it to .env.local.
+  const env = loadEnv(mode, process.cwd(), '');
+  const apiProxyTarget = env.VITE_API_PROXY_TARGET || process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000';
+
+  return {
+  base: env.VITE_BASE_PATH || process.env.VITE_BASE_PATH || '/',
   plugins: [federationPlugin, legacyAuthShim(), react(), bundleBuckets()],
   resolve: {
     alias: {
@@ -158,10 +164,10 @@ export default defineConfig({
     },
     // Proxy the legacy app's BFF/API calls to the backend in dev (backend on :8000).
     proxy: {
-      '/v1':     { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
-      '/api':    { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
-      '/login':  { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
-      '/logout': { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
+      '/v1':     { target: apiProxyTarget, changeOrigin: true },
+      '/api':    { target: apiProxyTarget, changeOrigin: true },
+      '/login':  { target: apiProxyTarget, changeOrigin: true },
+      '/logout': { target: apiProxyTarget, changeOrigin: true },
     },
   },
   build: {
@@ -172,4 +178,5 @@ export default defineConfig({
       include: [/canvas-core/, /node_modules/],
     },
   },
+  };
 });

@@ -19,8 +19,11 @@ function handleAuthenticated() {
   );
 }
 
-// Sidebar adapter — BFF cookie auth, proxied /v1 in dev, VITE_API_BASE_URL in prod
-const sidebarAdapter = new RiaiSidebarAdapter(import.meta.env.VITE_API_BASE_URL ?? '');
+// In dev, requests go through the Vite proxy (/v1 → VITE_API_PROXY_TARGET) — no CORS.
+// In prod, VITE_API_BASE_URL is the backend origin (same-origin BFF, no CORS).
+const sidebarAdapter = new RiaiSidebarAdapter(
+  import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL ?? ''),
+);
 
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
 

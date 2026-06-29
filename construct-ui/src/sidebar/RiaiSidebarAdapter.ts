@@ -39,18 +39,29 @@ interface ApiProjectsResponse {
 
 /**
  * Implements SidebarDataAdapter against the RIAI backend.
- * All calls use cookie-based BFF auth (credentials: 'include') — no Bearer token needed.
  *
- * Pass an empty baseUrl in dev (Vite proxies /v1 to the backend).
- * Pass VITE_API_BASE_URL in production.
+ * Auth modes:
+ *   - BFF cookie (production): set baseUrl='', credentials:'include' carries the session cookie.
+ *   - PKCE / Bearer token (dev): pass a `getToken` function; adapter adds Authorization header.
+ *
+ * In dev, leave baseUrl empty so Vite proxies /v1/* to the backend (set VITE_API_PROXY_TARGET).
+ * In production, pass VITE_API_BASE_URL as baseUrl.
  */
 export class RiaiSidebarAdapter implements SidebarDataAdapter {
-  constructor(private readonly baseUrl: string = '') {}
+  constructor(
+    private readonly baseUrl: string = '',
+    private readonly getToken?: () => string | null | undefined,
+  ) {}
+
+  private authHeaders(): Record<string, string> {
+    const token = this.getToken?.();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
 
   private async get<T>(path: string): Promise<T> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       credentials: 'include',
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', ...this.authHeaders() },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json() as Promise<T>;
@@ -68,12 +79,12 @@ export class RiaiSidebarAdapter implements SidebarDataAdapter {
       for (const [k, v] of Object.entries(body as Record<string, string>)) {
         if (v != null) fd.append(k, String(v));
       }
-      init = { method, credentials: 'include', body: fd };
+      init = { method, credentials: 'include', headers: { ...this.authHeaders() }, body: fd };
     } else {
       init = {
         method,
         credentials: 'include',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...this.authHeaders() },
         ...(body !== undefined && { body: JSON.stringify(body) }),
       };
     }
