@@ -2344,7 +2344,7 @@ async def stream_and_log_chat_completion(
                                                         if canvas_sse:
                                                             yield canvas_sse
                                             else:
-                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                                                     formatted_chat_response += chunk
                                                     yield (
                                                         "data: "
@@ -2574,7 +2574,7 @@ async def stream_and_log_chat_completion(
                                 if canvas_sse:
                                     yield canvas_sse
                     else:
-                        async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                        async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                             formatted_chat_response += chunk
                             yield (
                                 "data: "
