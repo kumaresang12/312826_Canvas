@@ -758,6 +758,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
   const [isDocExportThinking, setIsDocExportThinking] = useState(false);
   const [thinkingLoaderText, setThinkingLoaderText] = useState("Thinking...");
+  const [isJourneyExecutionPaused, setIsJourneyExecutionPaused] = useState(false);
+  // Stores the last active executing label so it can be restored on resume.
+  const lastExecutingLabelRef = useRef("Executing...");
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versions, setVersions] = useState<JourneyVersionItem[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
@@ -1045,13 +1048,45 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       ) {
         return;
       }
+
+      const evName = d.event as string | undefined;
+      const evStatus = d.eventStatus as string | undefined;
+
+      // Journey paused — switch spinner label to "Paused..."
+      if (evName === "journey_run_paused" || evStatus === "journey_run_paused") {
+        setIsJourneyExecutionPaused(true);
+        setThinkingLoaderText("Paused...");
+        return;
+      }
+
+      // Journey resumed — restore the last active executing label
+      if (evName === "journey_run_resumed" || evStatus === "journey_run_resumed") {
+        setIsJourneyExecutionPaused(false);
+        setThinkingLoaderText(lastExecutingLabelRef.current);
+        return;
+      }
+
+      // Journey completed/failed — clear paused state
+      if (
+        evName === "journey_run_completed" || evStatus === "journey_run_completed" ||
+        evName === "journey_run_failed"    || evStatus === "journey_run_failed"
+      ) {
+        setIsJourneyExecutionPaused(false);
+        return;
+      }
+
       if (d.event !== "agent_activity") return;
       if (isDocExportThinking) return;
-      setThinkingLoaderText(formatThinkingLoaderLabel(d.eventStatus));
+      const label = formatThinkingLoaderLabel(d.eventStatus);
+      // Only store executing-style labels (not paused/idle) for resume restore.
+      if (!isJourneyExecutionPaused) {
+        lastExecutingLabelRef.current = label;
+        setThinkingLoaderText(label);
+      }
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking]);
+  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking, isJourneyExecutionPaused]);
 
   // Auto-trigger PPT generation when IH signals a completed generate_ppt task.
   // Reuses the manual "Generate PPT" button path (same /v1/tools/invoke call,
@@ -1147,6 +1182,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   useEffect(() => {
     setThinkingLoaderText("Thinking...");
+    setIsJourneyExecutionPaused(false);
+    lastExecutingLabelRef.current = "Executing...";
   }, [chatSessionId]);
 
   // Fix 3: reset version panel when switching tabs
