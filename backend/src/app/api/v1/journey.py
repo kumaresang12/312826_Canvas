@@ -71,7 +71,11 @@ from app.services.ih_service import (
     get_ih_step_output,
 )
 from app.services.visualization_service import VisualizationService
-from app.helpers.visualization_helpers import save_visualization_for_step as _base_save_visualization_for_step
+from app.helpers.visualization_helpers import (
+    resolve_reconnect_step_uuid,
+    reconnect_log_if_missing,
+    reconnect_save_viz_if_missing,
+)
 from app.db.engine import engine
 from sqlalchemy import desc
 from sqlmodel import Session, select
@@ -1853,75 +1857,6 @@ async def stream_reconnect_with_lifecycle(
 
     execution_source = "chatpanel" if reconnect_mode == "chat" else "canvas"
 
-    async def _reconnect_save_viz_if_missing(
-        message_id: str | None,
-        project_id: object,
-        event_data: dict,
-        chat_id: str | None = None,
-    ):
-        """Idempotent wrapper for save_visualization_for_step used on the reconnect path.
-
-        Resolves the step UUID from the journey draft (using canvas_journey_id from the
-        outer scope) and skips saving if a visualization already exists for that step.
-        This prevents duplicate rows when reconnecting to an already-completed execution.
-        """
-        step_uuid_to_check = None
-        event_step_id = event_data.get("step_id")
-        if event_step_id:
-            try:
-                j_uuid = UUID(canvas_journey_id)
-                with Session(engine) as _s:
-                    draft = _s.exec(
-                        select(JourneyDraft)
-                        .where(JourneyDraft.journey_id == j_uuid)
-                        .order_by(desc(JourneyDraft.updated_at))
-                    ).first()
-                    if draft:
-                        import re as _re  # noqa: PLC0415
-                        flow = draft.flow_json or {}
-                        if isinstance(flow, str):
-                            flow = json.loads(flow)
-                        for _step in (flow.get("steps") or []):
-                            if not isinstance(_step, dict):
-                                continue
-                            _sid = str(_step.get("step_id") or "")
-                            _num = None
-                            try:
-                                _m = _re.search(r"(\d+)", str(event_step_id))
-                                if _m:
-                                    _num = int(_m.group(1))
-                            except Exception:
-                                pass
-                            _idx = _step.get("stepIndex") if _step.get("stepIndex") is not None else _step.get("order")
-                            if _sid == str(event_step_id) or (_num is not None and _idx is not None and int(_idx) == _num):
-                                try:
-                                    step_uuid_to_check = UUID(str(_step["id"]))
-                                except Exception:
-                                    pass
-                                break
-            except Exception:
-                logger.debug("[reconnect] Failed to resolve step UUID for idempotency check", exc_info=True)
-
-        if step_uuid_to_check is not None:
-            try:
-                with Session(engine) as _vs:
-                    existing = VisualizationService(_vs).get_latest_visualization_by_step_id(step_uuid_to_check)
-                    if existing is not None:
-                        logger.debug(
-                            "[reconnect] Visualization already exists for step_uuid=%s — skipping persist",
-                            step_uuid_to_check,
-                        )
-                        return False, step_uuid_to_check
-            except Exception:
-                logger.debug("[reconnect] Existence check failed; proceeding with save", exc_info=True)
-
-        return await _base_save_visualization_for_step(
-            message_id=message_id,
-            project_id=project_id,
-            event_data=event_data,
-            chat_id=chat_id,
-        )
-
     _stream_context: dict = {
         "chat_id": chat_id,
         "tenant_id": tenant_id,
@@ -1929,9 +1864,13 @@ async def stream_reconnect_with_lifecycle(
         "update_journey_execution_status": update_journey_execution_status,
         "update_journey_step_status": update_journey_step_status,
         "execution_source": execution_source,
+        # Log conversation messages idempotently — returns the existing message_id
+        # when the step's visualization already carries one, so no duplicate chat
+        # history entries are created across reconnects.
+        "log_conversation_message": functools.partial(reconnect_log_if_missing, canvas_journey_id),
         # Persist step outputs identical to the execute path, but only when no
-        # visualization exists yet (prevents duplicates on reconnect replays).
-        "save_visualization_for_step": _reconnect_save_viz_if_missing,
+        # visualization exists yet (prevents duplicate visualization rows).
+        "save_visualization_for_step": functools.partial(reconnect_save_viz_if_missing, canvas_journey_id),
     }
 
     # --- TOKEN EXCHANGE FOR IH ---
