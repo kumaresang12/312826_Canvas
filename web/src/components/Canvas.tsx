@@ -62,6 +62,7 @@ import type {
   StrategyFlowStep as StrategyFlowStepV3,
   StrategyFlowSubStep as StrategyFlowSubStepV3,
 } from "../utils/journeyFlowTypesV3";
+import { findGenericAmsDashboardTab } from "../utils/amsDashboardTab";
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
@@ -1057,18 +1058,18 @@ const Canvas: React.FC<CanvasProps> = ({
         return;
       }
 
-      const existingAmsDashboardTab = docTabsRef.current.find(
-        (tab) => tab.isAmsDashboard,
-      );
-      if (existingAmsDashboardTab && !forceNew) {
-        activateAmsTab(
-          existingAmsDashboardTab.id,
-          existingAmsDashboardTab.chatSessionId,
-        );
+      const existingGenericAmsDashboardTab =
+        chatSessionId == null && !forceNew
+          ? findGenericAmsDashboardTab(docTabsRef.current)
+          : undefined;
+      if (existingGenericAmsDashboardTab) {
+        activateAmsTab(existingGenericAmsDashboardTab.id);
         return;
       }
 
-      const hasExistingAmsDashboardTab = Boolean(existingAmsDashboardTab);
+      const hasExistingAmsDashboardTab = docTabsRef.current.some(
+        (tab) => tab.isAmsDashboard,
+      );
       const shouldDisableDashboardTab =
         detail.disableDashboardTab ?? (forceNew && hasExistingAmsDashboardTab);
 
