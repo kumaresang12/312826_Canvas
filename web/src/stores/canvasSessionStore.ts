@@ -257,7 +257,7 @@ export function shouldRestoreTabPersistence(): boolean {
   if (isBrowserPageReload()) return true;
   const stored = readPersistedTabsFromStorage();
   if (stored.length === 0) return false;
-  const activeKey = sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+  const activeKey = readPersistedActiveTabKey();
   if (!activeKey) return false;
   if (activeKey.startsWith('ui:')) {
     return stored.some((e) => e === activeKey);
@@ -294,6 +294,30 @@ export function readPersistedTabsFromStorage(): string[] {
 export function readPersistedActiveTabKey(): string | null {
   try {
     return sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read saved project-config panel state when tab persistence should apply (F5 or
+ * valid sessionStorage snapshot). Uses sessionStorage directly so Zustand rehydration
+ * lag cannot skip restore or allow stale SPA resurrection.
+ */
+export function readPersistedProjectConfig(): {
+  chatId: string;
+  mode: string;
+} | null {
+  if (!shouldRestoreTabPersistence()) return null;
+  try {
+    const raw = sessionStorage.getItem(CANVAS_PROJECT_CONFIG_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { chatId?: string; mode?: string };
+    const chatId = parsed?.chatId?.trim();
+    if (!chatId) return null;
+    const stored = readPersistedTabsFromStorage();
+    if (!getChatIdsFromPersistedTabs(stored).includes(chatId)) return null;
+    return { chatId, mode: parsed.mode ?? 'save' };
   } catch {
     return null;
   }

@@ -25,6 +25,7 @@ export {
   clearCanvasTabPersistence,
   readPersistedTabsFromStorage,
   readPersistedActiveTabKey,
+  readPersistedProjectConfig,
   readConversationTitlesFromStorage,
   getBootstrapChatIdFromPersistence,
   isDashboardOnlyReload,

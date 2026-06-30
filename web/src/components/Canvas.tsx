@@ -34,6 +34,7 @@ import {
   CANVAS_ACTIVE_CHAT_TAB_KEY,
   CANVAS_PROJECT_CONFIG_KEY,
   getBootstrapChatIdFromPersistence,
+  readPersistedProjectConfig,
   restorePlaygroundTabsFromStorage,
   clearPlaygroundShellIntentGlobals,
   toPersistedActiveTabKey,
@@ -941,21 +942,16 @@ const Canvas: React.FC<CanvasProps> = ({
     }
   }, [docTabs, activeDocTabId, persistReady]);
 
-  // Enable persistence after mount; restore F5 project-config panel if saved.
+  // Enable persistence after mount; restore project-config panel when tab snapshot applies.
   useEffect(() => {
     setPersistReady(true);
-    try {
-      const raw = sessionStorage.getItem(CANVAS_PROJECT_CONFIG_KEY);
-      if (!raw) return;
-      const { chatId, mode } = JSON.parse(raw) as { chatId: string; mode: string };
-      const stored = useCanvasSessionStore.getState().persistedTabs;
-      if (chatId && stored.some((e) => e === `chat:${chatId}`)) {
-        setProjectConfigMode(chatId, (mode as ProjectConfigPanelMode) ?? "save");
-        setProjectConfigOpen(chatId, true);
-      }
-    } catch {
-      // ignore
-    }
+    const restored = readPersistedProjectConfig();
+    if (!restored) return;
+    setProjectConfigMode(
+      restored.chatId,
+      (restored.mode as ProjectConfigPanelMode) ?? "save",
+    );
+    setProjectConfigOpen(restored.chatId, true);
   }, [setProjectConfigMode, setProjectConfigOpen]);
 
   // Fire the deferred AMS intent-consume navigate AFTER docTabs commits.
