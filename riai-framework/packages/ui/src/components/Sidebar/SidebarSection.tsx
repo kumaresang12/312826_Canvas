@@ -32,23 +32,20 @@ export const SidebarSection: React.FC<SidebarSectionProps> = ({
         .filter(Boolean)
         .join(' ')}
     >
-      <button
-        type="button"
-        className="canvas-sidebar-section__header"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-      >
-        <span className="canvas-sidebar-section__title">{title}</span>
+      <div className="canvas-sidebar-section__header">
+        <button
+          type="button"
+          className="canvas-sidebar-section__toggle"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+        >
+          <span className="canvas-sidebar-section__title">{title}</span>
+          <ChevronDownIcon size={14} className="canvas-sidebar-section__chevron" />
+        </button>
         {headerAction && (
-          <span
-            className="canvas-sidebar-section__action"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {headerAction}
-          </span>
+          <span className="canvas-sidebar-section__action">{headerAction}</span>
         )}
-        <ChevronDownIcon size={14} className="canvas-sidebar-section__chevron" />
-      </button>
+      </div>
       {open && <div className="canvas-sidebar-section__content">{children}</div>}
     </div>
   );

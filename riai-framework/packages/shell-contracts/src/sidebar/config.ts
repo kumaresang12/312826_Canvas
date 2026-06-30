@@ -5,7 +5,7 @@ import type { SidebarDataAdapter } from './adapter';
  * Each key maps to a visual accordion/group in the default <Sidebar /> component.
  */
 export type SidebarSectionKey =
-  | 'nav'              // plugin-registry nav links — always visible, cannot be hidden
+  | 'nav'              // plugin-registry nav links (visible by default; override via sections.nav)
   | 'recentChats'
   | 'projects'
   | 'favorites'

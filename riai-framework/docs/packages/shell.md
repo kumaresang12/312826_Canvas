@@ -227,21 +227,21 @@ interface SidebarDataAdapter {
   fetchFavorites(): Promise<FavoriteEntry[]>;
 
   // Chat actions
-  createChat(title?: string): Promise<ChatEntry>;
-  renameChat(id: string, title: string): Promise<void>;
-  deleteChat(id: string): Promise<void>;
+  createChat(opts?: { projectId?: string; journeyIds?: string[]; createdFrom?: string }): Promise<CreateChatResponse>;
+  renameChat(chatId: string, title: string): Promise<void>;
+  deleteChat(chatId: string): Promise<void>;
 
   // Project actions
-  renameProject(id: string, name: string): Promise<void>;
-  archiveProject(id: string): Promise<void>;
-  restoreProject(id: string): Promise<void>;
+  renameProject(projectId: string, name: string): Promise<void>;
+  archiveProject(projectId: string): Promise<void>;
+  restoreProject(projectId: string): Promise<void>;
 
-  // Favorites
-  toggleFavorite(id: string, type: FavoriteType): Promise<void>;
+  // Favorites — flag=true adds, flag=false removes
+  toggleFavorite(entityType: 'project' | 'chat_session', id: string, flag: boolean): Promise<void>;
 }
 ```
 
-Methods that are not applicable to a given app may return resolved no-ops. The hooks expose capability flags (`canArchiveProject`, `canRenameProject`, `canRestoreProject`) that reflect whether the adapter implements those methods; section components use these to hide unavailable actions.
+Methods that are not applicable to a given app may return resolved no-ops. The hooks expose permission helpers (`canArchiveProject`, `canRenameProject`, `canRestoreProject`) — these are per-item permission checks based on the current user's role in a project's `team_members`, not adapter capability flags. Section components call them per-item to hide or mute actions the user cannot perform.
 
 ### Headless hooks — `@riai/canvas-shell/sidebar`
 
@@ -253,16 +253,18 @@ Import via the `sidebar` subpath export. Do not import from `@riai/canvas-shell`
 import { useSidebarData } from '@riai/canvas-shell/sidebar';
 
 const {
-  allChats,            // ChatEntry[]
-  projects,            // ProjectEntry[]
-  archivedProjects,    // ProjectEntry[]
-  favorites,           // FavoriteEntry[]
-  isLoading,           // boolean
-  errors,              // Record<string, Error | null>
-  refresh,             // () => void — re-fetches all data
-  canArchiveProject,   // boolean
-  canRenameProject,    // boolean
-  canRestoreProject,   // boolean
+  allChats,              // ChatEntry[]
+  projects,              // ProjectEntry[]
+  archivedProjects,      // ProjectEntry[]
+  favorites,             // FavoriteEntry[]
+  favoritedProjectIds,   // Set<string>
+  favoritedChatIds,      // Set<string>
+  isLoading,             // { chats: boolean; projects: boolean; archived: boolean; favorites: boolean }
+  errors,                // { chats: string | null; projects: string | null; archived: string | null; favorites: string | null }
+  refresh,               // { chats(): Promise<void>; projects(): Promise<void>; archived(): Promise<void>; favorites(): Promise<void> }
+  canArchiveProject,     // (projectId: string) => boolean — owner check
+  canRenameProject,      // (projectId: string) => boolean — owner/editor check
+  canRestoreProject,     // (projectId: string) => boolean — owner check
 } = useSidebarData();
 ```
 
@@ -272,18 +274,18 @@ const {
 import { useSidebarActions } from '@riai/canvas-shell/sidebar';
 
 const {
-  createChat,      // (title?: string) => Promise<ChatEntry>
-  renameChat,      // (id: string, title: string) => Promise<void>
-  deleteChat,      // (id: string) => Promise<void>
-  renameProject,   // (id: string, name: string) => Promise<void>
-  archiveProject,  // (id: string) => Promise<void>
-  restoreProject,  // (id: string) => Promise<void>
-  toggleFavorite,  // (id: string, type: FavoriteType) => Promise<void>
-  isLoading,       // boolean — true while any action is in-flight
+  createChat,      // (opts?: { projectId?: string; journeyIds?: string[]; createdFrom?: string }) => Promise<CreateChatResponse>
+  renameChat,      // (chatId: string, title: string) => Promise<void>
+  deleteChat,      // (chatId: string) => Promise<void>
+  renameProject,   // (projectId: string, name: string) => Promise<void>
+  archiveProject,  // (projectId: string) => Promise<void>
+  restoreProject,  // (projectId: string) => Promise<void>
+  toggleFavorite,  // (entityType: 'project' | 'chat_session', id: string, flag: boolean) => Promise<void>
+  isLoading,       // { creatingChat: boolean; renamingChat: boolean; deletingChat: boolean; renamingProject: boolean; archivingProject: boolean; restoringProject: boolean; togglingFavorite: boolean }
 } = useSidebarActions();
 ```
 
-Each action calls the adapter method and then calls `refresh()` automatically on success.
+Each action calls the adapter method and then calls the relevant `refresh.*()` function automatically on success.
 
 **`useFederatedSidebar()`**
 

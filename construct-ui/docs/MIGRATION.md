@@ -77,8 +77,9 @@ redeploy needed). Omitting the variable or any other value keeps the new sidebar
   only read by `Sidebar.tsx`)
 
 **Known follow-ups** (tracked in the sidebar spec's validation checklist):
-- Inline rename and delete actions (context-menu UI; `useSidebarActions()` is wired but the
-  in-sidebar text input is not yet built).
+- Navigation state for `journey_id` items (click handlers for opening specific journeys/chats
+  from the sidebar — `journey_ids` are on `ChatEntry` but the sidebar does not yet pass them
+  to navigation).
 - `createChat` surface in the sidebar (New Chat button behaviour for different chat types).
 - Navigation state for `journey_id` items (click handlers for opening specific journeys/chats
   from the sidebar).

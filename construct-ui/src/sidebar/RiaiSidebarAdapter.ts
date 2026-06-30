@@ -117,9 +117,14 @@ export class RiaiSidebarAdapter implements SidebarDataAdapter {
     // Merge created_by_me + assigned_to_me and deduplicate
     const all = [...(data.created_by_me ?? []), ...(data.assigned_to_me ?? [])];
     const seen = new Set<string>();
-    return all
-      .filter((p) => !seen.has(p.project_id) && seen.add(p.project_id))
-      .map(mapProject);
+    const deduped: typeof all = [];
+    for (const p of all) {
+      if (!seen.has(p.project_id)) {
+        seen.add(p.project_id);
+        deduped.push(p);
+      }
+    }
+    return deduped.map(mapProject);
   }
 
   async fetchArchivedProjects(): Promise<ProjectEntry[]> {

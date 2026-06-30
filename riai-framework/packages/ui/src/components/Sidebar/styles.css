@@ -366,8 +366,14 @@
 .canvas-sidebar-section__header {
   display: flex;
   align-items: center;
-  gap: var(--spacing-xs);
   width: 100%;
+}
+.canvas-sidebar-section__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  flex: 1;
+  min-width: 0;
   padding: var(--spacing-xs);
   border: none;
   background: none;
@@ -382,7 +388,7 @@
   border-radius: var(--radius-sm);
   transition: color var(--transition-base), background var(--transition-base);
 }
-.canvas-sidebar-section__header:hover {
+.canvas-sidebar-section__toggle:hover {
   background: var(--color-bg-muted);
   color: var(--color-text-secondary);
 }

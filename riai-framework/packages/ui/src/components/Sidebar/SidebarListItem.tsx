@@ -49,22 +49,25 @@ export const SidebarListItem: React.FC<SidebarListItemProps> = ({
     .join(' ');
 
   return (
-    <button type="button" className={cls} onClick={onClick}>
+    <div
+      role="button"
+      tabIndex={0}
+      className={cls}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && onClick) {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+    >
       {icon && <span className="canvas-sidebar-list-item__icon">{icon}</span>}
       <span className="canvas-sidebar-list-item__label">{label}</span>
       {trailing && (
-        // onMouseDown+preventDefault stops the outer button's click from firing
-        // before the trailing element's own click handler (e.g. a context menu trigger).
-        // Using mousedown instead of click also works correctly for keyboard users since
-        // keyboard activation goes through the nested button directly, not the outer one.
-        <span
-          className="canvas-sidebar-list-item__trailing"
-          role="presentation"
-          onMouseDown={(e) => e.preventDefault()}
-        >
+        <span className="canvas-sidebar-list-item__trailing">
           {trailing}
         </span>
       )}
-    </button>
+    </div>
   );
 };

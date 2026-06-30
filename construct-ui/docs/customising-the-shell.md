@@ -138,7 +138,7 @@ the sidebar renders:
 
 - `selectRiaiRecentChats` — standard RIAI conversations (default `created_from`)
 - `selectServiceNowChats` — chats where `created_from === 'servicenow_remediate'`
-- `selectCollabChats` — chats where `type === 'collaborative'`
+- `selectCollabChats` — chats where `type === 'collab-chat'`
 
 These selectors live in `construct-ui`, not the framework, because `created_from` and the
 ServiceNow source value are RIAI backend concepts. The framework's `ChatEntry` type carries
