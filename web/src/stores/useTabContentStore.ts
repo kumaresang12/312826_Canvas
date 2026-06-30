@@ -22,6 +22,8 @@ export interface TabContentState {
   title: string | null;
   journeyStatus: string | null;
   historyAgentValue: 'Agent' | 'Ask' | null;
+  /** DB UUID of the chat-history context boundary message, if one has been set. */
+  boundaryMessageId: string | null;
   /** True after chat history for this tab has been loaded at least once (API or local bootstrap). */
   historyHydrated: boolean;
   /** True after journey draft for this tab has been loaded or explicitly restored from cache. */
@@ -48,6 +50,7 @@ export interface TabSessionSnapshot {
   title?: string | null;
   journeyStatus?: string | null;
   historyAgentValue?: 'Agent' | 'Ask' | null;
+  boundaryMessageId?: string | null;
   historyHydrated?: boolean;
   draftHydrated?: boolean;
 }
@@ -66,6 +69,7 @@ interface TabContentStore {
   getChatHistory: (chatSessionId: string) => ChatMessage[];
   setSessionSnapshot: (chatSessionId: string, snapshot: TabSessionSnapshot) => void;
   getSessionSnapshot: (chatSessionId: string) => TabSessionSnapshot | null;
+  setBoundaryMessageId: (chatSessionId: string, boundaryMessageId: string | null) => void;
   setMetadataFormValues: (
     chatSessionId: string,
     metadataFormValues: PersistedMetadataValuesByInstance
@@ -90,6 +94,8 @@ interface TabContentStore {
     noPreview: boolean
   ) => void;
   getNoMarkdownPreviewForStep: (chatSessionId: string, stepUuid: string) => boolean;
+  /** Remove a step's cached markdown preview so it is re-fetched on next render (e.g. after backfill). */
+  clearMarkdownPreviewForStep: (chatSessionId: string, stepUuid: string) => void;
   /** Clear all cached tab content (e.g. when navigating home from playground) */
   clearAll: () => void;
 }
@@ -103,6 +109,7 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   title: null,
   journeyStatus: null,
   historyAgentValue: null,
+  boundaryMessageId: null,
   historyHydrated: false,
   draftHydrated: false,
   canvasDocument: null,
@@ -206,6 +213,10 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
               snapshot.historyAgentValue !== undefined
                 ? snapshot.historyAgentValue
                 : existing.historyAgentValue,
+            boundaryMessageId:
+              snapshot.boundaryMessageId !== undefined
+                ? snapshot.boundaryMessageId
+                : existing.boundaryMessageId,
             historyHydrated:
               snapshot.historyHydrated !== undefined
                 ? snapshot.historyHydrated
@@ -232,9 +243,22 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
       title: existing.title,
       journeyStatus: existing.journeyStatus,
       historyAgentValue: existing.historyAgentValue,
+      boundaryMessageId: existing.boundaryMessageId,
       historyHydrated: existing.historyHydrated,
       draftHydrated: existing.draftHydrated,
     };
+  },
+
+  setBoundaryMessageId: (chatSessionId, boundaryMessageId) => {
+    set((state) => {
+      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: { ...existing, boundaryMessageId, updatedAt: Date.now() },
+        },
+      };
+    });
   },
 
   setMetadataFormValues: (chatSessionId, metadataFormValues) => {
@@ -324,5 +348,26 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
   getNoMarkdownPreviewForStep: (chatSessionId, stepUuid) => {
     if (!stepUuid) return false;
     return get().contentByChatId[chatSessionId]?.markdownNoPreviewByStepUuid[stepUuid] ?? false;
+  },
+
+  clearMarkdownPreviewForStep: (chatSessionId, stepUuid) => {
+    set((state) => {
+      if (!stepUuid) return state;
+      const existing = state.contentByChatId[chatSessionId];
+      if (!existing) return state;
+      const { [stepUuid]: _removed, ...remainingPreviews } = existing.markdownPreviewByStepUuid;
+      const { [stepUuid]: _removedNo, ...remainingNoPreviews } = existing.markdownNoPreviewByStepUuid;
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: {
+            ...existing,
+            markdownPreviewByStepUuid: remainingPreviews,
+            markdownNoPreviewByStepUuid: remainingNoPreviews,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
   },
 }));

@@ -4,6 +4,7 @@ kind: Kustomization
 namespace: canvas
 
 resources:
+  - namespace.yaml
   - configmap.yaml
   - secret.yaml
   - deployment.yaml
@@ -11,7 +12,6 @@ resources:
   - ingress.yaml
   - hpa.yaml
   - pdb.yaml
-  - networkpolicy.yaml
 
 labels:
   - pairs:

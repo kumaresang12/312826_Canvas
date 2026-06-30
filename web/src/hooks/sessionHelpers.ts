@@ -55,6 +55,50 @@ function getMcpUiExtraFromHistory(
   return s || undefined;
 }
 
+/** Return the most recent `flow_name` from any `journey_source` row, or null. */
+export function extractFlowNameFromHistory(
+  msgs: ChatSessionHistoryMessage[],
+): string | null {
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (normalizeHistoryMessageType(msgs[i].type) !== "journey-source") continue;
+    const raw = (msgs[i].content ?? "").trim();
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw) as { flow_name?: unknown };
+      if (typeof parsed?.flow_name === "string" && parsed.flow_name.trim()) {
+        return parsed.flow_name.trim();
+      }
+    } catch {
+      /* ignore unparseable */
+    }
+  }
+  return null;
+}
+
+/** Build a `request_id → submitted_inputs` map from history. */
+export function buildHitlSubmissionMap(
+  msgs: ChatSessionHistoryMessage[],
+): Map<string, Record<string, unknown>> {
+  const out = new Map<string, Record<string, unknown>>();
+  for (const m of msgs) {
+    if (normalizeHistoryMessageType(m.type) !== "hitl-response") continue;
+    const mcp = (m["mcp-ui"] ?? m.mcp_ui ?? "").trim();
+    if (!mcp) continue;
+    try {
+      const parsed = JSON.parse(mcp) as {
+        _hitl?: { request_id?: string; submitted_inputs?: Record<string, unknown> };
+      };
+      const hitl = parsed?._hitl;
+      if (hitl?.request_id && hitl.submitted_inputs && typeof hitl.submitted_inputs === "object") {
+        out.set(hitl.request_id, hitl.submitted_inputs);
+      }
+    } catch {
+      /* ignore unparseable */
+    }
+  }
+  return out;
+}
+
 function getArtifactTypeFromFileName(fileName: string): string {
   const ext = fileName.split(".").pop()?.toLowerCase();
   if (!ext) return "file";
@@ -107,6 +151,9 @@ export const BULLET_LINE_START_TOKENS = new Set(["- ", "-- ", "— "]);
 export const PHASE_HEADING_START_PATTERN = /^\*\*Phase\b/i;
 export const CONVERSATION_TITLE_FIELD_PATTERN =
   /<field\b[^>]*name="ConversationTitle"[^>]*value="([^"]+)"[^>]*\/?>(?:<\/field>)?/gi;
+
+// IH internal tool-use markup that should never be shown to the user.
+const IH_READ_FILE_PATTERN = /<read_file\b[^>]*>[\s\S]*?<\/read_file>/gi;
 
 /**
  * Ensures streamed chunks are formatted for markdown (newlines before bullets, phase headings).
@@ -163,7 +210,9 @@ export function extractConversationTitleValues(chunk: string): string[] {
 
 export function stripConversationTitleFields(chunk: string): string {
   if (!chunk) return chunk;
-  return chunk.replace(CONVERSATION_TITLE_FIELD_PATTERN, "");
+  return chunk
+    .replace(CONVERSATION_TITLE_FIELD_PATTERN, "")
+    .replace(IH_READ_FILE_PATTERN, "");
 }
 
 /**
@@ -230,7 +279,7 @@ function fileNameFromDocumentPath(documentPath: string | undefined): string {
 function buildChatMessageFromHistoryContent(
   apiMessage: ChatSessionHistoryMessage,
 ): ChatMessage {
-  const content = apiMessage.content ?? "";
+  const content = (apiMessage.content ?? "").replace(IH_READ_FILE_PATTERN, "");
   const { cleanText, metadata } = extractMetadataFromText(content);
   const parts: MessagePart[] = [];
   if (cleanText.trim()) {
@@ -257,8 +306,13 @@ function buildChatMessageFromHistoryContent(
  */
 export function historyApiMessageToChatMessages(
   apiMessage: ChatSessionHistoryMessage,
+  hitlSubmissions?: Map<string, Record<string, unknown>>,
 ): ChatMessage[] {
   const content = apiMessage.content ?? "";
+
+  if (normalizeHistoryMessageType(apiMessage.type) === "hitl-response") {
+    return [];
+  }
 
   if (apiMessage.type === "document") {
     const documentPath = apiMessage.document_path ?? "";
@@ -325,6 +379,14 @@ export function historyApiMessageToChatMessages(
     return [];
   }
 
+  // system_generated rows carry reasoning/chain-of-thought data; they are
+  // processed separately by mergeHistoryChainOfThought and must not appear
+  // as visible chat bubbles (mirrors the streaming path where these events
+  // are routed to reasoningThread, never to message content).
+  if (normalizeHistoryMessageType(apiMessage.type) === "system-generated") {
+    return [];
+  }
+
   const role = apiMessage.role as "user" | "assistant" | "system";
   const mcpExtra = getMcpUiExtraFromHistory(apiMessage);
 
@@ -383,7 +445,7 @@ export function historyApiMessageToChatMessages(
     if (content.trim()) {
       out.push(buildChatMessageFromHistoryContent(apiMessage));
     }
-    out.push({
+    const mcpMsg: ChatMessage = {
       id: `${apiMessage.message_id}-mcp`,
       role: "assistant",
       type: "MCP_UI",
@@ -391,7 +453,21 @@ export function historyApiMessageToChatMessages(
       timestamp: new Date(apiMessage.created_at),
       isFinal: true,
       isStreaming: false,
-    });
+    };
+    if (hitlSubmissions && hitlSubmissions.size > 0) {
+      try {
+        const parsed = JSON.parse(mcpExtra) as {
+          _hitl?: { request_id?: string };
+        };
+        const reqId = parsed?._hitl?.request_id;
+        if (reqId && hitlSubmissions.has(reqId)) {
+          mcpMsg.submittedInputs = hitlSubmissions.get(reqId);
+        }
+      } catch {
+        /* ignore unparseable mcp_ui */
+      }
+    }
+    out.push(mcpMsg);
     return out;
   }
 

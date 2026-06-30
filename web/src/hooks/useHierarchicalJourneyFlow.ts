@@ -234,16 +234,16 @@ export function useHierarchicalJourneyFlow(
         ? contextDocumentCacheRef.current[contextKey]
         : undefined;
       setDocument((prev) => {
-        if (cachedForContext) {
-          return cachedForContext;
-        }
-        const prevHasContent = (prev?.phases?.length ?? 0) > 0;
-        if (prevHasContent) {
-          return prev;
-        }
-        if (contextChanged) {
-          return null;
-        }
+        // If we have a cached document for this specific context key, restore it.
+        if (cachedForContext) return cachedForContext;
+        // Keep the previous document when the context is the same (journeyId briefly undefined during session load).
+        if (!contextChanged && prev) return prev;
+        // Context changed (e.g. switched to a new/pending tab that has no journey) →
+        // return null so the parent knows there is nothing to render here.
+        // Do NOT fall back to the previous document: that is exactly the bleed-through bug.
+        if (contextChanged) return null;
+        // Same context, no journey yet – keep whatever is already shown (avoids
+        // clearing the view mid-session before a journeyId arrives).
         return prev ?? null;
       });
       setIsLoading(false);
@@ -288,6 +288,12 @@ export function useHierarchicalJourneyFlow(
 
           clearEmptyPhaseRetryTimer();
           emptyPhaseRetryCountRef.current = 0;
+
+          if (documentRef.current) {
+            console.warn(
+              '[useHierarchicalJourneyFlow] No phases in response, preserving previous document',
+            );
+          }
           setIsLoading(false);
           return;
         }
