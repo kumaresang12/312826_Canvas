@@ -199,6 +199,30 @@ These are hard rules — the architectural tests will catch most of them.
 
 ---
 
+## Shell feature design (for contributors adding features to `@riai/canvas-shell`)
+
+Any shell feature that manages data, state, or async operations must follow the
+**headless brains + replaceable rendering** pattern:
+
+```
+Provider (lifecycle, adapter calls, cancellation)
+  └── Context (the typed seam)
+        ├── useFeatureData()     ← the stable public API
+        ├── useFeatureActions()
+        └── <DefaultComponent /> ← optional rendering on top of the hooks
+```
+
+- Define the adapter interface in `@riai/canvas-contracts` **before** writing any implementation.
+- The hooks are the public API. Consumers (RIAI, UMP, VS Code extension) share hooks and
+  replace rendering — they never re-implement the data logic.
+- Default components may only call the feature's own hooks. No fetch calls in components.
+- Wire the Provider through `CanvasProvider` props — consumers never mount Providers manually.
+
+Full pattern, rationale, and checklist: [`docs/shell-feature-pattern.md`](docs/shell-feature-pattern.md).
+The sidebar (`packages/shell/src/sidebar/`) is the reference implementation.
+
+---
+
 ## Styling rules
 
 The shell and `@riai/canvas-ui` style with **inline styles + CSS custom properties**

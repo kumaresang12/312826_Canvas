@@ -6,6 +6,8 @@ The shell is the **host application**. It is the single running process — the 
 
 Plugins are registered into the shell. The shell never imports from plugins directly in production code (only `PluginInitializer` does, and only for Phase 1 compile-time loading). Adding a new plugin requires touching one file: `PluginInitializer.ts`.
 
+> **Adding a new shell feature?** Every data-driven feature in this package follows the headless brains + replaceable rendering pattern. Read [`../shell-feature-pattern.md`](../shell-feature-pattern.md) before starting.
+
 ---
 
 ## Source Structure
