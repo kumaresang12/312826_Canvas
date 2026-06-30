@@ -93,6 +93,7 @@ import { journeyIdFromLocationState } from "../hooks/sessionRouteParams";
 import { useJourneyExecutionReconnect } from "../hooks/useJourneyExecutionReconnect";
 import Preview from "./Preview";
 import PreviewMarkdown from "./PreviewMarkdown";
+import { deriveDeliverablesHost } from "../utils/deriveDeliverablesHost";
 import ProjectConfigurationTabs from "./project-configuration/ProjectConfigurationTabs";
 import ProjectDetailsPanel from "./project-configuration/ProjectDetailsDataView";
 import StepsList from "./StepsList";
@@ -628,6 +629,15 @@ const Canvas: React.FC<CanvasProps> = ({
   const previewPublishedCodeRequest = activeChatSessionId
     ? (previewPublishedCodeRequestByChatSessionId[activeChatSessionId] ?? null)
     : null;
+  const deliverablesHost = useMemo(
+    () =>
+      deriveDeliverablesHost({
+        journeyRunStarted,
+        contentPanelOnly,
+        previewPublishedCodeSource,
+      }),
+    [journeyRunStarted, contentPanelOnly, previewPublishedCodeSource],
+  );
   const publishedExplorerSource = activeChatSessionId
     ? (publishedExplorerSourceByChatSessionId[activeChatSessionId] ?? "minio")
     : "minio";
@@ -3951,6 +3961,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             isReadOnly={isReadOnly}
                             isCollabChat={isCollabChat}
                             journeyRunStarted={journeyRunStarted}
+                            deliverablesHost={deliverablesHost}
                             chatSessionId={activeChatSessionId}
                             projectId={sessionProjectId}
                             onShowNotificationToast={setJourneySaveToast}
@@ -4103,7 +4114,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         {journeyDocument !== null && (
                           <>
                             {/* Preview mode: only content panel (no step configuration) */}
-                            {contentPanelOnly && (
+                            {contentPanelOnly && !journeyRunStarted && (
                               <div
                                 className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                                 style={{
@@ -4225,22 +4236,13 @@ const Canvas: React.FC<CanvasProps> = ({
                       )}
                     </div>
                   )}
-                  {/* Full Preview.tsx only when not yet run; after run, full-screen markdown preview replaces canvas */}
-                  <div
-                    className="app-canvas__preview"
-                    style={{
-                      display:
-                        viewTab === "preview" && !journeyRunStarted
-                          ? "flex"
-                          : "none",
-                    }}
-                  >
-                    <Preview document={journeyDocument} />
-                  </div>
-                  {/* Full-screen markdown preview — shown after journey run starts and preview is toggled on */}
-                  {journeyRunStarted &&
-                    contentPanelOnly &&
-                    !previewPublishedCodeSource && (
+                  {!journeyRunStarted && viewTab === "preview" && (
+                    <div className="app-canvas__preview" style={{ display: "flex" }}>
+                      <Preview document={journeyDocument} />
+                    </div>
+                  )}
+                  {/* Full-screen markdown preview — single owner when canvas overlay mode */}
+                  {deliverablesHost === "canvas-overlay" && (
                       <div
                         style={{
                           display: "flex",
