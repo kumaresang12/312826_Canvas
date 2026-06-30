@@ -57,13 +57,12 @@ permissions:
   id-token: write # required for OIDC authentication with AWS
 
 env:
-  NODE_VERSION: "20"
-  PNPM_VERSION: "9"
-  WORKING_DIR: "riai-framework"
-  CODEARTIFACT_DOMAIN: "riai"
-  CODEARTIFACT_DOMAIN_OWNER: "952787156724"
-  CODEARTIFACT_REPOSITORY: "npm-internal"
-  CODEARTIFACT_REGION: "us-east-1"
+  NODE_VERSION: '20'
+  WORKING_DIR: 'riai-framework'
+  CODEARTIFACT_DOMAIN: 'riai'
+  CODEARTIFACT_DOMAIN_OWNER: '952787156724'
+  CODEARTIFACT_REPOSITORY: 'npm-internal'
+  CODEARTIFACT_REGION: 'us-east-1'
 
 jobs:
   # ============================================
@@ -78,8 +77,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -113,8 +110,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -146,8 +141,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -191,8 +184,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
