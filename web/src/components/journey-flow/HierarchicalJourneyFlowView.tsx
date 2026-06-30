@@ -7572,8 +7572,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
             <AppTooltip content={isCollabChat ? "Not available in collab chat" : "More Options"}>
               <button
+                ref={moreOptionsButtonRef}
                 className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--color-bg-subtle)] hover:font-bold'}`}
                 disabled={isCollabChat}
+                onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
               >
                 <img
                   src={img("journey-vertical.svg")}
@@ -7583,6 +7585,14 @@ const HierarchicalJourneyFlowView: React.FC<
               </button>
             </AppTooltip>
           </div>
+
+          <HeaderMoreOptionsMenu
+            isOpen={isHeaderMenuOpen}
+            onClose={() => setIsHeaderMenuOpen(false)}
+            triggerRef={moreOptionsButtonRef}
+            onPublishTemplate={openPublishTemplateDialog}
+            isPublishingTemplate={isPublishingTemplate}
+          />
 
           {/* Run / Re-Run button. Label is step-level (every step in a
               terminal state ⇒ "Re-Run"). Enable predicate (`isRunOrRerunEnabled`)
