@@ -3566,8 +3566,17 @@ def handle_conversation_title(event_data: Dict[str, Any], state: Dict, context: 
 
             # Mark title in state so the post-stream auto-title guard skips
             # emitting a duplicate when IH already provided one.
+            already_emitted = bool(state.get("ih_sent_conversation_title"))
             state["journey_title"] = title
             state["ih_sent_conversation_title"] = True
+
+            if already_emitted:
+                # The content-chunk handler already emitted the system_generated
+                # conversation_title event (parsed from the ConversationTitle JSON
+                # fence in the content stream).  Skip re-emitting to avoid duplicates
+                # on the frontend.
+                logger.debug("conversation_title already emitted from content chunk; skipping duplicate SSE")
+                return events, state
 
             # Emit as system_generated event (consistent format with auto-title)
             chat_id_str = str(context.get("chat_id", ""))
