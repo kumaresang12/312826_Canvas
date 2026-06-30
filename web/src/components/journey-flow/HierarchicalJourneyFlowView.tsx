@@ -38,6 +38,7 @@ import type {
   StrategyFlowSubStep,
 } from "../../utils/journeyFlowTypesV3";
 import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
+import { isUuid } from "../../utils/journeyFlowTypes";
 import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
 import { removeStep } from "../../utils/journeyFlowCrud";
 import { img } from "../../utils/assets";
@@ -5983,6 +5984,25 @@ const HierarchicalJourneyFlowView: React.FC<
       }
     }
 
+    // Final pass: seed status for steps whose Canvas UUID is known from journeyTiming
+    // but that have no live-event status yet (e.g. already-completed steps before reconnect,
+    // or the in-progress step when reconnecting mid-execution). Timing UUIDs come directly
+    // from JourneyStepExecution.step_id so they match step.id in the document exactly,
+    // bypassing step-number mapping issues that arise with container steps.
+    if (journeyTiming?.step_execution) {
+      for (const se of journeyTiming.step_execution) {
+        const stepId = typeof se.step_id === "string" ? se.step_id : null;
+        if (!stepId || !isUuid(stepId)) continue;
+        if (statusMap.has(stepId)) continue; // live events always take precedence
+        const raw = String(se.status ?? "").toLowerCase();
+        const mapped: string | null =
+          raw === "completed" ? "completed" :
+          raw === "failed" ? "failed" :
+          (raw === "started" || raw === "in_progress") ? "active" : null;
+        if (mapped) statusMap.set(stepId, mapped);
+      }
+    }
+
     return statusMap;
   }, [
     currentDocument.phases,
@@ -5990,6 +6010,7 @@ const HierarchicalJourneyFlowView: React.FC<
     failedSteps,
     currentStartedStepKey,
     stepUuidByStepKey,
+    journeyTiming,
   ]);
 
   // Sync the computed liveStatusByStepId into the progress store so that
