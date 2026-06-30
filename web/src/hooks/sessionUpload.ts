@@ -258,11 +258,13 @@ export function createSessionUploadActions(
       if (res.status === 400) {
         // Hard block — show policy rejection in the streaming bubble
         try {
-          const body = await res.clone().json() as { detail?: { message?: string; blocked_files?: string[] } };
+          const body = await res.clone().json() as { detail?: { message?: string; blocked_files?: string[]; category?: string; reason?: string } };
           const detail = body.detail ?? {};
           const blockedList = (detail.blocked_files ?? []).join(", ");
           const errMsg = detail.message ?? "One or more documents were blocked by policy.";
-          const displayMsg = blockedList ? `${errMsg}\n\nBlocked files: ${blockedList}` : errMsg;
+          let displayMsg = blockedList ? `${errMsg}\n\nBlocked files: ${blockedList}` : errMsg;
+          if (detail.category) displayMsg += `\n\n**Blocked Category:** ${detail.category}`;
+          if (detail.reason) displayMsg += `\n\n**Reason:** ${detail.reason}`;
           setSession((prev) => {
             if (!prev) return prev;
             const updated = [...prev.messages];

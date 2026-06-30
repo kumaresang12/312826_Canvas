@@ -359,12 +359,14 @@ async def upload_document(
             hard = batch_decision.hard_blocked_documents
             rule = hard[0].rule_violated if hard else None
             category = _format_rule_category(rule)
+            reason = hard[0].reason if hard else None
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={
                     "code": "policy_reject",
                     "rule": rule,
                     "category": category,
+                    "reason": reason,
                     "message": batch_decision.message,
                     "blocked_files": [d.file_name for d in hard],
                 },
