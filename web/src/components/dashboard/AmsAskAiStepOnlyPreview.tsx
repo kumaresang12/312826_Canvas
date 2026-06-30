@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import AmsTicketDetails from "../../mcp/components/AmsTicketDetails";
 import type { AmsTicketDetailsPayload } from "../../mcp/components/AmsTicketDetails";
 import CommitDiffViewer from "../../components/CommitDiffViewer";
+import { tryConvertJsonToMarkdown } from "../../utils/jsonToMarkdown";
 import { getMarkdownFromVisualizationResponse } from "../../utils/getMarkdownFromVisualizationResponse";
 import {
   type JourneyStepStatusFromApi,
