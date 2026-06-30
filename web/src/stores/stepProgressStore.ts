@@ -23,9 +23,6 @@ export interface StepProgressStore {
    * setLiveStatusByStepId so config panels can check lock state.
    */
   liveStatusByStepId: Record<string, string>;
-  /** True when journey execution has been interrupted (e.g. user paused / HITL). */
-  journeyInterrupted: boolean;
-  setJourneyInterrupted: (interrupted: boolean) => void;
   /** Reset progress and optionally set new session ID */
   resetProgress: (sessionId?: string | null) => void;
   /**
@@ -55,9 +52,6 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
   currentStepId: null,
   currentStartedStepKey: null,
   liveStatusByStepId: {},
-  journeyInterrupted: false,
-
-  setJourneyInterrupted: (interrupted) => set({ journeyInterrupted: Boolean(interrupted) }),
 
   resetProgress: (sessionId = null) => {
     const normalizedSessionId = sessionId ? String(sessionId).trim() : null;
@@ -191,8 +185,6 @@ export function useStepProgress(): Pick<
   | 'currentStepId'
   | 'currentStartedStepKey'
   | 'resetProgress'
-  | 'journeyInterrupted'
-  | 'setJourneyInterrupted'
 > {
   return useStepProgressStore(
     useShallow((s) => ({
@@ -203,8 +195,6 @@ export function useStepProgress(): Pick<
       currentStepId: s.currentStepId,
       currentStartedStepKey: s.currentStartedStepKey,
       resetProgress: s.resetProgress,
-      journeyInterrupted: s.journeyInterrupted,
-      setJourneyInterrupted: s.setJourneyInterrupted,
     }))
   );
 }

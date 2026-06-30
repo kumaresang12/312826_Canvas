@@ -32,16 +32,3 @@ export { useFavoritesStore } from './useFavoritesStore';
 export { usePlaygroundDashboardStore } from './playgroundDashboardStore';
 export { useNotificationStore } from './notificationStore';
 export type { NotificationStore, NotificationFiltersState } from './notificationStore';
-
-/** Clubbed snapshots for micro-frontends (federation expose: reinvent-canvas/canvasHostStore). */
-export {
-  canvasHostStore,
-  getCanvasHostSnapshots,
-  initCanvasHostStore,
-  useCanvasHostStore,
-  useCanvasHostStoreSlice,
-  type CanvasHostSnapshot,
-  type CanvasHostSnapshots,
-  type CanvasHostStoreKey,
-  type CanvasHostStoreState,
-} from './canvasHostStore';

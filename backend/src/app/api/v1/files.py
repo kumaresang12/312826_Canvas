@@ -2,13 +2,13 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session
 
 from app.api.exceptions import AppException
 from app.core.config import settings
-from app.core.security import extract_tenant_and_user_from_cookie_or_bearer
+from app.core.security import extract_tenant_and_user
 from app.db.engine import engine
 from app.models.files import CreateFileRequest, FileContentResponse, TreeEntry, UploadFilesResponse
 from app.services.journey_service import validate_journey_access_for_user
@@ -16,7 +16,7 @@ from app.services.files_service import FilesService
 from app.services.visualization_service import VisualizationService
 
 router = APIRouter()
-security = HTTPBearer(auto_error=False)
+security = HTTPBearer()
 
 
 def get_db():
@@ -73,33 +73,6 @@ def _resolve_gitlab_pat(step_id: str | None, db: Session) -> str:
     )
 
 
-def _resolve_github_pat(step_id: str | None, db: Session) -> str:
-	"""Resolve a GitHub PAT for use in repository API calls.
-
-	Resolution order:
-	1. PAT stored in the visualization ``raw_output.pat_token`` for the given step.
-	2. Backend environment variable ``GIT_PAT_TOKEN`` (``settings.git_pat_token``).
-
-	This supports reverse-engineering flows when ``step_id`` is present, while
-	keeping forward-engineering flows on environment-level configuration.
-	"""
-	# 1. Step-scoped token from the viz table for reverse-engineering flows
-	token = _resolve_pat_token(step_id, db)
-	if token:
-		return token
-
-	# 2. Environment-level fallback for forward-engineering flows
-	env_token = (settings.git_pat_token or "").strip()
-	if env_token:
-		return env_token
-
-	raise ValueError(
-		"No GitHub access token available. "
-		"Ensure a PAT is stored with the visualization (pass step_id) "
-		"or set the GIT_PAT_TOKEN environment variable."
-	)
-
-
 def _extract_journey_id_from_source_path(path_value: str) -> str | None:
 	"""Extract journey_id from source-code style paths."""
 	normalized = (path_value or "").strip().strip('"').strip("'").lstrip("/")
@@ -144,13 +117,12 @@ async def create_file(payload: CreateFileRequest):
 	summary="List files in a folder",
 )
 async def list_files(
-	request: Request,
 	source: str = Query(..., description="Data source: minio, gitlab, or github"),
 	folder_path: str | None = Query(None, description="Folder path (required for source=minio)"),
 	repo_id: str | None = Query(None, description="Repo ID or namespace/project (required for source=gitlab or source=github)"),
 	ref: str | None = Query(None, description="Git ref/branch/tag (required for source=gitlab or source=github)"),
 	step_id: str | None = Query(None, description="Step UUID to resolve PAT token from stored visualization"),
-	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+	credentials: HTTPAuthorizationCredentials = Depends(security),
 	db: Session = Depends(get_db),
 ):
 	"""Return folder entities from MinIO, GitLab, or GitHub in tree response format."""
@@ -164,7 +136,7 @@ async def list_files(
 			if ref:
 				raise ValueError("ref is not allowed when source=minio")
 
-			tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+			tenant_id, user_id = extract_tenant_and_user(credentials)
 			journey_id = _require_journey_id_from_source_path(folder_path, "folder_path")
 
 			validate_journey_access_for_user(
@@ -184,7 +156,7 @@ async def list_files(
 			if folder_path:
 				raise ValueError("folder_path is not allowed when source=gitlab")
 
-			await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+			extract_tenant_and_user(credentials)
 
 			# Resolve PAT: viz table → env fallback → error
 			gitlab_pat = _resolve_gitlab_pat(step_id, db)
@@ -199,9 +171,9 @@ async def list_files(
 			if folder_path:
 				raise ValueError("folder_path is not allowed when source=github")
 
-			await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+			extract_tenant_and_user(credentials)
 
-			github_pat = _resolve_github_pat(step_id, db)
+			github_pat = _resolve_pat_token(step_id, db)
 			github_service = FilesService(pat_token=github_pat)
 			return await github_service.list_files_from_github(repo_id=repo_id, ref=ref)
 
@@ -248,13 +220,12 @@ async def list_files(
 	summary="Get file content",
 )
 async def get_file_content(
-	request: Request,
 	source: str = Query(..., description="Data source: minio, gitlab, or github"),
 	file_path: str = Query(..., description="File path (required for all sources)"),
 	repo_id: str | None = Query(None, description="Repo ID or namespace/project (required for source=gitlab or source=github)"),
 	ref: str | None = Query(None, description="Git ref/branch/tag (required for source=gitlab or source=github)"),
 	step_id: str | None = Query(None, description="Step UUID to resolve PAT token from stored visualization"),
-	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+	credentials: HTTPAuthorizationCredentials = Depends(security),
 	db: Session = Depends(get_db),
 ):
 	"""Return file content and metadata from MinIO, GitLab, or GitHub."""
@@ -266,7 +237,7 @@ async def get_file_content(
 			if ref:
 				raise ValueError("ref is not allowed when source=minio")
 
-			tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+			tenant_id, user_id = extract_tenant_and_user(credentials)
 			journey_id = _require_journey_id_from_source_path(file_path, "file_path")
 
 			validate_journey_access_for_user(
@@ -284,7 +255,7 @@ async def get_file_content(
 			if not ref:
 				raise ValueError("ref is required when source=gitlab")
 
-			await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+			extract_tenant_and_user(credentials)
 
 			# Resolve PAT: viz table → env fallback → error
 			gitlab_pat = _resolve_gitlab_pat(step_id, db)
@@ -301,9 +272,9 @@ async def get_file_content(
 			if not ref:
 				raise ValueError("ref is required when source=github")
 
-			await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+			extract_tenant_and_user(credentials)
 
-			github_pat = _resolve_github_pat(step_id, db)
+			github_pat = _resolve_pat_token(step_id, db)
 			github_service = FilesService(pat_token=github_pat)
 			return await github_service.get_file_content_from_github(
 				repo_id=repo_id,

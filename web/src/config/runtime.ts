@@ -21,9 +21,6 @@ declare global {
 
 export interface RuntimeConfig {
   VITE_API_BASE_URL?: string;
-  VITE_EM_API_BASE_URL?: string;
-  VITE_OPA_URL?: string;
-  VITE_MICROSITE_URL?: string;
   VITE_COLLAB_WS_URL?: string;
   VITE_NOTIFICATION_API_URL?: string;
   VITE_NOTIFICATION_WS_URL?: string;
@@ -40,8 +37,6 @@ export interface RuntimeConfig {
   VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI?: string;
   VITE_USE_PKCE?: string;
   VITE_KEYCLOAK_IDENTITY_PROVIDER?: string;
-  VITE_CANVAS_AMS_DASHBOARD?: string;
-  VITE_CANVAS_EM_DASHBOARD?: string;
 }
 
 /**
@@ -55,18 +50,9 @@ export function getConfig(key: keyof RuntimeConfig): string {
     return runtimeValue;
   }
 
-  // Fall back to build-time Vite env.
+  // Fall back to build-time Vite env
   const envValue = import.meta.env[key] as string | undefined;
-  if (envValue !== undefined && envValue !== '') {
-    return envValue;
-  }
-
-  return '';
-}
-
-export function getBooleanConfig(key: keyof RuntimeConfig): boolean {
-  const value = getConfig(key).trim().toLowerCase();
-  return value === 'true' || value === '1' || value === 'yes' || value === 'on';
+  return envValue ?? '';
 }
 
 /**

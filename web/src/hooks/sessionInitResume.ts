@@ -5,13 +5,10 @@ import type {
   ChatSessionResponse,
 } from "../api/session-api";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
-import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 
 import {
-  buildHitlSubmissionMap,
-  extractFlowNameFromHistory,
   getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
@@ -19,7 +16,6 @@ import {
   mergeHistoryChainOfThought,
 } from "./sessionHelpers";
 import type { SessionLocationState } from "./sessionRouteParams";
-import { journeyIdFromLocationState } from "./sessionRouteParams";
 
 function historyRawMessagesHaveJourneyCreated(
   rawMessages: Array<{ system_event?: unknown }>,
@@ -240,11 +236,6 @@ export async function runResumeSession(
 
     const rawMsgs = historyResponse.messages ?? [];
     const historyAgentValue = getLatestHistoryAgentValue(rawMsgs);
-    const hitlSubmissions = buildHitlSubmissionMap(rawMsgs);
-    const flowNameFromHistory = extractFlowNameFromHistory(rawMsgs);
-    if (flowNameFromHistory) {
-      useFlowKindStore.getState().setFlowName(flowNameFromHistory);
-    }
     const flatMessages = rawMsgs
       .filter(
         (msg) =>
@@ -252,7 +243,7 @@ export async function runResumeSession(
           msg.type !== "visualization" &&
           msg.type !== "system_generated",
       )
-      .flatMap((m) => historyApiMessageToChatMessages(m, hitlSubmissions));
+      .flatMap(historyApiMessageToChatMessages);
     const messages: SessionData["messages"] = mergeHistoryCanvasData(
       rawMsgs,
       mergeHistoryChainOfThought(rawMsgs, flatMessages),
@@ -265,12 +256,8 @@ export async function runResumeSession(
       locationState?.chatInitiator === "new-tab" &&
       locationState?.sessionId === sessionIdParam;
     const hasJourneyCreatedInHistory = historyRawMessagesHaveJourneyCreated(rawMsgs);
-    const locationJourneyId = journeyIdFromLocationState(locationState);
-    const isViewTaskIntent = locationState?.isViewTask === true;
     const resolvedJourneyId =
       journeyId ??
-      locationJourneyId ??
-      (isViewTaskIntent ? sessionResponse?.journey_ids?.[0] : undefined) ??
       (isFreshNewTabSession || !hasJourneyCreatedInHistory
         ? undefined
         : sessionResponse?.journey_ids?.[0]) ??
@@ -326,14 +313,6 @@ export async function runResumeSession(
     } else {
       useStepProgressStore.getState().resetProgress(sessionIdParam);
     }
-
-    // If the journey was started but never completed, mark it as interrupted so
-    // the Resume banner appears in PreviewMarkdown on page reload.
-    const journeyStatus = sessionResponse?.journey_status;
-    const isInterrupted =
-      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed' || journeyStatus === 'execution_paused';
-    useStepProgressStore.getState().setJourneyInterrupted(isInterrupted);
-
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
     useTabContentStore
       .getState()

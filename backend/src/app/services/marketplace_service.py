@@ -8,30 +8,52 @@ import httpx
 
 from app.api.exceptions import ExternalServiceError
 from app.core.config import settings
-from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
 
 
-async def get_marketplace_access_token(access_token: str) -> str:
-    """Exchange the caller token for a Marketplace-scoped access token."""
+async def get_marketplace_access_token() -> str:
+    """Fetch an access token for the marketplace from the token generation endpoint."""
     try:
-        marketplace_access_token = await exchange_token_for_access(
-            access_token,
-            audience="marketplace-backend-core",
-        )
-        if not marketplace_access_token:
-            raise ExternalServiceError(
-                service="Marketplace",
-                message="Access token exchange did not return a Marketplace token",
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                settings.marketplace_access_token_generation_url,
+                data={
+                    "grant_type": settings.mp_grant_type,
+                    "client_id": settings.keycloak_client_id,
+                    "client_secret": settings.keycloak_client_secret,
+                },
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
             )
-        return marketplace_access_token
+            response.raise_for_status()
+            token_data = response.json()
+            access_token = token_data.get("access_token")
+            if not access_token:
+                raise ExternalServiceError(
+                    service="Marketplace",
+                    message="Access token was not returned in the response",
+                )
+            return access_token
 
-    except Exception as exc:
-        logger.error("Token exchange failed for Marketplace audience: %s", exc, exc_info=True)
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "Token generation endpoint returned %d: %s",
+            exc.response.status_code,
+            exc.response.text,
+        )
         raise ExternalServiceError(
             service="Marketplace",
-            message="Failed to exchange token for Marketplace access",
+            message=(
+                f"Token generation failed with status code {exc.response.status_code}"
+            ),
+        ) from exc
+    except httpx.RequestError as exc:
+        logger.error("Token generation request failed: %s", exc)
+        raise ExternalServiceError(
+            service="Marketplace",
+            message="Token generation service is unreachable",
         ) from exc
 
 

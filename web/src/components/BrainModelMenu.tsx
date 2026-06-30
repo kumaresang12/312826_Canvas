@@ -14,10 +14,6 @@ const MODEL_OPTIONS = [
   { id: 'bedrock-claude-sonnet-4-5', label: 'Claude Sonnet 4.5', value: 'bedrock-claude-sonnet-4-5', comingSoon: true },
   { id: 'claude-sonnet-3.7', label: 'Claude Sonnet 3.7', value: 'claude-sonnet-3.7', comingSoon: true },
   { id: 'gpt-4o-mini', label: 'GPT-4o Mini', value: 'gpt-4o-mini', comingSoon: true },
-  { id: 'vertex-gemini-3.1-flash-lite', label: 'Vertex Gemini 3.1 Flash Lite', value: 'vertex-gemini-3.1-flash-lite', comingSoon: true },
-  { id: 'bedrock-claude-opus-4-7', label: 'Claude Opus 4.7', value: 'bedrock-claude-opus-4-7', comingSoon: true },
-  { id: 'gpt-5-mini', label: 'GPT-5 Mini', value: 'gpt-5-mini', comingSoon: true },
-  { id: 'gpt-5.5', label: 'GPT-5.5', value: 'gpt-5.5', comingSoon: true },
 ];
 
 const DROPDOWN_MAX_HEIGHT = 320;
@@ -73,13 +69,12 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       fetchIhModels()
         .then((res) => {
           if (!mounted) return;
-          const items: Array<string | { id?: string; object?: string }> =
-            Array.isArray(res)
-              ? res
-              : ((res as { data?: Array<{ id?: string; object?: string }> })?.data ?? []);
-          const ids = items
-            .map((it) => (typeof it === "string" ? it : (it?.id ?? "")))
-            .filter(Boolean);
+          const items: Array<{ id: string; object?: string }> = Array.isArray(
+            res,
+          )
+            ? res
+            : (res?.data ?? []);
+          const ids = items.map((it) => it?.id ?? "").filter(Boolean);
           setAvailableModelIds(ids);
           usePlaygroundDashboardStore.getState().setListAgent(ids);
         })
@@ -198,7 +193,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
               onReinventionBrainChange?.(nextReinvention);
               onIntelligentDigitalBrainChange?.(!nextReinvention);
               if (nextReinvention) {
-                onChange('auto');
+                onChange('bedrock-claude-sonnet-4-5');
               } else {
                 onChange('');
               }
@@ -213,9 +208,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       <div className="brain-model-menu__list">
         {MODEL_OPTIONS.map((option) => {
           const isSelected = !intelligentDigitalBrain && value === option.value;
-          const isAvailable = agentList?.length > 0
-            ? agentList.includes(option.id)
-            : availableModelIds.includes(option.id);
+          const isAvailable = agentList?.includes(option.id) ?? availableModelIds?.includes(option.id);
           const isOptionDisabled = intelligentDigitalBrain || (option.comingSoon && !isAvailable);
           return (
             <button
@@ -295,7 +288,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
               if (nextIntelligent) {
                 onChange('');
               } else {
-                onChange('auto');
+                onChange('bedrock-claude-sonnet-4-5');
               }
             }}
           >

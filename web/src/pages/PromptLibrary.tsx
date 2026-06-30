@@ -938,7 +938,6 @@ const PromptLibrary: React.FC = () => {
       params.industries = debouncedSelectedIndustries;
     }
 
-    // Add buyer persona filters
     if (
       debouncedSelectedBuyerPersonas.length > 0 &&
       debouncedSelectedBuyerPersonas.length !== buyerPersonaPartners.length

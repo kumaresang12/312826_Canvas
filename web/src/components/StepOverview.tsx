@@ -5,6 +5,7 @@ import {
   Input,
   Typography,
 } from '@reinvention-ai/canvas-core';
+import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
@@ -59,22 +60,12 @@ export interface StepOverviewFormData {
   selectedFile: File | null;
 }
 
-export type StepDocument = {
-  id: string;
-  name: string;
-  type?: string;
-  url?: string;
-  [key: string]: unknown;
-};
-
 export interface Step {
   id: string;
   name: string;
   order: number;
-  documents?: StepDocument[];
+  documents?: Array<{ id: string; name: string; type?: string; url?: string; [key: string]: unknown }>;
 }
-
-const EMPTY_STEPS: Step[] = [];
 
 export const getInitialStepOverviewFormData = (): StepOverviewFormData => ({
   stepName: '',
@@ -85,25 +76,8 @@ export const getInitialStepOverviewFormData = (): StepOverviewFormData => ({
   selectedFile: null,
 });
 
-export type StepOverviewFieldErrors = Partial<
-  Pick<Record<keyof StepOverviewFormData, string>, 'stepName' | 'description'>
->;
-
-export const getStepOverviewFormErrors = (
-  formData: StepOverviewFormData,
-): StepOverviewFieldErrors => {
-  const errors: StepOverviewFieldErrors = {};
-  if (formData.stepName.trim().length === 0) {
-    errors.stepName = 'Step Name is required';
-  }
-  if (formData.description.trim().length === 0) {
-    errors.description = 'Description is required';
-  }
-  return errors;
-};
-
 export const isStepOverviewFormValid = (formData: StepOverviewFormData): boolean => {
-  return Object.keys(getStepOverviewFormErrors(formData)).length === 0;
+  return formData.stepName.trim().length > 0;
 };
 
 function formatExecutionDateTime(value?: string | null): string {
@@ -129,27 +103,25 @@ function formatExecutionDateTime(value?: string | null): string {
 interface StepOverviewProps {
   formData: StepOverviewFormData;
   onFormChange: (data: StepOverviewFormData) => void;
-  fieldErrors?: StepOverviewFieldErrors;
   steps?: Step[];
   step?: {
     id?: string;
     mapStepId?: string | null;
     order?: number;
-    documents?: StepDocument[];
+    documents?: Step["documents"];
   } | null;
   stepExecutionStartedAt?: string | null;
   onRemoveDocument?: (docId: string) => void;
 }
 
-function StepOverview({
+const StepOverview: FC<StepOverviewProps> = ({
   formData,
   onFormChange,
-  fieldErrors,
-  steps = EMPTY_STEPS,
+  steps = [],
   step,
   stepExecutionStartedAt,
   onRemoveDocument,
-}: StepOverviewProps) {
+}) => {
   const { stepName, description, stepType, selectedFile } = formData;
   const execution_mode = formData.execution_mode ?? 'agent';
   const mappedStepId = formData.mappedStepId ?? '';
@@ -207,7 +179,7 @@ function StepOverview({
 
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files: File[] = e.target.files ? Array.from(e.target.files) : [];
+      const files = e.target.files ? Array.from(e.target.files) : [];
       if (files.length) {
         onFormChange({ ...formData, selectedFile: files[0] });
       }
@@ -331,15 +303,7 @@ function StepOverview({
         <div className="flex items-start gap-4">
           <div className="flex-1">
             <label htmlFor="step-overview-name" className={fieldLabelClass}>
-              <span id="step-overview-name-label">
-                Step Name
-                <AppTooltip content="Required to save step">
-                  <span aria-hidden className="text-text-primary">
-                    *
-                  </span>
-                </AppTooltip>
-                <span className="sr-only"> (required)</span>
-              </span>
+              <span id="step-overview-name-label">Step Name</span>
             </label>
             <Input
               id="step-overview-name"
@@ -347,16 +311,8 @@ function StepOverview({
               value={stepName}
               onChange={handleStepNameChange}
               aria-required
-              aria-invalid={fieldErrors?.stepName ? true : undefined}
-              className={`w-full h-10 rounded-md border bg-bg-white text-body-sm text-text-primary ${
-                fieldErrors?.stepName
-                  ? 'border-[var(--color-danger)]'
-                  : 'border-border-default'
-              }`}
+              className="w-full h-10 rounded-md border border-border-default bg-bg-white text-body-sm text-text-primary"
             />
-            {fieldErrors?.stepName && (
-              <span className="mt-0.5 text-xs text-[var(--color-danger)]">{fieldErrors.stepName}</span>
-            )}
           </div>
 
           <div className="flex-1 pl-4">
@@ -391,30 +347,15 @@ function StepOverview({
 
       <div className="flex flex-col">
         <label htmlFor="step-overview-description" className={fieldLabelClass}>
-          <span id="step-overview-description-label">
-            Description
-            <AppTooltip content="Required to save step">
-              <span aria-hidden className="text-text-primary">
-                *
-              </span>
-            </AppTooltip>
-            <span className="sr-only"> (required)</span>
-          </span>
+          <span id="step-overview-description-label">Description</span>
         </label>
         <textarea
           id="step-overview-description"
-          className={`${inputLikeClass} min-h-[5rem] resize-y ${
-            fieldErrors?.description ? 'border-[var(--color-danger)]' : ''
-          }`}
+          className={`${inputLikeClass} min-h-[5rem] resize-y`}
           value={description}
           onChange={handleDescriptionChange}
           rows={3}
-          aria-required
-          aria-invalid={fieldErrors?.description ? true : undefined}
         />
-        {fieldErrors?.description && (
-          <span className="mt-0.5 text-xs text-[var(--color-danger)]">{fieldErrors.description}</span>
-        )}
       </div>
 
       <div className="flex flex-row gap-4">
@@ -543,7 +484,7 @@ function StepOverview({
               Saved Documents
             </Typography>
             <div className="flex flex-col gap-1">
-              {step.documents.map((doc: StepDocument) => (
+              {step.documents.map((doc: { id: string; name: string }) => (
                 <div key={doc.id} className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/50 rounded-full border border-border-muted max-w-full">
                   <RiAttachment2 className="w-4 h-4 text-text-secondary flex-shrink-0" />
                   <AppTooltip content={doc.name} multiline>
@@ -573,6 +514,6 @@ function StepOverview({
       </div>
     </div>
   );
-}
+};
 
 export default StepOverview;

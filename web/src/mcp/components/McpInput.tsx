@@ -8,7 +8,6 @@ export interface McpInputProps {
   value?: string;
   placeholder?: string;
   error?: string;
-  type?: "text" | "password";
   onChange: (label: string, value: string) => void;
 }
 
@@ -18,7 +17,6 @@ export const McpInput: React.FC<McpInputProps> = ({
   value = "",
   placeholder,
   error,
-  type = "text",
   onChange,
 }) => {
   const fieldKey = getMcpFieldKey({ label, name });
@@ -36,11 +34,10 @@ export const McpInput: React.FC<McpInputProps> = ({
       )}
       <input
         id={inputId}
-        type={type}
+        type="text"
         className={`mcp-field__input${error ? " mcp-field__input--error" : ""}`}
         value={value}
         placeholder={placeholder}
-        autoComplete={type === "password" ? "new-password" : undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={errorId}
         onChange={(e) => onChange(fieldKey, e.target.value)}

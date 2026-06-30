@@ -1,8 +1,6 @@
 """Integration Hub service - API wrappers for all Integration Hub endpoints."""
 
 import logging
-import json
-from collections.abc import AsyncGenerator
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -16,8 +14,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 settings = Settings()
-
-_IH_STREAM_TIMEOUT = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
 
 
 async def get_agent_details(access_token: str, agent_id: str) -> Any:
@@ -166,126 +162,6 @@ async def get_ih_journey_status(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Failed to fetch journey status for '{workflow_id}' from IH",
         ) from exc
-
-
-async def stream_ih_journey_reconnect(
-    workflow_id: str,
-    access_token: str | None,
-    tenant_id: str,
-    reconnect_mode: str,
-) -> AsyncGenerator[str, None]:
-    """Proxy an IH reconnect SSE stream for a previously-started execution."""
-    try:
-        ih_access_token = await exchange_token_for_access(
-            access_token,
-            audience=settings.ih_audience,
-        ) if access_token else None
-    except Exception as exc:
-        logger.error(
-            "Token exchange failed for IH reconnect stream workflow_id=%s mode=%s: %s",
-            workflow_id,
-            reconnect_mode,
-            exc,
-            exc_info=True,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Failed to exchange token for Integration Hub access",
-        ) from exc
-
-    endpoint_path = (
-        f"/v1/chat/journeys/{workflow_id}/reconnect/stream"
-        if reconnect_mode == "chat"
-        else f"/v1/journeys/{workflow_id}/stream"
-    )
-    error_event = (
-        "chat_journey_reconnect_error"
-        if reconnect_mode == "chat"
-        else "journey_reconnect_error"
-    )
-    url = f"{settings.ih_url.rstrip('/')}{endpoint_path}"
-
-    headers: dict[str, str] = {
-        "accept": "text/event-stream",
-        "tenant-id": tenant_id,
-        "Content-Type": "application/json",
-    }
-    if ih_access_token:
-        headers["Authorization"] = f"Bearer {ih_access_token}"
-
-    logger.info(
-        "Opening IH reconnect stream workflow_id=%s mode=%s url=%s",
-        workflow_id,
-        reconnect_mode,
-        endpoint_path,
-    )
-
-    try:
-        async with httpx.AsyncClient(timeout=_IH_STREAM_TIMEOUT) as client:
-            async with client.stream("GET", url, headers=headers) as response:
-                if response.status_code >= 400:
-                    raw_error = await response.aread()
-                    error_text = raw_error.decode("utf-8", errors="replace").strip()
-                    if len(error_text) > 500:
-                        error_text = error_text[:500]
-                    logger.error(
-                        "IH reconnect stream failed workflow_id=%s mode=%s status=%s body=%s",
-                        workflow_id,
-                        reconnect_mode,
-                        response.status_code,
-                        error_text,
-                    )
-                    yield "data: " + json.dumps(
-                        {
-                            "type": "error",
-                            "metadata": {
-                                "event": error_event,
-                                "message": error_text or "IH reconnect stream request failed",
-                                "status_code": response.status_code,
-                            },
-                        }
-                    ) + "\n\n"
-                    return
-
-                async for line in response.aiter_lines():
-                    if line == "":
-                        yield "\n"
-                        continue
-                    yield line + "\n"
-    except httpx.TimeoutException:
-        logger.error(
-            "IH reconnect stream timed out workflow_id=%s mode=%s",
-            workflow_id,
-            reconnect_mode,
-            exc_info=True,
-        )
-        yield "data: " + json.dumps(
-            {
-                "type": "error",
-                "metadata": {
-                    "event": error_event,
-                    "message": "IH reconnect stream request timed out",
-                    "status_code": 504,
-                },
-            }
-        ) + "\n\n"
-    except httpx.HTTPError:
-        logger.error(
-            "IH reconnect stream HTTP error workflow_id=%s mode=%s",
-            workflow_id,
-            reconnect_mode,
-            exc_info=True,
-        )
-        yield "data: " + json.dumps(
-            {
-                "type": "error",
-                "metadata": {
-                    "event": error_event,
-                    "message": "Failed to communicate with IH reconnect stream",
-                    "status_code": 502,
-                },
-            }
-        ) + "\n\n"
 
 
 async def get_ih_step_output(

@@ -106,7 +106,7 @@ const HomePage: React.FC = () => {
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState("");
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState("Agent");
+  const [selectedAgent, setSelectedAgent] = useState("Ask");
   const [selectedModel, setSelectedModel] = useState("auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -151,7 +151,7 @@ const HomePage: React.FC = () => {
         initialFiles: hasFiles ? homeSelectedFiles : undefined,
         combinedUserMessage: !!(trimmedValue && hasFiles),
         chatInitiator: "home",
-        model: selectedModel || "auto",
+        model: selectedModel || "bedrock-claude-sonnet-4-5",
         askMode: selectedAgent === "Ask",
         ...(selectedProject
           ? { projectId: selectedProject.id, projectName: selectedProject.name }
@@ -452,7 +452,6 @@ const HomePage: React.FC = () => {
                               openProjectConfiguration: true,
                               projectConfigMode: "save",
                               initialMessage: "Hello",
-                              projectCreationTriggeredBy: "home_create_project",
                             },
                           });
                         } catch (error) {

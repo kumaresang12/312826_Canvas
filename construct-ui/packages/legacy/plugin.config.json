@@ -1,7 +1,0 @@
-{
-  "id": "legacy-web",
-  "name": "Legacy Web (RIAI)",
-  "version": "0.0.1",
-  "description": "Pre-migration RIAI web app, hosted as a single catch-all plugin during the strangler migration.",
-  "author": "Reinvention AI"
-}

@@ -211,38 +211,20 @@ export function createSessionUploadActions(
     const messageId = streamingMessageIdRef.current;
     streamingMessageIdRef.current = null;
     setIsUploadStreaming(false);
+    if (!messageId) return;
     setSession((prev) => {
       if (!prev) return prev;
+      const idx = prev.messages.findIndex((m) => m.id === messageId);
+      if (idx === -1) return prev;
       const updated = [...prev.messages];
-
-      // Clear the "Capturing..." state on the last user message with uploading files.
-      const lastUserIdx = [...updated].reverse().findIndex(
-        (m) => m.role === "user" && m.fileUploads?.some((f) => f.uploading),
-      );
-      if (lastUserIdx !== -1) {
-        const realIdx = updated.length - 1 - lastUserIdx;
-        updated[realIdx] = {
-          ...updated[realIdx],
-          fileUploads: updated[realIdx].fileUploads?.map((f) =>
-            f.uploading ? { ...f, uploading: false } : f,
-          ),
-        };
-      }
-
-      if (messageId) {
-        const idx = updated.findIndex((m) => m.id === messageId);
-        if (idx !== -1) {
-          updated[idx] = {
-            ...updated[idx],
-            isStreaming: false,
-            isFinal: true,
-            content: updated[idx].content?.trim()
-              ? updated[idx].content
-              : "File upload failed.",
-          };
-        }
-      }
-
+      updated[idx] = {
+        ...updated[idx],
+        isStreaming: false,
+        isFinal: true,
+        content: updated[idx].content?.trim()
+          ? updated[idx].content
+          : "File upload failed.",
+      };
       return { ...prev, messages: updated };
     });
   }

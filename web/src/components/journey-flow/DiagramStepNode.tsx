@@ -14,10 +14,6 @@ import reviewIcon from '../../icons/review.svg';
 import xCloseIcon from '../../icons/x-close.svg';
 import { useRightPanel } from '../../stores';
 import type { DiagramStepNodeData } from '../../utils/journeyFlowToReactFlow';
-import {
-  getPrimaryAgentIdFromStep,
-  resolveJourneyStepBadgeStatus,
-} from '../../utils/journeyStepBadgeStatus';
 import AppTooltip from '../AppTooltip';
 
 import type { StepNodeMenuActionId } from './StepNodeDropdownMenu';
@@ -71,11 +67,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
   const [dropdownAnchorEl, setDropdownAnchorEl] = useState<HTMLElement | null>(null);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const statusRaw = typeof d.status === 'string' ? d.status.trim().toLowerCase() : '';
-  const primaryAgentId = getPrimaryAgentIdFromStep(
-    d as unknown as Record<string, unknown>,
-  );
-  const status = resolveJourneyStepBadgeStatus(statusRaw, primaryAgentId);
+  const status = typeof d.status === 'string' ? d.status.trim().toLowerCase() : '';
   const definitionStatus =
     typeof d.definitionStatus === 'string'
       ? d.definitionStatus.trim().toLowerCase()

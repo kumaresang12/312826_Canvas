@@ -69,6 +69,7 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({
         useStepProgressStore.setState({ currentSessionId: resolvedSessionId });
       }
 
+      store._setCurrentStepId(stepUuid);
       if (stepUuid && isUuid(stepUuid)) {
         store._setStepUuidByStepKey((prev) => ({
           ...prev,
@@ -85,8 +86,6 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({
       }
 
       if (eventType === "completed") {
-        // Only set currentStepId on completion to trigger visualization fetch
-        store._setCurrentStepId(stepUuid);
         store._setCompletedSteps((prev) =>
           prev.includes(stepKey) ? prev : [...prev, stepKey],
         );

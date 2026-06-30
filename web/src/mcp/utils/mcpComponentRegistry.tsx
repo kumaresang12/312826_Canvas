@@ -8,7 +8,6 @@ import type { ComponentType } from "react";
 import React from "react";
 
 import { MarketplaceDashboard } from "../../components/dashboard/MarketplaceDashboard";
-import AmsTicketDetails from "../components/AmsTicketDetails";
 import { McpDocumentViewer } from "../components/McpDocumentViewer";
 import type { CanvasComponentProps } from "../types/canvasTypes";
 
@@ -117,15 +116,6 @@ const CanvasDocumentViewerAdapter: React.FC<CanvasComponentProps> = ({
   );
 };
 
-const CanvasAmsTicketDetailsAdapter: React.FC<CanvasComponentProps> = ({
-  data,
-}) => {
-  const payloadData =
-    data && typeof data === "object" && !Array.isArray(data) ? data : undefined;
-
-  return <AmsTicketDetails payload={{ data: payloadData }} />;
-};
-
 export const COMPONENT_REGISTRY: Record<
   string,
   ComponentType<CanvasComponentProps>
@@ -133,7 +123,6 @@ export const COMPONENT_REGISTRY: Record<
   dashboard: CanvasDashboardAdapter,
   documentViewer: CanvasDocumentViewerAdapter,
   document: CanvasDocumentViewerAdapter,
-  amsticketdetails: CanvasAmsTicketDetailsAdapter,
 };
 
 export function resolveCanvasComponent(

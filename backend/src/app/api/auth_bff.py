@@ -7,7 +7,6 @@ refresh token, and JWT validation lifecycle.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 import httpx
@@ -58,18 +57,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["BFF Auth"])
 
 
-def _epoch_to_iso(ts: int | None) -> str | None:
-    """Convert a Unix-epoch integer (seconds) to an ISO 8601 UTC string."""
-    if ts is None:
-        return None
-    return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 class AuthMeResponse(BaseModel):
     authenticated: bool
     user: dict | None
-    access_token_expires_at: str | None = None
-    refresh_token_expires_at: str | None = None
 
 
 def _frontend_redirect_to_origin(
@@ -309,55 +299,8 @@ async def auth_me(request: Request, response: Response) -> AuthMeResponse:
     return AuthMeResponse(
         authenticated=True,
         user=user_payload,
-        access_token_expires_at=_epoch_to_iso(session.expires_at),
-        refresh_token_expires_at=_epoch_to_iso(session.refresh_expires_at),
     )
 
-
-@router.post("/v1/auth/refresh")
-async def auth_refresh(request: Request, response: Response) -> AuthMeResponse:
-    """Proactively refresh the BFF session tokens.
-
-    Called by the frontend's idle-session manager shortly before the refresh
-    token expires, but only when the user is still active.  Returns updated
-    expiry timestamps so the client can reschedule its idle timer.
-    """
-    session = getattr(request.state, "auth_session", None)
-    if not session:
-        session = await load_session(request)
-
-    if not session or not session.is_authenticated():
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-        )
-
-    try:
-        session = await refresh_session_tokens(session)
-    except BFFAuthError as exc:
-        await delete_session(session.session_id)
-        clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(exc),
-        ) from exc
-
-    set_session_cookie(
-        response,
-        session.session_id,
-        session.ttl_seconds(),
-        request=request,
-        frontend_origin=session.frontend_origin,
-    )
-    user_payload = session.user.model_dump() if session.user else None
-    if user_payload:
-        user_payload.setdefault("id", user_payload.get("sub"))
-    return AuthMeResponse(
-        authenticated=True,
-        user=user_payload,
-        access_token_expires_at=_epoch_to_iso(session.expires_at),
-        refresh_token_expires_at=_epoch_to_iso(session.refresh_expires_at),
-    )
 
 
 @router.get("/api/example")

@@ -843,18 +843,8 @@ export function migrateToV3(doc: {
           phase.title,
           (subPhase.steps as Array<{ subSteps?: StrategyFlowSubStep[]; [key: string]: unknown }>) ?? [],
         );
-        // Deduplicate steps by id — guards against backend UUID collisions where
-        // two entries in the same subPhase share the same id.
-        const seenStepIds = new Set<string>();
-        const deduplicatedSteps = (subPhase.steps ?? []).filter((step) => {
-          const stepId = (step as { id?: string }).id;
-          if (!stepId || seenStepIds.has(stepId)) return false;
-          seenStepIds.add(stepId);
-          return true;
-        });
         return {
           ...subPhase,
-          steps: deduplicatedSteps,
           title: normalizeSubPhaseTitle(subPhase.title, fallbackTitle, subPhase.id),
         };
       });

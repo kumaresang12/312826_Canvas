@@ -1,6 +1,5 @@
 """Journey endpoints."""
 import asyncio
-import functools
 import logging
 import json
 import time
@@ -9,7 +8,7 @@ import httpx
 from collections.abc import AsyncGenerator
 from typing import AsyncIterator
 from uuid import UUID
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
@@ -23,7 +22,6 @@ from app.models.journey import (
     JourneyVersionResponse,
     JourneyTemplateDraftRequest,
     JourneyStepExecutionRequest,
-    JourneyReconnectStreamRequest,
     IHJourneyStatusResponse,
     BackfillCompletedStepsResponse,
     TemplateDenyRequest,
@@ -34,16 +32,8 @@ from app.models.journey import (
 )
 from app.core.config import settings
 
-from app.api.exceptions import ForbiddenError, NotFoundError, DatabaseError, ValidationError
-from app.core.security import (
-    extract_tenant_and_user,
-    extract_tenant_and_user_from_cookie_or_bearer,
-    extract_tenant_user_and_info,
-)
-from app.services.project_authorization_service import (
-    ProjectAuthorizationService,
-    ProjectPermission,
-)
+from app.api.exceptions import NotFoundError, DatabaseError, ValidationError
+from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
 from app.services.audit_service import emit_audit_event
 from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
@@ -74,30 +64,13 @@ from app.services.journey_service import (
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids, create_template_approval_worklist_task
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
-from app.services.artifact_service import ArtifactService
-from app.helpers.conversation_helpers import get_latest_summary_message
 from app.helpers.journey_helpers import format_flow_changes_plain_english
-from app.helpers.streaming_event_handlers import process_ih_sse_lines
+from app.helpers.streaming_event_handlers import handle_stream_event
 from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
-from app.services.ih_service import (
-    get_ih_journey_status,
-    get_ih_step_output,
-)
-from app.services.visualization_service import VisualizationService
-from app.helpers.visualization_helpers import (
-    resolve_reconnect_step_uuid,
-    reconnect_log_if_missing,
-    reconnect_save_viz_if_missing,
-)
-from app.db.engine import engine
-from sqlalchemy import desc
-from sqlmodel import Session, select
-from app.db.models import JourneyChatSession, JourneyDraft
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
-security_optional = HTTPBearer(auto_error=False)
 router = APIRouter()
 
 
@@ -555,30 +528,6 @@ async def api_create_journey(
                 detail="Chat session not found",
             )
 
-        # AC4: when the chat session is project-linked, the user must hold a
-        # project role that grants journey creation. Non-members get 404 (AC8).
-        chat_project_id = chat_session.get("project_id") if isinstance(chat_session, dict) else None
-        if chat_project_id:
-            try:
-                chat_project_uuid = (
-                    chat_project_id if isinstance(chat_project_id, UUID) else UUID(str(chat_project_id))
-                )
-                ProjectAuthorizationService.require_permission(
-                    tenant_id=tenant_id,
-                    project_id=chat_project_uuid,
-                    user_id=str(user_id),
-                    permission=ProjectPermission.JOURNEY_CREATE,
-                )
-            except NotFoundError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Project not found",
-                ) from exc
-            except ForbiddenError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=exc.message,
-                ) from exc
         # Create journey with the provided chat_id and flow_json
         journey = create_journey(
             chat_id=request.chat_id,
@@ -1902,7 +1851,11 @@ async def api_execute_journey_step(
             for step_id in request.steps
             if str(step_id).strip()
         ]
-        
+        if not normalized_steps:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="At least one valid step ID is required",
+            )
         # Preserve order while removing duplicates.
         steps_to_execute = list(dict.fromkeys(normalized_steps))
 
@@ -2046,7 +1999,6 @@ async def stream_execute_steps(
         "user_id": user_id,
         "update_journey_execution_status": update_journey_execution_status,
         "update_journey_step_status": update_journey_step_status,
-        "execution_source": "canvas",
     }
 
     # --- TOKEN EXCHANGE FOR IH ---
@@ -2064,41 +2016,7 @@ async def stream_execute_steps(
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
-    # --- Fetch presigned URLs from all documents associated with this chat ---
-    # Both calls use synchronous DB sessions; run them in a thread pool so the
-    # event loop is not blocked while waiting on I/O.
-    loop = asyncio.get_event_loop()
-    presigned_urls: list[str] = []
-    try:
-        documents = await loop.run_in_executor(
-            None, functools.partial(ArtifactService.get_documents_for_chat, chat_id)
-        )
-        for doc in documents:
-            presigned_urls.extend(doc.get("presigned_urls") or [])
-    except Exception:
-        logger.debug("Failed to fetch presigned_urls for chat_id=%s", chat_id)
-
-    # --- Fetch latest conversation summary string ---
-    conversation_summary_str = ""
-    try:
-        summary_row = await loop.run_in_executor(
-            None,
-            functools.partial(get_latest_summary_message, str(chat_id), tenant_id, user_id),
-        )
-        if summary_row:
-            conversation_summary_str = summary_row.get("content") or ""
-    except Exception:
-        logger.debug("Failed to fetch conversation_summary for chat_id=%s", chat_id)
-
-    payload: dict = {}
-    if steps:
-        payload["step_ids"] = steps
-    if presigned_urls:
-        payload["presigned_urls"] = presigned_urls
-    if conversation_summary_str:
-        payload["conversation_summary"] = conversation_summary_str
-
-    print("Payload for execute >>>", payload)
+    payload = {"step_ids": steps}
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
@@ -2150,9 +2068,39 @@ async def stream_execute_steps(
                     }) + "\n\n"
                     return
 
-                # Route IH events through handle_stream_event for step/journey lifecycle persistence.
-                async for ev in process_ih_sse_lines(response.aiter_lines(), _stream_state, _stream_context):
-                    yield ev
+                # Stream body — parse each SSE line exactly like stream_and_log_chat_completion
+                async for line in response.aiter_lines():
+                    if not line.startswith("data: "):
+                        continue
+
+                    data_str = line[6:]
+
+                    if data_str.strip() == "[DONE]":
+                        break
+
+                    try:
+                        event_data = json.loads(data_str)
+                    except Exception:
+                        # Forward unparseable lines as-is so the frontend can decide
+                        yield line + "\n\n"
+                        continue
+
+                    event_type = event_data.get("type")
+
+                    # Route through handle_stream_event for step/journey lifecycle persistence
+                    try:
+                        sse_events, _stream_state = await handle_stream_event(
+                            event_type, event_data, _stream_state, _stream_context,
+                        )
+                        if sse_events:
+                            for ev in sse_events:
+                                yield ev
+                        else:
+                            # Handler returned no SSE events — forward the original event
+                            yield "data: " + json.dumps(event_data) + "\n\n"
+                    except Exception:
+                        logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
+                        yield "data: " + json.dumps(event_data) + "\n\n"
 
     except httpx.TimeoutException as e:
         logger.error("Timeout calling IH execute steps API: %s", e, exc_info=True)
@@ -2193,403 +2141,4 @@ async def stream_execute_steps(
                 yield "data: [DONE]\n\n"
                 _stream_state["stream_ended"] = True
         except Exception:
-            logger.debug("Failed to yield final stream_end/[DONE]")
-
-
-@router.get("/{journey_id}/ih-status", response_model=IHJourneyStatusResponse)
-async def api_get_ih_journey_status(
-    journey_id: str,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> IHJourneyStatusResponse:
-    """Proxy the IH journey execution status for a Canvas journey."""
-    try:
-        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
-
-        workflow_id, _flow_json = get_workflowid_for_journey(
-            journey_id=journey_id,
-            tenant_id=tenant_id,
-            user_id=user_id,
-        )
-
-        ih_access_token = await exchange_token_for_access(
-            credentials.credentials, audience=settings.ih_audience
-        )
-
-        data = await get_ih_journey_status(
-            workflow_id=workflow_id,
-            ih_access_token=ih_access_token,
-            tenant_id=settings.ih_tenant_id,
-        )
-
-        return IHJourneyStatusResponse(**data)
-
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
-    except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Unexpected error fetching IH journey status: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to fetch IH journey status",
-        ) from e
-
-
-async def stream_reconnect_with_lifecycle(
-    workflow_id: str,
-    canvas_journey_id: str,
-    access_token: str | None,
-    tenant_id: str,
-    user_id: str,
-    reconnect_mode: str,
-) -> AsyncGenerator[str, None]:
-    """Proxy an IH reconnect stream through the same handle_stream_event pipeline
-    used by stream_execute_steps so step/journey status is persisted on reconnect.
-    """
-    _stream_start_time = time.monotonic()
-    _stream_state: dict = {
-        "stream_started": False,
-        "stream_ended": False,
-        "journey_building_journey_id": canvas_journey_id,
-    }
-
-    # Resolve chat_id from the JourneyChatSession link so we can build the context.
-    chat_id: UUID | None = None
-    try:
-        journey_uuid = UUID(canvas_journey_id)
-        with Session(engine) as db_session:
-            link = db_session.exec(
-                select(JourneyChatSession)
-                .where(JourneyChatSession.journey_id == journey_uuid)
-                .where(JourneyChatSession.user_id == user_id)
-                .where(JourneyChatSession.tenant_id == tenant_id)
-            ).first()
-            if link:
-                chat_id = link.chat_id
-    except Exception:
-        logger.warning(
-            "Could not resolve chat_id for reconnect stream journey=%s; lifecycle events will be skipped",
-            canvas_journey_id,
-            exc_info=True,
-        )
-
-    execution_source = "chatpanel" if reconnect_mode == "chat" else "canvas"
-
-    _stream_context: dict = {
-        "chat_id": chat_id,
-        "tenant_id": tenant_id,
-        "user_id": user_id,
-        "update_journey_execution_status": update_journey_execution_status,
-        "update_journey_step_status": update_journey_step_status,
-        "execution_source": execution_source,
-        # Log conversation messages idempotently — returns the existing message_id
-        # when the step's visualization already carries one, so no duplicate chat
-        # history entries are created across reconnects.
-        "log_conversation_message": functools.partial(reconnect_log_if_missing, canvas_journey_id),
-        # Persist step outputs identical to the execute path, but only when no
-        # visualization exists yet (prevents duplicate visualization rows).
-        "save_visualization_for_step": functools.partial(reconnect_save_viz_if_missing, canvas_journey_id),
-    }
-
-    # --- TOKEN EXCHANGE FOR IH ---
-    try:
-        ih_access_token = await exchange_token_for_access(access_token, audience=settings.ih_audience) if access_token else None
-    except Exception as exc:
-        logger.error("Token exchange failed for reconnect stream journey=%s: %s", canvas_journey_id, exc, exc_info=True)
-        yield "data: " + json.dumps({"type": "error", "metadata": {"event": "journey_reconnect_error", "message": "Token exchange failed", "status_code": 401}}) + "\n\n"
-        return
-
-    endpoint_path = (
-        f"/v1/chat/journeys/{workflow_id}/reconnect/stream"
-        if reconnect_mode == "chat"
-        else f"/v1/journeys/{workflow_id}/stream"
-    )
-    url = f"{settings.ih_url.rstrip('/')}{endpoint_path}"
-    error_event = "chat_journey_reconnect_error" if reconnect_mode == "chat" else "journey_reconnect_error"
-
-    headers: dict[str, str] = {
-        "accept": "text/event-stream",
-        "tenant-id": settings.ih_tenant_id,
-        "Content-Type": "application/json",
-    }
-    if ih_access_token:
-        headers["Authorization"] = f"Bearer {ih_access_token}"
-
-    logger.info("Opening IH reconnect stream (with lifecycle) journey=%s mode=%s url=%s", canvas_journey_id, reconnect_mode, endpoint_path)
-
-    try:
-        yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
-        _stream_state["stream_started"] = True
-    except Exception:
-        logger.debug("Failed to yield stream_start for reconnect")
-
-    try:
-        timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            async with client.stream("GET", url, headers=headers) as response:
-                if response.status_code >= 400:
-                    await response.aread()
-                    error_text = (response.text or "").strip()
-                    if len(error_text) > 500:
-                        error_text = error_text[:500]
-                    logger.error(
-                        "IH reconnect stream failed journey=%s mode=%s status=%s body=%s",
-                        canvas_journey_id, reconnect_mode, response.status_code, error_text,
-                    )
-                    # Extract human-readable message from IH error JSON (same as execute steps).
-                    error_message = f"IH reconnect stream returned {response.status_code}"
-                    try:
-                        error_data = json.loads(error_text)
-                        ih_msg = (
-                            error_data.get("error", {}).get("message", "")
-                            if isinstance(error_data, dict)
-                            else ""
-                        )
-                        if ih_msg:
-                            error_message = ih_msg
-                    except Exception:
-                        pass
-                    yield "data: " + json.dumps({
-                        "type": "error",
-                        "metadata": {
-                            "event": error_event,
-                            "message": error_message,
-                            "status_code": response.status_code,
-                        },
-                    }) + "\n\n"
-                    return
-
-                # Route IH events through handle_stream_event for step/journey lifecycle persistence.
-                async for ev in process_ih_sse_lines(response.aiter_lines(), _stream_state, _stream_context):
-                    yield ev
-
-    except httpx.TimeoutException as e:
-        logger.error("Timeout on IH reconnect stream journey=%s: %s", canvas_journey_id, e, exc_info=True)
-        yield "data: " + json.dumps({"type": "error", "metadata": {"event": error_event, "message": "IH reconnect stream timed out", "status_code": 504}}) + "\n\n"
-    except httpx.RequestError as e:
-        logger.error("HTTP error on IH reconnect stream journey=%s: %s", canvas_journey_id, e, exc_info=True)
-        yield "data: " + json.dumps({"type": "error", "metadata": {"event": error_event, "message": "Failed to communicate with IH reconnect stream", "status_code": 502}}) + "\n\n"
-    except Exception as e:
-        logger.error("Unexpected error on IH reconnect stream journey=%s: %s", canvas_journey_id, e, exc_info=True)
-        yield "data: " + json.dumps({"type": "error", "metadata": {"event": error_event, "message": "Reconnect stream failed", "status_code": 500}}) + "\n\n"
-    finally:
-        try:
-            if not _stream_state.get("stream_ended"):
-                _total_ms = int((time.monotonic() - _stream_start_time) * 1000)
-                yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _total_ms}) + "\n\n"
-                yield "data: [DONE]\n\n"
-                _stream_state["stream_ended"] = True
-        except Exception:
-            logger.debug("Failed to yield stream_end/[DONE] for reconnect")
-
-
-@router.post("/{journey_id}/stream/reconnect", status_code=status.HTTP_200_OK)
-async def reconnect_journey_stream_handler(
-    journey_id: str,
-    payload: JourneyReconnectStreamRequest,
-    request: Request,
-    credentials: HTTPAuthorizationCredentials | None = Depends(security_optional),
-):
-    """Reconnect to an in-flight execution stream via the correct IH endpoint."""
-    try:
-        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
-        workflow_id, _flow_json = get_workflowid_for_journey(
-            journey_id=journey_id,
-            tenant_id=tenant_id,
-            user_id=user_id,
-        )
-
-        # Prefer Bearer token; fall back to access token stored in the BFF session
-        # (set when the user authenticates via the cookie-based BFF flow).
-        if credentials and isinstance(credentials.credentials, str) and credentials.credentials.strip():
-            access_token: str | None = credentials.credentials.strip()
-        else:
-            from app.services.bff_auth import load_session  # noqa: PLC0415
-            bff_session = await load_session(request)
-            access_token = bff_session.access_token if bff_session else None
-
-        reconnect_mode = "chat" if payload.source.value == "chat_panel" else "journey"
-
-        stream = stream_reconnect_with_lifecycle(
-            workflow_id=workflow_id,
-            canvas_journey_id=journey_id,
-            access_token=access_token,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            reconnect_mode=reconnect_mode,
-        )
-        return StreamingResponse(
-            stream,
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "X-Accel-Buffering": "no",
-            },
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
-    except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(
-            "Unexpected error reconnecting journey stream for journey=%s source=%s: %s",
-            journey_id,
-            payload.source.value,
-            e,
-            exc_info=True,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to reconnect journey stream",
-        ) from e
-
-
-@router.post("/{journey_id}/backfill-completed-steps", response_model=BackfillCompletedStepsResponse)
-async def api_backfill_completed_steps(
-    journey_id: str,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> BackfillCompletedStepsResponse:
-    """Fetch outputs for IH-completed steps that are missing from our visualizations table.
-
-    For each step that IH reports as completed but has no visualization stored,
-    this endpoint calls the IH step-output API and persists the result.
-    Returns which steps were backfilled and which still need to be executed.
-    """
-    try:
-        tenant_id, user_id, _actor = extract_tenant_user_and_info(credentials)
-
-        workflow_id, flow_json = get_workflowid_for_journey(
-            journey_id=journey_id,
-            tenant_id=tenant_id,
-            user_id=user_id,
-        )
-
-        ih_access_token = await exchange_token_for_access(
-            credentials.credentials, audience=settings.ih_audience
-        )
-
-        ih_status_data = await get_ih_journey_status(
-            workflow_id=workflow_id,
-            ih_access_token=ih_access_token,
-            tenant_id=settings.ih_tenant_id,
-        )
-
-        steps_completed_count: int = int(ih_status_data.get("steps_completed", 0))
-        ih_journey_status: str = str(ih_status_data.get("status", "unknown"))
-
-        # Build step_id → step UUID map from flow_json
-        steps_in_flow: list[dict] = flow_json.get("steps", []) if isinstance(flow_json, dict) else []
-        step_id_to_uuid: dict[str, str] = {}
-        all_step_ids: list[str] = []
-        for step in steps_in_flow:
-            if not isinstance(step, dict):
-                continue
-            sid = str(step.get("step_id") or "").strip()
-            uuid_val = str(step.get("id") or "").strip()
-            if sid:
-                all_step_ids.append(sid)
-            if sid and uuid_val:
-                step_id_to_uuid[sid] = uuid_val
-
-        # IH step IDs are 1-indexed: step_1 … step_N
-        ih_completed_step_ids = [f"step_{i}" for i in range(1, steps_completed_count + 1)]
-
-        backfilled_steps: list[str] = []
-
-        with Session(engine) as db_session:
-            viz_service = VisualizationService(db_session)
-
-            for step_id in ih_completed_step_ids:
-                step_uuid_str = step_id_to_uuid.get(step_id)
-                if not step_uuid_str:
-                    logger.debug(
-                        "No UUID mapping for step_id=%s in flow_json (journey=%s); skipping backfill",
-                        step_id, journey_id,
-                    )
-                    continue
-
-                try:
-                    step_uuid = UUID(step_uuid_str)
-                except ValueError:
-                    logger.warning("Invalid UUID %s for step_id=%s; skipping", step_uuid_str, step_id)
-                    continue
-
-                existing = viz_service.get_latest_visualization_by_step_id(step_uuid)
-                if existing:
-                    logger.debug("Visualization already exists for step_id=%s; skipping backfill", step_id)
-                    continue
-
-                try:
-                    step_data = await get_ih_step_output(
-                        workflow_id=workflow_id,
-                        step_id=step_id,
-                        ih_access_token=ih_access_token,
-                        tenant_id=settings.ih_tenant_id,
-                    )
-                except HTTPException as exc:
-                    logger.warning(
-                        "Could not fetch IH step output for step_id=%s (status=%s); skipping",
-                        step_id, exc.status_code,
-                    )
-                    continue
-
-                output_text: str | None = step_data.get("output")
-                if not output_text:
-                    logger.debug("IH returned no output for step_id=%s; skipping backfill", step_id)
-                    continue
-
-                raw_output = {
-                    "step_id": step_id,
-                    "status": step_data.get("status"),
-                    "output": output_text,
-                    "error": step_data.get("error"),
-                    "duration_ms": step_data.get("duration_ms"),
-                    "agent_used": step_data.get("agent_used"),
-                    "started_at": step_data.get("started_at"),
-                    "completed_at": step_data.get("completed_at"),
-                }
-
-                try:
-                    journey_uuid = UUID(journey_id)
-                except ValueError:
-                    journey_uuid = None
-
-                viz_service.store_visual_output(
-                    step_id=step_uuid,
-                    visualization_output=output_text,
-                    journey_id=journey_uuid,
-                    raw_output=raw_output,
-                    visualization_type="markdown",
-                )
-                backfilled_steps.append(step_id)
-                logger.info(
-                    "Backfilled visualization for step_id=%s (journey=%s)",
-                    step_id, journey_id,
-                )
-
-        # Remaining steps: those in flow_json that are NOT in the IH-completed set
-        ih_completed_set = set(ih_completed_step_ids)
-        remaining_steps = [sid for sid in all_step_ids if sid not in ih_completed_set]
-
-        return BackfillCompletedStepsResponse(
-            backfilled_steps=backfilled_steps,
-            remaining_steps=remaining_steps,
-            ih_status=ih_journey_status,
-        )
-
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
-    except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Unexpected error in backfill completed steps: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to backfill completed steps",
-        ) from e      
+            logger.debug("Failed to yield final stream_end/[DONE]")      

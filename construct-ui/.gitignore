@@ -1,7 +1,0 @@
-node_modules
-dist
-.vite
-*.log
-.env.local
-.DS_Store
-public/bundle-stats.json

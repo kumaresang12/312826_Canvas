@@ -5,14 +5,13 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Toast } from "@reinvention-ai/canvas-core";
+import { Toast } from '@reinvention-ai/canvas-core';
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   discardTemplate,
   fetchJourneyTemplates,
   useCreateChatSession,
-  useDeleteChatSession,
   useGetJourneyDetails,
   usePostCustomChatMessage,
 } from "../api/session-api";
@@ -22,11 +21,9 @@ import {
   normalizeToJourneyEventPayload,
 } from "../constants/journeyEvents";
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
-import type { ChatMessage, SendMessageOptions } from "../hooks/useSession";
+import type { ChatMessage } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
-import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { ROUTE_PATHS } from '../router/paths';
-import { getConfig } from '../config/runtime';
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
@@ -61,11 +58,8 @@ import RightPanel from "./RightPanel";
 import Sidebar from "./Sidebar";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
-import UserMenu from "./UserMenu";
 import TemplateStatusBar, { type TemplateContext } from "./TemplateStatusBar";
-
-/** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
-const DRAFT_TAB_ID = "__draft__";
+import UserMenu from "./UserMenu";
 
 /** Breakpoint by viewport width (px). >= 1440: large desktop; 1200–<1440: desktop. */
 function getPanelLimits(viewportWidth: number): {
@@ -307,7 +301,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const navigate = useNavigate();
   const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
-  const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
     string | undefined
   >(currentChatID);
@@ -322,27 +315,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const knownChatIdsRef = useRef<string[]>([]);
   const currentChatIdRef = useRef<string | undefined>(undefined);
-  const closedChatIdsRef = useRef<Set<string>>(new Set());
   const creatingChatSessionRef = useRef(false);
-  /** Stores the first message queued while the session was being created from the draft tab. */
-  const pendingDraftMessageRef = useRef<{ content: string; model?: string; options?: SendMessageOptions } | null>(null);
-  /** Tracks the chat_id just created from the draft tab so we can auto-delete it on stream failure. */
-  const justCreatedChatIdRef = useRef<string | null>(null);
-  const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
-  const inviteResponseToast = useNotificationStore(
-    (s) => s.inviteResponseToast,
-  );
-  const setInviteResponseToast = useNotificationStore(
-    (s) => s.setInviteResponseToast,
-  );
+  const inviteResponseToast = useNotificationStore((s) => s.inviteResponseToast);
+  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
   /** Chat panel minimized via header close; does not hide sidebar (unlike canvas fullscreen). */
   const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(false);
   /** True when the active canvas tab is a journey tab — chat is hidden for all other tab types. */
-  const [isJourneyTabActive, setIsJourneyTabActive] = useState(false);
+  const [isJourneyTabActive, setIsJourneyTabActive] = useState(true);
   const [isAgentCreationTabActive, setIsAgentCreationTabActive] =
     useState(false);
   const mainContentRef = useRef<HTMLDivElement>(null);
@@ -422,9 +405,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const getCanvasDocument = useTabContentStore(
     (state) => state.getCanvasDocument,
   );
-  const getTabSessionSnapshot = useTabContentStore(
-    (state) => state.getSessionSnapshot,
-  );
   const setCanvasDocument = useTabContentStore(
     (state) => state.setCanvasDocument,
   );
@@ -447,9 +427,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     (state) => state.setActiveCanvasDocument,
   );
   const sessionProjectId = useCanvasSessionStore((state) => state.projectId);
-  const clearCanvasSession = useCanvasSessionStore(
-    (state) => state.clearSession,
-  );
+  const clearCanvasSession = useCanvasSessionStore((state) => state.clearSession);
   const setSessionProjectName = useCanvasSessionStore(
     (state) => state.setProjectName,
   );
@@ -584,9 +562,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     setKnownChatIds((prev) => {
       const next = new Set(prev);
-      (activeChatIDs ?? []).forEach((id) => {
-        if (id) next.add(id);
-      });
       if (currentChatIDState) next.add(currentChatIDState);
       const nextArray = Array.from(next);
       if (
@@ -597,7 +572,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       return nextArray;
     });
-  }, [activeChatIDs, currentChatIDState]);
+  }, [currentChatIDState]);
 
   useEffect(() => {
     if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
@@ -613,28 +588,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
   }, [lastChatUpdate]);
 
-  // Mark a chat as closed the instant its deletion event fires (synchronously,
-  // before Canvas processes it in a microtask). This ensures the deleted chat's
-  // 404 worker error is suppressed even if it lands in a render that happens
-  // before onCloseChatTab runs — preventing the brief ErrorState flash.
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const id = (e as CustomEvent<{ chatSessionId?: string }>).detail
-        ?.chatSessionId;
-      if (id) closedChatIdsRef.current.add(id);
-    };
-    window.addEventListener("canvas-chat-session-deleted", handler);
-    return () =>
-      window.removeEventListener("canvas-chat-session-deleted", handler);
-  }, []);
-
   const workerChatIds = useMemo(() => {
     const next = new Set<string>();
     knownChatIds.forEach((id) => {
-      // Draft tab has no real session — never mount a worker for it.
-      if (id && id !== DRAFT_TAB_ID) next.add(id);
+      if (id) next.add(id);
     });
-    if (currentChatIDState && currentChatIDState !== DRAFT_TAB_ID) next.add(currentChatIDState);
+    if (currentChatIDState) next.add(currentChatIDState);
     return Array.from(next);
   }, [knownChatIds, currentChatIDState]);
 
@@ -708,19 +667,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     ? workerActionsByChatRef.current[currentChatIDState]
     : undefined;
 
-  /** True when the active tab is an uncommitted draft (no real session yet). */
-  const isDraftTab = currentChatIDState === DRAFT_TAB_ID;
-
   const session = activeWorkerData?.session ?? null;
   const status = activeWorkerData?.status ?? "idle";
-  // Suppress a deleted/closed chat's error so the canvas ErrorState doesn't flash
-  // for one tick while the active chat is switching to the fallback.
-  const error =
-    currentChatIDState && closedChatIdsRef.current.has(currentChatIDState)
-      ? null
-      : activeWorkerData?.error ?? null;
-  // Draft tab has no worker — treat it as not-loading so the empty composer renders.
-  const isLoading = isDraftTab ? false : (activeWorkerData?.isLoading ?? true);
+  const error = activeWorkerData?.error ?? null;
+  const isLoading = activeWorkerData?.isLoading ?? true;
   const isStreaming = activeWorkerData?.isStreaming ?? false;
   const activeStreams = activeWorkerData?.activeStreams ?? 0;
   const historyAgentValue =
@@ -731,67 +681,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         : initialAskMode === false
           ? "Agent"
           : undefined;
-  const effectiveRightPanelProjectId = useMemo(() => {
-    if (session?.projectId) {
-      return session.projectId;
-    }
-    if (sessionProjectId) {
-      return sessionProjectId;
-    }
-    const activeChatId = session?.sessionId ?? currentChatIDState ?? null;
-    if (!activeChatId) {
-      return undefined;
-    }
-    return getTabSessionSnapshot(activeChatId)?.projectId ?? undefined;
-  }, [
-    currentChatIDState,
-    getTabSessionSnapshot,
-    sessionProjectId,
-    session?.projectId,
-    session?.sessionId,
-  ]);
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
-
-  /** Creates the real session then queues the message so it fires once the worker is ready. */
-  const handleFirstMessageOnDraftTab = useCallback(
-    async (content: string, model?: string, options?: SendMessageOptions) => {
-      if (creatingChatSessionRef.current) return;
-      creatingChatSessionRef.current = true;
-      setIsCreatingChatSession(true);
-      pendingDraftMessageRef.current = { content, model, options };
-      try {
-        const created = await createChatSession();
-        const newChatId = created.chat_id;
-        if (!newChatId) throw new Error("Chat session id missing in create response");
-
-        justCreatedChatIdRef.current = newChatId;
-
-        // Transition: swap DRAFT_TAB_ID → real chat_id.
-        ensureTabContent(newChatId);
-        setTabSessionSnapshot(newChatId, { journeyId: null, journeyStatus: null });
-        setChatHistory(newChatId, []);
-        setCanvasDocument(newChatId, null);
-        setPendingNewChatId(newChatId);
-        setKnownChatIds((prev) => {
-          const filtered = prev.filter((id) => id !== DRAFT_TAB_ID);
-          return filtered.includes(newChatId) ? filtered : [...filtered, newChatId];
-        });
-        setCurrentChatIDState(newChatId);
-        onCurrentChatCreated?.(newChatId, "new-tab");
-      } catch (err) {
-        console.error("[AppShell] Failed to create chat session for first message:", err);
-        pendingDraftMessageRef.current = null;
-        setPendingNewChatId(null);
-        setIsCreatingChatSession(false);
-        creatingChatSessionRef.current = false;
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [createChatSession, ensureTabContent, setTabSessionSnapshot, setChatHistory, setCanvasDocument, onCurrentChatCreated],
-  );
-
-  const sendMessage = isDraftTab ? handleFirstMessageOnDraftTab : activeWorkerActions?.sendMessage;
+  const sendMessage = activeWorkerActions?.sendMessage;
   const handleMetadataSubmit = activeWorkerActions?.handleMetadataSubmit;
   const addFileUploadMessages = activeWorkerActions?.addFileUploadMessages;
   const startTextStreamOnly = activeWorkerActions?.startTextStreamOnly;
@@ -864,39 +756,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setActiveRuntimeChatId,
     setActiveRuntimeCanvasDocument,
   ]);
-
-  const { request, chatSessionId, isNewRequest } = useAmsHydrationRequest();
-
-  useEffect(() => {
-    // AMS hydration requests come from AmsIncidentDashboard when it loads a
-    // remediate chat inside its own DocTab. We store per-tab journey data in the
-    // content store keyed by chatSessionId, but we must NOT change
-    // currentChatIDState here. Doing so would:
-    //   1. Spawn a new SessionWorker → cascade of API calls
-    //   2. Overwrite the normal-chat session in the chat panel
-    //   3. Force tab focus to jump to the AMS tab on every hydration
-    // Tab selection (and therefore currentChatIDState updates) happen through
-    // Canvas → onSelectChatTab → handleSelectChatTab when the user clicks a tab.
-    if (!isNewRequest || !chatSessionId) return;
-
-    setIsChatPanelCollapsed(false);
-
-    const statuses = request?.journeyStepStatuses;
-    if (statuses && statuses.length > 0) {
-      const mappedStatuses = statuses.map((status) => ({
-        step_index: status.step_index,
-        status: status.status,
-        step_uuid: status.step_uuid,
-      }));
-
-      useTabContentStore
-        .getState()
-        .setJourneyStepStatuses(chatSessionId, mappedStatuses);
-      useStepProgressStore
-        .getState()
-        .setProgressFromJourneyStepStatuses(mappedStatuses, chatSessionId);
-    }
-  }, [isNewRequest, chatSessionId, request]);
 
   useEffect(() => {
     if (!currentChatIDState) return;
@@ -976,26 +835,60 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     });
   }, [workerDataByChat, mergeSessionMessagesIntoTabCache]);
 
-  /** Switches the UI to a draft tab immediately — no API call. The session is
-   * created lazily when the user sends their first message. */
-  const handleCreateNewChatTab = () => {
-    if (creatingChatSessionRef.current) return;
-    // Already on the draft tab — nothing to do.
-    if (currentChatIDState === DRAFT_TAB_ID) return;
-    setCurrentChatIDState(DRAFT_TAB_ID);
-    setKnownChatIds((prev) =>
-      prev.includes(DRAFT_TAB_ID) ? prev : [...prev, DRAFT_TAB_ID],
-    );
-    pendingDraftMessageRef.current = null;
+  const handleCreateNewChatTab = async () => {
+    if (creatingChatSessionRef.current) {
+      return;
+    }
+
+    creatingChatSessionRef.current = true;
+    setIsCreatingChatSession(true);
+    try {
+      const created = await createChatSession();
+      const newChatId = created.chat_id;
+      if (!newChatId) {
+        throw new Error("Chat session id missing in create response");
+      }
+
+      // Ensure this tab starts with isolated empty state.
+      ensureTabContent(newChatId);
+      setTabSessionSnapshot(newChatId, {
+        journeyId: null,
+        journeyStatus: null,
+      });
+      setChatHistory(newChatId, []);
+      setCanvasDocument(newChatId, null);
+      setPendingNewChatId(newChatId);
+      setKnownChatIds((prev) =>
+        prev.includes(newChatId) ? prev : [...prev, newChatId],
+      );
+
+      setCurrentChatIDState(newChatId);
+      onCurrentChatCreated?.(newChatId, "new-tab");
+    } catch (err) {
+      console.error(
+        "[AppShell] Failed to create chat session for new tab:",
+        err,
+      );
+      setPendingNewChatId(null);
+      setIsCreatingChatSession(false);
+    } finally {
+      creatingChatSessionRef.current = false;
+    }
   };
 
   const handleStartNewChatTab = () => {
     if (creatingChatSessionRef.current) return;
-    // Clear globally persisted canvas state immediately so the UI doesn't
-    // momentarily reuse the previous chat's journey/project state.
+    // Starting a new chat should clear the globally persisted canvas session
+    // identifiers immediately so the UI doesn't momentarily reuse the previous
+    // chat's journey/project state while the new chat session is being created.
+    // Existing tabs remain safe because their per-tab snapshots/cache are stored
+    // separately in useTabContentStore and are restored when those tabs are
+    // reselected.
     clearCanvasSession();
     setStrategyFlowDocument(null);
     useStrategyFlowStore.getState().setDocumentFreeze(false);
+    setIsCreatingChatSession(true);
+    setPendingNewChatId(null);
   };
 
   useEffect(() => {
@@ -1009,15 +902,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       session?.sessionId === pendingNewChatId;
 
     if (isPendingTabReady) {
-      // If there's a queued first-message from the draft tab, dispatch it now.
-      if (pendingDraftMessageRef.current) {
-        const { content, model, options } = pendingDraftMessageRef.current;
-        pendingDraftMessageRef.current = null;
-        creatingChatSessionRef.current = false;
-        workerActionsByChatRef.current[pendingNewChatId]?.sendMessage(content, model, options);
-      } else {
-        creatingChatSessionRef.current = false;
-      }
       setIsCreatingChatSession(false);
       setPendingNewChatId(null);
     }
@@ -1069,64 +953,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     return () => { cancelled = true; };
   }, [status, session?.templateId, activeTemplateContext?.templateId]);
 
-  // Auto-delete a just-created session if its first stream call fails (worker sets error).
-  useEffect(() => {
-    const chatId = justCreatedChatIdRef.current;
-    if (!chatId || !error) return;
-    // Only act when this is still the active chat.
-    if (currentChatIDState !== chatId) return;
-    justCreatedChatIdRef.current = null;
-    pendingDraftMessageRef.current = null;
-    // Reset "creating session" state so the UI unlocks and a new chat can be started.
-    setPendingNewChatId(null);
-    setIsCreatingChatSession(false);
-    creatingChatSessionRef.current = false;
-    // Best-effort delete the orphan session.
-    void deleteChatSession(chatId).catch(() => {});
-    // Revert the tab back to a fresh draft.
-    setKnownChatIds((prev) => {
-      const filtered = prev.filter((id) => id !== chatId);
-      return filtered.includes(DRAFT_TAB_ID) ? filtered : [...filtered, DRAFT_TAB_ID];
-    });
-    setCurrentChatIDState(DRAFT_TAB_ID);
-    removeTabContent(chatId);
-    removeTabUi(chatId);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [error]);
-
-  // Clear the justCreatedChatIdRef once the session is used successfully.
-  useEffect(() => {
-    if (!justCreatedChatIdRef.current) return;
-    if (session?.messages && session.messages.length > 0) {
-      justCreatedChatIdRef.current = null;
-    }
-  }, [session?.messages]);
-
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
-    // Re-selecting a chat clears any stale "closed" mark (e.g. reopened from sidebar).
-    closedChatIdsRef.current.delete(chatId);
     setKnownChatIds((prev) =>
       prev.includes(chatId) ? prev : [...prev, chatId],
     );
     setCurrentChatIDState(chatId);
+    useCanvasSessionStore.getState().addPersistedTab(`chat:${chatId}`);
   };
 
   const handleCloseChatTab = (chatId: string) => {
     if (!chatId) return;
-
-    // Draft tab has no real session — just remove it from the tab list.
-    if (chatId === DRAFT_TAB_ID) {
-      if (chatId === currentChatIDState) setCurrentChatIDState(undefined);
-      setKnownChatIds((prev) => prev.filter((id) => id !== DRAFT_TAB_ID));
-      pendingDraftMessageRef.current = null;
-      onChatTabClosed?.(chatId);
-      return;
-    }
-
-    // Mark as closed so its (possibly 404) worker error never surfaces as the
-    // ErrorState during the brief transition before the active chat switches.
-    closedChatIdsRef.current.add(chatId);
     requestStopStreamForChat(chatId);
     delete workerActionsByChatRef.current[chatId];
     setWorkerDataByChat((prev) => {
@@ -1137,9 +974,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     });
 
     if (chatId === currentChatIDState) {
-      // Active chat deleted → JourneyPage navigates home; drop the active session
-      // so no stale (404) worker error surfaces during the transition.
-      setCurrentChatIDState(undefined);
+      const fallbackId =
+        (activeChatIDs ?? []).find((id) => id !== chatId) ??
+        knownChatIdsRef.current.find((id) => id !== chatId);
+      setCurrentChatIDState(fallbackId);
     }
 
     setKnownChatIds((prev) => prev.filter((id) => id !== chatId));
@@ -1156,8 +994,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     !!session?.sessionId &&
     session.sessionId === effectiveActiveChatId;
   const canvasActiveChatSessionId =
-    // Draft tab has no real session ID to share with Canvas.
-    isDraftTab || (isCreatingChatSession && !pendingNewChatId)
+    isCreatingChatSession && !pendingNewChatId
       ? undefined
       : effectiveActiveChatId;
   const canEmitFromCurrentTab =
@@ -1229,31 +1066,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   // Initialize session on mount if no session exists
   // Only if we don't have a sessionId from location state (to prevent creating duplicate sessions)
   useEffect(() => {
-    const routeState = location.state as {
-      sessionId?: string;
-      openDashboard?: boolean;
-    } | null;
-    const isDashboardIntent =
-      routeState?.openDashboard === true ||
-      (
-        window as Window & {
-          __openDashboardIntent?: boolean;
-        }
-      ).__openDashboardIntent === true;
-
-    if (isDashboardIntent) {
-      dashboardIntentBootstrapRef.current = true;
-    }
-
-    if (dashboardIntentBootstrapRef.current && !currentChatIDState) {
-      return;
-    }
-
     if (currentChatIDState) return;
     if (status === "idle" && !isLoading && !session) {
       // Don't initialize if we're coming from HomePage with a sessionId
       // The useSession hook will handle resuming the session
-      const locationState = routeState?.sessionId;
+      const locationState = (location.state as { sessionId?: string } | null)
+        ?.sessionId;
       if (!locationState && initializeSession) {
         initializeSession();
       }
@@ -1267,15 +1085,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
   ]);
 
-  // When project config is saved, send success message to chat with project context injected.
+  // When project config is saved, send success message to chat (render in UI + stream API)
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
-        e as CustomEvent<{
-          message: string;
-          ihMessage?: string;
-          chatSessionId?: string;
-        }>
+        e as CustomEvent<{ message: string; chatSessionId?: string }>
       ).detail;
       if (
         detail?.chatSessionId != null &&
@@ -1284,18 +1098,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       ) {
         return;
       }
-      const displayMessage = detail?.message;
-      const apiMessage = detail?.ihMessage ?? displayMessage;
-      if (typeof apiMessage === "string" && apiMessage.trim() && sendMessage) {
-        const targetChatId =
-          detail?.chatSessionId ?? currentChatIDState ?? null;
-        const selectedAgent = targetChatId
-          ? useTabUiStore.getState().getSelectedAgent(targetChatId)
-          : null;
-        const isAskMode = selectedAgent === "Ask";
-        sendMessage(apiMessage.trim(), undefined, {
-          askMode: isAskMode,
-          displayContent: displayMessage?.trim(),
+      const message = detail?.message;
+      if (typeof message === "string" && message.trim() && sendMessage) {
+        sendMessage(message.trim(), undefined, {
           shareProjectContext: true,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
@@ -1468,16 +1273,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     console.info("Navigate to settings");
   };
 
-  const handleAboutReinvention = () => {
-    setIsUserMenuOpen(false);
-    const micrositeUrl = getConfig('VITE_MICROSITE_URL').trim();
-    if (!micrositeUrl) {
-      console.warn('Missing VITE_MICROSITE_URL configuration for About Reinvention');
-      return;
-    }
-    window.open(micrositeUrl, '_blank', 'noopener,noreferrer');
-  };
-
   // Get messages from session
   const messages = session?.messages || [];
   const cachedMessagesForCurrentChat = effectiveActiveChatId
@@ -1497,14 +1292,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isCreatingPendingNewTab =
     isCreatingChatSession &&
     (pendingNewChatId === null || effectiveActiveChatId === pendingNewChatId);
-  // Draft tab: only show the loader while session creation is in flight (after first send).
-  // Real tabs: show loader until the session worker is ready.
-  const shouldShowTabSwitchLoader = isDraftTab
-    ? isCreatingChatSession
-    : (isCreatingPendingNewTab ||
-        (effectiveActiveChatId
-          ? !isTargetChatReady
-          : isLoading || status === "loading"));
+  const shouldShowTabSwitchLoader =
+    isCreatingPendingNewTab ||
+    (effectiveActiveChatId
+      ? !isTargetChatReady
+      : isLoading || status === "loading");
   const shouldUseCachedMessages =
     !shouldShowTabSwitchLoader &&
     cachedMessagesForCurrentChat.length > 0 &&
@@ -1584,7 +1376,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           <div
             ref={mainContentRef}
             className="app-shell__main"
-            style={isExpanded ? { display: "none" } : undefined}
+            style={{
+              ...(isExpanded ? { display: "none" } : {}),
+            }}
           >
             <div style={{ display: "flex", flex: "1 1 auto", minWidth: 0, minHeight: 0, overflow: "hidden" }}>
               <div
@@ -1652,7 +1446,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         onSendMessage: sendMessage,
                         onCloseChat: handleCloseChat,
                         onMetadataSubmit: handleMetadataSubmit,
-                        projectId: effectiveRightPanelProjectId,
+                        projectId: session?.projectId,
                         chatSessionId: session?.sessionId,
                         onAddFileUploadMessages: addFileUploadMessages,
                         startTextStreamOnly,
@@ -1666,7 +1460,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         initialAgent: historyAgentValue,
                         initialModel: initialModel,
                         isReadOnly,
-                        initialBoundaryMessageId: session?.boundaryMessageId,
                       }}
                     />
                   </div>
@@ -1692,7 +1485,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           onClose={handleCloseUserMenu}
           onLogout={handleLogout}
           onSettings={handleSettings}
-          onAboutReinvention={handleAboutReinvention}
         />
       )}
     </>

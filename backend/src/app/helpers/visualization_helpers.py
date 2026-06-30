@@ -13,20 +13,8 @@ from sqlmodel import Session, select, desc
 from app.db.engine import engine
 from app.db.models import JourneyDraft
 from app.services.visualization_service import VisualizationService
-from app.helpers.conversation_helpers import log_conversation_message as _base_log_conversation_message
 
 logger = logging.getLogger(__name__)
-
-
-def _truncate_for_log(value, max_len: int = 240) -> str:
-    """Return a safe, bounded string representation for logs."""
-    try:
-        text = str(value)
-    except Exception:
-        text = "<unprintable>"
-    if len(text) <= max_len:
-        return text
-    return text[: max_len - 3] + "..."
 
 
 def _get_flow_steps_for_lookup(flow_json: dict | None) -> list[dict]:
@@ -90,7 +78,6 @@ def infer_visualization_type(content: str) -> str:
 
 
 _SOURCE_CODE_DATA_FIELDS = (
-    "source",
     "build_number",
     "project_name",
     "gitlab_enabled",
@@ -101,16 +88,6 @@ _SOURCE_CODE_DATA_FIELDS = (
     "gitlab_project_url",
 )
 
-_GITHUB_SOURCE_CODE_DATA_FIELDS = (
-    "source",
-    "build_number",
-    "project_name",
-    "github_enabled",
-    "github_project_id",
-    "github_repo_url",
-    "github_branch",
-)
-
 _APP_URL_DATA_FIELDS = (
     "health_check",
     "message",
@@ -118,64 +95,26 @@ _APP_URL_DATA_FIELDS = (
 )
 
 
-def _extract_github_project_id_from_url(repo_url: str | None) -> str:
-    if not isinstance(repo_url, str):
-        return ""
-
-    url_text = repo_url.strip().strip('"').strip("'")
-    if not url_text:
-        return ""
-
-    parsed = urlparse(url_text)
-    path_text = parsed.path if parsed.scheme else url_text
-    parts = [part for part in path_text.strip("/").split("/") if part]
-    if len(parts) < 2:
-        return ""
-
-    owner = parts[0]
-    repo_name = parts[1].removesuffix(".git")
-    if not owner or not repo_name:
-        return ""
-
-    return f"{owner}/{repo_name}"
-
-
 
 def extract_source_code_visualization(parsed: dict) -> dict | None:
-    """If *parsed* contains a GitHub or GitLab source marker, return a source-code visualization dict.
+    """If *parsed* contains 'gitlab_enabled': true, return a source-code visualization dict.
 
     Returns a dict with keys ``visualization_type``, ``data``, ``raw_output``,
     or None if the payload is not a source-code build result.
     """
     if not isinstance(parsed, dict):
         return None
-    if parsed.get("gitlab_enabled") is not True and parsed.get("github_enabled") is not True:
+    if parsed.get("gitlab_enabled") is not True:
         return None
 
     raw_output = copy.deepcopy(parsed)
-    if raw_output.get("gitlab_enabled") is True:
-        gitlab_project_id = raw_output.get("gitlab_project_id")
-        if gitlab_project_id in (None, ""):
-            raw_output["gitlab_project_id"] = ""
-        raw_output["source"] = "gitlab"
+    gitlab_project_id = raw_output.get("gitlab_project_id")
+    if gitlab_project_id in (None, ""):
+        raw_output["gitlab_project_id"] = ""
 
-        data = {k: raw_output.get(k) for k in _SOURCE_CODE_DATA_FIELDS}
-        if data.get("gitlab_project_id") is None:
-            data["gitlab_project_id"] = ""
-    else:
-        github_repo_id = raw_output.get("github_project_id")
-        if github_repo_id in (None, ""):
-            github_repo_id = raw_output.get("github_repo_id")
-        if github_repo_id in (None, ""):
-            github_repo_id = _extract_github_project_id_from_url(
-                raw_output.get("github_repo_url") or raw_output.get("github_project_url")
-            )
-        raw_output["github_project_id"] = str(github_repo_id or "")
-        raw_output["source"] = "github"
-
-        data = {k: raw_output.get(k) for k in _GITHUB_SOURCE_CODE_DATA_FIELDS}
-        if data.get("github_project_id") in (None, ""):
-            data["github_project_id"] = raw_output.get("github_project_id") or ""
+    data = {k: raw_output.get(k) for k in _SOURCE_CODE_DATA_FIELDS}
+    if data.get("gitlab_project_id") is None:
+        data["gitlab_project_id"] = ""
 
     return {
         "visualization_type": "source-code",
@@ -211,7 +150,6 @@ def extract_visualization_content(visualization_output: str | dict | None) -> di
     md_output = None
     image_url = None
     fallback_content = visualization_output
-    inferred_type = None
 
     try:
         if isinstance(visualization_output, str):
@@ -257,15 +195,6 @@ def extract_visualization_content(visualization_output: str | dict | None) -> di
             html_output = fallback_content
         else:
             md_output = fallback_content
-
-    logger.debug(
-        "Visualization content extracted | input_type=%s html=%s markdown=%s image_url=%s inferred_type=%s",
-        type(visualization_output).__name__,
-        bool(html_output),
-        bool(md_output),
-        bool(image_url),
-        inferred_type,
-    )
 
     return {"html_output": html_output, "md_output": md_output, "image_url": image_url}
 
@@ -354,17 +283,15 @@ def build_type_specific_raw_output(
 
 
 def extract_reverse_engineering_visualization(parsed: dict) -> dict | None:
-    """If parsed contains reverse/full-analysis mode, return a reverse-engineering visualization dict.
+    """If parsed contains mode='reverse', return a reverse-engineering visualization dict.
 
-    Extracts documentationMarkdown when available. For full-analysis payloads this
-    may be absent and markdown is expected to be generated by LLM later.
+    Extracts documentationMarkdown as the immediate visualization content.
     Returns a dict with keys ``visualization_type``, ``data``, ``raw_output``, ``_full_payload``,
     or None if the payload is not a reverse-engineering result.
     """
     if not isinstance(parsed, dict):
         return None
-    mode = parsed.get("mode")
-    if mode not in ("reverse", "full-analysis"):
+    if parsed.get("mode") != "reverse":
         return None
 
     markdown = None
@@ -375,11 +302,7 @@ def extract_reverse_engineering_visualization(parsed: dict) -> dict | None:
             markdown = documentation.get("documentationMarkdown")
 
     if not markdown or not isinstance(markdown, str) or not markdown.strip():
-        logger.debug(
-            "Reverse markdown source missing in payload; markdown will be generated by LLM | mode=%s",
-            mode,
-        )
-        markdown = ""
+        return None
 
     # Source info may be nested under `source` object (new format) or top-level (old format)
     source_obj = parsed.get("source") or {}
@@ -426,55 +349,23 @@ def extract_reverse_source_code_visualization(parsed: dict) -> dict | None:
     """Build a source-code visualization row from a reverse engineering payload.
 
     Mirrors the shape saved by forward engineering so the FE code-editor component
-    works identically. Returns None if the payload is neither mode=reverse nor
-    mode=full-analysis, or if source info is unavailable.
+    works identically.  Returns None if the payload is not mode=reverse or has no
+    source info.
     """
-    if not isinstance(parsed, dict):
+    if not isinstance(parsed, dict) or parsed.get("mode") != "reverse":
         return None
 
-    mode = parsed.get("mode")
-    if mode not in ("reverse", "full-analysis"):
-        return None
-
-    if mode == "full-analysis":
-        ingestion = (parsed.get("result") or {}).get("ingestion") or {}
-        snapshot = ingestion.get("snapshot") or {}
-        source_obj = snapshot.get("source") or {}
-        repo_url = (source_obj.get("url") or "").rstrip("/")
-        # Prefer branch from output_results git_pr record when available.
-        branch = ""
-        output_results = parsed.get("output_results") or []
-        if isinstance(output_results, list):
-            for item in output_results:
-                if not isinstance(item, dict):
-                    continue
-                if (item.get("kind") or "").strip().lower() != "git_pr":
-                    continue
-                candidate_branch = item.get("branch")
-                if isinstance(candidate_branch, str) and candidate_branch.strip():
-                    branch = candidate_branch.strip()
-                    break
-
-        if not branch:
-            branch = source_obj.get("branch") or ""
-        pat_token = source_obj.get("token")
-        # Per current contract, full-analysis source is always GitHub.
-        source_type = "github"
-        run_id = parsed.get("run_id") or parsed.get("runId")
-    else:
-        source_obj = parsed.get("source") or {}
-        repo_url = (source_obj.get("repoUrl") or parsed.get("repoUrl") or "").rstrip("/")
-        branch = source_obj.get("branch") or parsed.get("branch") or ""
-        source_type = (
-            source_obj.get("type")
-            or parsed.get("source_type")
-            or ("github" if "github.com" in repo_url else "gitlab")
-        )
-        pat_token = source_obj.get("patToken") or parsed.get("pat_token")
-        run_id = parsed.get("runId") or parsed.get("run_id")
+    source_obj = parsed.get("source") or {}
+    repo_url = (source_obj.get("repoUrl") or parsed.get("repoUrl") or "").rstrip("/")
+    branch = source_obj.get("branch") or parsed.get("branch") or ""
+    source_type = (
+        source_obj.get("type")
+        or parsed.get("source_type")
+        or ("github" if "github.com" in repo_url else "gitlab")
+    )
+    pat_token = source_obj.get("patToken") or parsed.get("pat_token")
 
     if not repo_url:
-        logger.debug("Reverse source-code visualization skipped: missing repo_url | mode=%s", mode)
         return None
 
     # Extract namespace and repo name from URL
@@ -523,27 +414,11 @@ def extract_reverse_source_code_visualization(parsed: dict) -> dict | None:
             "gitlab_project_url": f"{clean_url}/-/tree/{branch}" if branch else clean_url,
         }
 
-    # Keep raw_output aligned with the original IH payload for debugging/audit.
-    # Ensure a top-level `source` object exists for consumers that expect it.
-    raw_output = copy.deepcopy(parsed)
-    if not isinstance(raw_output.get("source"), dict):
-        raw_output["source"] = {
-            "repoUrl": clean_url,
-            "branch": branch,
-            "patToken": pat_token,
-            "type": source_type,
-        }
-    # Also persist PAT in a top-level key for token resolvers that read raw_output.pat_token.
-    if pat_token:
-        raw_output["pat_token"] = pat_token
-
-    logger.debug(
-        "Reverse source-code visualization prepared | mode=%s source_type=%s repo_id=%s branch=%s",
-        mode,
-        source_type,
-        _truncate_for_log(repo_id),
-        _truncate_for_log(branch),
-    )
+    # raw_output mirrors forward engineering shape; PAT stored separately
+    raw_output = copy.deepcopy(data)
+    raw_output["pat_token"] = pat_token
+    raw_output["source_type"] = source_type
+    raw_output["runId"] = parsed.get("runId")
 
     return {
         "visualization_type": "source-code",
@@ -686,7 +561,7 @@ def _redact_errors_in_payload(payload: dict) -> dict:
 
 
 def _build_failure_markdown(full_payload: dict) -> str:
-    """Return a structured Markdown report for a failed analysis run.
+    """Return a structured Markdown report for a failed reverse-engineering run.
 
     Called instead of the LLM when the IH payload carries ``status=failed`` so
     the frontend always receives a readable report rather than raw JSON.
@@ -696,37 +571,22 @@ def _build_failure_markdown(full_payload: dict) -> str:
     full_payload = _redact_errors_in_payload(full_payload)
 
     source_obj = full_payload.get("source") or {}
-    ingestion_source = (((full_payload.get("result") or {}).get("ingestion") or {}).get("snapshot") or {}).get("source") or {}
-
-    repo_url = (
-        source_obj.get("repoUrl")
-        or source_obj.get("url")
-        or full_payload.get("repoUrl")
-        or ingestion_source.get("url")
-        or "N/A"
-    )
-    branch = (
-        source_obj.get("branch")
-        or full_payload.get("branch")
-        or ingestion_source.get("branch")
-        or "N/A"
-    )
+    repo_url = source_obj.get("repoUrl") or full_payload.get("repoUrl") or "N/A"
+    branch = source_obj.get("branch") or full_payload.get("branch") or "N/A"
     source_type = (
         source_obj.get("type")
         or full_payload.get("source_type")
         or ("github" if "github.com" in repo_url else "gitlab")
     ).upper()
-    run_id = full_payload.get("runId") or full_payload.get("run_id") or "N/A"
-    started_at = full_payload.get("startedAt") or full_payload.get("started_at") or "N/A"
-    completed_at = full_payload.get("completedAt") or full_payload.get("completed_at") or "N/A"
-    status = (full_payload.get("status") or "failed").upper()
+    run_id = full_payload.get("runId") or "N/A"
+    started_at = full_payload.get("startedAt") or "N/A"
+    completed_at = full_payload.get("completedAt") or "N/A"
 
     lines: list[str] = [
-        "## Analysis Run - Failed",
+        "## Reverse Engineering Run — Failed",
         "",
         f"| Field | Value |",
         f"|-------|-------|",
-        f"| Status | {status} |",
         f"| Repository | `{repo_url}` |",
         f"| Branch | `{branch}` |",
         f"| Source | {source_type} |",
@@ -756,22 +616,12 @@ def _build_failure_markdown(full_payload: dict) -> str:
     if errors:
         lines += ["## Errors", ""]
         for e in errors:
-            if isinstance(e, dict):
-                agent = e.get("agent") or e.get("step") or "unknown"
-                msg = (e.get("message") or "").strip()
-                at = e.get("at") or ""
-                lines.append(f"**{agent}**{f' ({at})' if at else ''}")
-                lines.append(f"> {msg}")
-                lines.append("")
-            elif isinstance(e, str):
-                msg = e.strip()
-                stage_match = re.search(r"stage\s+([^:\n]+)\s+failed", msg, re.IGNORECASE)
-                stage_name = stage_match.group(1).strip() if stage_match else "pipeline"
-                lines.append(f"**{stage_name}**")
-                lines.append("```text")
-                lines.append(msg)
-                lines.append("```")
-                lines.append("")
+            agent = e.get("agent") or e.get("step") or "unknown"
+            msg = (e.get("message") or "").strip()
+            at = e.get("at") or ""
+            lines.append(f"**{agent}**{f' ({at})' if at else ''}")
+            lines.append(f"> {msg}")
+            lines.append("")
 
     lines += [
         "## Next Steps",
@@ -784,66 +634,6 @@ def _build_failure_markdown(full_payload: dict) -> str:
     return "\n".join(lines)
 
 
-_FULL_ANALYSIS_MARKDOWN_SYSTEM_PROMPT = """You are a technical report generator. When given any JSON analysis output from a code analysis, reverse engineering, or pipeline agent, you must automatically discover its structure and produce a clean, well-formatted markdown report.
-
-## Core behavior
-
-- Inspect the JSON structure first. Identify what kind of data it contains — do not assume a fixed schema.
-- Group related fields into logical sections automatically. Use your judgment to determine what belongs together.
-- Every value in the report must come directly from the JSON. Never invent, infer, or assume values not present.
-- If a field is null, empty array, or missing — omit it silently. Never write "N/A", "unknown", or placeholder text.
-- Numbers that are 0 are valid — always show them, never omit them.
-- Never calculate, derive, or infer any status, health band, or indicator. Only show a status indicator if the JSON explicitly contains a status value for that field.
-
-## Structure rules
-
-Produce sections in this order of priority, only including a section if the JSON contains relevant data for it:
-
-1. **Header** — the most identifying information: name, ID, status, timestamp. One line per field, bold labels.
-2. **Status summary** — only if the JSON has an explicit status, mode, or health field. Render the raw value from the JSON. Map to a visual indicator only if the JSON value is unambiguous: ok/success/healthy = 🟢, degraded/warning/partial = 🟡, failed/error/critical = 🔴. If the value is ambiguous or numeric, render it as-is with no indicator.
-3. **Pipeline or stages** — if the JSON has a list of stages, steps, or phases, render as a table with name and status columns. Only mark a stage as degraded if it explicitly appears in a degraded or failed list in the JSON. Do not infer stage status from any other field.
-4. **Overview / identity** — key descriptive metadata (URL, branch, commit, domain, architecture style, language, framework). Render as a two-column table: Field | Value. Truncate hashes and IDs to 12 characters.
-5. **Capabilities / features** — any list of capabilities, features, or key functions. Render as bullet points.
-6. **Modules / components** — if the JSON has a list of modules, services, packages, or components, render as a table. Auto-detect the most useful columns from available fields (name, type, domain, file count, symbol count). Never add a status column unless the JSON provides an explicit status per module.
-7. **Metrics** — any numeric counts, scores, or measurements. Render as a two-column table: Signal | Value. No status column unless the JSON explicitly provides one per metric.
-8. **Health / quality signals** — any signals related to code quality, test coverage, documentation, security, dead code, coupling, or technical debt. Render as a two-column table: Signal | Value. Only add a Status column if the JSON explicitly provides a status value for each signal. Add a sub-table for individual items if the JSON contains a list of specific violations or candidates.
-9. **Warnings / issues** — any list of errors, warnings, ungrounded claims, or failed checks. Show the first 5 as blockquotes in the format: > ⚠️ {message} — `{location}`. If there are more than 5, add a line: > _... and {N} more issues._
-10. **Skipped / not detected** — any list of items that were skipped, not found, or not applicable. Render as bullet points with the reason.
-11. **Narrative / review text** — any free-text review, semantic summary, or commentary fields. Render as a blockquote.
-12. **Footer** — a single italicised line with the run ID and timestamp if available.
-
-## Formatting rules
-
-- Use GitHub-flavoured markdown throughout.
-- Section headings use ## (h2). Sub-sections use ### (h3).
-- All tables must have a header row and a separator row.
-- Status indicators when explicitly present in JSON: 🟢 ok/healthy/none, 🟡 degraded/warning/partial, 🔴 failed/error/critical, ✅ passed, ⚠️ warning, — not applicable.
-- Commit hashes, run IDs, and long hex strings: always truncate to first 12 characters and wrap in backticks.
-- Percentages and scores: always round to 2 decimal places.
-- Lists longer than 10 items: show first 10 and add _... and {N} more_ as the last line.
-- Separate every section with a horizontal rule (---).
-- Do not add any commentary, explanation, preamble, or conclusions outside the report structure.
-- The very first line must be a # heading. The very last line must be the footer blockquote.
-- Never repeat the same data in two sections.
-- Boolean fields: render as ✅ yes / ❌ no.
-
-## Auto-detection hints
-
-Use these signals to identify what a field represents:
-- Fields named: status, state, health, result → status indicator (only render if value is explicit)
-- Fields named: url, source, repo, origin → repository identity
-- Fields named: stages, steps, phases, pipeline → pipeline table
-- Fields named: modules, components, packages, services → component table
-- Fields named: capabilities, features, functions → bullet list
-- Fields named: errors, issues, warnings, violations, ungrounded → warnings section
-- Fields named: skipped, not_found, excluded → skipped section
-- Fields named: score, confidence, coverage, ratio → metrics, render value only
-- Fields named: review, summary, narrative, comment → blockquote
-- Fields ending in _count, _total, _at, _sha, _id → metadata row
-- Arrays of objects with a name/kind/source pattern → sub-table
-- Boolean fields: render as ✅ yes / ❌ no"""
-
-
 async def _llm_enhance_reverse_viz(
     step_id: uuid.UUID,
     journey_id,
@@ -853,109 +643,27 @@ async def _llm_enhance_reverse_viz(
     """Build pre-extracted sections, send to LLM for rich markdown, save as the single visualization record."""
     from app.core.llm_client import LLMClient  # local import to avoid circular deps
 
-    def _resolve_fallback_markdown(payload: dict) -> str:
-        """Best-effort markdown when LLM does not return usable content."""
-        try:
-            result = (payload or {}).get("result") or {}
-            documentation = result.get("documentation") if isinstance(result, dict) else None
-            if isinstance(documentation, dict):
-                doc_md = documentation.get("documentationMarkdown")
-                if isinstance(doc_md, str) and doc_md.strip():
-                    return doc_md.strip()
-        except Exception:
-            pass
-
-        mode_val = (payload or {}).get("mode") or "unknown"
-        run_id = (payload or {}).get("runId") or (payload or {}).get("run_id") or "N/A"
-        return (
-            "## Analysis Report\n\n"
-            "Structured markdown generation was unavailable for this run.\n\n"
-            f"- Mode: {mode_val}\n"
-            f"- Run ID: {run_id}\n"
-            "- Status: Markdown fallback saved"
-        )
-
-    def _persist_markdown(markdown_text: str, payload: dict) -> None:
-        source_obj = payload.get("source") or {}
-        repo_url = source_obj.get("repoUrl") or payload.get("repoUrl") or ""
-        branch = source_obj.get("branch") or payload.get("branch")
-        pat_token = source_obj.get("patToken") or payload.get("pat_token")
-        source_type = (
-            source_obj.get("type")
-            or payload.get("source_type")
-            or ("github" if "github.com" in repo_url else "gitlab")
-        )
-        metadata = {
-            "source_type": source_type,
-            "repo_id": payload.get("repo_id"),
-            "branch": branch,
-            "repoUrl": repo_url,
-            "runId": payload.get("runId"),
-        }
-
-        full_response = {k: v for k, v in payload.items() if k not in ("pat_token",)}
-        if isinstance(full_response.get("source"), dict):
-            src = dict(full_response["source"])
-            src.pop("patToken", None)
-            full_response["source"] = src
-        full_response = _redact_errors_in_payload(full_response)
-
-        with Session(engine) as db:
-            vis_service = VisualizationService(db)
-            vis_service.store_visual_output(
-                step_id=step_id,
-                message_id=message_id,
-                visualization_output={"visualization_output": markdown_text.strip()},
-                visualization_type="markdown",
-                raw_output={
-                    "reverse_metadata": metadata,
-                    "full_response": full_response,
-                    "client_version": 0,
-                    "pat_token": pat_token,
-                },
-                journey_id=journey_id,
-            )
-
     try:
         llm_client = LLMClient()
-        mode = (full_payload or {}).get("mode")
-        logger.info(
-            "Starting LLM markdown enhancement | step_id=%s journey_id=%s message_id=%s mode=%s",
-            step_id,
-            journey_id,
-            message_id,
-            mode,
+        system_prompt = (
+            "You are a technical documentation expert. "
+            "You will receive pre-extracted sections from a codebase reverse engineering analysis. "
+            "Produce a SINGLE complete, well-structured Markdown report that includes ALL of the following sections — "
+            "every section must appear even if the data says 'None':\n\n"
+            "1. **Report Header** — H1 repo name, repo URL, run ID, intent, status\n"
+            "2. **Analysis Confidence** — confidence score prominently, then unsupported claims, missing coverage, issues, contradictions as bullet lists\n"
+            "3. **Functional Documentation** — all FUNCTIONAL_SECTIONS rendered as proper ## subsections with their content\n"
+            "4. **Architectural Patterns** — Markdown table with columns: Pattern | Detected | Confidence | Evidence\n"
+            "5. **Static Analysis Gaps** — Markdown table: Issue | Why It Matters | Confidence | Suggested Refinement; "
+            "followed by overall confidence and coverage stats\n"
+            "6. **Runtime Inference Gaps** — Markdown table: Issue | Why It Matters | Confidence | Suggested Refinement; "
+            "followed by remediation notes and runtime confidence notes as bullet lists\n\n"
+            "Formatting rules:\n"
+            "- Use ## for top-level sections, ### for subsections\n"
+            "- Use Markdown tables, bullet lists, and **bold** for key terms\n"
+            "- Output ONLY the Markdown — no JSON, no code fences wrapping JSON, no explanatory text before or after"
         )
-        if mode == "full-analysis":
-            system_prompt = _FULL_ANALYSIS_MARKDOWN_SYSTEM_PROMPT
-            user_prompt = json.dumps(full_payload, ensure_ascii=False, indent=2)
-        else:
-            system_prompt = (
-                "You are a technical documentation expert. "
-                "You will receive pre-extracted sections from a codebase reverse engineering analysis. "
-                "Produce a SINGLE complete, well-structured Markdown report that includes ALL of the following sections — "
-                "every section must appear even if the data says 'None':\n\n"
-                "1. **Report Header** — H1 repo name, repo URL, run ID, intent, status\n"
-                "2. **Analysis Confidence** — confidence score prominently, then unsupported claims, missing coverage, issues, contradictions as bullet lists\n"
-                "3. **Functional Documentation** — all FUNCTIONAL_SECTIONS rendered as proper ## subsections with their content\n"
-                "4. **Architectural Patterns** — Markdown table with columns: Pattern | Detected | Confidence | Evidence\n"
-                "5. **Static Analysis Gaps** — Markdown table: Issue | Why It Matters | Confidence | Suggested Refinement; "
-                "followed by overall confidence and coverage stats\n"
-                "6. **Runtime Inference Gaps** — Markdown table: Issue | Why It Matters | Confidence | Suggested Refinement; "
-                "followed by remediation notes and runtime confidence notes as bullet lists\n\n"
-                "Formatting rules:\n"
-                "- Use ## for top-level sections, ### for subsections\n"
-                "- Use Markdown tables, bullet lists, and **bold** for key terms\n"
-                "- Output ONLY the Markdown — no JSON, no code fences wrapping JSON, no explanatory text before or after"
-            )
-            user_prompt = _extract_reverse_eng_sections(full_payload)
-
-        logger.debug(
-            "LLM prompt prepared | step_id=%s mode=%s user_prompt_chars=%s",
-            step_id,
-            mode,
-            len(user_prompt),
-        )
+        user_prompt = _extract_reverse_eng_sections(full_payload)
 
         markdown = await llm_client.complete(
             messages=[
@@ -965,41 +673,56 @@ async def _llm_enhance_reverse_viz(
         )
 
         if not markdown or not markdown.strip():
-            logger.warning("LLM returned empty markdown for reverse-engineering step %s; saving fallback markdown", step_id)
-            markdown = _resolve_fallback_markdown(full_payload)
+            logger.warning("LLM returned empty markdown for reverse-engineering step %s", step_id)
+            return
 
-        logger.debug(
-            "LLM markdown generated | step_id=%s markdown_chars=%s",
-            step_id,
-            len(markdown),
+        # Resolve source fields — new format uses nested `source` object
+        source_obj = full_payload.get("source") or {}
+        repo_url = source_obj.get("repoUrl") or full_payload.get("repoUrl") or ""
+        branch = source_obj.get("branch") or full_payload.get("branch")
+        pat_token = source_obj.get("patToken") or full_payload.get("pat_token")
+        source_type = (
+            source_obj.get("type")
+            or full_payload.get("source_type")
+            or ("github" if "github.com" in repo_url else "gitlab")
         )
+        metadata = {
+            "source_type": source_type,
+            "repo_id": full_payload.get("repo_id"),
+            "branch": branch,
+            "repoUrl": repo_url,
+            "runId": full_payload.get("runId"),
+        }
 
-        _persist_markdown(markdown, full_payload)
-        logger.info(
-            "Reverse-engineering LLM markdown saved | step_id=%s journey_id=%s message_id=%s",
-            step_id,
-            journey_id,
-            message_id,
-        )
+        # Strip PAT from full_response before persisting
+        full_response = {k: v for k, v in full_payload.items() if k not in ("pat_token",)}
+        if isinstance(full_response.get("source"), dict):
+            src = dict(full_response["source"])
+            src.pop("patToken", None)
+            full_response["source"] = src
+        # Redact PATs embedded in git-clone URLs inside error/message strings
+        full_response = _redact_errors_in_payload(full_response)
+
+        with Session(engine) as db:
+            vis_service = VisualizationService(db)
+            vis_service.store_visual_output(
+                step_id=step_id,
+                message_id=message_id,
+                visualization_output={"visualization_output": markdown.strip()},
+                visualization_type="markdown",
+                raw_output={
+                    "reverse_metadata": metadata,
+                    "full_response": full_response,
+                    "client_version": 0,
+                    "pat_token": pat_token,
+                },
+                journey_id=journey_id,
+            )
+        logger.info("Reverse-engineering LLM markdown saved for step %s", step_id)
     except Exception as exc:
         logger.error(
             "LLM enhancement failed for reverse-engineering step %s: %s", step_id, exc, exc_info=True
         )
-        try:
-            fallback_markdown = _resolve_fallback_markdown(full_payload)
-            _persist_markdown(fallback_markdown, full_payload)
-            logger.info(
-                "Fallback markdown saved after LLM failure | step_id=%s journey_id=%s message_id=%s",
-                step_id,
-                journey_id,
-                message_id,
-            )
-        except Exception:
-            logger.error(
-                "Fallback markdown persistence also failed | step_id=%s",
-                step_id,
-                exc_info=True,
-            )
 
 
 
@@ -1018,14 +741,6 @@ async def save_visualization_for_step(
     """
     visualization_saved = False
     uuid_step = None
-
-    logger.info(
-        "save_visualization_for_step called | message_id=%s project_id=%s chat_id=%s event_step_id=%s",
-        message_id,
-        project_id,
-        chat_id,
-        _truncate_for_log(event_data.get("step_id")),
-    )
 
     try:
         with Session(engine) as session:
@@ -1084,15 +799,6 @@ async def save_visualization_for_step(
                         logger.debug("Found JourneyDraft by project_id %s", project_id)
                 except Exception:
                     logger.debug("Failed to lookup JourneyDraft by project_id", exc_info=True)
-
-            if journey is None:
-                logger.warning(
-                    "No JourneyDraft resolved | message_id=%s project_id=%s journey_id_in=%s chat_id_in=%s",
-                    message_id,
-                    project_id,
-                    _truncate_for_log(journey_id_in),
-                    _truncate_for_log(chat_id_in),
-                )
 
             journey_id_val = None
             flow_json = None
@@ -1159,12 +865,6 @@ async def save_visualization_for_step(
                 except Exception:
                     uuid_step = None
 
-            logger.debug(
-                "Step resolution completed | event_step_id=%s resolved_step_uuid=%s",
-                _truncate_for_log(event_step_id),
-                uuid_step,
-            )
-
             # Validate/normalize message id if present
             message_uuid = None
             if message_id:
@@ -1189,14 +889,6 @@ async def save_visualization_for_step(
                 )
                 image_url = normalize_image_url(image_url)
 
-                logger.debug(
-                    "Visualization payload normalized | step_uuid=%s html=%s markdown=%s image_url=%s",
-                    uuid_step,
-                    bool(html_output),
-                    bool(md_output),
-                    bool(image_url),
-                )
-
                 if uuid_step is not None:
                     _raw_step_output = event_data.get("step_output") or event_data.get("output")
 
@@ -1206,21 +898,9 @@ async def save_visualization_for_step(
                         try:
                             _parsed_step_output = json.loads(_raw_step_output)
                         except Exception:
-                            logger.debug(
-                                "Step output is non-JSON string | step_uuid=%s output_chars=%s",
-                                uuid_step,
-                                len(_raw_step_output),
-                            )
                             pass
                     elif isinstance(_raw_step_output, dict):
                         _parsed_step_output = _raw_step_output
-
-                    logger.debug(
-                        "Step output parsing completed | step_uuid=%s parsed=%s parsed_type=%s",
-                        uuid_step,
-                        _parsed_step_output is not None,
-                        type(_parsed_step_output).__name__ if _parsed_step_output is not None else None,
-                    )
 
                     _reverse_viz = (
                         extract_reverse_engineering_visualization(_parsed_step_output)
@@ -1229,12 +909,6 @@ async def save_visualization_for_step(
                     )
                     if _reverse_viz is not None:
                         _full_payload = _reverse_viz.pop("_full_payload", {})
-                        logger.info(
-                            "Reverse-engineering payload detected | step_uuid=%s mode=%s status=%s",
-                            uuid_step,
-                            _full_payload.get("mode"),
-                            _full_payload.get("status"),
-                        )
 
                         # Save source-code row immediately (no LLM needed) so the
                         # code-editor component is available as soon as the step completes.
@@ -1247,11 +921,6 @@ async def save_visualization_for_step(
                                 raw_output=_sc_viz["raw_output"],
                                 step_id=uuid_step,
                                 journey_id=journey_id_val,
-                            )
-                            logger.info(
-                                "Source-code visualization saved for reverse payload | step_uuid=%s message_id=%s",
-                                uuid_step,
-                                message_uuid,
                             )
 
                         _run_status = (_full_payload.get("status") or "").strip().lower()
@@ -1297,30 +966,17 @@ async def save_visualization_for_step(
                                     },
                                     journey_id=journey_id_val,
                                 )
-                            logger.info(
-                                "Failure markdown saved for reverse-engineering run | step_uuid=%s message_id=%s",
-                                uuid_step,
-                                message_uuid,
-                            )
                         else:
                             # Await LLM — blocks here until markdown visualization is saved.
                             # The caller emits the step-completed SSE only after we return,
                             # so the FE never sees the step as done before both rows exist.
-                            logger.info(
-                                "Invoking LLM markdown enhancement | step_uuid=%s mode=%s",
-                                uuid_step,
-                                _full_payload.get("mode"),
-                            )
                             await _llm_enhance_reverse_viz(uuid_step, journey_id_val, _full_payload, message_uuid)
 
                         visualization_saved = True
 
                     # --- Source-code build result detection ---
                     elif _parsed_step_output is not None:
-                        _source_code_viz = (
-                            extract_reverse_source_code_visualization(_parsed_step_output)
-                            or extract_source_code_visualization(_parsed_step_output)
-                        )
+                        _source_code_viz = extract_source_code_visualization(_parsed_step_output)
                     else:
                         _source_code_viz = None
 
@@ -1332,11 +988,6 @@ async def save_visualization_for_step(
                             raw_output=_source_code_viz["raw_output"],
                             step_id=uuid_step,
                             journey_id=journey_id_val,
-                        )
-                        logger.info(
-                            "Source-code visualization saved | step_uuid=%s message_id=%s",
-                            uuid_step,
-                            message_uuid,
                         )
                         visualization_saved = True
                     elif _reverse_viz is None:
@@ -1355,11 +1006,6 @@ async def save_visualization_for_step(
                                 raw_output=_app_url_viz["raw_output"],
                                 step_id=uuid_step,
                                 journey_id=journey_id_val,
-                            )
-                            logger.info(
-                                "App-url visualization saved | step_uuid=%s message_id=%s",
-                                uuid_step,
-                                message_uuid,
                             )
                             visualization_saved = True
                         else:
@@ -1411,12 +1057,6 @@ async def save_visualization_for_step(
                                     step_id=uuid_step,
                                     journey_id=journey_id_val,
                                 )
-                                logger.info(
-                                    "Markdown visualization saved | step_uuid=%s message_id=%s chars=%s",
-                                    uuid_step,
-                                    message_uuid,
-                                    len(md_output) if isinstance(md_output, str) else 0,
-                                )
                                 visualization_saved = True
                             elif html_output:
                                 vis_service.store_visual_output(
@@ -1427,145 +1067,12 @@ async def save_visualization_for_step(
                                     step_id=uuid_step,
                                     journey_id=journey_id_val,
                                 )
-                                logger.info(
-                                    "HTML visualization saved | step_uuid=%s message_id=%s chars=%s",
-                                    uuid_step,
-                                    message_uuid,
-                                    len(html_output) if isinstance(html_output, str) else 0,
-                                )
                                 visualization_saved = True
                 else:
                     logger.debug("No step UUID resolved for event step_id=%s; skipping visualization persist", event_step_id)
-
-        logger.info(
-            "save_visualization_for_step completed | saved=%s step_uuid=%s",
-            visualization_saved,
-            uuid_step,
-        )
 
     except Exception as e:
         logger.error("Failed to save visualization for project %s: %s", project_id, e, exc_info=True)
         raise
 
     return visualization_saved, uuid_step
-
-
-# ---------------------------------------------------------------------------
-# Reconnect-stream idempotency helpers
-# ---------------------------------------------------------------------------
-
-def resolve_reconnect_step_uuid(canvas_journey_id: str, event_step_id: str) -> UUID | None:
-    """Resolve the Canvas step UUID from the latest journey draft for a given IH step_id.
-
-    Matches by exact ``step_id`` string equality first, then falls back to numeric index
-    comparison extracted from *event_step_id* (e.g. ``"step_1"`` → index ``1``).
-    Returns ``None`` when the step cannot be found or an error occurs.
-    """
-    try:
-        j_uuid = UUID(canvas_journey_id)
-        with Session(engine) as _s:
-            draft = _s.exec(
-                select(JourneyDraft)
-                .where(JourneyDraft.journey_id == j_uuid)
-                .order_by(desc(JourneyDraft.updated_at))
-            ).first()
-            if not draft:
-                return None
-            flow = draft.flow_json or {}
-            if isinstance(flow, str):
-                flow = json.loads(flow)
-            _num: int | None = None
-            _m = re.search(r"(\d+)", str(event_step_id))
-            if _m:
-                _num = int(_m.group(1))
-            for _step in (flow.get("steps") or []):
-                if not isinstance(_step, dict):
-                    continue
-                _sid = str(_step.get("step_id") or "")
-                _idx = _step.get("stepIndex") if _step.get("stepIndex") is not None else _step.get("order")
-                if _sid == str(event_step_id) or (
-                    _num is not None and _idx is not None and int(_idx) == _num
-                ):
-                    try:
-                        return UUID(str(_step["id"]))
-                    except Exception:
-                        return None
-    except Exception:
-        logger.debug("[reconnect] resolve_reconnect_step_uuid failed", exc_info=True)
-    return None
-
-
-def reconnect_log_if_missing(canvas_journey_id: str, **kwargs) -> str:
-    """Idempotent ``log_conversation_message`` for the reconnect stream.
-
-    Extracts *step_id* from ``raw_message`` (which is ``json.dumps(event_data)``),
-    resolves the step UUID, and returns the existing ``message_id`` when the
-    corresponding visualization row already carries one.  This prevents duplicate
-    chat-history rows across reconnects while still logging messages for steps that
-    have not yet been recorded.
-    """
-    step_uuid: UUID | None = None
-    try:
-        raw = kwargs.get("raw_message") or ""
-        event_parsed = json.loads(raw)
-        event_step_id = event_parsed.get("step_id")
-        if event_step_id:
-            step_uuid = resolve_reconnect_step_uuid(canvas_journey_id, str(event_step_id))
-    except Exception:
-        pass
-
-    if step_uuid is not None:
-        try:
-            with Session(engine) as _vs:
-                existing = VisualizationService(_vs).get_latest_visualization_by_step_id(step_uuid)
-                if existing is not None:
-                    existing_msg_id = getattr(existing.get("visualization"), "message_id", None)
-                    if existing_msg_id is not None:
-                        logger.debug(
-                            "[reconnect] Conversation message already logged for step_uuid=%s (message_id=%s) — skipping",
-                            step_uuid,
-                            existing_msg_id,
-                        )
-                        return existing_msg_id
-        except Exception:
-            logger.debug("[reconnect] message_id existence check failed; proceeding with log", exc_info=True)
-
-    return _base_log_conversation_message(**kwargs)
-
-
-async def reconnect_save_viz_if_missing(
-    canvas_journey_id: str,
-    message_id: str | None,
-    project_id: object,
-    event_data: dict,
-    chat_id: str | None = None,
-) -> Tuple[bool, UUID | None]:
-    """Idempotent ``save_visualization_for_step`` for the reconnect stream.
-
-    Resolves the step UUID and skips persisting when a visualization row already exists,
-    preventing duplicate rows when replaying an already-completed execution.
-    """
-    step_uuid_to_check: UUID | None = None
-    event_step_id = event_data.get("step_id")
-    if event_step_id:
-        step_uuid_to_check = resolve_reconnect_step_uuid(canvas_journey_id, str(event_step_id))
-
-    if step_uuid_to_check is not None:
-        try:
-            with Session(engine) as _vs:
-                existing = VisualizationService(_vs).get_latest_visualization_by_step_id(step_uuid_to_check)
-                if existing is not None:
-                    logger.debug(
-                        "[reconnect] Visualization already exists for step_uuid=%s — skipping persist",
-                        step_uuid_to_check,
-                    )
-                    return False, step_uuid_to_check
-        except Exception:
-            logger.debug("[reconnect] Existence check failed; proceeding with save", exc_info=True)
-
-    return await save_visualization_for_step(
-        message_id=message_id,
-        project_id=project_id,
-        event_data=event_data,
-        chat_id=chat_id,
-    )

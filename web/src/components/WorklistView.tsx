@@ -411,19 +411,18 @@ export default function WorklistView() {
       }
      
       // 3) Navigate to playground with new chat id
-      navigate(`/playground/${chatId}`, {
-        state: {
-          sessionId: chatId,
-          journey_ids: item.journey_ids ? [item.journey_ids] : [],
-          project_id: item.projectId,
-          projectId: item.projectId,
-          task_id: item.task_id,
-          step_id: item.step_id,
-          step_name: item.stepTask,
-          isViewTask: true,
-          chatInitiator: 'journey-page',
-        },
-      });
+     navigate(`/playground/${chatId}`, {
+      state: {
+        sessionId: chatId,
+        journey_ids: item.journey_ids ?? [],
+        project_id: item.projectId,
+        projectId: item.projectId,
+        task_id: item.task_id,
+        step_id: item.step_id,
+        step_name: item.stepTask,
+        isViewTask: true,
+      },
+    });
     } catch (err) {
       console.error('Failed to create/link chat session:', err);
       setToastMessage({ title: 'Unable to open session. Please try again', visible: true });
