@@ -1022,6 +1022,14 @@ const Sidebar: React.FC<SidebarProps> = ({
         }
       ).__openDashboardIntent = true;
 
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent("open-dashboard", {
+            detail: { tabId: `dashboard-${Date.now()}` },
+          }),
+        );
+      }
+
       navigate(ROUTE_PATHS.PLAYGROUND, {
         replace: isOnPlayground,
         state: {

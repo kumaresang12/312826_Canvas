@@ -117,10 +117,18 @@ const JourneyPage: React.FC = () => {
   }, [isAgentCreationIntent]);
 
   useEffect(() => {
-    if (currentChatID) {
+    const routeDashboardIntent =
+      (location.state as { openDashboard?: boolean } | null)?.openDashboard ===
+        true ||
+      (
+        window as Window & {
+          __openDashboardIntent?: boolean;
+        }
+      ).__openDashboardIntent === true;
+    if (currentChatID && !routeDashboardIntent) {
       dashboardModeRef.current = false;
     }
-  }, [currentChatID]);
+  }, [currentChatID, location.state]);
 
   useEffect(() => {
     createChatSessionRef.current = createChatSession;
@@ -239,6 +247,14 @@ const JourneyPage: React.FC = () => {
         ? state!.amsChatSessionId!.trim()
         : null;
 
+    const isDashboardOpenIntent =
+      state?.openDashboard === true ||
+      (
+        window as Window & {
+          __openDashboardIntent?: boolean;
+        }
+      ).__openDashboardIntent === true;
+
     const savedActiveChatTab = sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
     const savedUiTabKind =
       savedActiveChatTab?.startsWith("ui:") ? savedActiveChatTab.slice(3) : null;
@@ -264,6 +280,14 @@ const JourneyPage: React.FC = () => {
       amsSessionIdForBootstrap ||
       null;
     const initKey = requestedSessionId || (reloadWithDashboardOnly ? "__dashboard__" : "__create__");
+
+    if (isDashboardOpenIntent) {
+      dashboardModeRef.current = true;
+      playgroundShellMountedRef.current = true;
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
 
     const pendingTabBarSession = pendingTabBarSessionRef.current;
     if (pendingTabBarSession && currentChatID === pendingTabBarSession) {

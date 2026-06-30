@@ -1174,13 +1174,6 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    const currentActiveTab = docTabsRef.current.find(
-      (tab) => tab.id === activeDocTabIdRef.current,
-    );
-    if (currentActiveTab?.chatSessionId && !currentActiveTab.isDashboard) {
-      return;
-    }
-
     const handledKey = `${location.key}:openDashboard`;
     if (handledDashboardLocationKeyRef.current === handledKey) {
       return;
