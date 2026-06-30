@@ -35,6 +35,7 @@ import {
   CANVAS_PROJECT_CONFIG_KEY,
   getBootstrapChatIdFromPersistence,
   restorePlaygroundTabsFromStorage,
+  clearPlaygroundShellIntentGlobals,
   toPersistedActiveTabKey,
   toPersistedTabEntry,
   useConversationTitleByChatStore,
@@ -310,7 +311,6 @@ const Canvas: React.FC<CanvasProps> = ({
   const defaultTitle = sessionTitle || "New tab";
   const isCanvasWorkspaceFlow = useFlowKindStore((s) => s.isCanvasWorkspace);
   const hasCanvasViews = useCanvasStore((s) => s.views.length > 0);
-  const isCanvasWorkspace = isCanvasWorkspaceFlow || hasCanvasViews;
 
   const [initialTabState] = useState(() => {
     const routeState = (
@@ -666,6 +666,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const effectiveJourneyContextChatSessionId =
     activeDocTabChatSessionId ??
     (isPendingBindingActiveTab ? undefined : activeChatSessionId);
+  const isCanvasWorkspace =
+    effectiveJourneyContextChatSessionId != null &&
+    (isCanvasWorkspaceFlow || hasCanvasViews);
   const activeDocTabSessionSnapshot = effectiveJourneyContextChatSessionId
     ? getCachedSessionSnapshot(effectiveJourneyContextChatSessionId)
     : null;
@@ -1168,6 +1171,13 @@ const Canvas: React.FC<CanvasProps> = ({
       ).__openDashboardIntent === true;
 
     if (!shouldOpenDashboard) {
+      return;
+    }
+
+    const currentActiveTab = docTabsRef.current.find(
+      (tab) => tab.id === activeDocTabIdRef.current,
+    );
+    if (currentActiveTab?.chatSessionId && !currentActiveTab.isDashboard) {
       return;
     }
 
@@ -3113,6 +3123,10 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleSelectDocTab = (tabId: string) => {
     setActiveDocTabId(tabId);
     const selectedTab = docTabs.find((tab) => tab.id === tabId);
+
+    if (selectedTab && !selectedTab.isDashboard) {
+      clearPlaygroundShellIntentGlobals();
+    }
 
     const mcpTabId =
       selectedTab?.isMcpCanvas === true && selectedTab.id.startsWith("mcp-doc-")

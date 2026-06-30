@@ -1,5 +1,5 @@
 import { EllipseLoader, Typography } from "@reinvention-ai/canvas-core";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useCreateChatSession } from "../api/session-api";
@@ -14,6 +14,7 @@ import {
   readPersistedTabsFromStorage,
   getBootstrapChatIdFromPersistence,
   isDashboardOnlyReload,
+  stripPlaygroundShellIntents,
 } from "../stores/canvasSessionStore";
 
 /**
@@ -52,7 +53,11 @@ const JourneyPage: React.FC = () => {
     () => playgroundBootstrap.chatId,
   );
   const persistedTabs = useCanvasSessionStore((s) => s.persistedTabs);
-  const playgroundChatSessions = getChatIdsFromPersistedTabs(persistedTabs);
+  const playgroundChatSessions = useMemo(() => {
+    const fromStorage = getChatIdsFromPersistedTabs(readPersistedTabsFromStorage());
+    const fromStore = getChatIdsFromPersistedTabs(persistedTabs);
+    return Array.from(new Set([...fromStorage, ...fromStore]));
+  }, [persistedTabs]);
   const addPersistedTab = useCanvasSessionStore((s) => s.addPersistedTab);
   const removePersistedTab = useCanvasSessionStore((s) => s.removePersistedTab);
   const [isPageLoading, setIsPageLoading] = useState(
@@ -133,7 +138,11 @@ const JourneyPage: React.FC = () => {
     const isUiTab = activeChatTabKey?.startsWith("ui:") ?? false;
     const hasValidActiveChatTabKey =
       activeChatTabKey != null &&
-      (isUiTab ? storedTabs.length > 0 : storedChatIds.includes(activeChatTabKey));
+      (isUiTab
+        ? storedTabs.length > 0
+        : activeChatTabKey.startsWith("ams:")
+          ? storedTabs.includes(activeChatTabKey)
+          : storedChatIds.includes(activeChatTabKey));
     if (!hasValidActiveChatTabKey) {
       sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
     }
@@ -192,7 +201,9 @@ const JourneyPage: React.FC = () => {
     if (!chatId) return;
     pendingTabBarSessionRef.current = chatId;
     setCurrentChatID(chatId);
-    const prevState = (locationStateRef.current ?? {}) as Record<string, unknown>;
+    const prevState = stripPlaygroundShellIntents(
+      (locationStateRef.current ?? {}) as Record<string, unknown>,
+    );
     navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
       replace: true,
       state: {
@@ -237,7 +248,9 @@ const JourneyPage: React.FC = () => {
       readPersistedTabsFromStorage().some((e) => e === "ui:dashboard");
     const savedChatSessionId =
       !currentChatID && savedActiveChatTab && !savedActiveChatTab.startsWith("ui:")
-        ? savedActiveChatTab
+        ? savedActiveChatTab.startsWith("ams:")
+          ? savedActiveChatTab.slice(4)
+          : savedActiveChatTab
         : null;
     const storedChatIds = getChatIdsFromPersistedTabs(readPersistedTabsFromStorage());
     const bootstrapChatFromReload =

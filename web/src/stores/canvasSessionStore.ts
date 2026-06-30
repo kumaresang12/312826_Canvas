@@ -197,9 +197,34 @@ export const useCanvasSessionStore = create<CanvasSessionStore>()(
   ),
 );
 
-/** Extract chat session IDs from persistedTabs in order */
+/** Extract chat session IDs from persistedTabs in order (chat + AMS tabs). */
 export const getChatIdsFromPersistedTabs = (tabs: string[]): string[] =>
-  tabs.filter((e) => e.startsWith('chat:')).map((e) => e.slice(5));
+  tabs.flatMap((e) => {
+    if (e.startsWith('chat:')) return [e.slice(5)];
+    if (e.startsWith('ams:')) return [e.slice(4)];
+    return [];
+  });
+
+/** Remove one-shot shell navigation intents so they do not replay on tab switches. */
+export function stripPlaygroundShellIntents(
+  state: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  const next = { ...(state ?? {}) };
+  delete next.openDashboard;
+  delete next.openAgentCreation;
+  delete next.openAmsDashboard;
+  delete next.openAmsRemediateChat;
+  delete next.amsChatSessionId;
+  return next;
+}
+
+export function clearPlaygroundShellIntentGlobals(): void {
+  (
+    window as Window & {
+      __openDashboardIntent?: boolean;
+    }
+  ).__openDashboardIntent = false;
+}
 
 /** Extract UI tab kinds from persistedTabs in order */
 export const getUiKindsFromPersistedTabs = (tabs: string[]): string[] =>
@@ -235,6 +260,9 @@ export function shouldRestoreTabPersistence(): boolean {
   const activeKey = sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
   if (!activeKey) return false;
   if (activeKey.startsWith('ui:')) {
+    return stored.some((e) => e === activeKey);
+  }
+  if (activeKey.startsWith('ams:')) {
     return stored.some((e) => e === activeKey);
   }
   return getChatIdsFromPersistedTabs(stored).includes(activeKey);
@@ -288,6 +316,7 @@ export function readConversationTitlesFromStorage(): Record<string, string> {
 export function getBootstrapChatIdFromPersistence(): string | null {
   if (!shouldRestoreTabPersistence()) return null;
   const activeKey = readPersistedActiveTabKey();
+  if (activeKey?.startsWith('ams:')) return activeKey.slice(4);
   if (activeKey && !activeKey.startsWith('ui:')) return activeKey;
   const ids = getChatIdsFromPersistedTabs(readPersistedTabsFromStorage());
   return ids[0] ?? null;
@@ -314,6 +343,9 @@ export type RestoredPlaygroundTab = {
   isFavorites?: boolean;
   isAgents?: boolean;
   isDashboard?: boolean;
+  isAmsDashboard?: boolean;
+  amsInitialChatSessionId?: string;
+  amsForceAskAi?: boolean;
 };
 
 const UI_TAB_SPECS: Record<string, Omit<RestoredPlaygroundTab, 'id'>> = {
@@ -354,6 +386,19 @@ function buildTabsFromEntries(
         title: title || defaultTitle,
         chatSessionId: id,
       });
+    } else if (entry.startsWith('ams:')) {
+      const id = entry.slice(4);
+      if (!id || seenChatIds.has(id)) continue;
+      seenChatIds.add(id);
+      const title = titleByChatId[id]?.trim();
+      tabs.push({
+        id: `ams-dashboard-${id}`,
+        title: title ? `AMS - ${title}` : 'AMS Dashboard',
+        isAmsDashboard: true,
+        chatSessionId: id,
+        amsInitialChatSessionId: id,
+        amsForceAskAi: true,
+      });
     } else if (entry.startsWith('ui:')) {
       const kind = entry.slice(3);
       const spec = UI_TAB_SPECS[kind];
@@ -387,6 +432,11 @@ function resolveActiveTabId(
   if (savedActive.startsWith('ui:')) {
     const restoredId = `restored-${savedActive.slice(3)}`;
     if (tabs.some((t) => t.id === restoredId)) return restoredId;
+    return tabs[0]?.id ?? 'default';
+  }
+  if (savedActive.startsWith('ams:')) {
+    const amsTabId = `ams-dashboard-${savedActive.slice(4)}`;
+    if (tabs.some((t) => t.id === amsTabId)) return amsTabId;
     return tabs[0]?.id ?? 'default';
   }
   const chatTabId = chatTabIdForSession(savedActive);
@@ -445,6 +495,9 @@ export function toPersistedTabEntry(tab: {
   isFavorites?: boolean;
   isAgents?: boolean;
 }): string | null {
+  if (tab.isAmsDashboard && tab.chatSessionId) {
+    return `ams:${tab.chatSessionId}`;
+  }
   if (
     tab.chatSessionId &&
     !tab.isMcpCanvas &&
@@ -482,6 +535,9 @@ export function toPersistedActiveTabKey(tab: {
   isFavorites?: boolean;
   isAgents?: boolean;
 }): string | null {
+  if (tab.isAmsDashboard && tab.chatSessionId) {
+    return `ams:${tab.chatSessionId}`;
+  }
   if (
     tab.chatSessionId &&
     !tab.isMcpCanvas &&

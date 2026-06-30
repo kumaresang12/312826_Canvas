@@ -38,6 +38,8 @@ import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore";
 import { useDraftStreamStore } from "../stores/useDraftStreamStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
+import { useCanvasStore } from "../stores/useCanvasStore";
+import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useTabUiStore } from "../stores/useTabUiStore";
 import { CUSTOM_MESSAGE_EVENT_NAME } from "../utils/customMessageUtils";
@@ -739,6 +741,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     if (!currentChatIDState) return;
     ensureTabContent(currentChatIDState);
     isRestoringCanvasRef.current = true;
+
+    useCanvasStore.getState().reset();
+    const tabSnapshot = getTabSessionSnapshot(currentChatIDState);
+    if (tabSnapshot?.flowName) {
+      useFlowKindStore.getState().setFlowName(tabSnapshot.flowName);
+    } else {
+      useFlowKindStore.getState().reset();
+    }
+
     const restored = getCanvasDocument(currentChatIDState);
     // Always unfreeze on chat switch so a previously frozen journey does not block
     // rehydration of the newly active chat's canvas.
@@ -763,6 +774,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
     ensureTabContent,
     getCanvasDocument,
+    getTabSessionSnapshot,
     setStrategyFlowDocument,
     setDocumentFreeze,
     setActiveRuntimeChatId,

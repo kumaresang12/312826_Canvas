@@ -31,6 +31,8 @@ export {
   restorePlaygroundTabsFromStorage,
   toPersistedTabEntry,
   toPersistedActiveTabKey,
+  stripPlaygroundShellIntents,
+  clearPlaygroundShellIntentGlobals,
 } from './canvasSessionStore';
 export type { CanvasSessionStore, RestoredPlaygroundTab } from './canvasSessionStore';
 
