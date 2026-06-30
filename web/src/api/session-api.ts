@@ -2142,28 +2142,25 @@ export function useRemoveChatHistoryProjectContext() {
   );
 }
 
+
 /**
- * Get the persisted chat-history boundary message ID for a project/chat pair.
- * GET /v1/projects/{project_id}/context/chat-boundary/{chat_id}
- * Returns null when no boundary has been saved (404).
+ * Delete a project context by context_id.
+ * DELETE /v1/projects/{project_id}/context/{context_id}
  */
-export function useGetChatHistoryBoundary() {
+export function useDeleteProjectContext() {
   const { user } = useAuth();
 
   return useCallback(
-    async (
-      projectId: string,
-      chatId: string,
-    ): Promise<{ boundary_message_id: string; context_id: string } | null> => {
+    async (projectId: string, contextId: string): Promise<void> => {
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
       }
 
       const response = await authFetch(
-        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/chat-boundary/${encodeURIComponent(chatId)}`,
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/context/${encodeURIComponent(contextId)}`,
         {
-          method: "GET",
+          method: "DELETE",
           headers: {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
@@ -2172,19 +2169,27 @@ export function useGetChatHistoryBoundary() {
       );
 
       if (response.status === 404) {
-        return null;
+        return;
       }
 
       if (!response.ok) {
-        // Non-404 errors are silently ignored so callers can treat them as "no boundary".
-        return null;
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
       }
-
-      return response.json();
     },
     [user],
   );
 }
+
 
 /**
  * Create a new project.
@@ -2463,6 +2468,49 @@ export interface ProjectAgentSelectionPolicyOption {
   key: string;
   value: string;
   description: string;
+}
+
+export interface ProjectRoleOption {
+  role_id: number;
+  role_name: string;
+  description: string;
+}
+
+/**
+ * Fetch available project roles for team member role dropdowns.
+ * GET /v1/projects/roles
+ */
+export function useGetProjectRoles() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ProjectRoleOption[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      // BFF auth: backend validates cookie-backed session.
+    }
+
+    const response = await authFetch(`${API_BASE_URL}/v1/projects/roles`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ProjectRoleOption[] = await response.json();
+    return data;
+  }, [user]);
 }
 
 /**
@@ -2839,6 +2887,7 @@ export interface ChatSessionHistoryMessage {
 
 export interface ChatSessionHistoryResponse {
   messages: ChatSessionHistoryMessage[];
+  boundary_message_id?: string | null;
 }
 
 /**
@@ -3093,6 +3142,52 @@ export function usePostCustomChatMessage() {
   );
 }
 
+/**
+ * Add a custom assistant message to conversation history.
+ * POST /v1/chat-sessions/{chat_id}/custom-assistant with body { "message": "..." }.
+ * Saved with role "Assistant" so it persists and rehydrates as an assistant bubble.
+ */
+export function usePostCustomAssistantMessage() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      chatId: string,
+      message: string,
+    ): Promise<CustomChatMessageResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/custom-assistant`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ message }),
+        },
+      );
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+      const data: CustomChatMessageResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
 export interface GetProjectTeamMember {
   /** Keycloak / user id (preferred on round-trip). */
   id?: string;
@@ -3102,6 +3197,23 @@ export interface GetProjectTeamMember {
   last_name: string;
   role?: string | null;
   email?: string | null;
+}
+
+export interface ProjectCapabilities {
+  can_view?: boolean;
+  can_edit?: boolean;
+  can_manage_members?: boolean;
+  can_archive?: boolean;
+  can_delete?: boolean;
+  can_restore?: boolean;
+  can_create_session?: boolean;
+  can_create_journey?: boolean;
+  can_view_all_journeys?: boolean;
+}
+
+export interface ProjectPermissionsBlock {
+  role: string;
+  capabilities: ProjectCapabilities;
 }
 
 export interface GetProjectResponse {
@@ -3128,6 +3240,7 @@ export interface GetProjectResponse {
   created_at?: string | null;
   updated_at?: string | null;
   deleted_at?: string | null;
+  permissions?: ProjectPermissionsBlock | null;
   external_config?: {
     itsm?: {
       github_url?: string | null;
@@ -4156,6 +4269,7 @@ export function useGetJourneyDetails() {
 export interface JourneyExecutionTimingResponse {
   journey_id: string;
   status?: string | null;
+  execution_source?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
   execution_started_at?: string | null;
@@ -4210,6 +4324,44 @@ export function useGetJourneyExecutionTiming() {
       }
 
       return (await response.json()) as JourneyExecutionTimingResponse;
+    },
+    [user],
+  );
+}
+
+/** POST /v1/journeys/{journey_id}/stream/reconnect */
+export async function reconnectJourneyStream(
+  journeyId: string,
+  source: "canvas" | "chat_panel",
+  signal?: AbortSignal,
+): Promise<Response> {
+  return authFetch(
+    `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/stream/reconnect`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "text/event-stream",
+        "Content-Type": "application/json",
+      },
+      credentials: "include",
+      body: JSON.stringify({ source }),
+      signal,
+    },
+  );
+}
+
+export function useReconnectJourneyStream() {
+  const { user } = useAuth();
+  return useCallback(
+    (
+      journeyId: string,
+      source: "canvas" | "chat_panel",
+      signal?: AbortSignal,
+    ) => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return reconnectJourneyStream(journeyId, source, signal);
     },
     [user],
   );
@@ -5056,19 +5208,15 @@ export interface JourneyTemplatesResponse {
   applied_filters?: Record<string, unknown>;
 }
 
-export interface BuyerPersonaTemplateFilter {
-  group: string;
-  cxoLevels?: string[];
-  vpLevels?: string[];
-}
-
 export interface FetchJourneyTemplatesParams {
   templateType?: "journey" | "prompt";
   page?: number;
   pageSize?: number;
   roles?: string[];
   industries?: string[];
-  buyerPersonas?: BuyerPersonaTemplateFilter[];
+  buyerPersonaGroup?: string[];
+  cxoLevel?: string[];
+  vpLevel?: string[];
   description?: string;
 }
 
@@ -5099,17 +5247,16 @@ export async function fetchJourneyTemplates(
       searchParams.append("industry", industry),
     );
   }
-  if (params?.buyerPersonas && params.buyerPersonas.length > 0) {
-    params.buyerPersonas.forEach((persona) =>
-      searchParams.append(
-        "buyer_persona",
-        JSON.stringify({
-          group: persona.group,
-          cxo_level: persona.cxoLevels || [],
-          vp_level: persona.vpLevels || [],
-        }),
-      ),
+  if (params?.buyerPersonaGroup && params.buyerPersonaGroup.length > 0) {
+    params.buyerPersonaGroup.forEach((group) =>
+      searchParams.append("buyer_persona_group", group),
     );
+  }
+  if (params?.cxoLevel && params.cxoLevel.length > 0) {
+    params.cxoLevel.forEach((value) => searchParams.append("cxo_level", value));
+  }
+  if (params?.vpLevel && params.vpLevel.length > 0) {
+    params.vpLevel.forEach((value) => searchParams.append("vp_level", value));
   }
   if (params?.description) {
     searchParams.set("description", params.description);

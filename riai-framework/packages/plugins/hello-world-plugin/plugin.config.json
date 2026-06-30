@@ -1,0 +1,9 @@
+{
+  "id": "hello-world-plugin",
+  "name": "Hello World Plugin",
+  "version": "0.0.1",
+  "description": "Skeleton guest plugin demonstrating the Shell + Guest architecture pattern",
+  "icon": "👋",
+  "category": "example",
+  "author": "RIAI Team"
+}

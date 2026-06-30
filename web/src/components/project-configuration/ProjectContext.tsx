@@ -82,6 +82,7 @@ interface PresetContextItem {
   existingAttachments?: ProjectContextAttachmentMeta[];
   /** Files for upload when context was added via Add Context form (not added to uploadedFiles to avoid duplicate display) */
   files?: File[];
+  chatSessionId?: string | null;
 }
 
 type ContextListItem =
@@ -100,6 +101,7 @@ type ContextListItem =
       originalDescription?: string;
       existingAttachments?: ProjectContextAttachmentMeta[];
       files?: File[];
+      chatSessionId?: string | null;
     }
   | {
       key: string;
@@ -176,6 +178,7 @@ export interface ProjectContextPayloadItem {
   originalDesc?: string;
   existingAttachments?: ProjectContextAttachmentMeta[];
   dateLabel?: string;
+  chatSessionId?: string | null;
 }
 
 export interface ProjectContextAttachmentMeta {
@@ -339,6 +342,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
           originalTitle: ctx.originalName ?? ctx.name ?? "",
           originalDescription: ctx.originalDesc ?? ctx.desc ?? "",
           existingAttachments,
+          chatSessionId: ctx.chatSessionId ?? null,
         };
       },
     );
@@ -370,6 +374,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
       originalDescription: context.originalDescription,
       existingAttachments: context.existingAttachments,
       files: context.files,
+      chatSessionId: context.chatSessionId ?? null,
     }));
 
     const presetFiles = presetContexts.flatMap((c) => c.files ?? []);
@@ -494,6 +499,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
                 )
               : undefined,
           dateLabel: context.dateLabel,
+          chatSessionId:
+            context.kind === "preset" ? context.chatSessionId ?? null : null,
         }))
         .filter(
           (context) =>
@@ -1160,7 +1167,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
+        accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt,.md"
         className="hidden"
         onChange={handleFileInputChange}
         aria-label="Upload context files"
@@ -1258,7 +1265,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                   ref={addContextFileInputRef}
                   type="file"
                   multiple
-                  accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
+                  accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt,.md"
                   className="hidden"
                   onChange={handleNewContextFileInputChange}
                   aria-label="Upload context document"

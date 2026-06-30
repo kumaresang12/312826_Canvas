@@ -8,10 +8,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "pnpm --filter @reinvention-ai/canvas-web dev",
-    "build": "pnpm run build:core && pnpm run build:web",
+    "build": "pnpm run build:core",
     "build:core": "pnpm --filter @reinvention-ai/canvas-core build",
-    "build:web": "pnpm --filter @reinvention-ai/canvas-web build",
     "build:vscode": "pnpm --filter @reinvention-ai/canvas-vscode build",
     "lint": "eslint web/src web/tests web/library vscode-fork/src",
     "test": "pnpm -r run test",

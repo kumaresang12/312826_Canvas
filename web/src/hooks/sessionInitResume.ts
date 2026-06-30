@@ -19,6 +19,22 @@ import {
   mergeHistoryChainOfThought,
 } from "./sessionHelpers";
 import type { SessionLocationState } from "./sessionRouteParams";
+import { journeyIdFromLocationState } from "./sessionRouteParams";
+
+function historyRawMessagesHaveJourneyCreated(
+  rawMessages: Array<{ system_event?: unknown }>,
+): boolean {
+  return rawMessages.some((raw) => {
+    const sysEv = raw.system_event;
+    if (!sysEv || typeof sysEv !== "object") return false;
+    return Object.values(sysEv).some(
+      (payload) =>
+        payload != null &&
+        typeof payload === "object" &&
+        (payload as Record<string, unknown>)["event"] === "journey_created",
+    );
+  });
+}
 import type { MessagePart, SessionData, SessionStatus } from "./sessionTypes";
 
 export interface SessionInitResumeContext {
@@ -242,9 +258,23 @@ export async function runResumeSession(
       mergeHistoryChainOfThought(rawMsgs, flatMessages),
     );
 
-    // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
+    // Only bind a journey when this chat actually created one in history.
+    // Do not inherit sessionResponse.journey_ids[0] for brand-new "+" tabs —
+    // that caused the previous tab's journey to appear in a blank new tab.
+    const isFreshNewTabSession =
+      locationState?.chatInitiator === "new-tab" &&
+      locationState?.sessionId === sessionIdParam;
+    const hasJourneyCreatedInHistory = historyRawMessagesHaveJourneyCreated(rawMsgs);
+    const locationJourneyId = journeyIdFromLocationState(locationState);
+    const isViewTaskIntent = locationState?.isViewTask === true;
     const resolvedJourneyId =
-      journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;
+      journeyId ??
+      locationJourneyId ??
+      (isViewTaskIntent ? sessionResponse?.journey_ids?.[0] : undefined) ??
+      (isFreshNewTabSession || !hasJourneyCreatedInHistory
+        ? undefined
+        : sessionResponse?.journey_ids?.[0]) ??
+      undefined;
     const resumedSession: SessionData = {
       sessionId: sessionIdParam,
       journeyId: resolvedJourneyId,
@@ -301,7 +331,7 @@ export async function runResumeSession(
     // the Resume banner appears in PreviewMarkdown on page reload.
     const journeyStatus = sessionResponse?.journey_status;
     const isInterrupted =
-      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed';
+      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed' || journeyStatus === 'execution_paused';
     useStepProgressStore.getState().setJourneyInterrupted(isInterrupted);
 
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.

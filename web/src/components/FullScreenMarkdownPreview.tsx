@@ -34,7 +34,16 @@ import CollaborativeMonacoEditor from "./collaboration/CollaborativeMonacoEditor
 import InviteTeamDropdown from "./InviteTeamDropdown";
 import MermaidDiagram from "./markdown/MermaidDiagram";
 import "../styles/FullScreenMarkdownPreview.scss";
+import { getMarkdownFromVisualizationResponse } from "../utils/getMarkdownFromVisualizationResponse";
 import { splitMarkdownByMermaid } from "../utils/mermaidMarkdown";
+import {
+  clearCachedCanEditResults,
+  fetchCanEditPermission,
+  getCachedCanEditPermission,
+  refreshCanEditPermission,
+  type StepCollaborator,
+  type VisualizationEditMode,
+} from "../utils/stepCollaboratorCanEditCache";
 import type {
   StrategyFlowPhase,
   StrategyFlowStep,
@@ -48,14 +57,6 @@ interface Heading {
 }
 
 type StepStatus = "completed" | "in_progress" | "error" | "default";
-type StepCollaborator = {
-  user_id?: string;
-  name?: string;
-  collab_status?: string;
-  [key: string]: unknown;
-};
-
-type VisualizationEditMode = "collab" | "non-collab" | null;
 
 interface PublishedCodeLaunchRequest {
   source: PublishedCodeSource;
@@ -86,19 +87,6 @@ const DEFAULT_RETRY_DELAY_MS = 500;
 const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
 
 const inFlightVisualizationFetchKeys = new Set<string>();
-const canEditPermissionCache = new Map<string, boolean>();
-const canManagePermissionCache = new Map<string, boolean>();
-const canEditModeCache = new Map<string, VisualizationEditMode>();
-const canEditCollaboratorsCache = new Map<string, StepCollaborator[]>();
-const canEditPermissionRequests = new Map<
-  string,
-  Promise<{
-    canEdit: boolean;
-    canManage: boolean;
-    editMode: VisualizationEditMode;
-    collaborators: StepCollaborator[];
-  }>
->();
 
 function isCollabStepAccessible(status: string | null | undefined): boolean {
   if (typeof status !== "string" || status.trim().length === 0) {
@@ -106,40 +94,6 @@ function isCollabStepAccessible(status: string | null | undefined): boolean {
   }
   const normalizedStatus = status.trim().toLowerCase();
   return normalizedStatus === "accepted" || normalizedStatus === "invited";
-}
-
-function getMarkdownFromPreviewResponse(
-  response: VisualizationApiResponse | null | undefined,
-): string {
-  if (!response || typeof response !== "object") return "";
-
-  const data = response.data as Record<string, unknown> | undefined;
-  const raw = response.raw_output as Record<string, unknown> | undefined;
-
-  const fromData =
-    (data?.visualization_output as string) ??
-    (data?.markdown as string) ??
-    (data?.content as string) ??
-    (data?.output as string);
-  if (typeof fromData === "string" && fromData.length > 0) return fromData;
-
-  const result = raw?.result as Record<string, unknown> | undefined;
-  const fromRaw =
-    (raw?.visualization_output as string) ??
-    (raw?.markdown as string) ??
-    (raw?.content as string) ??
-    (raw?.output as string) ??
-    (raw?.step_output as string) ??
-    (result?.output as string);
-  if (typeof fromRaw === "string" && fromRaw.length > 0) return fromRaw;
-
-  const fromRoot =
-    (response as Record<string, unknown>)?.visualization_output ??
-    (response as Record<string, unknown>)?.markdown ??
-    (response as Record<string, unknown>)?.content;
-  if (typeof fromRoot === "string" && fromRoot.length > 0) return fromRoot;
-
-  return "";
 }
 
 function buildPublishedCodeLaunchRequest(
@@ -246,12 +200,9 @@ function buildAppUrlLaunchRequest(
     return null;
 
   const data = response.data as Record<string, unknown> | undefined;
-  const healthCheck = String(data?.health_check ?? "")
-    .trim()
-    .toLowerCase();
   const appUrl = typeof data?.app_url === "string" ? data.app_url.trim() : "";
 
-  if (healthCheck !== "passed" || appUrl.length === 0) return null;
+  if (appUrl.length === 0) return null;
 
   return { appUrl };
 }
@@ -687,6 +638,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     StepCollaborator[]
   >([]);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
+  const prevInviteDropdownOpenRef = useRef(false);
 
   const orderedJourneySteps = useMemo(
     () =>
@@ -888,7 +840,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       stepKeyByStepId,
     );
 
-    return `${status}:${currentStepId ?? ""}`;
+    // Return only the selected step's own status — NOT the global currentStepId.
+    // currentStepId changes on every step completion, which would trigger a
+    // spurious re-fetch for the already-completed selected step on each
+    // subsequent step's completion event.
+    return status;
   }, [
     journeyDocument,
     selectedStepId,
@@ -907,19 +863,16 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     const cacheKey = canEditCacheKey;
 
     return () => {
-      canEditPermissionCache.delete(cacheKey);
-      canManagePermissionCache.delete(cacheKey);
-      canEditModeCache.delete(cacheKey);
-      canEditCollaboratorsCache.delete(cacheKey);
-      // Note: intentionally NOT deleting canEditPermissionRequests here so that
-      // in-flight requests are reused on remount (e.g. React Strict Mode double-
+      clearCachedCanEditResults(cacheKey);
+      // Note: intentionally NOT deleting in-flight can-edit requests here so that
+      // requests are reused on remount (e.g. React Strict Mode double-
       // mount or Deliverables→Journey→Deliverables tab round-trip) and the
       // can-edit API is not called twice for the same step.
     };
   }, [canEditCacheKey]);
 
   const markdownContent = useMemo(
-    () => getMarkdownFromPreviewResponse(apiMarkdown),
+    () => getMarkdownFromVisualizationResponse(apiMarkdown),
     [apiMarkdown],
   );
   const selectedVisualizationType = useMemo(() => {
@@ -1157,7 +1110,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           setSourceCodeVisualization(scViz);
           setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, mdViz);
           setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
-          const content = getMarkdownFromPreviewResponse(mdViz);
+          const content = getMarkdownFromVisualizationResponse(mdViz);
           if (!content || content.trim().length === 0) {
             setNoPreview(true);
             setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
@@ -1176,7 +1129,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
             primaryViz,
           );
           setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
-          const content = getMarkdownFromPreviewResponse(primaryViz);
+          const content = getMarkdownFromVisualizationResponse(primaryViz);
           if (
             primaryViz.visualization_type === "markdown" &&
             (!content || content.trim().length === 0)
@@ -1227,65 +1180,60 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setNoMarkdownPreviewForStep,
   ]);
 
+  const refreshStepCollaborators = useCallback(async () => {
+    if (!selectedStepUuid || !canEditCacheKey) {
+      return;
+    }
+
+    try {
+      const snapshot = await refreshCanEditPermission(
+        canEditCacheKey,
+        selectedStepUuid,
+        canEditVisualization,
+      );
+      setCanEditSelectedStep(snapshot.canEdit);
+      setCanManageSelectedStep(snapshot.canManage);
+      setSelectedStepEditMode(snapshot.editMode);
+      setStepCollaborators(snapshot.collaborators);
+    } catch {
+      setCanEditSelectedStep(false);
+      setCanManageSelectedStep(false);
+      setSelectedStepEditMode(null);
+      setStepCollaborators([]);
+    }
+  }, [canEditCacheKey, canEditVisualization, selectedStepUuid]);
+
   useEffect(() => {
     if (!selectedStepUuid || !canEditCacheKey) {
       return;
     }
 
     const cacheKey = canEditCacheKey as string;
-
-    const cachedCanEdit = canEditPermissionCache.get(cacheKey);
-    if (typeof cachedCanEdit === "boolean") {
-      setCanEditSelectedStep(cachedCanEdit);
-      setCanManageSelectedStep(canManagePermissionCache.get(cacheKey) ?? false);
-      setSelectedStepEditMode(canEditModeCache.get(cacheKey) ?? null);
-      setStepCollaborators(canEditCollaboratorsCache.get(cacheKey) ?? []);
+    const cached = getCachedCanEditPermission(cacheKey);
+    if (cached) {
+      setCanEditSelectedStep(cached.canEdit);
+      setCanManageSelectedStep(cached.canManage);
+      setSelectedStepEditMode(cached.editMode);
+      setStepCollaborators(cached.collaborators);
       return;
     }
 
     let cancelled = false;
 
-    const requestPromise =
-      canEditPermissionRequests.get(cacheKey) ??
-      canEditVisualization(selectedStepUuid).then(
-        (response) => ({
-          canEdit: Boolean(response.can_edit),
-          canManage: Boolean(response.can_manage),
-          editMode:
-            response.edit_mode === "collab" ||
-            response.edit_mode === "non-collab"
-              ? response.edit_mode
-              : null,
-          collaborators: Array.isArray(response.collaborators)
-            ? (response.collaborators as StepCollaborator[])
-            : [],
-        }),
-        () => ({
-          canEdit: false,
-          canManage: false,
-          editMode: null,
-          collaborators: [],
-        }),
-      );
-
-    canEditPermissionRequests.set(cacheKey, requestPromise);
-
-    void requestPromise
-      .then((response) => {
+    void fetchCanEditPermission(
+      cacheKey,
+      selectedStepUuid,
+      canEditVisualization,
+    )
+      .then((snapshot) => {
         if (cancelled) return;
-        canEditPermissionCache.set(cacheKey, response.canEdit);
-        canManagePermissionCache.set(cacheKey, response.canManage);
-        canEditModeCache.set(cacheKey, response.editMode);
-        canEditCollaboratorsCache.set(cacheKey, response.collaborators);
-        canEditPermissionRequests.delete(cacheKey);
-        setCanEditSelectedStep(response.canEdit);
-        setCanManageSelectedStep(response.canManage);
-        setSelectedStepEditMode(response.editMode);
-        setStepCollaborators(response.collaborators);
+        setCanEditSelectedStep(snapshot.canEdit);
+        setCanManageSelectedStep(snapshot.canManage);
+        setSelectedStepEditMode(snapshot.editMode);
+        setStepCollaborators(snapshot.collaborators);
       })
       .catch(() => {
         if (cancelled) return;
-        canEditPermissionRequests.delete(cacheKey);
         setCanEditSelectedStep(false);
         setCanManageSelectedStep(false);
         setSelectedStepEditMode(null);
@@ -1296,6 +1244,20 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       cancelled = true;
     };
   }, [canEditVisualization, selectedStepUuid, canEditCacheKey]);
+
+  useEffect(() => {
+    const opened = isInviteDropdownOpen && !prevInviteDropdownOpenRef.current;
+    prevInviteDropdownOpenRef.current = isInviteDropdownOpen;
+    if (!opened || !selectedStepUuid || !canEditCacheKey) {
+      return;
+    }
+    void refreshStepCollaborators();
+  }, [
+    isInviteDropdownOpen,
+    selectedStepUuid,
+    canEditCacheKey,
+    refreshStepCollaborators,
+  ]);
 
   // ── Collect headings after content renders ─────────────────────────────────
   // Walk every heading level (h1–h6) so deep document outlines like
@@ -1763,6 +1725,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         onClose={() => setIsInviteDropdownOpen(false)}
         triggerRef={inviteButtonRef}
         stepId={selectedStepUuid ?? undefined}
+        onInviteSent={() => {
+          void refreshStepCollaborators();
+        }}
       />
 
       {/* ── Body ────────────────────────────────────────────────────────── */}

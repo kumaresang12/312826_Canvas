@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.api.exceptions import AppException, DatabaseError
+from app.api.exceptions import AppException, DatabaseError, ForbiddenError, NotFoundError
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
     ChatCollaborationInfo,
@@ -40,6 +40,11 @@ from app.services.chat_service import (
 )
 from app.helpers.conversation_helpers import get_conversation_history_with_raw_content
 from app.services.project_service_new import get_project_context_for_ih
+from app.services.project_context_service import get_chat_history_boundary
+from app.services.project_authorization_service import (
+    ProjectAuthorizationService,
+    ProjectPermission,
+)
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
@@ -119,7 +124,6 @@ def _prepare_message_for_ih_with_optional_project_context(
         Tuple of (message_to_send, trigger_reason).
     """
     if share_project_context and project_id:
-        # Explicit request to share context — skip the first-message gate.
         trigger_reason = "share_project_context_requested"
     else:
         should_inject, trigger_reason = should_inject_project_context(
@@ -129,13 +133,6 @@ def _prepare_message_for_ih_with_optional_project_context(
         )
         if not should_inject:
             return user_message, trigger_reason
-
-    logger.info(
-        "Project context trigger matched for chat %s (reason=%s, project_id=%s)",
-        chat_id,
-        trigger_reason,
-        project_id,
-    )
 
     project_context = get_project_context_for_ih(project_id, tenant_id)
     if not project_context:
@@ -148,19 +145,10 @@ def _prepare_message_for_ih_with_optional_project_context(
         user_id=user_id,
         project_context=project_context,
     )
-    logger.debug(
-        "Logged project context for chat %s: %s",
-        chat_id,
-        json.dumps(project_context, default=str),
-    )
 
     message_to_send = _format_message_with_project_context(
         user_message,
         project_context,
-    )
-    logger.debug(
-        "Formatted message with project context for IH: %s",
-        message_to_send[:200],
     )
     return message_to_send, trigger_reason
 
@@ -185,6 +173,28 @@ async def create_chat_session_handler(
     try:
         # Extract and validate access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        # AC4 + AC7 + AC8: when linking a new session to a project, require an
+        # active project-scope membership that grants session creation. Non-members
+        # receive a 404 so the project's existence is not disclosed.
+        if payload and payload.project_id:
+            try:
+                ProjectAuthorizationService.require_permission(
+                    tenant_id=tenant_id,
+                    project_id=payload.project_id,
+                    user_id=user_id,
+                    permission=ProjectPermission.SESSION_CREATE,
+                )
+            except NotFoundError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Project not found",
+                ) from exc
+            except ForbiddenError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=exc.message,
+                ) from exc
 
         # Create new DB chat_session row with project_id as NULL and default status
         row = create_chat_session(
@@ -801,6 +811,9 @@ async def stream_chat_handler(
         project_id = chat_session.get("project_id")
         ask_mode = bool(payload.ask_mode)
 
+        # Generate a title on this request when the session has none yet
+        generate_title = not (chat_session.get("title") or "").strip()
+
         # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
         message_to_send, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
@@ -846,15 +859,14 @@ async def stream_chat_handler(
         # Build the message to persist, including CHAT_CONTEXT when new docs are present.
         message_to_log = payload.message
         if doc_context_block:
-            message_to_log = (
-                f"{payload.message}\n\n{doc_context_block}"
-                if payload.message.strip()
-                else f"Here is the document for reference. {doc_context_block}"
-            )
-            # Also append to message_to_send so IH receives it on this turn.
             message_to_send = (
                 f"{message_to_send}\n\n{doc_context_block}"
                 if message_to_send.strip()
+                else f"Here is the document for reference. {doc_context_block}"
+            )
+            message_to_log = (
+                f"{payload.message}\n\n{doc_context_block}"
+                if payload.message.strip()
                 else f"Here is the document for reference. {doc_context_block}"
             )
 
@@ -884,6 +896,7 @@ async def stream_chat_handler(
                 user_id=user_id,
                 user_message_id=user_message_id,
                 documents=chat_documents or None,
+                generate_title=generate_title,
             ),
             media_type="text/event-stream",
         )
@@ -988,7 +1001,22 @@ async def get_chat_history_handler(
             for msg in messages_data
         ]
 
-        return ConversationHistoryResponse(messages=messages)
+        # Include the chat-history context boundary if one has been set for this chat.
+        boundary_message_id: str | None = None
+        project_id_str = chat_session.get("project_id")
+        if project_id_str:
+            try:
+                boundary = get_chat_history_boundary(
+                    tenant_id=str(tenant_id),
+                    project_id=UUID(str(project_id_str)),
+                    chat_id=chat_id,
+                )
+                if boundary:
+                    boundary_message_id = boundary.get("boundary_message_id")
+            except Exception:
+                pass  # Non-fatal — icon just won't restore
+
+        return ConversationHistoryResponse(messages=messages, boundary_message_id=boundary_message_id)
 
     except HTTPException:
         # Re-raise HTTPException as-is
@@ -1076,7 +1104,58 @@ async def add_custom_message(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Adding custom message failed: {exc!s}",
         ) from exc
-    
+
+
+@router.post("/{chat_id}/custom-assistant", status_code=status.HTTP_201_CREATED)
+async def add_custom_assistant_message(
+    chat_id: UUID,
+    payload: ChatStreamRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Add a custom assistant message to the conversation history.
+
+    Same as /custom but saves with role "Assistant" so it is rehydrated
+    as an assistant bubble on page refresh.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        if not chat_session:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found",
+            )
+
+        log_conversation_message(
+            chat_id=chat_id,
+            project_id=chat_session.get("project_id"),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=payload.message,
+            raw_message=payload.message,
+            role="Assistant",
+            message_type="chat_message",
+        )
+
+        return {"status": True, "detail": "Custom assistant message added to conversation history"}
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to add custom assistant message: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Adding custom assistant message failed: {exc!s}",
+        ) from exc
 
 
 @router.put(

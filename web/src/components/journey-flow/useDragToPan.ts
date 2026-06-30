@@ -13,10 +13,17 @@ interface UseDragToPanResult {
 	overlayProps: React.HTMLAttributes<HTMLDivElement>;
 }
 
+interface UseDragToPanOptions {
+	/** Forward wheel events to the scroll container (use when handlers sit on an overlay). */
+	forwardWheel?: boolean;
+}
+
 export function useDragToPan(
 	containerRef: React.RefObject<HTMLDivElement>,
 	isEnabled: boolean,
+	options: UseDragToPanOptions = {},
 ): UseDragToPanResult {
+	const { forwardWheel = false } = options;
 	const dragStateRef = useRef<DragState | null>(null);
 	const [isDragging, setIsDragging] = useState(false);
 
@@ -93,14 +100,28 @@ export function useDragToPan(
 		[endDrag],
 	);
 
+	const onWheel = useCallback(
+		(event: React.WheelEvent<HTMLDivElement>) => {
+			if (!isEnabled || !forwardWheel || !containerRef.current) {
+				return;
+			}
+
+			containerRef.current.scrollTop += event.deltaY;
+			containerRef.current.scrollLeft += event.deltaX;
+			event.preventDefault();
+		},
+		[containerRef, forwardWheel, isEnabled],
+	);
+
 	const overlayProps = useMemo<React.HTMLAttributes<HTMLDivElement>>(
 		() => ({
 			onPointerDown,
 			onPointerMove,
 			onPointerUp,
 			onPointerCancel,
+			...(forwardWheel ? { onWheel } : {}),
 		}),
-		[onPointerCancel, onPointerDown, onPointerMove, onPointerUp],
+		[forwardWheel, onPointerCancel, onPointerDown, onPointerMove, onPointerUp, onWheel],
 	);
 
 	return {

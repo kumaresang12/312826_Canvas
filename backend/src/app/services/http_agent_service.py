@@ -247,9 +247,20 @@ from langchain_core.tools import tool
 logger = logging.getLogger(__name__)
 
 _PROVIDER = os.environ.get("WEB_SEARCH_PROVIDER", "parallel").strip().lower() or "parallel"
-_NUM_RESULTS = max(1, min(int(os.environ.get("WEB_SEARCH_NUM_RESULTS", "5")), 10))
 _TAVILY_API_KEY = os.environ.get("TAVILY_API_KEY", "")
 _PARALLEL_API_KEY = os.environ.get("PARALLEL_API_KEY", "")
+
+
+def _parse_num_results(raw: str | None) -> int:
+    try:
+        value = int(raw or "5")
+    except (TypeError, ValueError):
+        logger.warning("Invalid WEB_SEARCH_NUM_RESULTS=%r; defaulting to 5", raw)
+        value = 5
+    return max(1, min(value, 10))
+
+
+_NUM_RESULTS = _parse_num_results(os.environ.get("WEB_SEARCH_NUM_RESULTS", "5"))
 
 
 def _effective_provider() -> str:
@@ -570,12 +581,7 @@ async def execute(
 
 
 @app.get("/health")
-async def health(credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer)):
-    try:
-        token = credentials.credentials if credentials else None
-        await _validate_token_or_raise(token or "")
-    except (ValueError, JWTError) as exc:
-        raise HTTPException(status_code=401, detail=f"Unauthorized: {exc}") from exc
+async def health():
     return {"status": "healthy", "agent": "__AGENT_SLUG__"}
 
 
@@ -900,8 +906,12 @@ routes = []
 routes.extend(create_agent_card_routes(agent_card))
 routes.extend(create_jsonrpc_routes(request_handler, "/", enable_v0_3_compat=True))
 
+_PUBLIC_PATHS = {"/ping", "/.well-known/agent-card.json"}
+
 
 async def validate_token_middleware(request: Request, call_next):
+    if request.url.path in _PUBLIC_PATHS:
+        return await call_next(request)
     auth = request.headers.get("authorization", "")
     if not auth.lower().startswith("bearer "):
         return JSONResponse({"detail": "Missing bearer token"}, status_code=401)
@@ -962,6 +972,40 @@ def _find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("", 0))
         return s.getsockname()[1]
+
+
+def _python_string_fragment(value: str | None) -> str:
+    """Escape user content for safe insertion inside a double-quoted Python string literal."""
+    return json.dumps(value or "", ensure_ascii=False)[1:-1]
+
+
+def _substitute_generated_agent_metadata(
+    template: str,
+    *,
+    agent_name: str,
+    description: str,
+    agent_slug: str,
+    http_description: bool = False,
+) -> str:
+    """Substitute template placeholders with escaped metadata values.
+
+    The templates embed placeholders inside quoted literals, so this escapes
+    quotes and newlines to keep generated Python syntax valid.
+    """
+    # The HTTP template hardcodes the "Canvas agent: " prefix in the FastAPI
+    # description string, so strip it from the value if already present to
+    # avoid duplication (the fallback in _generate_build_files adds it too).
+    if http_description:
+        prefix = "Canvas agent: "
+        description_value = description[len(prefix):] if description.startswith(prefix) else description
+    else:
+        description_value = description
+    return (
+        template
+        .replace("__AGENT_NAME__", _python_string_fragment(agent_name))
+        .replace("__AGENT_SLUG__", _python_string_fragment(agent_slug))
+        .replace("__DESCRIPTION__", _python_string_fragment(description_value))
+    )
 
 
 def _generate_build_files(build_id: str, agent_id: str, payload: AgentBuildRequest, port: int) -> Path:
@@ -1046,11 +1090,12 @@ agent_graph = build_graph()'''
             "KEYCLOAK_CLIENT_SECRET=\nKEYCLOAK_VERIFY_SSL=true\nKEYCLOAK_ENABLED=true\n"
         )
 
-    server_py = (
-        _SERVER_PY_TEMPLATE
-        .replace("__AGENT_NAME__", agent_name)
-        .replace("__AGENT_SLUG__", agent_slug)
-        .replace("__DESCRIPTION__", description)
+    server_py = _substitute_generated_agent_metadata(
+        _SERVER_PY_TEMPLATE,
+        agent_name=agent_name,
+        description=description,
+        agent_slug=agent_slug,
+        http_description=True,
     )
     (build_dir / "server.py").write_text(server_py, encoding="utf-8")
     (build_dir / "Dockerfile").write_text(_DOCKERFILE_TEMPLATE, encoding="utf-8")
@@ -1378,11 +1423,11 @@ agent_graph = build_graph()'''
         .replace("__AGENT_NAME__", agent_name)
     )
 
-    server_py = (
-        _A2A_SERVER_PY_TEMPLATE
-        .replace("__AGENT_NAME__", agent_name)
-        .replace("__AGENT_SLUG__", agent_slug)
-        .replace("__DESCRIPTION__", description)
+    server_py = _substitute_generated_agent_metadata(
+        _A2A_SERVER_PY_TEMPLATE,
+        agent_name=agent_name,
+        description=description,
+        agent_slug=agent_slug,
     )
 
     (build_dir / "agent.py").write_text(agent_py, encoding="utf-8")
