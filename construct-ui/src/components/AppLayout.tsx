@@ -1,6 +1,7 @@
 import React from 'react';
 import { useLocation } from 'react-router-dom';
 import { Layout } from '@riai/canvas-shell';
+import { AppHeader } from './AppHeader';
 import { AppSidebar } from './AppSidebar';
 import { AppTabBar } from './AppTabBar';
 
@@ -29,6 +30,7 @@ export const AppLayout: React.FC = () => {
 
   return (
     <Layout
+      header={AppHeader}
       sidebar={AppSidebar}
       tabBar={isTabular ? AppTabBar : undefined}
       contentChrome={isTabular ? 'tabular' : 'page'}

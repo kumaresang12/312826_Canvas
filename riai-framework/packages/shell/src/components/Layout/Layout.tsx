@@ -72,7 +72,7 @@ export const Layout: React.FC<LayoutProps> = ({
         flexDirection: 'column',
         height: '100vh',
         overflow: 'hidden',
-        background: 'var(--color-bg-default)',
+        background: 'var(--color-bg-default)'
       }}
     >
       {/* Full-width, transparent, borderless header (logo + actions) */}
@@ -85,7 +85,7 @@ export const Layout: React.FC<LayoutProps> = ({
           display: 'flex',
           flexDirection: 'row',
           minHeight: 0,
-          overflow: 'hidden',
+          // overflowY: 'scroll',
           gap: 'var(--spacing-20)',
         }}
       >
@@ -94,10 +94,10 @@ export const Layout: React.FC<LayoutProps> = ({
           style={{
             flex: 1,
             minWidth: 0,
-            overflow: 'hidden',
+            // overflow: 'hidden',
             // Outer spacing. Tabular chrome: shell frame provides the card edges.
             // Page chrome: PageLayout provides its own card with its own margins.
-            padding: isTabular ? '0px 20px 20px 0' : '0',
+            padding: isTabular ? '0px 20px 20px 0' : '0'
           }}
         >
           {isTabular ? (
@@ -110,17 +110,17 @@ export const Layout: React.FC<LayoutProps> = ({
             <div
               data-canvas-content-frame=""
               style={{
-                height: '100%',
+                // height: '100%',
                 display: 'flex',
                 flexDirection: 'column',
-                overflow: 'hidden',
+                // overflow: 'hidden',
                 // background: 'var(--color-bg-white)',
                 border: 'var(--size-hairline) solid var(--color-border-default)',
                 borderRadius: 'var(--radius-lg)',
               }}
             >
               {TabBarComponent && <TabBarComponent />}
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+              <div style={{ flex: 1, minHeight: 0}}>
                 <Outlet />
               </div>
             </div>
@@ -130,7 +130,7 @@ export const Layout: React.FC<LayoutProps> = ({
              * with its standard margin/border/radius. Used for landing pages and
              * full-canvas views.
              */
-            <div style={{ height: '100%', overflow: 'hidden' }}>
+            <div style={{ height: '100%',overflowY: 'scroll' }}>
               <Outlet />
             </div>
           )}

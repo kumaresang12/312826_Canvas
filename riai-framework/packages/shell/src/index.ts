@@ -50,6 +50,11 @@ export type { ErrorPageProps, PluginErrorPageProps, NotFoundPageProps } from '@r
 //   <AppRoutes layout={AppLayout} />
 export { Layout } from './components/Layout/Layout';
 export type { LayoutProps, ContentChrome } from './components/Layout/Layout';
+// Header chrome atoms — export individually so host apps can re-use or replace
+// just one region (e.g. keep HeaderBrand but swap out HeaderActions).
+export { Header } from './components/Layout/Header';
+export { HeaderBrand } from './components/Layout/HeaderBrand';
+export { HeaderActions } from './components/Layout/HeaderActions';
 
 // Router-aware sidebar nav item — use with @riai/canvas-ui Sidebar's nav prop.
 // Requires react-router-dom (available wherever @riai/canvas-shell is used).

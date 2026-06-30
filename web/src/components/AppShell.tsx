@@ -50,14 +50,11 @@ import {
 
 import { strategyFlowDocumentHasCanvasContent } from "../utils/journeyCanvasRefresh";
 
-import { useLegacyChromeContext } from "../contexts/LegacyChromeContext";
 import { BackgroundGradient } from "./BackgroundGradient";
 import Canvas from "./Canvas";
 import ChatFloatingBubble from "./ChatFloatingBubble";
-import Header from "./Header";
 import { NotificationCenter } from "./NotificationCenter";
 import RightPanel from "./RightPanel";
-import Sidebar from "./Sidebar";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
 import UserMenu from "./UserMenu";
@@ -302,7 +299,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   onChatTabClosed,
 }) => {
   const location = useLocation();
-  const { hideLegacyChrome } = useLegacyChromeContext();
   const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
@@ -329,7 +325,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
+  const [userMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const inviteResponseToast = useNotificationStore((s) => s.inviteResponseToast);
   const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
@@ -1296,14 +1292,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsAgentCreationTabActive(isAgentCreation);
   };
 
-  const handleUserMenuToggle = (
-    _event: React.MouseEvent,
-    position: { x: number; y: number },
-  ) => {
-    setUserMenuPosition(position);
-    setIsUserMenuOpen((prev) => !prev);
-  };
-
   const handleCloseUserMenu = () => {
     setIsUserMenuOpen(false);
   };
@@ -1420,16 +1408,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             />
           ))}
           {hasGradientBackground && <BackgroundGradient />}
-          {!hideLegacyChrome && <Header isFixed={false} />}
           <NotificationCenter />
-          {!hideLegacyChrome && !isCanvasFullscreen && (
-            <div className="app-shell__sidebar relative z-20 h-[calc(100%-20px)] min-h-0 mr-spacing-md flex flex-col overflow-visible">
-              <Sidebar
-                onUserMenuToggle={handleUserMenuToggle}
-                isUserMenuOpen={isUserMenuOpen}
-              />
-            </div>
-          )}
           {/* Main content: hidden when notification expanded (stays mounted so Canvas/RightPanel state is preserved). */}
           <div
             ref={mainContentRef}

@@ -61,7 +61,7 @@ export function App() {
           guarded routes go to loginPath ('/', the landing) with ?returnTo=. The shell still
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
       <CanvasProvider
-        branding={{ appName: 'Reinvention AI' }}
+        branding={{ appName: 'Reinvention AI', support: { href: '/home/support' } }}
         splash={<></>}
         auth={AUTH_CONFIG}
         sidebar={SIDEBAR_CONFIG}

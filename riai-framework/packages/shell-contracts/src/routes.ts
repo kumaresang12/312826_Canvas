@@ -30,13 +30,27 @@ export interface RouteDefinition {
    * Note: catch-all routes (path: '*') can only declare one value for all paths
    * they handle. Use a dedicated route for pages that need 'page' chrome so the
    * shell can distinguish them.
+   *
+   * Implementation note (Phase C2 pending): the Layout component currently takes
+   * contentChrome as a global prop, not per-route. This field is read once at app
+   * startup from the root plugin's route manifest. Per-route switching is tracked in
+   * spec/shell-chrome-migration.md Phase C2.
    */
   contentChrome?: 'tabular' | 'page';
   /** Label shown in the sidebar nav. Omit to hide from nav. */
   navLabel?: string;
   /** Emoji or icon identifier for the sidebar */
   navIcon?: string;
-  /** Optional tab chrome config. */
+  /**
+   * Tab chrome config for this route.
+   *
+   * For dynamic tab labels (e.g. chat title from an API call or navigation param),
+   * omit tabConfig.label and pass the label at navigate-time via location state:
+   *   navigate('/playground/abc123', { state: { tabLabel: 'My Chat' } })
+   * useTabManager reads location.state.tabLabel when creating a new tab entry.
+   * Without it the fallback is pathToLabel(path) which title-cases URL segments —
+   * garbled output for UUIDs.
+   */
   tabConfig?: TabConfig;
 }
 
