@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { TabConfig } from './tab';
 
 /**
  * A single route contributed by a guest plugin.
@@ -20,10 +21,23 @@ export interface RouteDefinition {
    * Mirrors @riai/canvas-ui PageLayoutVariant.
    */
   layout?: 'standard' | 'centered' | 'full-bleed';
+  /**
+   * Chrome template for the content area. Defaults to 'tabular'.
+   *   - 'tabular'  shell owns the card frame + tab bar as one unit (content pages)
+   *   - 'page'     no shell card frame, no tab bar; PageLayout provides its own card
+   *                (landing pages, home, dashboards)
+   *
+   * Note: catch-all routes (path: '*') can only declare one value for all paths
+   * they handle. Use a dedicated route for pages that need 'page' chrome so the
+   * shell can distinguish them.
+   */
+  contentChrome?: 'tabular' | 'page';
   /** Label shown in the sidebar nav. Omit to hide from nav. */
   navLabel?: string;
   /** Emoji or icon identifier for the sidebar */
   navIcon?: string;
+  /** Optional tab chrome config. */
+  tabConfig?: TabConfig;
 }
 
 /**

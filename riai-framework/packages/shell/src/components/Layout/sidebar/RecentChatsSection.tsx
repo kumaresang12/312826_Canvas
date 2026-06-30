@@ -12,9 +12,13 @@ interface Props {
    * Default: shows all chats.
    */
   filter?: (chats: ChatEntry[]) => ChatEntry[];
+  /** Called when a chat item is clicked. Typically used to navigate to /playground/:chatId. */
+  onChatClick?: (chatId: string, title: string | null) => void;
+  /** Called after "Start new chat" creates a chat successfully. chatId is the new chat's ID. */
+  onChatCreated?: (chatId: string) => void;
 }
 
-export const RecentChatsSection: React.FC<Props> = ({ filter }) => {
+export const RecentChatsSection: React.FC<Props> = ({ filter, onChatClick, onChatCreated }) => {
   const { allChats, isLoading, errors } = useSidebarData();
   const recentChats = useMemo(
     () => (filter ? filter(allChats) : allChats),
@@ -24,6 +28,11 @@ export const RecentChatsSection: React.FC<Props> = ({ filter }) => {
   const { config } = useSidebarContext();
   const hasAdapter = !!config?.adapter;
 
+  async function handleCreateChat() {
+    const result = await createChat();
+    onChatCreated?.(result.chatId);
+  }
+
   return (
     <SidebarSection title="Recent Chats" defaultOpen>
       {/* "Start new chat" always shown when adapter is configured */}
@@ -31,7 +40,7 @@ export const RecentChatsSection: React.FC<Props> = ({ filter }) => {
         <SidebarListItem
           icon={<ChatIcon size={14} />}
           label="Start new chat"
-          onClick={() => void createChat()}
+          onClick={() => void handleCreateChat()}
         />
       )}
       {isLoading.chats && (
@@ -56,6 +65,7 @@ export const RecentChatsSection: React.FC<Props> = ({ filter }) => {
         <ChatItem
           key={chat.chat_id}
           chat={chat}
+          onClick={onChatClick ? (id) => onChatClick(id, chat.title) : undefined}
           onRename={(id, title) => renameChat(id, title)}
           onDelete={(id) => deleteChat(id)}
         />

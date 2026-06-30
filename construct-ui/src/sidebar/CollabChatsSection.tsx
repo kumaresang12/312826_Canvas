@@ -1,10 +1,12 @@
 import React, { useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { SidebarSection } from '@riai/canvas-ui';
 import { useSidebarData, useSidebarActions } from '@riai/canvas-shell/sidebar';
 import { ChatItem } from '@riai/canvas-shell';
 import { selectCollabChats } from './selectors';
 
 export const CollabChatsSection: React.FC = () => {
+  const navigate = useNavigate();
   const { allChats, isLoading, errors } = useSidebarData();
   const { renameChat, deleteChat } = useSidebarActions();
   const chats = useMemo(() => selectCollabChats(allChats), [allChats]);
@@ -27,6 +29,11 @@ export const CollabChatsSection: React.FC = () => {
         <ChatItem
           key={chat.chat_id}
           chat={chat}
+          onClick={(id) =>
+            navigate(`/playground/${id}`, {
+              state: { tabLabel: chat.title || 'Untitled' },
+            })
+          }
           onRename={(id, title) => renameChat(id, title)}
           onDelete={(id) => deleteChat(id)}
         />

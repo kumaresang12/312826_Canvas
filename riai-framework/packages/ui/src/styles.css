@@ -609,6 +609,15 @@
   border-radius: var(--radius-lg);
   overflow: auto;
 }
+/* When the shell's content frame provides the card chrome, strip it from the
+   page layout so we don't get a card-within-a-card double border. */
+[data-canvas-content-frame] .canvas-page--standard {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
 .canvas-page--centered {
   position: relative;
   height: 100%;

@@ -87,3 +87,7 @@ export type { ToastApi, ToastType, Toast } from './toast/ToastProvider';
 // Shell's PluginRegistry writes to it; UI components read from it.
 // Both import from @riai/canvas-ui to share the same singleton.
 export { componentOverrideRegistry } from './overrides/services/ComponentOverrideRegistry';
+
+// TabBar — horizontal tab strip for multi-tab shell chrome (Phase C1)
+export { TabBar } from './components/TabBar';
+export type { TabBarTab, TabBarProps } from './components/TabBar';

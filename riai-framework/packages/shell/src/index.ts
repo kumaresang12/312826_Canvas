@@ -49,7 +49,7 @@ export type { ErrorPageProps, PluginErrorPageProps, NotFoundPageProps } from '@r
 //   const AppLayout = () => <Layout sidebar={AppSidebar} />
 //   <AppRoutes layout={AppLayout} />
 export { Layout } from './components/Layout/Layout';
-export type { LayoutProps } from './components/Layout/Layout';
+export type { LayoutProps, ContentChrome } from './components/Layout/Layout';
 
 // Router-aware sidebar nav item — use with @riai/canvas-ui Sidebar's nav prop.
 // Requires react-router-dom (available wherever @riai/canvas-shell is used).
@@ -92,3 +92,9 @@ export type { CanvasLandingPageProps } from './components/LandingPage/CanvasLand
 export { useAuth } from './hooks/useAuth';
 // componentOverrideRegistry lives in @riai/canvas-ui — import it from there directly
 export { componentOverrideRegistry } from '@riai/canvas-ui';
+
+// Tab bar chrome (Phase C1) — multi-tab shell support
+export { TabBarSection } from './components/Layout/TabBarSection';
+export type { TabBarSectionProps } from './components/Layout/TabBarSection';
+export { useTabManager, pathToLabel } from './tabs/useTabManager';
+export type { Tab, UseTabManagerOptions } from './tabs/useTabManager';

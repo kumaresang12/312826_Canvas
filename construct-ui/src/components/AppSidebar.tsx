@@ -28,8 +28,14 @@ export const AppSidebar: React.FC = () => {
     <Sidebar
       nav={
         <>
-          <SidebarNavItem to="/home" end label="New chat" icon="sparkles" />
-          <SidebarNavItem to="/home/dashboard" label="Dashboard" icon="dashboard" />
+          <SidebarNavItem
+            to="/playground"
+            label="New chat"
+            icon="sparkles"
+            action
+            state={{ tabLabel: 'New chat' }}
+          />
+          <SidebarNavItem to="/home/dashboard" label="Dashboards" icon="dashboard" />
           <SidebarNavItem to="/home/marketplace" label="Marketplace" icon="marketplace" />
           <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
           <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
@@ -42,7 +48,15 @@ export const AppSidebar: React.FC = () => {
       storageKey="riai-sidebar-collapsed"
     >
       <ProjectsSection />
-      <RecentChatsSection filter={selectRiaiRecentChats} />
+      <RecentChatsSection
+        filter={selectRiaiRecentChats}
+        onChatClick={(id, title) =>
+          navigate(`/playground/${id}`, { state: { tabLabel: title || 'Untitled' } })
+        }
+        onChatCreated={(id) =>
+          navigate(`/playground/${id}`, { state: { tabLabel: 'Untitled' } })
+        }
+      />
       <ServiceNowChatsSection />
       <CollabChatsSection />
       <ArchivedSection />

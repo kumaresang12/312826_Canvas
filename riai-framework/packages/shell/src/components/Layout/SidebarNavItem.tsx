@@ -12,6 +12,13 @@ export interface SidebarNavItemProps {
   icon?: string;
   /** Match the route exactly (use for '/' so it isn't active on every route) */
   end?: boolean;
+  /** Router location state passed along with the navigation (e.g. { tabLabel, openDashboard }) */
+  state?: unknown;
+  /**
+   * Action mode: the item triggers a navigation but never shows the active highlight.
+   * Use for "New chat" and similar items that are actions rather than destinations.
+   */
+  action?: boolean;
 }
 
 /**
@@ -19,15 +26,16 @@ export interface SidebarNavItemProps {
  * sidebar chrome classes. Lives in the shell (not @riai/canvas-ui) because it needs
  * react-router. Active state turns the icon cell into the RIAI gradient circle.
  */
-export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({ to, label, icon, end }) => {
+export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({ to, label, icon, end, state, action }) => {
   const iconEl = resolveIcon(icon) ?? (icon ? <span>{icon}</span> : null);
   return (
     <NavLink
       to={to}
       end={end}
+      state={state}
       title={label}
       className={({ isActive }) =>
-        ['canvas-sidebar__item', isActive ? 'canvas-sidebar__item--active' : '']
+        ['canvas-sidebar__item', (!action && isActive) ? 'canvas-sidebar__item--active' : '']
           .filter(Boolean)
           .join(' ')
       }
