@@ -8,6 +8,8 @@ export interface SidebarUser {
   name?: string;
   email?: string;
   avatarSrc?: string;
+  /** Second line shown below the display name. Falls back to email when omitted. */
+  subtitle?: string;
 }
 
 export interface SidebarProps {
@@ -146,8 +148,8 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
               </span>
               <span className="canvas-sidebar__user-meta">
                 <span className="canvas-sidebar__user-name">{displayName}</span>
-                {user?.email && (
-                  <span className="canvas-sidebar__user-email">{user.email}</span>
+                {(user?.subtitle || user?.email) && (
+                  <span className="canvas-sidebar__user-email">{user?.subtitle ?? user?.email}</span>
                 )}
               </span>
             </button>

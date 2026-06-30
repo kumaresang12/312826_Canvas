@@ -69,7 +69,7 @@ export const ChatItem: React.FC<ChatItemProps> = ({
       onClick={(e) => e.stopPropagation()}
     />
   ) : (
-    chat.title ?? 'Untitled chat'
+    chat.title || 'Untitled'
   );
 
   return (

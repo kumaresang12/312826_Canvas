@@ -101,7 +101,7 @@
 
 /* Label */
 .canvas-sidebar__label {
-  font-size: var(--font-size-body-sm); /* 14px */
+  font-size: 14px;
   color: var(--color-text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -378,12 +378,11 @@
   border: none;
   background: none;
   cursor: pointer;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   font-family: var(--font-family-primary);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: normal;
   text-align: left;
   border-radius: var(--radius-sm);
   transition: color var(--transition-base), background var(--transition-base);
@@ -433,7 +432,7 @@
   cursor: pointer;
   color: var(--color-text-secondary);
   font-family: var(--font-family-primary);
-  font-size: var(--font-size-body-sm);
+  font-size: 14px;
   transition: background var(--transition-base), color var(--transition-base);
   border: none;
   background: none;

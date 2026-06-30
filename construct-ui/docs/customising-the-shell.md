@@ -82,7 +82,10 @@ VITE_CANVAS_FLAGS={"new-thing":true}
 - **`VITE_CANVAS_DISABLED_PLUGINS`** — CSV of plugin ids to skip.
 
 With `bff-cookie`, the browser holds no tokens — it sends a session cookie and the BFF
-injects the bearer server-side. Plugins just call relative URLs.
+injects the bearer server-side. Plugins just call relative URLs. This is a **same-origin
+model**: it works when the frontend is deployed to the same origin as the BFF (dev01,
+staging, prod). For local dev against a remote BFF, use `offline` mode instead — or run
+the BFF locally on `http://localhost:8000` (the proxy default).
 
 ## 5. Sidebar configuration
 

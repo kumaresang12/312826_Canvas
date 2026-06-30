@@ -11,6 +11,7 @@ import { useAuth } from '@riai/canvas-contracts';
 import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
 import { CollabChatsSection } from '../sidebar/CollabChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
+import { getRoleByEmail } from '@/utils/userRoles';
 
 /**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
@@ -35,7 +36,7 @@ export const AppSidebar: React.FC = () => {
           <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
         </>
       }
-      user={{ name: user?.name, email: user?.email }}
+      user={{ name: user?.name, email: user?.email, subtitle: getRoleByEmail(user?.email) }}
       onSignOut={() => void logout()}
       onProfileClick={() => navigate('/profile')}
       storageKey="riai-sidebar-collapsed"

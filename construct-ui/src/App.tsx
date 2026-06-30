@@ -19,10 +19,17 @@ function handleAuthenticated() {
   );
 }
 
-// In dev, requests go through the Vite proxy (/v1 → VITE_API_PROXY_TARGET) — no CORS.
-// In prod, VITE_API_BASE_URL is the backend origin (same-origin BFF, no CORS).
+// In dev + offline mode: '' → requests go through the Vite proxy (/v1 → VITE_API_PROXY_TARGET).
+// In dev + bff-cookie mode: use VITE_CANVAS_API_URL so sidebar calls go to the same origin
+// as the auth call. The BFF session cookie is scoped to that origin, not to localhost — so
+// proxying the sidebar calls would strip the cookie and get 401s.
+// In prod: VITE_API_BASE_URL is the same-origin BFF (no CORS needed).
+const devBase =
+  import.meta.env.VITE_CANVAS_AUTH === 'bff-cookie'
+    ? (import.meta.env.VITE_CANVAS_API_URL ?? '')
+    : '';
 const sidebarAdapter = new RiaiSidebarAdapter(
-  import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL ?? ''),
+  import.meta.env.DEV ? devBase : (import.meta.env.VITE_API_BASE_URL ?? ''),
 );
 
 // Stable module-level config objects — avoid inline literals in JSX props which

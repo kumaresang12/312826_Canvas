@@ -50,6 +50,7 @@ import {
 
 import { strategyFlowDocumentHasCanvasContent } from "../utils/journeyCanvasRefresh";
 
+import { useLegacyChromeContext } from "../contexts/LegacyChromeContext";
 import { BackgroundGradient } from "./BackgroundGradient";
 import Canvas from "./Canvas";
 import ChatFloatingBubble from "./ChatFloatingBubble";
@@ -301,6 +302,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   onChatTabClosed,
 }) => {
   const location = useLocation();
+  const { hideLegacyChrome } = useLegacyChromeContext();
   const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
@@ -1418,9 +1420,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             />
           ))}
           {hasGradientBackground && <BackgroundGradient />}
-          <Header isFixed={false} />
+          {!hideLegacyChrome && <Header isFixed={false} />}
           <NotificationCenter />
-          {!isCanvasFullscreen && (
+          {!hideLegacyChrome && !isCanvasFullscreen && (
             <div className="app-shell__sidebar relative z-20 h-[calc(100%-20px)] min-h-0 mr-spacing-md flex flex-col overflow-visible">
               <Sidebar
                 onUserMenuToggle={handleUserMenuToggle}
