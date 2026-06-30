@@ -25,45 +25,45 @@ on:
   push:
     branches: [main, dev]
     paths:
-      - 'riai-framework/**'
-      - '!riai-framework/**/*.md'
-      - '!riai-framework/docs/**'
-      - '!riai-framework/questions/**'
+      - "riai-framework/**"
+      - "!riai-framework/**/*.md"
+      - "!riai-framework/docs/**"
+      - "!riai-framework/questions/**"
 
   pull_request:
     branches: [dev]
     paths:
-      - 'riai-framework/**'
-      - '!riai-framework/**/*.md'
-      - '!riai-framework/docs/**'
-      - '!riai-framework/questions/**'
+      - "riai-framework/**"
+      - "!riai-framework/**/*.md"
+      - "!riai-framework/docs/**"
+      - "!riai-framework/questions/**"
 
   workflow_dispatch:
     inputs:
       version:
-        description: 'Package version to publish (e.g. 0.2.0). Leave empty to keep current package.json version.'
+        description: "Package version to publish (e.g. 0.2.0). Leave empty to keep current package.json version."
         required: false
         type: string
-        default: ''
+        default: ""
 
       dry-run:
-        description: 'Build and validate without actually publishing to the registry.'
+        description: "Build and validate without actually publishing to the registry."
         required: false
         type: boolean
         default: true
 
 permissions:
   contents: read
-  id-token: write  # required for OIDC authentication with AWS
+  id-token: write # required for OIDC authentication with AWS
 
 env:
-  NODE_VERSION: '20'
-  PNPM_VERSION: '9'
-  WORKING_DIR: 'riai-framework'
-  CODEARTIFACT_DOMAIN: 'riai'
-  CODEARTIFACT_DOMAIN_OWNER: '952787156724'
-  CODEARTIFACT_REPOSITORY: 'npm-internal'
-  CODEARTIFACT_REGION: 'us-east-1'
+  NODE_VERSION: "20"
+  PNPM_VERSION: "9"
+  WORKING_DIR: "riai-framework"
+  CODEARTIFACT_DOMAIN: "riai"
+  CODEARTIFACT_DOMAIN_OWNER: "952787156724"
+  CODEARTIFACT_REPOSITORY: "npm-internal"
+  CODEARTIFACT_REGION: "us-east-1"
 
 jobs:
   # ============================================
@@ -223,13 +223,14 @@ jobs:
       - name: Pack packages into tarballs
         # pnpm pack replaces workspace:* → resolved version in the tarball.
         # These are the exact files that will be published.
+        # NOTE: pnpm pack must run from inside each package dir (no --filter support).
         working-directory: ${{ env.WORKING_DIR }}
         run: |
           mkdir -p /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-contracts pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-ui pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-federation pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-shell pack --pack-destination /tmp/canvas-tarballs
+          cd packages/shell-contracts && pnpm pack --pack-destination /tmp/canvas-tarballs && cd ../..
+          cd packages/ui && pnpm pack --pack-destination /tmp/canvas-tarballs && cd ../..
+          cd packages/federation && pnpm pack --pack-destination /tmp/canvas-tarballs && cd ../..
+          cd packages/shell && pnpm pack --pack-destination /tmp/canvas-tarballs && cd ../..
           echo ""
           echo "📦 Tarballs created:"
           ls -lh /tmp/canvas-tarballs/
