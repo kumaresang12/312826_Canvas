@@ -9,6 +9,8 @@ import { Toast } from "@reinvention-ai/canvas-core";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
+  discardTemplate,
+  fetchJourneyTemplates,
   useCreateChatSession,
   useDeleteChatSession,
   useGetJourneyDetails,
@@ -60,6 +62,7 @@ import Sidebar from "./Sidebar";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
 import UserMenu from "./UserMenu";
+import TemplateStatusBar, { type TemplateContext } from "./TemplateStatusBar";
 
 /** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
 const DRAFT_TAB_ID = "__draft__";
@@ -470,6 +473,101 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         isReadOnly?: boolean;
       } | null
     )?.isReadOnly === true;
+
+  const [isEditingRejectedTemplate, setIsEditingRejectedTemplate] = useState(false);
+  const [activeTemplateContext, setActiveTemplateContext] =
+    useState<TemplateContext | null>(() => {
+      // Initialise from navigation state; fall back to sessionStorage for the
+      // chat already in the URL (e.g. hard-refresh or direct URL open).
+      const fromState = (
+        location.state as { templateContext?: TemplateContext } | null
+      )?.templateContext ?? null;
+      if (fromState) return fromState;
+      const chatId = location.pathname.split("/").pop();
+      if (!chatId) return null;
+      const stored = sessionStorage.getItem(`template_ctx_${chatId}`);
+      return stored ? (JSON.parse(stored) as TemplateContext) : null;
+    });
+
+  // Keep template context in sync whenever the active chat changes —
+  // either by URL navigation or by tab switch (currentChatIDState changes
+  // without the URL changing).
+  useEffect(() => {
+    const fromState = (
+      location.state as { templateContext?: TemplateContext } | null
+    )?.templateContext ?? null;
+    const urlChatId = location.pathname.split("/").pop() ?? "";
+
+    if (fromState?.templateId && urlChatId) {
+      // Fresh navigation from My Templates — persist and apply immediately
+      // without waiting for currentChatIDState to catch up to the URL.
+      sessionStorage.setItem(`template_ctx_${urlChatId}`, JSON.stringify(fromState));
+      setActiveTemplateContext(fromState);
+      return;
+    }
+
+    // Tab switch or back-navigation: resolve the active chat from
+    // currentChatIDState (tab switch) or URL (page load / direct nav).
+    const activeChatId = currentChatIDState ?? urlChatId;
+    const stored = activeChatId
+      ? sessionStorage.getItem(`template_ctx_${activeChatId}`)
+      : null;
+    setActiveTemplateContext(stored ? (JSON.parse(stored) as TemplateContext) : null);
+  }, [currentChatIDState, location.pathname, location.state]);
+
+  const handleDiscard = useCallback(async () => {
+    if (!activeTemplateContext?.templateId) return;
+    try {
+      const { sourceChatId } = activeTemplateContext;
+      await discardTemplate(activeTemplateContext.templateId);
+      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
+      setActiveTemplateContext(null);
+      if (sourceChatId) {
+        navigate(`${ROUTE_PATHS.PLAYGROUND}/${sourceChatId}`);
+      } else {
+        navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
+      }
+    } catch (err) {
+      console.error("Failed to discard template:", err);
+    }
+  }, [activeTemplateContext, currentChatIDState, location.pathname, navigate]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        templateId?: string;
+        chatSessionId?: string;
+        templateName?: string;
+        templateDescription?: string;
+        visibility?: string;
+        buyerPersona?: Array<{ group: string; cxo_level: string[]; vp_level: string[] }>;
+        role?: string[];
+        industry?: string[];
+        tags?: string[];
+      };
+      setActiveTemplateContext((prev) => {
+        if (!prev) return prev;
+        const updated: TemplateContext = {
+          ...prev,
+          templateStatus: "Pending Approval",
+          templateName: detail.templateName ?? prev.templateName,
+          templateDescription: detail.templateDescription ?? prev.templateDescription,
+          visibility: detail.visibility ?? prev.visibility,
+          buyerPersona: detail.buyerPersona ?? prev.buyerPersona,
+          role: detail.role ?? prev.role,
+          industry: detail.industry ?? prev.industry,
+          tags: detail.tags ?? prev.tags,
+        };
+        const chatId = detail.chatSessionId ?? currentChatIdRef.current;
+        if (chatId) sessionStorage.setItem(`template_ctx_${chatId}`, JSON.stringify(updated));
+        return updated;
+      });
+      setIsEditingRejectedTemplate(false);
+    };
+    window.addEventListener("canvas-template-published", handler);
+    return () => window.removeEventListener("canvas-template-published", handler);
+  }, []);
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
@@ -930,6 +1028,46 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     isLoading,
     session?.sessionId,
   ]);
+
+  // When a session loads and the backend says it belongs to a template,
+  // auto-resolve template context from my templates list so that
+  // template preview mode works without needing navigation state.
+  useEffect(() => {
+    const templateId = session?.templateId;
+    if (status !== "ready" || !templateId) return;
+    if (activeTemplateContext?.templateId) return;
+
+    let cancelled = false;
+    fetchJourneyTemplates({ templateType: "journey", pageSize: 100, myTemplates: true })
+      .then((res) => {
+        if (cancelled) return;
+        const full = res.items.find((t) => t.template_id === templateId);
+        if (!full) return;
+        const rawStatus = (full.status ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+        const mappedStatus =
+          rawStatus === "pending_approval" ? "Pending Approval"
+          : rawStatus === "pending_removal" ? "Pending Removal"
+          : rawStatus === "rejected" ? "Rejected"
+          : rawStatus === "disabled" ? "Disabled"
+          : "Published";
+        setActiveTemplateContext({
+          templateId: full.template_id,
+          templateName: full.template_name ?? full.title ?? "",
+          templateStatus: mappedStatus,
+          creatorName: full.creator_name,
+          createdAt: full.created_at,
+          templateDescription: full.template_description,
+          visibility: full.visibility,
+          buyerPersona: full.buyer_persona,
+          role: full.role,
+          industry: full.industry,
+        });
+      })
+      .catch(() => {
+        // Non-fatal — template context just won't show
+      });
+    return () => { cancelled = true; };
+  }, [status, session?.templateId, activeTemplateContext?.templateId]);
 
   // Auto-delete a just-created session if its first stream call fails (worker sets error).
   useEffect(() => {
@@ -1448,72 +1586,93 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             className="app-shell__main"
             style={isExpanded ? { display: "none" } : undefined}
           >
-            <div
-              className="app-canvas-wrapper"
-              style={{ position: "relative", display: "flex", flex: "1 1 auto", minWidth: 0 }}
-            >
-              <Canvas
-                isLoading={isChatLoading}
-                error={error}
-                onRetry={retry}
-                onFullscreenToggle={handleFullscreenToggle}
-                canvasState={canvasHasResolvedActiveSession ? session?.canvasState : null}
-                sessionTitle={canvasHasResolvedActiveSession ? session?.title ?? undefined : undefined}
-                sessionJourneyId={canvasHasResolvedActiveSession ? session?.journeyId : undefined}
-                sessionProjectId={canvasHasResolvedActiveSession ? session?.projectId : undefined}
-                activeChatSessionId={canvasActiveChatSessionId}
-                allChatSessionIds={activeChatIDs}
-                onRequestNewChatTabStart={handleStartNewChatTab}
-                onRequestNewChatTab={handleCreateNewChatTab}
-                onSelectChatTab={handleSelectChatTab}
-                onCloseChatTab={handleCloseChatTab}
-                journeyStatus={canvasHasResolvedActiveSession ? session?.journeyStatus : undefined}
-                onActiveTabChange={handleActiveTabChange}
-              />
-            </div>
-            {typeof rightPanelWrapperWidth === "number" && (
+            <div style={{ display: "flex", flex: "1 1 auto", minWidth: 0, minHeight: 0, overflow: "hidden" }}>
               <div
-                className="app-right-panel-resize-wrapper"
-                style={{ width: rightPanelWrapperWidth }}
+                className="app-canvas-wrapper"
+                style={{ position: "relative", display: "flex", flexDirection: "column", flex: "1 1 auto", minWidth: 0 }}
               >
-                <div
-                  className="app-right-panel-resize-handle"
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label="Resize chat panel"
-                  onMouseDown={handleResizeStart}
+                <Canvas
+                  isLoading={isChatLoading}
+                  error={error}
+                  onRetry={retry}
+                  onFullscreenToggle={handleFullscreenToggle}
+                  canvasState={canvasHasResolvedActiveSession ? session?.canvasState : null}
+                  sessionTitle={canvasHasResolvedActiveSession ? session?.title ?? undefined : undefined}
+                  sessionJourneyId={canvasHasResolvedActiveSession ? session?.journeyId : undefined}
+                  sessionProjectId={canvasHasResolvedActiveSession ? session?.projectId : undefined}
+                  activeChatSessionId={canvasActiveChatSessionId}
+                  allChatSessionIds={activeChatIDs}
+                  onRequestNewChatTabStart={handleStartNewChatTab}
+                  onRequestNewChatTab={() => {
+                    void handleCreateNewChatTab();
+                  }}
+                  onSelectChatTab={handleSelectChatTab}
+                  onCloseChatTab={handleCloseChatTab}
+                  journeyStatus={canvasHasResolvedActiveSession ? session?.journeyStatus : undefined}
+                  onActiveTabChange={handleActiveTabChange}
+                  isTemplatePreview={activeTemplateContext !== null}
+                  templateName={activeTemplateContext?.templateName}
                 />
-                <div className="app-right-panel-resize-panel">
-                  <RightPanel
-                    chatProps={{
-                      messages: messagesToRender,
-                      isLoading: isChatLoading,
-                      isAgentCreationTab: isAgentCreationTabActive,
-                      isStreaming,
-                      activeStreams: activeStreams,
-                      onSendMessage: sendMessage,
-                      onCloseChat: handleCloseChat,
-                      onMetadataSubmit: handleMetadataSubmit,
-                      projectId: effectiveRightPanelProjectId,
-                      chatSessionId: session?.sessionId,
-                      onAddFileUploadMessages: addFileUploadMessages,
-                      startTextStreamOnly,
-                      onStartUploadStream: startUploadStream,
-                      processSSEMessage,
-                      clearUploadStreaming,
-                      onFailUploadStream: failUploadStream,
-                      onAppendPPTArtifact: appendPPTArtifactMessage,
-                      onAddUserMessageOnly: addUserMessageOnly,
-                      onAddAssistantMessageOnly: addAssistantMessageOnly,
-                      initialAgent: historyAgentValue,
-                      initialModel: initialModel,
-                      isReadOnly,
-                      initialBoundaryMessageId: session?.boundaryMessageId,
-                    }}
+                {activeTemplateContext && !isEditingRejectedTemplate && isJourneyTabActive && (
+                  <TemplateStatusBar
+                    context={activeTemplateContext}
+                    onDiscard={
+                      activeTemplateContext.templateStatus === "Pending Approval"
+                        ? handleDiscard
+                        : undefined
+                    }
+                    onViewDetails={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("open-template-details-dialog", { detail: activeTemplateContext }),
+                      )
+                    }
                   />
-                </div>
+                )}
               </div>
-            )}
+              {typeof rightPanelWrapperWidth === "number" && (
+                <div
+                  className="app-right-panel-resize-wrapper"
+                  style={{ width: rightPanelWrapperWidth }}
+                >
+                  <div
+                    className="app-right-panel-resize-handle"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize chat panel"
+                    onMouseDown={handleResizeStart}
+                  />
+                  <div className="app-right-panel-resize-panel">
+                    <RightPanel
+                      chatProps={{
+                        messages: messagesToRender,
+                        isLoading: isChatLoading,
+                        isAgentCreationTab: isAgentCreationTabActive,
+                        isStreaming,
+                        activeStreams: activeStreams,
+                        onSendMessage: sendMessage,
+                        onCloseChat: handleCloseChat,
+                        onMetadataSubmit: handleMetadataSubmit,
+                        projectId: effectiveRightPanelProjectId,
+                        chatSessionId: session?.sessionId,
+                        onAddFileUploadMessages: addFileUploadMessages,
+                        startTextStreamOnly,
+                        onStartUploadStream: startUploadStream,
+                        processSSEMessage,
+                        clearUploadStreaming,
+                        onFailUploadStream: failUploadStream,
+                        onAppendPPTArtifact: appendPPTArtifactMessage,
+                        onAddUserMessageOnly: addUserMessageOnly,
+                        onAddAssistantMessageOnly: addAssistantMessageOnly,
+                        initialAgent: historyAgentValue,
+                        initialModel: initialModel,
+                        isReadOnly,
+                        initialBoundaryMessageId: session?.boundaryMessageId,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
           {/* Slot for expanded notification view (NotificationCenter portals into here). */}
           <div

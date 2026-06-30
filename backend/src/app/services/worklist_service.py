@@ -271,7 +271,7 @@ def create_template_approval_worklist_task(
                 cur,
                 tenant_id=tenant_id,
                 assignee_user_id=approver_id,
-                project_id=project_id,
+                project_id=project_id or None,
                 journey_id=journey_id,
                 step_id=synthetic_step_id,
                 chat_id=None,

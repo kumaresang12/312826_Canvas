@@ -14,12 +14,20 @@ export interface TemplateContext {
   templateStatus: TemplateStatusBarStatus;
   creatorName?: string;
   createdAt?: string;
+  templateDescription?: string;
+  visibility?: string;
+  buyerPersona?: Array<{ group: string; cxo_level: string[]; vp_level: string[] }>;
+  role?: string[];
+  industry?: string[];
+  tags?: string[];
+  sourceChatId?: string;
 }
 
 interface TemplateStatusBarProps {
   context: TemplateContext;
-  onWithdrawApproval?: () => void;
+  onDiscard?: () => void;
   onWithdrawRemoval?: () => void;
+  onViewDetails?: () => void;
 }
 
 const STATUS_CHIP_STYLES: Record<TemplateStatusBarStatus, string> = {
@@ -45,8 +53,9 @@ const formatDate = (iso?: string): string => {
 
 const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   context,
-  onWithdrawApproval,
+  onDiscard,
   onWithdrawRemoval,
+  onViewDetails,
 }) => {
   const { templateName, templateStatus, creatorName, createdAt } = context;
   const chipStyle = STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
@@ -54,7 +63,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
 
   const withdrawAction =
     templateStatus === "Pending Approval"
-      ? { label: "Withdraw Approval", handler: onWithdrawApproval }
+      ? { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"
         ? { label: "Withdraw Removal", handler: onWithdrawRemoval }
         : null;
@@ -88,7 +97,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
               <span className="mx-1">·</span>
             </>
           )}
-          <span className="cursor-pointer underline">View Details »</span>
+          <span className="cursor-pointer underline" onClick={onViewDetails}>View Details »</span>
         </div>
       </div>
 

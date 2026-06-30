@@ -4271,6 +4271,7 @@ export function useGetJourneyDetails() {
 export interface JourneyExecutionTimingResponse {
   journey_id: string;
   status?: string | null;
+  source_type?: string | null;
   execution_source?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
@@ -5206,6 +5207,7 @@ export interface JourneyTemplateItem {
   chat_id?: string;
   new_journey_id?: string;
   source_journey_id?: string;
+  source_chat_id?: string;
   creator_name?: string;
   created_at?: string;
 }
@@ -5462,6 +5464,17 @@ export interface SaveJourneyTemplateResponse {
   flow_json: Record<string, unknown>;
 }
 
+export class DuplicateJourneyTemplateError extends Error {
+  existingTemplateId: string;
+  existingTemplateName: string;
+  constructor(message: string, existingTemplateId: string, existingTemplateName: string) {
+    super(message);
+    this.name = "DuplicateJourneyTemplateError";
+    this.existingTemplateId = existingTemplateId;
+    this.existingTemplateName = existingTemplateName;
+  }
+}
+
 export async function saveJourneyTemplate(
   payload: SaveJourneyTemplateRequest,
 ): Promise<SaveJourneyTemplateResponse> {
@@ -5486,6 +5499,17 @@ export async function saveJourneyTemplate(
       message = detail;
     } else if (Array.isArray(detail)) {
       message = detail.map((d) => (typeof d === "object" && d !== null && "msg" in d ? String((d as Record<string, unknown>).msg) : String(d))).join("; ");
+    } else if (typeof detail === "object" && detail !== null && "message" in detail) {
+      message = String((detail as Record<string, unknown>).message);
+      const details = (detail as Record<string, unknown>).details;
+      if (typeof details === "object" && details !== null && "existing_template_id" in details) {
+        const d = details as Record<string, unknown>;
+        throw new DuplicateJourneyTemplateError(
+          message,
+          String(d.existing_template_id),
+          String(d.existing_template_name ?? ""),
+        );
+      }
     }
     throw new Error(message || `Failed to publish template (HTTP ${response.status})`);
   }
@@ -5502,6 +5526,19 @@ export async function cancelTemplateReview(templateId: string): Promise<void> {
     const body = await response.json().catch(() => null) as { detail?: unknown } | null;
     const detail = body?.detail;
     const message = typeof detail === "string" ? detail : `Failed to cancel review (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+}
+
+export async function discardTemplate(templateId: string): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/discard`,
+    { method: "POST", headers: { Accept: "application/json" } },
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const detail = body?.detail;
+    const message = typeof detail === "string" ? detail : `Failed to discard template (HTTP ${response.status})`;
     throw new Error(message);
   }
 }

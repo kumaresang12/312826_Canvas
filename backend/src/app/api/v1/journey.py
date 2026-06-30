@@ -66,6 +66,7 @@ from app.services.journey_service import (
     run_template_journey_background,
     publish_template_for_review,
     cancel_template_review,
+    discard_template,
     approve_template,
     deny_template,
     disable_template,
@@ -78,7 +79,6 @@ from app.helpers.conversation_helpers import get_latest_summary_message
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import process_ih_sse_lines
 from app.helpers import event_helper
-from app.helpers.notification_helper import fire_template_approval_requested
 from app.utils.keycloak import exchange_token_for_access
 from app.services.ih_service import (
     get_ih_journey_status,
@@ -584,7 +584,7 @@ async def api_create_journey(
             chat_id=request.chat_id,
             flow_json=request.flow_json,
             tenant_id=tenant_id,
-            source_type=None,
+            source_type="User-created",
             repo_config=None
         )
 
@@ -1217,7 +1217,7 @@ async def api_save_promptlibrary_template(
             _project_id_for_task = str(template.get("project_id") or "") if isinstance(template, dict) else ""
             _project_name_for_task = str(template.get("project_name") or request.template_name)
 
-            if _journey_id_for_task and _project_id_for_task:
+            if _journey_id_for_task:
                 try:
                     worklist_task = create_template_approval_worklist_task(
                         tenant_id=tenant_id,
@@ -1232,18 +1232,6 @@ async def api_save_promptlibrary_template(
                         ),
                     )
                     worklist_task_id = str(worklist_task.task_id)
-                    fire_template_approval_requested(
-                        tenant_id=tenant_id,
-                        template_id=str(template_id),
-                        template_name=request.template_name,
-                        approver_id=str(request.approver_id),
-                        creator_id=str(user_id),
-                        creator_name=actor_name,
-                        project_id=_project_id_for_task,
-                        project_name=_project_name_for_task,
-                        task_id=worklist_task_id,
-                        access_token=credentials.credentials if credentials else None,
-                    )
                 except NotFoundError:
                     logger.warning(
                         "Approver user %s not found; skipping worklist task for template %s",
@@ -1272,6 +1260,8 @@ async def api_save_promptlibrary_template(
                     flow_json=template_dict.get("flow_json") or {},
                     tenant_id=tenant_id,
                     user_id=str(user_id),
+                    approver_id=str(request.approver_id) if request.approver_id else None,
+                    worklist_task_id=worklist_task_id,
                 )
                 template_chat_id = str(prepared["chat_id"])
                 asyncio.create_task(
@@ -1284,6 +1274,13 @@ async def api_save_promptlibrary_template(
                         user_id=str(user_id),
                         external_ref=prepared["external_ref"],
                         chat_title=prepared["chat_title"],
+                        approver_chat_id=prepared.get("approver_chat_id"),
+                        worklist_task_id=prepared.get("worklist_task_id"),
+                        approver_id=str(request.approver_id) if request.approver_id else None,
+                        creator_id=str(user_id),
+                        creator_name=actor_name,
+                        project_name=_project_name_for_task if worklist_task_id else "",
+                        template_name=request.template_name,
                     )
                 )
             except Exception:
@@ -1564,6 +1561,33 @@ async def api_cancel_template_review(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
 
+@router.post("/template/{template_id}/discard", status_code=status.HTTP_204_NO_CONTENT)
+async def api_discard_template(
+    template_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Discard a pending_approval template — cancels the review and deletes the template row.
+
+    Only the template creator can call this. Only allowed when status == 'pending_approval'.
+    """
+    try:
+        tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
+        discard_template(
+            template_id=str(template_id),
+            caller_id=str(user_id),
+            tenant_id=tenant_id,
+        )
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+    except DatabaseError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+
+
 @router.post("/template/{template_id}/approve", response_model=dict)
 async def api_approve_template(
     template_id: UUID,
@@ -1707,7 +1731,8 @@ async def api_get_template_chat_session_type(
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
 
         from app.db.models import JourneyTemplate as JourneyTemplateModel
-        from sqlmodel import select as sql_select
+        from sqlmodel import Session, select as sql_select
+        from app.db.engine import engine
 
         with Session(engine) as _s:
             tmpl = _s.exec(
@@ -1724,29 +1749,26 @@ async def api_get_template_chat_session_type(
             )
 
         journey_id = tmpl.new_journey_id
-        if not journey_id:
-            return {
-                "type": None,
-                "template_id": str(template_id),
-                "template_name": tmpl.template_name,
-                "template_status": tmpl.status,
-                "creator_name": tmpl.creator_name,
-                "created_at": tmpl.created_at.isoformat() if tmpl.created_at else None,
-            }
-
-        session_type = get_chat_session_type_for_journey(
-            journey_id=str(journey_id),
-            user_id=str(user_id),
-        )
-        return {
-            "type": session_type,
+        base = {
             "template_id": str(template_id),
-            "journey_id": str(journey_id),
             "template_name": tmpl.template_name,
             "template_status": tmpl.status,
             "creator_name": tmpl.creator_name,
             "created_at": tmpl.created_at.isoformat() if tmpl.created_at else None,
         }
+
+        if not journey_id:
+            return {**base, "type": None}
+
+        try:
+            session_type = get_chat_session_type_for_journey(
+                journey_id=str(journey_id),
+                user_id=str(user_id),
+            )
+        except Exception:
+            session_type = None
+
+        return {**base, "type": session_type, "journey_id": str(journey_id)}
 
     except HTTPException:
         raise
@@ -1754,6 +1776,9 @@ async def api_get_template_chat_session_type(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
     except DatabaseError as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+    except Exception as e:
+        logger.error("Unexpected error in api_get_template_chat_session_type: %s", e, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)) from e
 
 
 @router.delete("/template/{template_id}", status_code=status.HTTP_204_NO_CONTENT)

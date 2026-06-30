@@ -102,6 +102,11 @@ export interface Notification {
   projectId: string;
   /** Icon key from API for display (e.g. "task", "people", "clock", "alert"). Frontend maps key to icon component. */
   icon?: string;
+  /** Present for template-related notifications; enables "View Template" action */
+  templateContext?: {
+    templateId: string;
+    templateName?: string;
+  };
   /** Full backend payload passed through untouched for UI screens that need raw fields. */
   raw?: Record<string, unknown>;
 }

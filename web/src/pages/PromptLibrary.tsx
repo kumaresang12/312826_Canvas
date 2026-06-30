@@ -14,6 +14,8 @@ import {
   type JourneyTemplatesResponse,
   type FetchJourneyTemplatesParams,
   useCreateChatSession,
+  cancelTemplateReview,
+  discardTemplate,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
 import PromptTemplateActionDialog from "../components/PromptTemplateActionDialog";
@@ -269,6 +271,7 @@ type PromptLibraryCardItem = {
   templateName?: string;
   chatId?: string;
   newJourneyId?: string;
+  sourceChatId?: string;
   creatorName?: string;
   createdAt?: string;
   promptName: string;
@@ -366,6 +369,7 @@ const mapJourneyTemplateToCardItem = (
     templateName: item.template_name,
     chatId: item.chat_id,
     newJourneyId: item.new_journey_id,
+    sourceChatId: item.source_chat_id,
     creatorName: item.creator_name,
     createdAt: item.created_at,
     promptName,
@@ -1225,6 +1229,12 @@ const PromptLibrary: React.FC = () => {
               templateStatus: asMyTemplate.status,
               creatorName: prompt.creatorName,
               createdAt: prompt.createdAt,
+              templateDescription: prompt.prompt,
+              visibility: asMyTemplate.visibility?.toLowerCase(),
+              role: prompt.sellerRoleChips,
+              industry: prompt.industryChips,
+              buyerPersona: prompt.buyerPersonaChips?.map((group) => ({ group, cxo_level: prompt.cxoPersonas ?? [], vp_level: prompt.vpPersonas ?? [] })),
+              sourceChatId: prompt.sourceChatId,
             }
           : undefined;
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
@@ -1270,10 +1280,33 @@ const PromptLibrary: React.FC = () => {
         void handlePromptClick(prompt);
       },
     };
-    const viewCommentsAction = {
-      label: "View comments",
+    const commentsAction = {
+      label: "Comments",
       onClick: () => {},
     };
+
+    if (prompt.status === "Pending Approval") {
+      return [
+        viewAction,
+        { ...commentsAction, disabled: true },
+        {
+          label: "Discard",
+          onClick: () => {
+            const { sourceChatId } = prompt;
+            discardTemplate(prompt.promptId)
+              .then(() => {
+                setMyTemplates((prev) => prev.filter((t) => t.promptId !== prompt.promptId));
+                if (sourceChatId) {
+                  navigate(`${ROUTE_PATHS.PLAYGROUND}/${sourceChatId}`);
+                }
+              })
+              .catch((err: unknown) => {
+                console.error("Failed to discard template:", err);
+              });
+          },
+        },
+      ];
+    }
 
     if (prompt.visibility === "Private") {
       if (prompt.status === "Published") {
@@ -1310,18 +1343,15 @@ const PromptLibrary: React.FC = () => {
           onClick: () =>
             handleMyTemplateStatusChange(prompt.promptId, "Published"),
         },
-        viewCommentsAction,
+        commentsAction,
       ];
     }
 
     const statusActionLabel =
-      prompt.status === "Pending Approval"
-        ? "Withdraw approval"
-        : prompt.status === "Pending Removal"
-          ? "Withdraw removal"
-          : "Disable";
-    const nextStatus =
-      prompt.status === "Published" ? "Disabled" : "Published";
+      prompt.status === "Pending Removal"
+        ? "Withdraw removal"
+        : "Disable";
+    const nextStatus = "Published";
 
     return [
       viewAction,
@@ -1332,7 +1362,7 @@ const PromptLibrary: React.FC = () => {
             ? openDisableTemplateDialog(prompt)
             : handleMyTemplateStatusChange(prompt.promptId, nextStatus),
       },
-      viewCommentsAction,
+      commentsAction,
     ];
   };
 

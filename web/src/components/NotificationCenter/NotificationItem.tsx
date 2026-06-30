@@ -60,6 +60,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const isUnread = notification.status === 'unread';
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
   const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
+  const hasTemplateAction = Boolean(notification.templateContext?.templateId);
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
   const keyDetails = notification.keyDetails ?? [];
   const keyDetailValue = (label: string): string => {
@@ -170,6 +171,17 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
       console.error('Failed to download document:', error);
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleViewTemplate = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isUnread) markAsRead(notification.id);
+    closePanel();
+    if (notification.type === 'template_approval_requested') {
+      navigate(ROUTE_PATHS.WORKLIST);
+    } else {
+      navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
     }
   };
 
@@ -347,6 +359,15 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
             className="notification-download-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
+          </button>
+        )}
+        {hasTemplateAction && (
+          <button
+            type="button"
+            onClick={handleViewTemplate}
+            className="notification-view-task-btn text-notification-caption font-medium px-2 py-1"
+          >
+            View Template <span aria-hidden>→</span>
           </button>
         )}
         {hasCollabInviteAction && (

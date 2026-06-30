@@ -1004,6 +1004,7 @@ def create_chat_session(
     project_id: str | UUID | None = None,
     journey_ids: list[str | UUID] | None = None,
     created_from: str | None = None,
+    session_type: str = "standard-chat",
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
@@ -1079,7 +1080,7 @@ def create_chat_session(
                 status=status,
                 created_from=created_from,
                 memory_id=UUID(memory_id) if memory_id else None,
-                type="standard-chat",
+                type=session_type,
                 project_id=resolved_project_id,
                 created_at=datetime.now(timezone.utc),
                 last_activity_at=datetime.now(timezone.utc),
