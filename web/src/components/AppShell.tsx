@@ -692,7 +692,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         creatingChatSessionRef.current = false;
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [createChatSession, ensureTabContent, setTabSessionSnapshot, setChatHistory, setCanvasDocument, onCurrentChatCreated],
   );
 
@@ -956,7 +955,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setCurrentChatIDState(DRAFT_TAB_ID);
     removeTabContent(chatId);
     removeTabUi(chatId);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [error]);
 
   // Clear the justCreatedChatIdRef once the session is used successfully.
