@@ -3616,6 +3616,13 @@ async def process_ih_sse_lines(
         SSE-formatted event strings (e.g. ``"data: {...}\\n\\n"``) ready to
         forward directly to the frontend.
     """
+    from app.helpers.ih_debug_logger import IHDebugLogger  # noqa: PLC0415
+
+    _ih_debug = IHDebugLogger()
+
+    if stream_context.get("ih_url"):
+        logger.info("[IH reconnect] Streaming from: %s", stream_context["ih_url"])
+
     async for line in lines:
         if not line.startswith("data: "):
             continue
@@ -3632,6 +3639,10 @@ async def process_ih_sse_lines(
             yield line + "\n\n"
             continue
 
+        # Log every raw IH event to console (same as the normal /stream path).
+        logger.info("[IH raw response]:\n\n %s\n", event_data)
+        _ih_debug.record_ih_event(event_data)
+
         event_type = event_data.get("type")
 
         try:
@@ -3647,3 +3658,6 @@ async def process_ih_sse_lines(
         except Exception:
             logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
             yield "data: " + json.dumps(event_data) + "\n\n"
+
+    for ev in _ih_debug.build_sse_events():
+        yield ev
