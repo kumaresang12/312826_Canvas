@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/paths";
-import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useCanvasSessionStore, clearCanvasTabPersistence } from "../stores/canvasSessionStore";
 import { useNotificationStore } from "../stores/notificationStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
@@ -34,12 +34,11 @@ const Header: React.FC<HeaderProps> = ({
   };
 
   const handleLogoClick = () => {
-    const isOnPlayground =
-      location.pathname === ROUTE_PATHS.PLAYGROUND ||
-      location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+    const isOnPlayground = location.pathname === ROUTE_PATHS.PLAYGROUND;
     if (isOnPlayground) {
       useTabContentStore.getState().clearAll();
       useCanvasSessionStore.getState().clearSession();
+      clearCanvasTabPersistence();
       useStepProgressStore.getState().resetProgress();
     }
   };

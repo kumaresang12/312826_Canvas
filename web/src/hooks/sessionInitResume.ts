@@ -74,6 +74,7 @@ export interface RunResumeParams {
   projectId?: string;
   locationState: SessionLocationState | null;
   isOnline: boolean;
+  isPrimarySession?: boolean;
   onSessionExpired: () => Promise<void>;
 }
 
@@ -243,7 +244,12 @@ export async function runResumeSession(
     const hitlSubmissions = buildHitlSubmissionMap(rawMsgs);
     const flowNameFromHistory = extractFlowNameFromHistory(rawMsgs);
     if (flowNameFromHistory) {
-      useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+      useTabContentStore
+        .getState()
+        .setSessionSnapshot(sessionIdParam, { flowName: flowNameFromHistory });
+      if (params.isPrimarySession !== false) {
+        useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+      }
     }
     const flatMessages = rawMsgs
       .filter(

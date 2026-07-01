@@ -199,6 +199,8 @@ interface HierarchicalJourneyFlowViewProps {
   isReadOnly?: boolean;
   isCollabChat?: boolean;
   journeyRunStarted?: boolean;
+  /** When 'canvas-overlay', deliverables render in Canvas overlay — not in this tab. */
+  deliverablesHost?: "none" | "journey-tab" | "canvas-overlay";
   chatSessionId?: string;
   projectId?: string;
   onShowNotificationToast?: (payload: {
@@ -4142,6 +4144,7 @@ const HierarchicalJourneyFlowView: React.FC<
   isReadOnly: _isReadOnly = false,
   isCollabChat = false,
   journeyRunStarted = false,
+  deliverablesHost = "journey-tab",
   chatSessionId,
   projectId,
   onShowNotificationToast,
@@ -6622,7 +6625,9 @@ const HierarchicalJourneyFlowView: React.FC<
       </div>
 
       {/* Deliverables tab - FullScreenMarkdownPreview */}
-      {activeTab === "Deliverables" && journeyRunStarted && (
+      {activeTab === "Deliverables" &&
+        journeyRunStarted &&
+        deliverablesHost === "journey-tab" && (
         <div className="flex-1 overflow-hidden relative">
           <FullScreenMarkdownPreview
             chatSessionId={chatSessionId}

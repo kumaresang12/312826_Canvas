@@ -53,6 +53,7 @@ export interface TabSessionSnapshot {
   boundaryMessageId?: string | null;
   historyHydrated?: boolean;
   draftHydrated?: boolean;
+  flowName?: string | null;
 }
 
 interface TabContentStore {

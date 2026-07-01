@@ -30,7 +30,7 @@ export function useOpenFavoriteNavigation() {
       const conversationTitle = (item.title?.trim() ?? '') || '';
 
       if (item.entity_type === 'chat_session' && item.chat_session_id) {
-        navigate(`${PLAYGROUND_PATH}/${item.chat_session_id}`, {
+        navigate(PLAYGROUND_PATH, {
           state: {
             sessionId: item.chat_session_id,
             conversationTitle,
@@ -55,7 +55,7 @@ export function useOpenFavoriteNavigation() {
             .find((session) => Boolean(session.chat_id));
 
           if (mostRecentChatSession?.chat_id) {
-            navigate(`${ROUTE_PATHS.PLAYGROUND}/${mostRecentChatSession.chat_id}`, {
+            navigate(PLAYGROUND_PATH, {
               state: {
                 sessionId: mostRecentChatSession.chat_id,
                 conversationTitle: mostRecentChatSession.title ?? item.title,
