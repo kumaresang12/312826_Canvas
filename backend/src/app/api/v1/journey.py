@@ -1910,13 +1910,14 @@ async def stream_reconnect_with_lifecycle(
         logger.debug("Failed to yield stream_start for reconnect")
 
     # Emit a logger event so the frontend (and logs) can confirm which IH endpoint
-    # this reconnect stream was routed to.
+    # path this reconnect stream was routed to. The full ih_url (host + path) is
+    # intentionally omitted to avoid leaking internal infrastructure addresses to
+    # the browser; endpoint_path carries sufficient routing context.
     try:
         yield "data: " + json.dumps({
             "type": "logger",
             "metadata": {
                 "event": "reconnect_routed",
-                "ih_url": url,
                 "endpoint_path": endpoint_path,
                 "reconnect_mode": reconnect_mode,
                 "workflow_id": workflow_id,
