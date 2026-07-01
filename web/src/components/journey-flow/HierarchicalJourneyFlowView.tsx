@@ -1232,6 +1232,19 @@ async function consumeExecuteStepsSse(
       return {};
     }
 
+    // Chat-panel mcp-ui (e.g. the generate-PPT button emitted after journey_run_completed).
+    // Dispatch via the same hitl-mcp-message channel that sessionStreaming and the
+    // reconnect hook use, so it appears in the chat panel identically to /stream.
+    if (eventType === "mcp-ui") {
+      const content = typeof payload.content === "string" ? payload.content.trim() : "";
+      if (content) {
+        window.dispatchEvent(
+          new CustomEvent("hitl-mcp-message", { detail: { content } }),
+        );
+      }
+      return {};
+    }
+
     // Legacy HITL request fallback — only fire if no hitl-mcp-ui was already handled
     const eventName = String(payload.eventName ?? "").toLowerCase();
     if (eventName === "hitl_request" && !hitlMcpHandled) {
