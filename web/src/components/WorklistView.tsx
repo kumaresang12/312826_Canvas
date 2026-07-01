@@ -5,41 +5,30 @@ import {
   LuArrowRight,
   LuArrowUp,
   LuArrowUpDown,
-  LuCheck,
-  LuEllipsisVertical,
-  LuEye,
-  LuFileText,
+  LuChevronLeft,
+  LuChevronRight,
   LuList,
   LuSearch,
   LuSlidersHorizontal,
-  LuX,
   LuUndo2,
-  LuRefreshCw,
 } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
 import {
-  useApproveJourneyTemplate,
   useCreateChatSession,
   useGetWorklistFilters,
-  useListTemplateApproverWorklistTasks,
-  useDenyJourneyTemplate,
   useListWorklistTasks,
   useUpdateWorklistTask,
-  type TemplateApproverWorklistTaskItem,
   type WorklistTaskItem,
 } from '../api/session-api';
 import noActivityLogIcon from '../icons/No_activity_log.svg';
+import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
-
-const LAZY_LOAD_STEP = 20;
 
 // Keep TaskType values aligned with backend API values (e.g. "Provide Input")
 type TaskType = 'Review' | 'Approve' | 'Provide Input';
 type TaskStatus = 'Completed' | 'Mark as Completed';
 type SortField = 'client' | 'projectTitle' | 'stepTask' | 'taskType';
-type ApprovalSortField = 'templateName' | 'sourceType' | 'type' | 'createdBy' | 'createdOn' | 'status';
-type WorklistSection = 'project_tasks' | 'approvals';
 
 const sortFieldToApiField: Record<SortField, string> = {
   client: 'client_name',
@@ -47,14 +36,6 @@ const sortFieldToApiField: Record<SortField, string> = {
   stepTask: 'step_name',
   taskType: 'task_type',
 };
-const approvalSortFieldToApiField = {
-  templateName: 'template_name',
-  sourceType: 'source_type',
-  type: 'type',
-  createdBy: 'created_by',
-  createdOn: 'created_on',
-  status: 'status',
-} as const satisfies Record<ApprovalSortField, 'template_name' | 'source_type' | 'type' | 'created_by' | 'created_on' | 'status'>;
 type SortDirection = 'asc' | 'desc';
 
 interface WorklistItem {
@@ -69,28 +50,6 @@ interface WorklistItem {
   journey_ids: string;
   projectId: string;
 }
-
-interface TemplateApprovalItem {
-  taskId: string;
-  templateId: string | null;
-  templateName: string;
-  sourceType: string;
-  type: string;
-  createdBy: string;
-  createdOn: string;
-  status: string;
-  approverComments: string;
-  taskType: string;
-}
-
-type ApprovalActionType = 'disable' | 'approve_removal' | 'reject_removal' | 're_enable';
-
-const STATUS_REASON_OPTIONS: Record<ApprovalActionType, string[]> = {
-  disable: ['Compliance issue', 'Outdated content', 'Business discontinued'],
-  approve_removal: ['Creator requested removal', 'Deprecated template', 'Duplicate template'],
-  reject_removal: ['Still in use', 'Not enough justification', 'Requires business approval'],
-  re_enable: ['Business request', 'Issue resolved', 'Operational need'],
-};
 
 const normalizeTaskType = (taskType: string): TaskType => {
   const normalized = taskType?.trim().toLowerCase();
@@ -119,98 +78,6 @@ const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
   projectId: task.project_id,
 });
 
-const mapApiTemplateApprovalToItem = (
-  task: TemplateApproverWorklistTaskItem
-): TemplateApprovalItem => ({
-  taskId: task.task_id,
-  templateId: task.template_id,
-  templateName: task.template_name ?? '',
-  sourceType: task.source_type ?? '-',
-  type: task.type ?? '-',
-  createdBy: task.created_by ?? '-',
-  createdOn: task.created_on ?? '',
-  status: task.status ?? '-',
-  approverComments: task.approver_comments ?? '',
-  taskType: task.task_type ?? '-',
-});
-
-const formatApprovalDate = (dateValue: string): string => {
-  if (!dateValue) return '-';
-  const parsed = new Date(dateValue);
-  if (Number.isNaN(parsed.getTime())) return '-';
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(parsed);
-};
-
-const getApprovalStatusClassName = (statusValue: string): string => {
-  const normalized = statusValue.trim().toLowerCase().replace(/\s+/g, '_');
-  if (normalized === 'published' || normalized === 'approved') {
-    return 'bg-success-light text-success-text';
-  }
-  if (normalized === 'pending_approval') {
-    return 'bg-warning-light text-warning-text';
-  }
-  if (normalized === 'pending_removal') {
-    return 'bg-warning-light text-warning-text';
-  }
-  if (normalized === 'disabled') {
-    return 'bg-bg-muted text-text-secondary';
-  }
-  if (normalized === 'rejected') {
-    return 'bg-danger-light text-danger-text';
-  }
-  return 'bg-bg-muted text-text-secondary';
-};
-
-const normalizeApprovalStatus = (statusValue: string): string =>
-  statusValue.trim().toLowerCase().replace(/\s+/g, '_');
-
-const getStatusDisplayLabel = (statusValue: string): string => {
-  const normalized = normalizeApprovalStatus(statusValue);
-  if (!normalized) return '-';
-  return normalized
-    .split('_')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-};
-
-const getRequestTypeLabel = (statusValue: string): string => {
-  const normalized = normalizeApprovalStatus(statusValue);
-  if (normalized === 'pending_removal' || normalized === 'disabled') {
-    return 'Removal';
-  }
-  return 'Approval';
-};
-
-const formatApprovalDateTime = (dateValue: string): string => {
-  if (!dateValue) return '-';
-  const parsed = new Date(dateValue);
-  if (Number.isNaN(parsed.getTime())) return '-';
-  const datePart = new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(parsed);
-  const timePart = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(parsed);
-  return `${datePart}, ${timePart}`;
-};
-
-const getApprovalIconButtonClassName = (statusValue: string, active = true): string => {
-  const base = 'inline-flex h-7 w-7 items-center justify-center rounded-md border transition';
-  if (!active) {
-    return `${base} border-border-default bg-bg-muted text-text-secondary cursor-not-allowed opacity-60`;
-  }
-
-  return `${base} border-border-default bg-bg-white text-text-secondary hover:bg-bg-muted`;
-};
-
 const taskTypeDotColor: Record<TaskType, string> = {
   Review: 'bg-info',
   Approve: 'bg-danger',
@@ -226,15 +93,12 @@ const markAsCompletedButtonClassName =
   'inline-flex rounded-md border border-border-default bg-bg-white px-3 py-1 text-xs font-medium text-text-secondary transition hover:bg-bg-muted';
 
 export default function WorklistView() {
+  const { mode } = useTheme();
   const navigate = useNavigate();
-  const listWorklistTasks = useListWorklistTasks();
-  const listTemplateApprovals = useListTemplateApproverWorklistTasks();
-  const approveTemplate = useApproveJourneyTemplate();
-  const getWorklistFilters = useGetWorklistFilters();
+  const listWorklistTasks = useListWorklistTasks(); // TODO: restore for real API
+  const getWorklistFilters = useGetWorklistFilters(); // TODO: restore for real API
   const filterAreaRef = useRef<HTMLDivElement | null>(null);
-  const [activeSection, setActiveSection] = useState<WorklistSection>('project_tasks');
   const [items, setItems] = useState<WorklistItem[]>([]);
-  const [approvalItems, setApprovalItems] = useState<TemplateApprovalItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filterClients, setFilterClients] = useState<string[]>([]);
@@ -242,7 +106,6 @@ export default function WorklistView() {
   const [filterTasks, setFilterTasks] = useState<TaskType[]>([]);
   const [apiTotal, setApiTotal] = useState(0);
   const [apiTotalTask, setApiTotalTask] = useState(0);
-  const [approvalsTotal, setApprovalsTotal] = useState(0);
   const [apiOffset, setApiOffset] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -251,49 +114,21 @@ export default function WorklistView() {
   const [selectedClients, setSelectedClients] = useState<string[]>([]);
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
   const [selectedTasks, setSelectedTasks] = useState<TaskType[]>([]);
-  const [selectedApprovalSourceTypes, setSelectedApprovalSourceTypes] = useState<string[]>([]);
-  const [selectedApprovalCreatedBy, setSelectedApprovalCreatedBy] = useState<string[]>([]);
-  const [selectedApprovalStatuses, setSelectedApprovalStatuses] = useState<string[]>([]);
   const [resultsPerPage, setResultsPerPage] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const [statusById, setStatusById] = useState<Record<string, TaskStatus>>({});
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
-  const [approvalSortField, setApprovalSortField] = useState<ApprovalSortField | null>(null);
-  const [approvalSortDirection, setApprovalSortDirection] = useState<SortDirection>('asc');
-  const [isApprovalSortMenuOpen, setIsApprovalSortMenuOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [toastMessage, setToastMessage] = useState<{ title: string; visible: boolean } | null>(
     null
   );
-  const [approvalModalItem, setApprovalModalItem] = useState<TemplateApprovalItem | null>(null);
-  const [approvalComment, setApprovalComment] = useState('');
-  const [isApprovingTemplate, setIsApprovingTemplate] = useState(false);
-  const [rejectModalItem, setRejectModalItem] = useState<TemplateApprovalItem | null>(null);
-  const [rejectComment, setRejectComment] = useState('');
-  const [isRejectingTemplate, setIsRejectingTemplate] = useState(false);
-  const [actionModalItem, setActionModalItem] = useState<TemplateApprovalItem | null>(null);
-  const [actionModalType, setActionModalType] = useState<ApprovalActionType | null>(null);
-  const [actionComment, setActionComment] = useState('');
-  const [actionReasons, setActionReasons] = useState<string[]>([]);
-  const [isSubmittingAction, setIsSubmittingAction] = useState(false);
-  const [openTaskMenuId, setOpenTaskMenuId] = useState<string | null>(null);
-  const [openApprovalMenuId, setOpenApprovalMenuId] = useState<string | null>(null);
-  const [commentsModalItem, setCommentsModalItem] = useState<TemplateApprovalItem | null>(null);
-  const [commentsModalText, setCommentsModalText] = useState('');
-    const denyTemplate = useDenyJourneyTemplate();
   // Filters that have been committed to the API (set when Apply is clicked)
   const [appliedFilters, setAppliedFilters] = useState<{
     project_titles: string[];
     task_types: string[];
     clients: string[];
   }>({ project_titles: [], task_types: [], clients: [] });
-  const [appliedApprovalFilters, setAppliedApprovalFilters] = useState<{
-    source_types: string[];
-    created_by: string[];
-    statuses: string[];
-  }>({ source_types: [], created_by: [], statuses: [] });
   // Map of project_name → project_id built from loaded tasks
   // (removed) project name → id map is no longer needed — backend accepts `project_titles`
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
@@ -334,26 +169,6 @@ export default function WorklistView() {
       isCancelled = true;
     };
   }, [getWorklistFilters]);
-
-  useEffect(() => {
-    let isCancelled = false;
-
-    listTemplateApprovals({ limit: 1, offset: 0 })
-      .then((response) => {
-        if (!isCancelled) {
-          setApprovalsTotal(response.total);
-        }
-      })
-      .catch((err) => {
-        if (!isCancelled) {
-          console.error('Failed to fetch approvals total:', err);
-        }
-      });
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [listTemplateApprovals]);
 
   useEffect(() => {
     if (!lastProjectUpdate || lastProjectUpdate.kind !== 'renamed') return;
@@ -425,15 +240,6 @@ export default function WorklistView() {
   };
 
   const clearFilters = () => {
-    if (activeSection === 'approvals') {
-      setSelectedApprovalSourceTypes([]);
-      setSelectedApprovalCreatedBy([]);
-      setSelectedApprovalStatuses([]);
-      setAppliedApprovalFilters({ source_types: [], created_by: [], statuses: [] });
-      setCurrentPage(1);
-      return;
-    }
-
     setSelectedClients([]);
     setSelectedProjects([]);
     setSelectedTasks([]);
@@ -462,321 +268,6 @@ export default function WorklistView() {
     }
   };
 
-  const handleApprovalSort = (field: ApprovalSortField) => {
-    setCurrentPage(1);
-    if (approvalSortField === field) {
-      setApprovalSortDirection((prevDirection) => (prevDirection === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setApprovalSortField(field);
-      setApprovalSortDirection('asc');
-    }
-  };
-
-  const handleToggleApprovalSourceType = (value: string) => {
-    setSelectedApprovalSourceTypes((prev) => {
-      const next = prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value];
-      setAppliedApprovalFilters((current) => ({ ...current, source_types: next }));
-      setCurrentPage(1);
-      return next;
-    });
-  };
-
-  const handleToggleApprovalCreatedBy = (value: string) => {
-    setSelectedApprovalCreatedBy((prev) => {
-      const next = prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value];
-      setAppliedApprovalFilters((current) => ({ ...current, created_by: next }));
-      setCurrentPage(1);
-      return next;
-    });
-  };
-
-  const handleToggleApprovalStatus = (value: string) => {
-    setSelectedApprovalStatuses((prev) => {
-      const next = prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value];
-      setAppliedApprovalFilters((current) => ({ ...current, statuses: next }));
-      setCurrentPage(1);
-      return next;
-    });
-  };
-
-  const toggleAllApprovalSourceTypes = () => {
-    setSelectedApprovalSourceTypes((prev) => {
-      const shouldSelectAll = prev.length !== approvalFilterSourceTypes.length;
-      const next = shouldSelectAll ? [...approvalFilterSourceTypes] : [];
-      setAppliedApprovalFilters((current) => ({ ...current, source_types: next }));
-      setCurrentPage(1);
-      return next;
-    });
-  };
-
-  const toggleAllApprovalCreatedBy = () => {
-    setSelectedApprovalCreatedBy((prev) => {
-      const shouldSelectAll = prev.length !== approvalFilterCreatedBy.length;
-      const next = shouldSelectAll ? [...approvalFilterCreatedBy] : [];
-      setAppliedApprovalFilters((current) => ({ ...current, created_by: next }));
-      setCurrentPage(1);
-      return next;
-    });
-  };
-
-  const toggleAllApprovalStatuses = () => {
-    setSelectedApprovalStatuses((prev) => {
-      const shouldSelectAll = prev.length !== approvalFilterStatuses.length;
-      const next = shouldSelectAll ? [...approvalFilterStatuses] : [];
-      setAppliedApprovalFilters((current) => ({ ...current, statuses: next }));
-      setCurrentPage(1);
-      return next;
-    });
-  };
-
-  const isPendingApprovalStatus = (value: string): boolean => {
-    const normalized = normalizeApprovalStatus(value);
-    return normalized === 'pending_approval';
-  };
-
-  const isPublishedStatus = (value: string): boolean => normalizeApprovalStatus(value) === 'published';
-  const isPendingRemovalStatus = (value: string): boolean => normalizeApprovalStatus(value) === 'pending_removal';
-  const isRejectedStatus = (value: string): boolean => normalizeApprovalStatus(value) === 'rejected';
-  const isDisabledStatus = (value: string): boolean => normalizeApprovalStatus(value) === 'disabled';
-
-  const openTemplateLibrary = (item: TemplateApprovalItem) => {
-    if (!item.templateId) return;
-    navigate('/library', {
-      state: {
-        templateId: item.templateId,
-        activeLibraryView: 'my',
-      },
-    });
-  };
-
-  const openTemplateComments = (item: TemplateApprovalItem) => {
-    if (!item.templateId) return;
-
-    setCommentsModalItem(item);
-    setCommentsModalText(item.approverComments?.trim() ?? '');
-    setOpenApprovalMenuId(null);
-  };
-
-  const closeCommentsModal = () => {
-    setCommentsModalItem(null);
-    setCommentsModalText('');
-  };
-
-  const openApproveModal = (item: TemplateApprovalItem) => {
-    if (!item.templateId || !isPendingApprovalStatus(item.status)) {
-      return;
-    }
-    setApprovalComment('');
-    setApprovalModalItem(item);
-    setOpenApprovalMenuId(null);
-  };
-
-  const openRejectModal = (item: TemplateApprovalItem) => {
-    if (!item.templateId || (!isPendingApprovalStatus(item.status) && !isPendingRemovalStatus(item.status))) {
-      return;
-    }
-    setRejectComment('');
-    setRejectModalItem(item);
-    setOpenApprovalMenuId(null);
-  };
-
-  const closeApproveModal = () => {
-    if (isApprovingTemplate) {
-      return;
-    }
-    setApprovalModalItem(null);
-    setApprovalComment('');
-  };
-
-  const closeRejectModal = () => {
-    if (isRejectingTemplate) {
-      return;
-    }
-    setRejectModalItem(null);
-    setRejectComment('');
-  };
-
-  const openActionModal = (item: TemplateApprovalItem, type: ApprovalActionType) => {
-    if (!item.templateId) return;
-    setActionModalItem(item);
-    setActionModalType(type);
-    setActionComment('');
-    setActionReasons([]);
-    setOpenApprovalMenuId(null);
-  };
-
-  const closeActionModal = () => {
-    if (isSubmittingAction) return;
-    setActionModalItem(null);
-    setActionModalType(null);
-    setActionComment('');
-    setActionReasons([]);
-  };
-
-  const toggleActionReason = (reason: string) => {
-    setActionReasons((prev) =>
-      prev.includes(reason) ? prev.filter((item) => item !== reason) : [...prev, reason]
-    );
-  };
-
-  const submitTemplateApproval = async () => {
-    if (!approvalModalItem?.templateId) {
-      return;
-    }
-
-    setIsApprovingTemplate(true);
-    try {
-      const trimmedComment = approvalComment.trim();
-      await approveTemplate(approvalModalItem.templateId, {
-        comment: trimmedComment.length > 0 ? trimmedComment : undefined,
-      });
-
-      setApprovalItems((prev) =>
-        prev.map((item) =>
-          item.taskId === approvalModalItem.taskId
-            ? { ...item, status: 'published' }
-            : item
-        )
-      );
-      setToastMessage({
-        title: `${approvalModalItem.templateName} is now live.`,
-        visible: true,
-      });
-      setApprovalModalItem(null);
-      setApprovalComment('');
-    } catch (err) {
-      console.error('Failed to approve template:', err);
-      setToastMessage({
-        title: err instanceof Error ? err.message : 'Unable to approve template. Please try again',
-        visible: true,
-      });
-    } finally {
-      setIsApprovingTemplate(false);
-    }
-  };
-
-  const submitTemplateRejection = async () => {
-    if (!rejectModalItem?.templateId) {
-      return;
-    }
-
-    const trimmedComment = rejectComment.trim();
-    if (!trimmedComment) {
-      setToastMessage({ title: 'Rejection comment is required', visible: true });
-      return;
-    }
-
-    setIsRejectingTemplate(true);
-    try {
-      await denyTemplate(rejectModalItem.templateId, { comment: trimmedComment });
-      const isRemovalRejection = isPendingRemovalStatus(rejectModalItem.status);
-      setApprovalItems((prev) =>
-        prev.map((item) =>
-          item.taskId === rejectModalItem.taskId
-            ? { ...item, status: isRemovalRejection ? 'published' : 'rejected' }
-            : item
-        )
-      );
-      setToastMessage({
-        title: isRemovalRejection
-          ? `${rejectModalItem.templateName} removal request was rejected.`
-          : `${rejectModalItem.templateName} was rejected.`,
-        visible: true,
-      });
-      setRejectModalItem(null);
-      setRejectComment('');
-    } catch (err) {
-      console.error('Failed to reject template:', err);
-      setToastMessage({
-        title: err instanceof Error ? err.message : 'Unable to reject template. Please try again',
-        visible: true,
-      });
-    } finally {
-      setIsRejectingTemplate(false);
-    }
-  };
-
-  const submitStatusAction = async () => {
-    if (!actionModalItem?.templateId || !actionModalType) {
-      return;
-    }
-
-    const trimmedComment = actionComment.trim();
-    const requiresComment =
-      actionModalType === 'disable' ||
-      actionModalType === 'reject_removal' ||
-      actionModalType === 'approve_removal';
-    const requiresReason = actionModalType === 'reject_removal';
-
-    if (requiresReason && actionReasons.length === 0) {
-      setToastMessage({ title: 'Please select at least one reason', visible: true });
-      return;
-    }
-    if (requiresComment && trimmedComment.length === 0) {
-      setToastMessage({ title: 'Comment is required for this action', visible: true });
-      return;
-    }
-
-    setIsSubmittingAction(true);
-    try {
-      if (actionModalType === 'disable') {
-        await approveTemplate(actionModalItem.templateId, {
-          comment: trimmedComment,
-        });
-        setApprovalItems((prev) =>
-          prev.map((item) =>
-            item.taskId === actionModalItem.taskId ? { ...item, status: 'disabled' } : item
-          )
-        );
-        setToastMessage({ title: `${actionModalItem.templateName} was disabled.`, visible: true });
-      }
-
-      if (actionModalType === 'approve_removal') {
-        await approveTemplate(actionModalItem.templateId, {
-          comment: trimmedComment,
-        });
-        setApprovalItems((prev) =>
-          prev.map((item) =>
-            item.taskId === actionModalItem.taskId ? { ...item, status: 'disabled' } : item
-          )
-        );
-        setToastMessage({ title: `${actionModalItem.templateName} removal approved.`, visible: true });
-      }
-
-      if (actionModalType === 'reject_removal') {
-        await denyTemplate(actionModalItem.templateId, { comment: trimmedComment });
-        setApprovalItems((prev) =>
-          prev.map((item) =>
-            item.taskId === actionModalItem.taskId ? { ...item, status: 'published' } : item
-          )
-        );
-        setToastMessage({ title: `${actionModalItem.templateName} removal rejected.`, visible: true });
-      }
-
-      if (actionModalType === 're_enable') {
-        await approveTemplate(actionModalItem.templateId, {
-          comment: trimmedComment.length > 0 ? trimmedComment : undefined,
-        });
-        setApprovalItems((prev) =>
-          prev.map((item) =>
-            item.taskId === actionModalItem.taskId ? { ...item, status: 'published' } : item
-          )
-        );
-        setToastMessage({ title: `${actionModalItem.templateName} was re-enabled.`, visible: true });
-      }
-
-      closeActionModal();
-    } catch (err) {
-      console.error('Failed to perform template action:', err);
-      setToastMessage({
-        title: err instanceof Error ? err.message : 'Unable to perform action. Please try again',
-        visible: true,
-      });
-    } finally {
-      setIsSubmittingAction(false);
-    }
-  };
-
   useEffect(() => {
     let isCancelled = false;
 
@@ -786,41 +277,27 @@ export default function WorklistView() {
 
       try {
         const offset = (currentPage - 1) * resultsPerPage;
-        if (activeSection === 'project_tasks') {
-          const response = await listWorklistTasks({
-            limit: resultsPerPage,
-            offset,
-            project_titles:
-              appliedFilters.project_titles.length > 0 ? appliedFilters.project_titles : undefined,
-            clients: appliedFilters.clients.length > 0 ? appliedFilters.clients : undefined,
-            task_types: appliedFilters.task_types.length > 0 ? appliedFilters.task_types : undefined,
-            q: debouncedQuery.length > 0 ? debouncedQuery : undefined,
-            sort_by: sortField ? sortFieldToApiField[sortField] : undefined,
-            sort_order: sortField ? sortDirection : undefined,
-          });
-          const mappedItems = response.tasks.map(mapApiTaskToWorklistItem);
+        const response = await listWorklistTasks({
+          limit: resultsPerPage,
+          offset,
+          project_titles:
+            appliedFilters.project_titles.length > 0 ? appliedFilters.project_titles : undefined,
+          clients: appliedFilters.clients.length > 0 ? appliedFilters.clients : undefined,
+          task_types: appliedFilters.task_types.length > 0 ? appliedFilters.task_types : undefined,
+          q: debouncedQuery.length > 0 ? debouncedQuery : undefined,
+          sort_by: sortField ? sortFieldToApiField[sortField] : undefined,
+          sort_order: sortField ? sortDirection : undefined,
+        });
+        const mappedItems = response.tasks.map(mapApiTaskToWorklistItem);
 
-          if (isCancelled) return;
+        if (isCancelled) return;
 
-          setItems(mappedItems);
-          setApiTotalTask(response?.total_tasks ?? response.total ?? 0);
-          setApiTotal(response.total);
-          setApiOffset(response.offset);
-          setStatusById(Object.fromEntries(mappedItems.map((item) => [item.task_id, item.status])));
-        } else {
-          const response = await listTemplateApprovals({
-            limit: 100,
-            offset: 0,
-          });
-          const mappedItems = response.tasks.map(mapApiTemplateApprovalToItem);
-
-          if (isCancelled) return;
-
-          setApprovalItems(mappedItems);
-          setApprovalsTotal(response.total);
-          setApiTotal(mappedItems.length);
-          setApiOffset(0);
-        }
+        setItems(mappedItems);
+        setApiTotalTask(response?.total_tasks ?? response.total ?? 0);
+        setApiTotal(response.total);
+        setApiOffset(response.offset);
+        setStatusById(Object.fromEntries(mappedItems.map((item) => [item.task_id, item.status])));
+        // No client-side project name → id mapping required anymore.
       } catch (error) {
         if (isCancelled) return;
 
@@ -836,177 +313,59 @@ export default function WorklistView() {
     return () => {
       isCancelled = true;
     };
-  }, [
-    activeSection,
-    appliedFilters,
-    currentPage,
-    debouncedQuery,
-    listTemplateApprovals,
-    listWorklistTasks,
-    resultsPerPage,
-    retryCount,
-    sortDirection,
-    sortField,
-  ]);
+  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters, debouncedQuery, sortField, sortDirection, retryCount]);
 
-  // Use server-side filtering for both sections.
+  // Use server-side results directly. Search and filter parameters are sent to the API
+  // via `appliedFilters` and `debouncedQuery` so avoid additional client-side filtering here.
   const filteredItems = useMemo(() => items, [items]);
-  const filteredApprovalItems = useMemo(() => {
-    const keyword = debouncedQuery.trim().toLowerCase();
 
-    const filtered = approvalItems.filter((item) => {
-      const matchesKeyword =
-        keyword.length === 0 ||
-        [item.templateName, item.sourceType, item.type, item.createdBy, item.status]
-          .filter(Boolean)
-          .some((value) => value.toLowerCase().includes(keyword));
+  const totalPages = Math.max(1, Math.ceil(apiTotal / resultsPerPage));
+  const displayStart = apiTotal === 0 ? 0 : apiOffset + 1;
+  const displayEnd = Math.min(apiOffset + filteredItems.length, apiTotal);
 
-      const matchesSourceType =
-        appliedApprovalFilters.source_types.length === 0 ||
-        appliedApprovalFilters.source_types.includes(item.sourceType);
-      const matchesCreatedBy =
-        appliedApprovalFilters.created_by.length === 0 ||
-        appliedApprovalFilters.created_by.includes(item.createdBy);
-      const matchesStatus =
-        appliedApprovalFilters.statuses.length === 0 ||
-        appliedApprovalFilters.statuses.includes(item.status);
+  // Pagination window: compute up to 5 page buttons according to rules
+  const getPageWindow = (cur: number, total: number) => {
+    if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
 
-      return matchesKeyword && matchesSourceType && matchesCreatedBy && matchesStatus;
-    });
+    // Try to center current page in 3rd position when possible
+    let start = cur - 2;
+    let end = start + 4;
 
-    const sorted = [...filtered];
-    if (approvalSortField) {
-      sorted.sort((left, right) => {
-        const leftValue =
-          approvalSortField === 'createdOn'
-            ? new Date(left.createdOn || '').getTime() || 0
-            : String(left[approvalSortField] ?? '').toLowerCase();
-        const rightValue =
-          approvalSortField === 'createdOn'
-            ? new Date(right.createdOn || '').getTime() || 0
-            : String(right[approvalSortField] ?? '').toLowerCase();
-
-        if (leftValue < rightValue) {
-          return approvalSortDirection === 'asc' ? -1 : 1;
-        }
-        if (leftValue > rightValue) {
-          return approvalSortDirection === 'asc' ? 1 : -1;
-        }
-        return 0;
-      });
+    if (start < 1) {
+      start = 1;
+      end = 5;
     }
 
-    const start = (currentPage - 1) * resultsPerPage;
-    return sorted.slice(start, start + resultsPerPage);
-  }, [
-    approvalItems,
-    appliedApprovalFilters.created_by,
-    appliedApprovalFilters.source_types,
-    appliedApprovalFilters.statuses,
-    approvalSortDirection,
-    approvalSortField,
+    if (end > total) {
+      end = total;
+      start = Math.max(1, end - 4);
+    }
+
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  };
+
+  const pageWindow = useMemo(() => getPageWindow(currentPage, totalPages), [
     currentPage,
-    debouncedQuery,
-    resultsPerPage,
+    totalPages,
   ]);
-  const totalFilteredApprovalItems = useMemo(() => {
-    const keyword = debouncedQuery.trim().toLowerCase();
 
-    return approvalItems.filter((item) => {
-      const matchesKeyword =
-        keyword.length === 0 ||
-        [item.templateName, item.sourceType, item.type, item.createdBy, item.status]
-          .filter(Boolean)
-          .some((value) => value.toLowerCase().includes(keyword));
-
-      const matchesSourceType =
-        appliedApprovalFilters.source_types.length === 0 ||
-        appliedApprovalFilters.source_types.includes(item.sourceType);
-      const matchesCreatedBy =
-        appliedApprovalFilters.created_by.length === 0 ||
-        appliedApprovalFilters.created_by.includes(item.createdBy);
-      const matchesStatus =
-        appliedApprovalFilters.statuses.length === 0 ||
-        appliedApprovalFilters.statuses.includes(item.status);
-
-      return matchesKeyword && matchesSourceType && matchesCreatedBy && matchesStatus;
-    }).length;
-  }, [
-    approvalItems,
-    appliedApprovalFilters.created_by,
-    appliedApprovalFilters.source_types,
-    appliedApprovalFilters.statuses,
-    debouncedQuery,
-  ]);
-  const approvalFilterSourceTypes = useMemo(
-    () =>
-      [...new Set(approvalItems.map((item) => item.sourceType).filter((value) => value && value !== '-'))].sort(
-        (left, right) => left.localeCompare(right)
-      ),
-    [approvalItems]
-  );
-  const approvalFilterCreatedBy = useMemo(
-    () =>
-      [...new Set(approvalItems.map((item) => item.createdBy).filter((value) => value && value !== '-'))].sort(
-        (left, right) => left.localeCompare(right)
-      ),
-    [approvalItems]
-  );
-  const approvalFilterStatuses = useMemo(
-    () =>
-      [...new Set(approvalItems.map((item) => item.status).filter((value) => value && value !== '-'))].sort(
-        (left, right) => left.localeCompare(right)
-      ),
-    [approvalItems]
-  );
-  const isAllSourceTypesSelected =
-    approvalFilterSourceTypes.length > 0 &&
-    selectedApprovalSourceTypes.length === approvalFilterSourceTypes.length;
-  const isAllCreatedBySelected =
-    approvalFilterCreatedBy.length > 0 &&
-    selectedApprovalCreatedBy.length === approvalFilterCreatedBy.length;
-  const isAllStatusesSelected =
-    approvalFilterStatuses.length > 0 &&
-    selectedApprovalStatuses.length === approvalFilterStatuses.length;
-  const activeResultsCount =
-    activeSection === 'project_tasks' ? filteredItems.length : filteredApprovalItems.length;
-
-  const activeTotalItems = activeSection === 'project_tasks' ? apiTotal : totalFilteredApprovalItems;
+  // Internal page change handler used by prev/next and page buttons
+  const onPageChange = (page: number) => {
+    setCurrentPage(page);
+  };
 
   useEffect(() => {
     setCurrentPage(1);
   }, [resultsPerPage]);
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedQuery]);
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   useEffect(() => {
-    const target = loadMoreRef.current;
-    if (!target || isLoading || loadError) {
-      return;
-    }
-
-    const canLoadMore = activeResultsCount < activeTotalItems;
-    if (!canLoadMore) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const [entry] = entries;
-        if (!entry?.isIntersecting) return;
-        setResultsPerPage((prev) => Math.min(prev + LAZY_LOAD_STEP, activeTotalItems));
-      },
-      { root: null, rootMargin: '240px', threshold: 0 }
-    );
-
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [activeResultsCount, activeTotalItems, isLoading, loadError]);
-
-  useEffect(() => {
-    if (!isFilterOpen && !isApprovalSortMenuOpen) {
+    if (!isFilterOpen) {
       return;
     }
 
@@ -1017,7 +376,6 @@ export default function WorklistView() {
         !filterAreaRef.current.contains(event.target)
       ) {
         setIsFilterOpen(false);
-        setIsApprovalSortMenuOpen(false);
       }
     };
 
@@ -1028,13 +386,7 @@ export default function WorklistView() {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('touchstart', handleClickOutside);
     };
-  }, [isFilterOpen, isApprovalSortMenuOpen]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-    setIsFilterOpen(false);
-    setIsApprovalSortMenuOpen(false);
-  }, [activeSection]);
+  }, [isFilterOpen]);
 
     
 
@@ -1077,10 +429,6 @@ export default function WorklistView() {
     }
   };
 
-  const openTaskMenu = (item: WorklistItem) => {
-    setOpenTaskMenuId((prev) => (prev === item.task_id ? null : item.task_id));
-  };
-
   return (
     <section className="h-full w-full overflow-auto bg-bg-default px-5 py-5 sm:px-6 lg:px-8">
       <div className="flex w-full min-w-0 flex-col gap-4">
@@ -1091,6 +439,22 @@ export default function WorklistView() {
           </p>
         </header>
 
+        {!isLoading && !loadError && apiTotalTask === 0 ? (
+          <div className="flex grow items-center justify-center py-40">
+            <div className="text-center">
+              <img
+                src={noActivityLogIcon}
+                alt="No tasks"
+                width={80}
+                height={80}
+                className="mb-6 mx-auto"
+              />
+              <h2 className="text-[20px] font-semibold text-text-primary">No tasks assigned yet!</h2>
+              <p className="mt-2 text-sm text-text-secondary">You don&apos;t have any task assigned right now.</p>
+            </div>
+          </div>
+        ) : (
+          <>
         <div ref={filterAreaRef} className="relative flex flex-wrap items-center gap-3">
           <label className="relative min-w-[280px] flex-1">
             <LuSearch
@@ -1109,101 +473,43 @@ export default function WorklistView() {
                   setDebouncedQuery(searchQuery.trim());
                 }
               }}
-              placeholder={
-                activeSection === 'project_tasks'
-                  ? 'Search projects or clients...'
-                  : 'Search approvals...'
-              }
+              placeholder="Search projects or clients..."
               className="h-10 w-full rounded-lg border border-border-default bg-bg-white pl-9 pr-3 text-sm text-text-primary outline-none transition focus:border-primary"
             />
           </label>
 
-          {activeSection === 'project_tasks' && (
-            <>
-              <button
-                type="button"
-                aria-label="Filter"
-                onClick={() => setIsFilterOpen((prev) => !prev)}
-                className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border bg-bg-white text-text-secondary transition hover:bg-bg-muted ${
-                  isFilterOpen ? 'border-text-primary text-text-primary' : 'border-border-default'
-                }`}
-              >
-                <LuSlidersHorizontal size={16} />
-              </button>
+          <button
+            type="button"
+            aria-label="Filter"
+            onClick={() => setIsFilterOpen((prev) => !prev)}
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border bg-bg-white text-text-secondary transition hover:bg-bg-muted ${
+              isFilterOpen ? 'border-text-primary text-text-primary' : 'border-border-default'
+            }`}
+          >
+            <LuSlidersHorizontal size={16} />
+          </button>
 
-              <div className="inline-flex overflow-hidden rounded-lg border border-border-default bg-bg-white">
-                <button
-                  type="button"
-                  aria-label="List view"
-                  aria-pressed={true}
-                  className="inline-flex h-10 w-10 items-center justify-center bg-bg-muted text-text-primary transition hover:bg-bg-hover"
-                >
-                  <LuList size={16} />
-                </button>
-              </div>
-            </>
-          )}
+          <div className="inline-flex overflow-hidden rounded-lg border border-border-default bg-bg-white">
+            <button
+              type="button"
+              aria-label="List view"
+              aria-pressed={true}
+              className="inline-flex h-10 w-10 items-center justify-center bg-bg-muted text-text-primary transition hover:bg-bg-hover"
+            >
+              <LuList size={16} />
+            </button>
+            {/* <button
+              type="button"
+              aria-label="Hierarchy view"
+              aria-pressed={false}
+              className="inline-flex h-10 w-10 items-center justify-center border-l border-border-default text-text-secondary transition hover:bg-bg-muted"
+            >
+              <LuGitBranch size={16} />
+            </button> */}
+          </div>
 
-          {activeSection === 'approvals' && (
-            <>
-              <button
-                type="button"
-                aria-label="Filter approvals"
-                onClick={() => setIsFilterOpen((prev) => !prev)}
-                className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border bg-bg-white text-text-secondary transition hover:bg-bg-muted ${
-                  isFilterOpen ? 'border-text-primary text-text-primary' : 'border-border-default'
-                }`}
-              >
-                <LuSlidersHorizontal size={16} />
-              </button>
-
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-label="Sort approvals"
-                  onClick={() => setIsApprovalSortMenuOpen((prev) => !prev)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted"
-                >
-                  <LuArrowUpDown size={16} />
-                </button>
-
-                {isApprovalSortMenuOpen && (
-                  <div className="absolute right-0 top-12 z-50 w-44 rounded-md border border-border-default bg-bg-white py-1 shadow-dropdown">
-                    <p className="border-b border-border-default px-3 py-2 text-xs font-medium text-text-primary">
-                      Sort by
-                    </p>
-                    <button
-                      type="button"
-                      className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                      onClick={() => {
-                        setApprovalSortField('createdOn');
-                        setApprovalSortDirection('desc');
-                        setCurrentPage(1);
-                        setIsApprovalSortMenuOpen(false);
-                      }}
-                    >
-                      Newest First
-                    </button>
-                    <button
-                      type="button"
-                      className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                      onClick={() => {
-                        setApprovalSortField('createdOn');
-                        setApprovalSortDirection('asc');
-                        setCurrentPage(1);
-                        setIsApprovalSortMenuOpen(false);
-                      }}
-                    >
-                      Oldest First
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-
-          {activeSection === 'project_tasks' && isFilterOpen && (
-            <div className="absolute right-0 top-14 z-50 w-full max-w-[700px] rounded-2xl border border-border-default bg-bg-white p-6 shadow-dropdown">
+          {isFilterOpen && (
+            <div className="absolute right-0 top-14 z-20 w-full max-w-[700px] rounded-2xl border border-border-default bg-bg-white p-6 shadow-dropdown">
               <h3 className="text-h3 font-normal text-text-primary">Filters</h3>
               <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div className="md:pr-5 md:border-r md:border-border-default">
@@ -1348,452 +654,106 @@ export default function WorklistView() {
               </div>
             </div>
           )}
-
-          {activeSection === 'approvals' && isFilterOpen && (
-            <div className="absolute right-0 top-14 z-50 flex h-[min(740px,calc(100vh-140px))] w-full max-w-[360px] flex-col rounded-xl border border-border-default bg-bg-white p-4 shadow-dropdown">
-              <p className="text-[12px] font-medium uppercase tracking-wide text-text-secondary">Select Filters</p>
-
-              <label className="relative mt-3 block">
-                <LuSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" />
-                <input
-                  type="text"
-                  value=""
-                  readOnly
-                  placeholder="Search"
-                  className="h-10 w-full rounded-lg border border-border-default bg-bg-white pl-9 pr-3 text-sm text-text-primary outline-none"
-                />
-              </label>
-
-              <div className="mt-3 flex-1 space-y-4 overflow-y-auto pr-1">
-                <div>
-                  <label className="flex cursor-pointer items-center gap-2 text-body-md font-medium text-text-primary">
-                    <input
-                      type="checkbox"
-                      checked={isAllSourceTypesSelected}
-                      onChange={toggleAllApprovalSourceTypes}
-                      className="sr-only"
-                    />
-                    <span
-                      className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
-                        isAllSourceTypesSelected
-                          ? 'border-accent-teal bg-accent-teal'
-                          : 'border-[#cfcfcf] bg-bg-white'
-                      }`}
-                    >
-                      {isAllSourceTypesSelected && (
-                        <svg width="11" height="8" viewBox="0 0 11 8" fill="none">
-                          <path d="M1 4L4 7L10 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      )}
-                    </span>
-                    <span>Source type ({selectedApprovalSourceTypes.length})</span>
-                  </label>
-                  <div className="mt-2 space-y-2 pl-7">
-                    {approvalFilterSourceTypes.map((value) => (
-                      <label key={value} className="flex cursor-pointer items-center gap-3 text-body-md text-text-primary">
-                        <input
-                          type="checkbox"
-                          checked={selectedApprovalSourceTypes.includes(value)}
-                          onChange={() => handleToggleApprovalSourceType(value)}
-                          className="sr-only"
-                        />
-                        <span
-                          className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
-                            selectedApprovalSourceTypes.includes(value)
-                              ? 'border-accent-teal bg-accent-teal'
-                              : 'border-[#cfcfcf] bg-bg-white'
-                          }`}
-                        >
-                          {selectedApprovalSourceTypes.includes(value) && (
-                            <svg width="11" height="8" viewBox="0 0 11 8" fill="none">
-                              <path d="M1 4L4 7L10 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          )}
-                        </span>
-                        <span className="leading-6">{value}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="flex cursor-pointer items-center gap-2 text-body-md font-medium text-text-primary">
-                    <input
-                      type="checkbox"
-                      checked={isAllCreatedBySelected}
-                      onChange={toggleAllApprovalCreatedBy}
-                      className="sr-only"
-                    />
-                    <span
-                      className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
-                        isAllCreatedBySelected
-                          ? 'border-accent-teal bg-accent-teal'
-                          : 'border-[#cfcfcf] bg-bg-white'
-                      }`}
-                    >
-                      {isAllCreatedBySelected && (
-                        <svg width="11" height="8" viewBox="0 0 11 8" fill="none">
-                          <path d="M1 4L4 7L10 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      )}
-                    </span>
-                    <span>Created by ({selectedApprovalCreatedBy.length})</span>
-                  </label>
-                  <div className="mt-2 space-y-2 pl-7">
-                    {approvalFilterCreatedBy.map((value) => (
-                      <label key={value} className="flex cursor-pointer items-center gap-3 text-body-md text-text-primary">
-                        <input
-                          type="checkbox"
-                          checked={selectedApprovalCreatedBy.includes(value)}
-                          onChange={() => handleToggleApprovalCreatedBy(value)}
-                          className="sr-only"
-                        />
-                        <span
-                          className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
-                            selectedApprovalCreatedBy.includes(value)
-                              ? 'border-accent-teal bg-accent-teal'
-                              : 'border-[#cfcfcf] bg-bg-white'
-                          }`}
-                        >
-                          {selectedApprovalCreatedBy.includes(value) && (
-                            <svg width="11" height="8" viewBox="0 0 11 8" fill="none">
-                              <path d="M1 4L4 7L10 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          )}
-                        </span>
-                        <span className="leading-6">{value}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="flex cursor-pointer items-center gap-2 text-body-md font-medium text-text-primary">
-                    <input
-                      type="checkbox"
-                      checked={isAllStatusesSelected}
-                      onChange={toggleAllApprovalStatuses}
-                      className="sr-only"
-                    />
-                    <span
-                      className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
-                        isAllStatusesSelected
-                          ? 'border-accent-teal bg-accent-teal'
-                          : 'border-[#cfcfcf] bg-bg-white'
-                      }`}
-                    >
-                      {isAllStatusesSelected && (
-                        <svg width="11" height="8" viewBox="0 0 11 8" fill="none">
-                          <path d="M1 4L4 7L10 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      )}
-                    </span>
-                    <span>Status ({selectedApprovalStatuses.length})</span>
-                  </label>
-                  <div className="mt-2 space-y-2 pl-7">
-                    {approvalFilterStatuses.map((value) => (
-                      <label key={value} className="flex cursor-pointer items-center gap-3 text-body-md text-text-primary">
-                        <input
-                          type="checkbox"
-                          checked={selectedApprovalStatuses.includes(value)}
-                          onChange={() => handleToggleApprovalStatus(value)}
-                          className="sr-only"
-                        />
-                        <span
-                          className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
-                            selectedApprovalStatuses.includes(value)
-                              ? 'border-accent-teal bg-accent-teal'
-                              : 'border-[#cfcfcf] bg-bg-white'
-                          }`}
-                        >
-                          {selectedApprovalStatuses.includes(value) && (
-                            <svg width="11" height="8" viewBox="0 0 11 8" fill="none">
-                              <path d="M1 4L4 7L10 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          )}
-                        </span>
-                        <span className="leading-6">{value}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between border-t border-border-default pt-4">
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="text-body-md font-medium text-text-primary transition hover:text-text-secondary"
-                >
-                  Clear All
-                </button>
-                <button
-                  type="button"
-                  onClick={handleApplyFilters}
-                  className="rounded-md bg-reinvent-gradient px-6 py-2 text-body-md font-medium text-text-inverse"
-                >
-                  Apply
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
-        <div className="flex items-center gap-8 border-b border-border-default pb-0">
-          <button
-            type="button"
-            onClick={() => setActiveSection('project_tasks')}
-            className={`relative pb-3 text-sm font-medium transition-colors ${
-              activeSection === 'project_tasks'
-                ? 'text-text-primary'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            Project Tasks
-            <span className="ml-2 rounded-full bg-bg-muted px-2 py-0.5 text-xs text-text-secondary">
-              {apiTotalTask}
-            </span>
-            {activeSection === 'project_tasks' && (
-              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-accent-teal" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveSection('approvals')}
-            className={`relative pb-3 text-sm font-medium transition-colors ${
-              activeSection === 'approvals'
-                ? 'text-text-primary'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            Approvals
-            <span className="ml-2 rounded-full bg-bg-muted px-2 py-0.5 text-xs text-text-secondary">
-              {approvalsTotal}
-            </span>
-            {activeSection === 'approvals' && (
-              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-accent-teal" />
-            )}
-          </button>
-        </div>
-
-        {activeSection === 'project_tasks' && !isLoading && !loadError && apiTotalTask === 0 ? (
-          <div className="flex grow items-center justify-center py-40">
-            <div className="text-center">
-              <img
-                src={noActivityLogIcon}
-                alt="No tasks"
-                width={80}
-                height={80}
-                className="mb-6 mx-auto"
-              />
-              <h2 className="text-[20px] font-semibold text-text-primary">No tasks assigned yet!</h2>
-              <p className="mt-2 text-sm text-text-secondary">You don&apos;t have any task assigned right now.</p>
-            </div>
-          </div>
-        ) : (
-          <>
         <div className="overflow-x-auto scrollbar-thin pb-4">
           <div className="min-w-[980px] align-top">
             <div className="overflow-hidden rounded-t-xl border border-border-default border-b-0 bg-bg-white">
-              {activeSection === 'project_tasks' ? (
-                <table className="w-full table-auto border-collapse">
-                  <colgroup>
-                    <col className="min-w-[180px]" />
-                    <col className="min-w-[220px]" />
-                    <col className="min-w-[260px]" />
-                    <col className="min-w-[150px]" />
-                    <col className="min-w-[120px]" />
-                    <col className="min-w-[60px]" />
-                  </colgroup>
-                  <thead>
-                    <tr className="border-b border-border-default bg-bg-white text-left">
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        <button
-                          type="button"
-                          onClick={() => handleSort('client')}
-                          className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                        >
-                          Client
-                          {sortField === 'client' ? (
-                            sortDirection === 'asc' ? (
-                              <LuArrowUp size={13} />
-                            ) : (
-                              <LuArrowDown size={13} />
-                            )
+              <table className="w-full table-auto border-collapse">
+                <colgroup>
+                  <col className="min-w-[180px]" />
+                  <col className="min-w-[220px]" />
+                  <col className="min-w-[260px]" />
+                  <col className="min-w-[150px]" />
+                  <col className="min-w-[120px]" />
+                  <col className="min-w-[60px]" />
+                </colgroup>
+                <thead>
+                  <tr className="border-b border-border-default bg-bg-white text-left">
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('client')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Client
+                        {sortField === 'client' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
                           ) : (
-                            <LuArrowUpDown size={13} />
-                          )}
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        <button
-                          type="button"
-                          onClick={() => handleSort('projectTitle')}
-                          className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                        >
-                          Project
-                          {sortField === 'projectTitle' ? (
-                            sortDirection === 'asc' ? (
-                              <LuArrowUp size={13} />
-                            ) : (
-                              <LuArrowDown size={13} />
-                            )
+                            <LuArrowDown size={13} />
+                          )
+                        ) : (
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('projectTitle')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Project
+                        {sortField === 'projectTitle' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
                           ) : (
-                            <LuArrowUpDown size={13} />
-                          )}
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        <button
-                          type="button"
-                          onClick={() => handleSort('stepTask')}
-                          className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                        >
-                          Step
-                          {sortField === 'stepTask' ? (
-                            sortDirection === 'asc' ? (
-                              <LuArrowUp size={13} />
-                            ) : (
-                              <LuArrowDown size={13} />
-                            )
+                            <LuArrowDown size={13} />
+                          )
+                        ) : (
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('stepTask')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Step
+                        {sortField === 'stepTask' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
                           ) : (
-                            <LuArrowUpDown size={13} />
-                          )}
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        <button
-                          type="button"
-                          onClick={() => handleSort('taskType')}
-                          className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                        >
-                          Task
-                          {sortField === 'taskType' ? (
-                            sortDirection === 'asc' ? (
-                              <LuArrowUp size={13} />
-                            ) : (
-                              <LuArrowDown size={13} />
-                            )
+                            <LuArrowDown size={13} />
+                          )
+                        ) : (
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('taskType')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Task
+                        {sortField === 'taskType' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
                           ) : (
-                            <LuArrowUpDown size={13} />
-                          )}
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        Status
-                      </th>
-                      <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
-                        &nbsp;
-                      </th>
-                    </tr>
-                  </thead>
-                </table>
-              ) : (
-                <table className="w-full table-auto border-collapse">
-                  <colgroup>
-                    <col className="min-w-[240px]" />
-                    <col className="min-w-[140px]" />
-                    <col className="min-w-[160px]" />
-                    <col className="min-w-[160px]" />
-                    <col className="min-w-[130px]" />
-                    <col className="min-w-[150px]" />
-                    <col className="min-w-[90px]" />
-                  </colgroup>
-                  <thead>
-                    <tr className="border-b border-border-default bg-bg-white text-left">
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        <button
-                          type="button"
-                          onClick={() => handleApprovalSort('templateName')}
-                          className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                        >
-                          Name
-                          {approvalSortField === 'templateName' ? (
-                            approvalSortDirection === 'asc' ? <LuArrowUp size={13} /> : <LuArrowDown size={13} />
-                          ) : (
-                            <LuArrowUpDown size={13} />
-                          )}
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        <button
-                          type="button"
-                          onClick={() => handleApprovalSort('sourceType')}
-                          className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                        >
-                          Source Type
-                          {approvalSortField === 'sourceType' ? (
-                            approvalSortDirection === 'asc' ? <LuArrowUp size={13} /> : <LuArrowDown size={13} />
-                          ) : (
-                            <LuArrowUpDown size={13} />
-                          )}
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        <button
-                          type="button"
-                          onClick={() => handleApprovalSort('type')}
-                          className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                        >
-                          Type
-                          {approvalSortField === 'type' ? (
-                            approvalSortDirection === 'asc' ? <LuArrowUp size={13} /> : <LuArrowDown size={13} />
-                          ) : (
-                            <LuArrowUpDown size={13} />
-                          )}
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        <button
-                          type="button"
-                          onClick={() => handleApprovalSort('createdBy')}
-                          className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                        >
-                          Created by
-                          {approvalSortField === 'createdBy' ? (
-                            approvalSortDirection === 'asc' ? <LuArrowUp size={13} /> : <LuArrowDown size={13} />
-                          ) : (
-                            <LuArrowUpDown size={13} />
-                          )}
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        <button
-                          type="button"
-                          onClick={() => handleApprovalSort('createdOn')}
-                          className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                        >
-                          Created on
-                          {approvalSortField === 'createdOn' ? (
-                            approvalSortDirection === 'asc' ? <LuArrowUp size={13} /> : <LuArrowDown size={13} />
-                          ) : (
-                            <LuArrowUpDown size={13} />
-                          )}
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                        <button
-                          type="button"
-                          onClick={() => handleApprovalSort('status')}
-                          className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                        >
-                          Status
-                          {approvalSortField === 'status' ? (
-                            approvalSortDirection === 'asc' ? <LuArrowUp size={13} /> : <LuArrowDown size={13} />
-                          ) : (
-                            <LuArrowUpDown size={13} />
-                          )}
-                        </button>
-                      </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">Action</th>
-                    </tr>
-                  </thead>
-                </table>
-              )}
+                            <LuArrowDown size={13} />
+                          )
+                        ) : (
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      Status
+                    </th>
+                    <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
+                      &nbsp;
+                    </th>
+                  </tr>
+                </thead>
+              </table>
             </div>
 
-            <div className="min-h-[260px] overflow-visible rounded-b-xl border border-border-default border-t-0 bg-bg-white">
+            <div className="overflow-hidden rounded-b-xl border border-border-default border-t-0 bg-bg-white">
             {/* ── Loading state ── */}
             {isLoading && (
               <div className="flex flex-col items-center justify-center py-20">
@@ -1834,10 +794,7 @@ export default function WorklistView() {
             )}
 
             {/* ── Empty state ── */}
-            {!isLoading &&
-              !loadError &&
-              activeSection === 'project_tasks' &&
-              filteredItems.length === 0 && (
+            {!isLoading && !loadError && filteredItems.length === 0 && (
               <div className="flex flex-col items-center justify-center py-20 text-center">
                 {debouncedQuery.length > 0 || searchQuery.trim().length > 0 ? (
                   <>
@@ -1858,47 +815,27 @@ export default function WorklistView() {
                 )}
               </div>
             )}
-            {!isLoading &&
-              !loadError &&
-              activeSection === 'approvals' &&
-              filteredApprovalItems.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-20 text-center">
-                <img
-                  src={noActivityLogIcon}
-                  alt="No approvals"
-                  width={80}
-                  height={80}
-                  className="mb-6 mx-auto"
-                />
-                <p className="text-[15px] font-semibold text-text-primary">No approvals found</p>
-                <p className="mt-1 text-sm text-text-secondary">
-                  {debouncedQuery.length > 0 || searchQuery.trim().length > 0
-                    ? `We couldn\'t find any results for '${debouncedQuery || searchQuery.trim()}'`
-                    : 'No template approval tasks are assigned to you right now.'}
-                </p>
-              </div>
-            )}
 
             {/* ── Data table ── */}
-            {!isLoading &&
-              !loadError &&
-              activeSection === 'project_tasks' &&
-              filteredItems.length > 0 && (
-              <table className="w-full table-auto border-collapse">
-                <colgroup>
-                  <col className="min-w-[180px]" />
-                  <col className="min-w-[220px]" />
-                  <col className="min-w-[260px]" />
-                  <col className="min-w-[150px]" />
-                  <col className="min-w-[120px]" />
-                  <col className="min-w-[60px]" />
-                </colgroup>
-                <tbody className="bg-bg-white">
-                  {filteredItems.map((item) => (
+            {!isLoading && !loadError && filteredItems.length > 0 && (
+            <table className="w-full table-auto border-collapse">
+              <colgroup>
+                <col className="min-w-[180px]" />
+                <col className="min-w-[220px]" />
+                <col className="min-w-[260px]" />
+                <col className="min-w-[150px]" />
+                <col className="min-w-[120px]" />
+                <col className="min-w-[60px]" />
+              </colgroup>
+              <tbody className="bg-bg-white">
+                {!isLoading &&
+                  !loadError &&
+                  filteredItems.map((item) => (
                     <tr
                       key={item.task_id}
                       className="group border-b border-border-default last:border-b-0"
                     >
+                      {/** Status can be updated per row when user clicks Mark as Completed */}
                       {(() => {
                         const effectiveStatus = statusById[item.task_id] ?? item.status;
 
@@ -1941,59 +878,16 @@ export default function WorklistView() {
                                 </button>
                               )}
                             </td>
-                            <td className="relative z-20 px-4 py-3">
-                              <div className="relative flex items-center justify-end gap-2 text-text-secondary">
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-end gap-2 text-text-secondary">
                                 <button
                                   type="button"
                                   aria-label={`Open ${item.projectTitle}`}
-                                  onClick={() => {
-                                    setOpenTaskMenuId(null);
-                                    openTaskInPlayground(item);
-                                  }}
+                                  onClick={() => openTaskInPlayground(item)}
                                   className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-reinvent-gradient text-text-inverse opacity-0 transition hover:bg-bg-muted group-hover:opacity-100 focus-visible:opacity-100"
                                 >
                                   <LuArrowRight size={14} />
                                 </button>
-
-                                <button
-                                  type="button"
-                                  aria-label={`Open actions for ${item.projectTitle}`}
-                                  onClick={() => openTaskMenu(item)}
-                                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border-default text-text-secondary transition hover:bg-bg-muted"
-                                >
-                                  <LuEllipsisVertical size={14} />
-                                </button>
-
-                                {openTaskMenuId === item.task_id && (
-                                  <div className="absolute bottom-9 right-0 z-50 w-40 rounded-md border border-border-default bg-bg-white py-1 shadow-dropdown">
-                                    <button
-                                      type="button"
-                                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                      onClick={() => {
-                                        setOpenTaskMenuId(null);
-                                        openTaskInPlayground(item);
-                                      }}
-                                    >
-                                      <LuEye size={13} />
-                                      View
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                      onClick={() => {
-                                        setOpenTaskMenuId(null);
-                                        toggleRowStatus(
-                                          item.task_id,
-                                          item.projectTitle,
-                                          effectiveStatus === 'Mark as Completed' ? 'completed' : 'pending'
-                                        );
-                                      }}
-                                    >
-                                      <LuUndo2 size={13} />
-                                      {effectiveStatus === 'Mark as Completed' ? 'Mark as Completed' : 'Undo completion'}
-                                    </button>
-                                  </div>
-                                )}
                               </div>
                             </td>
                           </>
@@ -2001,539 +895,86 @@ export default function WorklistView() {
                       })()}
                     </tr>
                   ))}
-                </tbody>
-              </table>
-            )}
-
-            {!isLoading &&
-              !loadError &&
-              activeSection === 'approvals' &&
-              filteredApprovalItems.length > 0 && (
-              <table className="w-full table-auto border-collapse">
-                <colgroup>
-                  <col className="min-w-[240px]" />
-                  <col className="min-w-[140px]" />
-                  <col className="min-w-[160px]" />
-                  <col className="min-w-[160px]" />
-                  <col className="min-w-[130px]" />
-                  <col className="min-w-[150px]" />
-                  <col className="min-w-[90px]" />
-                </colgroup>
-                <tbody className="bg-bg-white">
-                  {filteredApprovalItems.map((item) => (
-                    <tr key={item.taskId} className="border-b border-border-default last:border-b-0">
-                      <td className="px-4 py-3 text-sm font-normal text-text-primary">{item.templateName}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{item.sourceType}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{item.type}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{item.createdBy}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{formatApprovalDate(item.createdOn)}</td>
-                      <td className="relative z-20 px-4 py-3">
-                        <span
-                          className={`inline-flex rounded-md px-2 py-1 text-xs font-medium ${getApprovalStatusClassName(item.status)}`}
-                        >
-                          {item.status || '-'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="relative flex items-center justify-end gap-1.5">
-                          {isPendingApprovalStatus(item.status) && (
-                            <button
-                              type="button"
-                              className={getApprovalIconButtonClassName(item.status, true)}
-                              aria-label={`Approve ${item.templateName}`}
-                              disabled={!item.templateId}
-                              onClick={() => openApproveModal(item)}
-                            >
-                              <LuCheck size={14} />
-                            </button>
-                          )}
-
-                          {isPendingRemovalStatus(item.status) && (
-                            <button
-                              type="button"
-                              className={getApprovalIconButtonClassName(item.status, true)}
-                              aria-label={`Approve removal for ${item.templateName}`}
-                              disabled={!item.templateId}
-                              onClick={() => openActionModal(item, 'approve_removal')}
-                            >
-                              <LuCheck size={14} />
-                            </button>
-                          )}
-
-                          {isPublishedStatus(item.status) && (
-                            <button
-                              type="button"
-                              className={getApprovalIconButtonClassName(item.status, false)}
-                              aria-label="Approved"
-                              disabled
-                            >
-                              <LuCheck size={14} />
-                            </button>
-                          )}
-
-                          {isRejectedStatus(item.status) && (
-                            <button
-                              type="button"
-                              className={getApprovalIconButtonClassName(item.status, true)}
-                              aria-label={`View rejection details for ${item.templateName}`}
-                              onClick={() => openTemplateComments(item)}
-                            >
-                              <LuFileText size={14} />
-                            </button>
-                          )}
-
-                          {isDisabledStatus(item.status) && (
-                            <button
-                              type="button"
-                              className={getApprovalIconButtonClassName(item.status, true)}
-                              aria-label={`Re-enable ${item.templateName}`}
-                              onClick={() => openActionModal(item, 're_enable')}
-                            >
-                              <LuRefreshCw size={14} />
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            aria-label="Open actions menu"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border-default text-text-secondary transition hover:bg-bg-muted"
-                            onClick={() =>
-                              setOpenApprovalMenuId((prev) =>
-                                prev === item.taskId ? null : item.taskId
-                              )
-                            }
-                          >
-                            <LuEllipsisVertical size={14} />
-                          </button>
-
-                          {openApprovalMenuId === item.taskId && (
-                            <div className="absolute bottom-9 right-0 z-50 w-44 rounded-md border border-border-default bg-bg-white py-1 shadow-dropdown">
-                              {isPendingApprovalStatus(item.status) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateLibrary(item)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openApproveModal(item)}
-                                  >
-                                    Approve
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openRejectModal(item)}
-                                  >
-                                    Reject
-                                  </button>
-                                </>
-                              )}
-
-                              {isPublishedStatus(item.status) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateLibrary(item)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openActionModal(item, 'disable')}
-                                  >
-                                    Disable
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateComments(item)}
-                                  >
-                                    View comments
-                                  </button>
-                                </>
-                              )}
-
-                              {isPendingRemovalStatus(item.status) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateLibrary(item)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openActionModal(item, 'approve_removal')}
-                                  >
-                                    Approve removal
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openRejectModal(item)}
-                                  >
-                                    Reject
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateComments(item)}
-                                  >
-                                    View comments
-                                  </button>
-                                </>
-                              )}
-
-                              {isRejectedStatus(item.status) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateLibrary(item)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary opacity-50"
-                                    disabled
-                                  >
-                                    Approve
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary opacity-50"
-                                    disabled
-                                  >
-                                    Rejected
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateComments(item)}
-                                  >
-                                    View comments
-                                  </button>
-                                </>
-                              )}
-
-                              {isDisabledStatus(item.status) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateLibrary(item)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openActionModal(item, 're_enable')}
-                                  >
-                                    Enable
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateComments(item)}
-                                  >
-                                    View comments
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+                {!isLoading && !loadError && filteredItems.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="px-4 py-12 text-center text-body-md text-text-secondary"
+                    >
+                      {debouncedQuery.length > 0 || searchQuery.trim().length > 0
+                        ? 'No matching tasks found'
+                        : 'No tasks pending'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+             )}
             </div>
           </div>
         </div>
 
-        {approvalModalItem && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
-            <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
-              <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
-                <h3 className="text-base font-semibold text-text-primary">Template Approval</h3>
-                <button
-                  type="button"
-                  onClick={closeApproveModal}
-                  disabled={isApprovingTemplate}
-                  className="text-sm text-text-secondary transition hover:text-text-primary disabled:opacity-40"
-                >
-                  Close
-                </button>
-              </div>
-
-              <div className="space-y-4 px-5 py-4">
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary">Name</label>
-                  <input
-                    value={approvalModalItem.templateName}
-                    readOnly
-                    className="h-10 w-full rounded-md border border-border-default bg-bg-muted px-3 text-sm text-text-primary"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary">
-                    Reason (Optional)
-                  </label>
-                  <textarea
-                    value={approvalComment}
-                    onChange={(event) => setApprovalComment(event.target.value)}
-                    placeholder="Enter optional approval comment"
-                    rows={4}
-                    className="w-full rounded-md border border-border-default bg-bg-white px-3 py-2 text-sm text-text-primary outline-none transition focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 border-t border-border-default px-5 py-4">
-                <button
-                  type="button"
-                  onClick={closeApproveModal}
-                  disabled={isApprovingTemplate}
-                  className="rounded-md border border-border-default bg-bg-white px-4 py-2 text-sm font-medium text-text-secondary transition hover:bg-bg-muted disabled:opacity-40"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={submitTemplateApproval}
-                  disabled={isApprovingTemplate}
-                  className="rounded-md bg-accent-teal px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-40"
-                >
-                  {isApprovingTemplate ? 'Approving...' : 'Proceed to Approval'}
-                </button>
-              </div>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-4 py-2">
+          <div className="flex flex-wrap items-center gap-4 text-body-md text-text-secondary">
+            <p>
+              Showing {displayStart}-{displayEnd} of {apiTotal} results
+            </p>
+            <label className="inline-flex items-center gap-2">
+              <span>Results per page</span>
+              <select
+                aria-label="Results per page"
+                value={resultsPerPage}
+                onChange={(event) => setResultsPerPage(Number(event.target.value))}
+                className="h-9 rounded-lg border border-border-default bg-bg-white px-3 text-body-md text-text-primary outline-none"
+              >
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+              </select>
+            </label>
           </div>
-        )}
 
-        {rejectModalItem && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
-            <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
-              <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
-                <h3 className="text-base font-semibold text-text-primary">Template Rejection</h3>
-                <button
-                  type="button"
-                  onClick={closeRejectModal}
-                  disabled={isRejectingTemplate}
-                  className="text-sm text-text-secondary transition hover:text-text-primary disabled:opacity-40"
-                >
-                  Close
-                </button>
-              </div>
+          <div className="inline-flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Previous page"
+              disabled={currentPage === 1}
+              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <LuChevronLeft size={16} />
+            </button>
 
-              <div className="space-y-4 px-5 py-4">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary">Name</label>
-                  <input
-                    value={rejectModalItem.templateName}
-                    readOnly
-                    className="h-10 w-full rounded-md border border-border-default bg-bg-muted px-3 text-sm text-text-primary"
-                  />
-                </div>
+            {pageWindow.map((page) => (
+              <button
+                key={page}
+                type="button"
+                aria-label={`Page ${page}`}
+                aria-current={currentPage === page ? 'page' : undefined}
+                onClick={() => onPageChange(page)}
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border transition ${
+                  currentPage === page
+                    ? mode === 'dark'
+                      ? 'border-white bg-white text-black'
+                      : 'border-[#020202] bg-[#020202] text-text-inverse'
+                    : 'border-border-default bg-bg-white text-text-secondary hover:bg-bg-muted'
+                }`}
+              >
+                {page}
+              </button>
+            ))}
 
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary">
-                    Reason
-                  </label>
-                  <textarea
-                    value={rejectComment}
-                    onChange={(event) => setRejectComment(event.target.value)}
-                    placeholder="Enter reason for rejection"
-                    rows={4}
-                    className="w-full rounded-md border border-border-default bg-bg-white px-3 py-2 text-sm text-text-primary outline-none transition focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end border-t border-border-default px-5 py-4">
-                <button
-                  type="button"
-                  onClick={submitTemplateRejection}
-                  disabled={isRejectingTemplate}
-                  className="rounded-md bg-danger px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-40"
-                >
-                  {isRejectingTemplate ? 'Processing...' : 'Confirm'}
-                </button>
-              </div>
-            </div>
+            <button
+              type="button"
+              aria-label="Next page"
+              disabled={currentPage === totalPages || apiTotal === 0}
+              onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <LuChevronRight size={16} />
+            </button>
           </div>
-        )}
-
-        {commentsModalItem && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
-            <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
-              <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
-                <h3 className="text-base font-semibold text-text-primary">View Comments</h3>
-                <button
-                  type="button"
-                  onClick={closeCommentsModal}
-                  className="rounded-md p-1.5 text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                >
-                  <LuX size={18} />
-                </button>
-              </div>
-
-              <div className="space-y-4 px-5 py-4">
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#EA5AB7] text-xs font-semibold text-white">
-                    A
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-base font-medium text-text-primary">Admin</p>
-                    <p className="text-sm text-text-primary">
-                      <span className="font-semibold">Reason:</span>{' '}
-                      {commentsModalText || 'No comments were recorded for this action.'}
-                    </p>
-                    <p className="text-sm text-text-primary">
-                      <span className="font-semibold">Request Type:</span>{' '}
-                      {getRequestTypeLabel(commentsModalItem.status)} Template
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-sm text-text-secondary">
-                  {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {actionModalItem && actionModalType && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
-            <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
-              <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
-                <h3 className="text-base font-semibold text-text-primary">
-                  {actionModalType === 'disable' && 'Disable Template'}
-                  {actionModalType === 'approve_removal' && 'Template Removal'}
-                  {actionModalType === 'reject_removal' && 'Reject Removal'}
-                  {actionModalType === 're_enable' && 'Re-enable Template'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={closeActionModal}
-                  disabled={isSubmittingAction}
-                  className="text-sm text-text-secondary transition hover:text-text-primary disabled:opacity-40"
-                >
-                  <LuX size={18} />
-                </button>
-              </div>
-
-              <div className="space-y-4 px-5 py-4">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary">Name</label>
-                  <input
-                    value={actionModalItem.templateName}
-                    readOnly
-                    className="h-10 w-full rounded-md border border-border-default bg-bg-muted px-3 text-sm text-text-primary"
-                  />
-                </div>
-
-                {actionModalType === 'reject_removal' && (
-                  <div>
-                    <label className="mb-2 block text-xs font-medium text-text-secondary">Reasons</label>
-                    <div className="space-y-2">
-                      {STATUS_REASON_OPTIONS[actionModalType].map((reason) => (
-                        <label key={reason} className="flex items-center gap-2 text-sm text-text-primary">
-                          <input
-                            type="checkbox"
-                            checked={actionReasons.includes(reason)}
-                            onChange={() => toggleActionReason(reason)}
-                            className="h-4 w-4 rounded border-border-default"
-                          />
-                          {reason}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary">
-                    {actionModalType === 're_enable'
-                      ? 'Reason/Comments (Optional)'
-                      : actionModalType === 'disable'
-                        ? 'Reason'
-                      : actionModalType === 'approve_removal'
-                        ? 'Reason'
-                      : `Comment ${(actionModalType === 'reject_removal') ? '(Required)' : '(Optional)'}`}
-                  </label>
-                  <textarea
-                    value={actionComment}
-                    onChange={(event) => setActionComment(event.target.value)}
-                    placeholder={
-                      actionModalType === 're_enable'
-                        ? 'Enter reason or comments'
-                        : actionModalType === 'disable'
-                          ? 'Enter reason for disabling template'
-                        : actionModalType === 'approve_removal'
-                          ? 'Enter reason for approval'
-                          : 'Enter comments'
-                    }
-                    rows={4}
-                    className="w-full rounded-md border border-border-default bg-bg-white px-3 py-2 text-sm text-text-primary outline-none transition focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 border-t border-border-default px-5 py-4">
-                {actionModalType === 'reject_removal' && (
-                  <button
-                    type="button"
-                    onClick={closeActionModal}
-                    disabled={isSubmittingAction}
-                    className="rounded-md border border-border-default bg-bg-white px-4 py-2 text-sm font-medium text-text-secondary transition hover:bg-bg-muted disabled:opacity-40"
-                  >
-                    Cancel
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={submitStatusAction}
-                  disabled={isSubmittingAction}
-                  className="rounded-md bg-reinvent-gradient px-4 py-2 text-sm font-medium text-text-inverse transition hover:opacity-90 disabled:opacity-40"
-                >
-                  {isSubmittingAction
-                    ? 'Processing...'
-                    : actionModalType === 're_enable'
-                      ? 'Proceed to Enable'
-                      : actionModalType === 'approve_removal'
-                        ? 'Proceed to Approval'
-                      : 'Confirm'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-4 py-2 text-body-md text-text-secondary">
-          <p>Showing {activeResultsCount} of {activeTotalItems} results</p>
-          {activeResultsCount < activeTotalItems && (
-            <p className="text-xs text-text-secondary">Scroll down to load more</p>
-          )}
         </div>
-
-        <div ref={loadMoreRef} className="h-2 w-full" aria-hidden="true" />
       </>
       )}
       </div>
