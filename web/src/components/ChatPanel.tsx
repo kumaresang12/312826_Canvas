@@ -1237,7 +1237,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // };
 
   const isCollabChat = tabChatType === "collab-chat";
-  const isChatMessageSendBlocked = isReadOnly || isCollabChat;
+  const isTemplateChat = tabChatType?.includes("template") ?? false;
+  const isChatMessageSendBlocked = isReadOnly || isCollabChat || isTemplateChat;
   const hasProjectCreated = Boolean(projectId);
   const _hasProjectContextBinding = Boolean(projectId && chatSessionId);
 
@@ -2006,8 +2007,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
   const isToolLockActive = activeToolLock?.toolName === "generate_ppt";
   const areChatControlsDisabled =
-    isLoading || isActivelyStreaming || isToolLockActive || isCollabChat;
-  const isTextAreaDisabled = isLoading || isToolLockActive || isCollabChat;
+    isLoading || isActivelyStreaming || isToolLockActive || isCollabChat || isTemplateChat;
+  const isTextAreaDisabled = isLoading || isToolLockActive || isCollabChat || isTemplateChat;
 
   /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
   const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
@@ -3167,7 +3168,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           )}
           <textarea
             ref={textareaRef}
-            className="chatTextarea"
+            className={`chatTextarea${isTemplateChat ? " cursor-not-allowed" : ""}`}
+            style={isTemplateChat ? { cursor: "not-allowed" } : undefined}
             placeholder={
               isCollabChat ? COLLAB_CHAT_LOCK_PLACEHOLDER : "Ask anything"
             }

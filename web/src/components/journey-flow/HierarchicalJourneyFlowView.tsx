@@ -1868,22 +1868,30 @@ const SubStepRow: React.FC<SubStepRowProps> = ({
           </span>
         </AppTooltip>
 
-        <button
-          ref={menuTriggerRef}
-          className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleSubStepMenu();
-          }}
-        >
-          <img src={img("journey-vertical.svg")} alt="" className="w-4 h-4" />
-        </button>
-        <StepContextMenu
-          isOpen={isSubStepMenuOpen}
-          onClose={closeSubStepMenu}
-          onAction={(action) => onMenuAction(action, subStep)}
-          triggerRef={getMenuRef(subStep.id)}
-        />
+        {!useContext(TemplatePreviewContext) && (
+          <>
+            <button
+              ref={menuTriggerRef}
+              className="p-1 rounded hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleSubStepMenu();
+              }}
+            >
+              <img
+                src={img("journey-vertical.svg")}
+                alt=""
+                className="w-4 h-4"
+              />
+            </button>
+            <StepContextMenu
+              isOpen={isSubStepMenuOpen}
+              onClose={closeSubStepMenu}
+              onAction={(action) => onMenuAction(action, subStep)}
+              triggerRef={getMenuRef(subStep.id)}
+            />
+          </>
+        )}
       </div>
     </div>
   );
@@ -1909,6 +1917,7 @@ const StepItem: React.FC<StepItemProps> = ({
   liveStatusByStepId,
   isAddActivityDisabled = false,
 }) => {
+  const isTemplatePreview = useContext(TemplatePreviewContext);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isStepSelected, setIsStepSelected] = useState(false);
   const [isStepHovered, setIsStepHovered] = useState(false);
@@ -1999,7 +2008,7 @@ const StepItem: React.FC<StepItemProps> = ({
   const handleStepClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     setIsStepSelected(true);
-    onStepClick?.(step, subPhase, phase);
+    if (!isTemplatePreview) onStepClick?.(step, subPhase, phase);
   };
 
   // Local sub-steps added by the user in this session
@@ -2167,42 +2176,44 @@ const StepItem: React.FC<StepItemProps> = ({
             </span>
           </AppTooltip>
 
-          <div
-            className={`flex items-center gap-1 transition-opacity ${isStepHovered || isStepSelected || isStepFocused || isMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              src={img("journey-move.svg")}
-              alt="Move"
-              className="w-4 h-4 cursor-grab hover:opacity-80"
-              draggable={false}
-            />
-            <button
-              ref={menuTriggerRef}
-              className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleStepMenu();
-              }}
-              aria-label="Step actions"
-              aria-expanded={isMenuOpen}
-              aria-haspopup="menu"
+          {!useContext(TemplatePreviewContext) && (
+            <div
+              className={`flex items-center gap-1 transition-opacity ${isStepHovered || isStepSelected || isStepFocused || isMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}
+              onClick={(e) => e.stopPropagation()}
             >
               <img
-                src={img("journey-vertical.svg")}
-                alt="More options"
-                className="w-4 h-4"
+                src={img("journey-move.svg")}
+                alt="Move"
+                className="w-4 h-4 cursor-grab hover:opacity-80"
+                draggable={false}
               />
-            </button>
-            <StepContextMenu
-              isOpen={isMenuOpen}
-              onClose={closeStepMenu}
-              onAction={handleMenuAction}
-              triggerRef={menuTriggerRef}
-            />
-          </div>
+              <button
+                ref={menuTriggerRef}
+                className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleStepMenu();
+                }}
+                aria-label="Step actions"
+                aria-expanded={isMenuOpen}
+                aria-haspopup="menu"
+              >
+                <img
+                  src={img("journey-vertical.svg")}
+                  alt="More options"
+                  className="w-4 h-4"
+                />
+              </button>
+              <StepContextMenu
+                isOpen={isMenuOpen}
+                onClose={closeStepMenu}
+                onAction={handleMenuAction}
+                triggerRef={menuTriggerRef}
+              />
+            </div>
+          )}
 
-          {(showStepAddButton || showPlusOnHover) && !showAddActivityInput && (
+          {(showStepAddButton || showPlusOnHover) && !showAddActivityInput && !useContext(TemplatePreviewContext) && (
             <div className="absolute -bottom-3 right-3 z-30">
               <StepAddDropdown
                 onAddActivity={handleAddActivity}
@@ -2325,40 +2336,42 @@ const StepItem: React.FC<StepItemProps> = ({
           </AppTooltip>
 
           {/* Drag handle and menu */}
-          <div
-            className={`flex items-center gap-1 transition-opacity ${isStepHovered || isStepSelected || isStepFocused || isMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              src={img("journey-move.svg")}
-              alt="Move"
-              className="w-4 h-4 cursor-grab hover:opacity-80"
-              draggable={false}
-            />
-            <button
-              ref={menuTriggerRef}
-              className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleStepMenu();
-              }}
-              aria-label="Step actions"
-              aria-expanded={isMenuOpen}
-              aria-haspopup="menu"
+          {!useContext(TemplatePreviewContext) && (
+            <div
+              className={`flex items-center gap-1 transition-opacity ${isStepHovered || isStepSelected || isStepFocused || isMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}
+              onClick={(e) => e.stopPropagation()}
             >
               <img
-                src={img("journey-vertical.svg")}
-                alt="More options"
-                className="w-4 h-4"
+                src={img("journey-move.svg")}
+                alt="Move"
+                className="w-4 h-4 cursor-grab hover:opacity-80"
+                draggable={false}
               />
-            </button>
-            <StepContextMenu
-              isOpen={isMenuOpen}
-              onClose={closeStepMenu}
-              onAction={handleMenuAction}
-              triggerRef={menuTriggerRef}
-            />
-          </div>
+              <button
+                ref={menuTriggerRef}
+                className="p-1 rounded hover:bg-[var(--color-bg-subtle)] transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleStepMenu();
+                }}
+                aria-label="Step actions"
+                aria-expanded={isMenuOpen}
+                aria-haspopup="menu"
+              >
+                <img
+                  src={img("journey-vertical.svg")}
+                  alt="More options"
+                  className="w-4 h-4"
+                />
+              </button>
+              <StepContextMenu
+                isOpen={isMenuOpen}
+                onClose={closeStepMenu}
+                onAction={handleMenuAction}
+                triggerRef={menuTriggerRef}
+              />
+            </div>
+          )}
         </div>
 
         {/* Description */}
@@ -2396,7 +2409,7 @@ const StepItem: React.FC<StepItemProps> = ({
           )}
         </div>
 
-        {(showStepAddButton || showPlusOnHover) && !showAddActivityInput && (
+        {(showStepAddButton || showPlusOnHover) && !showAddActivityInput && !useContext(TemplatePreviewContext) && (
           <div className="absolute -bottom-3 right-3 z-30">
             <StepAddDropdown
               onAddActivity={handleAddActivity}
@@ -2441,7 +2454,7 @@ const StepItem: React.FC<StepItemProps> = ({
                 phaseStyles={phaseStyles}
                 onSelect={() => {
                   setSelectedSubStepId(subStep.id);
-                  onSubStepClick?.(subStep, step);
+                  if (!isTemplatePreview) onSubStepClick?.(subStep, step);
                 }}
                 onMenuAction={handleSubStepMenuAction}
                 menuTriggerRef={(el) => {
@@ -7711,83 +7724,84 @@ const HierarchicalJourneyFlowView: React.FC<
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
-                <AppTooltip
-                  content={
-                    isCollabChat
-                      ? "Not available in collab chat"
-                      : isJourneyInExecutionMode
-                        ? "Not available during journey execution"
-                        : "Project Settings"
-                  }
-                >
-                  <button
-                    className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat || isJourneyInExecutionMode ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
-                    disabled={isCollabChat || isJourneyInExecutionMode}
-                    onClick={() => onFileExplorerClick?.()}
+            {!isTemplatePreview && (
+              <div className="project-actions flex items-center gap-3">
+                <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
+                  <AppTooltip
+                    content={
+                      isCollabChat
+                        ? "Not available in collab chat"
+                        : isJourneyInExecutionMode
+                          ? "Not available during journey execution"
+                          : "Project Settings"
+                    }
                   >
-                    <img
-                      src={img("file-explorer-journey.svg")}
-                      alt="Project Settings"
-                      className="w-5 h-5"
-                    />
-                  </button>
-                </AppTooltip>
+                    <button
+                      className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat || isJourneyInExecutionMode ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
+                      disabled={isCollabChat || isJourneyInExecutionMode}
+                      onClick={() => onFileExplorerClick?.()}
+                    >
+                      <img
+                        src={img("file-explorer-journey.svg")}
+                        alt="Project Settings"
+                        className="w-5 h-5"
+                      />
+                    </button>
+                  </AppTooltip>
 
-                <div className="w-px h-6 bg-[var(--color-border-default)]" />
+                  <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-                <AppTooltip
-                  content={
-                    isCollabChat ? "Not available in collab chat" : "Save"
-                  }
-                >
-                  <button
-                    className={`p-2.5 transition-colors ${isCollabChat ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
-                    disabled={isCollabChat}
-                    onClick={() => onSaveJourney?.()}
+                  <AppTooltip
+                    content={
+                      isCollabChat ? "Not available in collab chat" : "Save"
+                    }
                   >
-                    <img
-                      src={img("journey-save.svg")}
-                      alt="Save"
-                      className="w-5 h-5"
-                    />
-                  </button>
-                </AppTooltip>
+                    <button
+                      className={`p-2.5 transition-colors ${isCollabChat ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
+                      disabled={isCollabChat}
+                      onClick={() => onSaveJourney?.()}
+                    >
+                      <img
+                        src={img("journey-save.svg")}
+                        alt="Save"
+                        className="w-5 h-5"
+                      />
+                    </button>
+                  </AppTooltip>
 
-                <div className="w-px h-6 bg-[var(--color-border-default)]" />
+                  <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-                <AppTooltip
-                  content={
-                    isCollabChat
-                      ? "Not available in collab chat"
-                      : "More Options"
-                  }
-                >
-                  <button
-                    ref={moreOptionsButtonRef}
-                    className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
-                    disabled={isCollabChat}
-                    onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
+                  <AppTooltip
+                    content={
+                      isCollabChat
+                        ? "Not available in collab chat"
+                        : "More Options"
+                    }
                   >
-                    <img
-                      src={img("journey-vertical.svg")}
-                      alt=""
-                      className="w-5 h-5"
-                    />
-                  </button>
-                </AppTooltip>
-              </div>
+                    <button
+                      ref={moreOptionsButtonRef}
+                      className={`p-2.5 transition-colors rounded-r-lg ${isCollabChat ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
+                      disabled={isCollabChat}
+                      onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
+                    >
+                      <img
+                        src={img("journey-vertical.svg")}
+                        alt=""
+                        className="w-5 h-5"
+                      />
+                    </button>
+                  </AppTooltip>
+                </div>
 
-              <HeaderMoreOptionsMenu
-                isOpen={isHeaderMenuOpen}
-                onClose={() => setIsHeaderMenuOpen(false)}
-                triggerRef={moreOptionsButtonRef}
-                onPublishTemplate={openPublishTemplateDialog}
-                isPublishingTemplate={isPublishingTemplate}
-              />
+                <HeaderMoreOptionsMenu
+                  isOpen={isHeaderMenuOpen}
+                  onClose={() => setIsHeaderMenuOpen(false)}
+                  triggerRef={moreOptionsButtonRef}
+                  onPublishTemplate={openPublishTemplateDialog}
+                  isPublishingTemplate={isPublishingTemplate}
+                />
 
-              {/* Run / Re-Run button. Label is step-level (every step in a
+                {/* Run / Re-Run button. Label is step-level (every step in a
               terminal state ⇒ "Re-Run"). Enable predicate (`isRunOrRerunEnabled`)
               ORs the journey-status gate with the same step-level rerun
               signal so the button stays clickable when all steps are
@@ -7795,58 +7809,59 @@ const HierarchicalJourneyFlowView: React.FC<
               status up to a value our whitelist recognizes. The disabled-
               state tooltip is context-aware so the user knows exactly why
               it's not clickable instead of just guessing. */}
-              <AppTooltip
-                content={
-                  isCollabChat
-                    ? "Run isn't available in shared / read-only view."
-                    : isExecutingRun
-                      ? "A run is already in progress."
-                      : !chatSessionId || !journeyId
-                        ? "Open a journey to enable Run."
-                        : !isRunOrRerunEnabled && !isJourneyApproved
-                          ? "Approve the journey plan to enable Run."
-                          : !isRunOrRerunEnabled && !isStreamCheckPassed
-                            ? "Run will be available once planning finishes."
-                            : !isRunOrRerunEnabled
-                              ? "Run isn't available for the current journey state."
-                              : ""
-                }
-              >
-                <button
-                  className="ml-3 flex items-center justify-center"
-                  disabled={isCollabChat || !isRunOrRerunEnabled}
-                  aria-disabled={isCollabChat || !isRunOrRerunEnabled}
-                  style={{
-                    background:
-                      !isCollabChat && isRunOrRerunEnabled
-                        ? "#46AFB8"
-                        : "rgb(167, 216, 222)",
-                    color: "rgb(255, 255, 255)",
-                    fontWeight: 400,
-                    borderRadius: "12px",
-                    minWidth: "64px",
-                    height: "42px",
-                    lineHeight: 1,
-                    borderWidth: "medium",
-                    borderStyle: "none",
-                    borderColor: "currentcolor",
-                    boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-                    letterSpacing: 0,
-                    paddingInline: "14px",
-                    paddingBlock: 0,
-                    cursor:
-                      !isCollabChat && isRunOrRerunEnabled
-                        ? "pointer"
-                        : "not-allowed",
-                    transition: "background 0.2s",
-                    opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
-                  }}
-                  onClick={handleRunSelectedSteps}
+                <AppTooltip
+                  content={
+                    isCollabChat
+                      ? "Run isn't available in shared / read-only view."
+                      : isExecutingRun
+                        ? "A run is already in progress."
+                        : !chatSessionId || !journeyId
+                          ? "Open a journey to enable Run."
+                          : !isRunOrRerunEnabled && !isJourneyApproved
+                            ? "Approve the journey plan to enable Run."
+                            : !isRunOrRerunEnabled && !isStreamCheckPassed
+                              ? "Run will be available once planning finishes."
+                              : !isRunOrRerunEnabled
+                                ? "Run isn't available for the current journey state."
+                                : ""
+                  }
                 >
-                  {isRerunMode ? "Re-Run" : "Run"}
-                </button>
-              </AppTooltip>
-            </div>
+                  <button
+                    className="ml-3 flex items-center justify-center"
+                    disabled={isCollabChat || !isRunOrRerunEnabled}
+                    aria-disabled={isCollabChat || !isRunOrRerunEnabled}
+                    style={{
+                      background:
+                        !isCollabChat && isRunOrRerunEnabled
+                          ? "#46AFB8"
+                          : "rgb(167, 216, 222)",
+                      color: "rgb(255, 255, 255)",
+                      fontWeight: 400,
+                      borderRadius: "12px",
+                      minWidth: "64px",
+                      height: "42px",
+                      lineHeight: 1,
+                      borderWidth: "medium",
+                      borderStyle: "none",
+                      borderColor: "currentcolor",
+                      boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                      letterSpacing: 0,
+                      paddingInline: "14px",
+                      paddingBlock: 0,
+                      cursor:
+                        !isCollabChat && isRunOrRerunEnabled
+                          ? "pointer"
+                          : "not-allowed",
+                      transition: "background 0.2s",
+                      opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
+                    }}
+                    onClick={handleRunSelectedSteps}
+                  >
+                    {isRerunMode ? "Re-Run" : "Run"}
+                  </button>
+                </AppTooltip>
+              </div>
+            )}
           </div>
           {/* Tab Navigation Bar - Transparent */}
           <div
@@ -8418,54 +8433,6 @@ const HierarchicalJourneyFlowView: React.FC<
             />
           </div>
         )}
-
-        {/* Phases List - with zoom transform and dot background */}
-        {activeTab === "Journey" && isJourneyModeView ? (
-          <HierarchicalJourneyFlowMode
-            document={currentDocument}
-            journeyId={journeyId}
-            journeyTiming={journeyTiming}
-            onStepClick={onStepClick}
-            onSubStepClick={onSubStepClick}
-            onAddStep={handleAddStep}
-            onExitMode={() => {
-              setIsJourneyModeView(false);
-              setDependencyView("section");
-            }}
-            getPhaseColor={getPhaseColor}
-            colorWithOpacity={colorWithOpacity}
-            fitViewRequest={flowFitViewRequest}
-            isPanModeActive={isPanModeActive}
-            onTogglePanMode={() => setIsPanModeActive((prev) => !prev)}
-            isCollapsedAll={isFlowCollapsedAll}
-            zoomLevel={zoomLevel}
-            onSelectedActivityIdsChange={setSelectedGroupedStepIds}
-          />
-        ) : activeTab === "Journey" ? (
-          <JourneySectionReactFlowView
-            key={sectionViewRefreshKey}
-            document={currentDocument}
-            expandedPhases={expandedPhases}
-            focusedPhaseId={focusedPhaseId}
-            focusedSubPhaseId={focusedSubPhaseId}
-            focusedStepId={focusedStepId}
-            isViewTask={isViewTask}
-            isPanModeActive={isPanModeActive}
-            zoomLevel={zoomLevel}
-            fitViewRequest={sectionFitViewRequest}
-            minZoom={MIN_ZOOM}
-            maxZoom={MAX_ZOOM}
-            phaseCardRefs={phaseCardRefs}
-            onToggleExpand={togglePhaseExpand}
-            onStepClick={onStepClick}
-            onSubStepClick={onSubStepClick}
-            onDeleteStep={handleDeleteStep}
-            onAddStep={handleAddStep}
-            onRunStep={handleRunSingleStep}
-            liveStatusByStepId={liveStatusByStepId}
-            onSelectedStepIdsChange={setSelectedGroupedStepIds}
-          />
-        ) : null}
 
         {/* Bottom Toolbar - Zoom Controls */}
         {activeTab === "Journey" && (

@@ -21,6 +21,7 @@ export interface TemplateContext {
   industry?: string[];
   tags?: string[];
   sourceChatId?: string;
+  chatSessionType?: string | null;  // from chat session API "type" field
 }
 
 interface TemplateStatusBarProps {
