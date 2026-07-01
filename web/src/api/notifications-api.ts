@@ -145,6 +145,10 @@ const TEMPLATE_NOTIFICATION_TYPES = new Set([
   'template_approved',
   'template_rejected',
   'template_disabled',
+  'template_removal_requested',
+  'template_removal_submitted',
+  'template_removal_denied',
+  'template_reenabled',
 ]);
 
 function buildTemplateContext(
