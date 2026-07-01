@@ -70,6 +70,7 @@ from app.services.journey_service import (
     approve_template,
     deny_template,
     disable_template,
+    request_removal,
     get_chat_session_type_for_journey,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids, create_template_approval_worklist_task
@@ -1718,14 +1719,52 @@ async def api_disable_template(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
 
-@router.get("/template/{template_id}/chat-session-type", response_model=dict)
-async def api_get_template_chat_session_type(
+@router.post("/template/{template_id}/request-removal", response_model=dict)
+async def api_request_removal(
     template_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Return the chat session type for the calling user on this template's backing journey (AR-12).
+    """Creator requests removal of a published template (published → pending_removal).
 
-    Response: ``{ type: 'journey'|'template'|'template-noedit'|null, template_id, journey_id }``
+    Only the template creator can call this.
+    """
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        result = request_removal(
+            template_id=str(template_id),
+            caller_id=str(user_id),
+            caller_name=actor_name,
+            tenant_id=tenant_id,
+            access_token=credentials.credentials if credentials else None,
+        )
+        emit_audit_event(
+            event_type="journey_template.removal_requested",
+            resource_type="journey_template",
+            resource_id=str(template_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            event_data={"message": "Creator requested template removal"},
+        )
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+    except DatabaseError as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
+
+
+@router.get("/template/{template_id}/details", response_model=dict)
+async def api_get_template_details(
+    template_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Return full template details including chat session type for the calling user (AR-12).
+
+    Response includes all fields needed to render the template view screen:
+    template metadata, status, flow_json, approver info, and chat session type.
     """
     try:
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
@@ -1752,13 +1791,30 @@ async def api_get_template_chat_session_type(
         base = {
             "template_id": str(template_id),
             "template_name": tmpl.template_name,
+            "template_description": tmpl.template_description,
             "template_status": tmpl.status,
+            "visibility": tmpl.visibility,
+            "template_type": tmpl.template_type,
+            "mode": tmpl.mode,
+            "role": tmpl.role,
+            "buyer_persona": tmpl.buyer_persona,
+            "industry": tmpl.industry,
+            "tags": tmpl.tags,
+            "creator_id": str(tmpl.creator_id) if tmpl.creator_id else None,
             "creator_name": tmpl.creator_name,
+            "approver_id": str(tmpl.approver_id) if tmpl.approver_id else None,
+            "approver_name": tmpl.approver_name,
+            "approver_comments": tmpl.approver_comments,
+            "source_journey_id": str(tmpl.source_journey_id) if tmpl.source_journey_id else None,
+            "pending_journey_version_id": str(tmpl.pending_journey_version_id) if tmpl.pending_journey_version_id else None,
+            "approved_journey_version_id": str(tmpl.approved_journey_version_id) if tmpl.approved_journey_version_id else None,
+            "flow_json": tmpl.flow_json or {"steps": []},
+            "execution_payload": tmpl.execution_payload or {},
             "created_at": tmpl.created_at.isoformat() if tmpl.created_at else None,
         }
 
         if not journey_id:
-            return {**base, "type": None}
+            return {**base, "type": None, "journey_id": None}
 
         try:
             session_type = get_chat_session_type_for_journey(

@@ -248,6 +248,7 @@ def create_template_approval_worklist_task(
     project_name: str,
     client_name: str | None = None,
     message: str | None = None,
+    task_category: str = "template_approval",
 ) -> WorklistTaskResponse:
     """Create a worklist task assigned to the approver for a public template request.
 
@@ -275,8 +276,8 @@ def create_template_approval_worklist_task(
                 journey_id=journey_id,
                 step_id=synthetic_step_id,
                 chat_id=None,
-                phase_id="template-approval",
-                phase_name="Template Approval",
+                phase_id=None,
+                phase_name=None,
                 project_name=project_name,
                 client_name=client_name,
                 step_name=template_name,
@@ -287,7 +288,7 @@ def create_template_approval_worklist_task(
                 completed_at=None,
                 is_valid=True,
                 assigned_at=now,
-                task_category="template_approval",
+                task_category=task_category,
                 template_id=template_id,
             )
             conn.commit()
@@ -322,10 +323,11 @@ def close_template_approval_task(
     tenant_id: str,
     template_id: str,
     approver_id: str,
+    task_category: str = "template_approval",
 ) -> None:
-    """Mark the pending template-approval worklist task as completed.
+    """Mark the pending template worklist task as completed.
 
-    Uses the approver_id as the assignee since template-approval tasks are
+    Uses the approver_id as the assignee since template tasks are
     assigned to the approver.  Silently no-ops if no matching task is found
     (already closed or never created).
     """
@@ -343,11 +345,11 @@ def close_template_approval_task(
                 WHERE tenant_id         = %s
                   AND template_id       = %s
                   AND assignee_user_id  = %s
-                  AND task_category     = 'template_approval'
+                  AND task_category     = %s
                   AND is_deleted        = FALSE
                   AND status           != 'completed'
                 """,
-                [now, now, tenant_id, template_id, approver_id],
+                [now, now, tenant_id, template_id, approver_id, task_category],
             )
             conn.commit()
     except Exception as e:
