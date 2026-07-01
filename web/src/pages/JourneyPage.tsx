@@ -223,13 +223,15 @@ const JourneyPage: React.FC = () => {
       isAmsRemediateIntent && !currentChatID
         ? state!.amsChatSessionId!.trim()
         : null;
-    // On refresh, prefer the chat tab the user was last on over the URL param.
+    // On refresh with bare /playground URL, prefer the chat tab the user was last on.
     // Only read canvas-active-chat-tab when no session is active yet (currentChatID is null)
-    // — i.e. on initial load or page refresh. Once a session is running (e.g. after + new tab),
-    // the key still holds the OLD chat and must be ignored so it doesn't override the new session.
+    // AND there is no explicit session ID in the URL (chatSessionIdParam is absent).
+    // When chatSessionIdParam IS present (e.g. navigating from PromptLibrary to a specific
+    // template), the URL takes absolute priority — the saved tab must never override it,
+    // otherwise the stale old-template ID would overwrite the new template's URL.
     const savedActiveChatTab = sessionStorage.getItem("canvas-active-chat-tab");
     const savedChatSessionId =
-      !currentChatID && savedActiveChatTab && !savedActiveChatTab.startsWith("ui:")
+      !currentChatID && !chatSessionIdParam && savedActiveChatTab && !savedActiveChatTab.startsWith("ui:")
         ? savedActiveChatTab
         : null;
     const requestedSessionId =
@@ -249,13 +251,15 @@ const JourneyPage: React.FC = () => {
       return;
     }
 
-    // Fast path: URL already targets an existing session (worklist, notifications, favorites).
-    // Avoid replace-navigate to bare /playground, which remounts this page and can stall loading.
+    // Fast path: URL already targets an existing session (worklist, notifications, favorites,
+    // or templates from prompt library). Avoid replace-navigate to bare /playground,
+    // which remounts this page and can stall loading.
+    // Note: When opening templates from prompt library, initialMessage is present but the
+    // session already exists and was created by PromptLibrary, so we can use the fast path.
     if (
       chatSessionIdParam &&
       requestedSessionId === chatSessionIdParam &&
       chatSessionIdParam !== currentChatID &&
-      !state?.initialMessage &&
       !(state?.initialFiles?.length) &&
       !isAmsRemediateIntent
     ) {

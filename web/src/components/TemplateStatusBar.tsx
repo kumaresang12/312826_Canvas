@@ -16,12 +16,16 @@ export interface TemplateContext {
   createdAt?: string;
   templateDescription?: string;
   visibility?: string;
-  buyerPersona?: Array<{ group: string; cxo_level: string[]; vp_level: string[] }>;
+  buyerPersona?: Array<{
+    group: string;
+    cxo_level: string[];
+    vp_level: string[];
+  }>;
   role?: string[];
   industry?: string[];
   tags?: string[];
   sourceChatId?: string;
-  chatSessionType?: string | null;  // from chat session API "type" field
+  chatSessionType?: string | null; // from chat session API "type" field
 }
 
 interface TemplateStatusBarProps {
@@ -29,6 +33,7 @@ interface TemplateStatusBarProps {
   onDiscard?: () => void;
   onWithdrawRemoval?: () => void;
   onViewDetails?: () => void;
+  onEditTemplateClick?: () => void;
 }
 
 const STATUS_CHIP_STYLES: Record<TemplateStatusBarStatus, string> = {
@@ -57,9 +62,11 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   onDiscard,
   onWithdrawRemoval,
   onViewDetails,
+  onEditTemplateClick,
 }) => {
   const { templateName, templateStatus, creatorName, createdAt } = context;
-  const chipStyle = STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
+  const chipStyle =
+    STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
   const formattedDate = formatDate(createdAt);
 
   const withdrawAction =
@@ -67,7 +74,9 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
       ? { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"
         ? { label: "Withdraw Removal", handler: onWithdrawRemoval }
-        : null;
+        : templateStatus === "Rejected"
+          ? { label: "Edit Template", handler: onEditTemplateClick }
+          : null;
 
   return (
     <div className="flex items-center justify-between px-6 py-4 bg-white border-t border-border-subtle shadow-[0_-2px_8px_rgba(0,0,0,0.06)] shrink-0">
@@ -78,7 +87,9 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
           <span className="text-sm font-semibold text-[#000000] truncate max-w-[400px]">
             {templateName} Template
           </span>
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${chipStyle}`}>
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${chipStyle}`}
+          >
             {templateStatus}
           </span>
         </div>
@@ -98,7 +109,9 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
               <span className="mx-1">·</span>
             </>
           )}
-          <span className="cursor-pointer underline" onClick={onViewDetails}>View Details »</span>
+          <span className="cursor-pointer underline" onClick={onViewDetails}>
+            View Details »
+          </span>
         </div>
       </div>
 

@@ -242,6 +242,8 @@ interface HierarchicalJourneyFlowViewProps {
     phaseTitle: string;
     stepTitle: string;
   }) => void;
+  templateStatus: string; // from chat session API "template_status" field
+  currTemplateId: string; // from chat session API "template_id" field
 }
 
 const TemplatePreviewContext = createContext(false);
@@ -2213,16 +2215,18 @@ const StepItem: React.FC<StepItemProps> = ({
             </div>
           )}
 
-          {(showStepAddButton || showPlusOnHover) && !showAddActivityInput && !useContext(TemplatePreviewContext) && (
-            <div className="absolute -bottom-3 right-3 z-30">
-              <StepAddDropdown
-                onAddActivity={handleAddActivity}
-                onAddSubActivity={handleAddSubActivity}
-                primaryColor={phaseStyles.primaryColor}
-                disabled={isAddActivityDisabled}
-              />
-            </div>
-          )}
+          {(showStepAddButton || showPlusOnHover) &&
+            !showAddActivityInput &&
+            !useContext(TemplatePreviewContext) && (
+              <div className="absolute -bottom-3 right-3 z-30">
+                <StepAddDropdown
+                  onAddActivity={handleAddActivity}
+                  onAddSubActivity={handleAddSubActivity}
+                  primaryColor={phaseStyles.primaryColor}
+                  disabled={isAddActivityDisabled}
+                />
+              </div>
+            )}
         </div>
         {/* Local saved activities */}
         {localSubSteps.map((item) => (
@@ -2409,16 +2413,18 @@ const StepItem: React.FC<StepItemProps> = ({
           )}
         </div>
 
-        {(showStepAddButton || showPlusOnHover) && !showAddActivityInput && !useContext(TemplatePreviewContext) && (
-          <div className="absolute -bottom-3 right-3 z-30">
-            <StepAddDropdown
-              onAddActivity={handleAddActivity}
-              onAddSubActivity={handleAddSubActivity}
-              primaryColor={phaseStyles.primaryColor}
-              disabled={isAddActivityDisabled}
-            />
-          </div>
-        )}
+        {(showStepAddButton || showPlusOnHover) &&
+          !showAddActivityInput &&
+          !useContext(TemplatePreviewContext) && (
+            <div className="absolute -bottom-3 right-3 z-30">
+              <StepAddDropdown
+                onAddActivity={handleAddActivity}
+                onAddSubActivity={handleAddSubActivity}
+                primaryColor={phaseStyles.primaryColor}
+                disabled={isAddActivityDisabled}
+              />
+            </div>
+          )}
       </div>
 
       {showAddActivityInput && (
@@ -5202,6 +5208,8 @@ const HierarchicalJourneyFlowView: React.FC<
   projectId,
   onShowNotificationToast,
   onOpenPublishedCode,
+  templateStatus,
+  currTemplateId,
 }) => {
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
@@ -5459,7 +5467,6 @@ const HierarchicalJourneyFlowView: React.FC<
 
   const handlePublishTemplate = useCallback(async () => {
     if (isPublishingRef.current) return;
-
     if (!draftId) {
       onShowNotificationToast?.({
         title: "Publish failed",
@@ -5567,7 +5574,11 @@ const HierarchicalJourneyFlowView: React.FC<
     isPublishingRef.current = true;
     setIsPublishingTemplate(true);
     try {
-      const result = await saveJourneyTemplate(payload);
+      const result = await saveJourneyTemplate(
+        payload,
+        templateStatus,
+        currTemplateId,
+      );
       const templateId = result.template_id;
       setIsPublishTemplateDialogOpen(false);
       setPublishedTemplateName(templateName);

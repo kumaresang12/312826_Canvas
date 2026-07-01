@@ -46,6 +46,7 @@ interface RightPanelProps {
     initialModel?: string;
     isReadOnly?: boolean;
     initialBoundaryMessageId?: string | null;
+    enableActionsOnEditTemplate: boolean;
   };
 }
 
@@ -96,6 +97,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             initialModel={chatProps.initialModel}
             isReadOnly={chatProps.isReadOnly}
             initialBoundaryMessageId={chatProps.initialBoundaryMessageId}
+            enableActionsOnEditTemplate={chatProps.enableActionsOnEditTemplate}
           />
         );
 
