@@ -3682,14 +3682,40 @@ async def process_ih_sse_lines(
     # for the reconnect and canvas-execute paths where ordering differs.
     deferred_chunks = stream_state.get("deferred_post_journey_content") or []
     if deferred_chunks:
-        full_deferred = "".join(str(c) for c in deferred_chunks)
-        # Emit as a single content SSE so the frontend renders the form/text.
-        yield "data: " + json.dumps({"type": "content", "content": full_deferred}) + "\n\n"
+        from app.helpers.response_formatter import (  # noqa: PLC0415
+            extract_standalone_json_fences,
+            transform_json_to_mcp_ui,
+        )
 
-        # Persist to conversation history so the content survives a page refresh.
+        full_deferred = "".join(str(c) for c in deferred_chunks)
+
+        # Mirror what chat_service does after stream end: extract JSON fences,
+        # run the MCP UI transform LLM, emit mcp-ui if successful, else fall
+        # back to a plain content event.
+        _text_part, _mcp_src, _ = extract_standalone_json_fences(full_deferred)
+        _mcp_ui_payload: str | None = None
+        if _mcp_src:
+            try:
+                _should_emit, _mcp_ui_payload = await transform_json_to_mcp_ui(_mcp_src)
+                if not _should_emit:
+                    _mcp_ui_payload = None
+            except Exception:
+                logger.debug("Deferred flush: MCP UI transform failed", exc_info=True)
+                _mcp_ui_payload = None
+
+        if _text_part:
+            yield "data: " + json.dumps({"type": "content", "content": _text_part}) + "\n\n"
+        if _mcp_ui_payload:
+            yield "data: " + json.dumps({"type": "mcp-ui", "placement": "chat", "content": _mcp_ui_payload}) + "\n\n"
+        elif not _text_part:
+            # No transform and no text — emit the raw content as fallback
+            yield "data: " + json.dumps({"type": "content", "content": full_deferred}) + "\n\n"
+
+        # Persist to conversation history so the content and MCP UI button
+        # survive a page refresh.
         # The reconnect path skips this — the content was already logged during
-        # the original execute.  The canvas-execute path has no handleIHResponse
-        # so it must log here instead.
+        # the original canvas execute.  The canvas-execute path has no
+        # handleIHResponse so it must log here instead.
         _log_fn = stream_context.get("log_conversation_message")
         _skip_log = stream_context.get("skip_deferred_content_log", False)
         if not _skip_log and not callable(_log_fn):
@@ -3701,12 +3727,14 @@ async def process_ih_sse_lines(
                 try:
                     log_conversation_message(
                         chat_id=_chat_id,
+                        project_id=None,
                         tenant_id=str(_tenant_id),
                         user_id=str(_user_id),
-                        message=full_deferred,
+                        message=_text_part or full_deferred,
                         raw_message=full_deferred,
-                        role="Assistant",
-                        message_type="journey_run_content",
+                        role="assistant",
+                        message_type="chat_message",
+                        mcp_ui=_mcp_ui_payload,
                     )
                     logger.debug("Logged deferred post-journey content to conversation history")
                 except Exception:
