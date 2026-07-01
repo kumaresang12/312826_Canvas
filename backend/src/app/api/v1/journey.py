@@ -1871,6 +1871,9 @@ async def stream_reconnect_with_lifecycle(
         # Persist step outputs identical to the execute path, but only when no
         # visualization exists yet (prevents duplicate visualization rows).
         "save_visualization_for_step": functools.partial(reconnect_save_viz_if_missing, canvas_journey_id),
+        # Skip re-logging deferred post-journey content: the original execute
+        # (chat_service.py path) already persisted it via handleIHResponse.
+        "skip_deferred_content_log": True,
     }
 
     # --- TOKEN EXCHANGE FOR IH ---
