@@ -85,9 +85,8 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({
       }
 
       if (eventType === "completed") {
-        // Only set currentStepId on completion to trigger visualization fetch.
-        // Guard against null: setting null would clear the panel for no benefit.
-        if (stepUuid) store._setCurrentStepId(stepUuid);
+        // Only set currentStepId on completion to trigger visualization fetch
+        store._setCurrentStepId(stepUuid);
         store._setCompletedSteps((prev) =>
           prev.includes(stepKey) ? prev : [...prev, stepKey],
         );
