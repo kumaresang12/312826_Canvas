@@ -207,13 +207,14 @@ function getFieldRenderers(): Record<
     },
     multiselect: (field, ctx, key) => {
       const fieldKey = ctx.getFieldKey(field);
+      const rawValue = ctx.formData[fieldKey] as string[] | undefined;
       return (
         <McpMultiSelect
           key={key}
           label={field.label}
           name={field.name}
           options={field.options}
-          value={(ctx.formData[fieldKey] as string[]) ?? []}
+          value={rawValue}
           error={ctx.fieldErrors[fieldKey]}
           onChange={ctx.onChange}
         />
@@ -301,18 +302,18 @@ export const McpForm: React.FC<McpFormProps> = ({
         // ignore storage errors (private mode, quota exceeded, etc.)
       }
     }
-    // isHydratedRef.current is true only on the initial render with restored values.
-    // The parent uses this flag to suppress the Continue button until the user
-    // actively changes something.
-    onFormDataChange?.(formData, !isHydratedRef.current);
-  }, [formData, onFormDataChange, persistKey]);
+  }, [formData, persistKey]);
 
   const handleChange = useCallback(
     (fieldKey: string, value: string | string[]) => {
       isHydratedRef.current = false; // user is now actively interacting
-      setFormData((prev) => ({ ...prev, [fieldKey]: value }));
+      setFormData((prev) => {
+        const next = { ...prev, [fieldKey]: value };
+        onFormDataChange?.(next, true);
+        return next;
+      });
     },
-    [],
+    [onFormDataChange],
   );
 
   const getFieldKey = useCallback((field: McpFieldConfig) => {

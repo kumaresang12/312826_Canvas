@@ -547,15 +547,18 @@ describe('framework wiring', () => {
   it('@riai/canvas-shell barrel exports CanvasProvider and DevPanel', () => {
     const barrel = readFileSync(join(ROOT, 'packages/shell/src/index.ts'), 'utf8');
     expect(barrel).toContain('CanvasProvider');
-    expect(barrel).toContain('DevPanel');
+    // DevPanel lives in the components sub-barrel, re-exported via export * from './components'
+    const components = readFileSync(join(ROOT, 'packages/shell/src/components/index.ts'), 'utf8');
+    expect(components).toContain('DevPanel');
   });
 
   it('AppRoutes has a default 404 (catch-all) that is overridable', () => {
     const routes = readFileSync(join(ROOT, 'packages/shell/src/router/routes.tsx'), 'utf8');
     expect(routes).toContain('path="*"');           // catch-all route
     expect(routes).toContain('notFound');           // overridable prop
-    const barrel = readFileSync(join(ROOT, 'packages/shell/src/index.ts'), 'utf8');
-    expect(barrel).toContain('NotFound');           // exported for reuse/override
+    // NotFound lives in the components sub-barrel, re-exported via export * from './components'
+    const components = readFileSync(join(ROOT, 'packages/shell/src/components/index.ts'), 'utf8');
+    expect(components).toContain('NotFound');       // exported for reuse/override
   });
 
   it('AppRoutes has a top-level error boundary + overridable error page', () => {

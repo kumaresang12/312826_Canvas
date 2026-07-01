@@ -4740,7 +4740,7 @@ export interface VisualizationEditPermissionResponse {
 }
 
 /** Wrapper response from GET /v1/visualization/{step_id} - list of visualizations (one per type) */
-interface VisualizationListApiResponse {
+export interface VisualizationListApiResponse {
   visualizations: VisualizationApiResponse[];
 }
 
