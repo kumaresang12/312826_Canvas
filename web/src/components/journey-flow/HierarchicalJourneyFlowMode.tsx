@@ -1445,7 +1445,7 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, jou
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
 	const subPhaseLaneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-	const subPhases = phase.subPhases ?? [];
+	const subPhases = (phase.subPhases ?? []).filter((sp) => (sp.steps?.length ?? 0) > 0);
 	const phaseActivityCount = countActivities(phase);
 	const phaseAgentsCount = countAgents(phase);
 	const [subPhaseTargetYs, setSubPhaseTargetYs] = useState<number[]>([]);

@@ -2937,7 +2937,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
             />
             <div className="px-4 pb-4 pt-4">
               <div className="flex gap-4 flex-wrap pb-2">
-                {phase.subPhases.map((subPhase) => (
+                {phase.subPhases.filter((subPhase) => (subPhase.steps?.length ?? 0) > 0).map((subPhase) => (
                   <SubPhaseCard
                     key={subPhase.id}
                     subPhase={subPhase}
