@@ -5,11 +5,11 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 from uuid import UUID
 
-from sqlalchemy import desc
+from sqlalchemy import desc, text as sa_text
 from sqlmodel import Session, select
 
 from app.db.engine import engine
-from app.db.models import ChatSession, Journey, JourneyChatSession, JourneyDraft, JourneyCollaborator, Project, ProjectTeamMember, User, Visualization
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyChatSession, JourneyDraft, JourneyCollaborator, Project, ProjectTeamMember, User, Visualization
 
 
 _STEP_MEMBER_KEYS = ("users", "teamMembers", "team_members", "assignees", "assignee", "members")
@@ -200,40 +200,110 @@ def resolve_step_context(
     except ValueError:
         return None
 
-    viz_journey_id = db.exec(
-        select(Visualization.journey_id)
-        .where(
-            Visualization.step_id == step_uuid,
-            Visualization.journey_id != None,  # noqa: E711
-        )
+    # Tier 1: look up via visualization table — fastest path.
+    # Drop the journey_id IS NOT NULL guard so that viz rows saved without a
+    # journey_id (e.g. app-url steps) still short-circuit the expensive draft scan.
+    viz_row = db.exec(
+        select(Visualization.journey_id, Visualization.message_id)
+        .where(Visualization.step_id == step_uuid)
         .order_by(
             desc(Visualization.created_at),
             desc(Visualization.version),
             desc(Visualization.visualization_id),
         )
     ).first()
-    if viz_journey_id is not None:
-        journey = db.exec(
-            select(Journey).where(
-                Journey.journey_id == viz_journey_id,
-                Journey.tenant_id == tenant_id,
-            )
-        ).first()
-        if journey is not None:
-            project_id = _get_project_id_from_journey_record(
-                db,
-                journey=journey,
-                tenant_id=tenant_id,
-            )
-            return StepContext(
-                step_id=step_uuid,
-                tenant_id=tenant_id,
-                journey=journey,
-                journey_id=getattr(journey, "journey_id"),
-                project_id=project_id,
-                step_name=None,
-                source="visualization",
-            )
+    if viz_row is not None:
+        viz_journey_id, viz_message_id = viz_row
+
+        # Fast path: viz row already carries journey_id.
+        if viz_journey_id is None and viz_message_id is not None:
+            # Resolve journey via message_id → ConversationHistory → JourneyChatSession.
+            try:
+                ch = db.exec(
+                    select(ConversationHistory.chat_id)
+                    .where(ConversationHistory.message_id == viz_message_id)
+                ).first()
+                if ch is not None:
+                    jcs = db.exec(
+                        select(JourneyChatSession.journey_id)
+                        .where(
+                            JourneyChatSession.chat_id == ch,
+                            JourneyChatSession.tenant_id == tenant_id,
+                        )
+                    ).first()
+                    if jcs is not None:
+                        viz_journey_id = jcs
+            except Exception:
+                logger.debug("resolve_step_context: message_id journey resolution failed", exc_info=True)
+
+        if viz_journey_id is not None:
+            journey = db.exec(
+                select(Journey).where(
+                    Journey.journey_id == viz_journey_id,
+                    Journey.tenant_id == tenant_id,
+                )
+            ).first()
+            if journey is not None:
+                project_id = _get_project_id_from_journey_record(
+                    db,
+                    journey=journey,
+                    tenant_id=tenant_id,
+                )
+                return StepContext(
+                    step_id=step_uuid,
+                    tenant_id=tenant_id,
+                    journey=journey,
+                    journey_id=getattr(journey, "journey_id"),
+                    project_id=project_id,
+                    step_name=None,
+                    source="visualization",
+                )
+
+        # Tier 1.5: viz row exists but both journey_id and message_id are NULL (legacy rows
+        # saved before journey_id was propagated — e.g. app-url steps saved by an older
+        # _try_ih_visualization_fallback call).  Avoid loading all flow_json blobs into
+        # Python memory by doing a targeted DB-side JSONB text search instead.
+        try:
+            jsonb_row = db.exec(
+                sa_text(
+                    """
+                    SELECT jd.journey_id
+                    FROM journey_draft jd
+                    JOIN journey j ON jd.journey_id = j.journey_id
+                    WHERE j.tenant_id = :tenant_id
+                      AND jd.flow_json::text LIKE :step_pattern
+                    ORDER BY jd.updated_at DESC
+                    LIMIT 1
+                    """
+                ).bindparams(tenant_id=tenant_id, step_pattern=f"%{step_id_text}%")
+            ).first()
+            if jsonb_row is not None:
+                viz_journey_id = jsonb_row[0]
+        except Exception:
+            logger.debug("resolve_step_context: JSONB step search failed", exc_info=True)
+
+        if viz_journey_id is not None:
+            journey = db.exec(
+                select(Journey).where(
+                    Journey.journey_id == viz_journey_id,
+                    Journey.tenant_id == tenant_id,
+                )
+            ).first()
+            if journey is not None:
+                project_id = _get_project_id_from_journey_record(
+                    db,
+                    journey=journey,
+                    tenant_id=tenant_id,
+                )
+                return StepContext(
+                    step_id=step_uuid,
+                    tenant_id=tenant_id,
+                    journey=journey,
+                    journey_id=getattr(journey, "journey_id"),
+                    project_id=project_id,
+                    step_name=None,
+                    source="visualization",
+                )
 
     collab_row = db.exec(
         select(JourneyCollaborator.journey_id, JourneyCollaborator.project_id)
