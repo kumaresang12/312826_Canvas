@@ -1822,17 +1822,17 @@ async def api_get_template_details(
         }
 
         if not journey_id:
-            return {**base, "type": None, "journey_id": None}
+            return {**base, "type": None, "journey_id": None, "chat_id": None}
 
         try:
-            session_type = get_chat_session_type_for_journey(
+            session_type, chat_id = get_chat_session_type_for_journey(
                 journey_id=str(journey_id),
                 user_id=str(user_id),
             )
         except Exception:
-            session_type = None
+            session_type, chat_id = None, None
 
-        return {**base, "type": session_type, "journey_id": str(journey_id)}
+        return {**base, "type": session_type, "journey_id": str(journey_id), "chat_id": chat_id}
 
     except HTTPException:
         raise
