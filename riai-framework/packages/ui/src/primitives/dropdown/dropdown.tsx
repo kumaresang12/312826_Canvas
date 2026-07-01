@@ -1,3 +1,6 @@
+// TODO(figma-code-connect): Add figma.connect() mapping for "Dropdown menu" in the Re.AI UUI PRO library.
+// Figma name is "Dropdown menu" — verify item/section/divider structure matches before wiring.
+// File key: YedwqNMLAzgFqbJvQRYhNU — see docs/figma-to-code.md for setup instructions.
 import { type FC, type RefAttributes, useCallback } from "react";
 import { Check, ChevronRight, DotsVertical } from "@untitledui/icons";
 import type {

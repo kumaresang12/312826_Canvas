@@ -1,3 +1,5 @@
+// TODO(figma-code-connect): Add figma.connect() mapping for "Checkbox" in the Re.AI UUI PRO library.
+// File key: YedwqNMLAzgFqbJvQRYhNU — see docs/figma-to-code.md for setup instructions.
 import type { ReactNode, Ref } from "react";
 import { Checkbox as AriaCheckbox, type CheckboxProps as AriaCheckboxProps } from "react-aria-components";
 import { cx } from "../../utils/cx";

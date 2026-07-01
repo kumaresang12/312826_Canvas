@@ -1,3 +1,6 @@
+// TODO(figma-code-connect): Add figma.connect() mapping for "Badge" in the Re.AI UUI PRO library.
+// Verify size (sm/md/lg) and color variant props match before wiring. Icon-dot variant exists in Figma.
+// File key: YedwqNMLAzgFqbJvQRYhNU — see docs/figma-to-code.md for setup instructions.
 import React from "react";
 
 export interface BadgeProps {

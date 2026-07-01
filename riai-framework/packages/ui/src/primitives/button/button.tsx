@@ -1,3 +1,6 @@
+// TODO(figma-code-connect): Add figma.connect() mapping for "Buttons/Button" in the Re.AI UUI PRO library.
+// Figma has icon-only square variants (32x32) not yet in ButtonProps — align before wiring.
+// File key: YedwqNMLAzgFqbJvQRYhNU — see docs/figma-to-code.md for setup instructions.
 import React from "react";
 import {
   Button as AriaButton,

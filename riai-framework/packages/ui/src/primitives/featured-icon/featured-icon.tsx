@@ -1,3 +1,5 @@
+// TODO(figma-code-connect): Add figma.connect() mapping for "Featured icon" in the Re.AI UUI PRO library.
+// File key: YedwqNMLAzgFqbJvQRYhNU — see docs/figma-to-code.md for setup instructions.
 import type { FC, ReactNode, Ref } from "react";
 import { isValidElement } from "react";
 import { cx, sortCx } from "../../utils/cx";

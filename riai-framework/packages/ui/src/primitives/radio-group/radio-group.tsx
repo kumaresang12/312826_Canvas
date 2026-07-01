@@ -1,3 +1,5 @@
+// TODO(figma-code-connect): Add figma.connect() mapping for "Radio group" in the Re.AI UUI PRO library.
+// File key: YedwqNMLAzgFqbJvQRYhNU — see docs/figma-to-code.md for setup instructions.
 import { type ReactNode, type Ref, createContext, useContext } from "react";
 import {
     Radio as AriaRadio,

@@ -1,3 +1,6 @@
+// TODO(figma-code-connect): Add figma.connect() mapping for "Input field" in the Re.AI UUI PRO library.
+// Figma name is "Input field" (not TextField) — verify hint text, leading icon, and error state props align.
+// File key: YedwqNMLAzgFqbJvQRYhNU — see docs/figma-to-code.md for setup instructions.
 import React from "react";
 import {
   TextField as AriaTextField,

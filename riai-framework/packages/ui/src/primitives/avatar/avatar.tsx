@@ -1,3 +1,6 @@
+// TODO(figma-code-connect): Add figma.connect() mapping for "Avatar" in the Re.AI UUI PRO library.
+// Figma has group/stack variants (AvatarGroup) — check if those need a separate component or a prop.
+// File key: YedwqNMLAzgFqbJvQRYhNU — see docs/figma-to-code.md for setup instructions.
 import { type FC, type ReactNode, useState } from "react";
 import { User01 } from "@untitledui/icons";
 import { cx } from "../../utils/cx";

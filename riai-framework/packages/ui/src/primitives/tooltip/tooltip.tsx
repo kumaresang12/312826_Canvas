@@ -1,3 +1,5 @@
+// TODO(figma-code-connect): Add figma.connect() mapping for "Tooltip" in the Re.AI UUI PRO library.
+// File key: YedwqNMLAzgFqbJvQRYhNU — see docs/figma-to-code.md for setup instructions.
 import type { ReactNode } from "react";
 import type {
   ButtonProps as AriaButtonProps,
