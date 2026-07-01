@@ -24,5 +24,5 @@
   },
   "include": ["src"],
   "comment": "Co-located *.test.ts(x) files are excluded from the package build/typecheck — they're validated by vitest (which brings its own + RTL types), not tsc.",
-  "exclude": ["**/*.test.ts", "**/*.test.tsx"]
+  "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/*.stories.tsx", "**/*.stories.ts"]
 }
