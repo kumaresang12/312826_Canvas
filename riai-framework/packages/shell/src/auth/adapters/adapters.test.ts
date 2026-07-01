@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Auth Adapter Tests
  *

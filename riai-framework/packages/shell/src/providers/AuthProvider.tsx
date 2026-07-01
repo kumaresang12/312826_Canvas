@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AuthAdapter, AuthContextValue, AuthUser } from '@riai/canvas-contracts';
+import { useOn } from '@riai/canvas-contracts';
 import { AuthContext } from '../contexts/AuthContext';
 import { AuthConfigContext } from '../contexts/AuthConfigContext';
 import { LOGOUT_IN_PROGRESS_KEY } from '../auth/bff';
@@ -100,6 +101,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ adapter, children })
       void value.logout();
     },
   });
+
+  // Plugins signal 401/403 via the typed event bus instead of raw CustomEvent strings.
+  useOn('auth:required', () => { void adapter?.logout(); });
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

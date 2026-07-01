@@ -8,7 +8,7 @@
     "jsxImportSource": "react",
     "strict": true,
     "skipLibCheck": true,
-    "types": ["vite/client", "@testing-library/jest-dom"],
+    "types": ["vite/client"],
     "paths": {
       "@riai/canvas-ui": ["../../ui/src/index.ts"],
       "@riai/canvas-contracts": ["../../shell-contracts/src/index.ts"]

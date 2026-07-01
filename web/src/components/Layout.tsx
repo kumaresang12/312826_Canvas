@@ -4,6 +4,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/hooks/useAuth';
 import { getConfig } from '../config/runtime';
 import { ROUTE_PATHS } from '../router/paths';
+import { clearCanvasTabPersistence } from '../stores/canvasSessionStore';
 import { useNotificationStore } from '../stores/notificationStore';
 
 import { BackgroundGradient } from './BackgroundGradient';
@@ -33,8 +34,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const isExpanded = useNotificationStore((s) => s.isExpanded);
   const isHomeRoute = pathname === ROUTE_PATHS.HOME;
   const isPromptLibraryRoute = pathname === ROUTE_PATHS.PROMPT_LIBRARY;
-  const isPlaygroundRoute =
-    pathname === ROUTE_PATHS.PLAYGROUND || pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+  const isPlaygroundRoute = pathname === ROUTE_PATHS.PLAYGROUND;
   const isDashboardRoute = pathname === ROUTE_PATHS.DASHBOARD || pathname.endsWith('/dashboard');
   const isAmsIncidentsRoute =
     pathname === ROUTE_PATHS.AMS_INCIDENTS || pathname.endsWith('/ams-incidents');
@@ -85,6 +85,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   const handleLogout = () => {
     setIsUserMenuOpen(false);
+    clearCanvasTabPersistence();
     logout();
   };
 

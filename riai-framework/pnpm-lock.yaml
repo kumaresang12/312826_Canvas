@@ -23,9 +23,6 @@ importers:
       '@types/react-dom':
         specifier: ^18.3.0
         version: 18.3.7(@types/react@18.3.30)
-      '@vitejs/plugin-react':
-        specifier: ^4.5.0
-        version: 4.7.0(vite@5.4.21(@types/node@22.19.20)(lightningcss@1.32.0))
       '@vitest/coverage-v8':
         specifier: ^2.1.0
         version: 2.1.9(vitest@2.1.9(@types/node@22.19.20)(jsdom@25.0.1)(lightningcss@1.32.0))
@@ -40,7 +37,7 @@ importers:
         version: 18.3.1(react@18.3.1)
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(jiti@2.7.0)(postcss@8.5.15)(tsx@4.22.4)(typescript@5.9.3)
+        version: 8.5.1(postcss@8.5.15)(tsx@4.22.4)(typescript@5.9.3)
       tsx:
         specifier: ^4.19.0
         version: 4.22.4
@@ -167,7 +164,7 @@ importers:
         version: 5.9.3
       vite:
         specifier: ^5.4.0
-        version: 5.4.21(@types/node@22.19.20)(lightningcss@1.32.0)
+        version: 5.4.21(@types/node@22.19.20)
 
   packages/shell:
     dependencies:

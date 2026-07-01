@@ -61,10 +61,8 @@ if (version) {
 // Step 2: typecheck + test  (only when --checks flag is set)
 // ──────────────────────────────────────────────────────────
 if (withChecks) {
-  step('Type check (publishable packages)');
-  for (const { name } of PACKAGES) {
-    run(`pnpm --filter ${name} typecheck`);
-  }
+  step('Type check (all workspace packages)');
+  run('pnpm -r typecheck');
 
   step('Test suite');
   run('pnpm test');
