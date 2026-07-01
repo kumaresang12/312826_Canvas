@@ -1544,7 +1544,17 @@ async def reconnect_save_viz_if_missing(
 
     Resolves the step UUID and skips persisting when a visualization row already exists,
     preventing duplicate rows when replaying an already-completed execution.
+
+    Also ensures ``journey_id`` is present in ``event_data`` so
+    ``save_visualization_for_step`` can always resolve the JourneyDraft — preventing
+    viz rows from being stored with ``journey_id = NULL``.
     """
+    # Guarantee journey_id is in event_data so the draft lookup inside
+    # save_visualization_for_step finds the journey via the journey_id_in path
+    # even when chat_id and project_id are unavailable.
+    if canvas_journey_id and not event_data.get("journey_id"):
+        event_data = {**event_data, "journey_id": canvas_journey_id}
+
     step_uuid_to_check: UUID | None = None
     event_step_id = event_data.get("step_id")
     if event_step_id:

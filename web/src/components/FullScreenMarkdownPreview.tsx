@@ -18,9 +18,10 @@ import type {
 import { useTheme } from "../contexts/ThemeProvider";
 import {
   useCanEditVisualization,
-  useGetAllVisualizationsByStepId,
   type PublishedCodeSource,
 } from "../api/session-api";
+import { useStepVisualization } from "../hooks/useStepVisualization";
+import { normalizeVisualizationType } from "../visualization";
 import {
   useRightPanel,
   useStepProgress,
@@ -34,7 +35,16 @@ import CollaborativeMonacoEditor from "./collaboration/CollaborativeMonacoEditor
 import InviteTeamDropdown from "./InviteTeamDropdown";
 import MermaidDiagram from "./markdown/MermaidDiagram";
 import "../styles/FullScreenMarkdownPreview.scss";
+import { getMarkdownFromVisualizationResponse } from "../utils/getMarkdownFromVisualizationResponse";
 import { splitMarkdownByMermaid } from "../utils/mermaidMarkdown";
+import {
+  clearCachedCanEditResults,
+  fetchCanEditPermission,
+  getCachedCanEditPermission,
+  refreshCanEditPermission,
+  type StepCollaborator,
+  type VisualizationEditMode,
+} from "../utils/stepCollaboratorCanEditCache";
 import type {
   StrategyFlowPhase,
   StrategyFlowStep,
@@ -48,14 +58,6 @@ interface Heading {
 }
 
 type StepStatus = "completed" | "in_progress" | "error" | "default";
-type StepCollaborator = {
-  user_id?: string;
-  name?: string;
-  collab_status?: string;
-  [key: string]: unknown;
-};
-
-type VisualizationEditMode = "collab" | "non-collab" | null;
 
 interface PublishedCodeLaunchRequest {
   source: PublishedCodeSource;
@@ -85,61 +87,12 @@ const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 500;
 const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
 
-const inFlightVisualizationFetchKeys = new Set<string>();
-const canEditPermissionCache = new Map<string, boolean>();
-const canManagePermissionCache = new Map<string, boolean>();
-const canEditModeCache = new Map<string, VisualizationEditMode>();
-const canEditCollaboratorsCache = new Map<string, StepCollaborator[]>();
-const canEditPermissionRequests = new Map<
-  string,
-  Promise<{
-    canEdit: boolean;
-    canManage: boolean;
-    editMode: VisualizationEditMode;
-    collaborators: StepCollaborator[];
-  }>
->();
-
 function isCollabStepAccessible(status: string | null | undefined): boolean {
   if (typeof status !== "string" || status.trim().length === 0) {
     return true;
   }
   const normalizedStatus = status.trim().toLowerCase();
   return normalizedStatus === "accepted" || normalizedStatus === "invited";
-}
-
-function getMarkdownFromPreviewResponse(
-  response: VisualizationApiResponse | null | undefined,
-): string {
-  if (!response || typeof response !== "object") return "";
-
-  const data = response.data as Record<string, unknown> | undefined;
-  const raw = response.raw_output as Record<string, unknown> | undefined;
-
-  const fromData =
-    (data?.visualization_output as string) ??
-    (data?.markdown as string) ??
-    (data?.content as string) ??
-    (data?.output as string);
-  if (typeof fromData === "string" && fromData.length > 0) return fromData;
-
-  const result = raw?.result as Record<string, unknown> | undefined;
-  const fromRaw =
-    (raw?.visualization_output as string) ??
-    (raw?.markdown as string) ??
-    (raw?.content as string) ??
-    (raw?.output as string) ??
-    (raw?.step_output as string) ??
-    (result?.output as string);
-  if (typeof fromRaw === "string" && fromRaw.length > 0) return fromRaw;
-
-  const fromRoot =
-    (response as Record<string, unknown>)?.visualization_output ??
-    (response as Record<string, unknown>)?.markdown ??
-    (response as Record<string, unknown>)?.content;
-  if (typeof fromRoot === "string" && fromRoot.length > 0) return fromRoot;
-
-  return "";
 }
 
 function buildPublishedCodeLaunchRequest(
@@ -228,12 +181,6 @@ function buildPublishedCodeLaunchRequest(
     phaseTitle: phaseTitle.trim() || "Phase",
     stepTitle: stepTitle.trim() || "Step",
   };
-}
-
-function normalizeVisualizationType(value: unknown): string {
-  return typeof value === "string"
-    ? value.trim().toLowerCase().replace(/_/g, "-")
-    : "";
 }
 
 function buildAppUrlLaunchRequest(
@@ -684,6 +631,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     StepCollaborator[]
   >([]);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
+  const prevInviteDropdownOpenRef = useRef(false);
 
   const orderedJourneySteps = useMemo(
     () =>
@@ -824,43 +772,17 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setStepCollaborators([]);
   }, [selectedStepId]);
 
-  // ── Markdown fetch state ───────────────────────────────────────────────────
-  const [apiMarkdown, _setApiMarkdown] =
+  // ── Markdown display state (editor save may override fetched content) ─────
+  const [savedMarkdownOverride, setSavedMarkdownOverride] =
     useState<VisualizationApiResponse | null>(null);
-  /**
-   * Non-null when the step has a source-code visualization row alongside a
-   * markdown row (reverse-engineering mode). In that case apiMarkdown holds the
-   * markdown report and sourceCodeVisualization holds the repo metadata used to
-   * build the "Go to editor" launch request.
-   */
-  const [sourceCodeVisualization, setSourceCodeVisualization] =
-    useState<VisualizationApiResponse | null>(null);
-  const [fetchError, setFetchError] = useState<string | null>(null);
-  const [isFetching, setIsFetching] = useState(false);
-  const [noPreview, setNoPreview] = useState(false);
-  const lastFetchAttemptKeyRef = useRef<string | null>(null);
-  const inFlightMarkdownFetchKeyRef = useRef<string | null>(null);
+
+  const canEditVisualization = useCanEditVisualization();
+  const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
 
   // ── Heading / scroll-spy state ─────────────────────────────────────────────
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string>("");
   const contentRef = useRef<HTMLDivElement>(null);
-
-  const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
-  const canEditVisualization = useCanEditVisualization();
-  const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
-  const getMarkdownPreviewForStep = useTabContentStore(
-    (s) => s.getMarkdownPreviewForStep,
-  );
-  const setMarkdownPreviewForStep = useTabContentStore(
-    (s) => s.setMarkdownPreviewForStep,
-  );
-  const getNoMarkdownPreviewForStep = useTabContentStore(
-    (s) => s.getNoMarkdownPreviewForStep,
-  );
-  const setNoMarkdownPreviewForStep = useTabContentStore(
-    (s) => s.setNoMarkdownPreviewForStep,
-  );
 
   // ── Resolve UUID for the selected step (used for API call) ─────────────────
   const selectedStepUuid = useMemo(() => {
@@ -903,24 +825,63 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     ? `${selectedStepUuid}:${projectSyncVersion}`
     : null;
 
+  const isVisualizationFetchEnabled =
+    Boolean(selectedStepUuid) &&
+    (selectedStepProgressTrigger === "completed" ||
+      selectedStepProgressTrigger === "error" ||
+      isCollabChatSession);
+
+  const {
+    resolved: resolvedVisualization,
+    isLoading: isVisualizationLoading,
+    error: visualizationError,
+    isEmpty: hasNoVisualization,
+    refetch: refetchVisualization,
+  } = useStepVisualization(selectedStepUuid, "journey", {
+    enabled: isVisualizationFetchEnabled,
+  });
+
+  useEffect(() => {
+    setSavedMarkdownOverride(null);
+  }, [selectedStepId]);
+
+  const sourceCodeVisualization = resolvedVisualization?.sourceCode ?? null;
+
+  const apiMarkdown = useMemo(() => {
+    if (savedMarkdownOverride) {
+      return savedMarkdownOverride;
+    }
+    if (!resolvedVisualization) {
+      return null;
+    }
+    if (
+      resolvedVisualization.markdown &&
+      resolvedVisualization.sourceCode
+    ) {
+      return resolvedVisualization.markdown;
+    }
+    return resolvedVisualization.primary;
+  }, [resolvedVisualization, savedMarkdownOverride]);
+
+  const isFetching = isVisualizationLoading;
+  const fetchError = visualizationError;
+  const noPreview = hasNoVisualization;
+
   useEffect(() => {
     if (!canEditCacheKey) return;
     const cacheKey = canEditCacheKey;
 
     return () => {
-      canEditPermissionCache.delete(cacheKey);
-      canManagePermissionCache.delete(cacheKey);
-      canEditModeCache.delete(cacheKey);
-      canEditCollaboratorsCache.delete(cacheKey);
-      // Note: intentionally NOT deleting canEditPermissionRequests here so that
-      // in-flight requests are reused on remount (e.g. React Strict Mode double-
+      clearCachedCanEditResults(cacheKey);
+      // Note: intentionally NOT deleting in-flight can-edit requests here so that
+      // requests are reused on remount (e.g. React Strict Mode double-
       // mount or Deliverables→Journey→Deliverables tab round-trip) and the
       // can-edit API is not called twice for the same step.
     };
   }, [canEditCacheKey]);
 
   const markdownContent = useMemo(
-    () => getMarkdownFromPreviewResponse(apiMarkdown),
+    () => getMarkdownFromVisualizationResponse(apiMarkdown),
     [apiMarkdown],
   );
   const selectedVisualizationType = useMemo(() => {
@@ -1069,164 +1030,32 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   );
 
   useEffect(() => {
-    _setApiMarkdown(null);
-    setSourceCodeVisualization(null);
     setHeadings([]);
     setActiveHeadingId("");
-    setNoPreview(false);
-    setFetchError(null);
-    lastFetchAttemptKeyRef.current = null;
-    inFlightMarkdownFetchKeyRef.current = null;
   }, [selectedStepId]);
 
-  useEffect(() => {
-    if (!selectedStepUuid) return;
-
-    if (!chatSessionId) return;
-
-    const cachedMarkdown = getMarkdownPreviewForStep(
-      chatSessionId,
-      selectedStepUuid,
-    );
-    if (cachedMarkdown) {
-      _setApiMarkdown(cachedMarkdown);
-      setNoPreview(false);
-      setFetchError(null);
-      // For markdown-type cached results, a paired source-code visualization may
-      // also exist (reverse-engineering steps). Don't short-circuit — let the
-      // full fetch below run so sourceCodeVisualization is hydrated correctly.
-      if (cachedMarkdown.visualization_type !== "markdown") {
-        return;
-      }
-    }
-
-    const cachedNoPreview = getNoMarkdownPreviewForStep(
-      chatSessionId,
-      selectedStepUuid,
-    );
-    if (cachedNoPreview) {
-      setNoPreview(true);
-    }
-
-    const fetchAttemptKey = `${chatSessionId}:${selectedStepUuid}:${selectedStepProgressTrigger}`;
-
-    // Dedup: avoid duplicate calls for the same step at the same progress state.
-    if (
-      lastFetchAttemptKeyRef.current === fetchAttemptKey &&
-      (apiMarkdown || noPreview || fetchError)
-    ) {
-      return;
-    }
-    lastFetchAttemptKeyRef.current = fetchAttemptKey;
-
-    const fetchKey = fetchAttemptKey;
-    if (
-      inFlightMarkdownFetchKeyRef.current === fetchKey ||
-      inFlightVisualizationFetchKeys.has(fetchKey)
-    ) {
+  const refreshStepCollaborators = useCallback(async () => {
+    if (!selectedStepUuid || !canEditCacheKey) {
       return;
     }
 
-    const fetchData = async () => {
-      inFlightMarkdownFetchKeyRef.current = fetchKey;
-      inFlightVisualizationFetchKeys.add(fetchKey);
-      try {
-        setIsFetching(true);
-        setFetchError(null);
-        setNoPreview(false);
-
-        const allViz = await getAllVisualizationsByStepId(selectedStepUuid);
-        const vizList = allViz.visualizations ?? [];
-
-        const mdViz =
-          vizList.find((v) => v?.visualization_type === "markdown") ?? null;
-        const scViz =
-          vizList.find((v) => v?.visualization_type === "source-code") ?? null;
-        const otherViz =
-          vizList.find((v) => {
-            const t = v?.visualization_type
-              ?.trim()
-              .toLowerCase()
-              .replace(/_/g, "-");
-            return t === "app-url" || t === "html";
-          }) ?? null;
-
-        // Reverse engineering: both markdown report AND source-code repo metadata exist.
-        // Show the markdown report as main content; store source-code for "Go to editor".
-        if (mdViz && scViz) {
-          _setApiMarkdown(mdViz);
-          setSourceCodeVisualization(scViz);
-          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, mdViz);
-          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
-          const content = getMarkdownFromPreviewResponse(mdViz);
-          if (!content || content.trim().length === 0) {
-            setNoPreview(true);
-            setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
-          }
-          return;
-        }
-
-        // Forward engineering (source-code only) or app-url: show existing banner behaviour.
-        const primaryViz = scViz ?? otherViz ?? mdViz;
-        if (primaryViz) {
-          _setApiMarkdown(primaryViz);
-          setSourceCodeVisualization(null);
-          setMarkdownPreviewForStep(
-            chatSessionId,
-            selectedStepUuid,
-            primaryViz,
-          );
-          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
-          const content = getMarkdownFromPreviewResponse(primaryViz);
-          if (
-            primaryViz.visualization_type === "markdown" &&
-            (!content || content.trim().length === 0)
-          ) {
-            setNoPreview(true);
-            setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
-          }
-          return;
-        }
-
-        // Nothing found
-        setNoPreview(true);
-        setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Unable to load preview";
-        if (
-          message.toLowerCase().includes("no markdown visualization") ||
-          message.toLowerCase().includes("visualizations not found") ||
-          message.toLowerCase().includes("not found for the given step_id")
-        ) {
-          setNoPreview(true);
-          setFetchError(null);
-          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
-        } else {
-          setFetchError(message);
-        }
-      } finally {
-        inFlightVisualizationFetchKeys.delete(fetchKey);
-        if (inFlightMarkdownFetchKeyRef.current === fetchKey) {
-          inFlightMarkdownFetchKeyRef.current = null;
-        }
-        setIsFetching(false);
-      }
-    };
-    void fetchData();
-  }, [
-    selectedStepUuid,
-    selectedStepProgressTrigger,
-    chatSessionId,
-    apiMarkdown,
-    noPreview,
-    fetchError,
-    getAllVisualizationsByStepId,
-    getMarkdownPreviewForStep,
-    setMarkdownPreviewForStep,
-    getNoMarkdownPreviewForStep,
-    setNoMarkdownPreviewForStep,
-  ]);
+    try {
+      const snapshot = await refreshCanEditPermission(
+        canEditCacheKey,
+        selectedStepUuid,
+        canEditVisualization,
+      );
+      setCanEditSelectedStep(snapshot.canEdit);
+      setCanManageSelectedStep(snapshot.canManage);
+      setSelectedStepEditMode(snapshot.editMode);
+      setStepCollaborators(snapshot.collaborators);
+    } catch {
+      setCanEditSelectedStep(false);
+      setCanManageSelectedStep(false);
+      setSelectedStepEditMode(null);
+      setStepCollaborators([]);
+    }
+  }, [canEditCacheKey, canEditVisualization, selectedStepUuid]);
 
   useEffect(() => {
     if (!selectedStepUuid || !canEditCacheKey) {
@@ -1234,59 +1063,31 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     }
 
     const cacheKey = canEditCacheKey as string;
-
-    const cachedCanEdit = canEditPermissionCache.get(cacheKey);
-    if (typeof cachedCanEdit === "boolean") {
-      setCanEditSelectedStep(cachedCanEdit);
-      setCanManageSelectedStep(canManagePermissionCache.get(cacheKey) ?? false);
-      setSelectedStepEditMode(canEditModeCache.get(cacheKey) ?? null);
-      setStepCollaborators(canEditCollaboratorsCache.get(cacheKey) ?? []);
+    const cached = getCachedCanEditPermission(cacheKey);
+    if (cached) {
+      setCanEditSelectedStep(cached.canEdit);
+      setCanManageSelectedStep(cached.canManage);
+      setSelectedStepEditMode(cached.editMode);
+      setStepCollaborators(cached.collaborators);
       return;
     }
 
     let cancelled = false;
 
-    const requestPromise =
-      canEditPermissionRequests.get(cacheKey) ??
-      canEditVisualization(selectedStepUuid).then(
-        (response) => ({
-          canEdit: Boolean(response.can_edit),
-          canManage: Boolean(response.can_manage),
-          editMode:
-            response.edit_mode === "collab" ||
-            response.edit_mode === "non-collab"
-              ? response.edit_mode
-              : null,
-          collaborators: Array.isArray(response.collaborators)
-            ? (response.collaborators as StepCollaborator[])
-            : [],
-        }),
-        () => ({
-          canEdit: false,
-          canManage: false,
-          editMode: null,
-          collaborators: [],
-        }),
-      );
-
-    canEditPermissionRequests.set(cacheKey, requestPromise);
-
-    void requestPromise
-      .then((response) => {
+    void fetchCanEditPermission(
+      cacheKey,
+      selectedStepUuid,
+      canEditVisualization,
+    )
+      .then((snapshot) => {
         if (cancelled) return;
-        canEditPermissionCache.set(cacheKey, response.canEdit);
-        canManagePermissionCache.set(cacheKey, response.canManage);
-        canEditModeCache.set(cacheKey, response.editMode);
-        canEditCollaboratorsCache.set(cacheKey, response.collaborators);
-        canEditPermissionRequests.delete(cacheKey);
-        setCanEditSelectedStep(response.canEdit);
-        setCanManageSelectedStep(response.canManage);
-        setSelectedStepEditMode(response.editMode);
-        setStepCollaborators(response.collaborators);
+        setCanEditSelectedStep(snapshot.canEdit);
+        setCanManageSelectedStep(snapshot.canManage);
+        setSelectedStepEditMode(snapshot.editMode);
+        setStepCollaborators(snapshot.collaborators);
       })
       .catch(() => {
         if (cancelled) return;
-        canEditPermissionRequests.delete(cacheKey);
         setCanEditSelectedStep(false);
         setCanManageSelectedStep(false);
         setSelectedStepEditMode(null);
@@ -1297,6 +1098,20 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       cancelled = true;
     };
   }, [canEditVisualization, selectedStepUuid, canEditCacheKey]);
+
+  useEffect(() => {
+    const opened = isInviteDropdownOpen && !prevInviteDropdownOpenRef.current;
+    prevInviteDropdownOpenRef.current = isInviteDropdownOpen;
+    if (!opened || !selectedStepUuid || !canEditCacheKey) {
+      return;
+    }
+    void refreshStepCollaborators();
+  }, [
+    isInviteDropdownOpen,
+    selectedStepUuid,
+    canEditCacheKey,
+    refreshStepCollaborators,
+  ]);
 
   // ── Collect headings after content renders ─────────────────────────────────
   // Walk every heading level (h1–h6) so deep document outlines like
@@ -1672,12 +1487,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           ? "Error"
           : "Not Started";
 
-  const isCanEditLoading =
-    Boolean(selectedStepUuid) && canEditSelectedStep === null;
-
   const shouldShowLoadingState =
     isFetching ||
-    isCanEditLoading ||
     (selectedStepStatus === "in_progress" && !apiMarkdown && !noPreview);
   const shouldShowErrorState = !!fetchError && !shouldShowLoadingState;
   // For reverse engineering, the "Go to editor" button lives in the action bar
@@ -1701,29 +1512,25 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const handleEditorSaved = useCallback(
     (savedContent: string) => {
-      _setApiMarkdown((prev) => {
-        if (!prev) return prev;
+      setSavedMarkdownOverride((prev) => {
+        const base = prev ?? apiMarkdown;
+        if (!base) return prev;
 
-        const next = {
-          ...prev,
+        return {
+          ...base,
           data: {
-            ...(prev.data as Record<string, unknown>),
+            ...(base.data as Record<string, unknown>),
             visualization_output: savedContent,
             content: savedContent,
           },
         };
-
-        if (chatSessionId && selectedStepUuid) {
-          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, next);
-        }
-
-        return next;
       });
 
       setHasUnsavedEdits(false);
       setIsEditMode(false);
+      void refetchVisualization();
     },
-    [chatSessionId, selectedStepUuid, setMarkdownPreviewForStep],
+    [apiMarkdown, refetchVisualization],
   );
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -1764,6 +1571,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         onClose={() => setIsInviteDropdownOpen(false)}
         triggerRef={inviteButtonRef}
         stepId={selectedStepUuid ?? undefined}
+        onInviteSent={() => {
+          void refreshStepCollaborators();
+        }}
       />
 
       {/* ── Body ────────────────────────────────────────────────────────── */}

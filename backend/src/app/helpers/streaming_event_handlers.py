@@ -3566,8 +3566,17 @@ def handle_conversation_title(event_data: Dict[str, Any], state: Dict, context: 
 
             # Mark title in state so the post-stream auto-title guard skips
             # emitting a duplicate when IH already provided one.
+            already_emitted = bool(state.get("ih_sent_conversation_title"))
             state["journey_title"] = title
             state["ih_sent_conversation_title"] = True
+
+            if already_emitted:
+                # The content-chunk handler already emitted the system_generated
+                # conversation_title event (parsed from the ConversationTitle JSON
+                # fence in the content stream).  Skip re-emitting to avoid duplicates
+                # on the frontend.
+                logger.debug("conversation_title already emitted from content chunk; skipping duplicate SSE")
+                return events, state
 
             # Emit as system_generated event (consistent format with auto-title)
             chat_id_str = str(context.get("chat_id", ""))
@@ -3616,6 +3625,13 @@ async def process_ih_sse_lines(
         SSE-formatted event strings (e.g. ``"data: {...}\\n\\n"``) ready to
         forward directly to the frontend.
     """
+    from app.helpers.ih_debug_logger import IHDebugLogger  # noqa: PLC0415
+
+    _ih_debug = IHDebugLogger()
+
+    if stream_context.get("ih_url"):
+        logger.info("[IH reconnect] Streaming from: %s", stream_context["ih_url"])
+
     async for line in lines:
         if not line.startswith("data: "):
             continue
@@ -3632,6 +3648,10 @@ async def process_ih_sse_lines(
             yield line + "\n\n"
             continue
 
+        # Log every raw IH event to console (same as the normal /stream path).
+        logger.info("[IH raw response]:\n\n %s\n", event_data)
+        _ih_debug.record_ih_event(event_data)
+
         event_type = event_data.get("type")
 
         try:
@@ -3647,3 +3667,6 @@ async def process_ih_sse_lines(
         except Exception:
             logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
             yield "data: " + json.dumps(event_data) + "\n\n"
+
+    for ev in _ih_debug.build_sse_events():
+        yield ev
