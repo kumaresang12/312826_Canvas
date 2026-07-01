@@ -6,7 +6,9 @@ import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
-import { useBackfillCompletedSteps, useGetAgentPreviewInMarkdown } from '../api/session-api';
+import { useBackfillCompletedSteps } from '../api/session-api';
+import { useStepVisualization } from '../hooks/useStepVisualization';
+import { invalidateStepVisualizations } from '../visualization';
 import { useTheme } from '../contexts/ThemeProvider';
 import {
   useRightPanel,
@@ -76,27 +78,16 @@ function getMarkdownFromPreviewResponse(
 
 const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
   const { mode } = useTheme();
-  const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isFetchingPreview, setIsFetchingPreview] = useState(false);
-  const [noPreview, setNoPreview] = useState(false);
-  const lastFetchedStepIdRef = useRef<string | null>(null);
   const [headings, setHeadings] = useState<Heading[]>([]);
   const contentRef = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState<string>('');
   const [isResuming, setIsResuming] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
 
-  const getAgentPreviewInMarkdown = useGetAgentPreviewInMarkdown();
   const backfillCompletedSteps = useBackfillCompletedSteps();
   const { currentStepId, stepUuidByStepKey, journeyInterrupted, setJourneyInterrupted } = useStepProgress();
   const { activeStepId } = useRightPanel();
   const { document: journeyDocument } = useStrategyFlowStore();
-  const getMarkdownPreviewForStep = useTabContentStore((s) => s.getMarkdownPreviewForStep);
-  const setMarkdownPreviewForStep = useTabContentStore((s) => s.setMarkdownPreviewForStep);
-  const getNoMarkdownPreviewForStep = useTabContentStore((s) => s.getNoMarkdownPreviewForStep);
-  const setNoMarkdownPreviewForStep = useTabContentStore((s) => s.setNoMarkdownPreviewForStep);
-  const clearMarkdownPreviewForStep = useTabContentStore((s) => s.clearMarkdownPreviewForStep);
   const journeyId = useTabContentStore((s) =>
     chatSessionId ? (s.contentByChatId[chatSessionId]?.journeyId ?? null) : null
   );
@@ -129,88 +120,22 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
 
   const effectiveStepId = selectedStepUuid || currentStepId || null;
 
+  const {
+    resolved: resolvedVisualization,
+    isLoading: isFetchingPreview,
+    error,
+    isEmpty: noPreview,
+  } = useStepVisualization(effectiveStepId, "markdown", {
+    enabled: Boolean(effectiveStepId),
+  });
+
+  const apiMarkdown = resolvedVisualization?.primary ?? null;
+
   const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
   const markdownSegments = useMemo(
     () => splitMarkdownByMermaid(markdownContent),
     [markdownContent]
   );
-
-  useEffect(() => {
-    if (!effectiveStepId) {
-      _setApiMarkdown(null);
-      setNoPreview(false);
-      setError(null);
-      lastFetchedStepIdRef.current = null;
-      return;
-    }
-
-    if (!chatSessionId) {
-      return;
-    }
-
-    const cachedMarkdown = getMarkdownPreviewForStep(chatSessionId, effectiveStepId);
-    if (cachedMarkdown) {
-      _setApiMarkdown(cachedMarkdown);
-      setNoPreview(false);
-      setError(null);
-      lastFetchedStepIdRef.current = effectiveStepId;
-      return;
-    }
-
-    const cachedNoPreview = getNoMarkdownPreviewForStep(chatSessionId, effectiveStepId);
-    if (cachedNoPreview) {
-      _setApiMarkdown(null);
-      setNoPreview(true);
-      setError(null);
-      lastFetchedStepIdRef.current = effectiveStepId;
-      return;
-    }
-
-    // Avoid refetching the same step repeatedly (prevents infinite loop when the hook function changes identity)
-    if (lastFetchedStepIdRef.current === effectiveStepId && (apiMarkdown || noPreview || error)) {
-      return;
-    }
-
-    lastFetchedStepIdRef.current = effectiveStepId;
-
-    const fetchData = async () => {
-      try {
-        setIsFetchingPreview(true);
-        setError(null);
-        setNoPreview(false);
-        const markdown = await getAgentPreviewInMarkdown(effectiveStepId);
-        _setApiMarkdown(markdown);
-        setMarkdownPreviewForStep(chatSessionId, effectiveStepId, markdown);
-        setNoMarkdownPreviewForStep(chatSessionId, effectiveStepId, false);
-        const content = getMarkdownFromPreviewResponse(markdown);
-        if (!content || content.trim().length === 0) {
-          setNoPreview(true);
-          setNoMarkdownPreviewForStep(chatSessionId, effectiveStepId, true);
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unable to load markdown';
-        // When backend has no markdown visualization for this step, show a friendly empty state
-        if (message.toLowerCase().includes('no markdown visualization')) {
-          setNoPreview(true);
-          setError(null);
-          setNoMarkdownPreviewForStep(chatSessionId, effectiveStepId, true);
-        } else {
-          setError(message);
-        }
-      } finally {
-        setIsFetchingPreview(false);
-      }
-    };
-    fetchData();
-  }, [
-    effectiveStepId,
-    chatSessionId,
-    getAgentPreviewInMarkdown,
-    getMarkdownPreviewForStep,
-    setMarkdownPreviewForStep,
-    getNoMarkdownPreviewForStep,
-    setNoMarkdownPreviewForStep,
-  ]);
 
   const collectHeadings = useCallback(() => {
     if (!contentRef.current) return;
@@ -294,7 +219,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
           if (stepWithMeta.step_id && result.backfilled_steps.includes(stepWithMeta.step_id)) {
             const uuid = stepWithMeta.stepUuid;
             if (uuid) {
-              clearMarkdownPreviewForStep(chatSessionId, uuid);
+              invalidateStepVisualizations(uuid);
             }
           }
         }

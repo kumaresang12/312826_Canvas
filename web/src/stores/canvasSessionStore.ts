@@ -197,10 +197,388 @@ export const useCanvasSessionStore = create<CanvasSessionStore>()(
   ),
 );
 
-/** Extract chat session IDs from persistedTabs in order */
+/** Extract chat session IDs from persistedTabs in order (chat + AMS tabs). */
 export const getChatIdsFromPersistedTabs = (tabs: string[]): string[] =>
-  tabs.filter((e) => e.startsWith('chat:')).map((e) => e.slice(5));
+  tabs.flatMap((e) => {
+    if (e.startsWith('chat:')) return [e.slice(5)];
+    if (e.startsWith('ams:')) return [e.slice(4)];
+    return [];
+  });
+
+/** Remove one-shot shell navigation intents so they do not replay on tab switches. */
+export function stripPlaygroundShellIntents(
+  state: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  const next = { ...(state ?? {}) };
+  delete next.openDashboard;
+  delete next.openAgentCreation;
+  delete next.openAmsDashboard;
+  delete next.openAmsRemediateChat;
+  delete next.amsChatSessionId;
+  return next;
+}
+
+export function clearPlaygroundShellIntentGlobals(): void {
+  (
+    window as Window & {
+      __openDashboardIntent?: boolean;
+    }
+  ).__openDashboardIntent = false;
+}
 
 /** Extract UI tab kinds from persistedTabs in order */
 export const getUiKindsFromPersistedTabs = (tabs: string[]): string[] =>
   tabs.filter((e) => e.startsWith('ui:')).map((e) => e.slice(3));
+
+export const CANVAS_ACTIVE_CHAT_TAB_KEY = 'canvas-active-chat-tab';
+export const CANVAS_PROJECT_CONFIG_KEY = 'canvas-project-config';
+
+/** Canonical doc-tab id for a playground chat session (must match Canvas tab creation). */
+export const chatTabIdForSession = (chatSessionId: string): string =>
+  `chat-${chatSessionId}`;
+
+/** True only for a real browser reload (F5), not SPA navigations. */
+export function isBrowserPageReload(): boolean {
+  if (typeof performance === 'undefined') return false;
+  const nav = performance.getEntriesByType('navigation')[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  if (nav?.type === 'reload') return true;
+  const legacy = (performance as Performance & { navigation?: { type?: number } })
+    .navigation;
+  return legacy?.type === 1;
+}
+
+/**
+ * Keep tab persistence on entry when F5 is detected OR when sessionStorage still
+ * holds a valid tab snapshot (covers dev/construct-ui reload edge cases).
+ */
+export function shouldRestoreTabPersistence(): boolean {
+  if (isBrowserPageReload()) return true;
+  const stored = readPersistedTabsFromStorage();
+  if (stored.length === 0) return false;
+  const activeKey = readPersistedActiveTabKey();
+  if (!activeKey) return false;
+  if (activeKey.startsWith('ui:')) {
+    return stored.some((e) => e === activeKey);
+  }
+  if (activeKey.startsWith('ams:')) {
+    return stored.some((e) => e === activeKey);
+  }
+  return getChatIdsFromPersistedTabs(stored).includes(activeKey);
+}
+
+/** Clear tab-bar persistence so SPA navigation does not resurrect stale tabs. */
+export function clearCanvasTabPersistence(): void {
+  useCanvasSessionStore.getState().clearPersistedTabs();
+  try {
+    sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+    sessionStorage.removeItem(CANVAS_PROJECT_CONFIG_KEY);
+  } catch {
+    // ignore quota / private-mode errors
+  }
+}
+
+/** Read persistedTabs directly from sessionStorage (Zustand rehydration may lag). */
+export function readPersistedTabsFromStorage(): string[] {
+  try {
+    const raw = sessionStorage.getItem('canvas-session');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { state?: { persistedTabs?: string[] } };
+    return parsed?.state?.persistedTabs ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export function readPersistedActiveTabKey(): string | null {
+  try {
+    return sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read saved project-config panel state when tab persistence should apply (F5 or
+ * valid sessionStorage snapshot). Uses sessionStorage directly so Zustand rehydration
+ * lag cannot skip restore or allow stale SPA resurrection.
+ */
+export function readPersistedProjectConfig(): {
+  chatId: string;
+  mode: string;
+} | null {
+  if (!shouldRestoreTabPersistence()) return null;
+  try {
+    const raw = sessionStorage.getItem(CANVAS_PROJECT_CONFIG_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { chatId?: string; mode?: string };
+    const chatId = parsed?.chatId?.trim();
+    if (!chatId) return null;
+    const stored = readPersistedTabsFromStorage();
+    if (!getChatIdsFromPersistedTabs(stored).includes(chatId)) return null;
+    return { chatId, mode: parsed.mode ?? 'save' };
+  } catch {
+    return null;
+  }
+}
+
+export function readConversationTitlesFromStorage(): Record<string, string> {
+  try {
+    const raw = sessionStorage.getItem('canvas-conversation-titles');
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as {
+      state?: { titleByChatId?: Record<string, string> };
+    };
+    return parsed?.state?.titleByChatId ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Chat id to bootstrap JourneyPage / Canvas on F5 — before any async create. */
+export function getBootstrapChatIdFromPersistence(): string | null {
+  if (!shouldRestoreTabPersistence()) return null;
+  const activeKey = readPersistedActiveTabKey();
+  if (activeKey?.startsWith('ams:')) return activeKey.slice(4);
+  if (activeKey && !activeKey.startsWith('ui:')) return activeKey;
+  const ids = getChatIdsFromPersistedTabs(readPersistedTabsFromStorage());
+  return ids[0] ?? null;
+}
+
+export function isDashboardOnlyReload(): boolean {
+  if (!shouldRestoreTabPersistence()) return false;
+  const activeKey = readPersistedActiveTabKey();
+  return (
+    activeKey === 'ui:dashboard' &&
+    readPersistedTabsFromStorage().some((e) => e === 'ui:dashboard')
+  );
+}
+
+/** Restored doc-tab shape (Canvas maps to its full DocTab type). */
+export type RestoredPlaygroundTab = {
+  id: string;
+  title: string;
+  chatSessionId?: string;
+  isMarketplace?: boolean;
+  isCollections?: boolean;
+  isProjects?: boolean;
+  isWorklist?: boolean;
+  isFavorites?: boolean;
+  isAgents?: boolean;
+  isDashboard?: boolean;
+  isAmsDashboard?: boolean;
+  amsInitialChatSessionId?: string;
+  amsForceAskAi?: boolean;
+};
+
+const UI_TAB_SPECS: Record<string, Omit<RestoredPlaygroundTab, 'id'>> = {
+  marketplace: { title: 'Marketplace', isMarketplace: true },
+  collections: { title: 'Collections', isCollections: true },
+  projects: { title: 'Projects', isProjects: true },
+  worklist: { title: 'Worklist', isWorklist: true },
+  favorites: { title: 'Favorites', isFavorites: true },
+  agents: { title: 'Agents', isAgents: true },
+  dashboard: { title: 'Dashboard', isDashboard: true },
+};
+
+function buildTabsFromEntries(
+  stored: string[],
+  options: {
+    activeChatSessionId?: string;
+    defaultTitle?: string;
+    titleByChatId?: Record<string, string>;
+  },
+): RestoredPlaygroundTab[] {
+  const {
+    activeChatSessionId,
+    defaultTitle = 'New tab',
+    titleByChatId = {},
+  } = options;
+  const tabs: RestoredPlaygroundTab[] = [];
+  const seenChatIds = new Set<string>();
+  const seenKinds = new Set<string>();
+
+  for (const entry of stored) {
+    if (entry.startsWith('chat:')) {
+      const id = entry.slice(5);
+      if (!id || seenChatIds.has(id)) continue;
+      seenChatIds.add(id);
+      const title = titleByChatId[id]?.trim();
+      tabs.push({
+        id: chatTabIdForSession(id),
+        title: title || defaultTitle,
+        chatSessionId: id,
+      });
+    } else if (entry.startsWith('ams:')) {
+      const id = entry.slice(4);
+      if (!id || seenChatIds.has(id)) continue;
+      seenChatIds.add(id);
+      const title = titleByChatId[id]?.trim();
+      tabs.push({
+        id: `ams-dashboard-${id}`,
+        title: title ? `AMS - ${title}` : 'AMS Dashboard',
+        isAmsDashboard: true,
+        chatSessionId: id,
+        amsInitialChatSessionId: id,
+        amsForceAskAi: true,
+      });
+    } else if (entry.startsWith('ui:')) {
+      const kind = entry.slice(3);
+      const spec = UI_TAB_SPECS[kind];
+      if (!kind || seenKinds.has(kind) || !spec) continue;
+      seenKinds.add(kind);
+      tabs.push({ id: `restored-${kind}`, ...spec });
+    }
+  }
+
+  if (
+    activeChatSessionId &&
+    !seenChatIds.has(activeChatSessionId) &&
+    tabs.length > 0
+  ) {
+    const title = titleByChatId[activeChatSessionId]?.trim();
+    tabs.unshift({
+      id: chatTabIdForSession(activeChatSessionId),
+      title: title || defaultTitle,
+      chatSessionId: activeChatSessionId,
+    });
+  }
+
+  return tabs;
+}
+
+function resolveActiveTabId(
+  savedActive: string | null,
+  tabs: RestoredPlaygroundTab[],
+): string {
+  if (!savedActive) return tabs[0]?.id ?? 'default';
+  if (savedActive.startsWith('ui:')) {
+    const restoredId = `restored-${savedActive.slice(3)}`;
+    if (tabs.some((t) => t.id === restoredId)) return restoredId;
+    return tabs[0]?.id ?? 'default';
+  }
+  if (savedActive.startsWith('ams:')) {
+    const amsTabId = `ams-dashboard-${savedActive.slice(4)}`;
+    if (tabs.some((t) => t.id === amsTabId)) return amsTabId;
+    return tabs[0]?.id ?? 'default';
+  }
+  const chatTabId = chatTabIdForSession(savedActive);
+  if (tabs.some((t) => t.id === chatTabId)) return chatTabId;
+  return tabs[0]?.id ?? 'default';
+}
+
+/**
+ * Synchronous F5 tab snapshot — call once in Canvas useState initializer.
+ * Returns null when persistence should not be applied (SPA entry, empty snapshot).
+ */
+export function restorePlaygroundTabsFromStorage(options: {
+  activeChatSessionId?: string;
+  defaultTitle?: string;
+} = {}): { tabs: RestoredPlaygroundTab[]; activeTabId: string } | null {
+  if (!shouldRestoreTabPersistence()) return null;
+
+  const stored = readPersistedTabsFromStorage();
+  if (stored.length === 0) return null;
+
+  const savedActive = readPersistedActiveTabKey();
+  const dashboardOnly =
+    savedActive === 'ui:dashboard' &&
+    stored.some((e) => e === 'ui:dashboard');
+  const chatId =
+    options.activeChatSessionId ?? getBootstrapChatIdFromPersistence() ?? undefined;
+
+  if (!chatId && !dashboardOnly) return null;
+
+  const tabs = buildTabsFromEntries(stored, {
+    activeChatSessionId: chatId,
+    defaultTitle: options.defaultTitle,
+    titleByChatId: readConversationTitlesFromStorage(),
+  });
+  if (tabs.length === 0) return null;
+
+  return {
+    tabs,
+    activeTabId: resolveActiveTabId(savedActive, tabs),
+  };
+}
+
+/** Map a live doc tab to a persistedTabs entry (null = transient / not stored). */
+export function toPersistedTabEntry(tab: {
+  chatSessionId?: string;
+  isMcpCanvas?: boolean;
+  isAgentCreation?: boolean;
+  isAmsDashboard?: boolean;
+  isDashboard?: boolean;
+  isUserDashboard?: boolean;
+  microFrontendId?: string;
+  isMarketplace?: boolean;
+  isCollections?: boolean;
+  isProjects?: boolean;
+  isWorklist?: boolean;
+  isFavorites?: boolean;
+  isAgents?: boolean;
+}): string | null {
+  if (tab.isAmsDashboard && tab.chatSessionId) {
+    return `ams:${tab.chatSessionId}`;
+  }
+  if (
+    tab.chatSessionId &&
+    !tab.isMcpCanvas &&
+    !tab.isAgentCreation &&
+    !tab.isAmsDashboard &&
+    !tab.isDashboard &&
+    !tab.isUserDashboard &&
+    !tab.microFrontendId
+  ) {
+    return `chat:${tab.chatSessionId}`;
+  }
+  if (tab.isMarketplace) return 'ui:marketplace';
+  if (tab.isCollections) return 'ui:collections';
+  if (tab.isProjects) return 'ui:projects';
+  if (tab.isWorklist) return 'ui:worklist';
+  if (tab.isFavorites) return 'ui:favorites';
+  if (tab.isAgents) return 'ui:agents';
+  if (tab.isDashboard) return 'ui:dashboard';
+  return null;
+}
+
+/** Active-tab key for sessionStorage (chat id or ui:kind). Null = transient tab. */
+export function toPersistedActiveTabKey(tab: {
+  chatSessionId?: string;
+  isMcpCanvas?: boolean;
+  isAgentCreation?: boolean;
+  isAmsDashboard?: boolean;
+  isDashboard?: boolean;
+  isUserDashboard?: boolean;
+  microFrontendId?: string;
+  isMarketplace?: boolean;
+  isCollections?: boolean;
+  isProjects?: boolean;
+  isWorklist?: boolean;
+  isFavorites?: boolean;
+  isAgents?: boolean;
+}): string | null {
+  if (tab.isAmsDashboard && tab.chatSessionId) {
+    return `ams:${tab.chatSessionId}`;
+  }
+  if (
+    tab.chatSessionId &&
+    !tab.isMcpCanvas &&
+    !tab.isAgentCreation &&
+    !tab.isAmsDashboard &&
+    !tab.isDashboard &&
+    !tab.isUserDashboard &&
+    !tab.microFrontendId
+  ) {
+    return tab.chatSessionId;
+  }
+  if (tab.isMarketplace) return 'ui:marketplace';
+  if (tab.isCollections) return 'ui:collections';
+  if (tab.isProjects) return 'ui:projects';
+  if (tab.isWorklist) return 'ui:worklist';
+  if (tab.isFavorites) return 'ui:favorites';
+  if (tab.isAgents) return 'ui:agents';
+  if (tab.isDashboard) return 'ui:dashboard';
+  return null;
+}
