@@ -1909,6 +1909,22 @@ async def stream_reconnect_with_lifecycle(
     except Exception:
         logger.debug("Failed to yield stream_start for reconnect")
 
+    # Emit a logger event so the frontend (and logs) can confirm which IH endpoint
+    # this reconnect stream was routed to.
+    try:
+        yield "data: " + json.dumps({
+            "type": "logger",
+            "metadata": {
+                "event": "reconnect_routed",
+                "ih_url": url,
+                "endpoint_path": endpoint_path,
+                "reconnect_mode": reconnect_mode,
+                "workflow_id": workflow_id,
+            },
+        }) + "\n\n"
+    except Exception:
+        logger.debug("Failed to yield reconnect_routed logger event")
+
     try:
         timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
         async with httpx.AsyncClient(timeout=timeout) as client:
