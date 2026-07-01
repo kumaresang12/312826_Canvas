@@ -3664,8 +3664,12 @@ async def process_ih_sse_lines(
             if sse_events:
                 for ev in sse_events:
                     yield ev
-            else:
+            elif event_type != "content":
                 # handle_stream_event returned nothing — forward the original event.
+                # Content events are always handled by handle_content_event (emitted,
+                # deferred, or intentionally suppressed); an empty return means
+                # "handled, nothing to forward" and must NOT fall through here or
+                # deferred content would be emitted a second time from the flush.
                 yield "data: " + json.dumps(event_data) + "\n\n"
         except Exception:
             logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
@@ -3676,8 +3680,37 @@ async def process_ih_sse_lines(
     # On the chat-panel execute path (chat_service.py) these events arrive before
     # journey_run_completed so they are already emitted live; this flush only fires
     # for the reconnect and canvas-execute paths where ordering differs.
-    for deferred_chunk in stream_state.get("deferred_post_journey_content") or []:
-        yield "data: " + json.dumps({"type": "content", "content": deferred_chunk}) + "\n\n"
+    deferred_chunks = stream_state.get("deferred_post_journey_content") or []
+    if deferred_chunks:
+        full_deferred = "".join(str(c) for c in deferred_chunks)
+        # Emit as a single content SSE so the frontend renders the form/text.
+        yield "data: " + json.dumps({"type": "content", "content": full_deferred}) + "\n\n"
+
+        # Persist to conversation history so the content survives a page refresh.
+        # The reconnect path skips this — the content was already logged during
+        # the original execute.  The canvas-execute path has no handleIHResponse
+        # so it must log here instead.
+        _log_fn = stream_context.get("log_conversation_message")
+        _skip_log = stream_context.get("skip_deferred_content_log", False)
+        if not _skip_log and not callable(_log_fn):
+            # No context log function → canvas-execute path: log directly.
+            _chat_id = stream_context.get("chat_id")
+            _tenant_id = stream_context.get("tenant_id")
+            _user_id = stream_context.get("user_id")
+            if _chat_id and _tenant_id and _user_id:
+                try:
+                    log_conversation_message(
+                        chat_id=_chat_id,
+                        tenant_id=str(_tenant_id),
+                        user_id=str(_user_id),
+                        message=full_deferred,
+                        raw_message=full_deferred,
+                        role="Assistant",
+                        message_type="journey_run_content",
+                    )
+                    logger.debug("Logged deferred post-journey content to conversation history")
+                except Exception:
+                    logger.warning("Failed to log deferred post-journey content", exc_info=True)
 
     for ev in _ih_debug.build_sse_events():
         yield ev
