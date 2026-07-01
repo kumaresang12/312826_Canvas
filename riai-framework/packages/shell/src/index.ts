@@ -22,6 +22,8 @@ export * from './branding';
 export * from './components';
 // Sidebar headless core — also available as '@riai/canvas-shell/sidebar' subpath
 export * from './sidebar';
+// Notification headless core + RIAI panel — also available as '@riai/canvas-shell/notifications' subpath
+// export * from './notifications';
 // Tab bar chrome + useTabManager hook
 export * from './tabs';
 // Shell hooks: useAuth

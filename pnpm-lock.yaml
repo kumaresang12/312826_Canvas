@@ -88,6 +88,10 @@ importers:
         specifier: ^2.1.0
         version: 2.1.9(@types/node@22.19.15)(jsdom@25.0.1)(sass@1.98.0)
 
+  construct-ui/packages/canvas: {}
+
+  construct-ui/packages/dashboard: {}
+
   construct-ui/packages/legacy: {}
 
   vscode-fork:
