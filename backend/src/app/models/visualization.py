@@ -93,3 +93,14 @@ class CollabInviteDecisionResponse(BaseModel):
     user_id: str
     collab_status: str
     message: str
+
+
+class CollabRevokeResponse(BaseModel):
+    collab_id: UUID
+    step_id: Optional[UUID] = None
+    journey_id: Optional[UUID] = None
+    project_id: Optional[UUID] = None
+    user_id: str
+    collab_status: str
+    chat_sessions_removed: int
+    message: str

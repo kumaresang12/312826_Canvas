@@ -23,6 +23,7 @@ from app.models.visualization import (
     CollabInviteResult,
     CollabInviteDecisionRequest,
     CollabInviteDecisionResponse,
+    CollabRevokeResponse,
 )
 from app.db.models import Visualization
 from app.helpers.authorization_helpers import (
@@ -362,6 +363,120 @@ async def api_respond_to_collab_invite(
     return CollabInviteDecisionResponse(**result)
 
 
+@router.delete(
+    "/visualization/{step_id}/collab/{collab_id}",
+    response_model=CollabRevokeResponse,
+)
+async def api_revoke_collab_access(
+    step_id: str,
+    collab_id: str,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+):
+    """Owner revokes a collaborator's access to a step visualization.
+
+    Sets collab_status='revoked', soft-deletes the collaborator's collab-chat
+    session and its messages, and sends them an in-app notification.
+    Any edits the collaborator made to the content are preserved.
+    Idempotent: revoking an already-revoked collaborator returns 200.
+    """
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        collab_uuid = UUID(collab_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid collab_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    access_token = (
+        credentials.credentials
+        if credentials and credentials.credentials
+        else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+    )
+
+    try:
+        result = service.revoke_collab_access(
+            step_id=step_uuid,
+            collab_id=collab_uuid,
+            tenant_id=tenant_id,
+            revoker_user_id=user_id,
+            access_token=access_token,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+    return CollabRevokeResponse(**result)
+
+
+@router.post(
+    "/visualization/{step_id}/collab/{collab_id}/leave",
+    response_model=CollabRevokeResponse,
+)
+async def api_leave_collab(
+    step_id: str,
+    collab_id: str,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+):
+    """Collaborator voluntarily leaves a step visualization.
+
+    Sets collab_status='left', soft-deletes the leaver's collab-chat session
+    and its messages, and sends the journey owner an in-app notification.
+    Any edits the collaborator made to the content are preserved.
+    Idempotent: calling leave when already left returns 200.
+    """
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        collab_uuid = UUID(collab_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid collab_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    access_token = (
+        credentials.credentials
+        if credentials and credentials.credentials
+        else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+    )
+
+    try:
+        result = service.leave_collab(
+            step_id=step_uuid,
+            collab_id=collab_uuid,
+            tenant_id=tenant_id,
+            leaver_user_id=user_id,
+            access_token=access_token,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+    return CollabRevokeResponse(**result)
+
+
 @router.get("/visualization/{step_id}/can-edit", response_model=VisualizationEditPermissionResponse)
 async def api_can_edit_visualization(
     step_id: str,
@@ -443,9 +558,17 @@ async def api_can_edit_visualization(
         can_edit = True
         reason = None
     elif user_id in collab_user_ids:
-        # 2. non-owner but listed in journey_collaborator for this step
-        can_edit = True
-        reason = None
+        # 2. non-owner collaborator: only allowed if their status is "accepted"
+        collab_status_for_user = next(
+            (c["collab_status"] for c in raw_collabs if c["user_id"] == user_id),
+            None,
+        )
+        if collab_status_for_user == "accepted":
+            can_edit = True
+            reason = None
+        else:
+            can_edit = False
+            reason = "Your collaboration access is not currently active."
     else:
         can_edit = False
         reason = "You are not the journey owner and are not listed as a collaborator for this step."
