@@ -9,6 +9,7 @@ import React, {
 
 import {
   type JourneyExecutionTimingResponse,
+  useGetJourneyDraft,
   useGetJourneyExecutionTiming,
   useUpdateJourneyDraft,
 } from "../api/session-api";
@@ -42,6 +43,8 @@ import AgentMarketplaceGrid from "./AgentMarketplaceGrid";
 import StepAgent from "./StepAgent";
 import StepOverview, {
   getInitialStepOverviewFormData,
+  getStepOverviewFormErrors,
+  isStepOverviewFormValid,
   type StepOverviewFormData,
   type Step as StepOverviewType,
 } from "./StepOverview";
@@ -200,6 +203,7 @@ const StepsList: FC<StepsListProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
+  const getJourneyDraft = useGetJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
   const [isSaving, setIsSaving] = useState(false);
@@ -428,6 +432,15 @@ const StepsList: FC<StepsListProps> = ({
     setOverviewFormData(data);
   }, []);
 
+  const isOverviewFormValid = useMemo(
+    () => isStepOverviewFormValid(overviewFormData),
+    [overviewFormData],
+  );
+  const overviewFieldErrors = useMemo(
+    () => (!isOverviewFormValid ? getStepOverviewFormErrors(overviewFormData) : undefined),
+    [isOverviewFormValid, overviewFormData],
+  );
+
   // Detect unsaved edits by comparing the live form against the step's pristine values.
   // A selected upload file or pending (un-committed) agent selection also counts as unsaved.
   // Locked steps are read-only, so they can never be dirty.
@@ -458,17 +471,18 @@ const StepsList: FC<StepsListProps> = ({
         return;
       }
 
-      const nextDoc = {
-        ...storeDocument,
-        steps: storeDocument.steps.map((s) =>
-          s.id === stepId
-            ? {
-                ...s,
-                documents: nextDocuments,
-              }
-            : s,
-        ),
-      };
+      const nextDoc = applyStepConfigUpdateToDocument(storeDocument, stepId, {
+        title: getStepDisplayTitle(step),
+        description: getStepDisplayDescription(step),
+        stepType: step.stepType || "",
+        execution_mode:
+          (step.execution_mode as "agent" | "human" | undefined) ??
+          (step.executionMode === "human" ? "human" : "agent"),
+        mapStepId: step.mapStepId ?? null,
+        users: step.users ?? [],
+        agent: step.agent ?? null,
+        documents: nextDocuments,
+      });
 
       updateDocument(() => nextDoc as StrategyFlowDocument);
 
@@ -476,7 +490,7 @@ const StepsList: FC<StepsListProps> = ({
         setIsSaving(true);
         updateJourneyDraft(
           journeyId,
-          nextDoc as Record<string, unknown>,
+          nextDoc as unknown as Record<string, unknown>,
           undefined,
           draftStreamHandlers ?? undefined,
         )
@@ -532,6 +546,7 @@ const StepsList: FC<StepsListProps> = ({
           <StepOverview
             formData={overviewFormData}
             onFormChange={handleOverviewFormChange}
+            fieldErrors={overviewFieldErrors}
             step={step}
             steps={availableSteps}
             stepExecutionStartedAt={selectedStepExecution?.execution_started_at}
@@ -606,6 +621,10 @@ const StepsList: FC<StepsListProps> = ({
     const stepId = step?.id;
     if (!stepId) return;
 
+    if (!isStepOverviewFormValid(overviewFormData)) {
+      return;
+    }
+
     const hasPendingAgentSelection = pendingMappedAgent !== undefined;
     const resolvedAgent = hasPendingAgentSelection
       ? pendingMappedAgent
@@ -651,29 +670,35 @@ const StepsList: FC<StepsListProps> = ({
       nextDocuments = [...nextDocuments, newDocument];
     }
 
-    const nextDoc = storeDocument
-      ? {
-          ...storeDocument,
-          steps: storeDocument.steps.map((s) =>
-            s.id === stepId
-              ? {
-                  ...s,
-                  title: overviewFormData.stepName,
-                  description: overviewFormData.description,
-                  stepType: overviewFormData.stepType,
-                  execution_mode: overviewFormData.execution_mode,
-                  mapStepId: resolvedMapStepId,
-                  users: stepUsers ?? [],
-                  agent: resolvedAgent,
-                  status: nextStatus,
-                  documents: nextDocuments,
-                  ...(nextDefinitionStatus !== undefined
-                    ? { definitionStatus: nextDefinitionStatus }
-                    : {}),
-                }
-              : s,
-          ),
+    let baseDoc = storeDocument;
+    if (
+      !baseDoc ||
+      ((baseDoc.phases?.length ?? 0) === 0 && (baseDoc.steps?.length ?? 0) === 0)
+    ) {
+      if (journeyId) {
+        try {
+          baseDoc = await getJourneyDraft(journeyId);
+        } catch (err) {
+          console.warn("[StepsList] Failed to load draft before save:", err);
         }
+      }
+    }
+
+    const nextDoc = baseDoc
+      ? applyStepConfigUpdateToDocument(baseDoc, stepId, {
+          title: overviewFormData.stepName,
+          description: overviewFormData.description,
+          stepType: overviewFormData.stepType,
+          execution_mode: overviewFormData.execution_mode,
+          mapStepId: resolvedMapStepId,
+          users: stepUsers ?? [],
+          agent: resolvedAgent,
+          status: nextStatus,
+          documents: nextDocuments,
+          ...(nextDefinitionStatus !== undefined
+            ? { definitionStatus: nextDefinitionStatus }
+            : {}),
+        })
       : null;
 
     if (nextDoc) {
@@ -700,7 +725,7 @@ const StepsList: FC<StepsListProps> = ({
       try {
         const draftPromise = updateJourneyDraft(
           journeyId,
-          nextDoc as Record<string, unknown>,
+          nextDoc as unknown as Record<string, unknown>,
           undefined,
           draftStreamHandlers ?? undefined,
         );
@@ -733,6 +758,9 @@ const StepsList: FC<StepsListProps> = ({
         // Clear the selected file after save attempt
         setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
       }
+    } else {
+      // No save operation triggered; still clear selectedFile to prevent stale state
+      setOverviewFormData((prev) => ({ ...prev, selectedFile: null }));
     }
 
     setContentProps?.(undefined);
@@ -750,6 +778,7 @@ const StepsList: FC<StepsListProps> = ({
     activeTab,
     updateDocument,
     updateJourneyDraft,
+    getJourneyDraft,
     setContentProps,
     postCustomMessage,
   ]);
@@ -876,9 +905,23 @@ const StepsList: FC<StepsListProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSave()}
-                disabled={isSaving || isStepLocked}
-                aria-label={isStepLocked ? "Step is locked (completed or in-progress)" : isSaving ? "Saving step" : "Save step"}
-                title={isStepLocked ? "Cannot edit a completed or in-progress step" : undefined}
+                disabled={isSaving || isStepLocked || !isOverviewFormValid}
+                aria-label={
+                  isStepLocked
+                    ? "Step is locked (completed or in-progress)"
+                    : !isOverviewFormValid
+                      ? "Step Name and Description are required to save"
+                      : isSaving
+                        ? "Saving step"
+                        : "Save step"
+                }
+                title={
+                  isStepLocked
+                    ? "Cannot edit a completed or in-progress step"
+                    : !isOverviewFormValid
+                      ? "Step Name and Description are required to save"
+                      : undefined
+                }
                 className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed mr-3"
               >
                 <img

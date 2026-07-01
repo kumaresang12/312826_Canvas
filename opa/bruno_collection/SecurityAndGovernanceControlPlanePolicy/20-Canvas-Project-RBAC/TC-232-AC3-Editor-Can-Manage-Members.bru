@@ -1,0 +1,48 @@
+meta {
+  name: TC-232-AC3-Editor-Can-Manage-Members
+  type: http
+  seq: 4
+}
+
+post {
+  url: http://localhost:8181/v1/data/authz/v1/decision/decision
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "input": {
+      "tenant_id": "tenant_a",
+      "identity": {
+        "user_id": "user-editor-1",
+        "roles": ["user"]
+      },
+      "jwt": {
+        "azp": "canvas-backend-core",
+        "aud": "canvas-backend-core"
+      },
+      "project": {
+        "project_id": "proj-ac3",
+        "permission": "project.member.manage",
+        "user_roles": ["editor"]
+      },
+      "trace_context": {
+        "trace_id": "{{generated_uuid}}",
+        "request_id": "{{generated_uuid}}"
+      }
+    }
+  }
+}
+
+tests {
+  const result = res.getBody().result;
+
+  expect(result.decision).to.equal("allow");
+  expect(result.reasons).to.deep.equal([]);
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

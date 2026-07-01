@@ -1,6 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 
+import "./monaco-env";
+import "./stores/canvasHostStore";
 import App from "./App";
 import { AuthProvider } from "./auth/context/AuthProvider";
 import { ProjectsProvider } from "./contexts/ProjectsContext";

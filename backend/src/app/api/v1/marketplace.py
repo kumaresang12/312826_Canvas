@@ -21,7 +21,7 @@ async def api_get_tools_list(
     try:
         # Extract and validate access token
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
-        access_token = await get_marketplace_access_token()
+        access_token = await get_marketplace_access_token(credentials.credentials)
         return await get_list_tools(access_token=access_token)
 
     except ExternalServiceError as e:
@@ -46,7 +46,7 @@ async def api_get_marketplace_agents(
     try:
         # Extract and validate access token
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
-        access_token = await get_marketplace_access_token()
+        access_token = await get_marketplace_access_token(credentials.credentials)
         return await get_marketplace_agents(access_token=access_token)
 
     except ExternalServiceError as e:

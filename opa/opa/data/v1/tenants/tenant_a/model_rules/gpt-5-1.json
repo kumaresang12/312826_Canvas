@@ -1,0 +1,10 @@
+{
+  "gpt-5-1": {
+    "enabled": true,
+    "description": "GPT-5.1 advanced model — restricted to non-restricted data, admin/manager only",
+    "allowed_regions": ["us-east-1"],
+    "allowed_classifications": ["public", "internal"],
+    "allowed_roles": ["admin", "manager"],
+    "allowed_usage_types": ["chat", "summarization"]
+  }
+}

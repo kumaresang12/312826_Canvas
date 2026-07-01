@@ -1,7 +1,8 @@
-import { lazy, useEffect, type ComponentType } from 'react';
+import { lazy, useEffect } from 'react';
 import type { RouteObject } from 'react-router-dom';
 
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
+import AmsDashboardPage from '../pages/AmsDashboardPage';
 import Layout from '../components/Layout';
 import Loader from '../components/Loader';
 import { ROUTE_PATHS, type RoutePath } from './paths';
@@ -15,8 +16,7 @@ const ReviewAndPublish = lazy(() =>
   import('../components/agent-creation/ReviewAndPublish').then((module) => ({
     default: module.ReviewAndPublish,
   }))
-) as unknown as ComponentType<Record<string, never>>;
-const LoginPage = lazy(() => import('../pages/LoginPage'));
+);
 const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
 const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
 
@@ -74,7 +74,6 @@ const SuccessToastExample = lazy(() => import('../components/successToastExample
 const DropdownDemo = lazy(() => import('../pages/DropdownDemo'));
 const IconShowcasePage = lazy(() => import('../pages/IconShowcasePage'));
 const MarketplacePage = lazy(() => import('../pages/MarketplacePage'));
-const DashboardPage = lazy(() => import('../pages/DashboardPage'));
 const CollectionsPage = lazy(() => import('../pages/CollectionsPage'));
 const ProjectsPage = lazy(() => import('../pages/ProjectsPage'));
 const ProjectDetailPage = lazy(() => import('../pages/ProjectDetailPage'));
@@ -82,6 +81,11 @@ const AgentsPage = lazy(() => import('../pages/AgentsPage'));
 const AgentNewPage = lazy(() => import('../pages/AgentNewPage'));
 const AgentDetailPage = lazy(() => import('../pages/AgentDetailPage'));
 const WorklistPage = lazy(() => import('../pages/WorklistPage'));
+const EnterpriseMemoryAdminPage = lazy(() =>
+  import('../micro-frontends/MicroFrontendHost').then((module) => ({
+    default: module.EnterpriseMemoryAdminPage,
+  })),
+);
 const FavoritesPage = lazy(() => import('../pages/FavoritesPage'));
 const HelpSupportPage = lazy(() => import('../pages/HelpSupportPage'));
 const JourneyPage = lazy(() => import('../pages/JourneyPage'));
@@ -97,8 +101,6 @@ export { ROUTE_PATHS };
 export type { RoutePath };
 
 export const routes: RouteObject[] = [
-  { path: ROUTE_PATHS.LOGIN, element: <LoginPage /> },
-  { path: '/login', element: <LoginPage /> },
   { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
   { path: ROUTE_PATHS.LOGOUT, element: <AuthLogoutPage /> },
   { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },
@@ -126,7 +128,7 @@ export const routes: RouteObject[] = [
       { path: 'success-toast', element: <SuccessToastExample /> },
       { path: 'dropdown-demo', element: <DropdownDemo /> },
       { path: 'marketplace', element: <MarketplacePage /> },
-      { path: 'dashboard', element: <DashboardPage /> },
+      { path: 'ams-incidents', element: <AmsDashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
@@ -135,6 +137,7 @@ export const routes: RouteObject[] = [
       { path: 'agents/new', element: <AgentNewPage /> },
       { path: 'agents/:agentId', element: <AgentDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
+      { path: 'enterprise-memory-admin', element: <EnterpriseMemoryAdminPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'support', element: <HelpSupportPage /> },
     ],
@@ -185,12 +188,39 @@ export const routes: RouteObject[] = [
     },
   },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
-  { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
+  {
+    path: ROUTE_PATHS.DASHBOARD,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  {
+    path: `${ROUTE_PATHS.HOME}${ROUTE_PATHS.DASHBOARD}`,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
+  { path: ROUTE_PATHS.AMS_INCIDENTS, element: <AmsDashboardPage /> },
+  { path: ROUTE_PATHS.ENTERPRISE_MEMORY_ADMIN, element: <EnterpriseMemoryAdminPage /> },
   {
     path: ROUTE_PATHS.REVIEW_AND_PUBLISH,
     element: (
       <ProtectedRoute>
-        <ReviewAndPublish />
+        <ReviewAndPublish
+          agentState={{
+            agentName: '',
+            agentIcon: '',
+            agentDescription: '',
+            protocol: 'http',
+          }}
+          onNavigateTo={() => {}}
+        />
       </ProtectedRoute>
     ),
     handle: {

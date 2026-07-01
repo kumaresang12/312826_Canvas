@@ -36,6 +36,7 @@ class ProjectContextResponse(BaseModel):
 	attachments: list[dict] = Field(default_factory=list)
 	created_at: datetime
 	updated_at: datetime
+	chat_session_id: Optional[UUID] = None
 
 
 class BatchContextInput(BaseModel):
@@ -90,3 +91,31 @@ class ContextDocumentInfo(BaseModel):
 	document_id: str
 	minio_path: str
 	status: str
+
+
+class ChatHistoryContextToggleRequest(BaseModel):
+	"""Optional payload for setting chat-history context boundary."""
+	model_config = ConfigDict(populate_by_name=True)
+
+	context_title: Optional[str] = Field(default=None, alias="contextTitle")
+
+
+class ChatHistoryContextToggleResponse(BaseModel):
+	"""Response for chat-history context boundary toggle operations."""
+
+	context_id: UUID
+	project_id: UUID
+	chat_id: UUID
+	boundary_message_id: UUID
+	messages_included: int
+	is_active: bool = True
+
+
+class ChatHistoryContextRemoveResponse(BaseModel):
+	"""Response for removing chat-history context boundary."""
+
+	success: bool
+	context_id: UUID
+	project_id: UUID
+	chat_id: UUID
+	removed_at: datetime
