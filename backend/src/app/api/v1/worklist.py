@@ -11,6 +11,9 @@ from app.core.security import extract_tenant_and_user, extract_tenant_user_and_i
 from app.db.postgres import get_connection
 from app.models.worklist import (
     SortOrder,
+    TemplateApproverSortField,
+    TemplateApproverWorklistQuery,
+    TemplateApproverWorklistResponse,
     WorklistAssigneeResponse,
     WorklistBatchCreateRequest,
     WorklistTaskChatResponse,
@@ -32,6 +35,7 @@ from app.services.worklist_service import (
     get_worklist_task_notification_context,
     get_worklist_assignees,
     get_worklist_filters,
+    list_template_approver_worklist_tasks,
     list_worklist_tasks,
     reopen_worklist_task,
     update_worklist_task_chat_id,
@@ -81,6 +85,56 @@ def _get_all_task_ids_for_step(
         if conn is not None:
             with contextlib.suppress(Exception):
                 conn.close()
+
+
+@router.get("/tasks/template-approvals", response_model=TemplateApproverWorklistResponse)
+async def get_template_approver_worklist_tasks(
+    q: str | None = Query(default=None, max_length=255),
+    source_types: list[str] | None = Query(default=None),
+    types: list[str] | None = Query(default=None),
+    statuses: list[str] | None = Query(default=None),
+    sort_by: TemplateApproverSortField = Query(default=TemplateApproverSortField.CREATED_ON),
+    sort_order: SortOrder = Query(default=SortOrder.DESC),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Return template approval rows for the authenticated approver.
+
+    Data mapping:
+    - template_name, created_by, created_on, status from journey_template
+    - source_type from journey
+    - type and task_type from worklist_task
+    """
+    try:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+        query = TemplateApproverWorklistQuery(
+            q=q,
+            source_types=source_types or [],
+            types=types or [],
+            statuses=statuses or [],
+            sort_by=sort_by,
+            sort_order=sort_order,
+            limit=limit,
+            offset=offset,
+        )
+        return list_template_approver_worklist_tasks(
+            tenant_id=tenant_id,
+            approver_user_id=str(user_id),
+            query=query,
+        )
+    except HTTPException:
+        raise
+    except DatabaseError as e:
+        logger.error(
+            "Database error while listing template approver tasks: %s",
+            e.details,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to load template approval tasks. Please try again.",
+        ) from e
 
 @router.get("/tasks", response_model=WorklistTaskListResponse)
 async def get_worklist_tasks(

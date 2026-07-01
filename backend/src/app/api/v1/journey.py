@@ -1567,7 +1567,15 @@ async def api_approve_template(
             resource_id=str(template_id),
             tenant_id=tenant_id,
             user_id=str(user_id),
-            event_data={"message": f"{actor_name} approved template"},
+            event_data={
+                "message": f"{actor_name} approved template",
+                "fields_audited": {
+                    "action": "approve",
+                    "previous_status": "pending_approval",
+                    "new_status": "published",
+                    "comment": request.comment if request else None,
+                },
+            },
         )
         return result
     except ValueError as e:
