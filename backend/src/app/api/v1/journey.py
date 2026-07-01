@@ -1898,6 +1898,7 @@ async def stream_reconnect_with_lifecycle(
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
     logger.info("Opening IH reconnect stream (with lifecycle) journey=%s mode=%s url=%s", canvas_journey_id, reconnect_mode, endpoint_path)
+    _stream_context["ih_url"] = url
 
     try:
         yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"

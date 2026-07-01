@@ -2,9 +2,13 @@ import { useEffect, useRef } from "react";
 import {
   reconnectJourneyStream,
   useGetJourneyExecutionTiming,
-  useGetAllVisualizationsByStepId,
   type JourneyExecutionTimingResponse,
 } from "../api/session-api";
+import {
+  handleStepCompletionVisualizationPrefetch,
+  prefetchCompletedStepVisualizations,
+  VISUALIZATION_STEP_UUID_RE,
+} from "./useVisualizationPrefetchOnExecution";
 import type { SSEMessage } from "./useSSE";
 import { useCanvasStore } from "../stores/useCanvasStore";
 import { useDraftStreamStore } from "../stores/useDraftStreamStore";
@@ -30,10 +34,6 @@ interface UseJourneyExecutionReconnectOptions {
   ) => void;
 }
 
-/** UUID regex — used to skip non-UUID step_ids from timing preload. */
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * Fetches journey execution timing once the journey document is ready, updates
  * the parent's timing state, and — when the journey is still `execution_started`
@@ -55,7 +55,6 @@ export function useJourneyExecutionReconnect({
   onTimingFetched,
 }: UseJourneyExecutionReconnectOptions): void {
   const getJourneyExecutionTiming = useGetJourneyExecutionTiming();
-  const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
   const fetchedIdsRef = useRef<Set<string>>(new Set());
   // Store onTimingFetched in a ref so it never appears in the dep array —
   // the caller (Canvas.tsx) passes an inline arrow that changes every render,
@@ -94,12 +93,18 @@ export function useJourneyExecutionReconnect({
         if (timing.status !== "execution_started" && !isPaused) return;
 
         // Preload visualizations for steps already completed in the timing snapshot.
-        for (const s of timing.step_execution ?? []) {
-          if (s.status === "completed" && UUID_RE.test(s.step_id) && !prefetchedVizIds.has(s.step_id)) {
+        const completedStepIds = (timing.step_execution ?? [])
+          .filter(
+            (s) =>
+              s.status === "completed" &&
+              VISUALIZATION_STEP_UUID_RE.test(s.step_id) &&
+              !prefetchedVizIds.has(s.step_id),
+          )
+          .map((s) => {
             prefetchedVizIds.add(s.step_id);
-            getAllVisualizationsByStepId(s.step_id).catch(() => undefined);
-          }
-        }
+            return s.step_id;
+          });
+        prefetchCompletedStepVisualizations(completedStepIds);
 
         const source: "canvas" | "chat_panel" =
           timing.execution_source === "chatpanel" ? "chat_panel" : "canvas";
@@ -198,21 +203,10 @@ export function useJourneyExecutionReconnect({
 
                   // Prefetch visualization when a step completes (not done by processSSEMessage).
                   if (eventType === "system_generated" && payload.metadata) {
-                    const meta = payload.metadata as Record<string, unknown>;
-                    const stepUuid =
-                      typeof meta.step_UUID === "string" ? meta.step_UUID
-                      : typeof meta.stepUuid === "string" ? meta.stepUuid
-                      : typeof meta.step_uuid === "string" ? meta.step_uuid
-                      : null;
-                    if (
-                      stepUuid &&
-                      UUID_RE.test(stepUuid) &&
-                      /completed/.test(String(meta.event ?? "").toLowerCase()) &&
-                      !prefetchedVizIds.has(stepUuid)
-                    ) {
-                      prefetchedVizIds.add(stepUuid);
-                      getAllVisualizationsByStepId(stepUuid).catch(() => undefined);
-                    }
+                    handleStepCompletionVisualizationPrefetch(
+                      payload.metadata as Record<string, unknown>,
+                      prefetchedVizIds,
+                    );
                   }
 
                   // Canvas-placement mcp-ui → push to canvas workspace store
@@ -267,7 +261,6 @@ export function useJourneyExecutionReconnect({
     };
   }, [
     activeChatSessionId,
-    getAllVisualizationsByStepId,
     getJourneyExecutionTiming,
     journeyId,
     ready,
