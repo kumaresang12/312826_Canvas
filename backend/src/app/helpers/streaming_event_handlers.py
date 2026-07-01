@@ -1146,9 +1146,12 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
                 )
             return events, state
 
-        stream_content_event = {"type": "content", "content": f"{content_str}\n\n"}
-        _append_journey_run_content(state, stream_content_event.get("content"))
-        logger.debug("Deferred post-journey narrative content: accumulated but not emitted")
+        # Defer narrative content — will be flushed at end of stream so the
+        # frontend still sees it (e.g. the PPT question form that IH sends after
+        # journey_run_completed on the reconnect / canvas-execute paths).
+        deferred: list = state.setdefault("deferred_post_journey_content", [])
+        deferred.append(content_str)
+        logger.debug("Deferred post-journey narrative content: will flush at stream end")
         return events, state
 
     # In ask-mode streams the IH content is processed by generate_ask_mode_output
@@ -3667,6 +3670,14 @@ async def process_ih_sse_lines(
         except Exception:
             logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
             yield "data: " + json.dumps(event_data) + "\n\n"
+
+    # Flush deferred post-journey narrative content (e.g. the PPT question form
+    # sent by IH after journey_run_completed on reconnect/canvas-execute paths).
+    # On the chat-panel execute path (chat_service.py) these events arrive before
+    # journey_run_completed so they are already emitted live; this flush only fires
+    # for the reconnect and canvas-execute paths where ordering differs.
+    for deferred_chunk in stream_state.get("deferred_post_journey_content") or []:
+        yield "data: " + json.dumps({"type": "content", "content": deferred_chunk}) + "\n\n"
 
     for ev in _ih_debug.build_sse_events():
         yield ev
