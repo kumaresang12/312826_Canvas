@@ -1149,8 +1149,10 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
         # Defer narrative content — will be flushed at end of stream so the
         # frontend still sees it (e.g. the PPT question form that IH sends after
         # journey_run_completed on the reconnect / canvas-execute paths).
+        # Preserve the \n\n delimiter so multi-chunk sequences stay separated
+        # and JSON fences remain detectable when chunks are joined at flush time.
         deferred: list = state.setdefault("deferred_post_journey_content", [])
-        deferred.append(content_str)
+        deferred.append(content_str + "\n\n")
         logger.debug("Deferred post-journey narrative content: will flush at stream end")
         return events, state
 
