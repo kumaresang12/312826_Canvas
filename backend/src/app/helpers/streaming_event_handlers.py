@@ -3715,29 +3715,36 @@ async def process_ih_sse_lines(
 
         # Persist to conversation history so the content and MCP UI button
         # survive a page refresh.
-        # The reconnect path skips this — the content was already logged during
-        # the original canvas execute.  The canvas-execute path has no
-        # handleIHResponse so it must log here instead.
+        # Log the deferred post-journey content to conversation history.
+        # - Canvas-execute path: no log_conversation_message in context → call
+        #   log_conversation_message directly.
+        # - Reconnect path: log_conversation_message is set to
+        #   reconnect_log_if_missing (idempotent) → call it so the button is
+        #   persisted when the original execute stream was interrupted before
+        #   journey_run_completed (the common reason reconnect is needed).
         _log_fn = stream_context.get("log_conversation_message")
         _skip_log = stream_context.get("skip_deferred_content_log", False)
-        if not _skip_log and not callable(_log_fn):
-            # No context log function → canvas-execute path: log directly.
+        if not _skip_log:
             _chat_id = stream_context.get("chat_id")
             _tenant_id = stream_context.get("tenant_id")
             _user_id = stream_context.get("user_id")
             if _chat_id and _tenant_id and _user_id:
+                _log_kwargs = dict(
+                    chat_id=_chat_id,
+                    project_id=None,
+                    tenant_id=str(_tenant_id),
+                    user_id=str(_user_id),
+                    message=_text_part or full_deferred,
+                    raw_message=full_deferred,
+                    role="assistant",
+                    message_type="chat_message",
+                    mcp_ui=_mcp_ui_payload,
+                )
                 try:
-                    log_conversation_message(
-                        chat_id=_chat_id,
-                        project_id=None,
-                        tenant_id=str(_tenant_id),
-                        user_id=str(_user_id),
-                        message=_text_part or full_deferred,
-                        raw_message=full_deferred,
-                        role="assistant",
-                        message_type="chat_message",
-                        mcp_ui=_mcp_ui_payload,
-                    )
+                    if callable(_log_fn):
+                        _log_fn(**_log_kwargs)
+                    else:
+                        log_conversation_message(**_log_kwargs)
                     logger.debug("Logged deferred post-journey content to conversation history")
                 except Exception:
                     logger.warning("Failed to log deferred post-journey content", exc_info=True)
