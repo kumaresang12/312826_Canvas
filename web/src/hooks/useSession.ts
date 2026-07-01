@@ -3180,12 +3180,15 @@ export const useSession = (
     if (!welcomeMessage || status !== "ready" || !chatId) {
       return;
     }
+    if (!session?.chatType?.includes("template")) {
+      return;
+    }
     if (_welcomeShownThisLoad.has(chatId)) {
       return;
     }
     _welcomeShownThisLoad.add(chatId);
     addAssistantMessageOnly(welcomeMessage);
-  }, [status, session?.sessionId, locationState?.welcomeMessage, addAssistantMessageOnly]);
+  }, [status, session?.sessionId, locationState?.welcomeMessage, session?.chatType, addAssistantMessageOnly]);
 
   // Handler for metadata form submission
   const handleMetadataSubmit = useCallback((messageId: string) => {

@@ -1064,7 +1064,264 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // };
 
   const isCollabChat = tabChatType === "collab-chat";
-  const isChatMessageSendBlocked = isReadOnly || isCollabChat;
+  const isTemplateChat = tabChatType?.includes("template") ?? false;
+  const isChatMessageSendBlocked = isReadOnly || isCollabChat || isTemplateChat;
+  const hasProjectCreated = Boolean(projectId);
+  const _hasProjectContextBinding = Boolean(projectId && chatSessionId);
+
+  useEffect(() => {
+    setChatContextBoundaryMessageId(null);
+    setChatContextBoundaryUiMessageId(null);
+    setChatContextUpdatingMessageId(null);
+    pendingBoundaryIdRef.current = null;
+
+    if (!chatSessionId || !projectId) return;
+
+    const applyBoundaryId = (boundaryId: string) => {
+      // Always persist to store so reopen-tab path can read it from cache.
+      setBoundaryMessageId(chatSessionId, boundaryId);
+      // Direct UUID match — history messages always use real UUIDs as ids.
+      const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
+      if (directMatch) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(boundaryId);
+        return;
+      }
+      // Cached UI ID from same-page session (temp frontend IDs path).
+      const cachedUiId = boundaryUiIdCacheRef.current[chatSessionId];
+      if (cachedUiId) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(cachedUiId);
+        return;
+      }
+      // Messages not yet loaded — defer UUID direct match.
+      setChatContextBoundaryMessageId(boundaryId);
+      pendingBoundaryIdRef.current = { chatSessionId, boundaryId };
+    };
+
+    // Use boundary ID passed from history load when available (no extra API call needed).
+    if (initialBoundaryMessageId) {
+      applyBoundaryId(initialBoundaryMessageId);
+      return;
+    }
+
+    // Fallback: fetch history to get boundary_message_id.
+    void getChatSessionHistory(chatSessionId).then((historyResult) => {
+      const boundaryId = historyResult.boundary_message_id;
+      if (!boundaryId) return;
+      applyBoundaryId(boundaryId);
+    });
+  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory]);
+
+  // Resolve the pending boundary UI-ID once messages have loaded.
+  useEffect(() => {
+    const pending = pendingBoundaryIdRef.current;
+    if (!pending || pending.chatSessionId !== chatSessionId) return;
+    if (messages.length === 0) return;
+    pendingBoundaryIdRef.current = null;
+    const directMatch = messages.some((m) => m.id === pending.boundaryId);
+    if (directMatch) {
+      setChatContextBoundaryUiMessageId(pending.boundaryId);
+      boundaryUiIdCacheRef.current[pending.chatSessionId] = pending.boundaryId;
+    }
+  }, [messages, chatSessionId]);
+
+  useEffect(() => {
+    const handleBoundaryRemoved = (e: Event) => {
+      const detail = (e as CustomEvent<{ chatSessionId: string; projectId: string }>).detail;
+      if (!detail?.chatSessionId) return;
+      if (detail.chatSessionId === chatSessionId) {
+        setChatContextBoundaryMessageId(null);
+        setChatContextBoundaryUiMessageId(null);
+        delete boundaryUiIdCacheRef.current[detail.chatSessionId];
+        setBoundaryMessageId(detail.chatSessionId, null);
+      }
+    };
+    window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+    return () => window.removeEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+  }, [chatSessionId]);
+
+  const resolvePersistedBoundaryMessageId = useCallback(
+    async (assistantMsg: ChatMessage): Promise<string | null> => {
+      if (!chatSessionId) return null;
+      if (assistantMsg.id && isUuid(assistantMsg.id)) {
+        return assistantMsg.id;
+      }
+
+      // Message has a temporary frontend ID (e.g. "assistant-1706000000000") — it is
+      // a freshly streamed message whose DB UUID was never pushed back to the UI.
+      const history = await getChatSessionHistory(chatSessionId);
+      const assistantHistory = history.messages.filter(
+        (message) => message.role === "assistant" && isUuid(message.message_id),
+      );
+      if (assistantHistory.length === 0) {
+        return null;
+      }
+
+      // 1. Match by position: the clicked assistant message's index among the UI's
+      //    assistant messages corresponds to the same index in the persisted
+      //    assistant history (both ordered chronologically). This preserves the
+      //    user's intent of "use THIS message as the boundary" — critical for
+      //    older messages where content matches multiple rows or where the user
+      //    explicitly wants an earlier message even though a newer one exists.
+      const uiAssistantMessages = messages.filter((m) => m.role === "assistant");
+      const clickedIndex = uiAssistantMessages.findIndex(
+        (m) => m.id === assistantMsg.id,
+      );
+      if (clickedIndex >= 0 && clickedIndex < assistantHistory.length) {
+        return assistantHistory[clickedIndex].message_id;
+      }
+
+      // 2. Try exact content match (most reliable when content is available).
+      const targetText = normalizeMessageText(
+        getAssistantMessageCopyText(assistantMsg),
+      );
+      const contentMatches =
+        targetText.length > 0
+          ? assistantHistory.filter(
+              (message) =>
+                normalizeMessageText(message.content ?? "") === targetText,
+            )
+          : [];
+
+      if (contentMatches.length > 0) {
+        return contentMatches[contentMatches.length - 1].message_id;
+      }
+
+      // 3. For a fresh streaming message, the correct DB entry is always the MOST
+      //    RECENT one.  Timestamp-based nearest-match is intentionally avoided here
+      //    because assistantMsg.timestamp captures when streaming STARTED while the
+      //    DB created_at is set when the message is SAVED (after streaming ends).
+      //    This delta causes the second-to-last message to be picked instead.
+      const lastAssistantMessage = assistantHistory[assistantHistory.length - 1];
+      return lastAssistantMessage?.message_id ?? null;
+    },
+    [chatSessionId, getChatSessionHistory, messages],
+  );
+
+  const getLatestAskCanvasMarkdownFromHistory = useCallback(async () => {
+    if (!chatSessionId) return null;
+
+    try {
+      const history = await getChatSessionHistory(chatSessionId);
+      const historyMsgs = history.messages ?? [];
+
+      for (let i = historyMsgs.length - 1; i >= 0; i--) {
+        const msg = historyMsgs[i];
+        const mcpRaw = (msg["mcp-ui"] ?? msg.mcp_ui ?? "").trim();
+        if (!mcpRaw) continue;
+
+        try {
+          const parsed = JSON.parse(mcpRaw) as {
+            uiKind?: string;
+            title?: string;
+            data?: { markdown?: string };
+          };
+          const md = parsed.data?.markdown;
+          if (parsed.uiKind !== "mdRenderer" || typeof md !== "string") {
+            continue;
+          }
+          const markdown = md.trim();
+          if (!markdown) continue;
+
+          return {
+            title: (parsed.title || "").trim() || "Canvas Document",
+            markdown,
+          };
+        } catch {
+          // Ignore malformed MCP payloads and keep scanning older rows.
+        }
+      }
+    } catch (error) {
+      console.warn("Failed to load ask-mode markdown from history", error);
+    }
+
+    return null;
+  }, [chatSessionId, getChatSessionHistory]);
+
+  const extractContextDescriptionFromMarkdown = useCallback(
+    (markdown: string): string | undefined => {
+      const lines = markdown.split("\n");
+      const metadataLineRegex = /^(project\s*name|project\s*id|status)\s*:/i;
+      const stripProjectIdFragments = (value: string): string =>
+        value
+          // Remove parenthesized project-id fragments, e.g. "(Project ID: PR_123)".
+          .replace(/\(\s*project\s*id\s*:[^)]+\)/gi, "")
+          // Remove inline project-id fragments, e.g. "Project ID: PR_123".
+          .replace(/\bproject\s*id\s*:\s*[^,.;)\]\n]+/gi, "")
+          .replace(/\s{2,}/g, " ")
+          .replace(/\s+([,.;:)])/g, "$1")
+          .trim();
+      const isHeadingLine = (line: string) => /^#{1,6}\s+/.test(line.trim());
+      const normalizeLineText = (line: string) =>
+        line
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\*\*/g, "")
+          .replace(/[*_`~]/g, "")
+          .replace(/\[(.*?)\]\((.*?)\)/g, "$1")
+          .replace(/\s+/g, " ")
+          .trim();
+      const isMetadataLine = (line: string) => {
+        const normalized = normalizeLineText(line);
+        return metadataLineRegex.test(normalized);
+      };
+      const normalizeHeading = (line: string) =>
+        line
+          .replace(/^#{1,6}\s+/, "")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/[*_`~]/g, "")
+          .trim()
+          .toLowerCase();
+
+      const overviewHeadingIdx = lines.findIndex((line) => {
+        if (!isHeadingLine(line)) return false;
+        return normalizeHeading(line).includes("overview");
+      });
+
+      const scanStart = overviewHeadingIdx >= 0 ? overviewHeadingIdx + 1 : 0;
+      const paragraphLines: string[] = [];
+      let inParagraph = false;
+
+      for (let i = scanStart; i < lines.length; i++) {
+        const line = lines[i].trim();
+
+        if (overviewHeadingIdx >= 0 && isHeadingLine(lines[i])) {
+          break;
+        }
+        if (!line) {
+          if (inParagraph) break;
+          continue;
+        }
+        if (isHeadingLine(lines[i])) {
+          continue;
+        }
+        if (isMetadataLine(line)) {
+          continue;
+        }
+
+        inParagraph = true;
+        paragraphLines.push(line);
+      }
+
+      if (paragraphLines.length > 0) {
+        const cleaned = stripProjectIdFragments(paragraphLines.join(" ").trim());
+        return cleaned || undefined;
+      }
+
+      // Fallback: first non-heading, non-metadata line in the full document.
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        if (isHeadingLine(rawLine)) continue;
+        if (isMetadataLine(line)) continue;
+        const cleaned = stripProjectIdFragments(normalizeLineText(line));
+        if (cleaned) return cleaned;
+      }
+
+      return undefined;
+    },
+    [],
+  );
 
   const handleFileUploadClick = () => {
     if (isChatMessageSendBlocked) return;
@@ -1388,8 +1645,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
   const isToolLockActive = activeToolLock?.toolName === "generate_ppt";
   const areChatControlsDisabled =
-    isLoading || isActivelyStreaming || isToolLockActive || isCollabChat;
-  const isTextAreaDisabled = isLoading || isToolLockActive || isCollabChat;
+    isLoading || isActivelyStreaming || isToolLockActive || isCollabChat || isTemplateChat;
+  const isTextAreaDisabled = isLoading || isToolLockActive || isCollabChat || isTemplateChat;
 
   /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
   const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
@@ -2460,7 +2717,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           )}
           <textarea
             ref={textareaRef}
-            className="chatTextarea"
+            className={`chatTextarea${isTemplateChat ? " cursor-not-allowed" : ""}`}
+            style={isTemplateChat ? { cursor: "not-allowed" } : undefined}
             placeholder={
               isCollabChat ? COLLAB_CHAT_LOCK_PLACEHOLDER : "Ask anything"
             }
