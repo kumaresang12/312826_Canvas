@@ -1,3 +1,5 @@
+export type { CanvasEventMap } from './events';
+export { emitCanvasEvent, useOn, useEmit } from './events';
 export type { AuthAdapter, AuthUser, AuthContextValue } from './auth';
 export type { RouteDefinition, RouteManifest } from './routes';
 export type { TabConfig } from './tab';
