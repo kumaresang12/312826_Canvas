@@ -917,7 +917,7 @@ const PromptLibrary: React.FC = () => {
         ...(prompt.variant === "journey" &&
           prompt.templateId && { templateId: prompt.templateId }),
       };
-      navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: navState,
       });
     } catch {
