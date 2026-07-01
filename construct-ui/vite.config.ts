@@ -51,6 +51,45 @@ function legacyAuthShim() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// legacy-notification-shim — N2 of the notification migration.
+//
+// Redirects the legacy web app's notification store and realtime hook imports to
+// thin shims in packages/legacy/src/shims/notifications/ backed by the shell's
+// @riai/canvas-shell/notifications implementation. The web/ UI components (Header,
+// Sidebar, AppShell, NotificationCenter) are unchanged; they receive the shell store
+// automatically. canvasHostStoreRegistry entry #14 ('notification') keeps working.
+//
+// See spec/notifications-migration.md §N2 for rationale.
+// ─────────────────────────────────────────────────────────────────────────────
+function legacyNotificationShim() {
+  const webSrc = resolve(repoRoot, 'web/src').replace(/\\/g, '/');
+  const shimDir = resolve(__dirname, 'packages/legacy/src/shims/notifications');
+  const targets: Array<[string, string]> = [
+    [`${webSrc}/stores/notificationStore`, resolve(shimDir, 'notificationStore.ts')],
+    [`${webSrc}/hooks/useNotificationRealtime`, resolve(shimDir, 'useNotificationRealtime.ts')],
+    // N3: redirect legacy NotificationCenter component import to RiaiNotificationPanel
+    [`${webSrc}/components/NotificationCenter`, resolve(shimDir, 'panel.ts')],
+  ];
+  return {
+    name: 'legacy-notification-shim',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer: string | undefined) {
+      if (!importer || !/notificationStore|useNotificationRealtime|NotificationCenter/.test(source)) return null;
+      let abs: string;
+      if (source.startsWith('@/')) abs = join(webSrc, source.slice(2));
+      else if (source.startsWith('.')) abs = resolve(dirname(importer), source);
+      else if (isAbsolute(source)) abs = source;
+      else return null;
+      const norm = abs.replace(/\\/g, '/').replace(/\.(t|j)sx?$/, '');
+      for (const [needle, shim] of targets) {
+        if (norm === needle) return shim;
+      }
+      return null;
+    },
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Module Federation (MF v1) — temporary bridge for Enterprise Memory
 //
 // Enterprise Memory is deployed independently at /riai/canvas-em-web/ and
@@ -117,7 +156,7 @@ export default defineConfig(({ mode }) => {
 
   return {
   base: env.VITE_BASE_PATH || process.env.VITE_BASE_PATH || '/',
-  plugins: [federationPlugin, legacyAuthShim(), react(), bundleBuckets()],
+  plugins: [federationPlugin, legacyAuthShim(), legacyNotificationShim(), react(), bundleBuckets()],
   resolve: {
     alias: {
       // RIAI framework (the product's dependency) — from sibling source.
@@ -129,6 +168,7 @@ export default defineConfig(({ mode }) => {
       '@riai/canvas-contracts/sidebar':       resolve(__dirname, '../riai-framework/packages/shell-contracts/src/sidebar/index.ts'),
       '@riai/canvas-contracts':               resolve(__dirname, '../riai-framework/packages/shell-contracts/src/index.ts'),
       '@riai/canvas-shell/sidebar':           resolve(__dirname, '../riai-framework/packages/shell/src/sidebar/index.ts'),
+      '@riai/canvas-shell/notifications':     resolve(__dirname, '../riai-framework/packages/shell/src/notifications/index.ts'),
       '@riai/canvas-shell':                   resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),
       '@riai/canvas-ui':                      resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
       // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
@@ -144,6 +184,10 @@ export default defineConfig(({ mode }) => {
     // node_modules. Without dedupe, their `import 'react'`/'react-router-dom' would
     // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
     // single instance from construct-ui's node_modules.
+    // NOTE: zustand is intentionally NOT deduped here. The shell resolves it from
+    // riai-framework/packages/shell/node_modules; dedupe would force resolution from
+    // construct-ui/node_modules which doesn't have it (separate workspace). Zustand
+    // stores are independent closures — two instances with separate stores is fine.
     dedupe: ['react', 'react-dom', 'react-router-dom', '@module-federation/runtime'],
   },
   optimizeDeps: {

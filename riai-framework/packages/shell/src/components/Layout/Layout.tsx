@@ -72,7 +72,8 @@ export const Layout: React.FC<LayoutProps> = ({
         flexDirection: 'column',
         height: '100vh',
         overflow: 'hidden',
-        background: 'var(--color-bg-default)'
+        background: 'var(--color-bg-default)',
+        position: 'relative',
       }}
     >
       {/* Full-width, transparent, borderless header (logo + actions) */}
@@ -136,6 +137,14 @@ export const Layout: React.FC<LayoutProps> = ({
           )}
         </main>
       </div>
+      {/* Notification compact dropdown portals here (floats above page content) */}
+      <div id="canvas-notification-panel-root" />
+      {/*
+       * Notification expanded full-screen view portals here.
+       * Placed inside the layout (not body) so it covers only the content area,
+       * leaving the header and sidebar visible — matching legacy #notification-expanded-root.
+       */}
+      <div id="canvas-notification-expanded-root" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
     </div>
   );
 };

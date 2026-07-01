@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { ThemeMode } from '@riai/canvas-ui';
+import type { NotificationAdapter } from '@riai/canvas-contracts';
 
 /** Logo image configuration for the header brand. */
 export interface ShellLogoConfig {
@@ -44,8 +45,13 @@ export interface ShellBranding {
   support?: ShellSupportConfig | null;
   /** Show the light/dark theme toggle (default true). */
   showThemeToggle?: boolean;
-  /** Show the (inert) notifications bell (default true). */
+  /** Show the notifications bell (default true). */
   showNotifications?: boolean;
+  /**
+   * Live notification adapter — when provided, the bell badge shows unreadCount
+   * and clicking it calls adapter.toggle(). Without this the bell is inert.
+   */
+  notifications?: NotificationAdapter;
   /** Extra actions appended after the built-in header actions. */
   extraActions?: ReactNode;
   /**

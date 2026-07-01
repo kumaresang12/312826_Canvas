@@ -52,6 +52,14 @@ export type { SupportIconProps } from './components/shell-frame/SupportIcon';
 export { HeroBackground } from './components/shell-frame/HeroBackground';
 export type { HeroBackgroundProps } from './components/shell-frame/HeroBackground';
 
+// Notification primitives — dumb presentational components (no data, no store)
+export { NotificationItem } from './components/notification/NotificationItem';
+export type { NotificationItemProps } from './components/notification/NotificationItem';
+export { NotificationEmptyState } from './components/notification/NotificationEmptyState';
+export type { NotificationEmptyStateProps } from './components/notification/NotificationEmptyState';
+export { NotificationPanel } from './components/notification/NotificationPanel';
+export type { NotificationPanelProps, NotificationPanelMode } from './components/notification/NotificationPanel';
+
 // Icon library — inline SVG icons (currentColor) ported from RIAI web
 export * from './icons';
 

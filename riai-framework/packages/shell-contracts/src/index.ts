@@ -18,6 +18,15 @@ export type { FavoriteEntry, ToggleFavoritePayload } from './api/favorites';
 export type { SidebarDataAdapter } from './sidebar/adapter';
 export type { SidebarConfig, SidebarSectionKey } from './sidebar/config';
 
+// ── Notifications ──────────────────────────────────────────────────────────────
+export type {
+  ShellNotification,
+  NotificationPage,
+  NotificationAdapter,
+  NotificationStatus,
+  NotificationPriority,
+} from './notification';
+
 export { AuthContext } from './AuthContext';
 export { PluginRegistryContext } from './PluginRegistryContext';
 export { FlagsContext } from './FlagsContext';

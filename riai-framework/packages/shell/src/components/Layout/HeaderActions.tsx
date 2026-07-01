@@ -51,6 +51,7 @@ export const HeaderActions: React.FC = () => {
     support,
     showThemeToggle = true,
     showNotifications = true,
+    notifications,
     extraActions,
     renderActions,
   } = useBranding();
@@ -65,7 +66,13 @@ export const HeaderActions: React.FC = () => {
     <>
       {support && <SupportLink support={support} />}
       {showThemeToggle && <ThemeToggleButton mode={mode} onToggle={toggleMode} />}
-      {showNotifications && <NotificationBell unreadCount={0} />}
+      {showNotifications && (
+        <NotificationBell
+          unreadCount={notifications?.unreadCount ?? 0}
+          onClick={notifications ? () => notifications.toggle() : undefined}
+          disabled={!notifications}
+        />
+      )}
       {extraActions}
     </>
   );

@@ -10,18 +10,16 @@ export interface NotificationBellProps {
 }
 
 /**
- * Notifications bell, ported from web/src/components/Header.tsx.
+ * Notifications bell — renders the icon and an unread dot badge.
  *
- * TODO(notifications): wire to the real NotificationCenter — DEFERRED.
- * Notifications (Zustand store + realtime WebSocket) are intentionally out of
- * scope for now and will be rebuilt alongside the broader canvas Zustand
- * refactor. This bell is inert: it renders the icon and an unread dot, but
- * does nothing on click unless an onClick is supplied.
+ * Inert (disabled) when no onClick is provided. Wire to a NotificationAdapter
+ * via HeaderActions in @riai/canvas-shell to make it live:
+ *   <NotificationBell unreadCount={adapter.unreadCount} onClick={adapter.toggle} />
  */
 export const NotificationBell: React.FC<NotificationBellProps> = ({
   unreadCount = 0,
   onClick,
-  disabled = true,
+  disabled = !onClick,
   className,
 }) => (
   <button

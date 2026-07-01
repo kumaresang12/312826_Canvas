@@ -61,6 +61,47 @@ export { HeaderActions } from './components/Layout/HeaderActions';
 export { SidebarNavItem } from './components/Layout/SidebarNavItem';
 export type { SidebarNavItemProps } from './components/Layout/SidebarNavItem';
 
+// Notification headless core + RIAI batteries — also available as '@riai/canvas-shell/notifications'.
+export { NotificationProvider, useNotificationContext } from './notifications/context/NotificationProvider';
+export type { NotificationProviderProps } from './notifications/context/NotificationProvider';
+export { NotificationConfigProvider, useNotificationConfig } from './notifications/context/NotificationConfigContext';
+export type { NotificationConfigProviderProps } from './notifications/context/NotificationConfigContext';
+export type { NotificationConfig, TaskNavState } from './notifications/config/NotificationConfig';
+export { useNotificationPanel } from './notifications/hooks/useNotificationPanel';
+export { useNotifications } from './notifications/hooks/useNotifications';
+export type { UseNotificationsResult } from './notifications/hooks/useNotifications';
+export { useNotificationActions } from './notifications/hooks/useNotificationActions';
+export { useNotificationRealtime } from './notifications/hooks/useNotificationRealtime';
+export type { NotificationSocketStatus } from './notifications/hooks/useNotificationRealtime';
+export { useRiaiNotificationAdapter } from './notifications/adapters/useRiaiNotificationAdapter';
+export { useRiaiNotificationStore } from './notifications/store/notificationStore';
+export type { RiaiNotificationStore, RiaiNotificationFiltersState } from './notifications/store/notificationStore';
+export type {
+  RiaiNotificationType,
+  RiaiNotificationPriority,
+  RiaiNotificationStatus,
+  RiaiNotificationSortOption,
+  RelatedObjectKind,
+  NotificationTaskContext,
+  NotificationExportContext,
+  NotificationKeyDetail,
+  RiaiNotification,
+  RiaiNotificationsListResponse,
+  RiaiNotificationsListParams,
+  NotificationProjectOption,
+} from './notifications/types/riai-notifications';
+export { NOTIFICATIONS_PAGE_SIZE } from './notifications/types/riai-notifications';
+export { formatNotificationKeyDetailValue } from './notifications/utils/notificationDetailDisplay';
+export { handleNotificationInviteResponse } from './notifications/utils/inviteResponse';
+export type { NotificationToast } from './notifications/utils/inviteResponse';
+export { MOCK_NOTIFICATIONS, MOCK_PROJECT_OPTIONS } from './notifications/mocks/notificationFixtures';
+export { RiaiNotificationPanel } from './notifications/components/RiaiNotificationPanel';
+export { RiaiNotificationItem } from './notifications/components/RiaiNotificationItem';
+export { RiaiNotificationDetail } from './notifications/components/RiaiNotificationDetail';
+export { RiaiNotificationFilters } from './notifications/components/RiaiNotificationFilters';
+export { RiaiNotificationSortDropdown, sortToLabel as notificationSortToLabel } from './notifications/components/RiaiNotificationSortDropdown';
+export { NotificationIcon, iconKeyToComponent } from './notifications/components/notificationIcons';
+
 // Sidebar headless core — also available as '@riai/canvas-shell/sidebar' subpath.
 // Use the subpath for consumers that only need the data layer (no full shell import).
 export { SidebarDataProvider, SidebarDataContext, useSidebarContext } from './sidebar';

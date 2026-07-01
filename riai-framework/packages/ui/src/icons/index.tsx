@@ -175,6 +175,21 @@ export const PlusIcon: React.FC<IconProps> = ({ size = 16, className, title }) =
   </svg>
 );
 
+export const ClockIcon: React.FC<IconProps> = ({ size = 22, className, title }) => (
+  <svg {...svgProps(size, className, title)} viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="10" {...stroke} />
+    <path d="M12 6v6l4 2" {...stroke} />
+  </svg>
+);
+
+export const AlertIcon: React.FC<IconProps> = ({ size = 22, className, title }) => (
+  <svg {...svgProps(size, className, title)} viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="10" {...stroke} />
+    <path d="M12 16v-4" {...stroke} />
+    <path d="M12 8h.01" {...stroke} />
+  </svg>
+);
+
 export const EllipsisIcon: React.FC<IconProps> = ({ size = 16, className, title }) => (
   <svg {...svgProps(size, className, title)} viewBox="0 0 16 16">
     <circle cx="3" cy="8" r="1.2" fill="currentColor" />

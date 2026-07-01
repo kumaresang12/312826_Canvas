@@ -4,7 +4,7 @@ import { defineConfig } from 'tsup';
 // The framework's own demo app (main.tsx / App.tsx / index.html) is NOT part of the
 // published package — it's only used by `pnpm dev`.
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: ['src/index.ts', 'src/sidebar/index.ts', 'src/notifications/index.ts'],
   format: ['esm', 'cjs'],
   dts: true,
   clean: true,
