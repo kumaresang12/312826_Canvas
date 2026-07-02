@@ -1917,7 +1917,15 @@ export function useCreateBatchContexts() {
         let errorMessage = `HTTP error ${response.status}`;
         try {
           const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
+          const raw = errorData.detail ?? errorData.message ?? null;
+          errorMessage =
+            typeof raw === "string"
+              ? raw
+              : raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).message === "string"
+              ? (raw as Record<string, unknown>).message as string
+              : raw != null
+              ? JSON.stringify(raw)
+              : errorMessage;
         } catch {
           errorMessage = response.statusText || errorMessage;
         }
