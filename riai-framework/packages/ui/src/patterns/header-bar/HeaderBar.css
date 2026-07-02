@@ -1,0 +1,75 @@
+/* ============================================================
+   Header bar chrome — the top shell rail.
+   Signature look: full-width, transparent bg, icons right-aligned,
+   teal→gold gradient stripe along the top edge.
+   Ported from web/src/styles/app-shell/header.scss.
+   ============================================================ */
+
+.canvas-header-bar {
+  /* Component-default sizing. Override at :root to customise. */
+  --size-header-height: 56px;
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--size-header-height);
+  padding: 0 var(--spacing-xl, 1.5rem);
+  background: var(--color-bg-default);
+  flex-shrink: 0;
+  font-family: var(--font-family-primary, var(--font-body, system-ui, sans-serif));
+}
+
+/* Teal→gold brand stripe along the very top edge */
+.canvas-header-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--gradient-reinvent);
+  pointer-events: none;
+}
+
+/* Left slot — logo / brand area */
+.canvas-header-bar__left {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm, 0.5rem);
+}
+
+/* Centre slot — search, breadcrumbs, etc. (optional) */
+.canvas-header-bar__center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Right slot — actions (support, theme toggle, notifications) */
+.canvas-header-bar__right {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md, 0.75rem);
+  margin-left: auto;
+}
+
+/* Support / nav links inside the right slot */
+.canvas-header-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs, 0.25rem);
+  padding: 6px 10px;
+  border-radius: var(--radius-md, 6px);
+  font-size: var(--font-size-body-sm, 0.875rem);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--transition-base, 0.15s ease-in-out),
+              color var(--transition-base, 0.15s ease-in-out);
+}
+
+.canvas-header-link:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
