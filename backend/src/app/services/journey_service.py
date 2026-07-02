@@ -3724,16 +3724,16 @@ def get_chat_session_type_for_journey(
     *,
     journey_id: str,
     user_id: str,
-) -> str | None:
-    """Return the ChatSession.type for a given journey + user combination.
+) -> tuple[str | None, str | None]:
+    """Return (ChatSession.type, ChatSession.chat_id) for a given journey + user combination.
 
-    Returns None when no session exists for this user + journey.
+    Returns (None, None) when no session exists for this user + journey.
     """
     try:
         journey_uuid = UUID(journey_id)
         with Session(engine) as session:
             row = session.exec(
-                select(ChatSession.type)
+                select(ChatSession.type, ChatSession.chat_id)
                 .join(
                     JourneyChatSession,
                     JourneyChatSession.chat_id == ChatSession.chat_id,
@@ -3742,7 +3742,10 @@ def get_chat_session_type_for_journey(
                 .where(JourneyChatSession.user_id == user_id)
                 .limit(1)
             ).first()
-            return row
+            if row is None:
+                return (None, None)
+            session_type, chat_id = row
+            return (session_type, str(chat_id) if chat_id else None)
     except Exception as e:
         logger.error(
             "Error fetching chat session type for journey %s user %s: %s",
