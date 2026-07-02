@@ -574,136 +574,136 @@ def create_batch_contexts_with_files(
 		if not all_files:
 			raise ValidationError("No files provided for any context")
 		
-		# Skip EM when EM_API_URL is not configured (local dev)
-		em_disabled = not os.getenv("EM_API_URL", "").strip()
-		if em_disabled:
-			logger.info("EM_API_URL not set - skipping EM ingestion, storing files in Canvas MinIO only")
-			ingestion_id = f"local-{uuid4()}"
-			documents = []
-			presigned_urls = []
-		else:
-			# Exchange token for EM audience
-			try:
-				em_token = exchange_token_for_audience(
-					access_token,
-					"EM",
-					x_api_key=x_api_key,
-				)
-			except HTTPException as e:
-				logger.error("Failed to exchange token for EM audience: %s", e.detail)
-				raise ValidationError("Failed to create contexts") from e
-			except Exception as e:
-				logger.error("Failed to exchange token for EM audience: %s", e, exc_info=True)
-				raise ValidationError("Failed to create contexts") from e
-
-		
-			# Construct EM ingestions endpoint
-			ingestions_endpoint = f"{em_api_url}/v1/ingestions"
-		
-			# Prepare headers for EM ingestions endpoint
-			headers = {
-				"Authorization": f"Bearer {em_token}",
-				"Classification-Context": "sop",
-				"Language": "en",
-				"Tenant-ID": em_tenant_id,
-			}
-			effective_api_key = em_api_key or (x_api_key or "").strip()
-			if effective_api_key:
-				headers["x-api-key"] = effective_api_key
-		
-			# Prepare multipart form data
-			files_form = []
-			for filename, file_content, content_type in all_files:
-				files_form.append(("files", (filename, file_content, content_type)))
-
-			form_data = {}
-			if em_project_id:
-				form_data["source_id"] = em_project_id
-
-			# Log outbound request (with redacted token)
-			redacted_headers = dict(headers)
-			if "Authorization" in redacted_headers:
-				redacted_headers["Authorization"] = "Bearer ***REDACTED***"
-			logger.info(
-				"EM ingestion request:\n%s",
-				_pretty_log(
-					{
-						"endpoint": ingestions_endpoint,
-						"headers": redacted_headers,
-						"files": [f[1][0] for f in files_form],
-						"contexts_count": len(contexts_data),
-						"source_id": em_project_id,
-					}
-				),
+		# Exchange token for EM audience
+		try:
+			em_token = exchange_token_for_audience(
+				access_token,
+				"EM",
+				x_api_key=x_api_key,
 			)
+		except HTTPException as e:
+			logger.error("Failed to exchange token for EM audience: %s", e.detail)
+			raise ValidationError("Failed to create contexts") from e
+		except Exception as e:
+			logger.error("Failed to exchange token for EM audience: %s", e, exc_info=True)
+			raise ValidationError("Failed to create contexts") from e
+		
+		# Get EM configuration
+		em_api_url = os.getenv("EM_API_URL", "").rstrip("/")
+		em_tenant_id = os.getenv("EM_TENANT_ID", "").strip()
+		em_api_key = os.getenv("EM_API_KEY", "").strip()
+		
+		if not em_api_url:
+			logger.error("EM_API_URL not configured")
+			raise ValidationError("Enterprise Memory API is not configured")
+		
+		# Construct EM ingestions endpoint
+		ingestions_endpoint = f"{em_api_url}/v1/ingestions"
+		
+		# Prepare headers for EM ingestions endpoint
+		headers = {
+			"Authorization": f"Bearer {em_token}",
+			"Classification-Context": "sop",
+			"Language": "en",
+			"Tenant-ID": em_tenant_id,
+		}
+		effective_api_key = em_api_key or (x_api_key or "").strip()
+		if effective_api_key:
+			headers["x-api-key"] = effective_api_key
+		
+		# Prepare multipart form data
+		files_form = []
+		for filename, file_content, content_type in all_files:
+			files_form.append(("files", (filename, file_content, content_type)))
 
-			try:
-				response = requests.post(
-					ingestions_endpoint,
-					files=files_form,
-					data=form_data,
-					headers=headers,
-					timeout=60,
-				)
-				response.raise_for_status()
-			except requests.exceptions.RequestException as e:
-				error_detail = str(e)
-				if hasattr(e, "response") and e.response is not None:
-					try:
-						error_detail = e.response.json()
-					except Exception:
-						error_detail = e.response.text
+		form_data = {}
+		if em_project_id:
+			form_data["source_id"] = em_project_id
+
+		# Log outbound request (with redacted token)
+		redacted_headers = dict(headers)
+		if "Authorization" in redacted_headers:
+			redacted_headers["Authorization"] = "Bearer ***REDACTED***"
+		logger.info(
+			"EM ingestion request:\n%s",
+			_pretty_log(
+				{
+					"endpoint": ingestions_endpoint,
+					"headers": redacted_headers,
+					"files": [f[1][0] for f in files_form],
+					"contexts_count": len(contexts_data),
+					"source_id": em_project_id,
+				}
+			),
+		)
+
+		try:
+			response = requests.post(
+				ingestions_endpoint,
+				files=files_form,
+				data=form_data,
+				headers=headers,
+				timeout=60,
+			)
+			response.raise_for_status()
+		except requests.exceptions.RequestException as e:
+			error_detail = str(e)
+			if hasattr(e, "response") and e.response is not None:
+				try:
+					error_detail = e.response.json()
+				except Exception:
+					error_detail = e.response.text
 			
-				logger.error("EM ingestions failed: %s", error_detail)
-				raise ValidationError("Failed to create contexts") from e
+			logger.error("EM ingestions failed: %s", error_detail)
+			raise ValidationError("Failed to create contexts") from e
 		
-			try:
-				em_response = response.json()
-			except ValueError as e:
-				logger.error("Failed to parse EM ingestions response: %s", e)
-				raise ValidationError("Invalid response from Enterprise Memory API") from e
+		try:
+			em_response = response.json()
+		except ValueError as e:
+			logger.error("Failed to parse EM ingestions response: %s", e)
+			raise ValidationError("Invalid response from Enterprise Memory API") from e
 		
-			logger.info(
-				"EM ingestion response:\n%s",
-				_pretty_log(
-					{
-						"ingestion_id": em_response.get("ingestion_id"),
-						"ingestion_status": em_response.get("ingestion_status"),
-						"tenant_id": em_response.get("tenant_id"),
-						"classification_context": em_response.get("classification_context"),
-						"total_documents": em_response.get("total_documents"),
-						"successful_uploads": em_response.get("successful_uploads"),
-						"failed_uploads": em_response.get("failed_uploads"),
-						"documents": [
-							{
-								"document_id": d.get("document_id"),
-								"filename": d.get("filename"),
-								"status": d.get("status"),
-								"minio_path": d.get("minio_path"),
-							}
-							for d in em_response.get("documents", [])
-						],
-					}
-				),
-			)
+		logger.info(
+			"EM ingestion response:\n%s",
+			_pretty_log(
+				{
+					"ingestion_id": em_response.get("ingestion_id"),
+					"ingestion_status": em_response.get("ingestion_status"),
+					"tenant_id": em_response.get("tenant_id"),
+					"classification_context": em_response.get("classification_context"),
+					"total_documents": em_response.get("total_documents"),
+					"successful_uploads": em_response.get("successful_uploads"),
+					"failed_uploads": em_response.get("failed_uploads"),
+					"documents": [
+						{
+							"document_id": d.get("document_id"),
+							"filename": d.get("filename"),
+							"status": d.get("status"),
+							"minio_path": d.get("minio_path"),
+						}
+						for d in em_response.get("documents", [])
+					],
+				}
+			),
+		)
 
-			ingestion_id = em_response.get("ingestion_id")
-			documents = em_response.get("documents", [])
-			if not isinstance(ingestion_id, str) or not ingestion_id.strip():
-				raise ValidationError("Enterprise Memory ingestion API returned an invalid ingestion_id")
-			if not isinstance(documents, list):
-				raise ValidationError("Enterprise Memory response documents must be an array")
-			presigned_urls = _extract_presigned_urls_from_em_documents(documents)
+		ingestion_id = em_response.get("ingestion_id")
+		documents = em_response.get("documents", [])
+		if not isinstance(ingestion_id, str) or not ingestion_id.strip():
+			raise ValidationError("Enterprise Memory ingestion API returned an invalid ingestion_id")
+		if not isinstance(documents, list):
+			raise ValidationError("Enterprise Memory response documents must be an array")
+		presigned_urls = _extract_presigned_urls_from_em_documents(documents)
 		
-			logger.info(
-				"EM ingestion accepted | ingestion_id=%s | document_count=%d",
-				ingestion_id,
-				len(documents),
-			)
-			logger.info(
-				"EM ingestion presigned URL count=%d",
-				len(presigned_urls),
-			)
+		logger.info(
+			"EM ingestion accepted | ingestion_id=%s | document_count=%d",
+			ingestion_id,
+			len(documents),
+		)
+		logger.info(
+			"EM ingestion presigned URL count=%d",
+			len(presigned_urls),
+		)
 
 		canvas_minio_paths = _upload_files_to_canvas_minio(
 			tenant_id=tenant_id,
@@ -726,17 +726,7 @@ def create_batch_contexts_with_files(
 			context_presigned_urls: list[str] = []
 			
 			for doc_idx in doc_indices:
-				if em_disabled:
-					# No EM documents — build attachment record from local upload info only
-					filename = all_files[doc_idx][0] if doc_idx < len(all_files) else ""
-					context_attachments.append({
-						"em_document_id": None,
-						"em_minio_path": None,
-						"canvas_filename": filename,
-						"canvas_minio_path": canvas_minio_paths.get(doc_idx),
-						"status": "local",
-					})
-				elif doc_idx < len(documents):
+				if doc_idx < len(documents):
 					doc = documents[doc_idx]
 					if not isinstance(doc, dict):
 						raise ValidationError(f"EM response documents[{doc_idx}] must be an object")
