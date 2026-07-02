@@ -1213,7 +1213,6 @@ const PromptLibrary: React.FC = () => {
     if (isCreatingSession) {
       return;
     }
-
     setIsCreatingSession(true);
     setErrorToast(null);
     try {
@@ -1249,6 +1248,7 @@ const PromptLibrary: React.FC = () => {
       }
 
       const response = await createChatSession();
+      console.log("response-------------------------------------", response);
       const navState = {
         sessionId: response.chat_id,
         initialMessage: prompt.prompt,

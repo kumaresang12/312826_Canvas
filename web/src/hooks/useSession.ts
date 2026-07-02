@@ -3387,20 +3387,26 @@ export const useSession = (
     cancelRequest,
   ]);
 
-  // Inject welcome message for template sessions on first load only.
-  // Module-level Set means it fires once per page load, not once ever.
+  // Inject welcome message for template sessions on every open.
+  // locationState carries it on first open; sessionStorage carries it on reopen.
+  // _welcomeShownThisLoad prevents double-fire within a single mount; cleared on unmount so reopen shows it again.
   useEffect(() => {
-    const welcomeMessage = locationState?.welcomeMessage;
     const chatId = session?.sessionId;
-    if (!welcomeMessage || status !== "ready" || !chatId) {
-      return;
+    if (status !== "ready" || !chatId) return;
+    if (!session?.chatType?.includes("template")) return;
+    if (_welcomeShownThisLoad.has(chatId)) return;
+
+    let welcomeMessage = locationState?.welcomeMessage;
+    if (!welcomeMessage) {
+      try { welcomeMessage = sessionStorage.getItem(`welcome_msg_${chatId}`) ?? undefined; } catch {}
     }
-    if (_welcomeShownThisLoad.has(chatId)) {
-      return;
-    }
+    if (!welcomeMessage) return;
+
+    try { sessionStorage.setItem(`welcome_msg_${chatId}`, welcomeMessage); } catch {}
     _welcomeShownThisLoad.add(chatId);
     addAssistantMessageOnly(welcomeMessage);
-  }, [status, session?.sessionId, locationState?.welcomeMessage, addAssistantMessageOnly]);
+    return () => { _welcomeShownThisLoad.delete(chatId); };
+  }, [status, session?.sessionId, locationState?.welcomeMessage, session?.chatType, addAssistantMessageOnly]);
 
   // Handler for metadata form submission
   const handleMetadataSubmit = useCallback((messageId: string) => {

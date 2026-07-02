@@ -1074,10 +1074,10 @@ def fire_task_unassigned(
 
 
 # ---------------------------------------------------------------------------
-# Template approval request notification
+# Shared: approver action request notification (approval + removal)
 # ---------------------------------------------------------------------------
 
-async def _notify_template_approval_requested(
+async def _notify_template_approver_action_requested(
     *,
     tenant_id: str,
     template_id: str,
@@ -1085,9 +1085,14 @@ async def _notify_template_approval_requested(
     approver_id: str,
     creator_id: str,
     creator_name: str,
-    project_id: str,
-    project_name: str,
     task_id: str,
+    title: str,
+    description: str,
+    detail_body: str,
+    notif_type: str,
+    action_label: str,
+    key_details: list,
+    tags: list[str],
     access_token: str | None = None,
 ) -> None:
     try:
@@ -1096,41 +1101,33 @@ async def _notify_template_approval_requested(
             if task_id
             else f"/canvas/templates/{template_id}"
         )
-
         notif = Notification(
-            title="Template approval requested",
-            description=f'{creator_name} requested approval for the public template "{template_name}".',
+            title=title,
+            description=description,
             priority=Priority.HIGH,
-            type="template_approval_requested",
+            type=notif_type,
             source_product=SourceProduct.CANVAS,
             org_id=tenant_id,
             org_name=tenant_id,
             recipient_user_id=approver_id,
             action_url=action_url,
-            action_label="Review template",
-            detail_body=(
-                f'{creator_name} submitted the journey template "{template_name}" '
-                f'under project "{project_name}" for public visibility approval. '
-                f"Please review and approve or reject it."
-            ),
-            key_details=[
-                kd for kd in [
-                    KeyDetail(label="Template", value=template_name),
-                    KeyDetail(label="Project", value=project_name),
-                    KeyDetail(label="Requested by", value=creator_name),
-                    KeyDetail(label="Task ID", value=task_id) if task_id else None,
-                ] if kd is not None
-            ],
+            action_label=action_label,
+            detail_body=detail_body,
+            key_details=[kd for kd in key_details if kd is not None],
             actor_name=creator_name,
             actor_id=creator_id,
             entity_id=template_id,
             entity_type="journey_template",
-            tags=["template", "approval", "requested"],
+            tags=tags,
         )
         await _publish([notif], access_token=access_token)
     except Exception:
-        logger.exception("Error building template_approval_requested notification")
+        logger.exception("Error building %s notification", notif_type)
 
+
+# ---------------------------------------------------------------------------
+# Template approval request notification (to approver)
+# ---------------------------------------------------------------------------
 
 def fire_template_approval_requested(
     *,
@@ -1152,64 +1149,132 @@ def fire_template_approval_requested(
         _get_user_name(creator_id, tenant_id) if creator_name == creator_id else creator_name
     )
     _fire(
-        _notify_template_approval_requested(
+        _notify_template_approver_action_requested(
             tenant_id=tenant_id,
             template_id=template_id,
             template_name=template_name,
             approver_id=approver_id,
             creator_id=creator_id,
             creator_name=resolved_creator_name,
-            project_id=project_id,
-            project_name=project_name,
             task_id=task_id,
+            title="Template approval requested",
+            description=f'{resolved_creator_name} requested approval for the public template "{template_name}".',
+            detail_body=(
+                f'{resolved_creator_name} submitted the journey template "{template_name}" '
+                f'under project "{project_name}" for public visibility approval. '
+                "Please review and approve or reject it."
+            ),
+            notif_type="template_approval_requested",
+            action_label="Review template",
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+                KeyDetail(label="Project", value=project_name),
+                KeyDetail(label="Requested by", value=resolved_creator_name),
+                KeyDetail(label="Task ID", value=task_id) if task_id else None,
+            ],
+            tags=["template", "approval", "requested"],
             access_token=access_token,
         )
     )
 
 
 # ---------------------------------------------------------------------------
-# Template approved notification (to creator)
+# Template removal request notification (to approver)
 # ---------------------------------------------------------------------------
 
-async def _notify_template_approved(
+def fire_template_removal_requested(
+    *,
+    tenant_id: str,
+    template_id: str,
+    template_name: str,
+    approver_id: str,
+    creator_id: str,
+    creator_name: str,
+    task_id: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a template_removal_requested notification to the approver."""
+    if not _is_enabled():
+        return
+    resolved_creator_name = (
+        _get_user_name(creator_id, tenant_id) if creator_name == creator_id else creator_name
+    )
+    _fire(
+        _notify_template_approver_action_requested(
+            tenant_id=tenant_id,
+            template_id=template_id,
+            template_name=template_name,
+            approver_id=approver_id,
+            creator_id=creator_id,
+            creator_name=resolved_creator_name,
+            task_id=task_id,
+            title="Template removal requested",
+            description=f'{resolved_creator_name} requested removal of the public template "{template_name}".',
+            detail_body=(
+                f'{resolved_creator_name} has requested that the journey template "{template_name}" '
+                "be removed from the public library. Please review and approve or deny the removal."
+            ),
+            notif_type="template_removal_requested",
+            action_label="Review removal request",
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+                KeyDetail(label="Requested by", value=resolved_creator_name),
+                KeyDetail(label="Task ID", value=task_id) if task_id else None,
+            ],
+            tags=["template", "removal", "requested"],
+            access_token=access_token,
+        )
+    )
+
+
+# ---------------------------------------------------------------------------
+# Shared: creator-facing template status change notification
+# ---------------------------------------------------------------------------
+
+async def _notify_template_creator_action(
     *,
     tenant_id: str,
     template_id: str,
     template_name: str,
     creator_id: str,
-    approver_name: str,
+    title: str,
+    description: str,
+    detail_body: str,
+    notif_type: str,
+    priority: Priority,
+    key_details: list,
+    tags: list[str],
+    actor_name: str | None = None,
     access_token: str | None = None,
 ) -> None:
     try:
         action_url = f"/canvas/templates/{template_id}"
         notif = Notification(
-            title="Template approved",
-            description=f'Your template "{template_name}" has been approved for public visibility.',
-            priority=Priority.HIGH,
-            type="template_approved",
+            title=title,
+            description=description,
+            priority=priority,
+            type=notif_type,
             source_product=SourceProduct.CANVAS,
             org_id=tenant_id,
             org_name=tenant_id,
             recipient_user_id=creator_id,
             action_url=action_url,
             action_label="View template",
-            detail_body=(
-                f'{approver_name} approved your journey template "{template_name}". '
-                "It is now publicly visible in the shared library."
-            ),
-            key_details=[
-                KeyDetail(label="Template", value=template_name),
-                KeyDetail(label="Approved by", value=approver_name),
-            ],
-            actor_name=approver_name,
+            detail_body=detail_body,
+            key_details=[kd for kd in key_details if kd is not None],
+            actor_name=actor_name,
             entity_id=template_id,
             entity_type="journey_template",
-            tags=["template", "approved"],
+            tags=tags,
         )
         await _publish([notif], access_token=access_token)
     except Exception:
-        logger.exception("Error building template_approved notification")
+        logger.exception("Error building %s notification", notif_type)
 
+
+# ---------------------------------------------------------------------------
+# Template creator notifications — all backed by _notify_template_creator_action
+# ---------------------------------------------------------------------------
 
 def fire_template_approved(
     *,
@@ -1224,67 +1289,30 @@ def fire_template_approved(
     """Schedule a template_approved notification to the template creator."""
     if not _is_enabled():
         return
-    resolved_approver_name = (
-        _get_user_name(approver_id, tenant_id)
-        if approver_name == approver_id
-        else approver_name
-    )
+    resolved = _get_user_name(approver_id, tenant_id) if approver_name == approver_id else approver_name
     _fire(
-        _notify_template_approved(
+        _notify_template_creator_action(
             tenant_id=tenant_id,
             template_id=template_id,
             template_name=template_name,
             creator_id=creator_id,
-            approver_name=resolved_approver_name,
+            title="Template approved",
+            description=f'Your template "{template_name}" has been approved for public visibility.',
+            detail_body=(
+                f'{resolved} approved your journey template "{template_name}". '
+                "It is now publicly visible in the shared library."
+            ),
+            notif_type="template_approved",
+            priority=Priority.HIGH,
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+                KeyDetail(label="Approved by", value=resolved),
+            ],
+            tags=["template", "approved"],
+            actor_name=resolved,
             access_token=access_token,
         )
     )
-
-
-# ---------------------------------------------------------------------------
-# Template rejected notification (to creator)
-# ---------------------------------------------------------------------------
-
-async def _notify_template_rejected(
-    *,
-    tenant_id: str,
-    template_id: str,
-    template_name: str,
-    creator_id: str,
-    approver_name: str,
-    comment: str,
-    access_token: str | None = None,
-) -> None:
-    try:
-        action_url = f"/canvas/templates/{template_id}"
-        notif = Notification(
-            title="Template rejected",
-            description=f'Your template "{template_name}" was not approved.',
-            priority=Priority.HIGH,
-            type="template_rejected",
-            source_product=SourceProduct.CANVAS,
-            org_id=tenant_id,
-            org_name=tenant_id,
-            recipient_user_id=creator_id,
-            action_url=action_url,
-            action_label="View template",
-            detail_body=(
-                f'{approver_name} rejected your journey template "{template_name}". '
-                f"Reason: {comment}"
-            ),
-            key_details=[
-                KeyDetail(label="Template", value=template_name),
-                KeyDetail(label="Rejected by", value=approver_name),
-                KeyDetail(label="Reason", value=comment),
-            ],
-            actor_name=approver_name,
-            entity_id=template_id,
-            entity_type="journey_template",
-            tags=["template", "rejected"],
-        )
-        await _publish([notif], access_token=access_token)
-    except Exception:
-        logger.exception("Error building template_rejected notification")
 
 
 def fire_template_rejected(
@@ -1301,59 +1329,31 @@ def fire_template_rejected(
     """Schedule a template_rejected notification to the template creator."""
     if not _is_enabled():
         return
-    resolved_approver_name = (
-        _get_user_name(approver_id, tenant_id)
-        if approver_name == approver_id
-        else approver_name
-    )
+    resolved = _get_user_name(approver_id, tenant_id) if approver_name == approver_id else approver_name
     _fire(
-        _notify_template_rejected(
+        _notify_template_creator_action(
             tenant_id=tenant_id,
             template_id=template_id,
             template_name=template_name,
             creator_id=creator_id,
-            approver_name=resolved_approver_name,
-            comment=comment,
+            title="Template rejected",
+            description=f'Your template "{template_name}" was not approved.',
+            detail_body=(
+                f'{resolved} rejected your journey template "{template_name}". '
+                f"Reason: {comment}"
+            ),
+            notif_type="template_rejected",
+            priority=Priority.HIGH,
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+                KeyDetail(label="Rejected by", value=resolved),
+                KeyDetail(label="Reason", value=comment),
+            ],
+            tags=["template", "rejected"],
+            actor_name=resolved,
             access_token=access_token,
         )
     )
-
-
-async def _notify_template_submitted(
-    *,
-    tenant_id: str,
-    template_id: str,
-    template_name: str,
-    creator_id: str,
-    access_token: str | None = None,
-) -> None:
-    try:
-        action_url = f"/canvas/templates/{template_id}"
-        notif = Notification(
-            title="Template Submitted",
-            description=f'Your template "{template_name}" has been submitted successfully for approval.',
-            priority=Priority.MEDIUM,
-            type="template_submitted",
-            source_product=SourceProduct.CANVAS,
-            org_id=tenant_id,
-            org_name=tenant_id,
-            recipient_user_id=creator_id,
-            action_url=action_url,
-            action_label="View template",
-            detail_body=(
-                f'Your journey template "{template_name}" has been submitted for public visibility approval. '
-                "It is now pending review and is available in My Templates."
-            ),
-            key_details=[
-                KeyDetail(label="Template", value=template_name),
-            ],
-            entity_id=template_id,
-            entity_type="journey_template",
-            tags=["template", "submitted"],
-        )
-        await _publish([notif], access_token=access_token)
-    except Exception:
-        logger.exception("Error building template_submitted notification")
 
 
 def fire_template_submitted(
@@ -1368,56 +1368,26 @@ def fire_template_submitted(
     if not _is_enabled():
         return
     _fire(
-        _notify_template_submitted(
+        _notify_template_creator_action(
             tenant_id=tenant_id,
             template_id=template_id,
             template_name=template_name,
             creator_id=creator_id,
+            title="Template Submitted",
+            description=f'Your template "{template_name}" has been submitted successfully for approval.',
+            detail_body=(
+                f'Your journey template "{template_name}" has been submitted for public visibility approval. '
+                "It is now pending review and is available in My Templates."
+            ),
+            notif_type="template_submitted",
+            priority=Priority.MEDIUM,
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+            ],
+            tags=["template", "submitted"],
             access_token=access_token,
         )
     )
-
-
-async def _notify_template_disabled(
-    *,
-    tenant_id: str,
-    template_id: str,
-    template_name: str,
-    creator_id: str,
-    approver_name: str,
-    reason: str,
-    access_token: str | None = None,
-) -> None:
-    try:
-        action_url = f"/canvas/templates/{template_id}"
-        notif = Notification(
-            title="Template disabled",
-            description=f'Your template "{template_name}" has been disabled.',
-            priority=Priority.HIGH,
-            type="template_disabled",
-            source_product=SourceProduct.CANVAS,
-            org_id=tenant_id,
-            org_name=tenant_id,
-            recipient_user_id=creator_id,
-            action_url=action_url,
-            action_label="View template",
-            detail_body=(
-                f'{approver_name} disabled your journey template "{template_name}". '
-                f"Reason: {reason}"
-            ),
-            key_details=[
-                KeyDetail(label="Template", value=template_name),
-                KeyDetail(label="Disabled by", value=approver_name),
-                KeyDetail(label="Reason", value=reason),
-            ],
-            actor_name=approver_name,
-            entity_id=template_id,
-            entity_type="journey_template",
-            tags=["template", "disabled"],
-        )
-        await _publish([notif], access_token=access_token)
-    except Exception:
-        logger.exception("Error building template_disabled notification")
 
 
 def fire_template_disabled(
@@ -1434,19 +1404,142 @@ def fire_template_disabled(
     """Schedule a template_disabled notification to the template creator."""
     if not _is_enabled():
         return
-    resolved_approver_name = (
-        _get_user_name(approver_id, tenant_id)
-        if approver_name == approver_id
-        else approver_name
-    )
+    resolved = _get_user_name(approver_id, tenant_id) if approver_name == approver_id else approver_name
     _fire(
-        _notify_template_disabled(
+        _notify_template_creator_action(
             tenant_id=tenant_id,
             template_id=template_id,
             template_name=template_name,
             creator_id=creator_id,
-            approver_name=resolved_approver_name,
-            reason=reason,
+            title="Template disabled",
+            description=f'Your template "{template_name}" has been disabled.',
+            detail_body=(
+                f'{resolved} disabled your journey template "{template_name}". '
+                f"Reason: {reason}"
+            ),
+            notif_type="template_disabled",
+            priority=Priority.HIGH,
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+                KeyDetail(label="Disabled by", value=resolved),
+                KeyDetail(label="Reason", value=reason),
+            ],
+            tags=["template", "disabled"],
+            actor_name=resolved,
+            access_token=access_token,
+        )
+    )
+
+
+def fire_template_removal_submitted(
+    *,
+    tenant_id: str,
+    template_id: str,
+    template_name: str,
+    creator_id: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a template_removal_submitted confirmation to the creator (AC7)."""
+    if not _is_enabled():
+        return
+    _fire(
+        _notify_template_creator_action(
+            tenant_id=tenant_id,
+            template_id=template_id,
+            template_name=template_name,
+            creator_id=creator_id,
+            title="Removal request submitted",
+            description=f'Your removal request for template "{template_name}" has been submitted.',
+            detail_body=(
+                f'Your request to remove the journey template "{template_name}" from the public library '
+                "has been submitted. It will remain accessible until an admin confirms the request."
+            ),
+            notif_type="template_removal_submitted",
+            priority=Priority.MEDIUM,
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+            ],
+            tags=["template", "removal", "submitted"],
+            access_token=access_token,
+        )
+    )
+
+
+def fire_template_removal_denied(
+    *,
+    tenant_id: str,
+    template_id: str,
+    template_name: str,
+    creator_id: str,
+    approver_id: str,
+    approver_name: str,
+    comment: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a template_removal_denied notification to the creator (AC10)."""
+    if not _is_enabled():
+        return
+    resolved = _get_user_name(approver_id, tenant_id) if approver_name == approver_id else approver_name
+    _fire(
+        _notify_template_creator_action(
+            tenant_id=tenant_id,
+            template_id=template_id,
+            template_name=template_name,
+            creator_id=creator_id,
+            title="Removal request denied",
+            description=f'Your removal request for template "{template_name}" was denied.',
+            detail_body=(
+                f'{resolved} denied your removal request for the journey template "{template_name}". '
+                f"The template remains published. Reason: {comment}"
+            ),
+            notif_type="template_removal_denied",
+            priority=Priority.HIGH,
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+                KeyDetail(label="Denied by", value=resolved),
+                KeyDetail(label="Reason", value=comment),
+            ],
+            tags=["template", "removal", "denied"],
+            actor_name=resolved,
+            access_token=access_token,
+        )
+    )
+
+
+def fire_template_reenabled(
+    *,
+    tenant_id: str,
+    template_id: str,
+    template_name: str,
+    creator_id: str,
+    approver_id: str,
+    approver_name: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a template_reenabled notification to the creator (AC13)."""
+    if not _is_enabled():
+        return
+    resolved = _get_user_name(approver_id, tenant_id) if approver_name == approver_id else approver_name
+    _fire(
+        _notify_template_creator_action(
+            tenant_id=tenant_id,
+            template_id=template_id,
+            template_name=template_name,
+            creator_id=creator_id,
+            title="Template re-enabled",
+            description=f'Your template "{template_name}" has been re-enabled and is publicly visible.',
+            detail_body=(
+                f'{resolved} re-enabled your journey template "{template_name}". '
+                "It is now publicly visible in the shared library."
+            ),
+            notif_type="template_reenabled",
+            priority=Priority.HIGH,
+            key_details=[
+                KeyDetail(label="Template", value=template_name),
+                KeyDetail(label="Re-enabled by", value=resolved),
+            ],
+            tags=["template", "reenabled"],
+            actor_name=resolved,
             access_token=access_token,
         )
     )

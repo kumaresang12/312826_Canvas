@@ -178,7 +178,11 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     e.stopPropagation();
     if (isUnread) markAsRead(notification.id);
     closePanel();
-    if (notification.type === 'template_approval_requested') {
+    const approverNotifTypes = new Set([
+      'template_approval_requested',
+      'template_removal_requested',
+    ]);
+    if (approverNotifTypes.has(notification.type)) {
       navigate(ROUTE_PATHS.WORKLIST);
     } else {
       navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);

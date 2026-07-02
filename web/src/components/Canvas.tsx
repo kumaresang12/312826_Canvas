@@ -128,6 +128,8 @@ interface CanvasProps {
   isTemplatePreview?: boolean;
   /** Template name to display in the canvas heading and tab title during template preview */
   templateName?: string;
+  templateStatus: string; // from chat session API "template_status" field
+  templateId: string; // from chat session API "template_id" field
 }
 
 /**
@@ -288,6 +290,8 @@ const Canvas: React.FC<CanvasProps> = ({
   onActiveTabChange,
   isTemplatePreview = false,
   templateName,
+  templateStatus,
+  templateId,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
@@ -4122,6 +4126,8 @@ const Canvas: React.FC<CanvasProps> = ({
                             chatSessionId={activeChatSessionId}
                             projectId={sessionProjectId}
                             onShowNotificationToast={setJourneySaveToast}
+                            templateStatus={templateStatus}
+                            currTemplateId={templateId}
                           />
                         ) : isHierarchicalLoading ? (
                           <div className="flex min-h-0 flex-1">
