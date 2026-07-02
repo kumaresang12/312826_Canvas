@@ -1871,6 +1871,9 @@ async def stream_reconnect_with_lifecycle(
         # Persist step outputs identical to the execute path, but only when no
         # visualization exists yet (prevents duplicate visualization rows).
         "save_visualization_for_step": functools.partial(reconnect_save_viz_if_missing, canvas_journey_id),
+        # Deferred post-journey content (e.g. the Generate PPT button) is logged
+        # via reconnect_log_if_missing (idempotent) so it is persisted even when
+        # the original execute stream was interrupted before journey_run_completed.
     }
 
     # --- TOKEN EXCHANGE FOR IH ---
@@ -1905,6 +1908,23 @@ async def stream_reconnect_with_lifecycle(
         _stream_state["stream_started"] = True
     except Exception:
         logger.debug("Failed to yield stream_start for reconnect")
+
+    # Emit a logger event so the frontend (and logs) can confirm which IH endpoint
+    # path this reconnect stream was routed to. The full ih_url (host + path) is
+    # intentionally omitted to avoid leaking internal infrastructure addresses to
+    # the browser; endpoint_path carries sufficient routing context.
+    try:
+        yield "data: " + json.dumps({
+            "type": "logger",
+            "metadata": {
+                "event": "reconnect_routed",
+                "endpoint_path": endpoint_path,
+                "reconnect_mode": reconnect_mode,
+                "workflow_id": workflow_id,
+            },
+        }) + "\n\n"
+    except Exception:
+        logger.debug("Failed to yield reconnect_routed logger event")
 
     try:
         timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
