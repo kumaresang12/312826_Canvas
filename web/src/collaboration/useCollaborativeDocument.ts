@@ -119,7 +119,7 @@ export function useCollaborativeDocument(
       return;
     }
 
-    getMarkdownVisualizationByStepId(docId)
+    getMarkdownVisualizationByStepId(docId, journeyId ?? '')
       .then((doc) => {
         const resolvedDoc = extractDocumentState(doc);
         if (!resolvedDoc) {
@@ -150,7 +150,7 @@ export function useCollaborativeDocument(
         initialLoadRef.current = false;
       }
     };
-  }, [docId, getMarkdownVisualizationByStepId, initialContent]);
+  }, [docId, journeyId, getMarkdownVisualizationByStepId, initialContent]);
 
   // ── Manual save to backend ────────────────────────────────────────────────
   const save = useCallback(async (contentOverride?: string, docStateOverride?: string) => {
@@ -221,7 +221,7 @@ export function useCollaborativeDocument(
 
   const peekLatestPersistedState = useCallback(async (): Promise<{ content: string; version: number } | null> => {
     try {
-      const doc = await getMarkdownVisualizationByStepId(docId);
+      const doc = await getMarkdownVisualizationByStepId(docId, journeyId ?? '');
       const resolvedDoc = extractDocumentState(doc);
       return {
         content: resolvedDoc?.content ?? initialContent,
@@ -231,7 +231,7 @@ export function useCollaborativeDocument(
       console.error('Failed to read latest persisted document:', error);
       return null;
     }
-  }, [docId, getMarkdownVisualizationByStepId, initialContent]);
+  }, [docId, journeyId, getMarkdownVisualizationByStepId, initialContent]);
 
   const refreshFromBackend = useCallback(async (): Promise<string | null> => {
     const latest = await peekLatestPersistedState();

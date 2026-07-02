@@ -4801,14 +4801,14 @@ export function useGetVisualizationByStepId(preferredType: string = "html") {
   const { user } = useAuth();
 
   return useCallback(
-    async (stepId: string): Promise<VisualizationApiResponse> => {
+    async (stepId: string, journeyId: string): Promise<VisualizationApiResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
       }
 
       const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journey/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
@@ -4840,30 +4840,29 @@ export function useGetVisualizationByStepId(preferredType: string = "html") {
 }
 
 /**
- * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
+ * Fetch the markdown visualization for a step.
+ * GET /v1/journey/{journey_id}/visualization/{step_id}
  *
- * The backend endpoint returns a wrapper response containing the latest visualization
- * for each type (html, markdown, etc.) for the given step_id.
- * This hook extracts and returns only the Markdown visualization from the list.
- *
- * Authorization: The step_id must belong to the authenticated user's tenant
- * (enforced on the backend via ConversationHistory join).
- *
- * Use this when the stream emit contains step_uuid; the returned visualization
- * may include journey_id to load the full journey context if needed.
- *
+ * Authorization: enforced on the backend — caller must be the journey owner or an
+ * accepted collaborator for the step.
  */
 export function useGetMarkdownVisualizationByStepId() {
   const { user } = useAuth();
 
   return useCallback(
-    async (stepId: string): Promise<VisualizationApiResponse> => {
+    async (stepId: string, journeyId: string): Promise<VisualizationApiResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
       const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journey/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
             Accept: "application/json",
+            Authorization: `Bearer ${token}`,
           },
         },
       );
@@ -4906,19 +4905,29 @@ export function useGetMarkdownVisualizationByStepId() {
 
 /**
  * Fetch ALL visualization types for a step in one call.
+ * GET /v1/journey/{journey_id}/visualization/{step_id}
+ *
  * Returns the raw VisualizationListApiResponse so callers can check which
  * visualization types are present (e.g. both "markdown" and "source-code"
  * for reverse-engineering steps).
  */
 export function useGetAllVisualizationsByStepId() {
+  const { user } = useAuth();
+
   return useCallback(
-    async (stepId: string): Promise<VisualizationListApiResponse> => {
+    async (stepId: string, journeyId: string): Promise<VisualizationListApiResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
       const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journey/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
             Accept: "application/json",
+            Authorization: `Bearer ${token}`,
           },
         },
       );
@@ -4944,7 +4953,7 @@ export function useGetAllVisualizationsByStepId() {
       }
       return { visualizations: [data as VisualizationApiResponse] };
     },
-    [],
+    [user],
   );
 }
 
@@ -5415,38 +5424,43 @@ export function useCreateSession() {
 // AGENT PREVIEW API
 // ============================================================================
 
-/** Agent preview response â€“ same shape as VisualizationApiResponse for GET /v1/visualization/{step_id} */
+/** Agent preview response — same shape as VisualizationApiResponse for GET /v1/journey/{journey_id}/visualization/{step_id} */
 export type AgentPreviewResponse = VisualizationApiResponse;
 
 /**
- * Get agent preview HTML using the visualization endpoint GET /v1/visualization/{step_id}.
+ * Get agent preview HTML using GET /v1/journey/{journey_id}/visualization/{step_id}.
  * Returns the full response with data.visualization_output or data.html for the Preview component.
  */
 export function useGetAgentPreview() {
   const getVisualizationByStepId = useGetVisualizationByStepId();
 
-  return async (stepId?: string): Promise<AgentPreviewResponse> => {
+  return async (stepId?: string, journeyId?: string): Promise<AgentPreviewResponse> => {
     if (!stepId) {
       throw new Error("stepId is required to fetch visualization");
     }
-    return getVisualizationByStepId(stepId);
+    if (!journeyId) {
+      throw new Error("journeyId is required to fetch visualization");
+    }
+    return getVisualizationByStepId(stepId, journeyId);
   };
 }
 
 /**
- * Get agent preview Markdown using the visualization endpoint GET /v1/visualization/{step_id}.
+ * Get agent preview Markdown using GET /v1/journey/{journey_id}/visualization/{step_id}.
  * Returns the full response with data.visualization_output or data.markdown for the Preview component.
  */
 export function useGetAgentPreviewInMarkdown() {
   const getMarkdownVisualizationByStepId =
     useGetMarkdownVisualizationByStepId();
 
-  return async (stepId?: string): Promise<AgentPreviewResponse> => {
-    // console.log('useGetAgentPreviewInMarkdown called with stepId:', stepId);
+  return async (stepId?: string, journeyId?: string): Promise<AgentPreviewResponse> => {
     if (!stepId) {
       throw new Error("stepId is required to fetch visualization");
     }
-    return getMarkdownVisualizationByStepId(stepId);
+    if (!journeyId) {
+      throw new Error("journeyId is required to fetch visualization");
+    }
+    return getMarkdownVisualizationByStepId(stepId, journeyId);
   };
 }
 
