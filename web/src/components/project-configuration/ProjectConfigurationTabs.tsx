@@ -1886,7 +1886,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         </div>
       </div>
       {saveError && (
-        <div className="px-4 py-2 text-xs text-[var(--color-danger)] border-b border-[var(--color-border-default)]">
+        <div className="px-4 py-2 text-xs text-[var(--color-danger)] border-b border-[var(--color-border-default)] whitespace-pre-line">
           {saveError}
         </div>
       )}

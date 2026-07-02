@@ -1918,14 +1918,19 @@ export function useCreateBatchContexts() {
         try {
           const errorData = await response.json();
           const raw = errorData.detail ?? errorData.message ?? null;
-          errorMessage =
-            typeof raw === "string"
-              ? raw
-              : raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).message === "string"
-              ? (raw as Record<string, unknown>).message as string
-              : raw != null
-              ? JSON.stringify(raw)
-              : errorMessage;
+          if (typeof raw === "string") {
+            errorMessage = raw;
+          } else if (raw && typeof raw === "object") {
+            const detail = raw as Record<string, unknown>;
+            const msg = typeof detail.message === "string" ? detail.message : null;
+            const reason = typeof detail.reason === "string" ? detail.reason : null;
+            errorMessage = msg ?? JSON.stringify(raw);
+            if (reason) {
+              errorMessage += `\nReason: ${reason}`;
+            }
+          } else if (raw != null) {
+            errorMessage = JSON.stringify(raw);
+          }
         } catch {
           errorMessage = response.statusText || errorMessage;
         }
