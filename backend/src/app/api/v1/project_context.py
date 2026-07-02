@@ -36,7 +36,10 @@ from app.services.project_context_service import (
 	generate_chat_history_transcript,
 )
 from app.services.audit_service import emit_audit_event
-from app.services.guardrails import check_documents_batch as guardrails_check_documents_batch
+from app.services.guardrails import (
+	check_documents_batch as guardrails_check_documents_batch,
+	check_prompt as guardrails_check_prompt,
+)
 from app.utils.file_validation import (
 	read_upload_file_bytes,
 	resolve_content_type_for_validation,
@@ -332,6 +335,30 @@ async def create_batch_contexts(
 				status_code=status.HTTP_401_UNAUTHORIZED,
 				detail="Missing authorization credentials",
 			)
+
+		# Guardrails check — scan context names and descriptions for injection
+		text_fields = " | ".join(
+			f"{ctx_data.get('name', '')} {ctx_data.get('desc', '')}".strip()
+			for ctx_data in contexts_data
+			if isinstance(ctx_data, dict)
+		).strip()
+		if text_fields:
+			text_decision = await guardrails_check_prompt(
+				message=text_fields,
+				access_token=access_token,
+				session_id=str(project_uuid),
+				chat_id=str(project_uuid),
+				workflow_context=f"project_id={project_uuid}",
+			)
+			if text_decision.block:
+				raise HTTPException(
+					status_code=status.HTTP_400_BAD_REQUEST,
+					detail={
+						"code": "policy_reject",
+						"message": text_decision.message or "Context text was blocked by policy.",
+						"reason": text_decision.reason,
+					},
+				)
 
 		# Guardrails check — scan all uploaded files before ingestion
 		if file_contents:
@@ -882,6 +909,31 @@ async def edit_context(
             raise ValidationError("Duplicate filenames detected in uploaded files")
 
         access_token = _require_access_token(credentials)
+
+        # Guardrails check — scan context title and description for injection
+        text_fields = " | ".join(
+            filter(None, [
+                (context_title or "").strip(),
+                (context_description or "").strip(),
+            ])
+        )
+        if text_fields:
+            text_decision = await guardrails_check_prompt(
+                message=text_fields,
+                access_token=access_token,
+                session_id=str(project_uuid),
+                chat_id=str(project_uuid),
+                workflow_context=f"project_id={project_uuid}",
+            )
+            if text_decision.block:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={
+                        "code": "policy_reject",
+                        "message": text_decision.message or "Context text was blocked by policy.",
+                        "reason": text_decision.reason,
+                    },
+                )
 
         # Guardrails check — scan newly uploaded files before ingestion
         if file_contents:
