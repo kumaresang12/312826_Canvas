@@ -618,13 +618,12 @@ describe('framework wiring', () => {
   it('ThemeProvider imports the design-token stylesheet', () => {
     // Consumer apps get tokens + reset automatically by rendering <ThemeProvider>.
     const theme = readFileSync(join(ROOT, 'packages/ui/src/theme/index.tsx'), 'utf8');
-    expect(theme).toMatch(/import ['"]\.\.\/styles\.css['"]/);
+    expect(theme).toMatch(/import ['"]\.\.\/styles\/globals\.css['"]/);
   });
 
-  it('ui styles.css defines design tokens and a base reset', () => {
-    const css = readFileSync(join(ROOT, 'packages/ui/src/styles.css'), 'utf8');
-    expect(css).toContain('--riai-primary');
-    expect(css).toContain('--riai-surface');
-    expect(css).toContain('box-sizing'); // reset present
+  it('ui styles/globals.css wires the design system layers', () => {
+    const css = readFileSync(join(ROOT, 'packages/ui/src/styles/globals.css'), 'utf8');
+    expect(css).toContain('@import "tailwindcss"'); // Tailwind v4 base
+    expect(css).toContain('./base/semantic-light.css'); // semantic token layer
   });
 });
