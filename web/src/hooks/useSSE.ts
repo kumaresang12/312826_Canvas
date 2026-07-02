@@ -15,7 +15,8 @@ export interface SSEMessage {
     | 'upload_complete'
     | 'mcp-ui'
     | 'hitl-mcp-ui'
-    | 'link';
+    | 'link'
+    | 'guardrails_partial_block';
   content?: string;
   error?: string;
   file_name?: string;

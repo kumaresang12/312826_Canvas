@@ -629,6 +629,7 @@ interface ChatPanelProps {
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
   clearUploadStreaming?: () => void;
   onFailUploadStream?: () => void;
+  onDiscardUploadStream?: () => void;
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
@@ -672,6 +673,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   processSSEMessage,
   clearUploadStreaming,
   onFailUploadStream,
+  onDiscardUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
   onAddAssistantMessageOnly,
@@ -841,6 +843,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (!chatSessionId) return;
     setChatInputDraft(chatSessionId, inputText);
   }, [chatSessionId, inputText, setChatInputDraft]);
+
+  // Listen for guardrails confirmation events dispatched by the sessionUpload path
+  // (initial-load uploads that go through useSession.ts rather than ChatPanel's own uploadFiles).
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<GuardrailsUploadConfirmationDetail>).detail;
+      if (detail) setGuardrailsConfirmation(detail);
+    };
+    window.addEventListener(GUARDRAILS_UPLOAD_CONFIRMATION_EVENT, handler);
+    return () => window.removeEventListener(GUARDRAILS_UPLOAD_CONFIRMATION_EVENT, handler);
+  }, []);
 
   useEffect(() => {
     const nextAgent = initialAgent?.trim() || "Agent";
@@ -1718,7 +1731,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [isChatMessageSendBlocked]);
 
   const uploadFiles = useCallback(
-    async (files: File[], message?: string) => {
+    async (
+      files: File[],
+      message?: string,
+      confirmations?: { guardrailsConfirmed?: boolean; confidentialConfirmed?: boolean },
+    ) => {
       if (files.length === 0) return;
       if (!chatSessionId || !processSSEMessage) {
         throw new Error(
@@ -1736,6 +1753,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (isAskModeSelected) params.set("ask_mode", "true");
       if (message) params.set("message", message);
       params.set("model", selectedModel);
+      if (confirmations?.guardrailsConfirmed) params.set("guardrails_confirmed", "true");
+      if (confirmations?.confidentialConfirmed) params.set("confidential_confirmed", "true");
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await authFetch(url, {
         method: "POST",
@@ -1749,6 +1768,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 code?: string;
                 confirmation_type?: string;
                 message?: string;
+                confirmation_message?: string;
+                reason?: string;
                 soft_blocked_files?: string[];
                 hard_blocked_files?: string[];
                 allowed_files?: string[];
@@ -1762,6 +1783,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               confirmationCode: detail.code ?? "batch_confirmation_required",
               confirmationType: detail.confirmation_type ?? "batch_mixed",
               message: detail.message ?? "Some documents require confirmation before uploading.",
+              confirmationMessage: detail.confirmation_message,
+              reason: detail.reason,
               softBlockedFiles: detail.soft_blocked_files ?? [],
               hardBlockedFiles: detail.hard_blocked_files ?? [],
               allowedFiles: detail.allowed_files ?? [],
@@ -3142,6 +3165,75 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 </span>
               </div>
             )}
+            {/* Guardrails confirmation card — shown inline in the chat stream on 409 */}
+            {guardrailsConfirmation && (
+              <div className="app-chat__message app-chat__message--assistant">
+                <div style={{
+                  background: "var(--color-bg-elevated, #fff)",
+                  border: "1px solid var(--color-border-default, #e5e7eb)",
+                  borderRadius: 12,
+                  padding: "16px 20px",
+                  maxWidth: 420,
+                }}>
+                  <p style={{ fontSize: 14, lineHeight: 1.5, marginBottom: guardrailsConfirmation.reason ? 8 : 16, color: "var(--color-text-primary, #111)" }}>
+                    {guardrailsConfirmation.confirmationMessage ?? guardrailsConfirmation.message}
+                  </p>
+                  {guardrailsConfirmation.reason && (
+                    <p style={{ fontSize: 13, color: "var(--color-text-secondary, #555)", marginBottom: 16, lineHeight: 1.4 }}>
+                      Reason: {guardrailsConfirmation.reason}
+                    </p>
+                  )}
+                  {guardrailsConfirmation.hardBlockedFiles.length > 0 && (
+                    <p style={{ fontSize: 12, color: "var(--color-error, #c00)", marginBottom: 8 }}>
+                      Blocked (will be excluded): {guardrailsConfirmation.hardBlockedFiles.join(", ")}
+                    </p>
+                  )}
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <button
+                      onClick={async () => {
+                        const conf = guardrailsConfirmation;
+                        setGuardrailsConfirmation(null);
+                        if (!chatSessionId) return;
+                        // Discard the orphaned streaming bubble from the first (rejected) attempt,
+                        // then add fresh messages and re-upload with confirmation flags.
+                        onDiscardUploadStream?.();
+                        onAddFileUploadMessages?.(conf.files, conf.originalMessage || undefined);
+                        onStartUploadStream?.();
+                        try {
+                          await uploadFiles(conf.files, conf.originalMessage || undefined, {
+                            guardrailsConfirmed: true,
+                            confidentialConfirmed: true,
+                          });
+                        } catch (err) {
+                          console.error("Confirmed upload failed", err);
+                          onFailUploadStream?.();
+                        } finally {
+                          clearUploadStreaming?.();
+                        }
+                      }}
+                      style={{
+                        width: "100%", padding: "10px 16px", borderRadius: 8,
+                        background: "#1a3352", color: "#fff",
+                        border: "none", cursor: "pointer", fontWeight: 600, fontSize: 14,
+                      }}
+                    >
+                      {guardrailsConfirmation.canProceedPartially ? "Proceed with allowed files" : "Yes, proceed"}
+                    </button>
+                    <button
+                      onClick={() => setGuardrailsConfirmation(null)}
+                      style={{
+                        width: "100%", padding: "10px 16px", borderRadius: 8,
+                        background: "transparent", color: "var(--color-text-primary, #111)",
+                        border: "none", cursor: "pointer", fontWeight: 500, fontSize: 14,
+                        textAlign: "center",
+                      }}
+                    >
+                      No, stay here
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
             {/* Scroll anchor for auto-scroll */}
             <div ref={messagesEndRef} />
           </>
@@ -3324,56 +3416,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           variant={copyToast.variant}
           onClose={() => setCopyToast(null)}
         />
-      )}
-      {guardrailsConfirmation && (
-        <div className="guardrails-confirmation-overlay" style={{
-          position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)",
-          display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000,
-        }}>
-          <div style={{
-            background: "var(--color-surface, #fff)", borderRadius: 8, padding: 24,
-            maxWidth: 480, width: "90%", boxShadow: "0 4px 24px rgba(0,0,0,0.18)",
-          }}>
-            <p style={{ fontWeight: 600, marginBottom: 8 }}>Document Confirmation Required</p>
-            <p style={{ marginBottom: 12, fontSize: 14 }}>{guardrailsConfirmation.message}</p>
-            {guardrailsConfirmation.hardBlockedFiles.length > 0 && (
-              <p style={{ fontSize: 12, color: "var(--color-error, #c00)", marginBottom: 8 }}>
-                Blocked (will be excluded): {guardrailsConfirmation.hardBlockedFiles.join(", ")}
-              </p>
-            )}
-            {guardrailsConfirmation.softBlockedFiles.length > 0 && (
-              <p style={{ fontSize: 12, marginBottom: 12 }}>
-                Requires confirmation: {guardrailsConfirmation.softBlockedFiles.join(", ")}
-              </p>
-            )}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <button onClick={() => setGuardrailsConfirmation(null)}
-                style={{ padding: "6px 16px", borderRadius: 4, border: "1px solid #ccc", cursor: "pointer" }}>
-                Cancel
-              </button>
-              <button onClick={async () => {
-                const conf = guardrailsConfirmation;
-                setGuardrailsConfirmation(null);
-                if (!chatSessionId) return;
-                onAddFileUploadMessages?.(conf.files);
-                onStartUploadStream?.();
-                try {
-                  await uploadFiles(
-                    conf.files,
-                    conf.originalMessage || undefined,
-                  );
-                } catch (err) {
-                  console.error("Confirmed upload failed", err);
-                  onFailUploadStream?.();
-                } finally {
-                  clearUploadStreaming?.();
-                }
-              }} style={{ padding: "6px 16px", borderRadius: 4, background: "var(--color-primary, #0057a8)", color: "#fff", border: "none", cursor: "pointer" }}>
-                {guardrailsConfirmation.canProceedPartially ? "Proceed with allowed files" : "Confirm"}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </aside>
   );

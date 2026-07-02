@@ -1,6 +1,8 @@
 """Artifact upload endpoints."""
 
+import json
 import logging
+from typing import AsyncGenerator
 from uuid import UUID
 
 from fastapi import (
@@ -46,6 +48,18 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 security = HTTPBearer(auto_error=False)
+
+
+async def _prepend_partial_block_event(
+    inner: AsyncGenerator[str, None],
+    blocked_files: list[dict],
+) -> AsyncGenerator[str, None]:
+    """Yield a guardrails_partial_block SSE event before the main stream."""
+    if blocked_files:
+        payload = json.dumps({"type": "guardrails_partial_block", "blocked_files": blocked_files})
+        yield f"data: {payload}\n\n"
+    async for chunk in inner:
+        yield chunk
 
 
 def _format_rule_category(rule: str | None) -> str:
@@ -341,12 +355,16 @@ async def upload_document(
 
         # Phase 3 — handle aggregate decision
         if batch_decision.requires_user_confirmation:
+            # Include per-document confirmation_message and reason for richer UI.
+            first_soft = batch_decision.soft_blocked_documents[0] if batch_decision.soft_blocked_documents else None
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail={
                     "code": f"{batch_decision.confirmation_type}_required",
                     "confirmation_type": batch_decision.confirmation_type,
                     "message": batch_decision.message,
+                    "confirmation_message": first_soft.confirmation_message if first_soft else None,
+                    "reason": first_soft.reason if first_soft else None,
                     "soft_blocked_files": [d.file_name for d in batch_decision.soft_blocked_documents],
                     "hard_blocked_files": [d.file_name for d in batch_decision.hard_blocked_documents],
                     "allowed_files": batch_decision.allowed_documents,
@@ -378,6 +396,13 @@ async def upload_document(
             if filename in allowed_set:
                 prepared_files.append((file_bytes, filename, content_type))
                 filenames.append(filename)
+
+        # Collect partially blocked files for UI notification.
+        # request_allowed=True with hard_blocked_documents means partial processing.
+        partially_blocked_files = [
+            {"file_name": d.file_name, "reason": d.reason}
+            for d in batch_decision.hard_blocked_documents
+        ] if batch_decision.hard_blocked_documents and batch_decision.request_allowed else []
 
         # Apply prompt guardrails to the optional message attached to upload.
         # This keeps upload-with-text behavior consistent across Ask and Agent modes.
@@ -512,20 +537,21 @@ async def upload_document(
                 {"context_reset": True},
             )
 
+        inner_stream = artifact_service.upload_documents(
+            access_token=credentials.credentials,
+            files=prepared_files,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=str(project_id) if project_id else None,
+            chat_id=str(chat_id),
+            message=message or "",
+            ask_mode=ask_mode,
+            reset_context=bool(guardrails_confirmed and reset_context),
+            model=model,
+            prompt_message_id=prompt_message_id,
+        )
         return StreamingResponse(
-            artifact_service.upload_documents(
-                access_token=credentials.credentials,
-                files=prepared_files,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                project_id=str(project_id) if project_id else None,
-                chat_id=str(chat_id),
-                message=message or "",
-                ask_mode=ask_mode,
-                reset_context=bool(guardrails_confirmed and reset_context),
-                model=model,
-                prompt_message_id=prompt_message_id,
-            ),
+            _prepend_partial_block_event(inner_stream, partially_blocked_files),
             media_type="text/event-stream",
         )
 

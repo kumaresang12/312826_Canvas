@@ -19,6 +19,10 @@ export interface GuardrailsUploadConfirmationDetail {
   confirmationCode: string;
   confirmationType: string;
   message: string;
+  /** Per-document confirmation message from the guardrails classifier (more specific than `message`) */
+  confirmationMessage?: string;
+  /** Per-document reason from the guardrails classifier (e.g. which confidentiality marker was found) */
+  reason?: string;
   softBlockedFiles: string[];
   hardBlockedFiles: string[];
   allowedFiles: string[];
@@ -78,6 +82,8 @@ export interface SessionUploadActions {
     },
   ) => Promise<void>;
   failUploadStream: () => void;
+  /** Silently remove the empty streaming bubble after a 409 (no "File upload failed." text). */
+  discardUploadStreamingBubble: () => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
 }
 
@@ -214,13 +220,18 @@ export function createSessionUploadActions(
 
     if (!res.ok) {
       if (res.status === 409) {
-        // Guardrails batch confirmation required
+        // Guardrails batch confirmation required — dispatch the window event so
+        // ChatPanel can render the confirmation card, then throw a typed error so
+        // useSession.ts's catch block calls discardUploadStreamingBubble() instead
+        // of failUploadStream() (which would show "File upload failed.").
         try {
           const body = await res.clone().json() as {
             detail?: {
               code?: string;
               confirmation_type?: string;
               message?: string;
+              confirmation_message?: string;
+              reason?: string;
               soft_blocked_files?: string[];
               hard_blocked_files?: string[];
               allowed_files?: string[];
@@ -238,6 +249,8 @@ export function createSessionUploadActions(
                   confirmationCode: detail.code ?? "batch_confirmation_required",
                   confirmationType: detail.confirmation_type ?? "batch_mixed",
                   message: detail.message ?? "Some documents require confirmation before uploading.",
+                  confirmationMessage: detail.confirmation_message,
+                  reason: detail.reason,
                   softBlockedFiles: detail.soft_blocked_files ?? [],
                   hardBlockedFiles: detail.hard_blocked_files ?? [],
                   allowedFiles: detail.allowed_files ?? [],
@@ -249,10 +262,16 @@ export function createSessionUploadActions(
               },
             ),
           );
-          failUploadStream();
-          return;
-        } catch {
-          // fall through to generic error
+          const confirmErr = Object.assign(
+            new Error("Guardrails confirmation required"),
+            { isGuardrailsConfirmation: true },
+          );
+          throw confirmErr;
+        } catch (innerErr) {
+          // Re-throw our typed error; swallow JSON parse failures (fall through to 400 handler)
+          if ((innerErr as { isGuardrailsConfirmation?: boolean })?.isGuardrailsConfirmation) {
+            throw innerErr;
+          }
         }
       }
       if (res.status === 400) {
@@ -302,12 +321,81 @@ export function createSessionUploadActions(
         try {
           const jsonStr = line.slice(6);
           const data = JSON.parse(jsonStr) as SSEMessage;
+          if (data.type === "guardrails_partial_block") {
+            const payload = data as unknown as { blocked_files?: Array<{ file_name: string; reason?: string }> };
+            const blockedFiles = payload.blocked_files ?? [];
+            if (blockedFiles.length > 0) {
+              const fileList = blockedFiles
+                .map((f) => `• **${f.file_name}**${f.reason ? ` — ${f.reason}` : ""}`)
+                .join("\n");
+              const warningText =
+                `⚠️ The following file(s) were blocked by policy and not uploaded:\n${fileList}\n\n` +
+                "The allowed file(s) have been processed normally.";
+              setSession((prev) => {
+                if (!prev) return prev;
+                const streamingId = streamingMessageIdRef.current;
+                const idx = streamingId
+                  ? prev.messages.findIndex((m) => m.id === streamingId)
+                  : -1;
+                const warningMessage: ChatMessage = {
+                  id: `guardrails-partial-block-${Date.now()}`,
+                  role: "assistant",
+                  content: warningText,
+                  timestamp: new Date(),
+                  isStreaming: false,
+                  isFinal: true,
+                };
+                const updated = [...prev.messages];
+                if (idx !== -1) {
+                  updated.splice(idx, 0, warningMessage);
+                } else {
+                  updated.push(warningMessage);
+                }
+                return { ...prev, messages: updated };
+              });
+            }
+            continue;
+          }
           processSSEMessageRef.current(data);
         } catch {
           // skip parse errors
         }
       }
     }
+  }
+
+  function discardUploadStreamingBubble(): void {
+    setActiveStreams((prev) => Math.max(0, prev - 1));
+    const messageId = streamingMessageIdRef.current;
+    streamingMessageIdRef.current = null;
+    setIsUploadStreaming(false);
+    setSession((prev) => {
+      if (!prev) return prev;
+      const updated = [...prev.messages];
+      // Clear uploading badge on last user message
+      const lastUserIdx = [...updated].reverse().findIndex(
+        (m) => m.role === "user" && m.fileUploads?.some((f) => f.uploading),
+      );
+      if (lastUserIdx !== -1) {
+        const realIdx = updated.length - 1 - lastUserIdx;
+        updated[realIdx] = {
+          ...updated[realIdx],
+          fileUploads: updated[realIdx].fileUploads?.map((f) =>
+            f.uploading ? { ...f, uploading: false } : f,
+          ),
+        };
+      }
+      // Remove the empty streaming bubble entirely
+      if (messageId) {
+        const idx = updated.findIndex((m) => m.id === messageId);
+        if (idx !== -1 && !updated[idx].content?.trim()) {
+          updated.splice(idx, 1);
+        } else if (idx !== -1) {
+          updated[idx] = { ...updated[idx], isStreaming: false, isFinal: true };
+        }
+      }
+      return { ...prev, messages: updated };
+    });
   }
 
   function failUploadStream(): void {
@@ -390,6 +478,7 @@ export function createSessionUploadActions(
     clearUploadStreaming,
     uploadFiles,
     failUploadStream,
+    discardUploadStreamingBubble,
     appendPPTArtifactMessage,
   };
 }
