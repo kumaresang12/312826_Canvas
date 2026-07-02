@@ -1,5 +1,7 @@
-import { createLogger, defineConfig } from 'vite';
+import { createLogger, defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import federation from '@originjs/vite-plugin-federation';
+import tailwindcss from '@tailwindcss/vite';
 import { resolve, dirname, join, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -49,6 +51,37 @@ function legacyAuthShim() {
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Module Federation (MF v1) — temporary bridge for Enterprise Memory
+//
+// Enterprise Memory is deployed independently at /riai/canvas-em-web/ and
+// builds with @originjs/vite-plugin-federation (MF v1). This config makes
+// construct-ui a MF v1 host so import('canvasEmWeb/EnterpriseMemoryAdminApp')
+// in web/src/micro-frontends/registry.ts resolves to the real remote at runtime.
+//
+// Same-origin path: works on every environment without a per-environment rebuild.
+//
+// TEMPORARY — remove when the full federation migration is complete:
+// See docs/specs/EnterpriseMemory-Federation-Migration-Spec.md
+// ─────────────────────────────────────────────────────────────────────────────
+const federationPlugin = federation({
+  name: 'construct-ui',
+  filename: 'remoteEntry.js',
+  remotes: {
+    canvasEmWeb: {
+      external:
+        process.env.VITE_MF_CANVASEMWEB_REMOTE_URL ||
+        '/riai/canvas-em-web/assets/remoteEntry.js',
+      externalType: 'url',
+      format: 'esm',
+      from: 'vite',
+    },
+  },
+  shared: {
+    react: { singleton: true, requiredVersion: '^18.3.0', eager: true },
+    'react-dom': { singleton: true, requiredVersion: '^18.3.0', eager: true },
+  },
+});
 
 function bundleBuckets() {
   function classify(id) {
@@ -102,66 +135,89 @@ function silenced(opts: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-export default defineConfig({
-  customLogger: logger,
-  base: process.env.VITE_BASE_PATH || '/',
-  plugins: [legacyAuthShim(), react(), bundleBuckets()],
-  resolve: {
-    alias: {
-      // RIAI framework (the product's dependency) — from sibling source.
-      '@riai/canvas-contracts':          resolve(__dirname, '../riai-framework/packages/shell-contracts/src/index.ts'),
-      '@riai/canvas-ui':                 resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
-      '@riai/canvas-shell':              resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),
-      // runtime subpath only — the main @riai/canvas-federation index imports Vite
-      // (build-time) and must not be bundled into the browser app.
-      '@riai/canvas-federation/runtime': resolve(__dirname, '../riai-framework/packages/federation/src/runtime.ts'),
-      // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
-      // stays the single source of truth (teams keep working there; construct-ui reflects it).
-      // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
-      // end. See packages/legacy/README.md.
-      // `@reinvention-ai/canvas-core` must come BEFORE `@` so it isn't shadowed.
-      '@reinvention-ai/canvas-core/styles': resolve(repoRoot, 'web/library/styles/index.css'),
-      '@reinvention-ai/canvas-core': resolve(repoRoot, 'web/library/index.ts'),
-      '@': resolve(repoRoot, 'web/src'),
+export default defineConfig(({ mode }) => {
+  // .env / .env.local are not in process.env when this file runs — load explicitly.
+  const env = loadEnv(mode, __dirname, '');
+  const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:8000';
+
+  return {
+    customLogger: logger,
+    base: env.VITE_BASE_PATH || '/',
+    plugins: [
+      tailwindcss(),
+      federationPlugin,
+      legacyAuthShim(),
+      react(),
+      bundleBuckets(),
+    ],
+    resolve: {
+      alias: {
+        // RIAI framework (the product's dependency) — from sibling source.
+        '@riai/canvas-contracts':          resolve(__dirname, '../riai-framework/packages/shell-contracts/src/index.ts'),
+        '@riai/canvas-ui':                 resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
+        '@riai/canvas-shell':              resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),
+        // runtime subpath only — the main @riai/canvas-federation index imports Vite
+        // (build-time) and must not be bundled into the browser app.
+        '@riai/canvas-federation/runtime': resolve(__dirname, '../riai-framework/packages/federation/src/runtime.ts'),
+        // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
+        // stays the single source of truth (teams keep working there; construct-ui reflects it).
+        // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
+        // end. See packages/legacy/README.md.
+        // `@reinvention-ai/canvas-core` must come BEFORE `@` so it isn't shadowed.
+        '@reinvention-ai/canvas-core/styles': resolve(repoRoot, 'web/library/styles/index.css'),
+        '@reinvention-ai/canvas-core': resolve(repoRoot, 'web/library/index.ts'),
+        '@': resolve(repoRoot, 'web/src'),
+      },
+      // Framework + legacy source live in sibling folders that each have their own
+      // node_modules. Without dedupe, their `import 'react'`/'react-router-dom' would
+      // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
+      // single instance from construct-ui's node_modules.
+      // NOTE: @riai/canvas-ui deps must also be deduped — Docker only installs construct-ui's
+      // deps, so Rollup must resolve canvas-ui's imports from here, not riai-framework/.
+      dedupe: [
+        'react',
+        'react-dom',
+        'react-router-dom',
+        '@module-federation/runtime',
+        'react-aria-components',
+        '@untitledui/icons',
+        'tailwind-merge',
+      ],
     },
-    // Framework + legacy source live in sibling folders that each have their own
-    // node_modules. Without dedupe, their `import 'react'`/'react-router-dom' would
-    // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
-    // single instance from construct-ui's node_modules.
-    dedupe: ['react', 'react-dom', 'react-router-dom', '@module-federation/runtime'],
-  },
-  optimizeDeps: {
-    // canvas-core is source-aliased (don't pre-bundle); y-monaco is ESM-finicky.
-    // NOTE: we deliberately do NOT set `entries` to scan the legacy app — that forces
-    // Vite to pre-bundle the whole old app's heavy deps (monaco, pdfjs, mermaid, …) at
-    // startup, which blocks the dev server for minutes. Legacy deps are discovered
-    // lazily as pages load instead (a first-load re-optimize may prompt one reload).
-    exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
-  },
-  server: {
-    port: 3000,
-    strictPort: true,
-    open: true,
-    fs: {
-      // Allow serving the framework + legacy source from outside construct-ui/.
-      allow: [repoRoot],
+    optimizeDeps: {
+      // canvas-core is source-aliased (don't pre-bundle); y-monaco is ESM-finicky.
+      // NOTE: we deliberately do NOT set `entries` to scan the legacy app — that forces
+      // Vite to pre-bundle the whole old app's heavy deps (monaco, pdfjs, mermaid, …) at
+      // startup, which blocks the dev server for minutes. Legacy deps are discovered
+      // lazily as pages load instead (a first-load re-optimize may prompt one reload).
+      exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
     },
-    // Proxy the legacy app's BFF/API calls to the backend in dev (backend on :8000).
-    proxy: {
-      '/v1':     silenced({ target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true }),
-      '/api':    silenced({ target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true }),
-      '/login':  silenced({ target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true }),
-      '/logout': silenced({ target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true }),
-      // Proxy EM remote so the browser sees it as same-origin (no CORS).
-      // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
-      '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),
+    server: {
+      port: 3000,
+      strictPort: true,
+      open: true,
+      fs: {
+        // Allow serving the framework + legacy source from outside construct-ui/.
+        allow: [repoRoot],
+      },
+      // Proxy the legacy app's BFF/API calls to the backend in dev (see VITE_API_PROXY_TARGET in .env.local).
+      proxy: {
+        '/v1':     silenced({ target: apiProxyTarget, changeOrigin: true }),
+        '/api':    silenced({ target: apiProxyTarget, changeOrigin: true }),
+        '/login':  silenced({ target: apiProxyTarget, changeOrigin: true }),
+        '/logout': silenced({ target: apiProxyTarget, changeOrigin: true }),
+        // Proxy EM remote so the browser sees it as same-origin (no CORS).
+        // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
+        '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),
+      },
     },
-  },
-  build: {
-    manifest: true,
-    modulePreload: false,
-    commonjsOptions: {
-      include: [/canvas-core/, /node_modules/],
+    build: {
+      target: 'esnext',
+      manifest: true,
+      modulePreload: false,
+      commonjsOptions: {
+        include: [/canvas-core/, /node_modules/],
+      },
     },
-  },
+  };
 });
