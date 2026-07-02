@@ -1026,8 +1026,12 @@ export const useSession = (
         // canvasData.kind === "ask" is never set by mergeHistoryCanvasData so scanning
         // chatHistory for it is dead code. The stored askModeMarkdown is written by
         // runResumeSession (API path) and is the reliable source for cached restores.
+        // NOTE: do NOT gate on journey canvas data — askModeMarkdown is only stored when
+        // the cold-path reverse scan confirmed markdown is MORE RECENT than any journey.
+        // The old journey check caused cross-tab contamination: switching from a tab with
+        // a journey in history would suppress the markdown restore on every subsequent switch.
         const storedMarkdown = useTabContentStore.getState().contentByChatId[sessionIdParam]?.askModeMarkdown;
-        if (storedMarkdown && !cachedTab.chatHistory?.some((m) => m.canvasData?.kind === "journey")) {
+        if (storedMarkdown) {
           window.dispatchEvent(
             new CustomEvent("llm-system-event", {
               detail: {
