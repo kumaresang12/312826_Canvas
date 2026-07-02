@@ -656,6 +656,68 @@ class VisualizationService:
 
         return latest_per_type
 
+    def get_visualizations_for_step_and_journey(
+        self,
+        *,
+        step_id: UUID,
+        journey_id: UUID,
+    ) -> list[dict]:
+        """Return the latest visualization per type for a given step + journey.
+
+        Uses PostgreSQL ``DISTINCT ON`` to resolve the best row per
+        ``visualization_type`` entirely in the database — no Python-side
+        deduplication loop needed.
+
+        Selection priority within each type group (highest wins):
+          1. Highest ``version``  (user-edited snapshots beat the original AI row)
+          2. Latest ``created_at`` (tiebreaker between rows at the same version)
+          3. Largest ``visualization_id`` (UUID tiebreaker for identical timestamps)
+
+        Rows where ``journey_id IS NULL`` are included to cover IH-backfilled rows
+        that were written before ``journey_id`` was reliably populated.
+
+        ``mcp-ui`` type is excluded — those rows are journey-scoped, may have
+        ``step_id = NULL``, and are served by a separate endpoint.
+
+        Authorization must be enforced by the caller before invoking this method.
+
+        Args:
+            step_id: UUID of the step.
+            journey_id: UUID of the journey (from the request path).
+
+        Returns:
+            List of dicts: [{"visualization": Visualization, "step_id": ..., "journey_id": ...}]
+            Empty list when no matching rows exist.
+        """
+        statement = (
+            select(Visualization)
+            .where(
+                Visualization.step_id == step_id,
+                or_(
+                    Visualization.journey_id == journey_id,
+                    Visualization.journey_id == None,  # noqa: E711
+                ),
+                Visualization.visualization_type != "mcp-ui",
+            )
+            .distinct(Visualization.visualization_type)
+            .order_by(
+                Visualization.visualization_type,
+                desc(Visualization.version),
+                desc(Visualization.created_at),
+                desc(Visualization.visualization_id),
+            )
+        )
+
+        rows = self.db.exec(statement).all()
+        return [
+            {
+                "visualization": viz,
+                "step_id": viz.step_id,
+                "journey_id": viz.journey_id,
+            }
+            for viz in rows
+        ]
+
     def save_reverse_engineering_visualization(
         self,
         *,
