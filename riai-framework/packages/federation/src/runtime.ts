@@ -37,17 +37,17 @@ export async function loadPlugin(remoteId: string, entryUrl: string): Promise<Co
         react: {
           version: React.version,
           lib: () => React,
-          shareConfig: { singleton: true, requiredVersion: '^18.3.1' },
+          shareConfig: { singleton: true, requiredVersion: `^${React.version.split('.')[0]}.0.0` },
         },
         'react-dom': {
           version: React.version,
           lib: () => ReactDOM,
-          shareConfig: { singleton: true, requiredVersion: '^18.3.1' },
+          shareConfig: { singleton: true, requiredVersion: `^${React.version.split('.')[0]}.0.0` },
         },
         'react/jsx-runtime': {
           version: React.version,
           lib: () => ReactJsxRuntime,
-          shareConfig: { singleton: true, requiredVersion: '^18.3.1' },
+          shareConfig: { singleton: true, requiredVersion: `^${React.version.split('.')[0]}.0.0` },
         },
       },
     });

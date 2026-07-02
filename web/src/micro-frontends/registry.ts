@@ -12,9 +12,7 @@ export type MicroFrontendAppConfig = {
   id: MicroFrontendId;
   /** Module Federation v2 remote name — matches the `name` in createPluginConfig(). */
   remoteId: string;
-  /** Exposed module path — matches the `exposes` key in createPluginConfig() (always './plugin'). */
-  exposedModule: string;
-  /** Entry URL for the remote — read from env var at runtime. Falls back to same-origin path. */
+  /** Entry URL for the remote — VITE_EM_REMOTE_URL is baked at build time; falls back to same-origin path resolved at runtime. */
   remoteEntry: string;
   /** Path from `web/` to the cloned remote package (for error messages). */
   packagePath: string;
@@ -37,7 +35,6 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
   {
     id: 'enterprise-memory-admin',
     remoteId: 'enterprise-memory-admin',
-    exposedModule: './plugin',
     // VITE_EM_REMOTE_URL overrides the default same-origin path for non-standard deployments.
     remoteEntry:
       (import.meta.env.VITE_EM_REMOTE_URL as string | undefined)?.trim() ||
