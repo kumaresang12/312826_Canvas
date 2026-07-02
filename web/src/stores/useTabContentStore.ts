@@ -39,6 +39,7 @@ export interface TabContentState {
   metadataFormValues: PersistedMetadataValuesByInstance;
   markdownPreviewByStepUuid: Record<string, VisualizationApiResponse>;
   markdownNoPreviewByStepUuid: Record<string, boolean>;
+  askModeMarkdown: { markdown: string; title: string } | null;
   updatedAt: number;
 }
 
@@ -76,6 +77,7 @@ interface TabContentStore {
     metadataFormValues: PersistedMetadataValuesByInstance
   ) => void;
   getMetadataFormValues: (chatSessionId: string) => PersistedMetadataValuesByInstance;
+  setAskModeMarkdown: (chatSessionId: string, value: { markdown: string; title: string } | null) => void;
   setJourneyStepStatuses: (
     chatSessionId: string,
     statuses: ReadonlyArray<{ step_index: number; status: string; step_uuid?: string }> | null
@@ -119,6 +121,7 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   metadataFormValues: {},
   markdownPreviewByStepUuid: {},
   markdownNoPreviewByStepUuid: {},
+  askModeMarkdown: null,
   updatedAt: Date.now(),
 });
 
@@ -280,6 +283,18 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
 
   getMetadataFormValues: (chatSessionId) =>
     get().contentByChatId[chatSessionId]?.metadataFormValues ?? {},
+
+  setAskModeMarkdown: (chatSessionId, value) => {
+    set((state) => {
+      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: { ...existing, askModeMarkdown: value, updatedAt: Date.now() },
+        },
+      };
+    });
+  },
 
   setJourneyStepStatuses: (chatSessionId, statuses) => {
     set((state) => {

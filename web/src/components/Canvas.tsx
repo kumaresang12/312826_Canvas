@@ -563,7 +563,6 @@ const Canvas: React.FC<CanvasProps> = ({
   const resetActivityLogState = useCanvasSessionStore(
     (s) => s.resetActivityLogState,
   );
-  const getSelectedAgent = useTabUiStore((state) => state.getSelectedAgent);
   const draftId = useCanvasSessionStore((s) => s.draftId);
   const createJourneyVersion = useCreateJourneyVersion();
   const deleteChatSession = useDeleteChatSession();
@@ -594,13 +593,11 @@ const Canvas: React.FC<CanvasProps> = ({
     [locationState],
   );
   const isReadOnly = locationState?.isReadOnly === true;
-  const activeSelectedAgent = useMemo(() => {
-    if (!activeChatSessionId) return null;
-    return getSelectedAgent(activeChatSessionId);
-  }, [activeChatSessionId, getSelectedAgent]);
+  const activeSelectedAgent = useTabUiStore((state) =>
+    activeChatSessionId ? (state.uiByChatId[activeChatSessionId]?.selectedAgent ?? null) : null,
+  );
   const isAskModeSession =
-    activeSelectedAgent === "Ask" ||
-    (activeSelectedAgent == null && askModeItems.length > 0);
+    activeSelectedAgent === "Ask" || askModeItems.length > 0;
   const isCollabChatFromNavigation =
     locationState?.chatType === "collab-chat" &&
     (!locationState?.sessionId ||
