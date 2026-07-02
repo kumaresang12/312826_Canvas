@@ -76,6 +76,7 @@ import {
   fetchJourneyTemplates,
   DuplicateJourneyTemplateError,
   type SaveJourneyTemplateRequest,
+  republishJourneyTemplate,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
 import { ROUTE_PATHS } from "../../router/paths";
@@ -85,7 +86,7 @@ import JourneyElapsedTimer from "./JourneyElapsedTimer";
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import "@xyflow/react/dist/style.css";
 import { DiffEditor } from "@monaco-editor/react";
-import { CgNotes } from "react-icons/cg";
+import { CgComment, CgNotes } from "react-icons/cg";
 
 // Sub-Activity Input UI (matches NewActivityDraftCard design)
 const SubActivityInput: React.FC<{
@@ -244,6 +245,7 @@ interface HierarchicalJourneyFlowViewProps {
   }) => void;
   templateStatus: string; // from chat session API "template_status" field
   currTemplateId: string; // from chat session API "template_id" field
+  isTemplateOpened: string; // from chat session API "type" field
 }
 
 const TemplatePreviewContext = createContext(false);
@@ -3243,6 +3245,8 @@ interface HeaderMoreOptionsMenuProps {
   triggerRef: React.RefObject<HTMLButtonElement>;
   onPublishTemplate: () => void;
   isPublishingTemplate: boolean;
+  currTemplateStatus: string;
+  onRepublishTemplate: () => void;
 }
 
 const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
@@ -3251,6 +3255,8 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
   triggerRef,
   onPublishTemplate,
   isPublishingTemplate,
+  currTemplateStatus,
+  onRepublishTemplate,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
@@ -3312,19 +3318,46 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
         left: Math.max(8, position.left),
       }}
     >
-      <button
-        type="button"
-        role="menuitem"
-        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-        disabled={isPublishingTemplate}
-        onClick={() => {
-          onPublishTemplate();
-          onClose();
-        }}
-      >
-        <CgNotes />
-        <span>Publish Template</span>
-      </button>
+      {currTemplateStatus?.toLowerCase() === "rejected" ? (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+            disabled={isPublishingTemplate}
+            onClick={() => {
+              onRepublishTemplate();
+              onClose();
+            }}
+          >
+            <CgNotes />
+            <span>Resubmit for Approval</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+            disabled={true}
+          >
+            <CgComment />
+            <span>View Comments</span>
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          role="menuitem"
+          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+          disabled={isPublishingTemplate}
+          onClick={() => {
+            onPublishTemplate();
+            onClose();
+          }}
+        >
+          <CgNotes />
+          <span>Publish Template</span>
+        </button>
+      )}
     </div>,
     document.body,
   );
@@ -5210,6 +5243,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onOpenPublishedCode,
   templateStatus,
   currTemplateId,
+  isTemplateOpened,
 }) => {
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
@@ -5654,6 +5688,50 @@ const HierarchicalJourneyFlowView: React.FC<
     if (currentIndex <= 0) return;
     setPublishTemplateStep(PUBLISH_TEMPLATE_STEPS[currentIndex - 1]);
   }, [publishTemplateStep]);
+
+  const onRepublishTemplate = useCallback(async () => {
+    const templateName =
+      publishTemplateForm.templateName.trim() || journeyTitle?.trim();
+    setIsPublishingTemplate(true);
+    try {
+      const result = await republishJourneyTemplate(currTemplateId);
+      const templateId = result.template_id;
+      setPublishedTemplateName(templateName ?? "");
+      setIsPublishTemplateSuccessDialogOpen(true);
+
+      window.dispatchEvent(
+        new CustomEvent("canvas-template-published", {
+          detail: {
+            templateId,
+            chatSessionId,
+            templateName:
+              publishTemplateForm.templateName.trim() || journeyTitle?.trim(),
+            templateDescription: publishTemplateForm.templateDescription.trim(),
+            visibility: publishTemplateForm.visibility,
+            buyerPersona: publishTemplateForm.buyerPersona.map((group) => ({
+              group,
+              cxo_level: [],
+              vp_level: [],
+            })),
+            role: publishTemplateForm.sellerPersona,
+            industry: publishTemplateForm.industry,
+            tags: publishTemplateForm.tags,
+          },
+        }),
+      );
+    } catch (error) {
+      onShowNotificationToast?.({
+        title: "Publish failed",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Could not publish template. Please try again.",
+        variant: "error",
+      });
+    } finally {
+      setIsPublishingTemplate(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (isCollabChat) {
@@ -6340,6 +6418,7 @@ const HierarchicalJourneyFlowView: React.FC<
     typeof locationState?.step_id === "string"
       ? locationState.step_id
       : undefined;
+
   const focusedTaskLocation = useMemo(() => {
     if (!isViewTask || !targetStepId) {
       return undefined;
@@ -6362,6 +6441,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
     return undefined;
   }, [currentDocument.phases, isViewTask, targetStepId]);
+
   const focusedPhaseId = focusedTaskLocation?.phaseId;
   const focusedSubPhaseId = focusedTaskLocation?.subPhaseId;
   const focusedStepId = focusedTaskLocation?.stepId;
@@ -6376,6 +6456,7 @@ const HierarchicalJourneyFlowView: React.FC<
   const knownPhaseIdsRef = useRef<Set<string>>(
     new Set(currentDocument.phases.map((phase) => phase.id)),
   );
+
   useEffect(() => {
     const phaseIds = currentDocument.phases.map((phase) => phase.id);
     const nextIdSet = new Set(phaseIds);
@@ -7738,27 +7819,32 @@ const HierarchicalJourneyFlowView: React.FC<
             {!isTemplatePreview && (
               <div className="project-actions flex items-center gap-3">
                 <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
-                  <AppTooltip
-                    content={
-                      isCollabChat
-                        ? "Not available in collab chat"
-                        : isJourneyInExecutionMode
-                          ? "Not available during journey execution"
-                          : "Project Settings"
-                    }
-                  >
-                    <button
-                      className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat || isJourneyInExecutionMode ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
-                      disabled={isCollabChat || isJourneyInExecutionMode}
-                      onClick={() => onFileExplorerClick?.()}
+                  {/* Project settings */}
+                  {isTemplateOpened.includes("template") ? (
+                    ""
+                  ) : (
+                    <AppTooltip
+                      content={
+                        isCollabChat
+                          ? "Not available in collab chat"
+                          : isJourneyInExecutionMode
+                            ? "Not available during journey execution"
+                            : "Project Settings"
+                      }
                     >
-                      <img
-                        src={img("file-explorer-journey.svg")}
-                        alt="Project Settings"
-                        className="w-5 h-5"
-                      />
-                    </button>
-                  </AppTooltip>
+                      <button
+                        className={`p-2.5 transition-colors rounded-l-lg ${isCollabChat || isJourneyInExecutionMode ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
+                        disabled={isCollabChat || isJourneyInExecutionMode}
+                        onClick={() => onFileExplorerClick?.()}
+                      >
+                        <img
+                          src={img("file-explorer-journey.svg")}
+                          alt="Project Settings"
+                          className="w-5 h-5"
+                        />
+                      </button>
+                    </AppTooltip>
+                  )}
 
                   <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
@@ -7810,6 +7896,8 @@ const HierarchicalJourneyFlowView: React.FC<
                   triggerRef={moreOptionsButtonRef}
                   onPublishTemplate={openPublishTemplateDialog}
                   isPublishingTemplate={isPublishingTemplate}
+                  currTemplateStatus={templateStatus}
+                  onRepublishTemplate={onRepublishTemplate}
                 />
 
                 {/* Run / Re-Run button. Label is step-level (every step in a

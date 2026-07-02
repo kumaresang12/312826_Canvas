@@ -130,6 +130,7 @@ interface CanvasProps {
   templateName?: string;
   templateStatus: string; // from chat session API "template_status" field
   templateId: string; // from chat session API "template_id" field
+  isTemplateOpened?: string; // from chat session API "type" field
 }
 
 /**
@@ -292,6 +293,7 @@ const Canvas: React.FC<CanvasProps> = ({
   templateName,
   templateStatus,
   templateId,
+  isTemplateOpened,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
@@ -454,7 +456,12 @@ const Canvas: React.FC<CanvasProps> = ({
   const pendingChatBindingTabRef = useRef<string | null>(null);
   const handledAgentCreationLocationKeyRef = useRef<string | null>(null);
   const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
-  const projectCreationTriggeredByRef = useRef<"sidebar_create_project" | "projects_page_create_project" | "home_create_project" | null>(null);
+  const projectCreationTriggeredByRef = useRef<
+    | "sidebar_create_project"
+    | "projects_page_create_project"
+    | "home_create_project"
+    | null
+  >(null);
   const closingActiveChatSessionIdRef = useRef<string | null>(null);
   const lastActiveChatSessionIdRef = useRef<string | undefined>(
     activeChatSessionId,
@@ -554,7 +561,10 @@ const Canvas: React.FC<CanvasProps> = ({
     amsChatSessionId?: string;
     openAmsDashboard?: boolean;
     openDashboard?: boolean;
-    projectCreationTriggeredBy?: "sidebar_create_project" | "projects_page_create_project" | "home_create_project";
+    projectCreationTriggeredBy?:
+      | "sidebar_create_project"
+      | "projects_page_create_project"
+      | "home_create_project";
   } | null;
   const navigationJourneyId = useMemo(
     () => journeyIdFromLocationState(locationState),
@@ -1941,7 +1951,8 @@ const Canvas: React.FC<CanvasProps> = ({
 
     // Capture the trigger source before clearing it from state.
     if (locationState.projectCreationTriggeredBy) {
-      projectCreationTriggeredByRef.current = locationState.projectCreationTriggeredBy;
+      projectCreationTriggeredByRef.current =
+        locationState.projectCreationTriggeredBy;
     }
 
     const nextState = { ...(locationState ?? {}) };
@@ -4128,10 +4139,11 @@ const Canvas: React.FC<CanvasProps> = ({
                             onShowNotificationToast={setJourneySaveToast}
                             templateStatus={templateStatus}
                             currTemplateId={templateId}
+                            isTemplateOpened={isTemplateOpened}
                           />
                         ) : isHierarchicalLoading ? (
                           <div className="flex min-h-0 flex-1">
-                           <JourneyFlowEmptyState />
+                            <JourneyFlowEmptyState />
                           </div>
                         ) : (
                           <div className="flex min-h-0 flex-1">

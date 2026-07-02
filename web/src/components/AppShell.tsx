@@ -478,8 +478,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       } | null
     )?.isReadOnly === true;
 
-  const [isEditingRejectedTemplate, setIsEditingRejectedTemplate] =
-    useState(false);
   const [activeTemplateContext, setActiveTemplateContext] =
     useState<TemplateContext | null>(() => {
       // Initialise from navigation state; fall back to sessionStorage for the
@@ -588,7 +586,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           );
         return updated;
       });
-      setIsEditingRejectedTemplate(false);
     };
     window.addEventListener("canvas-template-published", handler);
     return () =>
@@ -1621,7 +1618,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return (containerW * clampedPercent) / 100;
     })();
 
-    return (
+  return (
     <>
       <CustomMessageProvider postCustomMessage={postCustomMessageImpl}>
         {inviteResponseToast && (
@@ -1717,23 +1714,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   }
                   onActiveTabChange={handleActiveTabChange}
                   isTemplatePreview={
-                    Boolean(
-                      activeTemplateContext?.chatSessionType?.includes(
-                        "template",
-                      ),
-                    ) && !enableActionsOnEditTemplate
+                    activeTemplateContext?.chatSessionType === "template-noedit"
                   }
                   templateName={activeTemplateContext?.templateName}
                   templateStatus={activeTemplateContext?.templateStatus ?? ""}
                   templateId={activeTemplateContext?.templateId ?? ""}
+                  isTemplateOpened={
+                    activeTemplateContext?.chatSessionType || ""
+                  }
                 />
                 {activeTemplateContext?.templateId &&
-                  activeTemplateContext?.chatSessionType?.includes(
-                    "template",
-                  ) &&
-                  !isEditingRejectedTemplate &&
-                  isJourneyTabActive &&
-                  !enableActionsOnEditTemplate && (
+                  activeTemplateContext?.chatSessionType ===
+                    "template-noedit" &&
+                  isJourneyTabActive && (
                     <TemplateStatusBar
                       context={activeTemplateContext}
                       onDiscard={
@@ -1749,9 +1742,22 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           }),
                         )
                       }
-                      onEditTemplateClick={() =>
-                        setEnableActionsOnEditTemplate(true)
-                      }
+                      onEditTemplateClick={() => {
+                        // setEnableActionsOnEditTemplate(true)
+                        setActiveTemplateContext((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                chatSessionType: "template",
+                              }
+                            : null,
+                        );
+                        useTabContentStore
+                          .getState()
+                          .setSessionSnapshot(currentChatIDState ?? "", {
+                            chatType: "template",
+                          });
+                      }}
                     />
                   )}
               </div>
@@ -1793,8 +1799,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         initialModel: initialModel,
                         isReadOnly,
                         initialBoundaryMessageId: session?.boundaryMessageId,
-                        enableActionsOnEditTemplate:
-                          enableActionsOnEditTemplate,
                       }}
                     />
                   </div>
