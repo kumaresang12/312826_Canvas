@@ -639,6 +639,7 @@ interface ChatPanelProps {
   isReadOnly?: boolean;
   /** Boundary message DB UUID from history load — restores the context-added icon without a second API call. */
   initialBoundaryMessageId?: string | null;
+  enableActionsOnEditTemplate: boolean;
 }
 
 /**
@@ -677,6 +678,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   initialModel,
   isReadOnly = false,
   initialBoundaryMessageId,
+  enableActionsOnEditTemplate,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -1237,7 +1239,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // };
 
   const isCollabChat = tabChatType === "collab-chat";
-  const isTemplateChat = tabChatType?.includes("template") ?? false;
+  const isTemplateChat = (tabChatType?.includes("template") ?? false) && !enableActionsOnEditTemplate;
   const isChatMessageSendBlocked = isReadOnly || isCollabChat || isTemplateChat;
   const hasProjectCreated = Boolean(projectId);
   const _hasProjectContextBinding = Boolean(projectId && chatSessionId);

@@ -494,6 +494,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return stored ? (JSON.parse(stored) as TemplateContext) : null;
     });
 
+  const [enableActionsOnEditTemplate, setEnableActionsOnEditTemplate] =
+    useState<boolean>(false);
+
   // Keep template context in sync whenever the active chat changes —
   // either by URL navigation or by tab switch (currentChatIDState changes
   // without the URL changing).
@@ -502,7 +505,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       (location.state as { templateContext?: TemplateContext } | null)
         ?.templateContext ?? null;
 
-    console.log("fromState----------------------", fromState);
     const urlChatId = location.pathname.split("/").pop() ?? "";
 
     if (fromState?.templateId && urlChatId) {
@@ -519,10 +521,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     // Tab switch or back-navigation: resolve the active chat from
     // currentChatIDState (tab switch) or URL (page load / direct nav).
     const activeChatId = currentChatIDState ?? urlChatId;
-    console.log(
-      "stored----------------------",
-      sessionStorage.getItem(`template_ctx_${activeChatId}`),
-    );
     const stored = activeChatId
       ? sessionStorage.getItem(`template_ctx_${activeChatId}`)
       : null;
@@ -1087,7 +1085,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     isLoading,
     session?.sessionId,
   ]);
-  console.log("activeTemplateContext?.templateId", activeTemplateContext);
   // When a session loads and the backend says it belongs to a template,
   // auto-resolve template context from my templates list so that
   // template preview mode works without needing navigation state.
@@ -1105,8 +1102,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       .then((res) => {
         if (cancelled) return;
         const full = res.items.find((t) => t.template_id === templateId);
-        console.log("full----------", full);
-
         if (!full) return;
         const rawStatus = (full.status ?? "")
           .trim()
@@ -1626,7 +1621,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return (containerW * clampedPercent) / 100;
     })();
 
-  return (
+    return (
     <>
       <CustomMessageProvider postCustomMessage={postCustomMessageImpl}>
         {inviteResponseToast && (
@@ -1721,13 +1716,24 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       : undefined
                   }
                   onActiveTabChange={handleActiveTabChange}
-                  isTemplatePreview={activeTemplateContext !== null}
+                  isTemplatePreview={
+                    Boolean(
+                      activeTemplateContext?.chatSessionType?.includes(
+                        "template",
+                      ),
+                    ) && !enableActionsOnEditTemplate
+                  }
                   templateName={activeTemplateContext?.templateName}
+                  templateStatus={activeTemplateContext?.templateStatus ?? ""}
+                  templateId={activeTemplateContext?.templateId ?? ""}
                 />
                 {activeTemplateContext?.templateId &&
-                  activeTemplateContext?.chatSessionType?.includes("template") &&
+                  activeTemplateContext?.chatSessionType?.includes(
+                    "template",
+                  ) &&
                   !isEditingRejectedTemplate &&
-                  isJourneyTabActive && (
+                  isJourneyTabActive &&
+                  !enableActionsOnEditTemplate && (
                     <TemplateStatusBar
                       context={activeTemplateContext}
                       onDiscard={
@@ -1742,6 +1748,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                             detail: activeTemplateContext,
                           }),
                         )
+                      }
+                      onEditTemplateClick={() =>
+                        setEnableActionsOnEditTemplate(true)
                       }
                     />
                   )}
@@ -1784,6 +1793,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         initialModel: initialModel,
                         isReadOnly,
                         initialBoundaryMessageId: session?.boundaryMessageId,
+                        enableActionsOnEditTemplate:
+                          enableActionsOnEditTemplate,
                       }}
                     />
                   </div>

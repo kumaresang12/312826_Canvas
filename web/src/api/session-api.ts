@@ -1408,24 +1408,28 @@ export async function fetchServiceNowDashboardTickets(
   return {
     total: typeof data.total === "number" ? data.total : 0,
     items: (rawItems as ServiceNowDashboardTicketItem[]).map((item) => ({
-    id: String(item?.id ?? ""),
-    sys_id: String(item?.sys_id ?? ""),
-    summary: String(item?.summary ?? ""),
-    status: String(item?.status ?? ""),
-    application: String(item?.application ?? ""),
-    application_category: String(item?.application_category ?? ""),
-    assigned_to_name: String(item?.assigned_to_name ?? ""),
-    assigned_to_title: String(item?.assigned_to_title ?? ""),
-    priority: String(item?.priority ?? ""),
-    completion_pct: Number(item?.completion_pct ?? 0),
-    last_updated: String(item?.last_updated ?? ""),
-    chat_id: item?.chat_id ? String(item.chat_id) : null,
-    journey_id: item?.journey_id ? String(item.journey_id) : null,
-    journey_status: item?.journey_status ? String(item.journey_status) : null,
-    created_by: item?.created_by ? String(item.created_by) : null,
-    created_by_first_name: item?.created_by_first_name ? String(item.created_by_first_name) : null,
-    created_by_last_name: item?.created_by_last_name ? String(item.created_by_last_name) : null,
-  })),
+      id: String(item?.id ?? ""),
+      sys_id: String(item?.sys_id ?? ""),
+      summary: String(item?.summary ?? ""),
+      status: String(item?.status ?? ""),
+      application: String(item?.application ?? ""),
+      application_category: String(item?.application_category ?? ""),
+      assigned_to_name: String(item?.assigned_to_name ?? ""),
+      assigned_to_title: String(item?.assigned_to_title ?? ""),
+      priority: String(item?.priority ?? ""),
+      completion_pct: Number(item?.completion_pct ?? 0),
+      last_updated: String(item?.last_updated ?? ""),
+      chat_id: item?.chat_id ? String(item.chat_id) : null,
+      journey_id: item?.journey_id ? String(item.journey_id) : null,
+      journey_status: item?.journey_status ? String(item.journey_status) : null,
+      created_by: item?.created_by ? String(item.created_by) : null,
+      created_by_first_name: item?.created_by_first_name
+        ? String(item.created_by_first_name)
+        : null,
+      created_by_last_name: item?.created_by_last_name
+        ? String(item.created_by_last_name)
+        : null,
+    })),
   };
 }
 
@@ -1625,22 +1629,19 @@ export async function executeJourneyAllSteps(
   params: { chatId: string; journeyId: string; stepIds: string[] },
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/execute/step`,
-    {
-      method: "POST",
-      headers: {
-        Accept: "text/event-stream",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        chat_id: params.chatId,
-        journey_id: params.journeyId,
-        steps: [],
-      }),
-      signal,
+  const response = await authFetch(`${API_BASE_URL}/v1/journeys/execute/step`, {
+    method: "POST",
+    headers: {
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
     },
-  );
+    body: JSON.stringify({
+      chat_id: params.chatId,
+      journey_id: params.journeyId,
+      steps: [],
+    }),
+    signal,
+  });
 
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
@@ -1677,7 +1678,11 @@ export async function executeJourneyAllSteps(
 export function useExecuteJourneyAllSteps() {
   const { user } = useAuth();
   return useCallback(
-    async (params: { chatId: string; journeyId: string; stepIds: string[] }) => {
+    async (params: {
+      chatId: string;
+      journeyId: string;
+      stepIds: string[];
+    }) => {
       if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }
@@ -1692,7 +1697,10 @@ export function useExecuteJourneyAllSteps() {
  */
 export function useGetServiceNowDashboardTickets() {
   return useCallback(
-    async (limit: number = 20, offset: number = 0): Promise<ServiceNowDashboardTicketListResponse> => {
+    async (
+      limit: number = 20,
+      offset: number = 0,
+    ): Promise<ServiceNowDashboardTicketListResponse> => {
       // BFF auth: backend validates cookie-backed session via authFetch.
       return fetchServiceNowDashboardTickets(limit, offset);
     },
@@ -2169,10 +2177,17 @@ export function useAddChatHistoryProjectContext() {
               formData.append("context_title", payload.contextTitle);
             }
             if (payload?.contextDescription) {
-              formData.append("context_description", payload.contextDescription);
+              formData.append(
+                "context_description",
+                payload.contextDescription,
+              );
             }
             if (payload?.markdownFile) {
-              formData.append("file", payload.markdownFile, payload.markdownFile.name);
+              formData.append(
+                "file",
+                payload.markdownFile,
+                payload.markdownFile.name,
+              );
             }
             return formData;
           })(),
@@ -2247,7 +2262,6 @@ export function useRemoveChatHistoryProjectContext() {
   );
 }
 
-
 /**
  * Delete a project context by context_id.
  * DELETE /v1/projects/{project_id}/context/{context_id}
@@ -2294,7 +2308,6 @@ export function useDeleteProjectContext() {
     [user],
   );
 }
-
 
 /**
  * Create a new project.
@@ -2768,40 +2781,43 @@ export function useCreateChatSession() {
  * GET /v1/chat-sessions/{chat_session_id}
  */
 export function useGetChatSessionById() {
-  return useCallback(async (chatSessionId: string): Promise<ChatSessionResponse> => {
-    const token = getAccessToken();
-    if (!token || !getCurrentUser()) {
-      // BFF auth: backend validates cookie-backed session.
-    }
-
-    const url = `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatSessionId)}`;
-    const response = await authFetch(url, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
+  return useCallback(
+    async (chatSessionId: string): Promise<ChatSessionResponse> => {
+      const token = getAccessToken();
+      if (!token || !getCurrentUser()) {
+        // BFF auth: backend validates cookie-backed session.
       }
-      console.error("[API] GET /v1/chat-sessions/:id -> failed", {
-        status: response.status,
-        chatId: chatSessionId,
-        message: errorMessage,
-      });
-      throw new Error(errorMessage);
-    }
 
-    const data: ChatSessionResponse = await response.json();
-    return data;
-  }, []);
+      const url = `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatSessionId)}`;
+      const response = await authFetch(url, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        console.error("[API] GET /v1/chat-sessions/:id -> failed", {
+          status: response.status,
+          chatId: chatSessionId,
+          message: errorMessage,
+        });
+        throw new Error(errorMessage);
+      }
+
+      const data: ChatSessionResponse = await response.json();
+      return data;
+    },
+    [],
+  );
 }
 
 /**
@@ -5249,7 +5265,10 @@ export function useSaveVisualization() {
   const { user } = useAuth();
 
   return useCallback(
-    async (stepId: string, payload: SaveVisualizationRequest): Promise<SaveVisualizationResponse> => {
+    async (
+      stepId: string,
+      payload: SaveVisualizationRequest,
+    ): Promise<SaveVisualizationResponse> => {
       const requestBody: Record<string, unknown> = {
         content: payload.content,
         version: payload.version,
@@ -5262,14 +5281,17 @@ export function useSaveVisualization() {
         requestBody.final_submit = true;
       }
 
-      const response = await authFetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(requestBody),
         },
-        body: JSON.stringify(requestBody),
-      });
+      );
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -5651,8 +5673,13 @@ export class DuplicateJourneyTemplateError extends Error {
 
 export async function saveJourneyTemplate(
   payload: SaveJourneyTemplateRequest,
+  templateStatus?: string,
+  currTemplateId?: string,
 ): Promise<SaveJourneyTemplateResponse> {
-  const response = await authFetch(`${API_BASE_URL}/v1/journeys/save/template`, {
+  const apiUrl = templateStatus?.toLowerCase() === "rejected"
+    ? `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`
+    : `${API_BASE_URL}/v1/journeys/save/template`;
+  const response = await authFetch(apiUrl, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -5709,9 +5736,14 @@ export async function cancelTemplateReview(templateId: string): Promise<void> {
     { method: "POST", headers: { Accept: "application/json" } },
   );
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const detail = body?.detail;
-    const message = typeof detail === "string" ? detail : `Failed to cancel review (HTTP ${response.status})`;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : `Failed to cancel review (HTTP ${response.status})`;
     throw new Error(message);
   }
 }
@@ -5932,9 +5964,14 @@ export async function discardTemplate(templateId: string): Promise<void> {
     { method: "POST", headers: { Accept: "application/json" } },
   );
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const detail = body?.detail;
-    const message = typeof detail === "string" ? detail : `Failed to discard template (HTTP ${response.status})`;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : `Failed to discard template (HTTP ${response.status})`;
     throw new Error(message);
   }
 }
@@ -5957,7 +5994,9 @@ export async function getTemplateChatSessionType(
     { method: "GET", headers: { Accept: "application/json" } },
   );
   if (!response.ok) {
-    throw new Error(`Failed to get template session type (HTTP ${response.status})`);
+    throw new Error(
+      `Failed to get template session type (HTTP ${response.status})`,
+    );
   }
   return response.json() as Promise<TemplateChatSessionTypeResponse>;
 }
@@ -6565,7 +6604,7 @@ export async function backfillCompletedSteps(journeyId: string) {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
-    }
+    },
   );
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
