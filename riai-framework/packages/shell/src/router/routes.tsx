@@ -237,17 +237,37 @@ export const AppRoutes: React.FC<AppRoutesProps> = ({
     .getAllPlugins()
     .filter((p) => p.isLoaded && p.module?.routeManifest);
 
-  const layoutEntries = allPlugins.flatMap((p) =>
-    p.module!.routeManifest!.routes
-      .filter((r) => !r.bypassLayout)
-      .map((r) => ({ route: r, themeTokens: p.module!.themeTokens, pluginId: p.config.id })),
-  );
+  // Prefix a route path with the plugin's declared basePath.
+  // e.g. basePath='/ump' + path='home' → 'ump/home' (React Router matches /ump/home).
+  // Plugins that omit basePath or use '/' stay at the root level.
+  function withBase(basePath: string | null | undefined, routePath: string): string {
+    if (!basePath || basePath === '/') return routePath;
+    const base = basePath.replace(/^\/+|\/+$/g, '');
+    const path = routePath.replace(/^\/+/, '');
+    return base ? `${base}/${path}` : path;
+  }
 
-  const bypassEntries = allPlugins.flatMap((p) =>
-    p.module!.routeManifest!.routes
+  const layoutEntries = allPlugins.flatMap((p) => {
+    const manifest = p.module!.routeManifest!;
+    return manifest.routes
+      .filter((r) => !r.bypassLayout)
+      .map((r) => ({
+        route: { ...r, path: withBase(manifest.basePath, r.path) },
+        themeTokens: p.module!.themeTokens,
+        pluginId: p.config.id,
+      }));
+  });
+
+  const bypassEntries = allPlugins.flatMap((p) => {
+    const manifest = p.module!.routeManifest!;
+    return manifest.routes
       .filter((r) => r.bypassLayout)
-      .map((r) => ({ route: r, themeTokens: p.module!.themeTokens, pluginId: p.config.id })),
-  );
+      .map((r) => ({
+        route: { ...r, path: withBase(manifest.basePath, r.path) },
+        themeTokens: p.module!.themeTokens,
+        pluginId: p.config.id,
+      }));
+  });
 
   const claimedPaths = new Set<string>(
     [...layoutEntries, ...bypassEntries].map((e) => e.route.path),

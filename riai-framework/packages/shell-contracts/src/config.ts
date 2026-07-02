@@ -32,4 +32,12 @@ export interface RuntimeConfig {
   [key: string]: string | undefined;
 }
 
+// TODO(runtime-config-bootstrap): Consumers (e.g. @riai/ump-web dev harness) need to
+// load a /config.js file from the server BEFORE the app renders, so that
+// window.__RIAI_CONFIG__ is populated before any component calls getConfig().
+// The canvas shell bootstrap sequence should expose an ensureRuntimeConfig() utility
+// (or document the canonical pattern) so guests don't each implement their own loader.
+// See: 312826_ump/web/src/_shell-stubs/runtime-config.ts (ensureRuntimeConfig) and
+//      312826_ump/web/src/dev/main.tsx for how it is used before ReactDOM.createRoot.
+
 export type GetConfig = (key: keyof RuntimeConfig) => string | undefined;

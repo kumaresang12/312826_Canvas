@@ -1,10 +1,25 @@
 import type { AuthAdapter, AuthUser } from '@riai/canvas-contracts';
 
-const DEV_USER: AuthUser = {
-  email: 'dev@riai.local',
-  name: 'Dev User',
-  groups: ['riai-developers'],
-};
+// Allow consumers to configure the offline dev user via env vars without
+// modifying the framework. Useful when guest routes declare requiredGroups
+// that the generic dev user doesn't hold (e.g. product-specific Keycloak groups).
+//
+//   VITE_CANVAS_OFFLINE_GROUPS=riai-developers,my-product-group
+//   VITE_CANVAS_OFFLINE_EMAIL=custom@dev.local
+//   VITE_CANVAS_OFFLINE_NAME=Custom Dev
+function buildDevUser(): AuthUser {
+  const groupsEnv = import.meta.env.VITE_CANVAS_OFFLINE_GROUPS as string | undefined;
+  const groups = groupsEnv
+    ? groupsEnv.split(',').map((g: string) => g.trim()).filter(Boolean)
+    : ['riai-developers'];
+  return {
+    email: (import.meta.env.VITE_CANVAS_OFFLINE_EMAIL as string | undefined) ?? 'dev@riai.local',
+    name: (import.meta.env.VITE_CANVAS_OFFLINE_NAME as string | undefined) ?? 'Dev User',
+    groups,
+  };
+}
+
+const DEV_USER: AuthUser = buildDevUser();
 
 /**
  * Local development adapter — no BFF, no Keycloak needed.
