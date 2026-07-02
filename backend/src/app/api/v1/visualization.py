@@ -1,6 +1,6 @@
 """
 Visualization endpoints.
-GET /v1/visualization/{step_id} -> returns list of visualization outputs (HTML and Markdown)
+GET /v1/journeys/{journey_id}/visualization/{step_id} -> returns list of visualization outputs (HTML and Markdown)
 
 Authentication: BFF session cookie first, with optional bearer fallback.
 """
