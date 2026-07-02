@@ -1016,7 +1016,7 @@ def _generate_build_files(build_id: str, agent_id: str, payload: AgentBuildReque
     agent_name = payload.name
     agent_slug = _slugify(agent_name)
     description = payload.description or f"Canvas agent: {agent_name}"
-    instructions = payload.instructions or f"You are {agent_name}. {description}"
+    instructions = payload.effective_instructions or payload.instructions or f"You are {agent_name}. {description}"
     model_id = payload.model or "gpt-4"
 
     (build_dir / "instructions.md").write_text(instructions, encoding="utf-8")
@@ -1359,7 +1359,7 @@ def _generate_a2a_build_files(build_id: str, agent_id: str, payload: AgentBuildR
     agent_name = payload.name
     agent_slug = _slugify(agent_name)
     description = payload.description or f"Canvas A2A agent: {agent_name}"
-    instructions = payload.instructions or f"You are {agent_name}. {description}"
+    instructions = payload.effective_instructions or payload.instructions or f"You are {agent_name}. {description}"
     model_id = payload.model or "gpt-4"
 
     (build_dir / "instructions.md").write_text(instructions, encoding="utf-8")
