@@ -25,7 +25,7 @@ from app.models.visualization import (
     CollabInviteDecisionRequest,
     CollabInviteDecisionResponse,
 )
-from app.db.models import Visualization, JourneyChatSession, JourneyCollaborator, ChatSession
+from app.db.models import Visualization
 from app.helpers.authorization_helpers import (
     evaluate_step_edit_permission,
     get_journey_id_linked_to_step,
@@ -547,7 +547,11 @@ async def api_get_visualization(
                 step_uuid=step_uuid,
                 tenant_id=tenant_id,
                 user_id=user_id,
-                access_token=credentials.credentials,
+                access_token=(
+                    credentials.credentials
+                    if credentials and credentials.credentials
+                    else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+                ),
                 viz_service=service,
                 journey_id=journey_uuid,
             )
