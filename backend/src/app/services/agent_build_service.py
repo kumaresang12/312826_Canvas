@@ -44,8 +44,23 @@ def create_agent_building(
             name=name,
             icon=payload.icon,
             description=payload.description,
+            # Extended metadata
+            domain=payload.domain,
+            environment=payload.environment,
+            business_goal=payload.business_goal,
+            target_audience=payload.target_audience,
+            agent_pattern=payload.agent_pattern,
+            agent_users=[u.model_dump() for u in payload.agent_users] or None,
+            success_metrics=payload.success_metrics or None,
+            # Instructions
             instructions=payload.instructions,
             instruction_template=payload.instruction_template,
+            # Prompt configuration
+            tone=payload.tone,
+            style=payload.style,
+            effective_instructions=payload.effective_instructions,
+            prompt_health=payload.prompt_health,
+            # Runtime
             protocol=payload.protocol,
             model=payload.model,
             tools=[t.model_dump() for t in payload.tools],
@@ -370,10 +385,36 @@ def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateReque
             agent.description = payload.description
         if payload.icon is not None:
             agent.icon = payload.icon
+        # Extended metadata
+        if payload.domain is not None:
+            agent.domain = payload.domain
+        if payload.environment is not None:
+            agent.environment = payload.environment
+        if payload.business_goal is not None:
+            agent.business_goal = payload.business_goal
+        if payload.target_audience is not None:
+            agent.target_audience = payload.target_audience
+        if payload.agent_pattern is not None:
+            agent.agent_pattern = payload.agent_pattern
+        if payload.agent_users is not None:
+            agent.agent_users = [u.model_dump() for u in payload.agent_users]
+        if payload.success_metrics is not None:
+            agent.success_metrics = payload.success_metrics
+        # Instructions
         if payload.instructions is not None:
             agent.instructions = payload.instructions
         if payload.instruction_template is not None:
             agent.instruction_template = payload.instruction_template
+        # Prompt configuration
+        if payload.tone is not None:
+            agent.tone = payload.tone
+        if payload.style is not None:
+            agent.style = payload.style
+        if payload.effective_instructions is not None:
+            agent.effective_instructions = payload.effective_instructions
+        if payload.prompt_health is not None:
+            agent.prompt_health = payload.prompt_health
+        # Runtime
         if payload.model is not None:
             agent.model = payload.model
         if payload.catalog_config is not None:

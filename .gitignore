@@ -160,3 +160,5 @@ docker-compose.override.yml
 # .github/ is tracked (not ignored) to preserve remote workflows
 
 .vscode/settings.json
+
+/backend/builds/
