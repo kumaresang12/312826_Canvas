@@ -464,14 +464,26 @@ def is_user_journey_owner(
     tenant_id: str,
     journey_id: UUID | None,
 ) -> bool:
-    """Return True when the user owns the journey via JourneyChatSession."""
+    """Return True when the user owns the journey via a standard-chat JourneyChatSession.
+
+    ``collab-chat`` sessions are explicitly excluded: when a collaborator accepts
+    an invite, ``_ensure_collab_chat_session`` inserts a ``JourneyChatSession``
+    row with ``type = 'collab-chat'``.  Without the type filter that row would
+    match and incorrectly elevate the collaborator to journey owner.
+    """
     if journey_id is None:
         return False
 
-    owner_link_stmt = select(JourneyChatSession).where(
-        JourneyChatSession.journey_id == journey_id,
-        JourneyChatSession.tenant_id == tenant_id,
-        JourneyChatSession.user_id == user_id,
+    owner_link_stmt = (
+        select(JourneyChatSession)
+        .join(ChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+        .where(
+            JourneyChatSession.journey_id == journey_id,
+            JourneyChatSession.tenant_id == tenant_id,
+            JourneyChatSession.user_id == user_id,
+            ChatSession.type == "standard-chat",
+            ChatSession.is_deleted == False,  # noqa: E712
+        )
     )
     return db.exec(owner_link_stmt).first() is not None
 
