@@ -529,8 +529,12 @@ def create_project(
             raise ValidationError("A project with the same name already exists.")
 
         is_itsm = (request.project_type or "").strip().lower() == "itsm"
+        em_disabled = not os.getenv("EM_API_URL", "").strip()
         if is_itsm:
             em_project_id = f"ITSM:{tenant_id}:{user_id}"
+        elif em_disabled:
+            logger.info("EM_API_URL not set — skipping EM project initialization")
+            em_project_id = f"LOCAL:{uuid4()}"
         else:
             em_response = _initialize_em_project(
                 access_token=access_token,
