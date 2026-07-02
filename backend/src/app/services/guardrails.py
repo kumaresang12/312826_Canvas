@@ -5,16 +5,53 @@ this file and point it at their own deployment — no shared package needed.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 from dataclasses import dataclass, field
+from time import monotonic
 from typing import Any
 
 import httpx
 
 from app.core.config import settings
+from app.core.keycloak_config import CLIENT_ID, CLIENT_SECRET, KEYCLOAK_URL, REALM
 
 logger = logging.getLogger(__name__)
+
+_service_token_cache: str | None = None
+_service_token_expires_at: float = 0.0
+_service_token_lock = asyncio.Lock()
+
+
+async def _get_service_token() -> str:
+    """Fetch a Keycloak service token via client credentials grant, cached until near-expiry."""
+    global _service_token_cache, _service_token_expires_at
+
+    if _service_token_cache and monotonic() < _service_token_expires_at - 30:
+        return _service_token_cache
+
+    async with _service_token_lock:
+        if _service_token_cache and monotonic() < _service_token_expires_at - 30:
+            return _service_token_cache
+
+        token_url = f"{KEYCLOAK_URL.rstrip('/')}/realms/{REALM}/protocol/openid-connect/token"
+        async with httpx.AsyncClient(timeout=10.0) as http:
+            resp = await http.post(
+                token_url,
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": CLIENT_ID,
+                    "client_secret": CLIENT_SECRET,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            resp.raise_for_status()
+            token_data = resp.json()
+
+        _service_token_cache = token_data["access_token"]
+        _service_token_expires_at = monotonic() + token_data.get("expires_in", 300)
+        return _service_token_cache
 
 
 @dataclass
@@ -55,8 +92,6 @@ def _fail_open() -> RailDecision:
 async def check_prompt(
     *,
     message: str,
-    access_token: str,
-    session_id: str = "",
     chat_id: str = "",
     workflow_context: str = "",
     uploaded_documents: list[str] | None = None,
@@ -68,7 +103,6 @@ async def check_prompt(
         return _fail_open()
 
     payload = {
-        "session_id": session_id or chat_id,
         "chat_id": chat_id,
         "message": message,
         "workflow_context": workflow_context or "",
@@ -78,12 +112,13 @@ async def check_prompt(
         "guardrails_confirmed": guardrails_confirmed,
     }
     try:
+        service_token = await _get_service_token()
         async with httpx.AsyncClient(timeout=settings.guardrails_service_timeout) as http:
             resp = await http.post(
                 f"{settings.guardrails_service_url.rstrip('/')}/v1/check/prompt",
                 json=payload,
                 headers={
-                    "Authorization": f"Bearer {access_token}",
+                    "Authorization": f"Bearer {service_token}",
                     "Content-Type": "application/json",
                 },
             )
@@ -153,8 +188,6 @@ def _parse_batch(data: dict[str, Any]) -> BatchDocumentDecision:
 async def check_documents_batch(
     *,
     documents: list[dict[str, Any]],  # [{"file_name": str, "file_bytes": bytes, "declared_type": str}]
-    access_token: str,
-    session_id: str = "",
     chat_id: str = "",
     workflow_context: str = "",
     project_context: str = "",
@@ -174,7 +207,6 @@ async def check_documents_batch(
         for d in documents
     ]
     payload = {
-        "session_id": session_id or chat_id,
         "chat_id": chat_id,
         "documents": docs_payload,
         "workflow_context": workflow_context or "",
@@ -183,12 +215,13 @@ async def check_documents_batch(
         "confidential_confirmed": confidential_confirmed,
     }
     try:
+        service_token = await _get_service_token()
         async with httpx.AsyncClient(timeout=settings.guardrails_service_timeout) as http:
             resp = await http.post(
                 f"{settings.guardrails_service_url.rstrip('/')}/v1/check/documents",
                 json=payload,
                 headers={
-                    "Authorization": f"Bearer {access_token}",
+                    "Authorization": f"Bearer {service_token}",
                     "Content-Type": "application/json",
                 },
             )
@@ -205,8 +238,6 @@ async def check_document(
     *,
     file_name: str,
     file_bytes: bytes,
-    access_token: str,
-    session_id: str = "",
     chat_id: str = "",
     declared_type: str = "",
     workflow_context: str = "",
@@ -217,7 +248,6 @@ async def check_document(
         return _fail_open()
 
     payload = {
-        "session_id": session_id or chat_id,
         "chat_id": chat_id,
         "file_name": file_name,
         "file_content_b64": base64.b64encode(file_bytes).decode(),
@@ -227,12 +257,13 @@ async def check_document(
         "confirmations": confirmations or [],
     }
     try:
+        service_token = await _get_service_token()
         async with httpx.AsyncClient(timeout=settings.guardrails_service_timeout) as http:
             resp = await http.post(
                 f"{settings.guardrails_service_url.rstrip('/')}/v1/check/document",
                 json=payload,
                 headers={
-                    "Authorization": f"Bearer {access_token}",
+                    "Authorization": f"Bearer {service_token}",
                     "Content-Type": "application/json",
                 },
             )

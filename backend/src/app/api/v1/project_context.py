@@ -345,8 +345,6 @@ async def create_batch_contexts(
 		if text_fields:
 			text_decision = await guardrails_check_prompt(
 				message=text_fields,
-				access_token=access_token,
-				session_id=str(project_uuid),
 				chat_id=str(project_uuid),
 				workflow_context=f"project_id={project_uuid}",
 			)
@@ -367,8 +365,6 @@ async def create_batch_contexts(
 					{"file_name": fn, "file_bytes": fb, "declared_type": ct}
 					for fn, fb, ct in file_contents
 				],
-				access_token=access_token,
-				session_id=str(project_uuid),
 				chat_id=str(project_uuid),
 				workflow_context=f"project_id={project_uuid}",
 			)
@@ -920,8 +916,6 @@ async def edit_context(
         if text_fields:
             text_decision = await guardrails_check_prompt(
                 message=text_fields,
-                access_token=access_token,
-                session_id=str(project_uuid),
                 chat_id=str(project_uuid),
                 workflow_context=f"project_id={project_uuid}",
             )
@@ -942,8 +936,6 @@ async def edit_context(
                     {"file_name": fn, "file_bytes": fb, "declared_type": ""}
                     for fn, fb in file_contents
                 ],
-                access_token=access_token,
-                session_id=str(project_uuid),
                 chat_id=str(project_uuid),
                 workflow_context=f"project_id={project_uuid}",
             )

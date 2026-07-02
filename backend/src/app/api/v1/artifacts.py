@@ -333,8 +333,6 @@ async def upload_document(
                 {"file_name": fn, "file_bytes": fb, "declared_type": dt}
                 for fb, fn, _ct, dt in all_file_data
             ],
-            access_token=credentials.credentials,
-            session_id=str(chat_id),
             chat_id=str(chat_id),
             workflow_context=workflow_context,
             project_context=guardrail_project_context,
@@ -423,12 +421,10 @@ async def upload_document(
 
             prompt_decision = await guardrails_check_prompt(
                 message=prompt_text,
-                access_token=credentials.credentials,
                 workflow_context=workflow_context,
                 uploaded_documents=uploaded_document_names,
                 conversation_history=conversation_history_text,
                 chat_id=str(chat_id),
-                session_id=str(chat_id),
                 guardrails_confirmed=guardrails_confirmed,
                 project_context=guardrail_project_context,
             )
