@@ -534,12 +534,10 @@ async def api_get_visualization(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
     try:
-        # Fetch visualizations — authorization already enforced above;
-        # pass journey_id so the service skips its own context-resolution queries.
-        results = service.get_all_visualizations_by_step_id(
-            step_uuid,
-            tenant_id=tenant_id,
-            user_id=user_id,
+        # Fetch visualizations using an efficient DISTINCT ON query scoped to the
+        # known journey. Authorization is already enforced above.
+        results = service.get_visualizations_for_step_and_journey(
+            step_id=step_uuid,
             journey_id=journey_uuid,
         )
         if not results:
@@ -554,10 +552,8 @@ async def api_get_visualization(
                 journey_id=journey_uuid,
             )
             if backfilled:
-                results = service.get_all_visualizations_by_step_id(
-                    step_uuid,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
+                results = service.get_visualizations_for_step_and_journey(
+                    step_id=step_uuid,
                     journey_id=journey_uuid,
                 )
             if not results:
