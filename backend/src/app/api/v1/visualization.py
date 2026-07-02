@@ -467,7 +467,7 @@ async def api_can_edit_visualization(
         collaborators=collaborators,
     )
 
-@router.get("/journey/{journey_id}/visualization/{step_id}", response_model=VisualizationListResponse)
+@router.get("/journeys/{journey_id}/visualization/{step_id}", response_model=VisualizationListResponse)
 async def api_get_visualization(
     journey_id: str,
     step_id: str,

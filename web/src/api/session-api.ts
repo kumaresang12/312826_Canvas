@@ -4808,7 +4808,7 @@ export function useGetVisualizationByStepId(preferredType: string = "html") {
       }
 
       const response = await authFetch(
-        `${API_BASE_URL}/v1/journey/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
@@ -4841,7 +4841,7 @@ export function useGetVisualizationByStepId(preferredType: string = "html") {
 
 /**
  * Fetch the markdown visualization for a step.
- * GET /v1/journey/{journey_id}/visualization/{step_id}
+ * GET /v1/journeys/{journey_id}/visualization/{step_id}
  *
  * Authorization: enforced on the backend — caller must be the journey owner or an
  * accepted collaborator for the step.
@@ -4857,7 +4857,7 @@ export function useGetMarkdownVisualizationByStepId() {
       }
 
       const response = await authFetch(
-        `${API_BASE_URL}/v1/journey/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
@@ -4905,7 +4905,7 @@ export function useGetMarkdownVisualizationByStepId() {
 
 /**
  * Fetch ALL visualization types for a step in one call.
- * GET /v1/journey/{journey_id}/visualization/{step_id}
+ * GET /v1/journeys/{journey_id}/visualization/{step_id}
  *
  * Returns the raw VisualizationListApiResponse so callers can check which
  * visualization types are present (e.g. both "markdown" and "source-code"
@@ -4922,7 +4922,7 @@ export function useGetAllVisualizationsByStepId() {
       }
 
       const response = await authFetch(
-        `${API_BASE_URL}/v1/journey/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
@@ -5424,11 +5424,11 @@ export function useCreateSession() {
 // AGENT PREVIEW API
 // ============================================================================
 
-/** Agent preview response — same shape as VisualizationApiResponse for GET /v1/journey/{journey_id}/visualization/{step_id} */
+/** Agent preview response — same shape as VisualizationApiResponse for GET /v1/journeys/{journey_id}/visualization/{step_id} */
 export type AgentPreviewResponse = VisualizationApiResponse;
 
 /**
- * Get agent preview HTML using GET /v1/journey/{journey_id}/visualization/{step_id}.
+ * Get agent preview HTML using GET /v1/journeys/{journey_id}/visualization/{step_id}.
  * Returns the full response with data.visualization_output or data.html for the Preview component.
  */
 export function useGetAgentPreview() {
@@ -5446,7 +5446,7 @@ export function useGetAgentPreview() {
 }
 
 /**
- * Get agent preview Markdown using GET /v1/journey/{journey_id}/visualization/{step_id}.
+ * Get agent preview Markdown using GET /v1/journeys/{journey_id}/visualization/{step_id}.
  * Returns the full response with data.visualization_output or data.markdown for the Preview component.
  */
 export function useGetAgentPreviewInMarkdown() {
