@@ -816,19 +816,23 @@ def resolve_visualization_read_access(
     To add a new access condition, append an early-return branch before the final raise.
     """
     # Condition 1: journey owner via a standard-chat session.
-    owner_user_id = db.exec(
+    # Filter by user_id directly so the query checks existence rather than
+    # selecting an arbitrary row and comparing — avoids false denials when
+    # multiple standard-chat sessions exist for the same journey.
+    owner_exists = db.exec(
         select(JourneyChatSession.user_id)
         .join(ChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
         .where(
             JourneyChatSession.journey_id == journey_id,
             JourneyChatSession.tenant_id == tenant_id,
+            JourneyChatSession.user_id == user_id,
             ChatSession.type == "standard-chat",
             ChatSession.is_deleted == False,  # noqa: E712
         )
         .limit(1)
     ).first()
 
-    if owner_user_id is not None and owner_user_id == user_id:
+    if owner_exists is not None:
         return  # access granted — journey owner
 
     # Condition 2: accepted collaborator for this specific step.
