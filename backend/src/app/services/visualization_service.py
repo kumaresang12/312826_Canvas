@@ -157,25 +157,66 @@ class VisualizationService:
         invited_user_id: str,
         inviter_user_id: str | None = None,
     ) -> UUID | None:
-        """Ensure an active collab-chat exists for journey/user and return chat_id."""
-        existing_statement = (
+        """Ensure an active collab-chat exists for journey/user and return chat_id.
+
+        Priority order:
+        1. Return existing non-deleted session (fast path).
+        2. Restore the most-recently soft-deleted session so re-invited users
+           get their previous conversation history back.
+        3. Create a brand-new session only when none has ever existed.
+        """
+        from sqlalchemy import update
+
+        # 1. Active session already exists — nothing to do.
+        active_statement = (
             select(ChatSession.chat_id)
             .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
             .where(
                 ChatSession.tenant_id == tenant_id,
                 ChatSession.user_id == invited_user_id,
                 ChatSession.type == "collab-chat",
-                ChatSession.is_deleted == False,
+                ChatSession.is_deleted == False,  # noqa: E712
                 JourneyChatSession.journey_id == journey_id,
                 JourneyChatSession.user_id == invited_user_id,
             )
             .order_by(desc(ChatSession.created_at))
         )
-        existing_chat_id = self.db.exec(existing_statement).first()
+        existing_chat_id = self.db.exec(active_statement).first()
         if existing_chat_id is not None:
             return existing_chat_id
 
-        # Get the inviter's chat title if inviter_user_id is provided
+        # 2. No active session — check for a soft-deleted one to restore.
+        deleted_statement = (
+            select(ChatSession)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == invited_user_id,
+                ChatSession.type == "collab-chat",
+                ChatSession.is_deleted == True,  # noqa: E712
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.user_id == invited_user_id,
+            )
+            .order_by(desc(ChatSession.created_at))
+        )
+        deleted_session = self.db.exec(deleted_statement).first()
+        if deleted_session is not None:
+            now = datetime.now(timezone.utc)
+            # Restore the session itself — history stays soft-deleted so the
+            # re-invited collaborator starts with a clean slate.
+            deleted_session.is_deleted = False
+            deleted_session.deleted_at = None
+            deleted_session.last_activity_at = now
+            self.db.add(deleted_session)
+            logger.info(
+                "_ensure_collab_chat_session: restored soft-deleted session %s for user %s journey %s (history kept soft-deleted)",
+                deleted_session.chat_id,
+                invited_user_id,
+                journey_id,
+            )
+            return deleted_session.chat_id
+
+        # 3. No session has ever existed — create a fresh one.
         chat_title = ""
         if inviter_user_id:
             chat_title = self._get_inviter_chat_title(
