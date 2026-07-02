@@ -742,3 +742,62 @@ def evaluate_step_edit_permission(
             db.close()
 
 
+def resolve_visualization_read_access(
+    db: Session,
+    *,
+    journey_id: UUID,
+    step_id: UUID,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Enforce read access for a step visualization.
+
+    Access is granted when ANY of the following conditions is true (evaluated in order):
+
+    1. **Journey owner** — the requester has a ``standard-chat`` JourneyChatSession
+       for this journey.  ``collab-chat`` sessions are explicitly excluded so that
+       accepted collaborators cannot be mistaken for the owner.
+
+    2. **Accepted collaborator** — the requester has a JourneyCollaborator row for
+       this journey + step with ``collab_status = 'accepted'``.
+
+    Raises PermissionError when none of the conditions are met.
+    To add a new access condition, append an early-return branch before the final raise.
+    """
+    # Condition 1: journey owner via a standard-chat session.
+    owner_user_id = db.exec(
+        select(JourneyChatSession.user_id)
+        .join(ChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+        .where(
+            JourneyChatSession.journey_id == journey_id,
+            JourneyChatSession.tenant_id == tenant_id,
+            ChatSession.type == "standard-chat",
+            ChatSession.is_deleted == False,  # noqa: E712
+        )
+        .limit(1)
+    ).first()
+
+    if owner_user_id is not None and owner_user_id == user_id:
+        return  # access granted — journey owner
+
+    # Condition 2: accepted collaborator for this specific step.
+    accepted_collab = db.exec(
+        select(JourneyCollaborator)
+        .where(
+            JourneyCollaborator.journey_id == journey_id,
+            JourneyCollaborator.step_id == step_id,
+            JourneyCollaborator.user_id == user_id,
+            JourneyCollaborator.collab_status == "accepted",
+        )
+        .limit(1)
+    ).first()
+
+    if accepted_collab is not None:
+        return  # access granted — accepted collaborator
+
+    # No condition matched.
+    raise PermissionError(
+        "Access denied: you are not the journey owner and do not have an accepted "
+        "collaborator invite for this step."
+    )
+
