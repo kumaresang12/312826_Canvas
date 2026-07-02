@@ -1099,6 +1099,14 @@ def reconcile_put_draft_update_flow(
         "title": workflow_source.get("title") or "Workflow",
     }
 
+    # Strip subphases with no steps before saving to DB so GET /draft returns clean data.
+    for _phase in phases:
+        if isinstance(_phase, dict) and isinstance(_phase.get("subPhases"), list):
+            _phase["subPhases"] = [
+                sp for sp in _phase["subPhases"]
+                if isinstance(sp, dict) and len(sp.get("steps") or []) > 0
+            ]
+
     return {
         "edges": _build_edges_from_step_relationships(final_steps),
         "steps": final_steps,
