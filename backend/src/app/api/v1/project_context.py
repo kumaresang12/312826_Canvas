@@ -36,6 +36,7 @@ from app.services.project_context_service import (
 	generate_chat_history_transcript,
 )
 from app.services.audit_service import emit_audit_event
+from app.services.guardrails import check_documents_batch as guardrails_check_documents_batch
 from app.utils.file_validation import (
 	read_upload_file_bytes,
 	resolve_content_type_for_validation,
@@ -331,7 +332,45 @@ async def create_batch_contexts(
 				status_code=status.HTTP_401_UNAUTHORIZED,
 				detail="Missing authorization credentials",
 			)
-		
+
+		# Guardrails check — scan all uploaded files before ingestion
+		if file_contents:
+			batch_decision = await guardrails_check_documents_batch(
+				documents=[
+					{"file_name": fn, "file_bytes": fb, "declared_type": ct}
+					for fn, fb, ct in file_contents
+				],
+				access_token=access_token,
+				session_id=str(project_uuid),
+				chat_id=str(project_uuid),
+				workflow_context=f"project_id={project_uuid}",
+			)
+			if batch_decision.requires_user_confirmation:
+				first_soft = batch_decision.soft_blocked_documents[0] if batch_decision.soft_blocked_documents else None
+				raise HTTPException(
+					status_code=status.HTTP_409_CONFLICT,
+					detail={
+						"code": "batch_confidential_required",
+						"message": first_soft.confirmation_message if first_soft else batch_decision.message,
+						"reason": first_soft.reason if first_soft else None,
+						"soft_blocked_files": [d.file_name for d in batch_decision.soft_blocked_documents],
+						"hard_blocked_files": [d.file_name for d in batch_decision.hard_blocked_documents],
+					},
+				)
+			if not batch_decision.request_allowed:
+				hard = batch_decision.hard_blocked_documents
+				blocked_names = [d.file_name for d in hard]
+				reason = hard[0].reason if hard else None
+				raise HTTPException(
+					status_code=status.HTTP_400_BAD_REQUEST,
+					detail={
+						"code": "policy_reject",
+						"message": f"The following file(s) were blocked by policy: {', '.join(blocked_names)}",
+						"blocked_files": blocked_names,
+						"reason": reason,
+					},
+				)
+
 		# Call service to create contexts and upload files
 		result_project_id, ingestion_id = create_batch_contexts_with_files(
 			tenant_id=tenant_id,
@@ -843,6 +882,44 @@ async def edit_context(
             raise ValidationError("Duplicate filenames detected in uploaded files")
 
         access_token = _require_access_token(credentials)
+
+        # Guardrails check — scan newly uploaded files before ingestion
+        if file_contents:
+            batch_decision = await guardrails_check_documents_batch(
+                documents=[
+                    {"file_name": fn, "file_bytes": fb, "declared_type": ""}
+                    for fn, fb in file_contents
+                ],
+                access_token=access_token,
+                session_id=str(project_uuid),
+                chat_id=str(project_uuid),
+                workflow_context=f"project_id={project_uuid}",
+            )
+            if batch_decision.requires_user_confirmation:
+                first_soft = batch_decision.soft_blocked_documents[0] if batch_decision.soft_blocked_documents else None
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "code": "batch_confidential_required",
+                        "message": first_soft.confirmation_message if first_soft else batch_decision.message,
+                        "reason": first_soft.reason if first_soft else None,
+                        "soft_blocked_files": [d.file_name for d in batch_decision.soft_blocked_documents],
+                        "hard_blocked_files": [d.file_name for d in batch_decision.hard_blocked_documents],
+                    },
+                )
+            if not batch_decision.request_allowed:
+                hard = batch_decision.hard_blocked_documents
+                blocked_names = [d.file_name for d in hard]
+                reason = hard[0].reason if hard else None
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={
+                        "code": "policy_reject",
+                        "message": f"The following file(s) were blocked by policy: {', '.join(blocked_names)}",
+                        "blocked_files": blocked_names,
+                        "reason": reason,
+                    },
+                )
 
         existing_title = str(existing_context.context_title or "").strip()
         existing_description = str(existing_context.context_description or "").strip()
