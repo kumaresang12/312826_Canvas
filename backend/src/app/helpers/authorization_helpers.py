@@ -162,20 +162,59 @@ def _find_step_in_drafts(
     step_id_text: str,
     tenant_id: str,
 ) -> tuple[Journey | None, dict[str, Any] | None]:
-    draft_stmt = (
-        select(JourneyDraft, Journey)
-        .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
-        .where(Journey.tenant_id == tenant_id)
-        .order_by(desc(JourneyDraft.updated_at))
-    )
-    rows = db.exec(draft_stmt).all()
+    """Locate the journey and step object for a given step_id text.
 
-    for draft, journey in rows:
-        flow_json = getattr(draft, "flow_json", None)
-        for step_obj in _iter_flow_steps(flow_json):
-            if str(step_obj.get("id") or "").strip() == step_id_text:
-                return journey, step_obj
-    return None, None
+    Uses a DB-side JSONB ``LIKE`` search to find the matching journey first,
+    then loads **only that one draft** to extract the step dict.  This avoids
+    pulling every tenant draft into Python memory (which would be O(n drafts)
+    and could OOM the pod on large tenants).
+    """
+    try:
+        row = db.exec(
+            sa_text(
+                """
+                SELECT jd.journey_id
+                FROM journey_draft jd
+                JOIN journey j ON jd.journey_id = j.journey_id
+                WHERE j.tenant_id  = :tenant_id
+                  AND jd.flow_json::text LIKE :step_pattern
+                ORDER BY jd.updated_at DESC
+                LIMIT 1
+                """
+            ).bindparams(tenant_id=tenant_id, step_pattern=f"%{step_id_text}%")
+        ).first()
+    except Exception:
+        logger.debug("_find_step_in_drafts: JSONB search failed", exc_info=True)
+        return None, None
+
+    if row is None:
+        return None, None
+
+    journey_id = row[0]
+
+    journey = db.exec(
+        select(Journey).where(
+            Journey.journey_id == journey_id,
+            Journey.tenant_id == tenant_id,
+        )
+    ).first()
+    if journey is None:
+        return None, None
+
+    # Load only the single matching draft to extract the step dict.
+    draft = db.exec(
+        select(JourneyDraft)
+        .where(JourneyDraft.journey_id == journey_id)
+        .order_by(desc(JourneyDraft.updated_at))
+    ).first()
+    if draft is None:
+        return journey, None
+
+    for step_obj in _iter_flow_steps(getattr(draft, "flow_json", None)):
+        if str(step_obj.get("id") or "").strip() == step_id_text:
+            return journey, step_obj
+
+    return journey, None
 
 
 def resolve_step_context(
