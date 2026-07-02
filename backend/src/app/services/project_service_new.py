@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
-from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.api.exceptions import AppException, ExternalServiceError, ForbiddenError, NotFoundError, ValidationError
 from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
 from app.db.models import (
@@ -417,11 +417,10 @@ def _initialize_em_project(
         )
     except HTTPException as e:
         logger.error("Failed to exchange token for EM audience: %s", e.detail)
-        detail = e.detail if isinstance(e.detail, (dict, list, str)) else str(e.detail)
-        raise ValidationError("Failed to create project")
+        raise ExternalServiceError("EM", "Token exchange failed")
     except Exception as e:
         logger.error("Failed to exchange token for EM audience: %s", e, exc_info=True)
-        raise ValidationError("Failed to create project")
+        raise ExternalServiceError("EM", "Token exchange failed")
     
     # Get EM configuration from environment
     em_api_url = os.getenv("EM_API_URL", "").rstrip("/")
@@ -430,7 +429,7 @@ def _initialize_em_project(
     
     if not em_api_url:
         logger.error("EM_API_URL not configured in environment variables")
-        raise ValidationError("Enterprise Memory API is not configured")
+        raise ExternalServiceError("EM", "Service is not configured")
     
     # Construct EM init endpoint
     init_endpoint = f"{em_api_url}/v1/projects/init"
@@ -481,19 +480,13 @@ def _initialize_em_project(
                 error_detail = e.response.text
 
         logger.error("EM project initialization failed: %s", error_detail)
-        if isinstance(error_detail, dict):
-            raise ValidationError(
-                str(error_detail.get("detail", "Enterprise Memory project initialization failed")),
-                details=error_detail,
-            )
-
-        raise ValidationError(str(error_detail))
+        raise ExternalServiceError("EM", "Project initialization failed")
 
     try:
         em_response = response.json()
     except ValueError as e:
         logger.error("Failed to parse EM API response: %s", e)
-        raise ValidationError("Invalid response from Enterprise Memory API") from e
+        raise ExternalServiceError("EM", "Invalid response from service") from e
 
     logger.info("Successfully initialized EM project %s", em_response.get("project_id"))
     return em_response
@@ -646,7 +639,7 @@ def create_project(
             chat_sessions = list_project_chat_sessions_for_project(session, project_id, tenant_id)
             return project_id, em_project_id, chat_sessions
 
-    except ValidationError:
+    except AppException:
         raise
     except Exception as e:
         logger.error("Error creating project: %s", e, exc_info=True)

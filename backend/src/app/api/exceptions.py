@@ -87,11 +87,18 @@ class DatabaseError(AppException):
 
 
 class ExternalServiceError(AppException):
-    """Raised when an external service call fails."""
+    """Raised when an external service call fails.
+
+    The error code is derived from the service name so the frontend can
+    distinguish between services:
+        ExternalServiceError("EM", ...)  → EXTERNAL_EM_ERROR
+        ExternalServiceError("IH", ...)  → EXTERNAL_IH_ERROR
+    """
 
     def __init__(self, service: str, message: str):
+        service_key = service.upper().replace(" ", "_").replace("-", "_")
         super().__init__(
-            code="EXTERNAL_SERVICE_ERROR",
+            code=f"EXTERNAL_{service_key}_ERROR",
             message=f"{service}: {message}",
             status_code=503,
             details={"service": service},

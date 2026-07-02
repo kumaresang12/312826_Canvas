@@ -398,14 +398,8 @@ export function useCreateProject() {
     );
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
+      const { parseAndThrowApiError } = await import("../errors");
+      await parseAndThrowApiError(response);
     }
 
     const data: CreateProjectResponse = await response.json();
@@ -2257,17 +2251,8 @@ export function useCreateProjectCreate() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = (await response.json()) as Record<string, unknown>;
-          const raw =
-            errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
-          errorMessage = fromApi || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
+        const { parseAndThrowApiError } = await import("../errors");
+        await parseAndThrowApiError(response);
       }
 
       const data: CreateProjectCreateResponse = await response.json();
@@ -3602,24 +3587,8 @@ export interface GetChatSessionResponse {
   found: boolean;
 }
 
-/**
- * Custom error class to include HTTP status and response data
- */
-export class ApiError extends Error {
-  status?: number;
-  response?: { detail?: string; message?: string };
-
-  constructor(
-    message: string,
-    status?: number,
-    response?: { detail?: string; message?: string },
-  ) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-    this.response = response;
-  }
-}
+// ApiError is defined in @/errors — re-exported here for backward compatibility.
+export { ApiError } from "../errors";
 
 /**
  * Get chat session for a project
@@ -3650,16 +3619,8 @@ export function useGetChatSession() {
     );
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      let errorData: { detail?: string; message?: string } | undefined =
-        undefined;
-      try {
-        errorData = await response.json();
-        errorMessage = errorData?.detail || errorData?.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new ApiError(errorMessage, response.status, errorData);
+      const { parseAndThrowApiError } = await import("../errors");
+      await parseAndThrowApiError(response);
     }
 
     const data: GetChatSessionResponse = await response.json();

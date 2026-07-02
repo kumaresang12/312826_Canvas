@@ -23,7 +23,7 @@ from minio.error import S3Error
 from psycopg.rows import dict_row
 from starlette.concurrency import run_in_threadpool
 
-from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.api.exceptions import AppException, ForbiddenError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.core.security import extract_tenant_and_user,  extract_tenant_user_and_info, require_any_role
 from app.services.opa_policy_engine import (
@@ -891,6 +891,8 @@ async def create(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Object storage upload failed ({code}).",
         ) from e
+    except AppException:
+        raise
     except HTTPException:
         raise
     except Exception as e:
@@ -1152,6 +1154,8 @@ async def create_project_handler(
                 e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e))
             ),
         ) from e
+    except AppException:
+        raise
     except HTTPException:
         raise
     except Exception as e:
@@ -1622,12 +1626,12 @@ async def edit_project_handler(
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found.",
+            detail={"error_code": "PROJECT_NOT_FOUND"},
         ) from e
     except ForbiddenError as e:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access to project denied.",
+            detail={"error_code": "ACCESS_TO_PROJECT_DENIED"},
         ) from e
     except ValidationError as e:
         raise HTTPException(
@@ -1790,12 +1794,12 @@ async def restore_project_by_id(
     except ForbiddenError as e:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=e.message,
+            detail={"error_code": "ACCESS_TO_PROJECT_DENIED"},
         ) from e
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
+            detail={"error_code": "PROJECT_NOT_FOUND"},
         ) from e
     except ValidationError as e:
         raise HTTPException(
@@ -2226,9 +2230,9 @@ async def get_project_audit_events(
         )
 
     except ForbiddenError as e:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=e.message) from e
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error_code": "ACCESS_TO_PROJECT_DENIED"}) from e
     except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail={"error_code": "PROJECT_NOT_FOUND"}) from e
     except HTTPException:
         raise
     except Exception as e:
@@ -2322,12 +2326,12 @@ async def api_get_project(
     except ForbiddenError as e:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=e.message,
+            detail={"error_code": "ACCESS_TO_PROJECT_DENIED"},
         ) from e
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=e.message,
+            detail={"error_code": "PROJECT_NOT_FOUND"},
         ) from e
     except ValidationError as e:
         raise HTTPException(
@@ -2553,12 +2557,12 @@ async def update_project_by_id(
     except ForbiddenError as e:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=e.message,
+            detail={"error_code": "ACCESS_TO_PROJECT_DENIED"},
         ) from e
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
+            detail={"error_code": "PROJECT_NOT_FOUND"},
         ) from e
     except ValidationError as e:
         raise HTTPException(
@@ -2636,12 +2640,12 @@ async def delete_project_by_id(
     except ForbiddenError as e:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=e.message,
+            detail={"error_code": "ACCESS_TO_PROJECT_DENIED"},
         ) from e
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
+            detail={"error_code": "PROJECT_NOT_FOUND"},
         ) from e
     except ValidationError as e:
         raise HTTPException(
