@@ -7,11 +7,15 @@ export interface SessionLocationState {
   initialMessage?: string;
   initialFiles?: File[];
   combinedUserMessage?: boolean;
-  chatInitiator?: 'home' | 'new-tab' | 'journey-page';
+  chatInitiator?: 'home' | 'new-tab' | 'journey-page' | 'context-switch-new-chat' | 'project-detail' | 'favorites-project';
   projectId?: string;
   project_id?: string | null;
   journey_ids?: string[] | string;
   isViewTask?: boolean;
+  model?: string;
+  askMode?: boolean | null;
+  isReadOnly?: boolean;
+  templateId?: string;
 }
 
 /** First journey id from router location state (worklist, notifications, etc.). */
