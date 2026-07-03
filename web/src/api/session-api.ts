@@ -5343,6 +5343,8 @@ export interface JourneyTemplateItem {
   source_chat_id?: string;
   creator_name?: string;
   created_at?: string;
+  approver_name?: string;
+  approver_comments?: string;
 }
 
 export interface JourneyTemplatesResponse {
@@ -6077,6 +6079,24 @@ export async function discardTemplate(templateId: string): Promise<void> {
       typeof detail === "string"
         ? detail
         : `Failed to discard template (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+}
+
+export async function requestTemplateRemoval(templateId: string): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/request-removal`,
+    { method: "POST", headers: { Accept: "application/json" } },
+  );
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
+    const detail = body?.detail;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : `Failed to request template removal (HTTP ${response.status})`;
     throw new Error(message);
   }
 }

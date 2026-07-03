@@ -16,9 +16,9 @@ import {
   useCreateChatSession,
   cancelTemplateReview,
   discardTemplate,
+  requestTemplateRemoval,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
-import PromptTemplateActionDialog from "../components/PromptTemplateActionDialog";
 import { ROUTE_PATHS } from '../router/paths';
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
@@ -244,8 +244,6 @@ const templateStatuses: TemplateStatus[] = [
   "Rejected",
   "Disabled",
 ];
-const defaultDisableReason =
-  "The workflow has been replaced by a newer version with updated forecasting and inventory planning activities.";
 
 const promptTabLabel: Record<PromptTab, string> = {
   ALL: "All",
@@ -291,6 +289,8 @@ type PromptLibraryCardItem = {
 type MyTemplateCardItem = PromptLibraryCardItem & {
   visibility: TemplateVisibility;
   status: TemplateStatus;
+  approverName?: string;
+  approverComments?: string;
 };
 
 const getPromptCardChips = (item: PromptLibraryCardItem): string[] => {
@@ -372,6 +372,8 @@ const mapJourneyTemplateToCardItem = (
     sourceChatId: item.source_chat_id,
     creatorName: item.creator_name,
     createdAt: item.created_at,
+    approverName: item.approver_name,
+    approverComments: item.approver_comments,
     promptName,
     prompt,
     mode,
@@ -855,6 +857,21 @@ const PromptLibrary: React.FC = () => {
   const [myTemplates, setMyTemplates] = React.useState<MyTemplateCardItem[]>([]);
   const [disableDialogTemplate, setDisableDialogTemplate] =
     React.useState<MyTemplateCardItem | null>(null);
+  const [disableConfirmationStep, setDisableConfirmationStep] =
+    React.useState(false);
+  const [isDisabling, setIsDisabling] = React.useState(false);
+  const [discardDialogTemplate, setDiscardDialogTemplate] =
+    React.useState<MyTemplateCardItem | null>(null);
+  const [isDiscarding, setIsDiscarding] = React.useState(false);
+  const [withdrawDialogTemplate, setWithdrawDialogTemplate] =
+    React.useState<MyTemplateCardItem | null>(null);
+  const [isWithdrawing, setIsWithdrawing] = React.useState(false);
+  const [commentsDialogTemplate, setCommentsDialogTemplate] =
+    React.useState<MyTemplateCardItem | null>(null);
+  const [disableReason, setDisableReason] = React.useState("");
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [isLoading, setIsLoading] = React.useState(false);
+  const [isInitialLoad, setIsInitialLoad] = React.useState(true);
 
   React.useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
@@ -863,11 +880,6 @@ const PromptLibrary: React.FC = () => {
       setActiveLibraryView("my");
     }
   }, [location.search]);
-  const [disableReason, setDisableReason] =
-    React.useState(defaultDisableReason);
-  const [currentPage, setCurrentPage] = React.useState(1);
-  const [isLoading, setIsLoading] = React.useState(false);
-  const [isInitialLoad, setIsInitialLoad] = React.useState(true);
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1179,13 +1191,21 @@ const PromptLibrary: React.FC = () => {
   const openDisableTemplateDialog = React.useCallback(
     (prompt: MyTemplateCardItem): void => {
       setDisableDialogTemplate(prompt);
-      setDisableReason(defaultDisableReason);
+      setDisableConfirmationStep(true);
+      setDisableReason("");
     },
     [],
   );
 
   const closeDisableTemplateDialog = React.useCallback((): void => {
     setDisableDialogTemplate(null);
+    setDisableConfirmationStep(false);
+    setIsDisabling(false);
+    setDisableReason("");
+  }, []);
+
+  const proceedToDisableForm = React.useCallback((): void => {
+    setDisableConfirmationStep(false);
   }, []);
 
   const confirmDisableTemplate = React.useCallback((): void => {
@@ -1193,9 +1213,82 @@ const PromptLibrary: React.FC = () => {
       return;
     }
 
-    handleMyTemplateStatusChange(disableDialogTemplate.promptId, "Disabled");
-    setDisableDialogTemplate(null);
+    setIsDisabling(true);
+    requestTemplateRemoval(disableDialogTemplate.promptId)
+      .then(() => {
+        handleMyTemplateStatusChange(disableDialogTemplate.promptId, "Pending Removal");
+        setDisableDialogTemplate(null);
+        setDisableConfirmationStep(false);
+        setIsDisabling(false);
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to request template removal:", err);
+        setIsDisabling(false);
+      });
   }, [disableDialogTemplate, handleMyTemplateStatusChange]);
+
+  const closeDiscardTemplateDialog = React.useCallback((): void => {
+    setDiscardDialogTemplate(null);
+    setIsDiscarding(false);
+  }, []);
+
+  const closeCommentsDialog = React.useCallback((): void => {
+    setCommentsDialogTemplate(null);
+  }, []);
+
+  const openWithdrawDialog = React.useCallback(
+    (prompt: MyTemplateCardItem): void => {
+      setWithdrawDialogTemplate(prompt);
+    },
+    [],
+  );
+
+  const closeWithdrawDialog = React.useCallback((): void => {
+    setWithdrawDialogTemplate(null);
+    setIsWithdrawing(false);
+  }, []);
+
+  const confirmWithdrawal = React.useCallback((): void => {
+    if (!withdrawDialogTemplate) {
+      return;
+    }
+
+    setIsWithdrawing(true);
+    cancelTemplateReview(withdrawDialogTemplate.promptId)
+      .then(() => {
+        handleMyTemplateStatusChange(withdrawDialogTemplate.promptId, "Published");
+        setWithdrawDialogTemplate(null);
+        setIsWithdrawing(false);
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to withdraw removal request:", err);
+        setIsWithdrawing(false);
+      });
+  }, [withdrawDialogTemplate, handleMyTemplateStatusChange]);
+
+  const confirmDiscardTemplate = React.useCallback((): void => {
+    if (!discardDialogTemplate) {
+      return;
+    }
+
+    setIsDiscarding(true);
+    const { sourceChatId, chatId } = discardDialogTemplate;
+    discardTemplate(discardDialogTemplate.promptId)
+      .then(() => {
+        setMyTemplates((prev) => prev.filter((t) => t.promptId !== discardDialogTemplate.promptId));
+        setDiscardDialogTemplate(null);
+        setIsDiscarding(false);
+        // Navigate to source journey if available, otherwise to the template chat
+        const navigationId = sourceChatId || chatId;
+        if (navigationId) {
+          navigate(`${ROUTE_PATHS.PLAYGROUND}/${navigationId}`);
+        }
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to discard template:", err);
+        setIsDiscarding(false);
+      });
+  }, [discardDialogTemplate, navigate]);
 
   const handleLoadMore = (): void => {
     if (activeLibraryView !== "template" || !hasNextPage || isLoading) {
@@ -1273,7 +1366,7 @@ const PromptLibrary: React.FC = () => {
 
   const getMyTemplateMenuActions = (
     prompt: MyTemplateCardItem,
-  ): Array<{ label: string; onClick: () => void }> => {
+  ): Array<{ label: string; onClick: () => void; disabled?: boolean }> => {
     const viewAction = {
       label: "View",
       onClick: () => {
@@ -1282,85 +1375,69 @@ const PromptLibrary: React.FC = () => {
     };
     const commentsAction = {
       label: "Comments",
-      onClick: () => {},
+      onClick: () => {
+        if (prompt.approverComments) {
+          setCommentsDialogTemplate(prompt);
+        }
+      },
+      disabled: !prompt.approverComments,
     };
 
     if (prompt.status === "Pending Approval") {
       return [
         viewAction,
-        { ...commentsAction, disabled: true },
+        commentsAction,
         {
           label: "Discard",
           onClick: () => {
-            const { sourceChatId } = prompt;
-            discardTemplate(prompt.promptId)
-              .then(() => {
-                setMyTemplates((prev) => prev.filter((t) => t.promptId !== prompt.promptId));
-                if (sourceChatId) {
-                  navigate(`${ROUTE_PATHS.PLAYGROUND}/${sourceChatId}`);
-                }
-              })
-              .catch((err: unknown) => {
-                console.error("Failed to discard template:", err);
-              });
+            setDiscardDialogTemplate(prompt);
           },
         },
+      ];
+    }
+
+    if (prompt.status === "Disabled") {
+      return [viewAction, commentsAction];
+    }
+
+    if (prompt.status === "Published") {
+      return [
+        viewAction,
+        {
+          label: "Disable",
+          onClick: () => openDisableTemplateDialog(prompt),
+        },
+        commentsAction,
       ];
     }
 
     if (prompt.visibility === "Private") {
-      if (prompt.status === "Published") {
-        return [
-          {
-            label: "Disable",
-            onClick: () => openDisableTemplateDialog(prompt),
-          },
-        ];
-      }
-
-      if (prompt.status === "Disabled") {
-        return [
-          {
-            label: "Re-enable",
-            onClick: () =>
-              handleMyTemplateStatusChange(prompt.promptId, "Published"),
-          },
-        ];
-      }
-
       return [];
-    }
-
-    if (prompt.status === "Disabled") {
-      return [
-        viewAction,
-        {
-          label: "Edit",
-          onClick: () => {},
-        },
-        {
-          label: "Re-enable",
-          onClick: () =>
-            handleMyTemplateStatusChange(prompt.promptId, "Published"),
-        },
-        commentsAction,
-      ];
     }
 
     const statusActionLabel =
       prompt.status === "Pending Removal"
         ? "Withdraw removal"
         : "Disable";
-    const nextStatus = "Published";
 
     return [
       viewAction,
       {
         label: statusActionLabel,
-        onClick: () =>
-          statusActionLabel === "Disable"
-            ? openDisableTemplateDialog(prompt)
-            : handleMyTemplateStatusChange(prompt.promptId, nextStatus),
+        onClick: () => {
+          if (statusActionLabel === "Disable") {
+            requestTemplateRemoval(prompt.promptId)
+              .then(() => {
+                handleMyTemplateStatusChange(prompt.promptId, "Pending Removal");
+              })
+              .catch((err: unknown) => {
+                console.error("Failed to request template removal:", err);
+              });
+          } else {
+            // Withdraw removal — show confirmation dialog
+            openWithdrawDialog(prompt);
+          }
+        },
       },
       commentsAction,
     ];
@@ -1753,28 +1830,357 @@ const PromptLibrary: React.FC = () => {
           />
         )}
 
-        <PromptTemplateActionDialog
-          isOpen={Boolean(disableDialogTemplate)}
-          title="Disable Template"
-          confirmLabel="Confirm"
-          fields={[
-            {
-              id: "name",
-              label: "Name",
-              value: disableDialogTemplate?.promptName ?? "",
-              readOnly: true,
-            },
-            {
-              id: "reason",
-              label: "Reason",
-              value: disableReason,
-              multiline: true,
-              onChange: setDisableReason,
-            },
-          ]}
-          onClose={closeDisableTemplateDialog}
-          onConfirm={confirmDisableTemplate}
-        />
+        {disableDialogTemplate && disableConfirmationStep && (
+          <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
+            <div
+              className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+              onClick={isDisabling ? undefined : closeDisableTemplateDialog}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="relative z-[1201] w-full max-w-[25.5rem] rounded-[0.75rem] bg-bg-white px-5 pb-5 pt-4 shadow-[0_16px_40px_rgba(15,23,42,0.16)] sm:px-6 sm:pb-6 sm:pt-5"
+            >
+              <button
+                type="button"
+                aria-label="Close disable confirmation"
+                className="absolute right-3 top-3 flex size-[1.75rem] items-center justify-center rounded-full border border-border-default bg-bg-white text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60 sm:right-4 sm:top-4 sm:size-[2rem]"
+                onClick={closeDisableTemplateDialog}
+                disabled={isDisabling}
+              >
+                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">×</span>
+              </button>
+
+              <div className="flex flex-col items-center text-center">
+                <div className="mt-6 flex size-[2.25rem] items-center justify-center rounded-full text-text-primary sm:mt-7 sm:size-[2.5rem]">
+                  <svg
+                    viewBox="0 0 32 32"
+                    width="32"
+                    height="32"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <circle cx="16" cy="16" r="14" stroke="#FF6B6B" strokeWidth="2" />
+                    <path
+                      d="M16 10v8M16 22h0.01"
+                      stroke="#FF6B6B"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
+
+                <h2 className="text-[0.9375rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1rem]">
+                  Disable Template?
+                </h2>
+
+                <p className="mt-2 max-w-[23rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[23rem] sm:text-[0.75rem]">
+                  Are you sure you want to request to disable this template? Once submitted, the request will be sent for approval.
+                </p>
+
+                <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
+                  <button
+                    type="button"
+                    className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] border border-text-primary bg-bg-white px-4 text-[0.75rem] font-semibold text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
+                    onClick={closeDisableTemplateDialog}
+                    disabled={isDisabling}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] bg-accent-teal px-4 text-[0.75rem] font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
+                    onClick={proceedToDisableForm}
+                    disabled={isDisabling}
+                  >
+                    Disable
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        {disableDialogTemplate && !disableConfirmationStep && (
+          <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
+            <div
+              className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+              onClick={isDisabling ? undefined : closeDisableTemplateDialog}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="relative z-[1201] w-full max-w-[30rem] rounded-[0.75rem] bg-bg-white px-5 pb-5 pt-4 shadow-[0_16px_40px_rgba(15,23,42,0.16)] sm:px-6 sm:pb-6 sm:pt-5"
+            >
+              <button
+                type="button"
+                aria-label="Close disable form"
+                className="absolute right-3 top-3 flex size-[1.75rem] items-center justify-center rounded-full border border-border-default bg-bg-white text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60 sm:right-4 sm:top-4 sm:size-[2rem]"
+                onClick={closeDisableTemplateDialog}
+                disabled={isDisabling}
+              >
+                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">×</span>
+              </button>
+
+              <h2 className="text-[1rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1.125rem]">
+                Disable Template
+              </h2>
+
+              <div className="mt-5 space-y-4">
+                <div>
+                  <label className="block text-[0.875rem] font-medium text-text-primary">
+                    Name
+                  </label>
+                  <input
+                    type="text"
+                    value={disableDialogTemplate?.promptName ?? ""}
+                    readOnly
+                    className="mt-2 w-full rounded-[0.5rem] border border-border-default bg-bg-muted px-3 py-2 text-[0.875rem] text-text-primary outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[0.875rem] font-medium text-text-primary">
+                    Reason
+                  </label>
+                  <textarea
+                    value={disableReason}
+                    onChange={(e) => setDisableReason(e.target.value)}
+                    placeholder="Enter reason for disabling this template"
+                    rows={4}
+                    className="mt-2 w-full rounded-[0.5rem] border border-border-default bg-bg-white px-3 py-2 text-[0.875rem] text-text-primary outline-none placeholder:text-text-secondary focus:border-accent-teal"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-6 flex justify-end gap-3">
+                <button
+                  type="button"
+                  className="inline-flex h-[2rem] items-center justify-center rounded-[0.5rem] border border-border-default bg-bg-white px-4 text-[0.75rem] font-semibold text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                  onClick={closeDisableTemplateDialog}
+                  disabled={isDisabling}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex h-[2rem] items-center justify-center rounded-[0.5rem] bg-accent-teal px-4 text-[0.75rem] font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  onClick={confirmDisableTemplate}
+                  disabled={isDisabling || !disableReason.trim()}
+                >
+                  {isDisabling ? "Submitting..." : "Submit"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {discardDialogTemplate && (
+          <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
+            <div
+              className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+              onClick={isDiscarding ? undefined : closeDiscardTemplateDialog}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="relative z-[1201] w-full max-w-[25.5rem] rounded-[0.75rem] bg-bg-white px-5 pb-5 pt-4 shadow-[0_16px_40px_rgba(15,23,42,0.16)] sm:px-6 sm:pb-6 sm:pt-5"
+            >
+              <button
+                type="button"
+                aria-label="Close discard confirmation"
+                className="absolute right-3 top-3 flex size-[1.75rem] items-center justify-center rounded-full border border-border-default bg-bg-white text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60 sm:right-4 sm:top-4 sm:size-[2rem]"
+                onClick={closeDiscardTemplateDialog}
+                disabled={isDiscarding}
+              >
+                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">×</span>
+              </button>
+
+              <div className="flex flex-col items-center text-center">
+                <div className="mt-6 flex size-[2.25rem] items-center justify-center rounded-full text-text-primary sm:mt-7 sm:size-[2.5rem]">
+                  <svg
+                    viewBox="0 0 32 32"
+                    width="32"
+                    height="32"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <circle cx="16" cy="16" r="14" stroke="#FF6B6B" strokeWidth="2" />
+                    <path
+                      d="M16 10v8M16 22h0.01"
+                      stroke="#FF6B6B"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
+
+                <h2 className="text-[0.9375rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1rem]">
+                  Discard Template?
+                </h2>
+
+                <p className="mt-2 max-w-[23rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[23rem] sm:text-[0.75rem]">
+                  Discarding this template will remove it from the approval queue and permanently delete it. You won't be able to recover it.
+                </p>
+
+                <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
+                  <button
+                    type="button"
+                    className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] border border-text-primary bg-bg-white px-4 text-[0.75rem] font-semibold text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
+                    onClick={closeDiscardTemplateDialog}
+                    disabled={isDiscarding}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] bg-accent-teal px-4 text-[0.75rem] font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
+                    onClick={confirmDiscardTemplate}
+                    disabled={isDiscarding}
+                  >
+                    {isDiscarding ? "Discarding..." : "Discard"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        {commentsDialogTemplate && (
+          <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
+            <div
+              className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+              onClick={closeCommentsDialog}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="relative z-[1201] w-full max-w-[36rem] rounded-[0.75rem] bg-bg-white px-6 pb-6 pt-5 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
+            >
+              <div className="flex items-center justify-between border-b border-border-default pb-4">
+                <h2 className="text-[1.125rem] font-semibold leading-[1.3] text-text-primary">
+                  View Comments
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Close comments dialog"
+                  className="flex size-[1.75rem] items-center justify-center text-text-secondary transition-colors hover:text-text-primary"
+                  onClick={closeCommentsDialog}
+                >
+                  <span className="text-[1.25rem] leading-none">×</span>
+                </button>
+              </div>
+
+              <div className="mt-5">
+                <div className="flex gap-3">
+                  <div className="flex size-[2.25rem] shrink-0 items-center justify-center rounded-full bg-[#C75EFF] text-[0.875rem] font-semibold text-white">
+                    {(commentsDialogTemplate.approverName?.[0] || "A").toUpperCase()}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[0.9375rem] text-text-primary">
+                      {commentsDialogTemplate.approverName || "Admin"}
+                    </p>
+                    <p className="mt-2 text-[0.875rem] leading-[1.5] text-text-primary break-words">
+                      <span className="font-semibold">Reason:</span>{" "}
+                      {commentsDialogTemplate.approverComments}
+                    </p>
+                    <p className="mt-1 text-[0.875rem] text-text-primary">
+                      <span className="font-semibold">Request Type:</span>{" "}
+                      Approval Template
+                    </p>
+                    <div className="mt-3 flex items-center gap-2 text-[0.8125rem] text-text-secondary">
+                      <span>{commentsDialogTemplate.status || "Pending"}</span>
+                      <span>•</span>
+                      <span>{commentsDialogTemplate.visibility || "Public"}</span>
+                      <span>•</span>
+                      <span>
+                        {commentsDialogTemplate.createdAt
+                          ? new Date(commentsDialogTemplate.createdAt).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "2-digit",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : ""}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        {withdrawDialogTemplate && (
+          <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
+            <div
+              className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+              onClick={isWithdrawing ? undefined : closeWithdrawDialog}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="relative z-[1201] w-full max-w-[25.5rem] rounded-[0.75rem] bg-bg-white px-5 pb-5 pt-4 shadow-[0_16px_40px_rgba(15,23,42,0.16)] sm:px-6 sm:pb-6 sm:pt-5"
+            >
+              <button
+                type="button"
+                aria-label="Close withdraw confirmation"
+                className="absolute right-3 top-3 flex size-[1.75rem] items-center justify-center rounded-full border border-border-default bg-bg-white text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60 sm:right-4 sm:top-4 sm:size-[2rem]"
+                onClick={closeWithdrawDialog}
+                disabled={isWithdrawing}
+              >
+                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">×</span>
+              </button>
+
+              <div className="flex flex-col items-center text-center">
+                <div className="mt-6 flex size-[2.25rem] items-center justify-center rounded-full text-text-primary sm:mt-7 sm:size-[2.5rem]">
+                  <svg
+                    viewBox="0 0 32 32"
+                    width="32"
+                    height="32"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <circle cx="16" cy="16" r="14" stroke="#FF6B6B" strokeWidth="2" />
+                    <path
+                      d="M16 10v8M16 22h0.01"
+                      stroke="#FF6B6B"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
+
+                <h2 className="text-[0.9375rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1rem]">
+                  Withdraw Request!
+                </h2>
+
+                <p className="mt-2 max-w-[23rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[23rem] sm:text-[0.75rem]">
+                  Withdrawing the request will remove it from the approval queue.
+                </p>
+
+                <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
+                  <button
+                    type="button"
+                    className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] border border-text-primary bg-bg-white px-4 text-[0.75rem] font-semibold text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
+                    onClick={closeWithdrawDialog}
+                    disabled={isWithdrawing}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex h-[2rem] flex-1 items-center justify-center whitespace-nowrap rounded-[0.5rem] bg-accent-teal px-4 text-[0.75rem] font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
+                    onClick={confirmWithdrawal}
+                    disabled={isWithdrawing}
+                  >
+                    {isWithdrawing ? "Withdrawing..." : "Withdraw Request"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
