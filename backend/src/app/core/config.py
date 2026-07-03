@@ -1,4 +1,4 @@
-"""Application configuration with environment-based settings."""
+﻿"""Application configuration with environment-based settings."""
 
 from enum import Enum
 from typing import Any
@@ -339,11 +339,17 @@ class Settings(BaseSettings):
     tavily_api_key: str = Field(default="", description="Tavily API key for agent web search (from SSM via the k8s ConfigMap)")
     parallel_api_key: str = Field(default="", description="Parallel.ai API key for agent web search (from SSM via the k8s ConfigMap)")
     agent_invoke_timeout: int = Field(default=300, description="Read timeout (s) when the backend invokes a deployed HTTP/A2A agent; also the floor applied to existing agents")
-    # Canvas LLM layer — LiteLLM proxy (mirrors IH MCPConnector pattern)
+    # Canvas LLM layer â€” LiteLLM proxy (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
     llm_model_name: str = Field(default="bedrock-claude-sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
+
+    guardrail_enabled: bool = Field(default=True, description="Enable guardrail content check for all generated agents")
+    guardrail_url: str = Field(default="", description="Guardrail API endpoint URL (e.g. https://.../v1/check/prompt)")
+    guardrail_token_url: str = Field(default="", description="Keycloak token URL for guardrail service-account client_credentials grant")
+    guardrail_client_id: str = Field(default="", description="Client ID for the guardrail service account")
+    guardrail_client_secret: str = Field(default="", description="Client secret for the guardrail service account")
 
     keep_build_dir: bool = Field(default=False, description="Preserve agent build directory on disk after deploy (local dev only)")
 
@@ -436,3 +442,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
