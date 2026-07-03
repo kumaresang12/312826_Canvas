@@ -16,6 +16,8 @@ import {
 
 export type UseStepVisualizationOptions = {
   enabled?: boolean;
+  /** Journey the step belongs to — passed to the fetch layer for the scoped endpoint. */
+  journeyId?: string | null;
 };
 
 export type UseStepVisualizationResult = {
@@ -111,6 +113,7 @@ export function useStepVisualization(
   options?: UseStepVisualizationOptions,
 ): UseStepVisualizationResult {
   const enabled = options?.enabled !== false;
+  const journeyId = options?.journeyId ?? undefined;
   const normalizedStepId =
     typeof stepUuid === "string" && stepUuid.trim().length > 0
       ? stepUuid.trim()
@@ -139,17 +142,17 @@ export function useStepVisualization(
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   useEffect(() => {
-    if (!normalizedStepId || !enabled) return;
-    ensureStepVisualizationLoaded(normalizedStepId);
-  }, [normalizedStepId, enabled]);
+    if (!normalizedStepId || !enabled || !journeyId?.trim()) return;
+    ensureStepVisualizationLoaded(normalizedStepId, journeyId);
+  }, [normalizedStepId, enabled, journeyId]);
 
   const refetch = useCallback(() => {
-    if (!normalizedStepId || !enabled) return;
+    if (!normalizedStepId || !enabled || !journeyId?.trim()) return;
     invalidateStepVisualizations(normalizedStepId);
-    void getStepVisualizations(normalizedStepId, { force: true }).catch(
+    void getStepVisualizations(normalizedStepId, { force: true, journeyId }).catch(
       () => undefined,
     );
-  }, [normalizedStepId, enabled]);
+  }, [normalizedStepId, enabled, journeyId]);
 
   return useMemo(
     () => {

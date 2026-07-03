@@ -367,6 +367,7 @@ export function AmsAskAiStepOnlyPreview({
     isEmpty: hasNoVisualization,
   } = useStepVisualization(selectedVisualizationStepUuid, "ams", {
     enabled: isVisualizationFetchEnabled,
+    journeyId,
   });
 
   const selectedVisualization = resolvedVisualization?.primary ?? null;

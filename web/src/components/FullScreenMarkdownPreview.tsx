@@ -656,6 +656,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     chatSessionId ? state.contentByChatId[chatSessionId] : undefined,
   );
   const isCollabChatSession = activeTabSnapshot?.chatType === "collab-chat";
+  const sessionJourneyId = activeTabSnapshot?.journeyId ?? null;
   const collabStepAccess = activeTabSnapshot?.collab;
   const allowedCollabStepIds = useMemo(() => {
     if (!isCollabChatSession) return null;
@@ -839,6 +840,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     refetch: refetchVisualization,
   } = useStepVisualization(selectedStepUuid, "journey", {
     enabled: isVisualizationFetchEnabled,
+    journeyId: sessionJourneyId,
   });
 
   useEffect(() => {
@@ -1808,9 +1810,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 docId={selectedStepUuid}
                 initialContent={markdownContent}
                 journeyId={
-                  typeof apiMarkdown?.journey_id === "string"
+                  sessionJourneyId ??
+                  (typeof apiMarkdown?.journey_id === "string"
                     ? apiMarkdown.journey_id
-                    : undefined
+                    : undefined)
                 }
                 messageId={
                   typeof apiMarkdown?.message_id === "string"

@@ -104,7 +104,7 @@ export function useJourneyExecutionReconnect({
             prefetchedVizIds.add(s.step_id);
             return s.step_id;
           });
-        prefetchCompletedStepVisualizations(completedStepIds);
+        prefetchCompletedStepVisualizations(completedStepIds, journeyId);
 
         const source: "canvas" | "chat_panel" =
           timing.execution_source === "chatpanel" ? "chat_panel" : "canvas";
@@ -206,6 +206,7 @@ export function useJourneyExecutionReconnect({
                     handleStepCompletionVisualizationPrefetch(
                       payload.metadata as Record<string, unknown>,
                       prefetchedVizIds,
+                      journeyId,
                     );
                   }
 

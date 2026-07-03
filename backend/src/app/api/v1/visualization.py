@@ -1,12 +1,13 @@
 """
 Visualization endpoints.
-GET /v1/visualization/{step_id} -> returns list of visualization outputs (HTML and Markdown)
+GET /v1/journeys/{journey_id}/visualization/{step_id} -> returns list of visualization outputs (HTML and Markdown)
 
 Authentication: BFF session cookie first, with optional bearer fallback.
 """
 
 import logging
 import json
+from typing import Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -33,6 +34,7 @@ from app.helpers.authorization_helpers import (
     get_step_collaborators,
     get_step_name_from_draft,
     get_uninvited_project_members,
+    resolve_visualization_read_access,
 )
 from app.core.config import settings
 from app.helpers.visualization_helpers import (
@@ -71,16 +73,22 @@ async def _try_ih_visualization_fallback(
     user_id: str,
     access_token: str,
     viz_service: VisualizationService,
+    journey_id: Optional[UUID] = None,
 ) -> bool:
     """When a visualization is missing locally, attempt to fetch it from IH and persist.
 
     Returns True if a visualization was successfully fetched from IH and stored,
     so the caller can re-query the DB and return real data instead of 404.
+
+    Args:
+        journey_id: If already known (e.g. taken from the request path), pass it here
+            to skip the DB lookup inside this function.
     """
-    with Session(engine) as db_session:
-        journey_id = get_journey_id_linked_to_step(
-            db_session, step_id=step_uuid, tenant_id=tenant_id
-        )
+    if journey_id is None:
+        with Session(engine) as db_session:
+            journey_id = get_journey_id_linked_to_step(
+                db_session, step_id=step_uuid, tenant_id=tenant_id
+            )
 
     if journey_id is None:
         logger.debug("IH fallback: no journey found for step_id=%s", step_uuid)
@@ -459,83 +467,101 @@ async def api_can_edit_visualization(
         collaborators=collaborators,
     )
 
-@router.get("/visualization/{step_id}", response_model=VisualizationListResponse)
+@router.get("/journeys/{journey_id}/visualization/{step_id}", response_model=VisualizationListResponse)
 async def api_get_visualization(
+    journey_id: str,
     step_id: str,
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     service: VisualizationService = Depends(get_service),
+    db: Session = Depends(get_db),
 ):
     """
     Get the latest visualization for each visualization type for a given step_id.
     Returns a list containing at most one newest row per detected type.
-    
-    Authorization: Only returns visualizations that belong to the authenticated user's tenant.
-    Access is scoped by joining Visualization → ConversationHistory and validating
-    tenant_id and user_id match.
-    
+
+    Authorization:
+      1. Journey owner (user who owns the JourneyChatSession) always has access.
+      2. Otherwise the requester must be a JourneyCollaborator for this step with
+         collab_status = 'accepted'.
+
     Args:
+        journey_id: UUID of the journey — used directly for authorization, no context resolution.
         step_id: The step UUID to fetch visualizations for
         request: Request carrying the BFF session cookie
         credentials: Optional bearer token fallback for non-BFF callers
         service: Visualization service instance
-        
+        db: DB session
+
     Returns:
         VisualizationListResponse containing the newest visualization per type
-        
+
     Raises:
         HTTPException 401: Invalid or expired token
-        HTTPException 403: User does not have access to this step
+        HTTPException 403: Requester is not the owner and has no accepted collaborator invite
         HTTPException 404: Visualizations not found for the given step_id
     """
-    # Validate step_id format
+    # Validate path params
+    try:
+        journey_uuid = UUID(journey_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid journey_id format. Must be a valid UUID.")
+
     try:
         step_uuid = UUID(step_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
 
-    # Validate and extract user/tenant from cookie session (or bearer fallback)
+    # Extract authenticated user from cookie / bearer token
     try:
         tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
     except Exception as e:
         logger.warning("Token validation failed: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
 
-    step_context = resolve_step_context(
-        service.db,
-        step_id=step_uuid,
-        tenant_id=tenant_id,
-    )
-    journey_id = step_context.journey_id if step_context is not None else None
-    project_id = step_context.project_id if step_context is not None else None
-
+    # ------------------------------------------------------------------
+    # Authorization
+    # ------------------------------------------------------------------
     try:
-        # Fetch visualizations scoped to the authenticated user's tenant
-        results = service.get_all_visualizations_by_step_id(
-            step_uuid,
+        resolve_visualization_read_access(
+            db,
+            journey_id=journey_uuid,
+            step_id=step_uuid,
             tenant_id=tenant_id,
             user_id=user_id,
-            journey_id=journey_id,
-            project_id=project_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+    try:
+        # Fetch visualizations using an efficient DISTINCT ON query scoped to the
+        # known journey. Authorization is already enforced above.
+        results = service.get_visualizations_for_step_and_journey(
+            step_id=step_uuid,
+            journey_id=journey_uuid,
         )
         if not results:
             # Fallback: try fetching the step output from IH and persist it locally.
-            # If IH returns a usable output, re-query the local store and continue.
+            # journey_id is already known — pass it through to skip the DB lookup inside the fallback.
             backfilled = await _try_ih_visualization_fallback(
                 step_uuid=step_uuid,
                 tenant_id=tenant_id,
                 user_id=user_id,
-                access_token=credentials.credentials,
+                access_token=(
+                    credentials.credentials
+                    if credentials and credentials.credentials
+                    else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+                ),
                 viz_service=service,
+                journey_id=journey_uuid,
             )
             if backfilled:
-                results = service.get_all_visualizations_by_step_id(
-                    step_uuid,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
+                results = service.get_visualizations_for_step_and_journey(
+                    step_id=step_uuid,
+                    journey_id=journey_uuid,
                 )
             if not results:
-                raise HTTPException(status_code=404, detail="Visualizations not found for the given step_id or access denied")
+                raise HTTPException(status_code=404, detail="Visualizations not found for the given step_id")
         
         visualizations = []
         for result in results:
