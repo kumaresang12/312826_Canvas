@@ -15,11 +15,11 @@ import type {
   CollabStepAccessFromApi,
   VisualizationApiResponse,
 } from "../api/session-api";
-import { useTheme } from "../contexts/ThemeProvider";
 import {
   useCanEditVisualization,
   type PublishedCodeSource,
 } from "../api/session-api";
+import { useTheme } from "../contexts/ThemeProvider";
 import { useStepVisualization } from "../hooks/useStepVisualization";
 import { normalizeVisualizationType } from "../visualization";
 import {
@@ -631,7 +631,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     StepCollaborator[]
   >([]);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
-  const prevInviteDropdownOpenRef = useRef(false);
 
   const orderedJourneySteps = useMemo(
     () =>
@@ -1100,20 +1099,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       cancelled = true;
     };
   }, [canEditVisualization, selectedStepUuid, canEditCacheKey]);
-
-  useEffect(() => {
-    const opened = isInviteDropdownOpen && !prevInviteDropdownOpenRef.current;
-    prevInviteDropdownOpenRef.current = isInviteDropdownOpen;
-    if (!opened || !selectedStepUuid || !canEditCacheKey) {
-      return;
-    }
-    void refreshStepCollaborators();
-  }, [
-    isInviteDropdownOpen,
-    selectedStepUuid,
-    canEditCacheKey,
-    refreshStepCollaborators,
-  ]);
 
   // ── Collect headings after content renders ─────────────────────────────────
   // Walk every heading level (h1–h6) so deep document outlines like

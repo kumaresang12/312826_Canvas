@@ -3088,6 +3088,21 @@ const Canvas: React.FC<CanvasProps> = ({
       closingActiveChatSessionIdRef.current = closingTab.chatSessionId;
     }
     if (closingTab?.chatSessionId && !hasSiblingTabForChat) {
+      const persistedActiveKey = closingTab
+        ? toPersistedActiveTabKey(closingTab)
+        : null;
+      if (persistedActiveKey) {
+        try {
+          if (
+            sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY) ===
+            persistedActiveKey
+          ) {
+            sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+          }
+        } catch {
+          // ignore quota / private-mode errors
+        }
+      }
       removeTabMetadata(closingTab.chatSessionId);
       onCloseChatTab?.(closingTab.chatSessionId);
       const closedChatSessionId = closingTab.chatSessionId;
@@ -3105,7 +3120,7 @@ const Canvas: React.FC<CanvasProps> = ({
       // If closing the last tab, navigate to home
       if (filtered.length === 0) {
         navigate("/home");
-        return prev; // Return unchanged to avoid state update after navigation
+        return filtered;
       }
 
       if (activeDocTabId === tabId) {
