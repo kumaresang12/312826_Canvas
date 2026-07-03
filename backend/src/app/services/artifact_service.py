@@ -340,7 +340,10 @@ class ArtifactService:
         elif INGESTION_WAIT_STRATEGY == "poll":
             logger.info("Waiting for ingestion to be ready before starting stream (poll strategy)...")
             try:
-                ready = await wait_for_ingestion_ready_async(
+                # Run poller as a background task so keepalives can be yielded
+                # every 20s to prevent nginx/browser from closing the idle SSE
+                # connection during long EM indexing waits.
+                poller_task = asyncio.create_task(wait_for_ingestion_ready_async(
                     ingestion_id=ingestion_id,
                     em_api_url=settings.em_api_url,
                     em_tenant_id=settings.em_tenant_id,
@@ -352,7 +355,13 @@ class ArtifactService:
                     fixed_attempts=INGESTION_POLL_ATTEMPTS,
                     fixed_interval=INGESTION_POLL_INTERVAL,
                     trace_id=em_trace_id,
-                )
+                ))
+                while not poller_task.done():
+                    try:
+                        await asyncio.wait_for(asyncio.shield(poller_task), timeout=20.0)
+                    except asyncio.TimeoutError:
+                        yield ": keepalive\n\n"
+                ready = poller_task.result()
                 if ready is None:
                     logger.info(
                         "Ingestion %s did not become ready within %ds; continuing",
