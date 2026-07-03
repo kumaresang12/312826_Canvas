@@ -3,15 +3,16 @@ import type { VisualizationApiResponse } from "../api/session-api";
 import { API_BASE_URL, authFetch } from "../api/auth-fetch";
 
 /**
- * Single HTTP entry point for GET /v1/visualization/{step_id}.
+ * Single HTTP entry point for GET /v1/journeys/{journey_id}/visualization/{step_id}.
  * UI and hooks must use visualizationCache — not this function directly.
  */
 export async function fetchStepVisualizations(
   stepId: string,
+  journeyId: string,
   signal?: AbortSignal,
 ): Promise<VisualizationListApiResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+    `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
     {
       method: "GET",
       headers: { Accept: "application/json" },
