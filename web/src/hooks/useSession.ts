@@ -1856,6 +1856,9 @@ export const useSession = (
         // Reset first stream accumulation for new stream
         firstStreamChunksRef.current = [];
         streamTimeTakenSecondsRef.current = undefined;
+        // Reset completion flags so content chunks from this stream are not dropped
+        streamEndedRef.current = false;
+        streamCompletionInProgressRef.current = false;
         setSession((prev) => {
           if (!prev) return prev;
           const updated = {
