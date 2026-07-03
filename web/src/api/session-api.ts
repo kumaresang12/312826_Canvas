@@ -1000,7 +1000,13 @@ export interface ListTemplateApproverWorklistTasksParams {
   source_types?: string[];
   types?: string[];
   statuses?: string[];
-  sort_by?: "template_name" | "source_type" | "type" | "created_by" | "created_on" | "status";
+  sort_by?:
+    | "template_name"
+    | "source_type"
+    | "type"
+    | "created_by"
+    | "created_on"
+    | "status";
   sort_order?: "asc" | "desc";
 }
 
@@ -5400,7 +5406,9 @@ export async function getJourneyTemplateDetails(
   );
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const message =
       typeof body?.detail === "string"
         ? body.detail
@@ -5665,7 +5673,11 @@ export class DuplicateJourneyTemplateError extends Error {
   existingTemplateName: string;
   existingTemplateId?: string;
 
-  constructor(existingTemplateName: string, message?: string, existingTemplateId?: string) {
+  constructor(
+    existingTemplateName: string,
+    message?: string,
+    existingTemplateId?: string,
+  ) {
     super(message ?? "A template for this journey already exists.");
     this.name = "DuplicateJourneyTemplateError";
     this.existingTemplateName = existingTemplateName;
@@ -5678,9 +5690,10 @@ export async function saveJourneyTemplate(
   templateStatus?: string,
   currTemplateId?: string,
 ): Promise<SaveJourneyTemplateResponse> {
-  const apiUrl = templateStatus?.toLowerCase() === "rejected"
-    ? `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`
-    : `${API_BASE_URL}/v1/journeys/save/template`;
+  const apiUrl =
+    templateStatus?.toLowerCase() === "rejected"
+      ? `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`
+      : `${API_BASE_URL}/v1/journeys/save/template`;
   const response = await authFetch(apiUrl, {
     method: "POST",
     headers: {
@@ -5704,7 +5717,13 @@ export async function saveJourneyTemplate(
     if (typeof detail === "string") {
       message = detail;
     } else if (Array.isArray(detail)) {
-      message = detail.map((d) => (typeof d === "object" && d !== null && "msg" in d ? String((d as Record<string, unknown>).msg) : String(d))).join("; ");
+      message = detail
+        .map((d) =>
+          typeof d === "object" && d !== null && "msg" in d
+            ? String((d as Record<string, unknown>).msg)
+            : String(d),
+        )
+        .join("; ");
     } else if (detail && typeof detail === "object") {
       const detailObject = detail as Record<string, unknown>;
       if (typeof detailObject.message === "string") {
@@ -5721,12 +5740,81 @@ export async function saveJourneyTemplate(
     if (duplicateTemplateName) {
       throw new DuplicateJourneyTemplateError(
         duplicateTemplateName,
-        message || `Template \"${duplicateTemplateName}\" already exists for this journey.`,
+        message ||
+          `Template \"${duplicateTemplateName}\" already exists for this journey.`,
         duplicateTemplateId ?? undefined,
       );
     }
 
-    throw new Error(message || `Failed to publish template (HTTP ${response.status})`);
+    throw new Error(
+      message || `Failed to publish template (HTTP ${response.status})`,
+    );
+  }
+
+  return responseBody as unknown as SaveJourneyTemplateResponse;
+}
+
+export async function republishJourneyTemplate(
+  currTemplateId: string,
+): Promise<SaveJourneyTemplateResponse> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+    },
+  );
+  console.log("republishJourneyTemplate response------------------------", response);
+
+  const responseBody = (await response.json().catch(() => null)) as {
+    template_id?: string;
+    detail?: unknown;
+  } | null;
+
+  if (!response.ok) {
+    const detail = responseBody?.detail;
+    let message: string | null = null;
+    let duplicateTemplateName: string | null = null;
+    let duplicateTemplateId: string | null = null;
+
+    if (typeof detail === "string") {
+      message = detail;
+    } else if (Array.isArray(detail)) {
+      message = detail
+        .map((d) =>
+          typeof d === "object" && d !== null && "msg" in d
+            ? String((d as Record<string, unknown>).msg)
+            : String(d),
+        )
+        .join("; ");
+    } else if (detail && typeof detail === "object") {
+      const detailObject = detail as Record<string, unknown>;
+      if (typeof detailObject.message === "string") {
+        message = detailObject.message;
+      }
+      if (typeof detailObject.existing_template_name === "string") {
+        duplicateTemplateName = detailObject.existing_template_name;
+      }
+      if (typeof detailObject.existing_template_id === "string") {
+        duplicateTemplateId = detailObject.existing_template_id;
+      }
+    }
+
+    if (duplicateTemplateName) {
+      throw new DuplicateJourneyTemplateError(
+        duplicateTemplateName,
+        message ||
+          `Template \"${duplicateTemplateName}\" already exists for this journey.`,
+        duplicateTemplateId ?? undefined,
+      );
+    }
+
+    throw new Error(
+      message || `Failed to publish template (HTTP ${response.status})`,
+    );
   }
 
   return responseBody as unknown as SaveJourneyTemplateResponse;
@@ -5753,12 +5841,15 @@ export async function cancelTemplateReview(templateId: string): Promise<void> {
 export function useCancelTemplateReview() {
   const { user } = useAuth();
 
-  return useCallback(async (templateId: string): Promise<void> => {
-    if (!user) {
-      // BFF auth: backend validates cookie-backed session.
-    }
-    return cancelTemplateReview(templateId);
-  }, [user]);
+  return useCallback(
+    async (templateId: string): Promise<void> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return cancelTemplateReview(templateId);
+    },
+    [user],
+  );
 }
 
 export interface DisableJourneyTemplateRequest {
@@ -5782,7 +5873,9 @@ export async function disableJourneyTemplate(
   );
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const message =
       typeof body?.detail === "string"
         ? body.detail
@@ -5797,7 +5890,10 @@ export function useDisableJourneyTemplate() {
   const { user } = useAuth();
 
   return useCallback(
-    async (templateId: string, payload: DisableJourneyTemplateRequest): Promise<ApproveJourneyTemplateResponse> => {
+    async (
+      templateId: string,
+      payload: DisableJourneyTemplateRequest,
+    ): Promise<ApproveJourneyTemplateResponse> => {
       if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }
@@ -5829,7 +5925,9 @@ export async function publishTemplateForReview(
   );
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const message =
       typeof body?.detail === "string"
         ? body.detail
@@ -5886,7 +5984,9 @@ export async function approveJourneyTemplate(
   );
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const message =
       typeof body?.detail === "string"
         ? body.detail
@@ -5918,7 +6018,9 @@ export async function denyJourneyTemplate(
   );
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const message =
       typeof body?.detail === "string"
         ? body.detail
@@ -5933,7 +6035,10 @@ export function useDenyJourneyTemplate() {
   const { user } = useAuth();
 
   return useCallback(
-    async (templateId: string, payload: DenyJourneyTemplateRequest): Promise<ApproveJourneyTemplateResponse> => {
+    async (
+      templateId: string,
+      payload: DenyJourneyTemplateRequest,
+    ): Promise<ApproveJourneyTemplateResponse> => {
       if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }
