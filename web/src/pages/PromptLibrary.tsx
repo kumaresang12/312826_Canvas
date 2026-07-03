@@ -269,6 +269,8 @@ type PromptLibraryCardItem = {
   promptId: string;
   templateId?: string;
   templateName?: string;
+  creatorId?: string | null;
+  approverId?: string | null;
   chatId?: string;
   newJourneyId?: string;
   sourceChatId?: string;
@@ -367,6 +369,8 @@ const mapJourneyTemplateToCardItem = (
     promptId: resolveStringValue(item.template_id, ""),
     templateId: resolveStringValue(item.template_id, ""),
     templateName: item.template_name,
+    creatorId: item.creator_id ?? null,
+    approverId: item.approver_id ?? null,
     chatId: item.chat_id,
     newJourneyId: item.new_journey_id,
     sourceChatId: item.source_chat_id,
@@ -1226,6 +1230,8 @@ const PromptLibrary: React.FC = () => {
               templateId: prompt.templateId,
               templateName: prompt.templateName ?? prompt.promptName,
               templateStatus: asMyTemplate.status,
+              creatorId: prompt.creatorId ?? null,
+              approverId: prompt.approverId ?? null,
               creatorName: prompt.creatorName,
               createdAt: prompt.createdAt,
               templateDescription: prompt.prompt,

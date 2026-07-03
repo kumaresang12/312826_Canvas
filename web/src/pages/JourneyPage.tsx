@@ -135,10 +135,13 @@ const JourneyPage: React.FC = () => {
       chatInitiator?: string;
       isViewTask?: boolean;
     } | null;
+    const searchParams = new URLSearchParams(location.search);
+    const isViewTaskQuery = searchParams.get("viewTask") === "1";
     if (
-      initialState?.sessionId &&
-      (initialState?.chatInitiator === "project-detail" ||
-        initialState?.isViewTask === true)
+      isViewTaskQuery ||
+      (initialState?.sessionId &&
+        (initialState?.chatInitiator === "project-detail" ||
+          initialState?.isViewTask === true))
     ) {
       clearPersistedTabs();
       sessionStorage.removeItem("canvas-active-chat-tab");
@@ -149,7 +152,7 @@ const JourneyPage: React.FC = () => {
       hasValidActiveChatTabKey ||
       (chatSessionIdParam != null && stored.includes(chatSessionIdParam));
     if (!isRefresh) clearPersistedTabs();
-  }, []); // intentionally mount-only
+  }, [clearPersistedTabs, location.search]);
 
   // When the URL param changes while JourneyPage stays mounted (e.g. sidebar opens a
   // different recent chat), clear if this is a brand-new session not yet tracked.

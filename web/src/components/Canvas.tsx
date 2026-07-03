@@ -4461,6 +4461,7 @@ const Canvas: React.FC<CanvasProps> = ({
           title={journeySaveToast.title}
           message={journeySaveToast.message}
           variant={journeySaveToast.variant}
+          position="bottom-left"
           onClose={() => setJourneySaveToast(null)}
         />
       )}

@@ -209,6 +209,7 @@ class TemplateApproverWorklistItemResponse(BaseModel):
     template_name: str
     source_type: str | None = None
     type: str | None = None
+    creator_id: str | None = None
     created_by: str | None = None
     created_on: datetime | None = None
     status: str | None = None
