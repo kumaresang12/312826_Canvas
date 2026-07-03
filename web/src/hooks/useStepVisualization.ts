@@ -142,12 +142,12 @@ export function useStepVisualization(
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   useEffect(() => {
-    if (!normalizedStepId || !enabled) return;
+    if (!normalizedStepId || !enabled || !journeyId?.trim()) return;
     ensureStepVisualizationLoaded(normalizedStepId, journeyId);
   }, [normalizedStepId, enabled, journeyId]);
 
   const refetch = useCallback(() => {
-    if (!normalizedStepId || !enabled) return;
+    if (!normalizedStepId || !enabled || !journeyId?.trim()) return;
     invalidateStepVisualizations(normalizedStepId);
     void getStepVisualizations(normalizedStepId, { force: true, journeyId }).catch(
       () => undefined,

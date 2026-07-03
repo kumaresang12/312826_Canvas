@@ -1795,9 +1795,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 docId={selectedStepUuid}
                 initialContent={markdownContent}
                 journeyId={
-                  typeof apiMarkdown?.journey_id === "string"
+                  sessionJourneyId ??
+                  (typeof apiMarkdown?.journey_id === "string"
                     ? apiMarkdown.journey_id
-                    : undefined
+                    : undefined)
                 }
                 messageId={
                   typeof apiMarkdown?.message_id === "string"

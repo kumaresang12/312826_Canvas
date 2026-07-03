@@ -12,6 +12,7 @@ vi.mock("../../src/visualization/visualizationApi", () => ({
 import { fetchStepVisualizations } from "../../src/visualization/visualizationApi";
 
 const mockedFetch = vi.mocked(fetchStepVisualizations);
+const TEST_JOURNEY_ID = "11111111-2222-3333-4444-555555555555";
 
 function makeViz(type: string, content: string): VisualizationApiResponse {
   return {
@@ -35,7 +36,9 @@ describe("useStepVisualization", () => {
     });
 
     const { result } = renderHook(() =>
-      useStepVisualization("step-hook-uuid", "journey"),
+      useStepVisualization("step-hook-uuid", "journey", {
+        journeyId: TEST_JOURNEY_ID,
+      }),
     );
 
     expect(result.current.isLoading).toBe(true);
@@ -50,6 +53,21 @@ describe("useStepVisualization", () => {
     ).toBe("# Deliverable content");
     expect(result.current.isEmpty).toBe(false);
     expect(mockedFetch).toHaveBeenCalledTimes(1);
+    expect(mockedFetch).toHaveBeenCalledWith(
+      "step-hook-uuid",
+      TEST_JOURNEY_ID,
+    );
+  });
+
+
+  it("does not fetch when journeyId is missing", async () => {
+    const { result } = renderHook(() =>
+      useStepVisualization("step-waiting-journey", "journey"),
+    );
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.resolved).toBeNull();
+    expect(mockedFetch).not.toHaveBeenCalled();
   });
 
   it("does not fetch when disabled", async () => {
