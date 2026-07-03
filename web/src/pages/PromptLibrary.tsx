@@ -1352,7 +1352,7 @@ const PromptLibrary: React.FC = () => {
           welcomeMessage: `Welcome! You are exploring "${prompt.templateName ?? prompt.promptName}"`,
         }),
       };
-      navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: navState,
       });
     } catch {

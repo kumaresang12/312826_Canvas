@@ -2307,7 +2307,14 @@ async def stream_and_log_chat_completion(
                                             )
 
                                             formatted_chat_response = ""
-                                            _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                                            # _journey_plan_json was previously passed to the formatter LLM, which used it
+                                            # to explicitly reconstruct the Phase → SubPhase → Activity bullet list in
+                                            # the chat panel. Discarding it here (using _) stops the formatter from
+                                            # rebuilding phases while keeping all backend storage/IH-replay logic intact.
+                                            # _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                                            #     chat_response_for_formatting
+                                            # )
+                                            _fmt_in, _mcp_src, _ = extract_standalone_json_fences(
                                                 chat_response_for_formatting
                                             )
                                             if ask_mode:
@@ -2360,7 +2367,11 @@ async def stream_and_log_chat_completion(
                                                         if canvas_sse:
                                                             yield canvas_sse
                                             else:
-                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                # _journey_plan_json was previously passed as a second argument here.
+                                                # Removed so the formatter LLM no longer reconstructs Phase → SubPhase
+                                                # → Activity bullets in the chat panel.
+                                                # async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                                                     formatted_chat_response += chunk
                                                     yield (
                                                         "data: "
@@ -2538,7 +2549,14 @@ async def stream_and_log_chat_completion(
                     )
 
                     formatted_chat_response = ""
-                    _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                    # _journey_plan_json was previously passed to the formatter LLM, which used it
+                    # to explicitly reconstruct the Phase → SubPhase → Activity bullet list in
+                    # the chat panel. Discarding it here (using _) stops the formatter from
+                    # rebuilding phases while keeping all backend storage/IH-replay logic intact.
+                    # _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                    #     chat_response_for_formatting
+                    # )
+                    _fmt_in, _mcp_src, _ = extract_standalone_json_fences(
                         chat_response_for_formatting
                     )
                     if ask_mode:
@@ -2590,7 +2608,11 @@ async def stream_and_log_chat_completion(
                                 if canvas_sse:
                                     yield canvas_sse
                     else:
-                        async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                        # _journey_plan_json was previously passed as a second argument here.
+                        # Removed so the formatter LLM no longer reconstructs Phase → SubPhase
+                        # → Activity bullets in the chat panel.
+                        # async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                        async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                             formatted_chat_response += chunk
                             yield (
                                 "data: "

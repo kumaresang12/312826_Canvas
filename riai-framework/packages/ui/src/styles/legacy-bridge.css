@@ -1,0 +1,203 @@
+/* ============================================================
+   Legacy Bridge — TEMPORARY
+   
+   One-way aliases from old variable names → new Untitled UI
+   semantic token names. Keeps existing components rendering
+   unchanged during migration.
+   
+   ⚠ IMPORTANT RULES:
+   - ONLY REMOVE from this file, NEVER ADD to it
+   - New code must use Untitled UI token names directly
+   - Each alias removed = one step closer to deleting this file
+   - Track progress in GitHub issue (link TBD)
+   
+   When this file is empty, delete it and remove the @import
+   from globals.css. That signals migration complete.
+   ============================================================ */
+
+:root {
+  /* ── Legacy --riai-* tokens ── */
+  --riai-primary: var(--color-fg-brand-primary);
+  --riai-primary-hover: var(--color-bg-brand-solid_hover);
+  --riai-primary-faint: var(--color-bg-brand-primary);
+  --riai-surface: var(--color-bg-primary);
+  --riai-surface-variant: var(--color-bg-secondary);
+  --riai-surface-elevated: var(--color-bg-primary);
+  --riai-divider: var(--color-border-secondary);
+  --riai-text-primary: var(--color-text-primary);
+  --riai-text-secondary: var(--color-text-secondary);
+  --riai-text-disabled: var(--color-text-tertiary);
+  --riai-error: var(--color-text-error-primary);
+  --riai-warning: var(--color-text-warning-primary);
+  --riai-success: var(--color-text-success-primary);
+
+  /* ── Legacy --color-* tokens (pre-Untitled UI) ── */
+
+  /* White/Black - SAME NAMES, no alias needed */
+  /* --color-white and --color-black exist in neutral-palette.css */
+
+  /* Brand colors (teal/gold specific to Reinvention - deprecated) */
+  --color-brand-teal: var(--color-brand-600);
+  --color-brand-teal-hover: var(--color-brand-700);
+  --color-brand-teal-light: var(--color-brand-400);
+  --color-brand-teal-pale: var(--color-brand-300);
+  --color-brand-gold: #e5c990; /* Keep literal - no Untitled UI equivalent */
+  --color-brand-gold-dark: #c3aa7a;
+  --color-brand-gold-light: #e1d2b4;
+  --color-brand-gold-pale: #efe3cb;
+
+  /* Semantic aliases (old names) */
+  --color-primary: var(--color-fg-brand-primary);
+  --color-primary-hover: var(--color-bg-brand-solid_hover);
+  --color-primary-light: var(--color-bg-brand-primary);
+  --color-secondary: var(--color-fg-brand-secondary);
+  --color-secondary-hover: var(--color-bg-brand-solid_hover);
+  --color-accent-teal: var(--color-brand-600);
+  --color-accent-teal-light: var(--color-brand-400);
+  --color-accent-teal-pale: var(--color-brand-300);
+  --color-accent-gold: #e5c990;
+  --color-accent-gold-dark: #c3aa7a;
+  --color-accent-gold-light: #e1d2b4;
+  --color-accent-gold-pale: #efe3cb;
+
+  /* Text colors */
+  /* --color-text-primary: SAME NAME (no alias needed) */
+  /* --color-text-secondary: SAME NAME (no alias needed) */
+  /* --color-text-tertiary: SAME NAME (no alias needed) */
+  --color-chat-user-message-text: var(--color-text-primary);
+  --color-text-caption: var(--color-text-secondary);
+  --color-text-accent: var(--color-fg-brand-primary);
+  --color-text-inverse: var(--color-white);
+  --color-text-default: var(--color-text-primary);
+  --color-text-muted: var(--color-text-secondary);
+  --color-icon-default: var(--color-fg-tertiary);
+  --color-icon-primary: var(--color-fg-primary);
+  --color-sidebar-toggle-bg: var(--color-bg-primary_solid);
+  --color-sidebar-toggle-icon: var(--color-white);
+  --color-sidebar-toggle-border: rgba(255, 255, 255, 0.72);
+  --filter-icon-default: brightness(0) saturate(100%) invert(38%) sepia(0%)
+    saturate(0%) hue-rotate(180deg);
+
+  /* Background colors */
+  --color-bg-default: var(--color-bg-primary);
+  --color-bg-muted: var(--color-bg-secondary);
+  --color-bg-subtle: var(--color-bg-secondary);
+  --color-bg-hover: var(--color-bg-primary_hover);
+  --color-bg-hover-light: var(--color-bg-secondary_hover);
+  --color-bg-accordion: var(--color-bg-tertiary);
+  --color-bg-panel: var(--color-bg-secondary);
+  --color-bg-white: var(--color-white);
+  --color-bg-canvas: var(--color-bg-primary);
+  --color-bg-elevated: var(--color-bg-primary);
+  --color-bg-overlay: rgba(0, 0, 0, 0.5); /* Keep literal */
+  --color-canvas-header-bg: var(--color-bg-primary);
+  --color-avatar-bg: var(--color-bg-secondary);
+  --color-bg-glow: radial-gradient(
+    850px at 65% 45%,
+    rgba(212, 244, 244, 0.6),
+    rgba(232, 249, 249, 0.4) 50%,
+    rgba(251, 251, 248, 0.95) 70%,
+    #fbfbf8 100%
+  ); /* Keep literal */
+  --gradient-chat-send: linear-gradient(
+    135deg,
+    hsl(175, 45%, 55%),
+    hsl(40, 60%, 60%)
+  ); /* Keep literal */
+
+  /* Border colors */
+  --color-border-default: var(--color-border-primary);
+  --color-border-light: var(--color-border-secondary);
+  --color-border-muted: var(--color-border-tertiary);
+  --color-border-special: var(--color-border-brand);
+  --color-border-focus: var(--color-border-brand-solid);
+
+  /* Status colors */
+  --color-success: var(--color-success-600);
+  --color-success-light: var(--color-bg-success-primary);
+  --color-success-text: var(--color-text-success-primary);
+  --color-warning: var(--color-warning-600);
+  --color-warning-light: var(--color-bg-warning-primary);
+  --color-warning-text: var(--color-text-warning-primary);
+  --color-danger: var(--color-error-600);
+  --color-danger-light: var(--color-bg-error-primary);
+  --color-danger-text: var(--color-text-error-primary);
+  --color-info: var(--color-blue-600);
+  --color-info-light: var(--color-blue-50);
+  --color-info-text: var(--color-blue-700);
+
+  /* Journey badge colors - keep literals (product-specific) */
+  --color-journey-badge-completed: #27d58f;
+  --color-journey-badge-in-progress: #7dd94e;
+  --color-journey-badge-draft: #abb2b3;
+  --color-journey-badge-defined: #61d4e5;
+  --color-journey-badge-under-review: var(--color-journey-badge-defined);
+  --color-journey-badge-ready: #60a1fa;
+  --color-journey-badge-failed: #eb6e6e;
+
+  /* Reassignment banner - keep literals (product-specific) */
+  --color-reassignment-banner-bg: #ecf6f6;
+  --color-reassignment-banner-text: #1d163d;
+  --color-reassignment-banner-icon: #46afb8;
+  --color-mcp-label: #75787a;
+
+  /* Notification center - keep literals (deferred feature) */
+  --color-bg-notification-panel: #faf9f6;
+  --color-bg-notification-badge: #e8e8e8;
+  --color-bg-notification-selected: #e8f4f5;
+  --color-notification-priority-high-bg: #e7e1ff;
+  --color-notification-priority-high-text: #5b21b6;
+  --color-notification-priority-medium-bg: #fef3c4;
+  --color-notification-priority-medium-text: #92400e;
+  --color-notification-priority-low-bg: #dfedff;
+  --color-notification-priority-low-text: #1e40af;
+
+  /* Gradients - keep literals (brand-specific) */
+  --color-gradient-start: var(--color-brand-600);
+  --color-gradient-end: #d9a439;
+  --color-reinvent-gradient-start: #46afb8;
+  --color-reinvent-gradient-end: #d9a439;
+  --gradient-reinvent: linear-gradient(
+    to right,
+    var(--color-reinvent-gradient-start),
+    var(--color-reinvent-gradient-end)
+  );
+  --gradient: linear-gradient(
+    to right,
+    var(--color-gradient-start),
+    var(--color-gradient-end)
+  );
+
+  /* ── Non-color tokens ──
+     No direct Untitled UI equivalents. Components migrated from web/ use these.
+     Refactor each to UU Pro / Tailwind equivalents as components get updated. */
+
+  /* Typography */
+  --font-family-primary: var(--font-body, Inter, system-ui, sans-serif);
+  --font-size-body-xs: var(--text-xs, 0.75rem);
+  --font-size-body-sm: var(--text-sm, 0.875rem);
+  --font-size-body-md: var(--text-md, 1rem);
+
+  /* Spacing (4px grid) */
+  --spacing-2xs: 0.125rem;   /* 2px  */
+  --spacing-xs:  0.25rem;    /* 4px  */
+  --spacing-sm:  0.5rem;     /* 8px  */
+  --spacing-md:  0.75rem;    /* 12px */
+  --spacing-lg:  1rem;       /* 16px */
+  --spacing-xl:  1.5rem;     /* 24px */
+  --spacing-2xl: 2rem;       /* 32px */
+
+  /* Sizing */
+  --size-hairline: 1px;
+  --size-avatar-inner: 32px;
+
+  /* Motion */
+  --transition-base: all 0.15s ease-in-out;
+
+  /* Elevation / layering */
+  --z-popover: 1000;
+  --z-tooltip: 1100;
+  --z-modal:   1200;
+  --shadow-dropdown: 0 1px 3px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.10);
+  --shadow-modal:    0 4px 24px rgba(0, 0, 0, 0.15);
+}
