@@ -10,12 +10,12 @@ every AI-generated code change must respect.
 
 ## The AI instruction system (where the rules live)
 
-| File | Read by | Purpose |
-|---|---|---|
-| `AGENTS.md` (this file) | Claude, Cursor, most agents | Source of truth — architecture, laws, contracts |
-| `.github/copilot-instructions.md` | GitHub Copilot (auto) | Thin pointer to this file + always-on rules |
+| File                                     | Read by                            | Purpose                                                    |
+| ---------------------------------------- | ---------------------------------- | ---------------------------------------------------------- |
+| `AGENTS.md` (this file)                  | Claude, Cursor, most agents        | Source of truth — architecture, laws, contracts            |
+| `.github/copilot-instructions.md`        | GitHub Copilot (auto)              | Thin pointer to this file + always-on rules                |
 | `.github/instructions/*.instructions.md` | GitHub Copilot (auto, path-scoped) | Topic rules, e.g. `ui.instructions.md` for `*.tsx`/`*.css` |
-| `.github/prompts/*.prompt.md` | Copilot (on demand) | Reusable task prompts (new plugin, write tests, …) |
+| `.github/prompts/*.prompt.md`            | Copilot (on demand)                | Reusable task prompts (new plugin, write tests, …)         |
 
 Keep these in sync and fresh — ownership, review cadence, and anti-staleness
 mechanisms are documented in [`docs/ai-instructions.md`](docs/ai-instructions.md).
@@ -64,9 +64,13 @@ Plugins **never** import from `@riai/canvas-shell` internals. The only legal she
 imports for a plugin are:
 
 ```ts
-import { useAuth, useFeatureFlag } from '@riai/canvas-contracts';   // hooks + types
-import type { PluginModule, RouteManifest } from '@riai/canvas-contracts';
-import { ThemeProvider, componentOverrideRegistry, useToast } from '@riai/canvas-ui';
+import { useAuth, useFeatureFlag } from "@riai/canvas-contracts"; // hooks + types
+import type { PluginModule, RouteManifest } from "@riai/canvas-contracts";
+import {
+  ThemeProvider,
+  componentOverrideRegistry,
+  useToast,
+} from "@riai/canvas-ui";
 ```
 
 If you find yourself writing `from '../../../shell/src/...'` or
@@ -106,7 +110,7 @@ Consequences for every AI-generated code change:
 5. **`useAuth()` is the only auth surface for plugins.** Import it from
    `@riai/canvas-contracts` (the shell re-exports it too, but plugins use contracts to
    avoid depending on the shell). It returns `{ user, isAuthenticated, state,
-   logout }`. There is no `getToken()` in the public surface by design.
+logout }`. There is no `getToken()` in the public surface by design.
 
 ```ts
 // Correct — plugin auth usage
@@ -126,21 +130,21 @@ const MyPage: React.FC = () => {
 Every plugin is a TypeScript module that exports a default `PluginModule` object.
 
 ```ts
-import type { PluginModule } from '@riai/canvas-contracts';
+import type { PluginModule } from "@riai/canvas-contracts";
 
 const pluginModule: PluginModule = {
-  id: 'my-plugin',                    // unique, kebab-case, stable
+  id: "my-plugin", // unique, kebab-case, stable
 
   routeManifest: {
-    guestId: 'my-plugin',
-    basePath: '/my-plugin',           // the URL prefix this plugin owns
+    guestId: "my-plugin",
+    basePath: "/my-plugin", // the URL prefix this plugin owns
     routes: [
       {
-        path: '/my-plugin',           // full path (not relative to basePath)
+        path: "/my-plugin", // full path (not relative to basePath)
         component: MyPage,
-        navLabel: 'My Plugin',        // shown in sidebar
-        navIcon: '🔧',
-        requiredGroups: [],           // empty = any authenticated user
+        navLabel: "My Plugin", // shown in sidebar
+        navIcon: "🔧",
+        requiredGroups: [], // empty = any authenticated user
       },
     ],
   },
@@ -154,11 +158,11 @@ const pluginModule: PluginModule = {
   // The shell wraps your routes in <div style={themeTokens}> — shell chrome
   // (sidebar, header) sits outside that div and is unaffected.
   themeTokens: {
-    '--color-primary': '#...',
+    "--color-primary": "#...",
   },
 
-  onLoad: () => {},                   // called once when plugin is registered
-  onUnload: () => {},                 // called when plugin is unregistered
+  onLoad: () => {}, // called once when plugin is registered
+  onUnload: () => {}, // called when plugin is unregistered
 };
 
 export default pluginModule;
@@ -240,6 +244,9 @@ language declare overrides in `themeTokens` — never edit `styles.css` for a si
 plugin. **UI-specific rules live in
 [`.github/instructions/ui.instructions.md`](.github/instructions/ui.instructions.md).**
 
+For `@riai/canvas-ui` component hierarchy (`primitives/` → `components/` → `patterns/`)
+and the Figma-to-code workflow, see [`docs/packages/ui.md`](docs/packages/ui.md).
+
 ---
 
 ## Testing
@@ -264,7 +271,7 @@ tests/
 
 Run all tests: `pnpm test`
 Run with watch: `pnpm test:watch`
-Run the opt-in e2e: `pnpm test:e2e`  (generates a workspace + plugin and runs the full build)
+Run the opt-in e2e: `pnpm test:e2e` (generates a workspace + plugin and runs the full build)
 
 **The architecture tests are the most important tests in the repo.** A failing
 `dependency-rules.test.ts` means someone imported across the seam. Fix the
