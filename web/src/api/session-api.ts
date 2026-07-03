@@ -4822,10 +4822,10 @@ export function useGetJourneyVersion() {
 }
 
 // ============================================================================
-// VISUALIZATION API (step_uuid â†’ GET /v1/visualization/{step_id})
+// VISUALIZATION API (step_uuid → GET /v1/journeys/{journey_id}/visualization/{step_id})
 // ============================================================================
 
-/** Response shape from GET /v1/visualization/{step_id} - single visualization object */
+/** Response shape from GET /v1/journeys/{journey_id}/visualization/{step_id} - single visualization object */
 export interface VisualizationApiResponse {
   visualization_id: string;
   message_id?: string | null;
@@ -4869,127 +4869,23 @@ export interface VisualizationEditPermissionResponse {
   }> | null;
 }
 
-/** Wrapper response from GET /v1/visualization/{step_id} - list of visualizations (one per type) */
-interface VisualizationListApiResponse {
+/** Wrapper response from GET /v1/journeys/{journey_id}/visualization/{step_id} - list of visualizations (one per type) */
+export interface VisualizationListApiResponse {
   visualizations: VisualizationApiResponse[];
 }
 
 /**
- * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
+ * Fetch the markdown visualization for a step.
+ * GET /v1/journeys/{journey_id}/visualization/{step_id}
  *
- * The backend endpoint returns a wrapper response containing the latest visualization
- * for each type (html, markdown, etc.) for the given step_id.
- * This hook extracts and returns only the requested visualization type from the list.
- *
- * Authorization: The step_id must belong to the authenticated user's tenant
- * (enforced on the backend via ConversationHistory join).
- *
- * Use this when the stream emit contains step_uuid; the returned visualization
- * may include journey_id to load the full journey context if needed.
- *
- */
-function selectVisualizationFromResponse(
-  data: VisualizationApiResponse | VisualizationListApiResponse,
-  preferredType: string,
-): VisualizationApiResponse {
-  const normalizedPreferredType = preferredType
-    .trim()
-    .toLowerCase()
-    .replace(/_/g, "-");
-  if ("visualizations" in data && Array.isArray(data.visualizations)) {
-    const preferred = data.visualizations.find(
-      (item) =>
-        item?.visualization_type?.trim().toLowerCase().replace(/_/g, "-") ===
-        normalizedPreferredType,
-    );
-
-    if (preferred) {
-      return preferred;
-    }
-
-    if (normalizedPreferredType === "source-code") {
-      const fallback = data.visualizations.find((item) => {
-        const type = item?.visualization_type
-          ?.trim()
-          .toLowerCase()
-          .replace(/_/g, "-");
-        return type === "app-url" || type === "markdown" || type === "html";
-      });
-
-      if (fallback) {
-        return fallback;
-      }
-    }
-
-    throw new Error(`No ${preferredType} visualization found in response`);
-  }
-
-  return data as VisualizationApiResponse;
-}
-
-export function useGetVisualizationByStepId(preferredType: string = "html") {
-  const { user } = useAuth();
-
-  return useCallback(
-    async (stepId: string): Promise<VisualizationApiResponse> => {
-      const token = getAccessToken();
-      if (!token || !user) {
-        // BFF auth: backend validates cookie-backed session.
-      }
-
-      const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
-
-      const data = (await response.json()) as
-        | VisualizationApiResponse
-        | VisualizationListApiResponse;
-
-      return selectVisualizationFromResponse(data, preferredType);
-    },
-    [preferredType, user],
-  );
-}
-
-/**
- * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
- *
- * The backend endpoint returns a wrapper response containing the latest visualization
- * for each type (html, markdown, etc.) for the given step_id.
- * This hook extracts and returns only the Markdown visualization from the list.
- *
- * Authorization: The step_id must belong to the authenticated user's tenant
- * (enforced on the backend via ConversationHistory join).
- *
- * Use this when the stream emit contains step_uuid; the returned visualization
- * may include journey_id to load the full journey context if needed.
- *
+ * Authorization: enforced on the backend — caller must be the journey owner or an
+ * accepted collaborator for the step.
  */
 export function useGetMarkdownVisualizationByStepId() {
-  const { user } = useAuth();
-
   return useCallback(
-    async (stepId: string): Promise<VisualizationApiResponse> => {
+    async (stepId: string, journeyId: string): Promise<VisualizationApiResponse> => {
       const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
@@ -5030,21 +4926,23 @@ export function useGetMarkdownVisualizationByStepId() {
       // Fallback for legacy single-object response (backward compatibility)
       return data as VisualizationApiResponse;
     },
-    [user],
+    [],
   );
 }
 
 /**
  * Fetch ALL visualization types for a step in one call.
+ * GET /v1/journeys/{journey_id}/visualization/{step_id}
+ *
  * Returns the raw VisualizationListApiResponse so callers can check which
  * visualization types are present (e.g. both "markdown" and "source-code"
  * for reverse-engineering steps).
  */
 export function useGetAllVisualizationsByStepId() {
   return useCallback(
-    async (stepId: string): Promise<VisualizationListApiResponse> => {
+    async (stepId: string, journeyId: string): Promise<VisualizationListApiResponse> => {
       const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
@@ -5767,7 +5665,6 @@ export async function republishJourneyTemplate(
       },
     },
   );
-  console.log("republishJourneyTemplate response------------------------", response);
 
   const responseBody = (await response.json().catch(() => null)) as {
     template_id?: string;

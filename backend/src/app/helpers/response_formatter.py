@@ -98,8 +98,10 @@ _JSON_FENCE_RE = re.compile(
     r"```json\s*(.+?)\s*```",
     flags=re.IGNORECASE | re.DOTALL,
 )
-_PHASE_LINE_RE = re.compile(r"^\s*\*\*Phase\s+\d+", re.IGNORECASE)
-_STEP_LINE_RE = re.compile(r"^\s*-\s+Step\s+\d+[:.]\s+", re.IGNORECASE)
+# Dead code — these regex patterns were used by a phase/step strip function that was removed.
+# No longer referenced anywhere in this module.
+# _PHASE_LINE_RE = re.compile(r"^\s*\*\*Phase\s+\d+", re.IGNORECASE)
+# _STEP_LINE_RE = re.compile(r"^\s*-\s+Step\s+\d+[:.]\s+", re.IGNORECASE)
 
 # Model meta-replies when user payload is missing — never stream these to clients
 _FORMATTER_REFUSAL_PATTERNS = re.compile(
@@ -266,14 +268,17 @@ def _parse_mcp_transform_llm_output(raw: str | None) -> tuple[bool, dict | None]
     return False, None
 
 
-def _is_journey_plan_steps(block: object) -> bool:
-    """True if block is a list of journey-plan step dicts containing Phase/SubPhase/Step info."""
-    if not isinstance(block, list) or not block:
-        return False
-    first = block[0]
-    return isinstance(first, dict) and all(
-        k in first for k in ("Phase", "SubPhase", "Step No.", "Step Name")
-    )
+# Dead code — _is_journey_plan_steps was only used to decide whether to populate
+# journey_plan_json in extract_standalone_json_fences. Since callers now discard that
+# return value (using `_`), the function has no effect and is commented out.
+# def _is_journey_plan_steps(block: object) -> bool:
+#     """True if block is a list of journey-plan step dicts containing Phase/SubPhase/Step info."""
+#     if not isinstance(block, list) or not block:
+#         return False
+#     first = block[0]
+#     return isinstance(first, dict) and all(
+#         k in first for k in ("Phase", "SubPhase", "Step No.", "Step Name")
+#     )
 
 
 def extract_standalone_json_fences(raw: str) -> tuple[str, str | None, str | None]:
@@ -311,11 +316,14 @@ def extract_standalone_json_fences(raw: str) -> tuple[str, str | None, str | Non
     out = re.sub(r"```json\s*.*?\s*```", "", out, flags=re.DOTALL | re.IGNORECASE)
     out = re.sub(r"\n{3,}", "\n\n", out)
 
-    journey_plan_json: str | None = None
-    if blocks and _is_journey_plan_steps(blocks[0]):
-        journey_plan_json = json.dumps(blocks[0], ensure_ascii=False)
+    # Dead code — journey_plan_json was extracted here so callers could pass it to the
+    # formatter LLM to reconstruct Phase → SubPhase → Activity bullets. Callers now
+    # discard the third return value with `_`, so this computation has no effect.
+    # journey_plan_json: str | None = None
+    # if blocks and _is_journey_plan_steps(blocks[0]):
+    #     journey_plan_json = json.dumps(blocks[0], ensure_ascii=False)
 
-    return out.strip(), mcp_source, journey_plan_json
+    return out.strip(), mcp_source, None  # third value (journey_plan_json) intentionally None
 
 
 def strip_metadata_markup(text: str) -> str:
@@ -535,19 +543,23 @@ async def stream_formatted_response(
                         "INCORRECT: ## Your plan has been approved!\n"
                         "CORRECT: **Your plan has been approved!**\n"
                         "Never add any extra content.\n\n"
-                        + (
-                            "The following JSON array is the authoritative journey plan data. "
-                            "Use it to reconstruct the Phase → SubPhase → Activity section in the text above: "
-                            "each Phase groups one or more SubPhases, each SubPhase groups its Activities. "
-                            "Render them as: top-level bullet for the Phase, indented italic bullet for the SubPhase prefixed with 'Subphase: ' (e.g. *Subphase: Research & Assessment*), "
-                            "further indented bullet for each Activity (with description in <des>...</des>). "
-                            "Also find the journey plan summary line in the text (e.g. 'Here is your indicative journey plan — X phases, Y activities:') "
-                            "and update its counts using the JSON: count unique Phase values for phases, count unique (Phase, SubPhase) pairs for subphases, count total entries for activities. "
-                            "Rewrite the summary line as '... — <phases> phases, <subphases> subphases, <activities> activities:'. Keep the rest of the sentence unchanged. "
-                            "Do not output the raw JSON.\n"
-                            f"---JOURNEY_PLAN_JSON---\n{journey_plan_json}\n---JOURNEY_PLAN_JSON_END---\n\n"
-                            if journey_plan_json else ""
-                        )
+                        # Dead code — this block instructed the formatter LLM to reconstruct
+                        # Phase → SubPhase → Activity bullets from the journey plan JSON.
+                        # journey_plan_json is now always None (callers stopped passing it),
+                        # so the ternary never fired. Kept commented for reference.
+                        # + (
+                        #     "The following JSON array is the authoritative journey plan data. "
+                        #     "Use it to reconstruct the Phase → SubPhase → Activity section in the text above: "
+                        #     "each Phase groups one or more SubPhases, each SubPhase groups its Activities. "
+                        #     "Render them as: top-level bullet for the Phase, indented italic bullet for the SubPhase prefixed with 'Subphase: ' (e.g. *Subphase: Research & Assessment*), "
+                        #     "further indented bullet for each Activity (with description in <des>...</des>). "
+                        #     "Also find the journey plan summary line in the text (e.g. 'Here is your indicative journey plan — X phases, Y activities:') "
+                        #     "and update its counts using the JSON: count unique Phase values for phases, count unique (Phase, SubPhase) pairs for subphases, count total entries for activities. "
+                        #     "Rewrite the summary line as '... — <phases> phases, <subphases> subphases, <activities> activities:'. Keep the rest of the sentence unchanged. "
+                        #     "Do not output the raw JSON.\n"
+                        #     f"---JOURNEY_PLAN_JSON---\n{journey_plan_json}\n---JOURNEY_PLAN_JSON_END---\n\n"
+                        #     if journey_plan_json else ""
+                        # )
                         + "---ASSISTANT_TEXT_START---\n"
                         f"{stripped}\n"
                         "---ASSISTANT_TEXT_END---"

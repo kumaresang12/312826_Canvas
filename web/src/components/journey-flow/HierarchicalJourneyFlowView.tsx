@@ -227,6 +227,8 @@ interface HierarchicalJourneyFlowViewProps {
   /** True when viewing a template in pending-approval state — hides edit/run/save toolbar buttons */
   isTemplatePreview?: boolean;
   journeyRunStarted?: boolean;
+  /** When 'canvas-overlay', deliverables render in Canvas overlay — not in this tab. */
+  deliverablesHost?: "none" | "journey-tab" | "canvas-overlay";
   chatSessionId?: string;
   projectId?: string;
   onShowNotificationToast?: (payload: {
@@ -1273,6 +1275,20 @@ async function consumeExecuteStepsSse(
           content,
           meta,
         });
+      }
+      return {};
+    }
+
+    // Chat-panel mcp-ui (e.g. the generate-PPT button emitted after journey_run_completed).
+    // Dispatch via the same hitl-mcp-message channel that sessionStreaming and the
+    // reconnect hook use, so it appears in the chat panel identically to /stream.
+    if (eventType === "mcp-ui") {
+      const content =
+        typeof payload.content === "string" ? payload.content.trim() : "";
+      if (content) {
+        window.dispatchEvent(
+          new CustomEvent("hitl-mcp-message", { detail: { content } }),
+        );
       }
       return {};
     }
@@ -3008,46 +3024,53 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
         </div>
 
         {/* SubPhases Grid - Expanded */}
-        {isExpanded && phase.subPhases && phase.subPhases.length > 0 && (
-          <>
-            <div
-              className="mx-4 h-px"
-              style={{
-                backgroundColor: colorWithOpacity(
-                  phaseStyles.primaryColor,
-                  0.25,
-                ),
-              }}
-            />
-            <div className="px-4 pb-4 pt-4">
-              <div className="flex gap-4 flex-wrap pb-2">
-                {phase.subPhases.map((subPhase) => (
-                  <SubPhaseCard
-                    key={subPhase.id}
-                    subPhase={subPhase}
-                    phase={phase}
-                    phaseIndex={phaseIndex}
-                    isTaskFocused={
-                      isTaskFocused && focusedSubPhaseId === subPhase.id
-                    }
-                    isMarqueeSelected={
-                      selectedSubPhaseIds?.has(subPhase.id) === true
-                    }
-                    focusedStepId={focusedStepId}
-                    selectedStepIds={selectedStepIds}
-                    onStepClick={onStepClick}
-                    onSubStepClick={onSubStepClick}
-                    onDeleteStep={onDeleteStep}
-                    onAddStep={onAddStep}
-                    onRunStep={onRunStep}
-                    liveStatusByStepId={liveStatusByStepId}
-                    isAddActivityDisabled={isAddActivityDisabled}
-                  />
-                ))}
-              </div>
-            </div>
-          </>
-        )}
+        {isExpanded &&
+          (() => {
+            const visibleSubPhases = (phase.subPhases ?? []).filter(
+              (subPhase) => (subPhase.steps?.length ?? 0) > 0,
+            );
+            if (visibleSubPhases.length === 0) return null;
+            return (
+              <>
+                <div
+                  className="mx-4 h-px"
+                  style={{
+                    backgroundColor: colorWithOpacity(
+                      phaseStyles.primaryColor,
+                      0.25,
+                    ),
+                  }}
+                />
+                <div className="px-4 pb-4 pt-4">
+                  <div className="flex gap-4 flex-wrap pb-2">
+                    {visibleSubPhases.map((subPhase) => (
+                      <SubPhaseCard
+                        key={subPhase.id}
+                        subPhase={subPhase}
+                        phase={phase}
+                        phaseIndex={phaseIndex}
+                        isTaskFocused={
+                          isTaskFocused && focusedSubPhaseId === subPhase.id
+                        }
+                        isMarqueeSelected={
+                          selectedSubPhaseIds?.has(subPhase.id) === true
+                        }
+                        focusedStepId={focusedStepId}
+                        selectedStepIds={selectedStepIds}
+                        onStepClick={onStepClick}
+                        onSubStepClick={onSubStepClick}
+                        onDeleteStep={onDeleteStep}
+                        onAddStep={onAddStep}
+                        onRunStep={onRunStep}
+                        liveStatusByStepId={liveStatusByStepId}
+                        isAddActivityDisabled={isAddActivityDisabled}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </>
+            );
+          })()}
       </div>
     </div>
   );
@@ -5237,6 +5260,7 @@ const HierarchicalJourneyFlowView: React.FC<
   isCollabChat = false,
   isTemplatePreview = false,
   journeyRunStarted = false,
+  deliverablesHost = "journey-tab",
   chatSessionId,
   projectId,
   onShowNotificationToast,
@@ -7770,6 +7794,7 @@ const HierarchicalJourneyFlowView: React.FC<
               scrollbarWidth: "thin",
             }}
           >
+            {/* here */}
             <div className="flex flex-col gap-0.5">
               <h1 className="text-lg font-semibold text-[var(--color-text-default)]">
                 {journeyTitle || "Your Journey Plan"}
@@ -7908,12 +7933,127 @@ const HierarchicalJourneyFlowView: React.FC<
               status up to a value our whitelist recognizes. The disabled-
               state tooltip is context-aware so the user knows exactly why
               it's not clickable instead of just guessing. */}
-                <AppTooltip
-                  content={
-                    isCollabChat
-                      ? "Run isn't available in shared / read-only view."
-                      : isExecutingRun
-                        ? "A run is already in progress."
+                {isExecutingRun && !isExecutionPaused ? (
+                  <AppTooltip
+                    content={
+                      isCollabChat
+                        ? "Not available in shared / read-only view."
+                        : isPausePending
+                          ? "Waiting for the current step to finish before pausing…"
+                          : "Pause execution"
+                    }
+                  >
+                    <button
+                      className="ml-3 flex items-center justify-center gap-1.5"
+                      disabled={isCollabChat || isPausePending}
+                      aria-disabled={isCollabChat || isPausePending}
+                      style={{
+                        background:
+                          isCollabChat || isPausePending
+                            ? "rgb(167, 216, 222)"
+                            : "#E87B45",
+                        color: "rgb(255, 255, 255)",
+                        fontWeight: 400,
+                        borderRadius: "12px",
+                        minWidth: "64px",
+                        height: "42px",
+                        lineHeight: 1,
+                        borderWidth: "medium",
+                        borderStyle: "none",
+                        borderColor: "currentcolor",
+                        boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                        letterSpacing: 0,
+                        paddingInline: "14px",
+                        paddingBlock: 0,
+                        cursor:
+                          isCollabChat || isPausePending
+                            ? "not-allowed"
+                            : "pointer",
+                        transition: "background 0.2s",
+                        opacity: isCollabChat || isPausePending ? 0.75 : 1,
+                      }}
+                      onClick={handlePauseExecution}
+                    >
+                      {isPausePending && (
+                        <svg
+                          className="animate-spin"
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                        >
+                          <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                        </svg>
+                      )}
+                      Pause
+                    </button>
+                  </AppTooltip>
+                ) : isExecutionPaused ? (
+                  <AppTooltip
+                    content={
+                      isCollabChat
+                        ? "Not available in shared / read-only view."
+                        : isResumePending
+                          ? "Sending resume signal…"
+                          : "Resume execution from the next step"
+                    }
+                  >
+                    <button
+                      className="ml-3 flex items-center justify-center gap-1.5"
+                      disabled={isCollabChat || isResumePending}
+                      aria-disabled={isCollabChat || isResumePending}
+                      style={{
+                        background:
+                          isCollabChat || isResumePending
+                            ? "rgb(167, 216, 222)"
+                            : "#46AFB8",
+                        color: "rgb(255, 255, 255)",
+                        fontWeight: 400,
+                        borderRadius: "12px",
+                        minWidth: "64px",
+                        height: "42px",
+                        lineHeight: 1,
+                        borderWidth: "medium",
+                        borderStyle: "none",
+                        borderColor: "currentcolor",
+                        boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                        letterSpacing: 0,
+                        paddingInline: "14px",
+                        paddingBlock: 0,
+                        cursor:
+                          isCollabChat || isResumePending
+                            ? "not-allowed"
+                            : "pointer",
+                        transition: "background 0.2s",
+                        opacity: isCollabChat || isResumePending ? 0.75 : 1,
+                      }}
+                      onClick={handleResumeExecution}
+                    >
+                      {isResumePending && (
+                        <svg
+                          className="animate-spin"
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                        >
+                          <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                        </svg>
+                      )}
+                      Resume
+                    </button>
+                  </AppTooltip>
+                ) : (
+                  <AppTooltip
+                    content={
+                      isCollabChat
+                        ? "Run isn't available in shared / read-only view."
                         : !chatSessionId || !journeyId
                           ? "Open a journey to enable Run."
                           : !isRunOrRerunEnabled && !isJourneyApproved
@@ -7923,42 +8063,44 @@ const HierarchicalJourneyFlowView: React.FC<
                               : !isRunOrRerunEnabled
                                 ? "Run isn't available for the current journey state."
                                 : ""
-                  }
-                >
-                  <button
-                    className="ml-3 flex items-center justify-center"
-                    disabled={isCollabChat || !isRunOrRerunEnabled}
-                    aria-disabled={isCollabChat || !isRunOrRerunEnabled}
-                    style={{
-                      background:
-                        !isCollabChat && isRunOrRerunEnabled
-                          ? "#46AFB8"
-                          : "rgb(167, 216, 222)",
-                      color: "rgb(255, 255, 255)",
-                      fontWeight: 400,
-                      borderRadius: "12px",
-                      minWidth: "64px",
-                      height: "42px",
-                      lineHeight: 1,
-                      borderWidth: "medium",
-                      borderStyle: "none",
-                      borderColor: "currentcolor",
-                      boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-                      letterSpacing: 0,
-                      paddingInline: "14px",
-                      paddingBlock: 0,
-                      cursor:
-                        !isCollabChat && isRunOrRerunEnabled
-                          ? "pointer"
-                          : "not-allowed",
-                      transition: "background 0.2s",
-                      opacity: !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
-                    }}
-                    onClick={handleRunSelectedSteps}
+                    }
                   >
-                    {isRerunMode ? "Re-Run" : "Run"}
-                  </button>
-                </AppTooltip>
+                    <button
+                      className="ml-3 flex items-center justify-center"
+                      disabled={isCollabChat || !isRunOrRerunEnabled}
+                      aria-disabled={isCollabChat || !isRunOrRerunEnabled}
+                      style={{
+                        background:
+                          !isCollabChat && isRunOrRerunEnabled
+                            ? "#46AFB8"
+                            : "rgb(167, 216, 222)",
+                        color: "rgb(255, 255, 255)",
+                        fontWeight: 400,
+                        borderRadius: "12px",
+                        minWidth: "64px",
+                        height: "42px",
+                        lineHeight: 1,
+                        borderWidth: "medium",
+                        borderStyle: "none",
+                        borderColor: "currentcolor",
+                        boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                        letterSpacing: 0,
+                        paddingInline: "14px",
+                        paddingBlock: 0,
+                        cursor:
+                          !isCollabChat && isRunOrRerunEnabled
+                            ? "pointer"
+                            : "not-allowed",
+                        transition: "background 0.2s",
+                        opacity:
+                          !isCollabChat && isRunOrRerunEnabled ? 1 : 0.75,
+                      }}
+                      onClick={handleRunSelectedSteps}
+                    >
+                      {isRerunMode ? "Re-Run" : "Run"}
+                    </button>
+                  </AppTooltip>
+                )}
               </div>
             )}
           </div>
