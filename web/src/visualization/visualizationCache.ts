@@ -138,7 +138,10 @@ export async function getStepVisualizations(
     journeyIdByStepId.set(normalizedId, options.journeyId);
   }
 
-  const resolvedJourneyId = journeyIdByStepId.get(normalizedId) ?? "";
+  const resolvedJourneyId = journeyIdByStepId.get(normalizedId)?.trim() ?? "";
+  if (!resolvedJourneyId) {
+    throw new Error("journeyId is required to fetch visualization");
+  }
 
   const current = getStepVisualizationSnapshot(normalizedId);
 
@@ -198,8 +201,12 @@ export function ensureStepVisualizationLoaded(stepId: string, journeyId?: string
   const normalizedId = stepId.trim();
 
   // Store journey association whenever provided.
-  if (journeyId) {
-    journeyIdByStepId.set(normalizedId, journeyId);
+  if (journeyId?.trim()) {
+    journeyIdByStepId.set(normalizedId, journeyId.trim());
+  }
+
+  if (!journeyIdByStepId.get(normalizedId)?.trim()) {
+    return;
   }
 
   const current = getStepVisualizationSnapshot(normalizedId);
@@ -218,7 +225,10 @@ export function ensureStepVisualizationLoaded(stepId: string, journeyId?: string
 /**
  * Warm cache for a step. Never throws to callers — failures are stored on cache state.
  */
-export async function prefetchStepVisualizations(stepId: string, journeyId?: string): Promise<void> {
+export async function prefetchStepVisualizations(
+  stepId: string,
+  journeyId?: string,
+): Promise<void> {
   if (!stepId || stepId.trim().length === 0) return;
 
   try {
@@ -231,7 +241,10 @@ export async function prefetchStepVisualizations(stepId: string, journeyId?: str
 /**
  * Invalidate then prefetch — used when a step newly completes.
  */
-export async function refreshStepVisualizations(stepId: string, journeyId?: string): Promise<void> {
+export async function refreshStepVisualizations(
+  stepId: string,
+  journeyId?: string,
+): Promise<void> {
   if (!stepId || stepId.trim().length === 0) return;
   invalidateStepVisualizations(stepId);
   await prefetchStepVisualizations(stepId, journeyId);
