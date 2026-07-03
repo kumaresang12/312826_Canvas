@@ -404,7 +404,7 @@ def soft_delete_template_approval_tasks(
                     updated_at   = %s::timestamptz
                 WHERE tenant_id    = %s
                   AND template_id  = %s
-                  AND task_category = 'template_approval'
+                  AND task_category IN ('template_approval')
                   AND is_deleted    = FALSE
                 """,
                 [now, tenant_id, template_id],
@@ -970,6 +970,7 @@ def list_template_approver_worklist_tasks(
                 "wt.is_deleted = FALSE",
                 "wt.is_valid = TRUE",
                 "wt.assignee_user_id = %s",
+                "jt.template_id IS NOT NULL",
                 """
                 (
                     wt.template_id IS NOT NULL
@@ -1022,12 +1023,17 @@ def list_template_approver_worklist_tasks(
 
             count_sql = f"""
                 SELECT COUNT(*) AS total
-                FROM worklist_task wt
-                LEFT JOIN journey_template jt
-                  ON jt.template_id = wt.template_id
-                LEFT JOIN journey j
-                  ON j.journey_id = wt.journey_id
-                WHERE {where_sql}
+                FROM (
+                    SELECT DISTINCT ON (COALESCE(wt.template_id::text, wt.task_id::text))
+                        wt.task_id
+                    FROM worklist_task wt
+                    LEFT JOIN journey_template jt
+                      ON jt.template_id = wt.template_id
+                    LEFT JOIN journey j
+                      ON j.journey_id = wt.journey_id
+                    WHERE {where_sql}
+                    ORDER BY COALESCE(wt.template_id::text, wt.task_id::text), wt.assigned_at DESC
+                ) AS deduped
             """
             cur.execute(count_sql, params)
             total = int((cur.fetchone() or {"total": 0})["total"])
@@ -1042,14 +1048,29 @@ def list_template_approver_worklist_tasks(
                     jt.creator_name AS created_by,
                     jt.created_at AS created_on,
                     jt.status,
-                                        jt.approver_comments,
+                    jt.approver_comments,
                     wt.task_type
-                FROM worklist_task wt
+                FROM (
+                    SELECT DISTINCT ON (COALESCE(wt.template_id::text, wt.task_id::text))
+                        wt.task_id,
+                        wt.template_id,
+                        wt.step_name,
+                        wt.journey_id,
+                        wt.task_category,
+                        wt.task_type,
+                        wt.assigned_at
+                    FROM worklist_task wt
+                    LEFT JOIN journey_template jt
+                      ON jt.template_id = wt.template_id
+                    LEFT JOIN journey j
+                      ON j.journey_id = wt.journey_id
+                    WHERE {where_sql}
+                    ORDER BY COALESCE(wt.template_id::text, wt.task_id::text), wt.assigned_at DESC
+                ) AS wt
                 LEFT JOIN journey_template jt
                   ON jt.template_id = wt.template_id
                 LEFT JOIN journey j
                   ON j.journey_id = wt.journey_id
-                WHERE {where_sql}
                 ORDER BY {sort_sql} {sort_order} NULLS LAST, wt.assigned_at DESC
                 LIMIT %s OFFSET %s
             """
