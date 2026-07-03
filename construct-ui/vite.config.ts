@@ -215,14 +215,13 @@ export default defineConfig(({ mode }) => {
       "/login": { target: apiProxyTarget, changeOrigin: true },
       "/logout": { target: apiProxyTarget, changeOrigin: true },
     },
-  },
-  build: {
-    target: "esnext",
-    manifest: true,
-    modulePreload: false,
-    commonjsOptions: {
-      include: [/canvas-core/, /node_modules/],
+    build: {
+      target: "esnext",
+      manifest: true,
+      modulePreload: false,
+      commonjsOptions: {
+        include: [/canvas-core/, /node_modules/],
+      },
     },
-  },
   };
 });
