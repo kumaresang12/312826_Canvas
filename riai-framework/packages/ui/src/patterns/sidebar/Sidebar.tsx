@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import './styles.css';
-import { DoubleChevronLeftIcon } from '../../icons';
-import { Avatar } from '../../primitives/avatar/avatar';
-import { cx } from '../../utils/cx';
-import { componentOverrideRegistry } from '../../overrides/services/ComponentOverrideRegistry';
+import React, { useEffect, useRef, useState } from "react";
+import "./styles.css";
+import { DoubleChevronLeftIcon } from "../../icons";
+import { Avatar } from "../../primitives/avatar/avatar";
+import { cx } from "../../utils/cx";
+import { componentOverrideRegistry } from "../../overrides/services/ComponentOverrideRegistry";
 
 export interface SidebarUser {
   name?: string;
@@ -36,7 +36,7 @@ export interface SidebarProps {
   storageKey?: string;
 }
 
-const DEFAULT_STORAGE_KEY = 'canvas-sidebar-collapsed';
+const DEFAULT_STORAGE_KEY = "canvas-sidebar-collapsed";
 
 /**
  * Sidebar shell component — the outer chrome for the navigation rail.
@@ -48,7 +48,9 @@ const DEFAULT_STORAGE_KEY = 'canvas-sidebar-collapsed';
  * - 40px avatar with online status in footer
  */
 export const Sidebar: React.FC<SidebarProps> = (props) => {
-  const Override = componentOverrideRegistry.resolve('Sidebar') as React.ComponentType<SidebarProps> | null;
+  const Override = componentOverrideRegistry.resolve(
+    "Sidebar",
+  ) as React.ComponentType<SidebarProps> | null;
   if (Override) return <Override {...props} />;
 
   const {
@@ -62,7 +64,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
 
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(storageKey) === 'true';
+      return localStorage.getItem(storageKey) === "true";
     } catch {
       return false;
     }
@@ -77,8 +79,8 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         setUserMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
   }, [userMenuOpen]);
 
   const toggleCollapsed = () =>
@@ -92,40 +94,40 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
       return next;
     });
 
-  const displayName = user?.name || user?.email || 'Account';
+  const displayName = user?.name || user?.email || "Account";
   const hasUser = !!(user || onSignOut || onProfileClick);
 
   // Derive initials from display name for avatar fallback
   const initials = displayName
-    .split(' ')
+    .split(" ")
     .map((n) => n[0])
     .slice(0, 2)
-    .join('')
+    .join("")
     .toUpperCase();
 
   return (
     <aside
       className={cx(
         // Keep BEM root class for nav item styling compatibility
-        'canvas-sidebar',
+        "canvas-sidebar",
         // Base layout
-        'flex flex-col flex-shrink-0 self-start h-[98%] overflow-hidden',
+        "flex flex-col flex-shrink-0 self-start h-[98%] overflow-hidden",
         // Background + border — semantic tokens
-        'bg-[var(--color-bg-primary)]',
-        'border-t border-r border-b border-[var(--color-border-secondary)]',
+        "bg-[var(--color-bg-primary)]",
+        "border-t border-r border-b border-[var(--color-border-secondary)]",
         // Shape — rounded right corners (12px = xl)
-        'rounded-r-xl',
+        "rounded-r-xl",
         // Typography
-        'font-sans text-[var(--color-text-secondary)]',
+        "font-sans text-[var(--color-text-secondary)]",
         // Width transition
-        'transition-[width] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+        "transition-[width] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
         // Shadow per Figma
-        'shadow-xs',
+        "shadow-xs",
         // Width based on collapsed state
-        collapsed ? 'w-[74px]' : 'w-[248px]',
+        collapsed ? "w-[74px]" : "w-[248px]",
         // State classes for children
-        collapsed && 'canvas-sidebar--collapsed',
-        children && 'canvas-sidebar--has-scroll'
+        collapsed && "canvas-sidebar--collapsed",
+        children && "canvas-sidebar--has-scroll",
       )}
     >
       {/* Nav slot — fixed top, non-scrolling */}
@@ -139,9 +141,9 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
       {children && (
         <div
           className={cx(
-            'canvas-sidebar__scroll',
-            'flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4',
-            collapsed && 'hidden'
+            "canvas-sidebar__scroll",
+            "flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4",
+            collapsed && "hidden",
           )}
         >
           {children}
@@ -151,9 +153,9 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
       {/* Footer — user profile + collapse toggle */}
       <div
         className={cx(
-          'canvas-sidebar__footer',
-          'mt-auto flex items-center gap-1 px-4 pb-4 pt-5',
-          collapsed && 'flex-col items-stretch'
+          "canvas-sidebar__footer",
+          "mt-auto flex items-center gap-1 px-4 pb-4 pt-5",
+          collapsed && "flex-col items-stretch",
         )}
       >
         {hasUser && (
@@ -163,10 +165,10 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
               <div
                 role="menu"
                 className={cx(
-                  'absolute bottom-full left-2 right-2 mb-1',
-                  'flex flex-col p-1',
-                  'bg-[var(--color-bg-primary)] border border-[var(--color-border-secondary)]',
-                  'rounded-md shadow-lg z-50'
+                  "absolute bottom-full left-2 right-2 mb-1",
+                  "flex flex-col p-1",
+                  "bg-[var(--color-bg-primary)] border border-[var(--color-border-secondary)]",
+                  "rounded-md shadow-lg z-50",
                 )}
               >
                 {onProfileClick && (
@@ -178,11 +180,11 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
                       onProfileClick();
                     }}
                     className={cx(
-                      'flex items-center gap-2 px-3 py-2 w-full text-left',
-                      'text-sm text-[var(--color-text-primary)]',
-                      'rounded-sm cursor-pointer border-none bg-transparent',
-                      'hover:bg-[var(--color-bg-secondary)]',
-                      'transition-colors duration-150'
+                      "flex items-center gap-2 px-3 py-2 w-full text-left",
+                      "text-sm text-[var(--color-text-primary)]",
+                      "rounded-sm cursor-pointer border-none bg-transparent",
+                      "hover:bg-[var(--color-bg-secondary)]",
+                      "transition-colors duration-150",
                     )}
                   >
                     <span aria-hidden="true">👤</span>
@@ -198,11 +200,11 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
                       onSignOut();
                     }}
                     className={cx(
-                      'flex items-center gap-2 px-3 py-2 w-full text-left',
-                      'text-sm text-[var(--color-text-primary)]',
-                      'rounded-sm cursor-pointer border-none bg-transparent',
-                      'hover:bg-[var(--color-bg-secondary)]',
-                      'transition-colors duration-150'
+                      "flex items-center gap-2 px-3 py-2 w-full text-left",
+                      "text-sm text-[var(--color-text-primary)]",
+                      "rounded-sm cursor-pointer border-none bg-transparent",
+                      "hover:bg-[var(--color-bg-secondary)]",
+                      "transition-colors duration-150",
                     )}
                   >
                     <span aria-hidden="true">↩</span>
@@ -220,13 +222,13 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
               aria-expanded={userMenuOpen}
               title={displayName}
               className={cx(
-                'canvas-sidebar__user',
-                'relative flex items-center gap-2 w-full py-1',
-                'border-none bg-transparent rounded-md cursor-pointer text-left',
-                'text-[var(--color-text-primary)]',
-                'hover:bg-[var(--color-bg-secondary)]',
-                'transition-colors duration-150',
-                collapsed && 'justify-center'
+                "canvas-sidebar__user",
+                "relative flex items-center gap-2 w-full py-1",
+                "border-none bg-transparent rounded-md cursor-pointer text-left",
+                "text-[var(--color-text-primary)]",
+                "hover:bg-[var(--color-bg-secondary)]",
+                "transition-colors duration-150",
+                collapsed && "justify-center",
               )}
             >
               {/* Avatar with online status — using Untitled UI Avatar primitive */}
@@ -261,24 +263,24 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         <button
           type="button"
           onClick={toggleCollapsed}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-pressed={collapsed}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           className={cx(
-            'canvas-sidebar__collapse-toggle',
-            'flex-shrink-0 w-6 h-6 flex items-center justify-center',
-            'border-none bg-transparent rounded-full cursor-pointer',
-            'text-[var(--color-fg-tertiary)]',
-            'hover:text-[var(--color-text-primary)]',
-            'transition-colors duration-150'
+            "canvas-sidebar__collapse-toggle",
+            "flex-shrink-0 w-6 h-6 flex items-center justify-center",
+            "border-none bg-transparent rounded-full cursor-pointer",
+            "text-[var(--color-fg-tertiary)]",
+            "hover:text-[var(--color-text-primary)]",
+            "transition-colors duration-150",
           )}
         >
           <DoubleChevronLeftIcon
             size={18}
             className={cx(
-              'canvas-sidebar__collapse-icon',
-              'transition-transform duration-150',
-              collapsed && 'rotate-180'
+              "canvas-sidebar__collapse-icon",
+              "transition-transform duration-150",
+              collapsed && "rotate-180",
             )}
           />
         </button>
