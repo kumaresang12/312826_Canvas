@@ -18,6 +18,7 @@ vi.mock("../../src/visualization/visualizationApi", () => ({
 import { fetchStepVisualizations } from "../../src/visualization/visualizationApi";
 
 const mockedFetch = vi.mocked(fetchStepVisualizations);
+const TEST_JOURNEY_ID = "11111111-2222-3333-4444-555555555555";
 
 function makeViz(type: string, content: string): VisualizationApiResponse {
   return {
@@ -50,11 +51,15 @@ describe("visualizationCache", () => {
     );
 
     const [first, second] = await Promise.all([
-      getStepVisualizations("step-uuid-1"),
-      getStepVisualizations("step-uuid-1"),
+      getStepVisualizations("step-uuid-1", { journeyId: TEST_JOURNEY_ID }),
+      getStepVisualizations("step-uuid-1", { journeyId: TEST_JOURNEY_ID }),
     ]);
 
     expect(mockedFetch).toHaveBeenCalledTimes(1);
+    expect(mockedFetch).toHaveBeenCalledWith(
+      "step-uuid-1",
+      TEST_JOURNEY_ID,
+    );
     expect(first).toBe(second);
   });
 
@@ -67,14 +72,18 @@ describe("visualizationCache", () => {
         visualizations: [makeViz("markdown", "v2")],
       });
 
-    const first = await getStepVisualizations("step-uuid-2");
+    const first = await getStepVisualizations("step-uuid-2", {
+      journeyId: TEST_JOURNEY_ID,
+    });
     expect(
       resolveStepVisualization(first, "markdown").primary?.data
         .visualization_output,
     ).toBe("v1");
 
     invalidateStepVisualizations("step-uuid-2");
-    const second = await getStepVisualizations("step-uuid-2");
+    const second = await getStepVisualizations("step-uuid-2", {
+      journeyId: TEST_JOURNEY_ID,
+    });
     expect(
       resolveStepVisualization(second, "markdown").primary?.data
         .visualization_output,
@@ -87,13 +96,22 @@ describe("visualizationCache", () => {
       visualizations: [makeViz("markdown", "cached")],
     });
 
-    await prefetchStepVisualizations("step-uuid-3");
-    const cached = await getStepVisualizations("step-uuid-3");
+    await prefetchStepVisualizations("step-uuid-3", TEST_JOURNEY_ID);
+    const cached = await getStepVisualizations("step-uuid-3", {
+      journeyId: TEST_JOURNEY_ID,
+    });
     expect(
       resolveStepVisualization(cached, "markdown").primary?.data
         .visualization_output,
     ).toBe("cached");
     expect(mockedFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not fetch without journeyId", async () => {
+    await expect(getStepVisualizations("step-uuid-missing-journey")).rejects.toThrow(
+      "journeyId is required",
+    );
+    expect(mockedFetch).not.toHaveBeenCalled();
   });
 
   it("commits a new immutable snapshot reference when fetch completes", async () => {
@@ -104,7 +122,7 @@ describe("visualizationCache", () => {
     const stepId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
     const before = getStepVisualizationSnapshot(stepId);
 
-    await getStepVisualizations(stepId);
+    await getStepVisualizations(stepId, { journeyId: TEST_JOURNEY_ID });
 
     const after = getStepVisualizationSnapshot(stepId);
     expect(after).not.toBe(before);
@@ -135,7 +153,7 @@ describe("visualizationCache", () => {
       seen.push(getStepVisualizationSnapshot(stepId).status);
     });
 
-    await getStepVisualizations(stepId);
+    await getStepVisualizations(stepId, { journeyId: TEST_JOURNEY_ID });
     unsubscribe();
 
     expect(seen).toContain("loading");
