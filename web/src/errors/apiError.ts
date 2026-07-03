@@ -42,6 +42,7 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
 
   // Infrastructure
   DATABASE_ERROR: 'A database error occurred. Please try again later.',
+  EM_PROJECT_ALREADY_EXISTS: 'A project with this name already exists in the knowledge base.',
   EXTERNAL_EM_ERROR: 'The knowledge base service is temporarily unavailable. Please try again later.',
   EXTERNAL_IH_ERROR: 'The integration service is temporarily unavailable. Please try again later.',
   EXTERNAL_SERVICE_ERROR: 'An external service is unavailable. Please try again later.',

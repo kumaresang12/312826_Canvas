@@ -389,6 +389,21 @@ def _sanitize_external_config_for_response(external_config: object) -> dict | No
     return safe_external_config
 
 
+def _raise_em_error(response: requests.Response) -> None:
+    """Map an EM error response to a specific AppException.
+
+    Only promotes errors where the HTTP status from EM carries clear
+    user-facing meaning.  Everything else falls through to the generic
+    EXTERNAL_EM_ERROR raised by the caller.
+    """
+    if response.status_code == 409:
+        raise AppException(
+            code="EM_PROJECT_ALREADY_EXISTS",
+            message="EM: A project with this name already exists in the knowledge base",
+            status_code=409,
+        )
+
+
 def _initialize_em_project(
     access_token: str,
     project_name: str,
@@ -480,6 +495,8 @@ def _initialize_em_project(
                 error_detail = e.response.text
 
         logger.error("EM project initialization failed: %s", error_detail)
+        if hasattr(e, "response") and e.response is not None:
+            _raise_em_error(e.response)  # promotes known EM status codes to specific errors
         raise ExternalServiceError("EM", "Project initialization failed")
 
     try:
