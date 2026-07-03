@@ -193,9 +193,7 @@ const JourneyPage: React.FC = () => {
   const handleChatTabClosed = useCallback(
     (chatId: string) => {
       removePersistedTab(`chat:${chatId}`);
-
       if (currentChatIDRef.current !== chatId) return;
-
       // Canvas already picked the next tab (Dashboard / Worklist / first chat).
       // Never auto-select another chat from persistence — that steals focus from UI tabs.
       pendingTabBarSessionRef.current = null;
