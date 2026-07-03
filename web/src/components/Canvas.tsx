@@ -934,21 +934,11 @@ const Canvas: React.FC<CanvasProps> = ({
         !prev[0].isAgentCreation &&
         !prev[0].isAgents
       ) {
-        // Guard: if the tab is already bound to a session, don't overwrite its
-        // title with the "New tab" fallback (clearCanvasSession side-effect).
-        // When clearCanvasSession() fires on + new tab click, session.title
-        // clears and defaultTitle momentarily becomes "New tab". Don't overwrite
-        // the already-bound tab's title in that case.
-        if (prev[0].chatSessionId && defaultTitle === "New tab") {
-          return prev;
-        }
         return [
           {
             ...prev[0],
             title: defaultTitle,
-            // Prefer the live activeChatSessionId so the tab stays bound to the
-            // correct chat when navigating between templates.
-            chatSessionId: activeChatSessionId ?? prev[0].chatSessionId,
+            chatSessionId: prev[0].chatSessionId ?? activeChatSessionId,
           },
         ];
       }
@@ -4355,29 +4345,35 @@ const Canvas: React.FC<CanvasProps> = ({
                     </div>
                   )}
                   {!journeyRunStarted && viewTab === "preview" && (
-                    <div className="app-canvas__preview" style={{ display: "flex" }}>
-                      <Preview document={journeyDocument} journeyId={publishedJourneyId} />
+                    <div
+                      className="app-canvas__preview"
+                      style={{ display: "flex" }}
+                    >
+                      <Preview
+                        document={journeyDocument}
+                        journeyId={publishedJourneyId}
+                      />
                     </div>
                   )}
                   {/* Full-screen markdown preview — single owner when canvas overlay mode */}
                   {deliverablesHost === "canvas-overlay" && (
-                      <div
-                        style={{
-                          display: "flex",
-                          height: "100%",
-                          width: "100%",
-                          position: "relative",
-                          zIndex: 10,
-                        }}
-                      >
-                        <FullScreenMarkdownPreview
-                          chatSessionId={activeChatSessionId}
-                          projectId={sessionProjectId}
-                          onOpenPublishedCode={openPublishedCodeInPreviewPanel}
-                          onClose={() => setPreviewPanelForActiveChat(false)}
-                        />
-                      </div>
-                    )}
+                    <div
+                      style={{
+                        display: "flex",
+                        height: "100%",
+                        width: "100%",
+                        position: "relative",
+                        zIndex: 10,
+                      }}
+                    >
+                      <FullScreenMarkdownPreview
+                        chatSessionId={activeChatSessionId}
+                        projectId={sessionProjectId}
+                        onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                        onClose={() => setPreviewPanelForActiveChat(false)}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </>
