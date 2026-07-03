@@ -3122,7 +3122,7 @@ function ChatSessionsList({
 
   const handleOpenChat = useCallback(
     (chatId: string) => {
-      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: {
           sessionId: chatId,
           conversationTitle:

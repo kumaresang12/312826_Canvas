@@ -57,6 +57,7 @@ riai-canvas/
 
 | Document | What it covers |
 |---|---|
+| [consuming-packages.md](./consuming-packages.md) | Install `@riai/canvas-*` from CodeArtifact — prerequisites, SSO setup, daily auth, CI wiring, troubleshooting |
 | [creating-an-app.md](./creating-an-app.md) | Create a workspace/app, project layout, run setup before load, add plugins, build & deploy, migrate off the local copy |
 | [cli.md](./cli.md) | The `canvas` CLI — `new workspace` / `new plugin` / `new app` / `list plugins` |
 | [shell-services.md](./shell-services.md) | Host APIs: `CanvasProvider` (init/splash/flags), `useToast`, `useFeatureFlag`, the default 404 + error boundary, DevPanel |

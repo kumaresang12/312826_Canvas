@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Auth Adapter Tests
  *
@@ -134,13 +135,16 @@ describe('BffCookieAdapter', () => {
     const adapter = await getAdapter();
     const navigated: string[] = [];
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
-    vi.stubGlobal('location', {
-      ...window.location,
+    const mockLocation = {
       pathname: '/riai/canvas-web/home/projects',
       search: '',
       hash: '',
+      href: 'https://host/riai/canvas-web/home/projects',
+      origin: 'https://host',
       assign: (url: string) => navigated.push(url),
-    });
+    };
+    vi.stubGlobal('location', mockLocation);
+    vi.stubGlobal('window', { location: mockLocation });
     vi.stubEnv('BASE_URL', '/riai/canvas-web/');
 
     adapter.login();

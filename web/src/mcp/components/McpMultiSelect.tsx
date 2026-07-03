@@ -4,6 +4,8 @@ import { getMcpFieldKey } from "../utils/fieldKey";
 
 import { Checkbox } from "./Checkbox";
 
+const EMPTY_MULTISELECT_VALUE: string[] = [];
+
 type McpMultiSelectOption = string | { value?: string; label: string };
 
 export interface McpMultiSelectProps {
@@ -27,13 +29,14 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
   label = "",
   name,
   options = [],
-  value = [],
+  value,
   error,
   onChange,
 }) => {
   const fieldKey = getMcpFieldKey({ label, name });
   const fieldLabel = fieldKey;
-  const selectedSet = new Set(value);
+  const resolvedValue = value ?? EMPTY_MULTISELECT_VALUE;
+  const selectedSet = new Set(resolvedValue);
   const groupId = fieldKey
     ? `mcp-multiselect-${fieldKey.replace(/\s/g, "-")}`
     : "mcp-multiselect";
@@ -41,8 +44,8 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
   const handleToggle = (option: McpMultiSelectOption) => {
     const optionValue = getOptionResponseValue(option);
     const next = selectedSet.has(optionValue)
-      ? value.filter((v) => v !== optionValue)
-      : [...value, optionValue];
+      ? resolvedValue.filter((v) => v !== optionValue)
+      : [...resolvedValue, optionValue];
     onChange(fieldKey, next);
   };
 
