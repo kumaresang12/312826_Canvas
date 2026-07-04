@@ -11,6 +11,14 @@
 /* ─── 1. Tailwind v4 base + utility classes ─────────────── */
 @import "tailwindcss";
 
+/* ─── Source scanning ───────────────────────────────────────
+   Tell Tailwind v4 to scan our component sources for utility classes.
+   Path is relative to THIS FILE (styles/globals.css).
+   Without this, only the host app's files are scanned — canvas-ui
+   components using Tailwind classes (patterns, primitives) would
+   be missed. */
+@source "..";
+
 /* ─── 2. Untitled UI Pro @theme block ────────────────────── 
    Typography, spacing, radius, shadows, animations.
    VENDOR FILE — never modify base/untitled-ui.css directly. */

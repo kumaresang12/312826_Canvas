@@ -85,7 +85,7 @@ export const SidebarListItem: React.FC<SidebarListItemProps> = ({
     >
       {/* Icon — 20×20 per Figma design */}
       {icon && (
-        <span className="flex-shrink-0 w-5 h-5 flex items-center justify-center text-[var(--color-fg-tertiary)]">
+        <span className="flex-shrink-0 w-5 h-5 flex items-center justify-center text-[var(--color-fg-quaternary)]">
           {icon}
         </span>
       )}

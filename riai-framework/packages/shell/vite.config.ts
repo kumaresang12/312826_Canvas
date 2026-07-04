@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { federation } from '@module-federation/vite';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
@@ -31,6 +32,7 @@ const discoveredPlugins = readdirSync(PLUGINS_DIR, { withFileTypes: true })
 export default defineConfig({
   plugins: [
     react(),
+    tailwindcss(),
     // Phase 2 — Module Federation host.
     // Remotes are empty here: the shell registers remote plugins at runtime via
     // PluginRegistry.registerRemote(), which calls @module-federation/runtime init().
