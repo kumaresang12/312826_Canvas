@@ -3,7 +3,7 @@ import React from 'react';
 import LineChart from '../shared/charts/LineChart';
 import type { WidgetComponentProps } from './WidgetWrapper';
 
-export default function LineChartWidget({ metricData }: WidgetComponentProps) {
+export default function LineChartWidget({ widget, metricData }: WidgetComponentProps) {
   if (!metricData || !metricData.series.length) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -28,6 +28,7 @@ export default function LineChartWidget({ metricData }: WidgetComponentProps) {
         data: s.data.map((d) => d.value),
         color: s.color,
       }))}
+      thresholds={widget.displayConfig?.thresholds}
       chartStyle={{ height: '100%', width: '100%' }}
     />
   );

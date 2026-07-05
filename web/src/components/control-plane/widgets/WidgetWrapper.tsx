@@ -10,7 +10,7 @@ import {
 } from 'react-icons/ri';
 
 import { useWidgetData } from '../../../hooks/useWidgetData';
-import type { Alert, MetricQueryResponse, ScalarValue, Slo, Widget } from '../../../types/controlPlane';
+import type { Alert, DataSourceType, MetricQueryResponse, ScalarValue, Slo, ThresholdLine, Widget } from '../../../types/controlPlane';
 import { WIDGET_REGISTRY } from './widgetRegistry';
 
 // ─── Skeleton / Error states ──────────────────────────────────────────────────
@@ -159,7 +159,43 @@ function ActionMenu({
   );
 }
 
+// ─── Data source badge ────────────────────────────────────────────────────────
+
+const DATA_SOURCE_COLORS: Record<DataSourceType, { bg: string; text: string }> = {
+  rai:         { bg: 'var(--color-primary-light)', text: 'var(--color-primary)' },
+  prometheus:  { bg: 'var(--color-warning-light)', text: 'var(--color-warning)' },
+  splunk:      { bg: 'var(--color-success-light)',  text: 'var(--color-success)' },
+  servicenow:  { bg: 'var(--color-info-light)',     text: 'var(--color-info)' },
+  datadog:     { bg: 'var(--color-warning-light)', text: 'var(--color-warning)' },
+  custom:      { bg: 'var(--color-bg-muted)',       text: 'var(--color-text-muted)' },
+};
+
+function DataSourceBadge({ type, name }: { type: DataSourceType; name: string }) {
+  const colors = DATA_SOURCE_COLORS[type] ?? DATA_SOURCE_COLORS.custom;
+  return (
+    <span
+      title={`Data source: ${name}`}
+      style={{
+        flexShrink: 0,
+        padding: '1px 6px',
+        borderRadius: 'var(--radius-sm)',
+        fontSize: 10,
+        fontWeight: 600,
+        letterSpacing: '0.02em',
+        background: colors.bg,
+        color: colors.text,
+        lineHeight: '16px',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {name}
+    </span>
+  );
+}
+
 // ─── Configure modal ──────────────────────────────────────────────────────────
+
+const CHART_TYPES = new Set(['line-chart', 'area-chart', 'bar-chart']);
 
 function ConfigureModal({
   widget,
@@ -167,11 +203,28 @@ function ConfigureModal({
   onClose,
 }: {
   widget: Widget;
-  onSave: (title: string, metricName: string) => void;
+  onSave: (title: string, metricName: string, thresholds: ThresholdLine[]) => void;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(widget.title);
   const [metricName, setMetricName] = useState(widget.queryConfig.metricName);
+  const [thresholds, setThresholds] = useState<ThresholdLine[]>(
+    widget.displayConfig?.thresholds ?? []
+  );
+
+  function addThreshold() {
+    setThresholds((prev) => [...prev, { value: 0, label: '', color: '#f59e0b' }]);
+  }
+
+  function updateThreshold(i: number, patch: Partial<ThresholdLine>) {
+    setThresholds((prev) => prev.map((t, idx) => (idx === i ? { ...t, ...patch } : t)));
+  }
+
+  function removeThreshold(i: number) {
+    setThresholds((prev) => prev.filter((_, idx) => idx !== i));
+  }
+
+  const showThresholds = CHART_TYPES.has(widget.type);
 
   return (
     <>
@@ -288,6 +341,80 @@ function ConfigureModal({
               Widget type: <strong style={{ color: 'var(--color-text-secondary)' }}>{widget.type}</strong>
             </p>
           </div>
+
+          {/* Threshold lines — chart widgets only */}
+          {showThresholds && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <label style={{ fontSize: 'var(--font-size-body-sm)', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                  Threshold Lines
+                </label>
+                <button
+                  onClick={addThreshold}
+                  style={{
+                    fontSize: 11, padding: '3px 10px',
+                    border: '1px solid var(--color-border-default)',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'transparent',
+                    color: 'var(--color-primary)',
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                  }}
+                >
+                  + Add
+                </button>
+              </div>
+              {thresholds.length === 0 && (
+                <p style={{ margin: 0, fontSize: 'var(--font-size-sidebar-section)', color: 'var(--color-text-muted)' }}>
+                  No thresholds. Add one to show a reference line on the chart.
+                </p>
+              )}
+              {thresholds.map((t, i) => (
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: '80px 1fr 40px 24px', gap: 6, alignItems: 'center' }}>
+                  <input
+                    type="number"
+                    value={t.value}
+                    onChange={(e) => updateThreshold(i, { value: Number(e.target.value) })}
+                    placeholder="Value"
+                    style={{
+                      padding: '6px 8px', border: '1px solid var(--color-border-default)',
+                      borderRadius: 'var(--radius-md)', fontSize: 12,
+                      color: 'var(--color-text-primary)', background: 'var(--color-bg-elevated)',
+                      outline: 'none', width: '100%', boxSizing: 'border-box',
+                    }}
+                  />
+                  <input
+                    type="text"
+                    value={t.label ?? ''}
+                    onChange={(e) => updateThreshold(i, { label: e.target.value })}
+                    placeholder="Label (e.g. SLA target)"
+                    style={{
+                      padding: '6px 8px', border: '1px solid var(--color-border-default)',
+                      borderRadius: 'var(--radius-md)', fontSize: 12,
+                      color: 'var(--color-text-primary)', background: 'var(--color-bg-elevated)',
+                      outline: 'none', width: '100%', boxSizing: 'border-box',
+                    }}
+                  />
+                  <input
+                    type="color"
+                    value={t.color ?? '#f59e0b'}
+                    onChange={(e) => updateThreshold(i, { color: e.target.value })}
+                    style={{ width: '100%', height: 30, border: 'none', borderRadius: 4, cursor: 'pointer', padding: 0 }}
+                  />
+                  <button
+                    onClick={() => removeThreshold(i)}
+                    style={{
+                      width: 24, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      border: 'none', background: 'transparent', color: 'var(--color-danger)',
+                      cursor: 'pointer', fontSize: 16, lineHeight: 1,
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Footer */}
@@ -316,7 +443,7 @@ function ConfigureModal({
             Cancel
           </button>
           <button
-            onClick={() => onSave(title.trim() || widget.title, metricName.trim() || widget.queryConfig.metricName)}
+            onClick={() => onSave(title.trim() || widget.title, metricName.trim() || widget.queryConfig.metricName, thresholds)}
             style={{
               padding: '7px 18px',
               border: 'none',
@@ -430,7 +557,7 @@ function FullscreenOverlay({
 interface WidgetWrapperProps {
   widget: Widget;
   onRemove?: () => void;
-  onUpdate?: (patch: Partial<Pick<Widget, 'title' | 'queryConfig'>>) => void;
+  onUpdate?: (patch: Partial<Pick<Widget, 'title' | 'queryConfig' | 'displayConfig'>>) => void;
 }
 
 // ─── Main WidgetWrapper ───────────────────────────────────────────────────────
@@ -519,6 +646,10 @@ export default function WidgetWrapper({ widget, onRemove, onUpdate }: WidgetWrap
             {widget.title}
           </p>
 
+          {widget.dataSource && (
+            <DataSourceBadge type={widget.dataSource.type} name={widget.dataSource.name} />
+          )}
+
           {/* ⋮ menu button — visible on hover */}
           <button
             ref={menuBtnRef}
@@ -582,8 +713,8 @@ export default function WidgetWrapper({ widget, onRemove, onUpdate }: WidgetWrap
       {showConfigure && ReactDOM.createPortal(
         <ConfigureModal
           widget={widget}
-          onSave={(title, metricName) => {
-            onUpdate?.({ title, queryConfig: { ...widget.queryConfig, metricName } });
+          onSave={(title, metricName, thresholds) => {
+            onUpdate?.({ title, queryConfig: { ...widget.queryConfig, metricName }, displayConfig: { ...widget.displayConfig, thresholds } });
             setShowConfigure(false);
           }}
           onClose={() => setShowConfigure(false)}

@@ -31,11 +31,25 @@ export interface WidgetQueryConfig {
   groupBy?: string[];
 }
 
+export interface ThresholdLine {
+  value: number;
+  label?: string;
+  color?: string;
+}
+
 export interface WidgetDisplayConfig {
   unit?: string;
   decimals?: number;
-  thresholds?: { value: number; color: string }[];
+  /** Reference lines rendered as horizontal overlays on chart widgets */
+  thresholds?: ThresholdLine[];
   colorScheme?: string;
+}
+
+export type DataSourceType = 'servicenow' | 'splunk' | 'prometheus' | 'datadog' | 'custom' | 'rai';
+
+export interface WidgetDataSource {
+  name: string;
+  type: DataSourceType;
 }
 
 export interface Widget {
@@ -46,6 +60,7 @@ export interface Widget {
   displayConfig?: WidgetDisplayConfig;
   layout: WidgetLayout;
   description?: string;
+  dataSource?: WidgetDataSource;
 }
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────

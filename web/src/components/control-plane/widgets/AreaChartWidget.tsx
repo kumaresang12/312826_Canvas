@@ -3,7 +3,7 @@ import React from 'react';
 import AreaChart from '../shared/charts/AreaChart';
 import type { WidgetComponentProps } from './WidgetWrapper';
 
-export default function AreaChartWidget({ metricData }: WidgetComponentProps) {
+export default function AreaChartWidget({ widget, metricData }: WidgetComponentProps) {
   if (!metricData || !metricData.series.length) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -38,6 +38,7 @@ export default function AreaChartWidget({ metricData }: WidgetComponentProps) {
           areaColorBottom: hex + '05',
         };
       })}
+      thresholds={widget.displayConfig?.thresholds}
       chartStyle={{ height: '100%', width: '100%' }}
     />
   );

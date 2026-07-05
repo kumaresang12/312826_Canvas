@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+import { getTenantScope } from './tenantScope';
 
 // ─── Available KPI IDs (in display order) ─────────────────────────────────────
 
@@ -125,6 +127,11 @@ export const useOverviewStore = create<OverviewStore>()(
     }),
     {
       name: 'cp-overview-layout',
+      storage: createJSONStorage(() => ({
+        getItem: (name) => localStorage.getItem(`${name}::${getTenantScope()}`),
+        setItem: (name, value) => localStorage.setItem(`${name}::${getTenantScope()}`, value),
+        removeItem: (name) => localStorage.removeItem(`${name}::${getTenantScope()}`),
+      })),
       partialize: (s) => ({ layout: s.layout }),
     }
   )

@@ -21,7 +21,7 @@ import {
   RiTempHotLine,
 } from 'react-icons/ri';
 
-import type { WidgetType } from '../../../types/controlPlane';
+import type { DataSourceType, WidgetDataSource, WidgetType } from '../../../types/controlPlane';
 
 // ─── Domain catalogue ─────────────────────────────────────────────────────────
 
@@ -244,6 +244,17 @@ function StepIndicator({ current, total }: { current: number; total: number }) {
 
 // ─── Props & state ────────────────────────────────────────────────────────────
 
+// ─── Data source options ──────────────────────────────────────────────────────
+
+const DATA_SOURCE_OPTIONS: { type: DataSourceType; label: string }[] = [
+  { type: 'rai',        label: 'RAI Platform' },
+  { type: 'prometheus', label: 'Prometheus' },
+  { type: 'splunk',     label: 'Splunk' },
+  { type: 'servicenow', label: 'ServiceNow' },
+  { type: 'datadog',    label: 'Datadog' },
+  { type: 'custom',     label: 'Custom' },
+];
+
 interface AddWidgetDrawerProps {
   onAdd: (config: {
     title: string;
@@ -251,6 +262,7 @@ interface AddWidgetDrawerProps {
     metricName: string;
     defaultW: number;
     defaultH: number;
+    dataSource?: WidgetDataSource;
   }) => void;
   onClose: () => void;
 }
@@ -263,6 +275,9 @@ export default function AddWidgetDrawer({ onAdd, onClose }: AddWidgetDrawerProps
   const [selectedMetric, setSelectedMetric] = useState<MetricDef | null>(null);
   const [selectedDimension, setSelectedDimension] = useState<DimensionDef | null>(null);
   const [widgetTitle, setWidgetTitle] = useState('');
+  const [dataSourceType, setDataSourceType] = useState<DataSourceType>('rai');
+  const [dataSourceName, setDataSourceName] = useState('RAI Platform');
+  const [showDataSource, setShowDataSource] = useState(false);
 
   const viz = selectedMetric && selectedDimension
     ? recommendViz(selectedMetric.id, selectedDimension.id)
@@ -308,6 +323,7 @@ export default function AddWidgetDrawer({ onAdd, onClose }: AddWidgetDrawerProps
       metricName: selectedMetric.id,
       defaultW: viz.defaultW,
       defaultH: viz.defaultH,
+      dataSource: showDataSource ? { type: dataSourceType, name: dataSourceName || dataSourceType } : undefined,
     });
   }
 
@@ -699,6 +715,76 @@ export default function AddWidgetDrawer({ onAdd, onClose }: AddWidgetDrawerProps
                   onBlur={(e) => ((e.currentTarget as HTMLInputElement).style.borderColor = 'var(--color-border-default)')}
                 />
               </div>
+
+              {/* Data source (optional) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <button
+                  onClick={() => setShowDataSource((v) => !v)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 'var(--font-size-body-sm)',
+                    fontWeight: 600,
+                    color: showDataSource ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: 0,
+                    width: 'fit-content',
+                  }}
+                >
+                  <span style={{ fontSize: 14, lineHeight: 1 }}>{showDataSource ? '▾' : '▸'}</span>
+                  Tag a data source <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>(optional)</span>
+                </button>
+                {showDataSource && (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <select
+                      value={dataSourceType}
+                      onChange={(e) => {
+                        const t = e.target.value as DataSourceType;
+                        setDataSourceType(t);
+                        const opt = DATA_SOURCE_OPTIONS.find((o) => o.type === t);
+                        setDataSourceName(opt?.label ?? t);
+                      }}
+                      style={{
+                        flex: '0 0 auto',
+                        padding: '7px 10px',
+                        border: '1px solid var(--color-border-default)',
+                        borderRadius: 'var(--radius-md)',
+                        fontSize: 'var(--font-size-body-sm)',
+                        color: 'var(--color-text-primary)',
+                        background: 'var(--color-bg-elevated)',
+                        cursor: 'pointer',
+                        outline: 'none',
+                      }}
+                    >
+                      {DATA_SOURCE_OPTIONS.map((o) => (
+                        <option key={o.type} value={o.type}>{o.label}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={dataSourceName}
+                      onChange={(e) => setDataSourceName(e.target.value)}
+                      placeholder="Display name…"
+                      style={{
+                        flex: 1,
+                        padding: '7px 10px',
+                        border: '1px solid var(--color-border-default)',
+                        borderRadius: 'var(--radius-md)',
+                        fontSize: 'var(--font-size-body-sm)',
+                        color: 'var(--color-text-primary)',
+                        background: 'var(--color-bg-elevated)',
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                      }}
+                      onFocus={(e) => ((e.currentTarget as HTMLInputElement).style.borderColor = 'var(--color-primary)')}
+                      onBlur={(e) => ((e.currentTarget as HTMLInputElement).style.borderColor = 'var(--color-border-default)')}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -726,6 +812,7 @@ export default function AddWidgetDrawer({ onAdd, onClose }: AddWidgetDrawerProps
                   { label: 'Dimension', value: selectedDimension.label },
                   { label: 'Visualization', value: viz.label },
                   { label: 'Default Size', value: `${viz.defaultW} × ${viz.defaultH} grid units` },
+                  ...(showDataSource ? [{ label: 'Data Source', value: dataSourceName || dataSourceType }] : []),
                 ].map(({ label, value }) => (
                   <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--color-border-muted)', paddingTop: 8 }}>
                     <span style={{ fontSize: 'var(--font-size-body-sm)', color: 'var(--color-text-muted)' }}>{label}</span>

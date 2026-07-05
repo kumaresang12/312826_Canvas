@@ -1,5 +1,5 @@
-import React from 'react';
-import { RiAddLine, RiRefreshLine } from 'react-icons/ri';
+import React, { useState } from 'react';
+import { RiAddLine, RiRefreshLine, RiRestartLine } from 'react-icons/ri';
 
 import type { Dashboard, TimeRangePreset } from '../../../types/controlPlane';
 import TimeRangePicker from '../filters/TimeRangePicker';
@@ -10,6 +10,7 @@ interface DashboardHeaderProps {
   onTimeRangeChange: (preset: TimeRangePreset) => void;
   onRefresh?: () => void;
   onAddWidget?: () => void;
+  onResetToDefault?: () => void;
 }
 
 export default function DashboardHeader({
@@ -18,7 +19,9 @@ export default function DashboardHeader({
   onTimeRangeChange,
   onRefresh,
   onAddWidget,
+  onResetToDefault,
 }: DashboardHeaderProps) {
+  const [confirming, setConfirming] = useState(false);
   return (
     <div
       style={{
@@ -93,6 +96,75 @@ export default function DashboardHeader({
             <RiAddLine size={15} />
             Add Widget
           </button>
+        )}
+
+        {onResetToDefault && (
+          confirming ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: 'var(--font-size-body-sm)', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
+                Reset all widgets?
+              </span>
+              <button
+                onClick={() => { onResetToDefault(); setConfirming(false); }}
+                style={{
+                  padding: '5px 12px',
+                  border: 'none',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--color-danger)',
+                  color: 'var(--color-text-inverse)',
+                  fontSize: 'var(--font-size-body-sm)',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Yes, reset
+              </button>
+              <button
+                onClick={() => setConfirming(false)}
+                style={{
+                  padding: '5px 12px',
+                  border: '1px solid var(--color-border-default)',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'transparent',
+                  color: 'var(--color-text-secondary)',
+                  fontSize: 'var(--font-size-body-sm)',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setConfirming(true)}
+              title="Reset dashboard to default"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 32,
+                height: 32,
+                border: '1px solid var(--color-border-default)',
+                borderRadius: 'var(--radius-md)',
+                background: 'transparent',
+                cursor: 'pointer',
+                color: 'var(--color-text-secondary)',
+                transition: 'color 120ms, border-color 120ms',
+              }}
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLButtonElement).style.color = 'var(--color-danger)';
+                (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--color-danger)';
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLButtonElement).style.color = 'var(--color-text-secondary)';
+                (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--color-border-default)';
+              }}
+            >
+              <RiRestartLine size={15} />
+            </button>
+          )
         )}
 
         <button

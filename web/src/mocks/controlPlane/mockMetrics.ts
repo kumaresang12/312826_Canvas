@@ -164,4 +164,67 @@ export const MOCK_METRICS: Record<string, MetricQueryResponse> = {
       },
     ],
   },
+
+  // ── Takeda metrics ────────────────────────────────────────────────────────
+
+  tak_agents_by_task_volume: {
+    metricName: 'tak_agents_by_task_volume',
+    unit: 'tasks',
+    series: [
+      {
+        name: 'Tasks',
+        data: [
+          { timestamp: 1, value: 1247 },
+          { timestamp: 2, value: 847 },
+          { timestamp: 3, value: 612 },
+          { timestamp: 4, value: 384 },
+          { timestamp: 5, value: 298 },
+          { timestamp: 6, value: 267 },
+          { timestamp: 7, value: 192 },
+        ],
+        color: '#6366f1',
+      },
+    ],
+  },
+
+  tak_token_burn_rate: {
+    metricName: 'tak_token_burn_rate',
+    unit: 'tokens',
+    series: [
+      {
+        name: 'Token Burn',
+        data: HOURS.map((ts) => ({ timestamp: ts, value: Math.round(jitter(85000)) })),
+        color: '#6366f1',
+      },
+    ],
+  },
+
+  tak_security_events_timeline: {
+    metricName: 'tak_security_events_timeline',
+    unit: 'events',
+    series: [
+      {
+        name: 'Security Events',
+        data: HOURS.map((ts, i) => ({
+          timestamp: ts,
+          value: i === 9 ? 180 : Math.round(jitter(45)),
+        })),
+        color: '#ef4444',
+      },
+    ],
+  },
+
+  tak_incident_heatmap: {
+    metricName: 'tak_incident_heatmap',
+    unit: 'incidents',
+    series: [
+      {
+        name: 'Incident Activity',
+        data: Array.from({ length: 5 * 24 }, (_, i) => ({
+          timestamp: i,
+          value: Math.round(Math.random() * 15 + 1),
+        })),
+      },
+    ],
+  },
 };

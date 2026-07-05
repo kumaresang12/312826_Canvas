@@ -243,6 +243,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isCreatingProjectSession, setIsCreatingProjectSession] =
     useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
+  const [isControlPlaneOpen, setIsControlPlaneOpen] = useState(false);
   const { projects, refreshProjects, removeProject, updateProjectName, createdByMeProjectIds } =
     useProjects();
   const { user } = useAuth();
@@ -1079,17 +1080,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
 
     if (itemId === "ControlPlane") {
-      const isOnPlayground =
-        location.pathname === ROUTE_PATHS.PLAYGROUND ||
-        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
-      if (isOnPlayground) {
-        window.dispatchEvent(new CustomEvent("open-control-plane", { detail: { tabId: `control-plane-${Date.now()}` } }));
-      } else {
-        navigate(ROUTE_PATHS.PLAYGROUND);
-        setTimeout(() => {
-          window.dispatchEvent(new CustomEvent("open-control-plane", { detail: { tabId: `control-plane-${Date.now()}` } }));
-        }, 300);
-      }
+      setIsControlPlaneOpen((prev) => !prev);
     }
 
     if (itemId === "Favorites") {
@@ -1712,6 +1703,51 @@ const Sidebar: React.FC<SidebarProps> = ({
                   <span className="sidebar-nav-item__tooltip app-uniform-tooltip app-uniform-tooltip--nowrap">{item.label}</span>
                 )}
               </button>
+
+              {/* Control Plane inline sub-items — only shown when not collapsed */}
+              {item.id === "ControlPlane" && isControlPlaneOpen && !isCollapsed && (
+                <div className="mt-[2px] flex flex-col gap-[2px] px-[var(--size-sidebar-nav-inline-padding)]">
+                  {/* Admin */}
+                  <button
+                    type="button"
+                    className="group/cp-sub grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-[8px] py-[var(--spacing-2xs)] min-h-[28px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
+                    onClick={() => {
+                      setActiveItem("ControlPlane");
+                      const isOnPlayground = location.pathname === ROUTE_PATHS.PLAYGROUND || location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+                      const openCP = () => {
+                        window.dispatchEvent(new CustomEvent("open-control-plane", { detail: { tabId: `control-plane-${Date.now()}` } }));
+                        setTimeout(() => window.dispatchEvent(new CustomEvent("navigate-control-plane-section", { detail: { section: "admin-tower-registry" } })), 100);
+                      };
+                      if (isOnPlayground) { openCP(); } else { navigate(ROUTE_PATHS.PLAYGROUND); setTimeout(openCP, 350); }
+                    }}
+                  >
+                    <img src={controlPlaneIcon} alt="" className="sidebar-icon-16 flex-shrink-0" style={{ opacity: 0.6 }} />
+                    <span className={`font-normal text-[13px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/cp-sub:text-[var(--color-text-primary)] truncate`}>
+                      Admin
+                    </span>
+                  </button>
+
+                  {/* Observability */}
+                  <button
+                    type="button"
+                    className="group/cp-sub grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-[8px] py-[var(--spacing-2xs)] min-h-[28px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
+                    onClick={() => {
+                      setActiveItem("ControlPlane");
+                      const isOnPlayground = location.pathname === ROUTE_PATHS.PLAYGROUND || location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+                      const openCP = () => {
+                        window.dispatchEvent(new CustomEvent("open-control-plane", { detail: { tabId: `control-plane-${Date.now()}` } }));
+                        setTimeout(() => window.dispatchEvent(new CustomEvent("navigate-control-plane-section", { detail: { section: "overview" } })), 100);
+                      };
+                      if (isOnPlayground) { openCP(); } else { navigate(ROUTE_PATHS.PLAYGROUND); setTimeout(openCP, 350); }
+                    }}
+                  >
+                    <img src={controlPlaneIcon} alt="" className="sidebar-icon-16 flex-shrink-0" style={{ opacity: 0.6 }} />
+                    <span className={`font-normal text-[13px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/cp-sub:text-[var(--color-text-primary)] truncate`}>
+                      Observability
+                    </span>
+                  </button>
+                </div>
+              )}
             </React.Fragment>
           ))}
         </div>

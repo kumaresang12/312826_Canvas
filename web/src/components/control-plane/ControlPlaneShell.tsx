@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 
+import { useAuth } from '../../auth/hooks/useAuth';
 import { MOCK_ALERTS } from '../../mocks/controlPlane/mockAlerts';
 import { MOCK_SLOS } from '../../mocks/controlPlane/mockSlos';
 import { useAllDashboards, useControlPlaneStore } from '../../stores/useControlPlaneStore';
+import { setTenantScope } from '../../stores/tenantScope';
+import { useOverviewStore } from '../../stores/useOverviewStore';
 import ControlPlaneSidebar from './ControlPlaneSidebar';
 import ControlPlaneTopBar from './ControlPlaneTopBar';
 import AgentDetailView from './agents/AgentDetailView';
@@ -14,6 +17,15 @@ import ObservabilityTracesView from './observability/ObservabilityTracesView';
 import ObservabilityErrorsView from './observability/ObservabilityErrorsView';
 import ObservabilityLatencyView from './observability/ObservabilityLatencyView';
 import OverviewPage from './overview/OverviewPage';
+import TowerRegistry from './admin/TowerRegistry';
+import FeatureRegistry from './admin/FeatureRegistry';
+import RoleManagement from './admin/RoleManagement';
+import PermissionMapping from './admin/PermissionMapping';
+import GroupManagement from './admin/GroupManagement';
+import UserAssignment from './admin/UserAssignment';
+import ApprovalWorkflow from './admin/ApprovalWorkflow';
+import CpProjectsPage from './projects/CpProjectsPage';
+import CpProjectDetailPage from './projects/CpProjectDetailPage';
 
 function SectionPlaceholder({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -148,14 +160,29 @@ const DEFAULT_DASHBOARD_IDS = ['ai-ops-overview', 'cost-and-usage', 'agent-monit
 export default function ControlPlaneShell() {
   const { activeDashboardId, addWidget, dashboardWidgets } = useControlPlaneStore();
   const allDashboards = useAllDashboards();
+  const { userInfo } = useAuth();
   const [activeSection, setActiveSection] = useState<string>('overview');
   const [showDrawer, setShowDrawer] = useState(false);
   const [showCreateMonitor, setShowCreateMonitor] = useState(false);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
+  const [selectedCpProjectId, setSelectedCpProjectId] = useState<string | null>(null);
+
+  // Scope persisted store data to the authenticated tenant.
+  // Runs once when auth resolves; triggers rehydration so the correct
+  // tenant's localStorage data is loaded into both stores.
+  useEffect(() => {
+    const tenantId = userInfo?.tenant;
+    if (!tenantId) return;
+    setTenantScope(tenantId);
+    useControlPlaneStore.persist.rehydrate();
+    useOverviewStore.persist.rehydrate();
+  }, [userInfo?.tenant]);
 
   function handleSelectSection(id: string) {
     setActiveSection(id);
     setSelectedAgentId(null);
+    // Reset project drill-down when navigating away from project management
+    if (id !== 'admin-project-management') setSelectedCpProjectId(null);
   }
 
   // Listen for external navigation events (e.g. from the main app sidebar sub-items)
@@ -165,6 +192,7 @@ export default function ControlPlaneShell() {
       if (section) {
         setActiveSection(section);
         setSelectedAgentId(null);
+        if (section !== 'admin-project-management') setSelectedCpProjectId(null);
       }
     };
     window.addEventListener('navigate-control-plane-section', handler);
@@ -177,6 +205,7 @@ export default function ControlPlaneShell() {
     metricName: string;
     defaultW: number;
     defaultH: number;
+    dataSource?: import('../../types/controlPlane').WidgetDataSource;
   }) {
     const widgets = dashboardWidgets[activeDashboardId] ?? [];
     const maxY = widgets.reduce((max, w) => Math.max(max, w.layout.y + w.layout.h), 0);
@@ -186,6 +215,7 @@ export default function ControlPlaneShell() {
       type: config.type,
       queryConfig: { metricName: config.metricName },
       layout: { x: 0, y: maxY, w: config.defaultW, h: config.defaultH },
+      ...(config.dataSource ? { dataSource: config.dataSource } : {}),
     });
     setShowDrawer(false);
   }
@@ -223,6 +253,34 @@ export default function ControlPlaneShell() {
         return <CostView />;
       case 'settings':
         return <SettingsView />;
+      case 'admin-tower-registry':
+        return <TowerRegistry />;
+      case 'admin-feature-registry':
+        return <FeatureRegistry />;
+      case 'admin-role-management':
+        return <RoleManagement />;
+      case 'admin-permission-mapping':
+        return <PermissionMapping />;
+      case 'admin-group-management':
+        return <GroupManagement />;
+      case 'admin-user-assignment':
+        return <UserAssignment />;
+      case 'admin-approval-workflow':
+        return <ApprovalWorkflow />;
+      case 'admin-project-management':
+        if (selectedCpProjectId) {
+          return (
+            <CpProjectDetailPage
+              projectId={selectedCpProjectId}
+              onBack={() => setSelectedCpProjectId(null)}
+            />
+          );
+        }
+        return (
+          <CpProjectsPage
+            onSelectProject={(id) => setSelectedCpProjectId(id)}
+          />
+        );
       default:
         return <OverviewPage />;
     }

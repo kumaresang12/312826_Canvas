@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+import { getTenantScope } from './tenantScope';
 
 import { MOCK_DASHBOARDS } from '../mocks/controlPlane/mockDashboards';
 import type { Dashboard, TimeRange, TimeRangePreset, Widget, WidgetLayout } from '../types/controlPlane';
@@ -56,6 +58,9 @@ export interface ControlPlaneStore {
   addCustomDashboard: (dashboard: Dashboard) => void;
   removeCustomDashboard: (id: string) => void;
   renameCustomDashboard: (id: string, title: string) => void;
+
+  /** Reset a built-in dashboard's widgets back to the original mock defaults */
+  resetDashboardToDefault: (dashboardId: string) => void;
 }
 
 export const useControlPlaneStore = create<ControlPlaneStore>()(
@@ -149,18 +154,35 @@ export const useControlPlaneStore = create<ControlPlaneStore>()(
             d.id === id ? { ...d, title } : d
           ),
         })),
+
+      resetDashboardToDefault: (dashboardId) =>
+        set((s) => {
+          const mockDashboard = MOCK_DASHBOARDS.find((d) => d.id === dashboardId);
+          if (!mockDashboard) return s; // custom dashboards have no default to restore
+          return {
+            dashboardWidgets: {
+              ...s.dashboardWidgets,
+              [dashboardId]: [...mockDashboard.widgets],
+            },
+          };
+        }),
     }),
     {
       name: 'cp-custom-dashboards',
+      // Namespace storage key by tenant so each client's data is isolated.
+      // getTenantScope() is called at read/write time (not store creation time)
+      // so it correctly reflects the tenant after auth resolves.
+      storage: createJSONStorage(() => ({
+        getItem: (name) => localStorage.getItem(`${name}::${getTenantScope()}`),
+        setItem: (name, value) => localStorage.setItem(`${name}::${getTenantScope()}`, value),
+        removeItem: (name) => localStorage.removeItem(`${name}::${getTenantScope()}`),
+      })),
       // Only persist what needs to survive a page refresh
       partialize: (s) => ({
         customDashboards: s.customDashboards,
-        // Also persist widgets for custom dashboards so their edits survive
-        dashboardWidgets: Object.fromEntries(
-          Object.entries(s.dashboardWidgets).filter(([id]) =>
-            s.customDashboards.some((d) => d.id === id)
-          )
-        ),
+        // Persist all dashboard widget edits (including built-in dashboards)
+        // so Configure changes (thresholds, title, etc.) survive a refresh.
+        dashboardWidgets: s.dashboardWidgets,
       }),
       // Deep-merge dashboardWidgets so default dashboard widgets (from
       // buildInitialWidgets) are never overwritten by the persisted slice

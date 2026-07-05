@@ -15,6 +15,12 @@ export interface AreaChartSeries {
   areaColorBottom?: string;
 }
 
+export interface ChartThreshold {
+  value: number;
+  label?: string;
+  color?: string;
+}
+
 export interface AreaChartProps {
   xData: string[];
   series: AreaChartSeries[];
@@ -23,6 +29,8 @@ export interface AreaChartProps {
   chartStyle?: React.CSSProperties;
   yAxisFormatter?: (v: number) => string;
   smooth?: boolean;
+  /** Horizontal reference lines — e.g. SLA target, budget limit */
+  thresholds?: ChartThreshold[];
 }
 
 export default function AreaChart({
@@ -32,6 +40,7 @@ export default function AreaChart({
   chartStyle,
   yAxisFormatter,
   smooth = true,
+  thresholds,
 }: AreaChartProps) {
   const option = {
     backgroundColor: 'transparent',
@@ -58,7 +67,7 @@ export default function AreaChart({
       },
       splitLine: { lineStyle: { color: 'var(--color-border-muted)', type: 'dashed' } },
     },
-    series: series.map((s) => {
+    series: series.map((s, idx) => {
       const opacity = s.areaOpacity ?? 0.15;
       const color = s.color ?? 'var(--color-primary)';
       const areaStyle = (s.areaColorTop || s.areaColorBottom)
@@ -82,6 +91,28 @@ export default function AreaChart({
         lineStyle: { color, width: 2 },
         itemStyle: { color },
         areaStyle,
+        // Attach threshold markLines to the first series only
+        ...(idx === 0 && thresholds?.length
+          ? {
+              markLine: {
+                silent: true,
+                symbol: ['none', 'none'],
+                data: thresholds.map((t) => ({
+                  yAxis: t.value,
+                  name: t.label ?? String(t.value),
+                  lineStyle: { color: t.color ?? '#f59e0b', type: 'dashed', width: 1.5 },
+                  label: {
+                    show: true,
+                    position: 'insideEndTop',
+                    fontSize: 10,
+                    color: t.color ?? '#f59e0b',
+                    formatter: (p: { name: string; value: number }) =>
+                      p.name !== String(p.value) ? `${p.name} (${p.value})` : String(p.value),
+                  },
+                })),
+              },
+            }
+          : {}),
       };
     }),
   };

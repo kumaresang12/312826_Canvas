@@ -15,6 +15,7 @@ export default function DashboardRenderer({ onAddWidget }: DashboardRendererProp
     dashboardWidgets,
     setTimeRange,
     removeWidget,
+    resetDashboardToDefault,
   } = useControlPlaneStore();
   const allDashboards = useAllDashboards();
 
@@ -36,6 +37,7 @@ export default function DashboardRenderer({ onAddWidget }: DashboardRendererProp
         timeRangePreset={timeRange.preset}
         onTimeRangeChange={setTimeRange}
         onAddWidget={onAddWidget}
+        onResetToDefault={!dashboard.isCustom ? () => resetDashboardToDefault(activeDashboardId) : undefined}
       />
       <DashboardGrid
         widgets={widgets}
