@@ -4236,7 +4236,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   )}
                   {!journeyRunStarted && viewTab === "preview" && (
                     <div className="app-canvas__preview" style={{ display: "flex" }}>
-                      <Preview document={journeyDocument} />
+                      <Preview document={journeyDocument} journeyId={publishedJourneyId} />
                     </div>
                   )}
                   {/* Full-screen markdown preview — single owner when canvas overlay mode */}
