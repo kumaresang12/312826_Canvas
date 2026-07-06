@@ -340,6 +340,8 @@ export const useSession = (
     chatInitiator?: "home" | "new-tab" | "journey-page";
     projectId?: string;
     project_id?: string | null;
+    /** Single journey ID passed directly by callers that already know the journey at navigation time. */
+    journeyId?: string;
     journey_ids?: string[] | string;
     isViewTask?: boolean;
     model?: string;
@@ -795,8 +797,12 @@ export const useSession = (
           projectId: resumedSession.projectId ?? null,
           chatId: resumedSession.sessionId,
           journeyId: resumedSession.journeyId ?? null,
-          journeyIds:
-            sessionResponse?.journey_ids ?? locationState?.journey_ids ?? [],
+          journeyIds: (() => {
+            const ids = sessionResponse?.journey_ids ?? locationState?.journey_ids;
+            if (Array.isArray(ids)) return ids;
+            if (typeof ids === 'string' && ids.trim()) return [ids.trim()];
+            return [];
+          })(),
         });
 
         // Register metadata forms with LLMFormContext so DynamicFormRenderer can find them
@@ -966,7 +972,10 @@ export const useSession = (
 
         const hydratedSession: SessionData = {
           sessionId: sessionIdParam,
-          journeyId: cachedTab.journeyId ?? undefined,
+          // Prefer journeyId from current navigation (search params / location state) so
+          // navigating to the playground with an explicit journeyId immediately loads the
+          // correct draft — even when the tab is already hydrated and skips the API path.
+          journeyId: journeyId ?? cachedTab.journeyId ?? undefined,
           // Keep cached tab project isolation; do not re-inject route projectId.
           projectId: cachedTab.projectId ?? undefined,
           chatType: cachedTab.chatType ?? undefined,
@@ -996,7 +1005,12 @@ export const useSession = (
           projectId: hydratedSession.projectId ?? null,
           chatId: hydratedSession.sessionId,
           journeyId: hydratedSession.journeyId ?? null,
-          journeyIds: locationState?.journey_ids ?? [],
+          journeyIds: (() => {
+            const ids = locationState?.journey_ids;
+            if (Array.isArray(ids)) return ids;
+            if (typeof ids === 'string' && ids.trim()) return [ids.trim()];
+            return [];
+          })(),
         });
 
         storeActiveSession({
