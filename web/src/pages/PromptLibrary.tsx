@@ -1214,7 +1214,7 @@ const PromptLibrary: React.FC = () => {
     }
 
     setIsDisabling(true);
-    requestTemplateRemoval(disableDialogTemplate.promptId)
+    requestTemplateRemoval(disableDialogTemplate.promptId, disableReason.trim() || undefined)
       .then(() => {
         handleMyTemplateStatusChange(disableDialogTemplate.promptId, "Pending Removal");
         setDisableDialogTemplate(null);
@@ -1225,7 +1225,7 @@ const PromptLibrary: React.FC = () => {
         console.error("Failed to request template removal:", err);
         setIsDisabling(false);
       });
-  }, [disableDialogTemplate, handleMyTemplateStatusChange]);
+  }, [disableDialogTemplate, disableReason, handleMyTemplateStatusChange]);
 
   const closeDiscardTemplateDialog = React.useCallback((): void => {
     setDiscardDialogTemplate(null);

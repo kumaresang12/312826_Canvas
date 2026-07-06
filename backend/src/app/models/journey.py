@@ -225,6 +225,13 @@ class TemplateApproveRequest(BaseModel):
     )
 
 
+class TemplateRequestRemovalRequest(BaseModel):
+    comment: Optional[str] = Field(
+        default=None,
+        description="Optional comment from the creator explaining why they want the template removed",
+    )
+
+
 class TemplateDenyRequest(BaseModel):
     comment: str = Field(..., min_length=1, description="Reason for rejection (required)")
 

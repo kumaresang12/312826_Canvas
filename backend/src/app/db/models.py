@@ -1153,6 +1153,10 @@ class JourneyTemplate(SQLModel, table=True):
         default=None,
         sa_column=Column(Text, nullable=True),
     )
+    creator_comments: Optional[str] = Field(
+        default=None,
+        sa_column=Column(Text, nullable=True),
+    )
     new_journey_id: Optional[uuid.UUID] = Field(
         default=None,
         sa_column=Column(PG_UUID(as_uuid=True), nullable=True),

@@ -3793,6 +3793,7 @@ def request_removal(
     caller_id: str,
     caller_name: str,
     tenant_id: str,
+    comment: str | None = None,
     access_token: str | None = None,
 ) -> dict:
     """Creator requests removal of a published template (published → pending_removal).
@@ -3820,6 +3821,7 @@ def request_removal(
                 )
 
             tmpl.status = "pending_removal"
+            tmpl.creator_comments = comment or None
             session.add(tmpl)
             session.commit()
             session.refresh(tmpl)
