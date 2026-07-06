@@ -199,6 +199,8 @@ interface HierarchicalJourneyFlowViewProps {
   isReadOnly?: boolean;
   isCollabChat?: boolean;
   journeyRunStarted?: boolean;
+  /** When 'canvas-overlay', deliverables render in Canvas overlay — not in this tab. */
+  deliverablesHost?: "none" | "journey-tab" | "canvas-overlay";
   chatSessionId?: string;
   projectId?: string;
   onShowNotificationToast?: (payload: {
@@ -1226,6 +1228,19 @@ async function consumeExecuteStepsSse(
           content,
           meta,
         });
+      }
+      return {};
+    }
+
+    // Chat-panel mcp-ui (e.g. the generate-PPT button emitted after journey_run_completed).
+    // Dispatch via the same hitl-mcp-message channel that sessionStreaming and the
+    // reconnect hook use, so it appears in the chat panel identically to /stream.
+    if (eventType === "mcp-ui") {
+      const content = typeof payload.content === "string" ? payload.content.trim() : "";
+      if (content) {
+        window.dispatchEvent(
+          new CustomEvent("hitl-mcp-message", { detail: { content } }),
+        );
       }
       return {};
     }
@@ -2909,7 +2924,10 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
         </div>
 
         {/* SubPhases Grid - Expanded */}
-        {isExpanded && phase.subPhases && phase.subPhases.length > 0 && (
+        {isExpanded && (() => {
+          const visibleSubPhases = (phase.subPhases ?? []).filter((subPhase) => (subPhase.steps?.length ?? 0) > 0);
+          if (visibleSubPhases.length === 0) return null;
+          return (
           <>
             <div
               className="mx-4 h-px"
@@ -2922,7 +2940,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
             />
             <div className="px-4 pb-4 pt-4">
               <div className="flex gap-4 flex-wrap pb-2">
-                {phase.subPhases.map((subPhase) => (
+                {visibleSubPhases.map((subPhase) => (
                   <SubPhaseCard
                     key={subPhase.id}
                     subPhase={subPhase}
@@ -2946,7 +2964,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
               </div>
             </div>
           </>
-        )}
+          );
+        })()}
       </div>
     </div>
   );
@@ -4142,6 +4161,7 @@ const HierarchicalJourneyFlowView: React.FC<
   isReadOnly: _isReadOnly = false,
   isCollabChat = false,
   journeyRunStarted = false,
+  deliverablesHost = "journey-tab",
   chatSessionId,
   projectId,
   onShowNotificationToast,
@@ -6622,7 +6642,9 @@ const HierarchicalJourneyFlowView: React.FC<
       </div>
 
       {/* Deliverables tab - FullScreenMarkdownPreview */}
-      {activeTab === "Deliverables" && journeyRunStarted && (
+      {activeTab === "Deliverables" &&
+        journeyRunStarted &&
+        deliverablesHost === "journey-tab" && (
         <div className="flex-1 overflow-hidden relative">
           <FullScreenMarkdownPreview
             chatSessionId={chatSessionId}

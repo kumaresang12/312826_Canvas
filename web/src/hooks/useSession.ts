@@ -1041,6 +1041,7 @@ export const useSession = (
         projectId,
         locationState,
         isOnline,
+        isPrimarySession,
         onSessionExpired: () =>
           runInitializeSession(initResumeCtx, {
             journeyId,
@@ -1049,7 +1050,7 @@ export const useSession = (
           }),
       });
     },
-    [initResumeCtx, journeyId, projectId, locationState, isOnline],
+    [initResumeCtx, journeyId, projectId, locationState, isOnline, isPrimarySession],
   );
 
   useEffect(() => {

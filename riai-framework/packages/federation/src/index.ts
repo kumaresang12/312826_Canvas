@@ -29,6 +29,9 @@ export function createPluginConfig(pluginId: string, entry: string) {
       federation({
         name: pluginId,
         filename: 'remoteEntry.js',
+        // DTS generation requires a clean tsc pass; disable by default to avoid
+        // spurious library/ and .mf/ output in consumer repos.
+        dts: false,
         exposes: {
           // The shell calls loadRemote(`${pluginId}/plugin`) to get the PluginModule
           './plugin': entry,

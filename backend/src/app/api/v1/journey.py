@@ -71,9 +71,15 @@ from app.services.ih_service import (
     get_ih_step_output,
 )
 from app.services.visualization_service import VisualizationService
+from app.helpers.visualization_helpers import (
+    resolve_reconnect_step_uuid,
+    reconnect_log_if_missing,
+    reconnect_save_viz_if_missing,
+)
 from app.db.engine import engine
+from sqlalchemy import desc
 from sqlmodel import Session, select
-from app.db.models import JourneyChatSession
+from app.db.models import JourneyChatSession, JourneyDraft
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -1850,6 +1856,7 @@ async def stream_reconnect_with_lifecycle(
         )
 
     execution_source = "chatpanel" if reconnect_mode == "chat" else "canvas"
+
     _stream_context: dict = {
         "chat_id": chat_id,
         "tenant_id": tenant_id,
@@ -1857,6 +1864,16 @@ async def stream_reconnect_with_lifecycle(
         "update_journey_execution_status": update_journey_execution_status,
         "update_journey_step_status": update_journey_step_status,
         "execution_source": execution_source,
+        # Log conversation messages idempotently — returns the existing message_id
+        # when the step's visualization already carries one, so no duplicate chat
+        # history entries are created across reconnects.
+        "log_conversation_message": functools.partial(reconnect_log_if_missing, canvas_journey_id),
+        # Persist step outputs identical to the execute path, but only when no
+        # visualization exists yet (prevents duplicate visualization rows).
+        "save_visualization_for_step": functools.partial(reconnect_save_viz_if_missing, canvas_journey_id),
+        # Deferred post-journey content (e.g. the Generate PPT button) is logged
+        # via reconnect_log_if_missing (idempotent) so it is persisted even when
+        # the original execute stream was interrupted before journey_run_completed.
     }
 
     # --- TOKEN EXCHANGE FOR IH ---
@@ -1884,12 +1901,30 @@ async def stream_reconnect_with_lifecycle(
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
     logger.info("Opening IH reconnect stream (with lifecycle) journey=%s mode=%s url=%s", canvas_journey_id, reconnect_mode, endpoint_path)
+    _stream_context["ih_url"] = url
 
     try:
         yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
         _stream_state["stream_started"] = True
     except Exception:
         logger.debug("Failed to yield stream_start for reconnect")
+
+    # Emit a logger event so the frontend (and logs) can confirm which IH endpoint
+    # path this reconnect stream was routed to. The full ih_url (host + path) is
+    # intentionally omitted to avoid leaking internal infrastructure addresses to
+    # the browser; endpoint_path carries sufficient routing context.
+    try:
+        yield "data: " + json.dumps({
+            "type": "logger",
+            "metadata": {
+                "event": "reconnect_routed",
+                "endpoint_path": endpoint_path,
+                "reconnect_mode": reconnect_mode,
+                "workflow_id": workflow_id,
+            },
+        }) + "\n\n"
+    except Exception:
+        logger.debug("Failed to yield reconnect_routed logger event")
 
     try:
         timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)

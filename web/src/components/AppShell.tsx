@@ -25,7 +25,7 @@ import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { ROUTE_PATHS } from '../router/paths';
 import { getConfig } from '../config/runtime';
-import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useCanvasSessionStore, clearCanvasTabPersistence } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -38,6 +38,8 @@ import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore";
 import { useDraftStreamStore } from "../stores/useDraftStreamStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
+import { useCanvasStore } from "../stores/useCanvasStore";
+import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useTabUiStore } from "../stores/useTabUiStore";
 import { CUSTOM_MESSAGE_EVENT_NAME } from "../utils/customMessageUtils";
@@ -295,6 +297,7 @@ interface AppShellInnerProps {
     initiator: "new-tab" | "home" | "journey-page",
   ) => void;
   onChatTabClosed?: (chatId: string) => void;
+  onActiveChatSelected?: (chatId: string) => void;
 }
 
 const AppShellInner: React.FC<AppShellInnerProps> = ({
@@ -302,6 +305,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   activeChatIDs,
   onCurrentChatCreated,
   onChatTabClosed,
+  onActiveChatSelected,
 }) => {
   const location = useLocation();
   const { logout } = useAuth();
@@ -329,6 +333,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const knownChatIdsRef = useRef<string[]>([]);
   const currentChatIdRef = useRef<string | undefined>(undefined);
   const closedChatIdsRef = useRef<Set<string>>(new Set());
+  const pendingUserChatSelectionRef = useRef<string | null>(null);
   const creatingChatSessionRef = useRef(false);
   /** Stores the first message queued while the session was being created from the draft tab. */
   const pendingDraftMessageRef = useRef<{ content: string; model?: string; options?: SendMessageOptions } | null>(null);
@@ -475,6 +480,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     )?.isReadOnly === true;
 
   useEffect(() => {
+    if (pendingUserChatSelectionRef.current) {
+      if (currentChatID === pendingUserChatSelectionRef.current) {
+        pendingUserChatSelectionRef.current = null;
+      } else {
+        return;
+      }
+    }
     setCurrentChatIDState(currentChatID);
   }, [currentChatID]);
 
@@ -692,7 +704,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         creatingChatSessionRef.current = false;
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [createChatSession, ensureTabContent, setTabSessionSnapshot, setChatHistory, setCanvasDocument, onCurrentChatCreated],
   );
 
@@ -741,6 +752,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     if (!currentChatIDState) return;
     ensureTabContent(currentChatIDState);
     isRestoringCanvasRef.current = true;
+
+    useCanvasStore.getState().reset();
+    const tabSnapshot = getTabSessionSnapshot(currentChatIDState);
+    if (tabSnapshot?.flowName) {
+      useFlowKindStore.getState().setFlowName(tabSnapshot.flowName);
+    } else {
+      useFlowKindStore.getState().reset();
+    }
+
     const restored = getCanvasDocument(currentChatIDState);
     // Always unfreeze on chat switch so a previously frozen journey does not block
     // rehydration of the newly active chat's canvas.
@@ -765,6 +785,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
     ensureTabContent,
     getCanvasDocument,
+    getTabSessionSnapshot,
     setStrategyFlowDocument,
     setDocumentFreeze,
     setActiveRuntimeChatId,
@@ -957,7 +978,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setCurrentChatIDState(DRAFT_TAB_ID);
     removeTabContent(chatId);
     removeTabUi(chatId);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [error]);
 
   // Clear the justCreatedChatIdRef once the session is used successfully.
@@ -970,12 +990,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
-    // Re-selecting a chat clears any stale "closed" mark (e.g. reopened from sidebar).
+    pendingUserChatSelectionRef.current = chatId;
     closedChatIdsRef.current.delete(chatId);
     setKnownChatIds((prev) =>
       prev.includes(chatId) ? prev : [...prev, chatId],
     );
     setCurrentChatIDState(chatId);
+    onActiveChatSelected?.(chatId);
   };
 
   const handleCloseChatTab = (chatId: string) => {
@@ -1003,8 +1024,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     });
 
     if (chatId === currentChatIDState) {
-      // Active chat deleted → JourneyPage navigates home; drop the active session
-      // so no stale (404) worker error surfaces during the transition.
+      // Active chat closed — Canvas picks the next tab; clear session worker only.
       setCurrentChatIDState(undefined);
     }
 
@@ -1345,6 +1365,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleLogout = () => {
     setIsUserMenuOpen(false);
+    clearCanvasTabPersistence();
     logout();
   };
 
@@ -1400,9 +1421,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       ? cachedMessagesForCurrentChat
       : messages;
   const isChatLoading = shouldShowTabSwitchLoader;
-  const isPlaygroundRoute =
-    location.pathname === ROUTE_PATHS.PLAYGROUND ||
-    location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+  const isPlaygroundRoute = location.pathname === ROUTE_PATHS.PLAYGROUND;
   const hasGradientBackground = isPlaygroundRoute;
   const isExpanded = useNotificationStore((s) => s.isExpanded);
 
@@ -1518,7 +1537,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onCloseChat: handleCloseChat,
                       onMetadataSubmit: handleMetadataSubmit,
                       projectId: effectiveRightPanelProjectId,
-                      chatSessionId: session?.sessionId,
+                      chatSessionId: effectiveActiveChatId ?? session?.sessionId,
                       onAddFileUploadMessages: addFileUploadMessages,
                       startTextStreamOnly,
                       onStartUploadStream: startUploadStream,
@@ -1572,6 +1591,7 @@ interface AppShellProps {
     initiator: "new-tab" | "home" | "journey-page",
   ) => void;
   onChatTabClosed?: (chatId: string) => void;
+  onActiveChatSelected?: (chatId: string) => void;
 }
 
 /**
@@ -1583,6 +1603,7 @@ const AppShell: React.FC<AppShellProps> = ({
   activeChatIDs,
   onCurrentChatCreated,
   onChatTabClosed,
+  onActiveChatSelected,
 }) => {
   return (
     <StrategyFlowChannelEffects>
@@ -1592,6 +1613,7 @@ const AppShell: React.FC<AppShellProps> = ({
           activeChatIDs={activeChatIDs}
           onCurrentChatCreated={onCurrentChatCreated}
           onChatTabClosed={onChatTabClosed}
+          onActiveChatSelected={onActiveChatSelected}
         />
       </StepProgressEffects>
     </StrategyFlowChannelEffects>

@@ -1,4 +1,4 @@
-"""add agent config columns for new agent builder changes to agents table
+"""add agent config columns for new agent builder changes to agent table
 
 Revision ID: 96c0fea2b828
 Revises: 830177f13049

@@ -29,7 +29,7 @@ async function bootstrap() {
   const root = createRoot(container);
   root.render(
     <React.StrictMode>
-      <ThemeProvider initialTenant="default" initialMode="light">
+      <ThemeProvider initialTheme="reinvention" initialMode="light">
         <FlagsContext.Provider value={envFlags()}>
           <AuthProvider adapter={adapter}>
             <PluginRegistryProvider>
