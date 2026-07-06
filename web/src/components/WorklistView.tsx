@@ -1,5 +1,6 @@
 import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   LuArrowDown,
   LuArrowRight,
@@ -20,6 +21,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import {
+  getJourneyTemplateDetails,
   useApproveJourneyTemplate,
   useCreateChatSession,
   useGetWorklistFilters,
@@ -35,6 +37,7 @@ import { ROUTE_PATHS } from '../router/paths';
 import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useNotificationStore } from '../stores/notificationStore';
+import TemplateRemovalDialog from './TemplateRemovalDialog';
 
 const LAZY_LOAD_STEP = 20;
 
@@ -277,6 +280,10 @@ export default function WorklistView() {
   const [rejectModalItem, setRejectModalItem] = useState<TemplateApprovalItem | null>(null);
   const [rejectComment, setRejectComment] = useState('');
   const [isRejectingTemplate, setIsRejectingTemplate] = useState(false);
+  const [removalDialogOpen, setRemovalDialogOpen] = useState(false);
+  const [removalDialogMode, setRemovalDialogMode] = useState<"approve" | "reject">("approve");
+  const [removalDialogItem, setRemovalDialogItem] = useState<TemplateApprovalItem | null>(null);
+  const [isSubmittingRemovalDialog, setIsSubmittingRemovalDialog] = useState(false);
   const [actionModalItem, setActionModalItem] = useState<TemplateApprovalItem | null>(null);
   const [actionModalType, setActionModalType] = useState<ApprovalActionType | null>(null);
   const [actionComment, setActionComment] = useState('');
@@ -284,6 +291,9 @@ export default function WorklistView() {
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
   const [openTaskMenuId, setOpenTaskMenuId] = useState<string | null>(null);
   const [openApprovalMenuId, setOpenApprovalMenuId] = useState<string | null>(null);
+  const [approvalMenuItem, setApprovalMenuItem] = useState<TemplateApprovalItem | null>(null);
+  const [approvalMenuPos, setApprovalMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const approvalMenuRef = useRef<HTMLDivElement | null>(null);
   const [commentsModalItem, setCommentsModalItem] = useState<TemplateApprovalItem | null>(null);
   const [commentsModalText, setCommentsModalText] = useState('');
     const denyTemplate = useDenyJourneyTemplate();
@@ -573,14 +583,103 @@ export default function WorklistView() {
   const isRejectedStatus = (value: string): boolean => normalizeApprovalStatus(value) === 'rejected';
   const isDisabledStatus = (value: string): boolean => normalizeApprovalStatus(value) === 'disabled';
 
-  const openTemplateLibrary = (item: TemplateApprovalItem) => {
+  const openTemplateLibrary = async (item: TemplateApprovalItem) => {
     if (!item.templateId) return;
-    navigate('/library', {
-      state: {
+
+    setOpenApprovalMenuId(null);
+
+    try {
+      const details = await getJourneyTemplateDetails(item.templateId);
+      const detailsAny = details as Record<string, unknown>;
+      const normalizedStatus = String(
+        detailsAny.status ?? details.template_status ?? item.status ?? ''
+      );
+      const chatIdFromTemplate =
+        typeof details.chat_id === 'string' && details.chat_id.trim().length > 0
+          ? details.chat_id.trim()
+          : null;
+
+      const templateContext = {
         templateId: item.templateId,
-        activeLibraryView: 'my',
-      },
-    });
+        templateName: details.template_name ?? item.templateName,
+        templateStatus: getStatusDisplayLabel(normalizedStatus),
+        creatorId: details.creator_id ?? null,
+        approverId: details.approver_id ?? null,
+        creatorName: details.creator_name ?? item.createdBy,
+        createdAt:
+          (typeof detailsAny.created_at === 'string' ? detailsAny.created_at : null) ??
+          item.createdOn,
+        templateDescription: details.template_description ?? undefined,
+        visibility: details.visibility ?? undefined,
+        role: details.role ?? undefined,
+        industry: details.industry ?? undefined,
+        buyerPersona: Array.isArray(details.buyer_persona)
+          ? (details.buyer_persona as Array<Record<string, unknown>>)
+              .map((persona) => {
+                const group = String(persona.group ?? '').trim();
+                if (!group) return null;
+                const cxo_level = Array.isArray(persona.cxo_level)
+                  ? persona.cxo_level.map((value) => String(value))
+                  : [];
+                const vp_level = Array.isArray(persona.vp_level)
+                  ? persona.vp_level.map((value) => String(value))
+                  : [];
+                return { group, cxo_level, vp_level };
+              })
+              .filter((value): value is { group: string; cxo_level: string[]; vp_level: string[] } => value !== null)
+          : undefined,
+        sourceChatId: chatIdFromTemplate ?? undefined,
+        chatSessionType: details.chat_session_type ?? null,
+      };
+
+      const openTemplateInNewTab = (chatId: string) => {
+        const targetPath = `/playground/${chatId}?viewTask=1&templateId=${encodeURIComponent(item.templateId ?? '')}`;
+        const tabName = `worklist-template-${item.templateId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
+        // Persist the template context BEFORE opening the tab. A tab opened via
+        // window.open inherits a copy of the opener's sessionStorage, so keying the
+        // context by chatId lets AppShell hydrate the template view on first paint.
+        // React Router `location.state` does NOT survive the new tab's full page
+        // load — relying on it is why the view previously fell back to an empty
+        // playground session.
+        try {
+          sessionStorage.setItem(
+            `template_ctx_${chatId}`,
+            JSON.stringify(templateContext),
+          );
+          // Seed the template welcome message so useSession renders it in the
+          // chat panel on open (keyed by chatId, inherited by the new tab).
+          sessionStorage.setItem(
+            `welcome_msg_${chatId}`,
+            `Welcome! You are exploring "${templateContext.templateName}"`,
+          );
+        } catch {
+          // ignore quota / serialization issues
+        }
+
+        const openedTab = window.open(targetPath, tabName);
+
+        if (!openedTab) {
+          throw new Error('Popup was blocked. Please allow popups for this site.');
+        }
+
+        openedTab.focus();
+      };
+
+      if (chatIdFromTemplate) {
+        openTemplateInNewTab(chatIdFromTemplate);
+        return;
+      }
+
+      const newSession = await createChatSession();
+      openTemplateInNewTab(newSession.chat_id);
+    } catch (err) {
+      console.error('Failed to open template from worklist:', err);
+      setToastMessage({
+        title: err instanceof Error ? err.message : 'Unable to open template. Please try again',
+        visible: true,
+      });
+    }
   };
 
   const openTemplateComments = (item: TemplateApprovalItem) => {
@@ -606,12 +705,23 @@ export default function WorklistView() {
   };
 
   const openRejectModal = (item: TemplateApprovalItem) => {
-    if (!item.templateId || (!isPendingApprovalStatus(item.status) && !isPendingRemovalStatus(item.status))) {
+    if (!item.templateId) return;
+    
+    // Handle pending_removal with shared TemplateRemovalDialog
+    if (isPendingRemovalStatus(item.status)) {
+      setRemovalDialogMode("reject");
+      setRemovalDialogItem(item);
+      setRemovalDialogOpen(true);
+      setOpenApprovalMenuId(null);
       return;
     }
-    setRejectComment('');
-    setRejectModalItem(item);
-    setOpenApprovalMenuId(null);
+    
+    // Handle pending_approval with legacy modal (keep for backward compatibility)
+    if (isPendingApprovalStatus(item.status)) {
+      setRejectComment('');
+      setRejectModalItem(item);
+      setOpenApprovalMenuId(null);
+    }
   };
 
   const closeApproveModal = () => {
@@ -651,6 +761,51 @@ export default function WorklistView() {
     setActionReasons((prev) =>
       prev.includes(reason) ? prev.filter((item) => item !== reason) : [...prev, reason]
     );
+  };
+
+  const handleRemovalDialogConfirm = async (reason: string) => {
+    if (!removalDialogItem?.templateId) return;
+
+    setIsSubmittingRemovalDialog(true);
+    try {
+      if (removalDialogMode === "approve") {
+        await approveTemplate(removalDialogItem.templateId, { comment: reason });
+        setApprovalItems((prev) =>
+          prev.map((item) =>
+            item.taskId === removalDialogItem.taskId
+              ? { ...item, status: "disabled" }
+              : item
+          )
+        );
+        setToastMessage({
+          title: `${removalDialogItem.templateName} removal approved.`,
+          visible: true,
+        });
+      } else {
+        await denyTemplate(removalDialogItem.templateId, { comment: reason });
+        setApprovalItems((prev) =>
+          prev.map((item) =>
+            item.taskId === removalDialogItem.taskId
+              ? { ...item, status: "published" }
+              : item
+          )
+        );
+        setToastMessage({
+          title: `${removalDialogItem.templateName} removal rejected.`,
+          visible: true,
+        });
+      }
+      setRemovalDialogOpen(false);
+      setRemovalDialogItem(null);
+    } catch (err) {
+      console.error("Failed to process removal dialog action:", err);
+      setToastMessage({
+        title: err instanceof Error ? err.message : "Unable to process action. Please try again",
+        visible: true,
+      });
+    } finally {
+      setIsSubmittingRemovalDialog(false);
+    }
   };
 
   const submitTemplateApproval = async () => {
@@ -1063,6 +1218,42 @@ export default function WorklistView() {
       document.removeEventListener('touchstart', handleClickOutside);
     };
   }, [isFilterOpen, isApprovalSortMenuOpen]);
+
+  const closeApprovalMenu = () => {
+    setOpenApprovalMenuId(null);
+    setApprovalMenuItem(null);
+    setApprovalMenuPos(null);
+  };
+
+  useEffect(() => {
+    if (!openApprovalMenuId) {
+      return;
+    }
+
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
+      if (
+        approvalMenuRef.current &&
+        event.target instanceof Node &&
+        !approvalMenuRef.current.contains(event.target)
+      ) {
+        closeApprovalMenu();
+      }
+    };
+
+    const handleReposition = () => closeApprovalMenu();
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    window.addEventListener('scroll', handleReposition, true);
+    window.addEventListener('resize', handleReposition);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+      window.removeEventListener('scroll', handleReposition, true);
+      window.removeEventListener('resize', handleReposition);
+    };
+  }, [openApprovalMenuId]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -2150,162 +2341,28 @@ export default function WorklistView() {
                             type="button"
                             aria-label="Open actions menu"
                             className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border-default text-text-secondary transition hover:bg-bg-muted"
-                            onClick={() =>
-                              setOpenApprovalMenuId((prev) =>
-                                prev === item.taskId ? null : item.taskId
-                              )
-                            }
+                            onClick={(e) => {
+                              if (openApprovalMenuId === item.taskId) {
+                                closeApprovalMenu();
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const menuWidth = 176; // w-44
+                              const estimatedHeight = 180;
+                              const openUpward =
+                                rect.bottom + estimatedHeight > window.innerHeight;
+                              setApprovalMenuPos({
+                                top: openUpward
+                                  ? rect.top - estimatedHeight - 4
+                                  : rect.bottom + 4,
+                                left: Math.max(8, rect.right - menuWidth),
+                              });
+                              setApprovalMenuItem(item);
+                              setOpenApprovalMenuId(item.taskId);
+                            }}
                           >
                             <LuEllipsisVertical size={14} />
                           </button>
-
-                          {openApprovalMenuId === item.taskId && (
-                            <div className="absolute bottom-9 right-0 z-50 w-44 rounded-md border border-border-default bg-bg-white py-1 shadow-dropdown">
-                              {isPendingApprovalStatus(item.status) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateLibrary(item)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openApproveModal(item)}
-                                  >
-                                    Approve
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openRejectModal(item)}
-                                  >
-                                    Reject
-                                  </button>
-                                </>
-                              )}
-
-                              {isPublishedStatus(item.status) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateLibrary(item)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openActionModal(item, 'disable')}
-                                  >
-                                    Disable
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateComments(item)}
-                                  >
-                                    View comments
-                                  </button>
-                                </>
-                              )}
-
-                              {isPendingRemovalStatus(item.status) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateLibrary(item)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openActionModal(item, 'approve_removal')}
-                                  >
-                                    Approve removal
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openRejectModal(item)}
-                                  >
-                                    Reject
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateComments(item)}
-                                  >
-                                    View comments
-                                  </button>
-                                </>
-                              )}
-
-                              {isRejectedStatus(item.status) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateLibrary(item)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary opacity-50"
-                                    disabled
-                                  >
-                                    Approve
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary opacity-50"
-                                    disabled
-                                  >
-                                    Rejected
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateComments(item)}
-                                  >
-                                    View comments
-                                  </button>
-                                </>
-                              )}
-
-                              {isDisabledStatus(item.status) && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateLibrary(item)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openActionModal(item, 're_enable')}
-                                  >
-                                    Enable
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
-                                    onClick={() => openTemplateComments(item)}
-                                  >
-                                    View comments
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          )}
                         </div>
                       </td>
                     </tr>
@@ -2326,16 +2383,16 @@ export default function WorklistView() {
                   type="button"
                   onClick={closeApproveModal}
                   disabled={isApprovingTemplate}
-                  className="text-sm text-text-secondary transition hover:text-text-primary disabled:opacity-40"
+                  className="flex size-6 items-center justify-center text-text-secondary transition hover:text-text-primary disabled:opacity-40"
                 >
-                  Close
+                  ×
                 </button>
               </div>
 
               <div className="space-y-4 px-5 py-4">
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary">Name</label>
+                  <label className="mb-2 block text-sm font-medium text-text-primary">Name</label>
                   <input
                     value={approvalModalItem.templateName}
                     readOnly
@@ -2344,7 +2401,7 @@ export default function WorklistView() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary">
+                  <label className="mb-2 block text-sm font-medium text-text-primary">
                     Reason (Optional)
                   </label>
                   <textarea
@@ -2362,7 +2419,7 @@ export default function WorklistView() {
                   type="button"
                   onClick={closeApproveModal}
                   disabled={isApprovingTemplate}
-                  className="rounded-md border border-border-default bg-bg-white px-4 py-2 text-sm font-medium text-text-secondary transition hover:bg-bg-muted disabled:opacity-40"
+                  className="rounded-md border border-border-default bg-bg-white px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-bg-muted disabled:opacity-40"
                 >
                   Cancel
                 </button>
@@ -2370,7 +2427,7 @@ export default function WorklistView() {
                   type="button"
                   onClick={submitTemplateApproval}
                   disabled={isApprovingTemplate}
-                  className="rounded-md bg-accent-teal px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-40"
+                  className="rounded-md bg-reinvent-gradient px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-40"
                 >
                   {isApprovingTemplate ? 'Approving...' : 'Proceed to Approval'}
                 </button>
@@ -2383,20 +2440,20 @@ export default function WorklistView() {
           <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
             <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
               <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
-                <h3 className="text-base font-semibold text-text-primary">Template Rejection</h3>
+                <h3 className="text-base font-semibold text-text-primary">Template Removal</h3>
                 <button
                   type="button"
                   onClick={closeRejectModal}
                   disabled={isRejectingTemplate}
-                  className="text-sm text-text-secondary transition hover:text-text-primary disabled:opacity-40"
+                  className="flex size-6 items-center justify-center text-text-secondary transition hover:text-text-primary disabled:opacity-40"
                 >
-                  Close
+                  ×
                 </button>
               </div>
 
               <div className="space-y-4 px-5 py-4">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary">Name</label>
+                  <label className="mb-2 block text-sm font-medium text-text-primary">Name</label>
                   <input
                     value={rejectModalItem.templateName}
                     readOnly
@@ -2405,7 +2462,7 @@ export default function WorklistView() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-text-secondary">
+                  <label className="mb-2 block text-sm font-medium text-text-primary">
                     Reason
                   </label>
                   <textarea
@@ -2418,14 +2475,22 @@ export default function WorklistView() {
                 </div>
               </div>
 
-              <div className="flex justify-end border-t border-border-default px-5 py-4">
+              <div className="flex justify-end gap-3 border-t border-border-default px-5 py-4">
+                <button
+                  type="button"
+                  onClick={closeRejectModal}
+                  disabled={isRejectingTemplate}
+                  className="rounded-md border border-border-default bg-bg-white px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-bg-muted disabled:opacity-40"
+                >
+                  Cancel
+                </button>
                 <button
                   type="button"
                   onClick={submitTemplateRejection}
-                  disabled={isRejectingTemplate}
-                  className="rounded-md bg-danger px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-40"
+                  disabled={isRejectingTemplate || !rejectComment.trim()}
+                  className="rounded-md bg-reinvent-gradient px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-40"
                 >
-                  {isRejectingTemplate ? 'Processing...' : 'Confirm'}
+                  {isRejectingTemplate ? 'Processing...' : 'Proceed to Rejection'}
                 </button>
               </div>
             </div>
@@ -2593,8 +2658,179 @@ export default function WorklistView() {
 
       {/* Toast Notification */}
       {toastMessage?.visible && (
-        <Toast title={toastMessage.title} variant="success" onClose={() => setToastMessage(null)} />
+        <Toast title={toastMessage.title} variant="success" position="bottom-left" onClose={() => setToastMessage(null)} />
       )}
+
+      {/* Shared Template Removal Dialog for pending_removal actions */}
+      <TemplateRemovalDialog
+        isOpen={removalDialogOpen}
+        templateName={removalDialogItem?.templateName}
+        mode={removalDialogMode}
+        isSubmitting={isSubmittingRemovalDialog}
+        onCancel={() => setRemovalDialogOpen(false)}
+        onConfirm={handleRemovalDialogConfirm}
+      />
+
+      {/* Portal-based approval actions menu (escapes overflow clipping) */}
+      {openApprovalMenuId &&
+        approvalMenuItem &&
+        approvalMenuPos &&
+        createPortal(
+          <div
+            ref={approvalMenuRef}
+            style={{
+              position: 'fixed',
+              top: approvalMenuPos.top,
+              left: approvalMenuPos.left,
+            }}
+            className="z-[1300] w-44 rounded-md border border-border-default bg-bg-white py-1 shadow-dropdown"
+          >
+            {isPendingApprovalStatus(approvalMenuItem.status) && (
+              <>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openTemplateLibrary(approvalMenuItem)}
+                >
+                  View
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openApproveModal(approvalMenuItem)}
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openRejectModal(approvalMenuItem)}
+                >
+                  Reject
+                </button>
+              </>
+            )}
+
+            {isPublishedStatus(approvalMenuItem.status) && (
+              <>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openTemplateLibrary(approvalMenuItem)}
+                >
+                  View
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openActionModal(approvalMenuItem, 'disable')}
+                >
+                  Disable
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openTemplateComments(approvalMenuItem)}
+                >
+                  View comments
+                </button>
+              </>
+            )}
+
+            {isPendingRemovalStatus(approvalMenuItem.status) && (
+              <>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openTemplateLibrary(approvalMenuItem)}
+                >
+                  View
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openActionModal(approvalMenuItem, 'approve_removal')}
+                >
+                  Approve removal
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openRejectModal(approvalMenuItem)}
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openTemplateComments(approvalMenuItem)}
+                >
+                  View comments
+                </button>
+              </>
+            )}
+
+            {isRejectedStatus(approvalMenuItem.status) && (
+              <>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openTemplateLibrary(approvalMenuItem)}
+                >
+                  View
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary opacity-50"
+                  disabled
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary opacity-50"
+                  disabled
+                >
+                  Rejected
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openTemplateComments(approvalMenuItem)}
+                >
+                  View comments
+                </button>
+              </>
+            )}
+
+            {isDisabledStatus(approvalMenuItem.status) && (
+              <>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openTemplateLibrary(approvalMenuItem)}
+                >
+                  View
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openActionModal(approvalMenuItem, 're_enable')}
+                >
+                  Enable
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  onClick={() => openTemplateComments(approvalMenuItem)}
+                >
+                  View comments
+                </button>
+              </>
+            )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

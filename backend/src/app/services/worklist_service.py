@@ -964,7 +964,7 @@ def list_template_approver_worklist_tasks(
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
-            params: list[object] = [tenant_id, approver_user_id]
+            params: list[object] = [tenant_id, approver_user_id, approver_user_id]
             where_clauses = [
                 "wt.tenant_id = %s",
                 "wt.is_deleted = FALSE",
@@ -977,6 +977,9 @@ def list_template_approver_worklist_tasks(
                     OR COALESCE(wt.task_category, '') IN ('template_approval', 'disable_approval', 'template_removal')
                 )
                 """,
+                # A user must not review their own submission: hide approval tasks
+                # for templates the logged-in approver created themselves.
+                "(jt.creator_id IS NULL OR jt.creator_id <> %s)",
             ]
 
             if query.q:
@@ -1045,6 +1048,7 @@ def list_template_approver_worklist_tasks(
                     COALESCE(NULLIF(BTRIM(jt.template_name), ''), NULLIF(BTRIM(wt.step_name), ''), '') AS template_name,
                     j.source_type,
                     COALESCE(wt.task_category, 'step') AS type,
+                    jt.creator_id AS creator_id,
                     jt.creator_name AS created_by,
                     jt.created_at AS created_on,
                     jt.status,
@@ -1085,6 +1089,7 @@ def list_template_approver_worklist_tasks(
                         "template_name": row.get("template_name") or "",
                         "source_type": row.get("source_type"),
                         "type": row.get("type"),
+                        "creator_id": row.get("creator_id"),
                         "created_by": row.get("created_by"),
                         "created_on": row.get("created_on"),
                         "status": row.get("status"),
