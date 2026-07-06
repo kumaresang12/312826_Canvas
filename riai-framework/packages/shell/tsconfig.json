@@ -18,7 +18,7 @@
       "@riai/canvas-kitchen-sink": ["../plugins/kitchen-sink-plugin/src/index.tsx"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "../ui/src/primitives/PromptCard"],
   "comment": "Co-located *.test.ts(x) files are excluded from the package build/typecheck — they're validated by vitest (which brings its own + RTL types), not tsc.",
   "exclude": ["**/*.test.ts", "**/*.test.tsx"]
 }

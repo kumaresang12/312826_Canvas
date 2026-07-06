@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { MetricsSimple, MetricsIcon03, MetricsChart01 } from "./metrics";
+import { PromptCard } from "../../primitives/PromptCard";
 
 const meta = {
   title: "Application/Metric Card",
@@ -98,6 +99,24 @@ export const Grid: Story = {
         trend="positive"
         change="100%"
       />
+      <PromptCard
+        showHeader
+        headerLabel="CALs / Sales"
+        titlePrefix="Identifies stalled accounts and "
+        titleEmphasis="recommends growth plays"
+      />
     </div>
+  ),
+};
+
+export const PromptCardMenu: Story = {
+  name: "Prompt Card",
+  render: () => (
+    <PromptCard
+      showHeader
+      headerLabel=""
+      titlePrefix="Summarizes campaign performance and "
+      titleEmphasis="suggests next best actions"
+    />
   ),
 };
