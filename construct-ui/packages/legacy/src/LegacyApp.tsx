@@ -19,6 +19,7 @@ import { ThemeProvider } from '@/theme';
 
 import { LegacyRoutes } from './LegacyRoutes';
 
+import './styles/legacy.css';
 import '@/monaco-env';
 import '@/styles/index.scss';
 

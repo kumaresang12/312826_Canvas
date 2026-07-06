@@ -16,14 +16,24 @@
     "predev": "node scripts/sync-public-assets.mjs",
     "prebuild": "node scripts/sync-public-assets.mjs"
   },
-  "comment": "@riai/canvas-* are NOT npm/workspace deps here — construct-ui resolves them from the sibling riai-framework source via Vite aliases (vite.config.ts) + tsconfig paths. This is the in-repo product/framework split (spec/canvas-riai-separation-plan.md §4). @module-federation/runtime is @riai/canvas-shell's only non-@riai/canvas-* runtime dep, so the aliased shell source needs it installed here.",
+  "comment": "@riai/canvas-* are NOT npm/workspace deps here — construct-ui resolves them from the sibling riai-framework source via Vite aliases (vite.config.ts) + tsconfig paths. This is the in-repo product/framework split (spec/canvas-riai-separation-plan.md §4). All non-@riai/canvas-* runtime deps of those source-aliased packages must be listed here too — the Docker build only installs from this package.json, so transitive deps from riai-framework/packages/*/package.json won't be present unless mirrored. @module-federation/runtime = shell dep; @untitledui/icons + react-aria-components + recharts + tailwind-merge = canvas-ui deps.",
   "dependencies": {
     "@module-federation/runtime": "^2.5.1",
+    "@untitledui/icons": "^0.0.22",
     "react": "^18.3.1",
+    "react-aria-components": "^1.19.0",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0"
+    "react-router-dom": "^6.28.0",
+    "recharts": "^3.9.0",
+    "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
+    "@originjs/vite-plugin-federation": "^1.4.1",
+    "@tailwindcss/postcss": "^4.0.0",
+    "@tailwindcss/typography": "^0.5.20",
+    "@tailwindcss/vite": "^4.3.1",
+    "tailwindcss-animate": "^1.0.7",
+    "tailwindcss-react-aria-components": "^2.2.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@testing-library/user-event": "^14.5.2",
@@ -32,15 +42,13 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.1",
     "@vitest/coverage-v8": "^2.1.0",
-    "autoprefixer": "^10.4.20",
     "jsdom": "^25.0.1",
     "postcss": "^8.4.47",
     "sass": "^1.97.2",
-    "tailwindcss": "^3.4.14",
-    "typescript": "^5.5.3",
-    "@originjs/vite-plugin-federation": "^1.4.1",
-    "vite": "^6.0.0",
+    "tailwindcss": "^4.0.0",
     "tsx": "^4.19.0",
+    "typescript": "^5.5.3",
+    "vite": "^6.0.0",
     "vitest": "^2.1.0"
   },
   "pnpm": {

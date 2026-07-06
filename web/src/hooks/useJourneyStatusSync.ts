@@ -1,25 +1,22 @@
 import { useCallback, useState } from "react";
 import {
   useGetChatSessionById,
-  useGetAllVisualizationsByStepId,
   type JourneyStepStatusFromApi,
 } from "../api/session-api";
 
 const COMPLETED_STATUSES = new Set(["completed", "resolved", "success", "done"]);
 
 /**
- * Hook to check journey step statuses and preload visualizations for newly completed steps.
- * Uses GET /v1/chat-sessions/{chatSessionId} — the same endpoint already called for hydration —
- * instead of the IH status endpoint.
+ * Hook to check journey step statuses from the chat session API.
+ * Uses GET /v1/chat-sessions/{chatSessionId} — the same endpoint already called for hydration.
  *
- * Call checkAndUpdateStatus(currentStepStatuses) to refresh progress and prefetch
- * visualizations for any steps that transitioned to completed since the snapshot.
+ * Visualization prefetch is handled separately by useVisualizationPrefetchOnExecution /
+ * the shared visualization cache when steps complete.
  */
 export function useJourneyStatusSync(chatSessionId: string | undefined) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const getChatSessionById = useGetChatSessionById();
-  const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
 
   const checkAndUpdateStatus = useCallback(
     async (currentStepStatuses: JourneyStepStatusFromApi[] | undefined) => {
@@ -53,19 +50,10 @@ export function useJourneyStatusSync(chatSessionId: string | undefined) {
           return COMPLETED_STATUSES.has(nowStatus) && !COMPLETED_STATUSES.has(prevStatus);
         });
 
-        // Preload visualizations one at a time — not all at once.
-        for (const step of newlyCompleted) {
-          try {
-            await getAllVisualizationsByStepId(step.step_uuid);
-          } catch (vizErr) {
-            console.warn(
-              `[useJourneyStatusSync] Could not preload viz for step ${step.step_uuid}:`,
-              vizErr,
-            );
-          }
-        }
-
-        return { newlyCompletedCount: newlyCompleted.length, freshStatuses };
+        return {
+          newlyCompletedCount: newlyCompleted.length,
+          freshStatuses,
+        };
       } catch (err) {
         const errorMsg =
           err instanceof Error ? err.message : "Failed to check journey status";
@@ -76,7 +64,7 @@ export function useJourneyStatusSync(chatSessionId: string | undefined) {
         setIsLoading(false);
       }
     },
-    [chatSessionId, getChatSessionById, getAllVisualizationsByStepId],
+    [chatSessionId, getChatSessionById],
   );
 
   return { checkAndUpdateStatus, isLoading, error };

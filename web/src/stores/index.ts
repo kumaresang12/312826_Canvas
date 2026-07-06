@@ -13,8 +13,29 @@ export { useConversationTitle, useConversationTitleStore } from './conversationT
 export { useStepProgress, useStepProgressStore, useIsStepLocked } from './stepProgressStore';
 export type { StepProgressStore } from './stepProgressStore';
 
-export { useCanvasSessionStore, getChatIdsFromPersistedTabs, getUiKindsFromPersistedTabs } from './canvasSessionStore';
-export type { CanvasSessionStore } from './canvasSessionStore';
+export {
+  useCanvasSessionStore,
+  getChatIdsFromPersistedTabs,
+  getUiKindsFromPersistedTabs,
+  chatTabIdForSession,
+  CANVAS_ACTIVE_CHAT_TAB_KEY,
+  CANVAS_PROJECT_CONFIG_KEY,
+  isBrowserPageReload,
+  shouldRestoreTabPersistence,
+  clearCanvasTabPersistence,
+  readPersistedTabsFromStorage,
+  readPersistedActiveTabKey,
+  readPersistedProjectConfig,
+  readConversationTitlesFromStorage,
+  getBootstrapChatIdFromPersistence,
+  isDashboardOnlyReload,
+  restorePlaygroundTabsFromStorage,
+  toPersistedTabEntry,
+  toPersistedActiveTabKey,
+  stripPlaygroundShellIntents,
+  clearPlaygroundShellIntentGlobals,
+} from './canvasSessionStore';
+export type { CanvasSessionStore, RestoredPlaygroundTab } from './canvasSessionStore';
 
 export { useDraftStreamStore } from './useDraftStreamStore';
 export type { DraftStreamStore } from './useDraftStreamStore';

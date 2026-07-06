@@ -25,40 +25,45 @@ on:
   push:
     branches: [main, dev]
     paths:
-      - 'riai-framework/**'
-      - '!riai-framework/**/*.md'
-      - '!riai-framework/docs/**'
-      - '!riai-framework/questions/**'
+      - "riai-framework/**"
+      - "!riai-framework/**/*.md"
+      - "!riai-framework/docs/**"
+      - "!riai-framework/questions/**"
 
   pull_request:
     branches: [dev]
     paths:
-      - 'riai-framework/**'
-      - '!riai-framework/**/*.md'
-      - '!riai-framework/docs/**'
-      - '!riai-framework/questions/**'
+      - "riai-framework/**"
+      - "!riai-framework/**/*.md"
+      - "!riai-framework/docs/**"
+      - "!riai-framework/questions/**"
 
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Package version to publish (e.g. 0.2.0). Leave empty to keep current package.json version.'
+      packages:
+        description: 'Packages to publish — comma-separated subset of: contracts, ui, federation, shell. Leave empty to publish all four.'
         required: false
         type: string
-        default: ''
+        default: 'contracts,ui,federation,shell'
+
+      version:
+        description: 'Version to apply to selected packages only (e.g. 0.2.0). Leave empty to use current package.json version.'
+        required: false
+        type: string
+        default: ""
 
       dry-run:
-        description: 'Build and validate without actually publishing to the registry.'
+        description: "Build and validate without actually publishing to the registry."
         required: false
         type: boolean
         default: true
 
 permissions:
   contents: read
-  id-token: write  # required for OIDC authentication with AWS
+  id-token: write # required for OIDC authentication with AWS
 
 env:
   NODE_VERSION: '20'
-  PNPM_VERSION: '9'
   WORKING_DIR: 'riai-framework'
   CODEARTIFACT_DOMAIN: 'riai'
   CODEARTIFACT_DOMAIN_OWNER: '952787156724'
@@ -78,8 +83,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -113,8 +116,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -146,8 +147,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -191,8 +190,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -207,12 +204,35 @@ jobs:
             ${{ env.WORKING_DIR }}/packages/*/node_modules
           key: canvas-fw-${{ runner.os }}-${{ hashFiles('riai-framework/pnpm-lock.yaml') }}
 
-      - name: Sync version across all core packages
-        if: inputs.version != ''
+      - name: Bump version in selected packages
+        # Only runs on workflow_dispatch when a version is supplied.
+        # Bumps only the packages that will actually be published — not the
+        # entire workspace — so unchanged packages keep their current version.
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
         working-directory: ${{ env.WORKING_DIR }}
-        run: node scripts/sync-version.mjs "${{ inputs.version }}"
+        run: |
+          PKGS="${{ inputs.packages }}"
+          echo "Bumping version ${{ inputs.version }} in: $PKGS"
+          echo "$PKGS" | tr ',' '\n' | while read PKG; do
+            PKG=$(echo "$PKG" | tr -d ' ')
+            case "$PKG" in
+              contracts)  DIR="packages/shell-contracts" ;;
+              ui)         DIR="packages/ui" ;;
+              federation) DIR="packages/federation" ;;
+              shell)      DIR="packages/shell" ;;
+              *)          echo "Unknown package: $PKG"; exit 1 ;;
+            esac
+            node -e "
+              const fs = require('fs');
+              const p = '$DIR/package.json';
+              const pkg = JSON.parse(fs.readFileSync(p,'utf8'));
+              pkg.version = '${{ inputs.version }}';
+              fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+              console.log('  bumped ' + p);
+            "
+          done
 
-      - name: Build packages (dependency order)
+      - name: Build packages (dependency order — always all four for CI validation)
         working-directory: ${{ env.WORKING_DIR }}
         run: |
           pnpm --filter @riai/canvas-contracts build
@@ -220,18 +240,22 @@ jobs:
           pnpm --filter @riai/canvas-federation build
           pnpm --filter @riai/canvas-shell build
 
-      - name: Pack packages into tarballs
-        # pnpm pack replaces workspace:* → resolved version in the tarball.
-        # These are the exact files that will be published.
+      - name: Pack selected packages into tarballs
+        # On workflow_dispatch: only pack the packages listed in inputs.packages.
+        # On push/PR: pack all four so the tarball artifact is available for inspection.
+        # pnpm pack must run from inside each package dir (pnpm v10 --filter + pack is broken).
         working-directory: ${{ env.WORKING_DIR }}
         run: |
+          PKGS="${{ inputs.packages || 'contracts,ui,federation,shell' }}"
+          contains() { echo ",$PKGS," | grep -q ",$1,"; }
+
           mkdir -p /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-contracts pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-ui pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-federation pack --pack-destination /tmp/canvas-tarballs
-          pnpm --filter @riai/canvas-shell pack --pack-destination /tmp/canvas-tarballs
+          contains "contracts"  && (cd packages/shell-contracts && pnpm pack --pack-destination /tmp/canvas-tarballs)
+          contains "ui"         && (cd packages/ui              && pnpm pack --pack-destination /tmp/canvas-tarballs)
+          contains "federation" && (cd packages/federation      && pnpm pack --pack-destination /tmp/canvas-tarballs)
+          contains "shell"      && (cd packages/shell           && pnpm pack --pack-destination /tmp/canvas-tarballs)
           echo ""
-          echo "📦 Tarballs created:"
+          echo "Tarballs created:"
           ls -lh /tmp/canvas-tarballs/
 
       - name: Upload tarballs as artifact
@@ -243,9 +267,9 @@ jobs:
 
   # ============================================
   # JOB: PUBLISH
-  # Only runs on push to main or workflow_dispatch.
-  # PRs and dev pushes run build/test but stop here.
-  # Dry-run is the default — must explicitly set dry-run=false to publish.
+  # Only runs on manual workflow_dispatch — never on push or PR.
+  # This ensures no version is ever published without a conscious decision
+  # about which packages to release and at what version.
   # ============================================
   publish:
     name: Publish to Registry
@@ -254,7 +278,7 @@ jobs:
     if: |
       always() &&
       needs.build.result == 'success' &&
-      (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+      github.event_name == 'workflow_dispatch'
 
     steps:
       - name: Download tarballs
@@ -304,29 +328,22 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          echo "## 📦 Canvas Framework Packages" >> $GITHUB_STEP_SUMMARY
+          echo "## Canvas Framework Packages" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           VERSION="${{ inputs.version }}"
-          [ -z "$VERSION" ] && VERSION="(package.json version)"
+          [ -z "$VERSION" ] && VERSION="(unchanged — used package.json version)"
           REGISTRY="https://${{ env.CODEARTIFACT_DOMAIN }}-${{ env.CODEARTIFACT_DOMAIN_OWNER }}.d.codeartifact.${{ env.CODEARTIFACT_REGION }}.amazonaws.com/npm/${{ env.CODEARTIFACT_REPOSITORY }}/"
           IS_DRY="${{ inputs.dry-run }}"
 
           echo "| | |" >> $GITHUB_STEP_SUMMARY
           echo "|---|---|" >> $GITHUB_STEP_SUMMARY
           echo "| Version | \`$VERSION\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| Packages | \`${{ inputs.packages }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| Registry | \`$REGISTRY\` |" >> $GITHUB_STEP_SUMMARY
           echo "| Dry run | $IS_DRY |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-
-          echo "| Package | |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| \`@riai/canvas-contracts\` | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| \`@riai/canvas-ui\` | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| \`@riai/canvas-federation\` | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| \`@riai/canvas-shell\` | ✅ |" >> $GITHUB_STEP_SUMMARY
 
           if [ "$IS_DRY" != "false" ]; then
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "> 🧪 Dry run — no packages were published" >> $GITHUB_STEP_SUMMARY
+            echo "> Dry run — no packages were pushed to the registry." >> $GITHUB_STEP_SUMMARY
             echo "> Re-run with **dry-run = false** to publish for real." >> $GITHUB_STEP_SUMMARY
           fi

@@ -2,7 +2,9 @@
 
 **Location:** `packages/ui/`
 
-This is the shared component library for RIAI Canvas. Both the shell and guest plugins import from here. It contains UI primitives, the theme provider, and the component override registry.
+This is the shared component library for RIAI Canvas. It implements the **Untitled UI Pro** design language via a three-layer CSS token cascade, React Aria-backed primitives, and shell-level patterns (sidebar, header bar). Both the shell and guest plugins import from here.
+
+**Design source of truth:** [Re.AI design-system-sandbox on Figma](https://www.figma.com/design/YedwqNMLAzgFqbJvQRYhNU/Re.AI-design-system-sandbox) — library: *Re.AI UUI – PRO VARIABLES (v8.0)*.
 
 ---
 
@@ -14,107 +16,56 @@ This is enforced by `tests/architecture/dependency-rules.test.ts`. The library m
 
 ---
 
+## Token System
+
+The design token cascade lives in `src/styles/`:
+
+| File | Purpose |
+|---|---|
+| `base/neutral-palette.css` | Primitive palette — neutrals, red, amber, green, blue. Never referenced by components directly. |
+| `base/semantic-light.css` | Semantic tokens for light mode — `--color-text-primary`, `--color-bg-brand-solid`, etc. |
+| `base/semantic-dark.css` | Dark mode overrides. Applied via `.dark-mode` class on `<html>`. |
+| `base/untitled-ui.css` | Tailwind v4 `@theme` block — typography scale, spacing, radius, shadows, brand ramp (`--color-brand-*`). Also includes the full semantic token set duplicated as `@theme` vars and dark-mode inversions. |
+| `globals.css` | Entry point — imports all of the above in order. |
+
+**Rule: components use semantic tokens (`var(--color-text-primary)`) — never primitive palette values (`var(--color-neutral-900)`) directly.** This ensures dark mode and tenant theming work automatically.
+
+---
+
 ## What's Exported
 
 ```ts
-// Components
-export { HelloWorld } from './components/HelloWorld/HelloWorld';
+// Primitives (Untitled UI Pro components, React Aria-backed)
+export { Alert } from './primitives/alert';
+export { Avatar } from './primitives/avatar';
+export { Badge } from './primitives/badge';
+export { Button } from './primitives/button';
+export { Checkbox } from './primitives/checkbox';
+export { Dropdown } from './primitives/dropdown';
+export { FeaturedIcon } from './primitives/featured-icon';
+export { RadioGroup } from './primitives/radio-group';
+export { TextField } from './primitives/text-field';
+export { Toggle } from './primitives/toggle';
+export { Tooltip } from './primitives/tooltip';
 
-// Page layouts — overrideable per variant (see components/README.md)
-export { PageLayout, StandardPageLayout, CenteredPageLayout, FullBleedPageLayout } from './components/Layout/PageLayout';
-export type { PageLayoutProps, PageLayoutVariant } from './components/Layout/PageLayout';
+// Shell patterns (compose primitives into full UI regions)
+export { Sidebar } from './patterns/sidebar';
+export { HeaderBar } from './patterns/header-bar';
+export { LandingPage } from './patterns/landing-page';
+export { PageLayout } from './patterns/page-layout';
+export { ErrorBoundary, GuestErrorBoundary } from './patterns/error-boundary';
+export { NotFoundPage } from './patterns/not-found';
 
-// Shell-frame chrome primitives (presentational; composed by @riai/canvas-shell)
-export { HeaderBar, LogoImage, ThemeToggleButton, NotificationBell, Avatar, SupportIcon, HeroBackground } from './components/shell-frame/…';
-
-// Icon library — inline SVG icons (currentColor) ported from RIAI web
+// Icon library — @untitledui/icons re-exported for consumer convenience
 export * from './icons';
-
-// Asset helpers (public-folder URLs with BASE_URL handling)
-export { img, getAssetUrl, getRouteUrl } from './assets';
-
-// Theme — tenant-aware ThemeProvider (imports styles.css → RIAI tokens + base reset)
-export { ThemeProvider, useTheme, getThemeByTenant, defaultTheme, reinventionTheme, accentureTheme } from './theme';
-export type { ThemeMode, TenantId, ThemeConfig, UiThemeContextValue } from './theme';
-
-// Toasts — shell-wide notification stack (wired by CanvasProvider; call from any plugin/page)
-export { ToastProvider, useToast } from './toast/ToastProvider';
-export type { ToastApi, ToastType, Toast } from './toast/ToastProvider';
 
 // Component override registry
 export { componentOverrideRegistry } from './overrides/services/ComponentOverrideRegistry';
 ```
 
-See [`packages/ui/src/components/README.md`](../../packages/ui/src/components/README.md)
-for the component folder map (`shell-frame/` chrome vs `Layout/` page styles) and the
-override mechanisms.
-
 > Note: `@riai/canvas-ui` exports its **source** (`exports: "./src/index.ts"`), consistent
 > with `@riai/canvas-shell` and `@riai/canvas-contracts` — so consumer apps that resolve it via
 > Vite aliases get types that always match the running source (no stale built `dist`).
-
----
-
-## ThemeProvider
-
-The tenant-aware `ThemeProvider` (ported from the real RIAI shell) applies the RIAI
-design tokens as CSS custom properties on `<html>` and manages light/dark + tenant
-themes. It wraps the whole app.
-
-```tsx
-import { ThemeProvider } from '@riai/canvas-ui';
-
-<ThemeProvider initialTenant="default" initialMode="light">
-  <App />
-</ThemeProvider>
-```
-
-It sets **both** the `.light`/`.dark` class and the `data-theme` attribute on `<html>`,
-and merges the active theme's `darkColors` over `colors` at runtime. The canonical
-tokens are the full RIAI set in `@riai/canvas-ui/src/styles.css` (`--color-*`, `--font-*`,
-`--spacing-*`, `--size-*`, `--radius-*`); e.g. `--color-primary: #46afb8` (teal).
-A small set of legacy `--riai-*` aliases remain for back-compat.
-
-### `useTheme()`
-
-```tsx
-import { useTheme } from '@riai/canvas-ui';
-
-const { mode, setMode, currentTheme, tenantId, setTheme } = useTheme();
-```
-
-| Property | Type | Description |
-|---|---|---|
-| `mode` | `'light' \| 'dark'` | Current mode |
-| `setMode(mode)` | `(mode: ThemeMode) => void` | Set light/dark |
-| `tenantId` | `TenantId` | Active tenant (`'default'` / `'reinvention'` / `'accenture'` / …) |
-| `setTheme(tenantId)` | `(id: TenantId) => void` | Switch tenant theme |
-| `currentTheme` | `ThemeConfig` | The resolved theme object |
-
-> Legacy aliases `themeMode` / `setThemeMode` / `toggleTheme` still work during the
-> migration. Preferences persist to `localStorage` under `app-theme-mode` and
-> `app-tenant-id`.
-
----
-
-## Components
-
-### `HelloWorld`
-
-A skeleton component demonstrating the component override pattern. In a real application this would be your design system primitives — `Button`, `Card`, `Table`, etc.
-
-```tsx
-import { HelloWorld } from '@riai/canvas-ui';
-
-<HelloWorld message="Custom message" accentColor="#46afb8" />
-```
-
-| Prop | Type | Default | Description |
-|---|---|---|---|
-| `message` | `string` | `'Hello from @riai/canvas-ui'` | Text to display |
-| `accentColor` | `string` | `var(--color-primary)` | Override the accent colour |
-
-The component checks `ComponentOverrideRegistry` first — if a plugin has registered an override for `'HelloWorld'`, that version is rendered instead.
 
 ---
 
@@ -177,22 +128,74 @@ See [design-language.md](../design-language.md) for the full picture of how over
 
 ## Adding Components to `@riai/canvas-ui`
 
-When adding a new shared component:
+All new primitives must come from the [Figma design source](#figma-to-code-workflow) — don't invent component APIs from scratch. Follow the structure below, then wire up Code Connect when the component is stable.
 
-1. Create `packages/ui/src/components/MyComponent/MyComponent.tsx`
-2. Export it from `packages/ui/src/index.ts`
-3. Add override support if the component should be replaceable by plugins:
+### Folder structure
 
-```tsx
-import { componentOverrideRegistry } from '../../overrides/services/ComponentOverrideRegistry';
-
-export const MyComponent: React.FC<MyProps> = (props) => {
-  const Override = componentOverrideRegistry.resolve<MyProps>('MyComponent');
-  if (Override) return <Override {...props} />;
-
-  // default implementation
-  return <div>...</div>;
-};
+```
+packages/ui/src/primitives/<component-name>/
+├── <component-name>.tsx        # implementation
+├── <component-name>.stories.tsx  # Storybook story (required — ships in same PR)
+├── <component-name>.test.tsx   # vitest test (required — ships in same PR)
+└── index.ts                    # re-exports
 ```
 
+### Implementation checklist
+
+1. **Design context first.** Pull the component from Figma using `get_design_context` (see [Figma-to-code workflow](#figma-to-code-workflow)) before writing any code.
+2. **React Aria for interactive components.** Use `react-aria-components` as the accessibility layer. The scaffold for most primitives looks like:
+
+```tsx
+import { SomeAriaComponent } from 'react-aria-components';
+
+export function MyComponent({ variant = 'primary', size = 'md', ...props }: MyComponentProps) {
+  return <SomeAriaComponent {...props} className={`ui-mycomponent ui-mycomponent--${variant}`} />;
+}
+```
+
+3. **Semantic tokens only.** Use `var(--color-text-primary)`, `var(--color-bg-brand-solid)`, etc. Never hardcode hex values or reference primitive palette vars directly.
+4. **Icons from `@untitledui/icons`.** Import named icons: `import { CheckCircle } from '@untitledui/icons'`. Do not inline raw SVG.
+5. **Export from `src/index.ts`** and add a `// TODO(figma-code-connect)` stub (see existing primitives for the format).
+6. **Ship a Storybook story and a vitest test in the same PR** — this is enforced at review.
+
 **Do not import from `@riai/canvas-shell` or `@riai/canvas-contracts` inside this package.** If a component needs auth or routing, it should receive those values as props.
+
+---
+
+## Figma-to-Code Workflow
+
+The design source is the [Re.AI design-system-sandbox Figma file](https://www.figma.com/design/YedwqNMLAzgFqbJvQRYhNU/Re.AI-design-system-sandbox). The design team uses the **Re.AI UUI – PRO VARIABLES (v8.0)** library (a customised Untitled UI Pro). Token names in that library map directly to the CSS vars in this package.
+
+### Using Claude Code with the Figma MCP
+
+The Figma MCP is available in Claude Code when you open this repo. The workflow for migrating a Figma component to code:
+
+1. **Find the component in Figma.** Right-click the component → *Copy link to selection*. You'll get a URL like:
+   `https://www.figma.com/design/YedwqNMLAzgFqbJvQRYhNU/...?node-id=123-456`
+
+2. **Pull design context in Claude Code:**
+   ```
+   Get the design context for this Figma node: <paste URL>
+   Then implement it as a new @riai/canvas-ui primitive.
+   ```
+   Claude will call `get_design_context`, receive the generated code + a screenshot, match token names to the existing CSS vars, and scaffold the component using the patterns already in `src/primitives/`.
+
+3. **Review the scaffold.** Check:
+   - Token names resolved correctly (they should — the naming is aligned)
+   - Icons are from `@untitledui/icons` (the generated code may reference Figma image assets — swap these for named icon imports)
+   - Props match the Figma component's variants (size, color, state)
+
+4. **Wire Code Connect** once the component is stable. Each primitive has a `// TODO(figma-code-connect)` comment with the Figma component name and file key. When ready:
+   ```bash
+   pnpm add -D @figma/code-connect
+   npx figma connect create <figma-url>
+   ```
+   This creates a `<Component>.figma.tsx` file alongside the component. Fill in the prop mappings, then run `npx figma connect publish` to push to Figma.
+
+### Known gaps to watch for
+
+| Gap | What to do |
+|---|---|
+| **Icons** | Figma uses Fluent System Icons; code uses `@untitledui/icons`. When `get_design_context` outputs image URLs for icons, manually substitute the nearest `@untitledui/icons` equivalent. A formal icon alignment spec is planned — see the issue tracker. |
+| **Figma-only components** | `Tag`, `Horizontal tabs`, `Card` (generic), and chat components exist in Figma but not yet in code. Scaffold these as net-new primitives when assigned. |
+| **Figma name ≠ code name** | `Input field` in Figma = `TextField` in code. `Dropdown menu` = `Dropdown`. `Buttons/Button` = `Button`. Use the Figma name in Code Connect mappings; keep the code name as-is. |

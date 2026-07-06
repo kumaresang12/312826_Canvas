@@ -1000,7 +1000,13 @@ export interface ListTemplateApproverWorklistTasksParams {
   source_types?: string[];
   types?: string[];
   statuses?: string[];
-  sort_by?: "template_name" | "source_type" | "type" | "created_by" | "created_on" | "status";
+  sort_by?:
+    | "template_name"
+    | "source_type"
+    | "type"
+    | "created_by"
+    | "created_on"
+    | "status";
   sort_order?: "asc" | "desc";
 }
 
@@ -4816,10 +4822,10 @@ export function useGetJourneyVersion() {
 }
 
 // ============================================================================
-// VISUALIZATION API (step_uuid â†’ GET /v1/visualization/{step_id})
+// VISUALIZATION API (step_uuid → GET /v1/journeys/{journey_id}/visualization/{step_id})
 // ============================================================================
 
-/** Response shape from GET /v1/visualization/{step_id} - single visualization object */
+/** Response shape from GET /v1/journeys/{journey_id}/visualization/{step_id} - single visualization object */
 export interface VisualizationApiResponse {
   visualization_id: string;
   message_id?: string | null;
@@ -4863,127 +4869,23 @@ export interface VisualizationEditPermissionResponse {
   }> | null;
 }
 
-/** Wrapper response from GET /v1/visualization/{step_id} - list of visualizations (one per type) */
-interface VisualizationListApiResponse {
+/** Wrapper response from GET /v1/journeys/{journey_id}/visualization/{step_id} - list of visualizations (one per type) */
+export interface VisualizationListApiResponse {
   visualizations: VisualizationApiResponse[];
 }
 
 /**
- * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
+ * Fetch the markdown visualization for a step.
+ * GET /v1/journeys/{journey_id}/visualization/{step_id}
  *
- * The backend endpoint returns a wrapper response containing the latest visualization
- * for each type (html, markdown, etc.) for the given step_id.
- * This hook extracts and returns only the requested visualization type from the list.
- *
- * Authorization: The step_id must belong to the authenticated user's tenant
- * (enforced on the backend via ConversationHistory join).
- *
- * Use this when the stream emit contains step_uuid; the returned visualization
- * may include journey_id to load the full journey context if needed.
- *
- */
-function selectVisualizationFromResponse(
-  data: VisualizationApiResponse | VisualizationListApiResponse,
-  preferredType: string,
-): VisualizationApiResponse {
-  const normalizedPreferredType = preferredType
-    .trim()
-    .toLowerCase()
-    .replace(/_/g, "-");
-  if ("visualizations" in data && Array.isArray(data.visualizations)) {
-    const preferred = data.visualizations.find(
-      (item) =>
-        item?.visualization_type?.trim().toLowerCase().replace(/_/g, "-") ===
-        normalizedPreferredType,
-    );
-
-    if (preferred) {
-      return preferred;
-    }
-
-    if (normalizedPreferredType === "source-code") {
-      const fallback = data.visualizations.find((item) => {
-        const type = item?.visualization_type
-          ?.trim()
-          .toLowerCase()
-          .replace(/_/g, "-");
-        return type === "app-url" || type === "markdown" || type === "html";
-      });
-
-      if (fallback) {
-        return fallback;
-      }
-    }
-
-    throw new Error(`No ${preferredType} visualization found in response`);
-  }
-
-  return data as VisualizationApiResponse;
-}
-
-export function useGetVisualizationByStepId(preferredType: string = "html") {
-  const { user } = useAuth();
-
-  return useCallback(
-    async (stepId: string): Promise<VisualizationApiResponse> => {
-      const token = getAccessToken();
-      if (!token || !user) {
-        // BFF auth: backend validates cookie-backed session.
-      }
-
-      const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
-
-      const data = (await response.json()) as
-        | VisualizationApiResponse
-        | VisualizationListApiResponse;
-
-      return selectVisualizationFromResponse(data, preferredType);
-    },
-    [preferredType, user],
-  );
-}
-
-/**
- * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
- *
- * The backend endpoint returns a wrapper response containing the latest visualization
- * for each type (html, markdown, etc.) for the given step_id.
- * This hook extracts and returns only the Markdown visualization from the list.
- *
- * Authorization: The step_id must belong to the authenticated user's tenant
- * (enforced on the backend via ConversationHistory join).
- *
- * Use this when the stream emit contains step_uuid; the returned visualization
- * may include journey_id to load the full journey context if needed.
- *
+ * Authorization: enforced on the backend — caller must be the journey owner or an
+ * accepted collaborator for the step.
  */
 export function useGetMarkdownVisualizationByStepId() {
-  const { user } = useAuth();
-
   return useCallback(
-    async (stepId: string): Promise<VisualizationApiResponse> => {
+    async (stepId: string, journeyId: string): Promise<VisualizationApiResponse> => {
       const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
@@ -5024,21 +4926,23 @@ export function useGetMarkdownVisualizationByStepId() {
       // Fallback for legacy single-object response (backward compatibility)
       return data as VisualizationApiResponse;
     },
-    [user],
+    [],
   );
 }
 
 /**
  * Fetch ALL visualization types for a step in one call.
+ * GET /v1/journeys/{journey_id}/visualization/{step_id}
+ *
  * Returns the raw VisualizationListApiResponse so callers can check which
  * visualization types are present (e.g. both "markdown" and "source-code"
  * for reverse-engineering steps).
  */
 export function useGetAllVisualizationsByStepId() {
   return useCallback(
-    async (stepId: string): Promise<VisualizationListApiResponse> => {
+    async (stepId: string, journeyId: string): Promise<VisualizationListApiResponse> => {
       const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
@@ -5400,7 +5304,9 @@ export async function getJourneyTemplateDetails(
   );
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const message =
       typeof body?.detail === "string"
         ? body.detail
@@ -5665,7 +5571,11 @@ export class DuplicateJourneyTemplateError extends Error {
   existingTemplateName: string;
   existingTemplateId?: string;
 
-  constructor(existingTemplateName: string, message?: string, existingTemplateId?: string) {
+  constructor(
+    existingTemplateName: string,
+    message?: string,
+    existingTemplateId?: string,
+  ) {
     super(message ?? "A template for this journey already exists.");
     this.name = "DuplicateJourneyTemplateError";
     this.existingTemplateName = existingTemplateName;
@@ -5678,9 +5588,10 @@ export async function saveJourneyTemplate(
   templateStatus?: string,
   currTemplateId?: string,
 ): Promise<SaveJourneyTemplateResponse> {
-  const apiUrl = templateStatus?.toLowerCase() === "rejected"
-    ? `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`
-    : `${API_BASE_URL}/v1/journeys/save/template`;
+  const apiUrl =
+    templateStatus?.toLowerCase() === "rejected"
+      ? `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`
+      : `${API_BASE_URL}/v1/journeys/save/template`;
   const response = await authFetch(apiUrl, {
     method: "POST",
     headers: {
@@ -5704,7 +5615,13 @@ export async function saveJourneyTemplate(
     if (typeof detail === "string") {
       message = detail;
     } else if (Array.isArray(detail)) {
-      message = detail.map((d) => (typeof d === "object" && d !== null && "msg" in d ? String((d as Record<string, unknown>).msg) : String(d))).join("; ");
+      message = detail
+        .map((d) =>
+          typeof d === "object" && d !== null && "msg" in d
+            ? String((d as Record<string, unknown>).msg)
+            : String(d),
+        )
+        .join("; ");
     } else if (detail && typeof detail === "object") {
       const detailObject = detail as Record<string, unknown>;
       if (typeof detailObject.message === "string") {
@@ -5721,12 +5638,80 @@ export async function saveJourneyTemplate(
     if (duplicateTemplateName) {
       throw new DuplicateJourneyTemplateError(
         duplicateTemplateName,
-        message || `Template \"${duplicateTemplateName}\" already exists for this journey.`,
+        message ||
+          `Template \"${duplicateTemplateName}\" already exists for this journey.`,
         duplicateTemplateId ?? undefined,
       );
     }
 
-    throw new Error(message || `Failed to publish template (HTTP ${response.status})`);
+    throw new Error(
+      message || `Failed to publish template (HTTP ${response.status})`,
+    );
+  }
+
+  return responseBody as unknown as SaveJourneyTemplateResponse;
+}
+
+export async function republishJourneyTemplate(
+  currTemplateId: string,
+): Promise<SaveJourneyTemplateResponse> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+    },
+  );
+
+  const responseBody = (await response.json().catch(() => null)) as {
+    template_id?: string;
+    detail?: unknown;
+  } | null;
+
+  if (!response.ok) {
+    const detail = responseBody?.detail;
+    let message: string | null = null;
+    let duplicateTemplateName: string | null = null;
+    let duplicateTemplateId: string | null = null;
+
+    if (typeof detail === "string") {
+      message = detail;
+    } else if (Array.isArray(detail)) {
+      message = detail
+        .map((d) =>
+          typeof d === "object" && d !== null && "msg" in d
+            ? String((d as Record<string, unknown>).msg)
+            : String(d),
+        )
+        .join("; ");
+    } else if (detail && typeof detail === "object") {
+      const detailObject = detail as Record<string, unknown>;
+      if (typeof detailObject.message === "string") {
+        message = detailObject.message;
+      }
+      if (typeof detailObject.existing_template_name === "string") {
+        duplicateTemplateName = detailObject.existing_template_name;
+      }
+      if (typeof detailObject.existing_template_id === "string") {
+        duplicateTemplateId = detailObject.existing_template_id;
+      }
+    }
+
+    if (duplicateTemplateName) {
+      throw new DuplicateJourneyTemplateError(
+        duplicateTemplateName,
+        message ||
+          `Template \"${duplicateTemplateName}\" already exists for this journey.`,
+        duplicateTemplateId ?? undefined,
+      );
+    }
+
+    throw new Error(
+      message || `Failed to publish template (HTTP ${response.status})`,
+    );
   }
 
   return responseBody as unknown as SaveJourneyTemplateResponse;
@@ -5753,12 +5738,15 @@ export async function cancelTemplateReview(templateId: string): Promise<void> {
 export function useCancelTemplateReview() {
   const { user } = useAuth();
 
-  return useCallback(async (templateId: string): Promise<void> => {
-    if (!user) {
-      // BFF auth: backend validates cookie-backed session.
-    }
-    return cancelTemplateReview(templateId);
-  }, [user]);
+  return useCallback(
+    async (templateId: string): Promise<void> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return cancelTemplateReview(templateId);
+    },
+    [user],
+  );
 }
 
 export interface DisableJourneyTemplateRequest {
@@ -5782,7 +5770,9 @@ export async function disableJourneyTemplate(
   );
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const message =
       typeof body?.detail === "string"
         ? body.detail
@@ -5797,7 +5787,10 @@ export function useDisableJourneyTemplate() {
   const { user } = useAuth();
 
   return useCallback(
-    async (templateId: string, payload: DisableJourneyTemplateRequest): Promise<ApproveJourneyTemplateResponse> => {
+    async (
+      templateId: string,
+      payload: DisableJourneyTemplateRequest,
+    ): Promise<ApproveJourneyTemplateResponse> => {
       if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }
@@ -5829,7 +5822,9 @@ export async function publishTemplateForReview(
   );
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const message =
       typeof body?.detail === "string"
         ? body.detail
@@ -5886,7 +5881,9 @@ export async function approveJourneyTemplate(
   );
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const message =
       typeof body?.detail === "string"
         ? body.detail
@@ -5918,7 +5915,9 @@ export async function denyJourneyTemplate(
   );
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
     const message =
       typeof body?.detail === "string"
         ? body.detail
@@ -5933,7 +5932,10 @@ export function useDenyJourneyTemplate() {
   const { user } = useAuth();
 
   return useCallback(
-    async (templateId: string, payload: DenyJourneyTemplateRequest): Promise<ApproveJourneyTemplateResponse> => {
+    async (
+      templateId: string,
+      payload: DenyJourneyTemplateRequest,
+    ): Promise<ApproveJourneyTemplateResponse> => {
       if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }

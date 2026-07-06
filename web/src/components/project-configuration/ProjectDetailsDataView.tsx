@@ -463,7 +463,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
       useCanvasSessionStore.getState().setChatId(chatId);
 
-      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: {
           sessionId: chatId,
           projectId,

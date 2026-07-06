@@ -31,6 +31,8 @@ import {
   type WorklistTaskItem,
 } from '../api/session-api';
 import noActivityLogIcon from '../icons/No_activity_log.svg';
+import { ROUTE_PATHS } from '../router/paths';
+import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useNotificationStore } from '../stores/notificationStore';
 
@@ -1091,7 +1093,7 @@ export default function WorklistView() {
       }
      
       // 3) Navigate to playground with new chat id
-      navigate(`/playground/${chatId}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: {
           sessionId: chatId,
           journey_ids: item.journey_ids ? [item.journey_ids] : [],
