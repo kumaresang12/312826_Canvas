@@ -31,6 +31,7 @@ from app.models.journey import (
     TemplateDisableRequest,
     TemplatePublishForReviewRequest,
     TemplateAdminActionResponse,
+    TemplateRequestRemovalRequest,
 )
 from app.core.config import settings
 
@@ -1730,19 +1731,28 @@ async def api_disable_template(
 @router.post("/template/{template_id}/request-removal", response_model=dict)
 async def api_request_removal(
     template_id: UUID,
+    request: TemplateRequestRemovalRequest | None = None,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Creator requests removal of a published template (published → pending_removal).
 
     Only the template creator can call this.
+    Optional body: ``{ "comment": "..." }`` — stored as creator_comments.
     """
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        logger.info(
+            "request-removal: template=%s request=%s comment=%r",
+            template_id,
+            request,
+            request.comment if request else None,
+        )
         result = request_removal(
             template_id=str(template_id),
             caller_id=str(user_id),
             caller_name=actor_name,
             tenant_id=tenant_id,
+            comment=request.comment if request else None,
             access_token=credentials.credentials if credentials else None,
         )
         emit_audit_event(

@@ -21,7 +21,16 @@ export type NotificationType =
   | 'delivery_blocker'
   | 'mention_or_collaboration'
   | 'collaboration_invited'
-  | 'tool_completed';
+  | 'tool_completed'
+  | 'template_approval_requested'
+  | 'template_submitted'
+  | 'template_approved'
+  | 'template_rejected'
+  | 'template_disabled'
+  | 'template_removal_requested'
+  | 'template_removal_submitted'
+  | 'template_removal_denied'
+  | 'template_reenabled';
 
 /** Priority for display and sorting */
 export type NotificationPriority = 'High' | 'Medium' | 'Low';

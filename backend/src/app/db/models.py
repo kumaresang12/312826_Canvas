@@ -1077,7 +1077,7 @@ class JourneyTemplate(SQLModel, table=True):
 
     template_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
     template_name: str = Field(
-        sa_column=Column(Text, max_length=255, nullable=False, server_default=text("''::text"))
+        sa_column=Column(Text, nullable=False, server_default=text("''::text"))
     )
     template_description: str = Field(
         sa_column=Column(Text, nullable=False, server_default=text("''::text"))
@@ -1150,6 +1150,10 @@ class JourneyTemplate(SQLModel, table=True):
         sa_column=Column(String(255), nullable=True),
     )
     approver_comments: Optional[str] = Field(
+        default=None,
+        sa_column=Column(Text, nullable=True),
+    )
+    creator_comments: Optional[str] = Field(
         default=None,
         sa_column=Column(Text, nullable=True),
     )

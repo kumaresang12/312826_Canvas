@@ -5985,10 +5985,14 @@ export async function discardTemplate(templateId: string): Promise<void> {
   }
 }
 
-export async function requestTemplateRemoval(templateId: string): Promise<void> {
+export async function requestTemplateRemoval(templateId: string, comment?: string): Promise<void> {
   const response = await authFetch(
     `${API_BASE_URL}/v1/journeys/template/${templateId}/request-removal`,
-    { method: "POST", headers: { Accept: "application/json" } },
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(comment ? { comment } : {}),
+    },
   );
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {

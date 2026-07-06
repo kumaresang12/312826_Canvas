@@ -355,6 +355,11 @@ export function useNotificationRealtime() {
             return;
           }
           mergeNotification(mapRealtimeNotification(payload.data));
+          // Sync unread count with server after merging — keeps bell count accurate
+          // (same as runBackfill does on connect, for consistency across the app)
+          useNotificationStore.getState().refreshUnreadCount().catch((err) => {
+            console.warn('Failed to refresh unread count after new notification', err);
+          });
         } catch (err) {
           console.error('Failed to parse notification websocket payload', err);
         }

@@ -2,9 +2,12 @@
 
 import json
 import logging
+import threading
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
+
+import requests
 
 from sqlalchemy import desc, func, or_, update
 from sqlmodel import Session, select
@@ -2032,7 +2035,11 @@ def _get_journey_id_for_chat(chat_id: UUID) -> UUID | None:
 
 
 def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> None:
-    """Persist *new_journey_id* onto the JourneyTemplate row identified by *template_id*."""
+    """Persist *new_journey_id* onto the JourneyTemplate row identified by *template_id*.
+
+    Also creates a JourneyVersion snapshot and sets pending_journey_version_id
+    on the template so the approver can see exactly what was submitted.
+    """
     try:
         template_uuid = UUID(template_id)
     except (ValueError, AttributeError):
@@ -2054,13 +2061,50 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
                     template_id,
                 )
                 return
+
             tmpl.new_journey_id = new_journey_id
             session.add(tmpl)
+            session.flush()
+
+            # Fetch the draft created for the new journey
+            draft = session.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == new_journey_id)
+                .order_by(JourneyDraft.updated_at.desc())
+                .limit(1)
+            ).first()
+
+            if draft is not None:
+                now = datetime.now(timezone.utc)
+                journey_tenant_id = session.exec(
+                    select(Journey.tenant_id).where(Journey.journey_id == new_journey_id)
+                ).first()
+                journey_version = JourneyVersion(
+                    journey_id=new_journey_id,
+                    draft_id=draft.draft_id,
+                    version_number=1,
+                    snapshot_json=draft.flow_json or {},
+                    tenant_id=journey_tenant_id,
+                    created_by=tmpl.creator_id,
+                    created_at=now,
+                )
+                session.add(journey_version)
+                session.flush()
+
+                tmpl.pending_journey_version_id = journey_version.journey_version_id
+                session.add(tmpl)
+            else:
+                logger.warning(
+                    "No draft found for new_journey_id=%s; skipping journey_version creation",
+                    new_journey_id,
+                )
+
             session.commit()
             logger.info(
-                "Updated JourneyTemplate %s new_journey_id=%s",
+                "Updated JourneyTemplate %s new_journey_id=%s pending_journey_version_id=%s",
                 template_id,
                 new_journey_id,
+                tmpl.pending_journey_version_id,
             )
     except Exception:
         logger.exception(
@@ -2108,6 +2152,9 @@ def _link_chat_to_journey(chat_id: UUID, journey_id: UUID) -> None:
                 chat_id=chat_id,
                 journey_id=journey_id,
                 user_id=chat_session.user_id,
+                project_id=chat_session.project_id,
+                tenant_id=chat_session.tenant_id,
+                status="LINKED",
                 created_at=datetime.now(timezone.utc),
             )
             session.add(link)
@@ -2120,19 +2167,16 @@ def _link_chat_to_journey(chat_id: UUID, journey_id: UUID) -> None:
 def _update_worklist_task_chat_id(task_id: str, chat_id: str) -> None:
     """Directly update worklist_task.chat_id without requiring assignee auth check."""
     try:
-        from app.db.engine import get_connection
-        from psycopg.rows import dict_row
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                UPDATE worklist_task
-                SET chat_id = %s, updated_at = NOW()
-                WHERE task_id = %s AND is_deleted = FALSE
-                """,
-                [chat_id, task_id],
+        from app.db.models import WorklistTask
+        from uuid import UUID as _UUID
+        with Session(engine) as session:
+            session.exec(
+                update(WorklistTask)
+                .where(WorklistTask.task_id == _UUID(task_id))
+                .where(WorklistTask.is_deleted == False)
+                .values(chat_id=chat_id)
             )
-        conn.commit()
+            session.commit()
         logger.info("Updated worklist task %s chat_id=%s", task_id, chat_id)
     except Exception:
         logger.exception("Failed to update worklist task %s chat_id", task_id)
@@ -2730,6 +2774,7 @@ def get_journey_template_for_user(
                     "approver_comments": template.approver_comments,
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
+                    "em_template_id": template.em_template_id,
                     "chat_id": journey_chat_map.get(str(template.new_journey_id))
                     if template.new_journey_id
                     else None,
@@ -3205,6 +3250,16 @@ def discard_template(
                     details={"current_status": tmpl.status},
                 )
 
+            # Hard-delete the pending journey version snapshot if one exists
+            if tmpl.pending_journey_version_id is not None:
+                version = session.exec(
+                    select(JourneyVersion).where(
+                        JourneyVersion.journey_version_id == tmpl.pending_journey_version_id
+                    )
+                ).first()
+                if version is not None:
+                    session.delete(version)
+
             session.delete(tmpl)
             session.commit()
 
@@ -3228,6 +3283,58 @@ def discard_template(
     except Exception:
         logger.exception(
             "Failed to soft-delete worklist tasks on discard for template %s", template_id
+        )
+
+
+def _stream_em_indexing_status(stream_url: str, template_id: str) -> None:
+    """Monitor EM SSE stream for indexing completion (non-blocking, runs in background)."""
+    try:
+        headers = {
+            "Accept": "text/event-stream",
+        }
+        
+        with requests.get(stream_url, headers=headers, stream=True, timeout=320) as response:
+            response.raise_for_status()
+            
+            for line in response.iter_lines():
+                if not line:
+                    continue
+                
+                line = line.decode("utf-8") if isinstance(line, bytes) else line
+                
+                # Parse SSE format: "event: done" or "event: timeout" or "data: {...}"
+                if line.startswith("event:"):
+                    event = line.split(":", 1)[1].strip()
+                    
+                    if event == "done":
+                        logger.info(
+                            "EM indexing completed: template=%s",
+                            template_id,
+                        )
+                        break
+                    elif event == "timeout":
+                        logger.warning(
+                            "EM indexing timeout: template=%s",
+                            template_id,
+                        )
+                        break
+                
+                elif line.startswith("data:"):
+                    try:
+                        data_str = line.split(":", 1)[1].strip()
+                        data = json.loads(data_str)
+                        status = data.get("indexing_status")
+                        if status:
+                            logger.debug(
+                                "EM indexing status: template=%s status=%s",
+                                template_id, status,
+                            )
+                    except json.JSONDecodeError:
+                        pass
+    
+    except Exception as e:
+        logger.exception(
+            "Error streaming EM status for template %s: %s", template_id, e
         )
 
 
@@ -3316,15 +3423,90 @@ def approve_template(
                 "Failed to close worklist task on approval for template %s", template_id
             )
 
-        # --- EM sync stub (non-fatal) — only relevant when publishing ---
+        # --- EM sync (non-fatal) — publish template to Enterprise Memory ---
         if new_status == "published" and new_journey_id and approved_jv_id:
-            logger.info(
-                "[EM_SYNC_STUB] template=%s approved_jv=%s em_template_id=%s — "
-                "EM sync pending integration (EM-03/EM-05).",
-                template_id,
-                approved_jv_id,
-                em_template_id or "null (first approval)",
-            )
+            try:
+                if settings.em_api_url and settings.em_api_key:
+                    # Build request payload per EM API schema
+                    em_payload = {
+                        "template": {
+                            "template_id": str(template_id),
+                            "template_name": tmpl.template_name,
+                            "template_description": tmpl.template_description,
+                            "execution_payload": tmpl.execution_payload or {},
+                            "role": tmpl.role or [],
+                            "buyer_persona": tmpl.buyer_persona or [],
+                            "industry": tmpl.industry or [],
+                            "tags": tmpl.tags or [],
+                            "visibility": tmpl.visibility,
+                            "status": tmpl.status,
+                            "version": tmpl.version,
+                            "source_journey_id": str(tmpl.source_journey_id) if tmpl.source_journey_id else "",
+                            "is_archived": tmpl.is_archived,
+                            "approved_journey_version_id": str(approved_jv_id) if approved_jv_id else None,
+                            "pending_journey_version_id": None,
+                            "em_template_id": em_template_id or "",
+                        },
+                        "published_by": creator_id,
+                        "changelog": "",
+                    }
+
+                    # POST to EM API
+                    headers = {
+                        "Authorization": f"Bearer {settings.em_api_key}",
+                        "Content-Type": "application/json",
+                    }
+
+                    response = requests.post(
+                        f"{settings.em_api_url}/api/v1/templates/publish",
+                        json=em_payload,
+                        headers=headers,
+                        timeout=30,
+                    )
+                    response.raise_for_status()
+
+                    # Extract response data
+                    em_response = response.json()
+                    returned_em_id = em_response.get("em_template_id")
+                    stream_url = em_response.get("stream_url")
+
+                    # Update em_template_id immediately if this is first publish
+                    if returned_em_id and not em_template_id:
+                        with Session(engine) as session:
+                            tmpl_to_update = session.get(JourneyTemplate, template_id)
+                            if tmpl_to_update:
+                                tmpl_to_update.em_template_id = returned_em_id
+                                session.add(tmpl_to_update)
+                                session.commit()
+
+                    logger.info(
+                        "EM template published: template=%s em_template_id=%s",
+                        template_id,
+                        returned_em_id or em_template_id,
+                    )
+
+                    # Stream SSE status in background thread (non-blocking) if stream_url provided
+                    if stream_url:
+                        stream_thread = threading.Thread(
+                            target=_stream_em_indexing_status,
+                            args=(stream_url, template_id),
+                            daemon=True,
+                        )
+                        stream_thread.start()
+                else:
+                    logger.info(
+                        "EM API not configured (em_api_url or em_api_key missing). "
+                        "Skipping EM sync for template=%s",
+                        template_id,
+                    )
+            except requests.RequestException as e:
+                logger.exception(
+                    "Failed to sync template %s to EM: %s", template_id, e
+                )
+            except Exception as e:
+                logger.exception(
+                    "Unexpected error during EM sync for template %s: %s", template_id, e
+                )
 
         # --- Notify creator (non-fatal) ---
         if creator_id:
@@ -3611,6 +3793,7 @@ def request_removal(
     caller_id: str,
     caller_name: str,
     tenant_id: str,
+    comment: str | None = None,
     access_token: str | None = None,
 ) -> dict:
     """Creator requests removal of a published template (published → pending_removal).
@@ -3638,6 +3821,7 @@ def request_removal(
                 )
 
             tmpl.status = "pending_removal"
+            tmpl.creator_comments = comment or None
             session.add(tmpl)
             session.commit()
             session.refresh(tmpl)

@@ -10,6 +10,7 @@ import {
   LuEllipsisVertical,
   LuEye,
   LuFileText,
+  LuInfo,
   LuList,
   LuSearch,
   LuSlidersHorizontal,
@@ -36,6 +37,7 @@ import { ROUTE_PATHS } from '../router/paths';
 import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import TemplateRemovalDialog from './TemplateRemovalDialog';
+import { useNotificationStore } from '../stores/notificationStore';
 
 const LAZY_LOAD_STEP = 20;
 
@@ -311,6 +313,36 @@ export default function WorklistView() {
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
   const createChatSession = useCreateChatSession();
   const patchWorklistTask = useUpdateWorklistTask();
+  const [hasNewApprovals, setHasNewApprovals] = useState(false);
+  const lastNotificationCountRef = useRef(0);
+
+  // Listen for new approval notifications and show banner
+  useEffect(() => {
+    const isApproverUnread = (n: { status: string; type: string }) =>
+      n.status === 'unread' &&
+      (n.type === 'template_approval_requested' || n.type === 'template_removal_requested');
+
+    // Seed ref with current count so existing notifications don't trigger the banner on mount
+    lastNotificationCountRef.current = useNotificationStore
+      .getState()
+      .notifications.filter(isApproverUnread).length;
+
+    const unsubscribe = useNotificationStore.subscribe((state) => {
+      const count = state.notifications.filter(isApproverUnread).length;
+      if (count > lastNotificationCountRef.current && activeSection === 'approvals') {
+        setHasNewApprovals(true);
+      }
+      lastNotificationCountRef.current = count;
+    });
+    return () => unsubscribe();
+  }, [activeSection]);
+
+  const handleRefreshApprovals = async () => {
+    setHasNewApprovals(false);
+    setCurrentPage(1);
+    setRetryCount((c) => c + 1);
+  };
+
   // Debounce searchQuery → debouncedQuery (3 s); also fired immediately on Enter
   useEffect(() => {
     if (debounceTimerRef.current) {
@@ -553,12 +585,13 @@ export default function WorklistView() {
 
   const openTemplateLibrary = async (item: TemplateApprovalItem) => {
     if (!item.templateId) return;
+    const templateId = item.templateId;
 
     setOpenApprovalMenuId(null);
 
     try {
-      const details = await getJourneyTemplateDetails(item.templateId);
-      const detailsAny = details as Record<string, unknown>;
+      const details = await getJourneyTemplateDetails(templateId);
+      const detailsAny = details as unknown as Record<string, unknown>;
       const normalizedStatus = String(
         detailsAny.status ?? details.template_status ?? item.status ?? ''
       );
@@ -568,7 +601,7 @@ export default function WorklistView() {
           : null;
 
       const templateContext = {
-        templateId: item.templateId,
+        templateId,
         templateName: details.template_name ?? item.templateName,
         templateStatus: getStatusDisplayLabel(normalizedStatus),
         creatorId: details.creator_id ?? null,
@@ -601,8 +634,8 @@ export default function WorklistView() {
       };
 
       const openTemplateInNewTab = (chatId: string) => {
-        const targetPath = `/playground/${chatId}?viewTask=1&templateId=${encodeURIComponent(item.templateId ?? '')}`;
-        const tabName = `worklist-template-${item.templateId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+        const targetPath = `/playground/${chatId}?viewTask=1&templateId=${encodeURIComponent(templateId)}`;
+        const tabName = `worklist-template-${templateId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
         // Persist the template context BEFORE opening the tab. A tab opened via
         // window.open inherits a copy of the opener's sessionStorage, so keying the
@@ -1278,6 +1311,24 @@ export default function WorklistView() {
   return (
     <section className="h-full w-full overflow-auto bg-bg-default px-5 py-5 sm:px-6 lg:px-8">
       <div className="flex w-full min-w-0 flex-col gap-4">
+        {hasNewApprovals && activeSection === 'approvals' && (
+          <div className="flex items-center justify-center">
+            <div className="inline-flex items-center gap-3 rounded-xl border border-[#a8d8d8] bg-[#f0fafa] px-4 py-2.5 shadow-sm">
+              <LuInfo size={16} className="shrink-0 text-[#3ab5b5]" />
+              <span className="text-sm text-text-primary">New tasks available. Refresh to view them</span>
+              <button
+                type="button"
+                onClick={handleRefreshApprovals}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#3ab5b5] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#2e9f9f]"
+                aria-label="Refresh approvals"
+              >
+                <LuRefreshCw size={13} />
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         <header>
           <h1 className="text-[28px] font-normal text-text-primary">My Worklist</h1>
           <p className="text-sm leading-5 text-text-secondary">
