@@ -2,7 +2,15 @@
  * bundle-stats.mjs — writes public/bundle-stats.json (+ dist/) that the Canvas
  * DevPanel's Bundle tab reads. Runs automatically after `pnpm build` via the
  * "postbuild" script. Pure Node, no dependencies.
+ *
+ * Skipped in CI (SKIP_BUNDLE_STATS=1 or CI=true) — the file is dev-only and
+ * must not ship to production or create noisy git diffs in pipelines.
  */
+if (process.env.SKIP_BUNDLE_STATS === '1' || process.env.CI === 'true') {
+  console.log('[bundle-stats] skipped (CI build)');
+  process.exit(0);
+}
+
 import { readdirSync, statSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
 import { join, resolve } from 'path';
 import { gzipSync } from 'zlib';
