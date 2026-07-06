@@ -7,6 +7,8 @@ export interface SessionLocationState {
   chatInitiator?: 'home' | 'new-tab' | 'journey-page';
   projectId?: string;
   project_id?: string | null;
+  /** Single journey ID passed directly by callers that already know the journey at navigation time. */
+  journeyId?: string;
   journey_ids?: string[] | string;
   isViewTask?: boolean;
 }
@@ -15,6 +17,10 @@ export interface SessionLocationState {
 export function journeyIdFromLocationState(
   locationState: SessionLocationState | null | undefined,
 ): string | undefined {
+  // Single journeyId takes priority over the legacy journey_ids array.
+  if (typeof locationState?.journeyId === 'string' && locationState.journeyId.trim().length > 0) {
+    return locationState.journeyId.trim();
+  }
   const ids = locationState?.journey_ids;
   if (Array.isArray(ids)) {
     const first = ids.find(
