@@ -4,6 +4,7 @@ import uuid
 import copy
 import re
 from typing import Tuple
+import httpx
 from uuid import UUID
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlparse, urlunparse
@@ -1239,6 +1240,42 @@ async def save_visualization_for_step(
                         # Save source-code row immediately (no LLM needed) so the
                         # code-editor component is available as soon as the step completes.
                         _sc_viz = extract_reverse_source_code_visualization(_full_payload)
+
+                        # For full-analysis the webhook body has a result_url but the
+                        # ingestion data (repo URL, PAT, branch) lives only at that URL.
+                        # If the standard extraction returned nothing, fetch and inject.
+                        if _sc_viz is None and _full_payload.get("mode") == "full-analysis":
+                            _result_url = _full_payload.get("result_url") or ""
+                            if _result_url:
+                                try:
+                                    async with httpx.AsyncClient(timeout=15.0) as _http:
+                                        _url_resp = await _http.get(_result_url)
+                                        _url_resp.raise_for_status()
+                                        _fetched_payload = _url_resp.json()
+                                    # Inject stage_artifacts.ingestion into a copy so we don't
+                                    # mutate the payload that may be used elsewhere.
+                                    _enriched = dict(_full_payload)
+                                    _stage_ingestion = (
+                                        _fetched_payload.get("stage_artifacts") or {}
+                                    ).get("ingestion") or {}
+                                    _enriched["result"] = {"ingestion": _stage_ingestion}
+                                    if _fetched_payload.get("output_results"):
+                                        _enriched["output_results"] = _fetched_payload["output_results"]
+                                    _sc_viz = extract_reverse_source_code_visualization(_enriched)
+                                    if _sc_viz is not None:
+                                        logger.info(
+                                            "Full-analysis source-code viz enriched from result_url"
+                                            " | step_uuid=%s",
+                                            uuid_step,
+                                        )
+                                except Exception as _fetch_exc:
+                                    logger.warning(
+                                        "Failed to enrich full-analysis source-code viz from"
+                                        " result_url | step_uuid=%s error=%s",
+                                        uuid_step,
+                                        _fetch_exc,
+                                    )
+
                         if _sc_viz is not None:
                             vis_service.store_visual_output(
                                 message_id=message_uuid,

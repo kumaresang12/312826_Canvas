@@ -7,8 +7,10 @@ Authentication: BFF session cookie first, with optional bearer fallback.
 
 import logging
 import json
+from datetime import datetime, timezone
 from typing import Optional
-from uuid import UUID
+from uuid import UUID, uuid4
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session, select, desc
@@ -467,6 +469,94 @@ async def api_can_edit_visualization(
         collaborators=collaborators,
     )
 
+async def _fetch_source_from_result_url(
+    *,
+    result_url: str,
+    full_response: dict,
+) -> dict | None:
+    """Fetch a full-analysis presigned result_url and extract source metadata.
+
+    Returns a source dict with keys: type, branch, repoUrl, patToken.
+    Returns None on failure or when required fields are missing.
+
+    Branch is taken from the second entry in output_results (the git_pr record),
+    preferring the fetched payload over the already-stored full_response fallback.
+    repoUrl and patToken are read from stage_artifacts.ingestion.snapshot.source
+    in the fetched payload.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(result_url)
+            resp.raise_for_status()
+            payload = resp.json()
+    except Exception as exc:
+        logger.warning("Failed to fetch full-analysis result_url: %s", exc)
+        return None
+
+
+    # repoUrl and patToken from stage_artifacts.ingestion.snapshot.source
+    stage_artifacts = payload.get("stage_artifacts") or {}
+    ingestion = stage_artifacts.get("ingestion") or {}
+    snapshot = ingestion.get("snapshot") or {}
+    source_obj = snapshot.get("source") or {}
+    repo_url = source_obj.get("url") or ""
+    pat_token = source_obj.get("token") or source_obj.get("patToken") or ""
+
+    # branch: 2nd object in output_results (git_pr), prefer fetched payload over stored fallback
+    branch = ""
+    output_results = payload.get("output_results") or full_response.get("output_results") or []
+    if isinstance(output_results, list) and len(output_results) >= 2:
+        second = output_results[1]
+        if isinstance(second, dict):
+            branch = second.get("branch") or ""
+
+    return {
+        "branch": branch,
+        "repoUrl": repo_url,
+        "patToken": pat_token,
+    }
+
+
+def _build_source_code_viz_data(source_data: dict) -> dict:
+    """Build data/raw_output pair for a GitHub source-code viz from a cached source dict.
+
+    Used for the GET-time fallback when a full-analysis step completed but the
+    source-code visualization was never saved at webhook time.
+    """
+    # Local import to avoid circular dependencies between api and services layers.
+    from app.services.project_service_new import _encrypt_pat_token  # noqa: PLC0415
+
+    repo_url = (source_data.get("repoUrl") or "").rstrip("/")
+    branch = source_data.get("branch") or ""
+    pat_token = source_data.get("patToken") or ""
+
+    clean_url = repo_url.replace(".git", "")
+    url_parts = [p for p in clean_url.split("/") if p]
+    repo_name = url_parts[-1] if url_parts else ""
+    namespace = url_parts[-2] if len(url_parts) >= 2 else ""
+    repo_id = f"{namespace}/{repo_name}" if namespace else repo_name
+
+    data = {
+        "gitlab_enabled": False,
+        "github_enabled": True,
+        "project_name": repo_name,
+        "github_repo_url": clean_url,
+        "github_branch": branch,
+        "github_namespace": namespace,
+        "github_project_id": repo_id,
+        "github_project_url": f"{clean_url}/tree/{branch}" if branch else clean_url,
+    }
+
+    raw_output: dict = {}
+    if pat_token:
+        try:
+            raw_output["pat_token"] = _encrypt_pat_token(pat_token)
+        except Exception:
+            pass  # Don't hard-fail if the encryption key is not configured
+
+    return {"data": data, "raw_output": raw_output}
+
+
 @router.get("/journeys/{journey_id}/visualization/{step_id}", response_model=VisualizationListResponse)
 async def api_get_visualization(
     journey_id: str,
@@ -564,14 +654,22 @@ async def api_get_visualization(
                 raise HTTPException(status_code=404, detail="Visualizations not found for the given step_id")
         
         visualizations = []
+        # Track whether any source-code row already exists so we know whether the
+        # GET-time fallback needs to create one (for full-analysis records saved before
+        # the save-time fix was deployed).
+        _has_source_code_viz = any(
+            r["visualization"].visualization_type == "source-code" for r in results
+        )
+        _pending_sc_save: dict | None = None  # set inside the loop, consumed after it
+
         for result in results:
             visualization = result["visualization"]
-            
+
             # Validate required fields in visualization
             if not hasattr(visualization, "data") or not isinstance(visualization.data, dict):
                 logger.error("Visualization data missing or invalid for step_id: %s", step_id)
                 continue
-            
+
             # Prepare response — strip sensitive fields from raw_output before returning
             response_data = visualization.model_dump()
             response_data["step_id"] = result.get("step_id")
@@ -579,14 +677,102 @@ async def api_get_visualization(
             raw = response_data.get("raw_output") or {}
             raw.pop("pat_token", None)
             response_data["raw_output"] = raw
+
+            # --- full-analysis: enrich with source metadata from result_url ---
+            # On the first successful fetch the result is written back to raw_output
+            # under "_cached_source" so that subsequent GETs reuse it without hitting
+            # the (soon-to-expire) presigned URL again.
+            full_resp = raw.get("full_response") or {}
+            if full_resp.get("mode") == "full-analysis" and full_resp.get("result_url"):
+                cached = raw.get("_cached_source")
+                if cached:
+                    source_data = cached
+                else:
+                    source_data = await _fetch_source_from_result_url(
+                        result_url=full_resp["result_url"],
+                        full_response=full_resp,
+                    )
+                    if source_data:
+                        try:
+                            updated_raw = dict(visualization.raw_output or {})
+                            updated_raw["_cached_source"] = source_data
+                            visualization.raw_output = updated_raw
+                            db.add(visualization)
+                            db.commit()
+                        except Exception as cache_exc:
+                            logger.warning(
+                                "Failed to persist cached source for visualization %s: %s",
+                                visualization.visualization_id,
+                                cache_exc,
+                            )
+                response_data["source"] = source_data
+                response_data["patToken"] = (source_data or {}).get("patToken") or None
+
+                # Remember the data needed for the GET-time fallback (first hit only).
+                if (
+                    source_data
+                    and source_data.get("repoUrl")
+                    and not _has_source_code_viz
+                    and _pending_sc_save is None
+                ):
+                    _pending_sc_save = {
+                        "source_data": source_data,
+                        "message_id": visualization.message_id,
+                    }
+
             visualizations.append(VisualizationResponse.model_validate(response_data))
-        
+
+        # ── GET-time fallback: persist source-code viz if none exists ──────────────
+        # Full-analysis records saved before the save-time fix won't have a
+        # source-code row.  When we successfully resolved the source metadata above,
+        # create one now so the "Go to Editor" button works on the very next render.
+        if _pending_sc_save:
+            try:
+                _sc_built = _build_source_code_viz_data(_pending_sc_save["source_data"])
+                service.store_visual_output(
+                    step_id=step_uuid,
+                    journey_id=journey_uuid,
+                    message_id=_pending_sc_save["message_id"],
+                    visualization_output=_sc_built["data"],
+                    raw_output=_sc_built["raw_output"],
+                    visualization_type="source-code",
+                )
+                logger.info(
+                    "GET-time fallback: source-code viz saved for full-analysis | step=%s",
+                    step_uuid,
+                )
+                # Append a synthetic response row so the client sees it immediately
+                # (without needing a second round-trip to the DB).
+                visualizations.append(
+                    VisualizationResponse(
+                        visualization_id=uuid4(),
+                        message_id=_pending_sc_save["message_id"],
+                        journey_id=journey_uuid,
+                        step_id=step_uuid,
+                        doc_id=f"visualization:{step_uuid}",
+                        visualization_type="source-code",
+                        version=0,
+                        edited_by=None,
+                        data=_sc_built["data"],
+                        raw_output={},  # pat_token stripped from response
+                        created_at=datetime.now(timezone.utc),
+                        source=None,
+                        patToken=None,
+                    )
+                )
+            except Exception as _sc_save_exc:
+                logger.warning(
+                    "GET-time fallback: failed to save source-code viz for step %s: %s",
+                    step_uuid,
+                    _sc_save_exc,
+                )
+
         if not visualizations:
             raise HTTPException(
-                status_code=500, 
+                status_code=500,
                 detail="Visualizations found but data validation failed"
             )
-        
+
         return VisualizationListResponse(visualizations=visualizations)
     except HTTPException:
         raise

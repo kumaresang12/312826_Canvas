@@ -18,6 +18,8 @@ class VisualizationResponse(BaseModel):
     raw_output: Dict
     created_at: datetime
     ih_response: Optional[Dict] = None
+    source: Optional[Dict] = None
+    patToken: Optional[str] = None
 
 class VisualizationListResponse(BaseModel):
     """Response model for list of visualizations (e.g., HTML and Markdown for same step)."""
