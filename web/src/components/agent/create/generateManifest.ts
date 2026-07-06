@@ -1,5 +1,5 @@
 import type { AgentCreationState } from "./types";
-import type { AgentStatusResponse } from "../../api/agent-api";
+import type { AgentStatusResponse } from "@/api/agent-api";
 
 export function generateManifest(
   state: AgentCreationState,

@@ -13,10 +13,17 @@ const AuthCallback = lazy(() =>
   }))
 );
 const ReviewAndPublish = lazy(() =>
-  import('../components/agent-creation/ReviewAndPublish').then((module) => ({
-    default: module.ReviewAndPublish,
+  import('../components/agent/publish/PublishWizardPage').then((module) => ({
+    default: module.default,
   }))
 );
+
+const PublishWizard = lazy(() =>
+  import('../components/agent/publish/PublishWizardPage').then((module) => ({
+    default: module.default,
+  }))
+);
+
 const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
 const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
 
@@ -217,6 +224,15 @@ export const routes: RouteObject[] = [
     },
   },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
+  {
+    path: ROUTE_PATHS.PUBLISH_WIZARD,
+    element: (
+      <ProtectedRoute>
+        <PublishWizard />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
+  },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
   { path: '*', element: <NotFoundPage /> },
 ];

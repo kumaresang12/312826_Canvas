@@ -1,10 +1,10 @@
 import React from 'react';
 import { LuFileText } from 'react-icons/lu';
-import EditIcon from '../../icons/edit.svg';
-import BotIcon from '../../icons/bot.png';
+import EditIcon from '@/icons/edit.svg';
+import BotIcon from '@/icons/bot.png';
 import type { AgentCreationState, AgentCreationStep } from './types';
-import type { AgentStatusResponse } from '../../api/agent-api';
-import { getAssetUrl } from '../../utils/assets';
+import type { AgentStatusResponse } from '@/api/agent-api';
+import { getAssetUrl } from '@/utils/assets';
 // import { LuDownload } from 'react-icons/lu';
 // import { downloadManifest } from './generateManifest';
 import { MODEL_OPTIONS } from './AgentIntelligence';
