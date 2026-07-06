@@ -188,19 +188,13 @@ const JourneyPage: React.FC = () => {
 
       if (currentChatIDRef.current !== chatId) return;
 
-      // Canvas already picked the next tab (Dashboard / Worklist / first chat).
-      // Never auto-select another chat from persistence — that steals focus from UI tabs.
+      // Canvas selects the next tab (or navigates home) before this runs.
+      // Do not navigate to /playground with sessionId undefined — that triggered
+      // spurious bootstrap / createChatSession while the next tab was switching.
       pendingTabBarSessionRef.current = null;
-      setCurrentChatID(null);
-      const prevState = (locationStateRef.current ?? {}) as Record<string, unknown>;
-      navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
-        replace: true,
-        state: {
-          ...prevState,
-          sessionId: undefined,
-          chatInitiator: "journey-page",
-        },
-      });
+      if (currentChatIDRef.current === chatId) {
+        setCurrentChatID(null);
+      }
     },
     [removePersistedTab],
   );
