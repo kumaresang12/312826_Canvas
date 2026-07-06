@@ -585,12 +585,13 @@ export default function WorklistView() {
 
   const openTemplateLibrary = async (item: TemplateApprovalItem) => {
     if (!item.templateId) return;
+    const templateId = item.templateId;
 
     setOpenApprovalMenuId(null);
 
     try {
-      const details = await getJourneyTemplateDetails(item.templateId);
-      const detailsAny = details as Record<string, unknown>;
+      const details = await getJourneyTemplateDetails(templateId);
+      const detailsAny = details as unknown as Record<string, unknown>;
       const normalizedStatus = String(
         detailsAny.status ?? details.template_status ?? item.status ?? ''
       );
@@ -600,7 +601,7 @@ export default function WorklistView() {
           : null;
 
       const templateContext = {
-        templateId: item.templateId,
+        templateId,
         templateName: details.template_name ?? item.templateName,
         templateStatus: getStatusDisplayLabel(normalizedStatus),
         creatorId: details.creator_id ?? null,
@@ -633,8 +634,8 @@ export default function WorklistView() {
       };
 
       const openTemplateInNewTab = (chatId: string) => {
-        const targetPath = `/playground/${chatId}?viewTask=1&templateId=${encodeURIComponent(item.templateId ?? '')}`;
-        const tabName = `worklist-template-${item.templateId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+        const targetPath = `/playground/${chatId}?viewTask=1&templateId=${encodeURIComponent(templateId)}`;
+        const tabName = `worklist-template-${templateId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
         // Persist the template context BEFORE opening the tab. A tab opened via
         // window.open inherits a copy of the opener's sessionStorage, so keying the
