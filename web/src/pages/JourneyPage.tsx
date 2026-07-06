@@ -222,6 +222,57 @@ const JourneyPage: React.FC = () => {
     });
   }, []);
 
+  // Dev-only: expose window.navigateToJourney so developers can simulate Approach-C navigation
+  // directly from the browser console and verify that GET /v1/journeys/{id}/draft is called
+  // without waiting for GET /v1/chat-sessions/{id} to return the journey_id first.
+  // Usage: window.navigateToJourney("journey-uuid")
+  //        window.navigateToJourney("journey-uuid", "chat-session-uuid")
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+
+    const impl = (journeyId: string, sessionId?: string) => {
+      if (!journeyId?.trim()) {
+        console.warn('[navigateToJourney] journeyId is required.');
+        return;
+      }
+      const targetSession = sessionId?.trim() ?? currentChatIDRef.current ?? undefined;
+      if (!targetSession) {
+        console.warn(
+          '[navigateToJourney] No active session found. Pass a sessionId as the second argument.',
+        );
+        return;
+      }
+      console.info(
+        `[navigateToJourney] Navigating → journeyId=${journeyId} sessionId=${targetSession}\n` +
+        'Watch Network tab for:\n' +
+        `  GET /v1/journeys/${journeyId}/draft   ← canvas content\n` +
+        '  (GET /v1/chat-sessions/{id} may still fire for history — journey draft should start in parallel)',
+      );
+      // Include journeyId as a search param so `locationKey` (pathname+search) changes.
+      // This forces the useSession effect to re-run even when already on /playground,
+      // resetting lastLoadedSessionIdRef and allowing the cache-path to pick up the new journeyId.
+      navigateRef.current(`${ROUTE_PATHS.PLAYGROUND}?journeyId=${encodeURIComponent(journeyId)}`, {
+        replace: true,
+        state: {
+          sessionId: targetSession,
+          journeyId,
+          chatInitiator: 'journey-page' as const,
+        },
+      });
+    };
+
+    (
+      window as Window & {
+        __navigateToJourneyImpl?: typeof impl;
+      }
+    ).__navigateToJourneyImpl = impl;
+
+    return () => {
+      delete (window as Window & { __navigateToJourneyImpl?: unknown })
+        .__navigateToJourneyImpl;
+    };
+  }, []);
+
   useEffect(() => {
     const state = locationStateRef.current as {
       sessionId?: string;

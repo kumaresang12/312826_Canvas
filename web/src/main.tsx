@@ -92,6 +92,25 @@ if (import.meta.env.DEV) {
       "[loadMockJourneyDraft] Open the Journey/Strategy (playground) page first so the canvas is mounted, then call window.loadMockJourneyDraft() again.",
     );
   };
+
+  // Dev-only: stub so window.navigateToJourney is never "not defined".
+  // Real impl is set when JourneyPage mounts.
+  // Usage: window.navigateToJourney("journey-uuid")
+  //        window.navigateToJourney("journey-uuid", "chat-session-uuid")
+  const navigateToJourneyStub = (journeyId: string, sessionId?: string) => {
+    const impl = (
+      window as Window & {
+        __navigateToJourneyImpl?: (journeyId: string, sessionId?: string) => void;
+      }
+    ).__navigateToJourneyImpl;
+    if (impl) return impl(journeyId, sessionId);
+    console.warn(
+      '[navigateToJourney] Open the Playground (/playground) first, then call e.g. window.navigateToJourney("your-journey-id")',
+    );
+  };
+  (
+    window as unknown as Window & { navigateToJourney: typeof navigateToJourneyStub }
+  ).navigateToJourney = navigateToJourneyStub;
 }
 
 const rootElement = document.getElementById("root");
