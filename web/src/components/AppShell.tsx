@@ -9,8 +9,11 @@ import { Toast } from "@reinvention-ai/canvas-core";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
+  useApproveJourneyTemplate,
   discardTemplate,
+  useDenyJourneyTemplate,
   fetchJourneyTemplates,
+  getJourneyTemplateDetails,
   useCreateChatSession,
   useDeleteChatSession,
   useGetJourneyDetails,
@@ -68,6 +71,7 @@ import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
 import UserMenu from "./UserMenu";
 import TemplateStatusBar, { type TemplateContext } from "./TemplateStatusBar";
+import TemplateRemovalDialog from "./TemplateRemovalDialog";
 
 /** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
 const DRAFT_TAB_ID = "__draft__";
@@ -502,6 +506,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const [enableActionsOnEditTemplate, setEnableActionsOnEditTemplate] =
     useState<boolean>(false);
+  const [removalDialogOpen, setRemovalDialogOpen] = useState(false);
+  const [removalDialogMode, setRemovalDialogMode] = useState<"approve" | "reject">("approve");
+  const [isSubmittingRemoval, setIsSubmittingRemoval] = useState(false);
+  const [approvalDialogOpen, setApprovalDialogOpen] = useState(false);
+  const [approvalDialogMode, setApprovalDialogMode] = useState<"approve" | "reject">("approve");
+  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
+  const [templateActionToast, setTemplateActionToast] = useState<{
+    title: string;
+    variant: "success" | "error";
+  } | null>(null);
+  const approveTemplate = useApproveJourneyTemplate();
+  const denyTemplate = useDenyJourneyTemplate();
 
   // Keep template context in sync whenever the active chat changes —
   // either by URL navigation or by tab switch (currentChatIDState changes
@@ -552,6 +568,136 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       console.error("Failed to discard template:", err);
     }
   }, [activeTemplateContext, currentChatIDState, location.pathname, navigate]);
+
+  const persistTemplateContextForActiveChat = useCallback(
+    (nextContext: TemplateContext) => {
+      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      if (!chatId) return;
+      sessionStorage.setItem(`template_ctx_${chatId}`, JSON.stringify(nextContext));
+    },
+    [currentChatIDState, location.pathname],
+  );
+
+  const handleTemplateApprove = useCallback(() => {
+    if (!activeTemplateContext?.templateId) return;
+    setApprovalDialogMode("approve");
+    setApprovalDialogOpen(true);
+  }, [activeTemplateContext?.templateId]);
+
+  const handleTemplateReject = useCallback(() => {
+    if (!activeTemplateContext?.templateId) return;
+    setApprovalDialogMode("reject");
+    setApprovalDialogOpen(true);
+  }, [activeTemplateContext?.templateId]);
+
+  const handleApprovalDialogConfirm = useCallback(
+    async (reason: string) => {
+      if (!activeTemplateContext?.templateId) return;
+
+      setIsSubmittingApproval(true);
+      try {
+        if (approvalDialogMode === "approve") {
+          await approveTemplate(
+            activeTemplateContext.templateId,
+            reason.trim() ? { comment: reason.trim() } : undefined,
+          );
+          setActiveTemplateContext((prev) => {
+            if (!prev) return prev;
+            const updated: TemplateContext = { ...prev, templateStatus: "Published" };
+            persistTemplateContextForActiveChat(updated);
+            return updated;
+          });
+          setTemplateActionToast({
+            title: `${activeTemplateContext.templateName ?? "Template"} is now live.`,
+            variant: "success",
+          });
+        } else {
+          await denyTemplate(activeTemplateContext.templateId, {
+            comment: reason.trim(),
+          });
+          setActiveTemplateContext((prev) => {
+            if (!prev) return prev;
+            const updated: TemplateContext = { ...prev, templateStatus: "Rejected" };
+            persistTemplateContextForActiveChat(updated);
+            return updated;
+          });
+          setTemplateActionToast({
+            title: `${activeTemplateContext.templateName ?? "Template"} has been rejected.`,
+            variant: "error",
+          });
+        }
+        setApprovalDialogOpen(false);
+      } catch (err) {
+        console.error("Failed to submit template approval action:", err);
+      } finally {
+        setIsSubmittingApproval(false);
+      }
+    },
+    [
+      activeTemplateContext?.templateId,
+      approvalDialogMode,
+      approveTemplate,
+      denyTemplate,
+      persistTemplateContextForActiveChat,
+    ],
+  );
+
+  const handleApproveRemoval = useCallback(() => {
+    if (!activeTemplateContext?.templateId) return;
+    setRemovalDialogMode("approve");
+    setRemovalDialogOpen(true);
+  }, [activeTemplateContext?.templateId]);
+
+  const handleRejectRemoval = useCallback(() => {
+    if (!activeTemplateContext?.templateId) return;
+    setRemovalDialogMode("reject");
+    setRemovalDialogOpen(true);
+  }, [activeTemplateContext?.templateId]);
+
+  const handleRemovalDialogConfirm = useCallback(
+    async (reason: string) => {
+      if (!activeTemplateContext?.templateId) return;
+
+      setIsSubmittingRemoval(true);
+      try {
+        if (removalDialogMode === "approve") {
+          await approveTemplate(activeTemplateContext.templateId, {
+            comment: reason,
+          });
+          setActiveTemplateContext((prev) => {
+            if (!prev) return prev;
+            const updated: TemplateContext = { ...prev, templateStatus: "Disabled" };
+            persistTemplateContextForActiveChat(updated);
+            return updated;
+          });
+          setTemplateActionToast({
+            title: `${activeTemplateContext.templateName ?? "Template"} has been removed.`,
+            variant: "success",
+          });
+        } else {
+          await denyTemplate(activeTemplateContext.templateId, {
+            comment: reason,
+          });
+          setActiveTemplateContext((prev) => {
+            if (!prev) return prev;
+            const updated: TemplateContext = { ...prev, templateStatus: "Published" };
+            persistTemplateContextForActiveChat(updated);
+            return updated;
+          });
+          setTemplateActionToast({
+            title: `${activeTemplateContext.templateName ?? "Template"} removal was rejected.`,
+            variant: "success",
+          });
+        }
+        setRemovalDialogOpen(false);
+      } catch (err) {
+        console.error("Failed to process template removal action:", err);
+      } finally {
+        setIsSubmittingRemoval(false);
+      }
+    },
+    [activeTemplateContext?.templateId, removalDialogMode, approveTemplate, denyTemplate, persistTemplateContextForActiveChat],
+  );
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -1144,6 +1290,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           templateId: full.template_id,
           templateName: full.template_name ?? full.title ?? "",
           templateStatus: mappedStatus,
+          creatorId: full.creator_id ?? null,
+          approverId: full.approver_id ?? null,
           creatorName: full.creator_name,
           createdAt: full.created_at,
           templateDescription: full.template_description,
@@ -1160,6 +1308,132 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       cancelled = true;
     };
   }, [status, session?.templateId, activeTemplateContext?.templateId]);
+
+  useEffect(() => {
+    const searchParams = new URLSearchParams(location.search);
+    const templateIdFromQuery = searchParams.get("templateId");
+    if (status !== "ready" || !templateIdFromQuery) return;
+
+    if (activeTemplateContext?.templateId === templateIdFromQuery) {
+      return;
+    }
+
+    let cancelled = false;
+
+    // Generated by GitHub Copilot
+    getJourneyTemplateDetails(templateIdFromQuery)
+      .then((detail) => {
+        if (cancelled) return;
+
+        const rawStatus = String(detail.template_status ?? "")
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, "_");
+
+        const mappedStatus =
+          rawStatus === "pending_approval"
+            ? "Pending Approval"
+            : rawStatus === "pending_removal"
+              ? "Pending Removal"
+              : rawStatus === "rejected"
+                ? "Rejected"
+                : rawStatus === "disabled"
+                  ? "Disabled"
+                  : "Published";
+
+        const updated: TemplateContext = {
+          chatSessionType: detail.chat_session_type ?? "template",
+          templateId: detail.template_id,
+          templateName: detail.template_name ?? "",
+          templateStatus: mappedStatus,
+          creatorId: detail.creator_id ?? null,
+          approverId: detail.approver_id ?? null,
+          creatorName: detail.creator_name ?? undefined,
+          createdAt: undefined,
+          templateDescription: detail.template_description ?? undefined,
+          visibility: detail.visibility ?? undefined,
+          buyerPersona: Array.isArray(detail.buyer_persona)
+            ? (detail.buyer_persona as Array<{ group?: unknown; cxo_level?: unknown; vp_level?: unknown }>)
+                .map((persona) => {
+                  const group = String(persona.group ?? "").trim();
+                  if (!group) return null;
+                  const cxo_level = Array.isArray(persona.cxo_level)
+                    ? persona.cxo_level.map((value) => String(value))
+                    : [];
+                  const vp_level = Array.isArray(persona.vp_level)
+                    ? persona.vp_level.map((value) => String(value))
+                    : [];
+                  return { group, cxo_level, vp_level };
+                })
+                .filter((value): value is { group: string; cxo_level: string[]; vp_level: string[] } => value !== null)
+            : undefined,
+          role: detail.role ?? undefined,
+          industry: detail.industry ?? undefined,
+        };
+
+        setActiveTemplateContext(updated);
+        persistTemplateContextForActiveChat(updated);
+      })
+      .catch(() => {
+        // Non-fatal — keep existing context behavior.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    status,
+    location.search,
+    activeTemplateContext?.templateId,
+    persistTemplateContextForActiveChat,
+  ]);
+
+  useEffect(() => {
+    const templateId = session?.templateId;
+    if (status !== "ready" || !templateId) return;
+    if (!activeTemplateContext?.templateId) return;
+    if (activeTemplateContext.templateId !== templateId) return;
+
+    const needsIdentityBackfill =
+      !activeTemplateContext.creatorId || !activeTemplateContext.approverId;
+    if (!needsIdentityBackfill) return;
+
+    let cancelled = false;
+
+    // Generated by GitHub Copilot
+    getJourneyTemplateDetails(templateId)
+      .then((detail) => {
+        if (cancelled) return;
+
+        setActiveTemplateContext((prev) => {
+          if (!prev || prev.templateId !== templateId) return prev;
+
+          const updated: TemplateContext = {
+            ...prev,
+            creatorId: detail.creator_id ?? prev.creatorId ?? null,
+            approverId: detail.approver_id ?? prev.approverId ?? null,
+            creatorName: detail.creator_name ?? prev.creatorName,
+          };
+
+          persistTemplateContextForActiveChat(updated);
+          return updated;
+        });
+      })
+      .catch(() => {
+        // Non-fatal — keep existing template context.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    status,
+    session?.templateId,
+    activeTemplateContext?.templateId,
+    activeTemplateContext?.creatorId,
+    activeTemplateContext?.approverId,
+    persistTemplateContextForActiveChat,
+  ]);
 
   // Auto-delete a just-created session if its first stream call fails (worker sets error).
   useEffect(() => {
@@ -1653,6 +1927,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             onClose={() => setInviteResponseToast(null)}
           />
         )}
+        {templateActionToast && (
+          <Toast
+            title={templateActionToast.title}
+            variant={templateActionToast.variant}
+            position="bottom-left"
+            onClose={() => setTemplateActionToast(null)}
+          />
+        )}
         <div
           className={`app-shell ${hasGradientBackground ? "app-shell--gradient-bg" : "bg-bg-canvas"} ${isCanvasFullscreen ? "app-shell--canvas-fullscreen" : ""}`}
         >
@@ -1759,6 +2041,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           ? handleDiscard
                           : undefined
                       }
+                      onApproveTemplate={handleTemplateApprove}
+                      onRejectTemplate={handleTemplateReject}
+                      onApproveRemoval={handleApproveRemoval}
+                      onRejectRemoval={handleRejectRemoval}
                       onViewDetails={() =>
                         window.dispatchEvent(
                           new CustomEvent("open-template-details-dialog", {
@@ -1822,7 +2108,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         onAddAssistantMessageOnly: addAssistantMessageOnly,
                         initialAgent: historyAgentValue,
                         initialModel: initialModel,
-                        isReadOnly,
+                        isReadOnly: isReadOnly || activeTemplateContext?.templateStatus === "Pending Removal",
                         initialBoundaryMessageId: session?.boundaryMessageId,
                       }}
                     />
@@ -1852,6 +2138,24 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           onAboutReinvention={handleAboutReinvention}
         />
       )}
+      <TemplateRemovalDialog
+        isOpen={removalDialogOpen}
+        templateName={activeTemplateContext?.templateName}
+        mode={removalDialogMode}
+        isSubmitting={isSubmittingRemoval}
+        onCancel={() => setRemovalDialogOpen(false)}
+        onConfirm={handleRemovalDialogConfirm}
+      />
+      <TemplateRemovalDialog
+        isOpen={approvalDialogOpen}
+        templateName={activeTemplateContext?.templateName}
+        mode={approvalDialogMode}
+        isSubmitting={isSubmittingApproval}
+        title={approvalDialogMode === "approve" ? "Template Approval" : "Template Rejection"}
+        reasonRequired={approvalDialogMode === "reject"}
+        onCancel={() => setApprovalDialogOpen(false)}
+        onConfirm={handleApprovalDialogConfirm}
+      />
     </>
   );
 };

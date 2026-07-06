@@ -978,6 +978,7 @@ export interface TemplateApproverWorklistTaskItem {
   template_name: string;
   source_type: string | null;
   type: string | null;
+  creator_id?: string | null;
   created_by: string | null;
   created_on: string | null;
   status: string | null;
@@ -5239,7 +5240,9 @@ export interface JourneyTemplateItem {
   new_journey_id?: string;
   source_journey_id?: string;
   source_chat_id?: string;
+  creator_id?: string | null;
   creator_name?: string;
+  approver_id?: string | null;
   created_at?: string;
   approver_name?: string;
   approver_comments?: string;
@@ -5285,6 +5288,8 @@ export interface JourneyTemplateDetailsResponse {
   approver_name?: string | null;
   approver_comments?: string | null;
   source_journey_id?: string | null;
+  chat_id?: string | null;
+  journey_id?: string | null;
   flow_json?: Record<string, unknown>;
   execution_payload?: Record<string, unknown>;
   chat_session_type?: string | null;

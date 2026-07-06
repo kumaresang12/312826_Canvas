@@ -35,10 +35,27 @@ const JourneyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
-  const [playgroundBootstrap] = useState(() => ({
-    chatId: getBootstrapChatIdFromPersistence(),
-    dashboardOnly: isDashboardOnlyReload(),
-  }));
+  const [playgroundBootstrap] = useState(() => {
+    // Deep link from the worklist "View" action:
+    //   /playground/:chatSessionId?viewTask=1&templateId=...
+    // Opened in a fresh browser tab, so React Router `location.state` does not
+    // survive — resolve the session id straight from the URL and let AppShell
+    // hydrate the template context from sessionStorage (keyed by chatId).
+    const params = new URLSearchParams(window.location.search);
+    const isViewTaskDeepLink = params.get("viewTask") === "1";
+    const playgroundPrefix = `${ROUTE_PATHS.PLAYGROUND}/`;
+    const viewTaskChatId =
+      isViewTaskDeepLink && window.location.pathname.startsWith(playgroundPrefix)
+        ? decodeURIComponent(
+            window.location.pathname.slice(playgroundPrefix.length).split("/")[0] ??
+              "",
+          ) || null
+        : null;
+    return {
+      chatId: viewTaskChatId ?? getBootstrapChatIdFromPersistence(),
+      dashboardOnly: isDashboardOnlyReload(),
+    };
+  });
   const isDashboardIntent =
     (
       location.state as {
@@ -168,10 +185,13 @@ const JourneyPage: React.FC = () => {
       chatInitiator?: string;
       isViewTask?: boolean;
     } | null;
+    const searchParams = new URLSearchParams(location.search);
+    const isViewTaskQuery = searchParams.get("viewTask") === "1";
     if (
-      initialState?.sessionId &&
-      (initialState?.chatInitiator === "project-detail" ||
-        initialState?.isViewTask === true)
+      isViewTaskQuery ||
+      (initialState?.sessionId &&
+        (initialState?.chatInitiator === "project-detail" ||
+          initialState?.isViewTask === true))
     ) {
       clearCanvasTabPersistence();
       return;
@@ -232,6 +252,29 @@ const JourneyPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    // View-task deep link (`/playground/:chatSessionId?viewTask=1`): the tab was
+    // opened via window.open with no router state, so bind the session straight
+    // from the URL and short-circuit — never create a fresh empty session here.
+    const deepLinkParams = new URLSearchParams(location.search);
+    if (deepLinkParams.get("viewTask") === "1") {
+      const playgroundPrefix = `${ROUTE_PATHS.PLAYGROUND}/`;
+      const deepLinkChatId = location.pathname.startsWith(playgroundPrefix)
+        ? decodeURIComponent(
+            location.pathname.slice(playgroundPrefix.length).split("/")[0] ?? "",
+          )
+        : "";
+      if (deepLinkChatId) {
+        if (currentChatIDRef.current !== deepLinkChatId) {
+          setCurrentChatID(deepLinkChatId);
+          trackPlaygroundChatSession(deepLinkChatId);
+        }
+        playgroundShellMountedRef.current = true;
+        setIsPageLoading(false);
+        setError(null);
+        return;
+      }
+    }
+
     const state = locationStateRef.current as {
       sessionId?: string;
       conversationTitle?: string;

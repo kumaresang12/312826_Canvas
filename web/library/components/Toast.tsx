@@ -9,12 +9,19 @@ import {
 
 type ToastVariant = "success" | "error" | "warning" | "info";
 
+type ToastPosition =
+  | "top-right"
+  | "top-left"
+  | "bottom-right"
+  | "bottom-left";
+
 interface ToastProps {
   title: string;
   projectName?: string;
   message?: string;
   onClose: () => void;
   variant?: ToastVariant;
+  position?: ToastPosition;
 }
 
 /** Layout aligned with shadcn/Radix toast: pill, border, primary-style icon chip, compact title. */
@@ -77,6 +84,7 @@ const Toast: React.FC<ToastProps> = ({
   message,
   onClose,
   variant = "success",
+  position = "top-right",
 }) => {
   const AUTO_DISMISS_MS = 3000;
   const [visible, setVisible] = React.useState(true);
@@ -148,12 +156,19 @@ const Toast: React.FC<ToastProps> = ({
 
   if (!visible) return null;
 
+  const positionClass: Record<ToastPosition, string> = {
+    "top-right": "top-6 right-6",
+    "top-left": "top-6 left-6",
+    "bottom-right": "bottom-6 right-6",
+    "bottom-left": "bottom-6 left-6",
+  };
+
   const content = (
     <div
       role="status"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`pointer-events-auto fixed top-6 right-6 z-[var(--z-toast)] toast-enter flex w-max min-h-[var(--size-toast-min-height)] min-w-[var(--size-toast-min-width)] max-w-[var(--size-toast-max-width)] items-center justify-between gap-[var(--size-toast-gap)] rounded-[4px] border px-[var(--size-toast-padding-x)] py-[var(--size-toast-padding-y)] shadow-lg ${styles.shell}`}
+      className={`pointer-events-auto fixed ${positionClass[position]} z-[var(--z-toast)] toast-enter flex w-max min-h-[var(--size-toast-min-height)] min-w-[var(--size-toast-min-width)] max-w-[var(--size-toast-max-width)] items-center justify-between gap-[var(--size-toast-gap)] rounded-[4px] border px-[var(--size-toast-padding-x)] py-[var(--size-toast-padding-y)] shadow-lg ${styles.shell}`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-[var(--size-toast-gap)]">
         <div
