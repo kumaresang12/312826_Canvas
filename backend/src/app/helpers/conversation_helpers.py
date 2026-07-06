@@ -282,6 +282,57 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
         raise DatabaseError(message="Failed to retrieve conversation history", details=str(e)) from e
 
 
+def get_conversation_history_until(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str | None = None,
+    until: datetime | None = None,
+) -> list[dict]:
+    """Return conversation messages created on or before ``until`` (version point-in-time)."""
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.is_deleted == False)
+            )
+
+            if user_id is not None:
+                stmt = stmt.where(ConversationHistory.user_id == user_id)
+
+            if until is not None:
+                stmt = stmt.where(ConversationHistory.created_at <= until)
+
+            stmt = stmt.order_by(getattr(ConversationHistory, "created_at"))
+
+            result = session.exec(stmt)
+            messages = result.all()
+
+            return [
+                {
+                    **msg.model_dump(mode="json"),
+                    "content": _strip_project_context_comment(
+                        _strip_chat_context_comment(msg.content or "")
+                    ),
+                    "raw_content": None,
+                }
+                for msg in messages
+            ]
+    except Exception as e:
+        logger.error(
+            "Error retrieving conversation history until %s for chat %s: %s",
+            until,
+            chat_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve version conversation history",
+            details=str(e),
+        ) from e
+
+
 def get_conversation_history_with_raw_content(
     chat_id: str,
     tenant_id: str,

@@ -21,6 +21,7 @@ from app.models.journey import (
     JourneyUpdateDraftRequiredRequest,
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
+    JourneyVersionRestoreResponse,
     JourneyTemplateDraftRequest,
     JourneyStepExecutionRequest,
     JourneyReconnectStreamRequest,
@@ -56,6 +57,7 @@ from app.services.journey_service import (
     create_journey_version_for_user,
     list_journey_versions_for_user,
     get_journey_version_for_user,
+    get_journey_version_restore_for_user,
     backfill_pending_step_outputs_for_draft_response,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
@@ -1110,6 +1112,56 @@ async def api_get_journey_version(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to get journey version",
+        ) from e
+
+
+@router.get(
+    "/{journey_id}/restore/{version_id}",
+    response_model=JourneyVersionRestoreResponse,
+)
+async def api_restore_journey_version(
+    journey_id: UUID,
+    version_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Restore playground state for a journey version (draft flow JSON + chat history)."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        payload = get_journey_version_restore_for_user(
+            journey_id=str(journey_id),
+            journey_version_id=str(version_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        return payload
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+
+    except DatabaseError as e:
+        logger.error("Database error restoring journey version: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+
+    except Exception as e:
+        logger.error("Unexpected error restoring journey version: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to restore journey version",
         ) from e
 
 

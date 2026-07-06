@@ -100,6 +100,27 @@ class JourneyVersionResponse(BaseModel):
     created_by: str | None = None
     created_at: datetime
 
+
+class JourneyVersionRestoreDraftResponse(BaseModel):
+    draft_id: UUID | None = None
+    flow_json: dict[str, Any] = Field(default_factory=dict)
+    flow_metadata: dict[str, Any] = Field(default_factory=dict)
+    execution_payload: dict[str, Any] = Field(default_factory=dict)
+    ih_workflow_id: str | None = None
+    source: str = Field(
+        description="draft when journey_draft row exists; snapshot otherwise",
+    )
+
+
+class JourneyVersionRestoreResponse(BaseModel):
+    journey_id: UUID
+    journey_version_id: UUID
+    version_number: int
+    version_created_at: datetime
+    chat_id: UUID
+    draft: JourneyVersionRestoreDraftResponse
+    messages: list[dict[str, Any]] = Field(default_factory=list)
+
 class JourneyTemplateBuyerPersonaItem(BaseModel):
     group: str
     cxo_level: list[str] = Field(default_factory=list)

@@ -1480,6 +1480,96 @@ def get_journey_version_for_user(
             message="Failed to fetch journey version", details=str(e)
         ) from e
 
+
+def get_journey_version_restore_for_user(
+    journey_id: str,
+    journey_version_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Build playground restore payload: version-linked draft flow + point-in-time chat."""
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            version_uuid = UUID(journey_version_id)
+            _journey_link, chat_session = _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
+
+            version_statement = (
+                select(JourneyVersion)
+                .where(JourneyVersion.journey_id == journey_uuid)
+                .where(JourneyVersion.journey_version_id == version_uuid)
+            )
+            version = session.exec(version_statement).first()
+            if not version:
+                raise NotFoundError(
+                    message=f"Journey version {journey_version_id} not found",
+                    resource="journey_version",
+                )
+
+            draft_row = None
+            if version.draft_id:
+                draft_statement = select(JourneyDraft).where(
+                    JourneyDraft.draft_id == version.draft_id
+                )
+                draft_row = session.exec(draft_statement).first()
+
+            if draft_row:
+                draft_payload = {
+                    "draft_id": draft_row.draft_id,
+                    "flow_json": draft_row.flow_json or {},
+                    "flow_metadata": draft_row.flow_metadata or {},
+                    "execution_payload": draft_row.execution_payload or {},
+                    "ih_workflow_id": draft_row.ih_workflow_id,
+                    "source": "draft",
+                }
+            else:
+                draft_payload = {
+                    "draft_id": version.draft_id,
+                    "flow_json": version.snapshot_json or {},
+                    "flow_metadata": {},
+                    "execution_payload": {},
+                    "ih_workflow_id": None,
+                    "source": "snapshot",
+                }
+
+            from app.helpers.conversation_helpers import get_conversation_history_until
+
+            messages = get_conversation_history_until(
+                str(chat_session.chat_id),
+                tenant_id,
+                user_id=user_id,
+                until=version.created_at,
+            )
+
+            return {
+                "journey_id": journey_uuid,
+                "journey_version_id": version.journey_version_id,
+                "version_number": version.version_number,
+                "version_created_at": version.created_at,
+                "chat_id": chat_session.chat_id,
+                "draft": draft_payload,
+                "messages": messages,
+            }
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error building restore payload for journey %s version %s: %s",
+            journey_id,
+            journey_version_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to restore journey version",
+            details=str(e),
+        ) from e
+
+
 def create_journey_template_for_user(
     draft_id: str,
     template_title: str,
