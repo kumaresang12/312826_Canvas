@@ -929,6 +929,9 @@ const Canvas: React.FC<CanvasProps> = ({
     activeDocTabIdRef.current = activeDocTabId;
   }, [activeDocTabId]);
 
+  const onSelectChatTabRef = useRef(onSelectChatTab);
+  onSelectChatTabRef.current = onSelectChatTab;
+
   // Sync tab bar + active key to sessionStorage (single write path).
   useEffect(() => {
     if (!persistReady) return;
@@ -2592,7 +2595,7 @@ const Canvas: React.FC<CanvasProps> = ({
           if (nextTab) {
             setActiveDocTabId(nextTab.id);
             if (nextTab.chatSessionId) {
-              onSelectChatTab?.(nextTab.chatSessionId);
+              onSelectChatTabRef.current?.(nextTab.chatSessionId);
             }
           }
 
@@ -3067,36 +3070,40 @@ const Canvas: React.FC<CanvasProps> = ({
 
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
-    const closingTab = docTabs.find((tab) => tab.id === tabId);
-    const filtered = docTabs.filter((tab) => tab.id !== tabId);
-    const isClosingActiveTab = activeDocTabId === tabId;
+    const tabs = docTabsRef.current;
+    const activeId = activeDocTabIdRef.current;
+    const closingTab = tabs.find((tab) => tab.id === tabId);
+    if (!closingTab) return;
+
+    const filtered = tabs.filter((tab) => tab.id !== tabId);
+    const isClosingActiveTab = activeId === tabId;
     const willCloseLastTab = filtered.length === 0;
     const nextTab =
       isClosingActiveTab && !willCloseLastTab ? filtered[0] : undefined;
 
     // Clear agent creation session flag when its tab is closed
-    if (closingTab?.isAgentCreation) {
+    if (closingTab.isAgentCreation) {
       sessionStorage.removeItem("agentCreationActive");
     }
 
     const hasSiblingTabForChat =
-      closingTab?.chatSessionId != null
-        ? docTabs.some(
+      closingTab.chatSessionId != null
+        ? tabs.some(
             (tab) =>
               tab.id !== tabId &&
               tab.chatSessionId === closingTab.chatSessionId,
           )
         : false;
     const mcpTabId =
-      closingTab?.isMcpCanvas === true && closingTab.id.startsWith("mcp-doc-")
+      closingTab.isMcpCanvas === true && closingTab.id.startsWith("mcp-doc-")
         ? closingTab.id.replace(/^mcp-doc-/, "")
         : null;
 
-    if (closingTab?.chatSessionId && mcpTabId) {
+    if (closingTab.chatSessionId && mcpTabId) {
       closeCanvasMcpTab(closingTab.chatSessionId, mcpTabId);
     }
 
-    if (isClosingActiveTab && closingTab?.chatSessionId) {
+    if (isClosingActiveTab && closingTab.chatSessionId) {
       closingActiveChatSessionIdRef.current = closingTab.chatSessionId;
     }
 
@@ -3105,7 +3112,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (nextTab) {
       setActiveDocTabId(nextTab.id);
       if (nextTab.chatSessionId) {
-        onSelectChatTab?.(nextTab.chatSessionId);
+        onSelectChatTabRef.current?.(nextTab.chatSessionId);
       }
     }
 
@@ -3114,10 +3121,8 @@ const Canvas: React.FC<CanvasProps> = ({
       clearPlaygroundShellIntentGlobals();
     }
 
-    if (closingTab?.chatSessionId && !hasSiblingTabForChat) {
-      const persistedActiveKey = closingTab
-        ? toPersistedActiveTabKey(closingTab)
-        : null;
+    if (closingTab.chatSessionId && !hasSiblingTabForChat) {
+      const persistedActiveKey = toPersistedActiveTabKey(closingTab);
       if (persistedActiveKey) {
         try {
           if (
