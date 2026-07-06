@@ -139,7 +139,10 @@ export default defineConfig(({ mode }) => {
   // loadEnv reads from .env.local so VITE_API_PROXY_TARGET doesn't need to be
   // set as a system env var — just add it to .env.local.
   const env = loadEnv(mode, process.cwd(), "");
-  const apiProxyTarget = env.VITE_API_PROXY_TARGET || process.env.VITE_API_PROXY_TARGET || "http://localhost:8000";
+  const apiProxyTarget =
+    env.VITE_API_PROXY_TARGET ||
+    process.env.VITE_API_PROXY_TARGET ||
+    "http://localhost:8000";
 
   return {
     base: env.VITE_BASE_PATH || process.env.VITE_BASE_PATH || "/",
@@ -155,14 +158,38 @@ export default defineConfig(({ mode }) => {
         // RIAI framework (the product's dependency) — from sibling source.
         // Subpath exports (e.g. @riai/canvas-shell/sidebar) must be listed BEFORE the
         // bare specifier so Vite's alias matcher sees the more-specific entry first.
-        "@riai/canvas-contracts/api/chat": resolve(__dirname, "../riai-framework/packages/shell-contracts/src/api/chat/index.ts"),
-        "@riai/canvas-contracts/api/project": resolve(__dirname, "../riai-framework/packages/shell-contracts/src/api/project/index.ts"),
-        "@riai/canvas-contracts/api/favorites": resolve(__dirname, "../riai-framework/packages/shell-contracts/src/api/favorites/index.ts"),
-        "@riai/canvas-contracts/sidebar": resolve(__dirname, "../riai-framework/packages/shell-contracts/src/sidebar/index.ts"),
-        "@riai/canvas-contracts": resolve(__dirname, "../riai-framework/packages/shell-contracts/src/index.ts"),
-        "@riai/canvas-shell/sidebar": resolve(__dirname, "../riai-framework/packages/shell/src/sidebar/index.ts"),
-        "@riai/canvas-shell": resolve(__dirname, "../riai-framework/packages/shell/src/index.ts"),
-        "@riai/canvas-ui": resolve(__dirname, "../riai-framework/packages/ui/src/index.ts"),
+        "@riai/canvas-contracts/api/chat": resolve(
+          __dirname,
+          "../riai-framework/packages/shell-contracts/src/api/chat/index.ts",
+        ),
+        "@riai/canvas-contracts/api/project": resolve(
+          __dirname,
+          "../riai-framework/packages/shell-contracts/src/api/project/index.ts",
+        ),
+        "@riai/canvas-contracts/api/favorites": resolve(
+          __dirname,
+          "../riai-framework/packages/shell-contracts/src/api/favorites/index.ts",
+        ),
+        "@riai/canvas-contracts/sidebar": resolve(
+          __dirname,
+          "../riai-framework/packages/shell-contracts/src/sidebar/index.ts",
+        ),
+        "@riai/canvas-contracts": resolve(
+          __dirname,
+          "../riai-framework/packages/shell-contracts/src/index.ts",
+        ),
+        "@riai/canvas-shell/sidebar": resolve(
+          __dirname,
+          "../riai-framework/packages/shell/src/sidebar/index.ts",
+        ),
+        "@riai/canvas-shell": resolve(
+          __dirname,
+          "../riai-framework/packages/shell/src/index.ts",
+        ),
+        "@riai/canvas-ui": resolve(
+          __dirname,
+          "../riai-framework/packages/ui/src/index.ts",
+        ),
         // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
         // stays the single source of truth (teams keep working there; construct-ui reflects it).
         // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
@@ -172,48 +199,52 @@ export default defineConfig(({ mode }) => {
           repoRoot,
           "web/library/styles/index.css",
         ),
-        "@reinvention-ai/canvas-core": resolve(repoRoot, "web/library/index.ts"),
+        "@reinvention-ai/canvas-core": resolve(
+          repoRoot,
+          "web/library/index.ts",
+        ),
         "@": resolve(repoRoot, "web/src"),
       },
-    // Framework + legacy source live in sibling folders that each have their own
-    // node_modules. Without dedupe, their `import 'react'`/'react-router-dom' would
-    // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
-    // single instance from construct-ui's node_modules.
-    // NOTE: @riai/canvas-ui deps must also be deduped — Docker only installs construct-ui's
-    // deps, so Rollup must resolve canvas-ui's imports from here, not riai-framework/.
-    dedupe: [
-      "react",
-      "react-dom",
-      "react-router-dom",
-      "@module-federation/runtime",
-      // canvas-ui dependencies
-      "react-aria-components",
-      "@untitledui/icons",
-      "tailwind-merge",
-    ],
-  },
-  optimizeDeps: {
-    // canvas-core is source-aliased (don't pre-bundle); y-monaco is ESM-finicky.
-    // NOTE: we deliberately do NOT set `entries` to scan the legacy app — that forces
-    // Vite to pre-bundle the whole old app's heavy deps (monaco, pdfjs, mermaid, …) at
-    // startup, which blocks the dev server for minutes. Legacy deps are discovered
-    // lazily as pages load instead (a first-load re-optimize may prompt one reload).
-    exclude: ["@reinvention-ai/canvas-core", "y-monaco"],
-  },
-  server: {
-    port: 3000,
-    strictPort: true,
-    open: true,
-    fs: {
-      // Allow serving the framework + legacy source from outside construct-ui/.
-      allow: [repoRoot],
+      // Framework + legacy source live in sibling folders that each have their own
+      // node_modules. Without dedupe, their `import 'react'`/'react-router-dom' would
+      // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
+      // single instance from construct-ui's node_modules.
+      // NOTE: @riai/canvas-ui deps must also be deduped — Docker only installs construct-ui's
+      // deps, so Rollup must resolve canvas-ui's imports from here, not riai-framework/.
+      dedupe: [
+        "react",
+        "react-dom",
+        "react-router-dom",
+        "@module-federation/runtime",
+        // canvas-ui dependencies
+        "react-aria-components",
+        "@untitledui/icons",
+        "tailwind-merge",
+      ],
     },
-    // Proxy the legacy app's BFF/API calls to the backend in dev (backend on :8000).
-    proxy: {
-      "/v1": { target: apiProxyTarget, changeOrigin: true },
-      "/api": { target: apiProxyTarget, changeOrigin: true },
-      "/login": { target: apiProxyTarget, changeOrigin: true },
-      "/logout": { target: apiProxyTarget, changeOrigin: true },
+    optimizeDeps: {
+      // canvas-core is source-aliased (don't pre-bundle); y-monaco is ESM-finicky.
+      // NOTE: we deliberately do NOT set `entries` to scan the legacy app — that forces
+      // Vite to pre-bundle the whole old app's heavy deps (monaco, pdfjs, mermaid, …) at
+      // startup, which blocks the dev server for minutes. Legacy deps are discovered
+      // lazily as pages load instead (a first-load re-optimize may prompt one reload).
+      exclude: ["@reinvention-ai/canvas-core", "y-monaco"],
+    },
+    server: {
+      port: 3000,
+      strictPort: true,
+      open: true,
+      fs: {
+        // Allow serving the framework + legacy source from outside construct-ui/.
+        allow: [repoRoot],
+      },
+      // Proxy the legacy app's BFF/API calls to the backend in dev (backend on :8000).
+      proxy: {
+        "/v1": { target: apiProxyTarget, changeOrigin: true },
+        "/api": { target: apiProxyTarget, changeOrigin: true },
+        "/login": { target: apiProxyTarget, changeOrigin: true },
+        "/logout": { target: apiProxyTarget, changeOrigin: true },
+      },
     },
     build: {
       target: "esnext",
