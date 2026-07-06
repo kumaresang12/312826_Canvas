@@ -1,9 +1,9 @@
 /* ============================================================
    @riai/canvas-ui — Global Styles Entry Point
-   
+
    Imported by ThemeProvider (theme/index.tsx).
    Wires all layers of the design system in cascade order.
-   
+
    Import order is CRITICAL — later imports override earlier ones
    via CSS specificity. Do not rearrange without updating spec.
    ============================================================ */
@@ -19,12 +19,12 @@
    be missed. */
 @source "..";
 
-/* ─── 2. Untitled UI Pro @theme block ────────────────────── 
+/* ─── 2. Untitled UI Pro @theme block ──────────────────────
    Typography, spacing, radius, shadows, animations.
    VENDOR FILE — never modify base/untitled-ui.css directly. */
 @import "./base/untitled-ui.css";
 
-/* ─── 3. Universal primitive palettes ────────────────────── 
+/* ─── 3. Universal primitive palettes ──────────────────────
    --color-neutral-*, --color-error-*, --color-warning-*,
    --color-success-*, --color-blue-*
    Same for all client themes. */
@@ -36,7 +36,7 @@
 /* ─── 5. Semantic tokens: dark mode overrides ────────────── */
 @import "./base/semantic-dark.css";
 
-/* ─── 6. Client theme brand palettes ──────────────────────── 
+/* ─── 6. Client theme brand palettes ────────────────────────
    Add a new @import pair for each new client.
    See themes/_template/README.md for instructions. */
 @import "./themes/reinvention/light.css";
@@ -44,7 +44,7 @@
 @import "./themes/accenture/light.css";
 @import "./themes/accenture/dark.css";
 
-/* ─── 7. Legacy bridge ─────────────────────────────────────── 
+/* ─── 7. Legacy bridge ───────────────────────────────────────
    TEMPORARY — delete when all components migrated to
    Untitled UI token names. Only remove from this file,
    never add to it. */
