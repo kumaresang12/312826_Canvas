@@ -838,7 +838,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           <button
             type="button"
             className="agent-creation-page__header-btn"
-            onClick={async () => { const ok = await handleSave(); if (ok) goToAgents(); }}
+            onClick={() => { void handleSave(); }}
             disabled={saveStatus === "saving" || (!isHydrated && !agentState.agentName?.trim())}
           >
             <LuSave size={14} /> {saveStatus === "saving" ? "Saving…" : "Save"}
