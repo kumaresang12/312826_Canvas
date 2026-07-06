@@ -1077,7 +1077,7 @@ class JourneyTemplate(SQLModel, table=True):
 
     template_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
     template_name: str = Field(
-        sa_column=Column(Text, max_length=255, nullable=False, server_default=text("''::text"))
+        sa_column=Column(Text, nullable=False, server_default=text("''::text"))
     )
     template_description: str = Field(
         sa_column=Column(Text, nullable=False, server_default=text("''::text"))
