@@ -25,7 +25,7 @@
   position: absolute;
   inset: 0 0 auto 0;
   height: 3px;
-  background: var(--gradient-reinvent);
+  /* background: var(--gradient-reinvent); */
   pointer-events: none;
 }
 
