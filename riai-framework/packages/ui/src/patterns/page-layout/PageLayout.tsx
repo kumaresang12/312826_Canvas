@@ -54,7 +54,7 @@ export const StandardPageLayout: React.FC<PageLayoutProps> = (props) => {
   const Override = useOverride('StandardPageLayout');
   if (Override) return <Override {...props} />;
   return (
-    <div style={{ paddingRight: '32px', paddingLeft: '12px'}}className={[props.className].filter(Boolean).join(' ')}>
+    <div style={{ paddingRight: '32px', paddingLeft: '12px', display: 'contents'}}className={[props.className].filter(Boolean).join(' ')}>
       {props.children}
     </div>
   );
