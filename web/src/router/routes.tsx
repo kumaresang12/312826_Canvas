@@ -81,6 +81,7 @@ const AgentsPage = lazy(() => import('../pages/AgentsPage'));
 const AgentNewPage = lazy(() => import('../pages/AgentNewPage'));
 const AgentDetailPage = lazy(() => import('../pages/AgentDetailPage'));
 const WorklistPage = lazy(() => import('../pages/WorklistPage'));
+const LegacyLibraryRedirectPage = lazy(() => import('../pages/LegacyLibraryRedirectPage'));
 const EnterpriseMemoryAdminPage = lazy(() =>
   import('../micro-frontends/MicroFrontendHost').then((module) => ({
     default: module.EnterpriseMemoryAdminPage,
@@ -183,6 +184,17 @@ export const routes: RouteObject[] = [
       </ProtectedRoute>
     ),
     children: [{ index: true, element: <PromptLibrary /> }],
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
+    path: '/library',
+    element: (
+      <ProtectedRoute>
+        <LegacyLibraryRedirectPage />
+      </ProtectedRoute>
+    ),
     handle: {
       bypassLayout: true,
     },

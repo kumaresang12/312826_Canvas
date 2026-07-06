@@ -381,6 +381,34 @@ const Canvas: React.FC<CanvasProps> = ({
 
     const bootstrapChatId =
       activeChatSessionId ?? getBootstrapChatIdFromPersistence() ?? undefined;
+    // View-task deep link (worklist "View"): show ONLY the journey tab. The tab
+    // was opened via window.open, which inherits a COPY of the opener's
+    // sessionStorage (persisted Dashboard/Worklist tabs + active-tab key).
+    // Restoring those would steal the active tab (showing "Worklist" instead of
+    // the journey), so bind the single journey tab straight from the URL.
+    const isViewTaskBootstrap = queryParams.get("viewTask") === "1";
+    if (isViewTaskBootstrap) {
+      const playgroundPrefix = "/playground/";
+      const pathChatId = window.location.pathname.startsWith(playgroundPrefix)
+        ? decodeURIComponent(
+            window.location.pathname.slice(playgroundPrefix.length).split("/")[0] ??
+              "",
+          )
+        : "";
+      const viewTaskChatId = bootstrapChatId ?? (pathChatId || undefined);
+      if (viewTaskChatId) {
+        return {
+          docTabs: [
+            {
+              id: "default",
+              title: defaultTitle,
+              chatSessionId: viewTaskChatId,
+            },
+          ] as DocTab[],
+          activeDocTabId: "default",
+        };
+      }
+    }
     const restored = restorePlaygroundTabsFromStorage({
       activeChatSessionId: bootstrapChatId,
       defaultTitle,
@@ -4401,6 +4429,7 @@ const Canvas: React.FC<CanvasProps> = ({
           title={journeySaveToast.title}
           message={journeySaveToast.message}
           variant={journeySaveToast.variant}
+          position="bottom-left"
           onClose={() => setJourneySaveToast(null)}
         />
       )}
