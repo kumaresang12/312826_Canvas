@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronDown } from "react-icons/lu";
 import type { AgentCreationState } from "./types";
-import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
-import starsIcon from "../../icons/stars.svg";
-import plusIcon from "../../icons/plus.svg";
-import infoCircleIcon from "../../icons/info-circle.svg";
-import trashIcon from "../../icons/trash.svg";
+import { fetchIhModels, type ModelItemFromApi } from "@/api/session-api";
+import starsIcon from "@/icons/stars.svg";
+import plusIcon from "@/icons/plus.svg";
+import infoCircleIcon from "@/icons/info-circle.svg";
+import trashIcon from "@/icons/trash.svg";
 
 interface AgentIntelligenceProps {
   state: AgentCreationState;

@@ -26,6 +26,7 @@ export const ROUTE_PATHS = {
   FAVORITES: '/favorites',
   SUPPORT: '/support',
   REVIEW_AND_PUBLISH: '/review-and-publish',
+  PUBLISH_WIZARD: '/publish-wizard',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
