@@ -3685,6 +3685,7 @@ async def process_ih_sse_lines(
     deferred_chunks = stream_state.get("deferred_post_journey_content") or []
     if deferred_chunks:
         from app.helpers.response_formatter import (  # noqa: PLC0415
+            ensure_ppt_buttons,
             extract_standalone_json_fences,
             transform_json_to_mcp_ui,
         )
@@ -3717,7 +3718,21 @@ async def process_ih_sse_lines(
         if _text_part:
             yield "data: " + json.dumps({"type": "content", "content": _text_part}) + "\n\n"
         if _mcp_ui_payload:
-            yield "data: " + json.dumps({"type": "mcp-ui", "placement": "chat", "content": _mcp_ui_payload}) + "\n\n"
+            _mcp_ui_payload, _rectified = ensure_ppt_buttons(_mcp_ui_payload)
+            if _rectified:
+                logger.warning(
+                    "Deferred flush: MCP UI was missing PPT buttons — rectified before emit"
+                )
+            yield (
+                "data: "
+                + json.dumps({
+                    "type": "mcp-ui",
+                    "placement": "chat",
+                    "content": _mcp_ui_payload,
+                    "rectified": _rectified,
+                })
+                + "\n\n"
+            )
         elif not _text_part:
             # No transform and no text — emit the raw content as fallback
             yield "data: " + json.dumps({"type": "content", "content": full_deferred}) + "\n\n"
