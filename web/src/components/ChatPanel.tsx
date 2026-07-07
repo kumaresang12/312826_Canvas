@@ -1965,6 +1965,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       files: File[],
       message?: string,
       confirmations?: { guardrailsConfirmed?: boolean; confidentialConfirmed?: boolean },
+      onConfirmationRequired?: () => void,
     ) => {
       if (files.length === 0) return;
       if (!chatSessionId || !processSSEMessage) {
@@ -2023,6 +2024,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               actions: detail.actions ?? ["confirm", "cancel"],
               files,
             });
+            onConfirmationRequired?.();
             return;
           } catch {
             // fall through
@@ -3929,28 +3931,35 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                               conf.confirmationType === "batch_confidential"
                                 ? "Selected: Proceed — confidential document acknowledged"
                                 : "Selected: Yes, proceed";
-                            setContextSelectionHistory((prev) => [
-                              ...prev,
-                              { id: `upload-confirm-${Date.now()}`, label: proceedLabel, timestamp: Date.now() },
-                            ]);
-                            // Discard the empty streaming bubble from the first attempt.
-                            // Do NOT call onStartUploadStream here — if the re-upload returns
-                            // another 409 (context switch), no orphaned empty bubble is left
-                            // behind to push the next confirmation card off-screen.
-                            // The stream_start SSE event creates the assistant bubble on demand
-                            // when the re-upload succeeds with a 200.
+                            onAddUserMessageOnly?.(proceedLabel);
+                            // Discard empty bubble from first attempt, then start a fresh
+                            // stream so the thinking loader is visible during re-upload.
                             onDiscardUploadStream?.();
+                            onStartUploadStream?.();
+                            let receivedConfirmation409 = false;
                             try {
                               const confirmFlags =
                                 conf.confirmationType === "batch_confidential"
                                   ? { confidentialConfirmed: true }
                                   : { guardrailsConfirmed: true, confidentialConfirmed: true };
-                              await uploadFiles(conf.files, conf.originalMessage || undefined, confirmFlags);
+                              await uploadFiles(
+                                conf.files,
+                                conf.originalMessage || undefined,
+                                confirmFlags,
+                                () => { receivedConfirmation409 = true; },
+                              );
                             } catch (err) {
                               console.error("Confirmed upload failed", err);
                               onFailUploadStream?.((err as { displayMsg?: string }).displayMsg);
                             } finally {
-                              clearUploadStreaming?.();
+                              // If a second confirmation (e.g. context switch) came back, the
+                              // new streaming bubble is empty — discard it. Otherwise let
+                              // clearUploadStreaming finalise the active stream counter.
+                              if (receivedConfirmation409) {
+                                onDiscardUploadStream?.();
+                              } else {
+                                clearUploadStreaming?.();
+                              }
                             }
                           }}
                           style={{
@@ -3963,10 +3972,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                         </button>
                         <button
                           onClick={() => {
-                            setContextSelectionHistory((prev) => [
-                              ...prev,
-                              { id: `upload-cancel-${Date.now()}`, label: "Selected: No, document not uploaded", timestamp: Date.now() },
-                            ]);
+                            onAddUserMessageOnly?.("Selected: No, document not uploaded");
                             setGuardrailsConfirmation(null);
                           }}
                           style={{
