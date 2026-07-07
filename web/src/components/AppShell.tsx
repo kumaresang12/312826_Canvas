@@ -630,14 +630,22 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isLoading = isDraftTab ? false : (activeWorkerData?.isLoading ?? true);
   const isStreaming = activeWorkerData?.isStreaming ?? false;
   const activeStreams = activeWorkerData?.activeStreams ?? 0;
-  const historyAgentValue =
-    typeof session?.metadata?.historyAgentValue === "string"
+  const activeTabSelectedAgent = useTabUiStore((state) => {
+    const chatId = currentChatIDState;
+    if (!chatId) return null;
+    return state.uiByChatId[chatId]?.selectedAgent ?? null;
+  });
+  const historyAgentValue = isDraftTab
+    ? activeTabSelectedAgent?.trim() || "Agent"
+    : typeof session?.metadata?.historyAgentValue === "string"
       ? session.metadata.historyAgentValue
-      : initialAskMode === true
-        ? "Ask"
-        : initialAskMode === false
-          ? "Agent"
-          : undefined;
+      : activeTabSelectedAgent?.trim()
+        ? activeTabSelectedAgent
+        : initialAskMode === true
+          ? "Ask"
+          : initialAskMode === false
+            ? "Agent"
+            : undefined;
   const effectiveRightPanelProjectId = useMemo(() => {
     if (session?.projectId) {
       return session.projectId;
@@ -674,8 +682,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
         justCreatedChatIdRef.current = newChatId;
 
+        const draftSelectedAgent =
+          options?.askMode === true
+            ? "Ask"
+            : options?.askMode === false
+              ? "Agent"
+              : useTabUiStore.getState().getSelectedAgent(DRAFT_TAB_ID) ?? "Agent";
+
         // Transition: swap DRAFT_TAB_ID → real chat_id.
         ensureTabContent(newChatId);
+        useTabUiStore.getState().ensureTabUi(newChatId);
+        useTabUiStore.getState().setSelectedAgent(newChatId, draftSelectedAgent);
         setTabSessionSnapshot(newChatId, { journeyId: null, journeyStatus: null });
         setChatHistory(newChatId, []);
         setCanvasDocument(newChatId, null);
@@ -896,7 +913,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
    * created lazily when the user sends their first message. */
   const handleCreateNewChatTab = () => {
     if (creatingChatSessionRef.current) return;
-    // Already on the draft tab — nothing to do.
+    // Always reset draft tab to Agent — even when already on the draft tab (e.g. + while on draft).
+    useTabUiStore.getState().ensureTabUi(DRAFT_TAB_ID);
+    useTabUiStore.getState().setSelectedAgent(DRAFT_TAB_ID, "Agent");
     if (currentChatIDState === DRAFT_TAB_ID) return;
     setCurrentChatIDState(DRAFT_TAB_ID);
     setKnownChatIds((prev) =>

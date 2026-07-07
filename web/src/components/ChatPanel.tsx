@@ -804,6 +804,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const skipNextAgentPersistChatIdRef = useRef<string | null>(null);
   const ensureTabUi = useTabUiStore((s) => s.ensureTabUi);
   const setChatInputDraft = useTabUiStore((s) => s.setChatInputDraft);
   const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
@@ -855,14 +856,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const resolvedAgent =
       initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
     setSelectedAgent(resolvedAgent);
+    setTabSelectedAgent(chatSessionId, resolvedAgent);
     selectedAgentHydratedChatIdRef.current = chatSessionId;
-  }, [chatSessionId, initialAgent, getTabSelectedAgent]);
+    skipNextAgentPersistChatIdRef.current = chatSessionId;
+  }, [chatSessionId, initialAgent, getTabSelectedAgent, setTabSelectedAgent]);
 
   useEffect(() => {
     if (!chatSessionId) {
       return;
     }
     if (selectedAgentHydratedChatIdRef.current !== chatSessionId) {
+      return;
+    }
+    // Skip one persist when chatSessionId just changed — selectedAgent may still be stale
+    // from the previous tab (e.g. Ask) and would overwrite the resolved agent.
+    if (skipNextAgentPersistChatIdRef.current === chatSessionId) {
+      skipNextAgentPersistChatIdRef.current = null;
       return;
     }
     setTabSelectedAgent(chatSessionId, selectedAgent);
