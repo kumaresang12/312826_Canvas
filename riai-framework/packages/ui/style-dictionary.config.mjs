@@ -24,6 +24,7 @@ import StyleDictionary from 'style-dictionary';
 import { register } from '@tokens-studio/sd-transforms';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { existsSync } from 'fs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // Token SOURCE lives at the framework root, outside this package (packages/ui/..)
@@ -49,6 +50,23 @@ StyleDictionary.registerTransform({
     if (p[0] === 'line-height') return `text-${p.slice(1).join('-')}--line-height`;
     return p.join('-');
   },
+});
+
+// ─── Gradient token transform ────────────────────────────────────────────────
+// Gradient tokens (written by `pnpm figma:sync`) carry a string $value like:
+//   "linear-gradient(90deg, {color.brand.400} 0%, {color.gold.500} 100%)"
+// Style Dictionary doesn't resolve {refs} inside strings automatically, so we
+// do it here: replace every {a.b.c} reference with var(--a-b-c) so the CSS
+// custom property stays themeable rather than baking in a concrete hex value.
+StyleDictionary.registerTransform({
+  name: 'gradient/css-vars',
+  type: 'value',
+  filter: (token) => (token.$type ?? token.type) === 'gradient',
+  transform: (token) =>
+    String(token.$value ?? token.value).replace(
+      /\{([^}]+)\}/g,
+      (_, path) => `var(--${path.split('.').join('-')})`,
+    ),
 });
 
 StyleDictionary.registerFileHeader({
@@ -89,17 +107,26 @@ const TARGETS = [
   { sources: ['widths.json'],     selector: ':root', out: 'widths.css' },
   { sources: ['containers.json'], selector: ':root', out: 'containers.css' },
   { sources: ['typography.json'], selector: ':root', out: 'typography.css' },
+
+  // Gradient paint styles — only present after `pnpm figma:sync` has run and
+  // found GRADIENT_LINEAR fills in the Figma file. Stop colors are token refs
+  // ({color.brand.400}) resolved to var() by the gradient/css-vars transform,
+  // keeping gradients themeable per client rather than hardcoded hex.
+  ...(existsSync(join(TOKENS, 'gradients.json'))
+    ? [{ sources: ['primitives/rai.json', 'gradients.json'], only: 'gradients.json', selector: ':root', gradient: true, out: 'gradients.css' }]
+    : []),
 ];
 
 function configFor(target) {
   const onlyPath = target.only ? join(TOKENS, target.only) : null;
+  const extraTransforms = target.gradient ? ['gradient/css-vars'] : [];
   return {
     source: target.sources.map((s) => join(TOKENS, s)),
     preprocessors: ['tokens-studio'],
     platforms: {
       css: {
         transformGroup: 'tokens-studio',
-        transforms: ['name/riai'],
+        transforms: ['name/riai', ...extraTransforms],
         buildPath: OUT,
         files: [
           {

@@ -6,10 +6,10 @@
  */
 
 [data-theme="reinvention"] {
-  --color-white: #ffffff;
-  --color-black: #000000;
-  --color-transparent: rgba(255, 255, 255, 0);
-  --color-neutral-50: #f8fafc;
+  --color-base-white: #ffffff;
+  --color-base-black: #000000;
+  --color-base-transparent: rgba(255, 255, 255, 0);
+  --color-neutral-50: rgba(255, 255, 255, 0.97);
   --color-neutral-100: #f1f5f9;
   --color-neutral-200: #e2e8f0;
   --color-neutral-300: #cbd5e1;
@@ -20,17 +20,6 @@
   --color-neutral-800: #1e293b;
   --color-neutral-900: #0f172a;
   --color-neutral-950: #020617;
-  --color-neutral-alpha-50: rgba(255, 255, 255, 0.97);
-  --color-neutral-alpha-100: rgba(255, 255, 255, 0.96);
-  --color-neutral-alpha-200: rgba(255, 255, 255, 0.9);
-  --color-neutral-alpha-300: rgba(255, 255, 255, 0.82);
-  --color-neutral-alpha-400: rgba(255, 255, 255, 0.62);
-  --color-neutral-alpha-500: rgba(255, 255, 255, 0.43);
-  --color-neutral-alpha-600: rgba(255, 255, 255, 0.29);
-  --color-neutral-alpha-700: rgba(255, 255, 255, 0.22);
-  --color-neutral-alpha-800: rgba(255, 255, 255, 0.12);
-  --color-neutral-alpha-900: rgba(255, 255, 255, 0.05);
-  --color-neutral-alpha-950: rgba(255, 255, 255, 0);
   --color-brand-50: #f1fafa;
   --color-brand-100: #daf2f3;
   --color-brand-200: #bae5e7;
@@ -328,4 +317,36 @@
   --color-gold-800: #5c4220;
   --color-gold-900: #3e2c14;
   --color-gold-950: #221708;
+  --spacing-0: 0;
+  --spacing-1: 4;
+  --spacing-2: 8;
+  --spacing-3: 12;
+  --spacing-4: 16;
+  --spacing-5: 20;
+  --spacing-6: 24;
+  --spacing-8: 32;
+  --spacing-10: 40;
+  --spacing-12: 48;
+  --spacing-16: 64;
+  --spacing-20: 80;
+  --spacing-24: 96;
+  --spacing-32: 128;
+  --spacing-40: 160;
+  --spacing-48: 192;
+  --spacing-56: 224;
+  --spacing-64: 256;
+  --spacing-80: 320;
+  --spacing-96: 384;
+  --spacing-120: 480;
+  --spacing-140: 560;
+  --spacing-160: 640;
+  --spacing-180: 720;
+  --spacing-192: 768;
+  --spacing-256: 1024;
+  --spacing-320: 1280;
+  --spacing-360: 1440;
+  --spacing-400: 1600;
+  --spacing-480: 1920;
+  --spacing-0․5: 2;
+  --spacing-1․5: 6;
 }

@@ -1,21 +1,23 @@
 {
   "color": {
-    "white": {
-      "$type": "color",
-      "$value": "#FFFFFF"
-    },
-    "black": {
-      "$type": "color",
-      "$value": "#000000"
-    },
-    "transparent": {
-      "$type": "color",
-      "$value": "rgba(255, 255, 255, 0)"
+    "base": {
+      "white": {
+        "$type": "color",
+        "$value": "#FFFFFF"
+      },
+      "black": {
+        "$type": "color",
+        "$value": "#000000"
+      },
+      "transparent": {
+        "$type": "color",
+        "$value": "rgba(255, 255, 255, 0)"
+      }
     },
     "neutral": {
       "50": {
         "$type": "color",
-        "$value": "#FAFAFA"
+        "$value": "rgba(255, 255, 255, 0.97)"
       },
       "100": {
         "$type": "color",
@@ -56,52 +58,6 @@
       "950": {
         "$type": "color",
         "$value": "#0A0A0A"
-      }
-    },
-    "neutral-alpha": {
-      "50": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0.97)"
-      },
-      "100": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0.96)"
-      },
-      "200": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0.9)"
-      },
-      "300": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0.82)"
-      },
-      "400": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0.62)"
-      },
-      "500": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0.43)"
-      },
-      "600": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0.29)"
-      },
-      "700": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0.22)"
-      },
-      "800": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0.12)"
-      },
-      "900": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0.05)"
-      },
-      "950": {
-        "$type": "color",
-        "$value": "rgba(255, 255, 255, 0)"
       }
     },
     "brand": {
@@ -1345,6 +1301,136 @@
         "$type": "color",
         "$value": "#221708"
       }
+    }
+  },
+  "spacing": {
+    "0": {
+      "$type": "number",
+      "$value": 0
+    },
+    "1": {
+      "$type": "number",
+      "$value": 4
+    },
+    "2": {
+      "$type": "number",
+      "$value": 8
+    },
+    "3": {
+      "$type": "number",
+      "$value": 12
+    },
+    "4": {
+      "$type": "number",
+      "$value": 16
+    },
+    "5": {
+      "$type": "number",
+      "$value": 20
+    },
+    "6": {
+      "$type": "number",
+      "$value": 24
+    },
+    "8": {
+      "$type": "number",
+      "$value": 32
+    },
+    "10": {
+      "$type": "number",
+      "$value": 40
+    },
+    "12": {
+      "$type": "number",
+      "$value": 48
+    },
+    "16": {
+      "$type": "number",
+      "$value": 64
+    },
+    "20": {
+      "$type": "number",
+      "$value": 80
+    },
+    "24": {
+      "$type": "number",
+      "$value": 96
+    },
+    "32": {
+      "$type": "number",
+      "$value": 128
+    },
+    "40": {
+      "$type": "number",
+      "$value": 160
+    },
+    "48": {
+      "$type": "number",
+      "$value": 192
+    },
+    "56": {
+      "$type": "number",
+      "$value": 224
+    },
+    "64": {
+      "$type": "number",
+      "$value": 256
+    },
+    "80": {
+      "$type": "number",
+      "$value": 320
+    },
+    "96": {
+      "$type": "number",
+      "$value": 384
+    },
+    "120": {
+      "$type": "number",
+      "$value": 480
+    },
+    "140": {
+      "$type": "number",
+      "$value": 560
+    },
+    "160": {
+      "$type": "number",
+      "$value": 640
+    },
+    "180": {
+      "$type": "number",
+      "$value": 720
+    },
+    "192": {
+      "$type": "number",
+      "$value": 768
+    },
+    "256": {
+      "$type": "number",
+      "$value": 1024
+    },
+    "320": {
+      "$type": "number",
+      "$value": 1280
+    },
+    "360": {
+      "$type": "number",
+      "$value": 1440
+    },
+    "400": {
+      "$type": "number",
+      "$value": 1600
+    },
+    "480": {
+      "$type": "number",
+      "$value": 1920
+    },
+    "0․5": {
+      "$type": "number",
+      "$value": 2
+    },
+    "1․5": {
+      "$type": "number",
+      "$value": 6
     }
   }
 }
