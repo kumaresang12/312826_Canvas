@@ -188,22 +188,19 @@ const JourneyPage: React.FC = () => {
 
       if (currentChatIDRef.current !== chatId) return;
 
-      // Canvas already picked the next tab (Dashboard / Worklist / first chat).
-      // Never auto-select another chat from persistence — that steals focus from UI tabs.
-      // Clear the active tab key from sessionStorage so savedChatSessionId doesn't
-      // resurrect a stale session (e.g. Python tab appearing after Java tab is closed).
-      sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+      // Canvas selects the next tab (or navigates home) before this runs.
+      // Do not navigate to /playground with sessionId undefined — that triggered
+      // spurious bootstrap / createChatSession while the next tab was switching.
+      // Clear the active tab key so savedChatSessionId doesn't resurrect a stale session.
+      try {
+        sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+      } catch {
+        // ignore quota / private-mode errors
+      }
       pendingTabBarSessionRef.current = null;
-      setCurrentChatID(null);
-      const prevState = (locationStateRef.current ?? {}) as Record<string, unknown>;
-      navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
-        replace: true,
-        state: {
-          ...prevState,
-          sessionId: undefined,
-          chatInitiator: "journey-page",
-        },
-      });
+      if (currentChatIDRef.current === chatId) {
+        setCurrentChatID(null);
+      }
     },
     [removePersistedTab],
   );
