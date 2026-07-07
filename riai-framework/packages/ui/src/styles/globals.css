@@ -28,7 +28,7 @@
 /* ─── 5. Semantic tokens: dark mode overrides ────────────── */
 @import "./base/semantic-dark.css";
 
-/* ─── 6. Client theme brand palettes ──────────────────────── 
+/* ─── 6. Client theme brand palettes ────────────────────────
    Add a new @import pair for each new client.
    See themes/_template/README.md for instructions. */
 @import "./themes/reinvention/light.css";
@@ -36,7 +36,27 @@
 @import "./themes/accenture/light.css";
 @import "./themes/accenture/dark.css";
 
-/* ─── 7. Legacy bridge ─────────────────────────────────────── 
+/* ─── 6b. Figma-generated tokens (SOURCE OF TRUTH) ─────────────
+   Produced by `pnpm build:tokens` from riai-framework/tokens/ (the
+   Tokens Studio source designers push to — deliberately outside this
+   package). Imported LAST among token layers so Figma values win
+   over the hand-authored files above — those are being strangled
+   out as this fills in.
+
+   NOTE: dimension/typography tokens here override the vendor
+   untitled-ui.css @theme values (e.g. --radius-xs: 2px → 4px).
+   That is intentional (Figma is now authoritative) — validate
+   component spacing after adopting. Do NOT hand-edit these files. */
+@import "./generated/primitives-reinvention.css";
+@import "./generated/semantic-light.css";
+@import "./generated/semantic-dark.css";
+@import "./generated/radius.css";
+@import "./generated/spacing.css";
+@import "./generated/widths.css";
+@import "./generated/containers.css";
+@import "./generated/typography.css";
+
+/* ─── 7. Legacy bridge ───────────────────────────────────────
    TEMPORARY — delete when all components migrated to
    Untitled UI token names. Only remove from this file,
    never add to it. */
@@ -44,6 +64,16 @@
 
 /* ─── 8. Typography prose styles ──────────────────────────── */
 @import "./typography.css";
+
+/* ─── Font bridge ─────────────────────────────────────────────
+   Must come AFTER all @import statements (CSS requires imports
+   first). Vendor untitled-ui.css builds --font-body/--font-display
+   from var(--font-inter, "Inter"), …fallback stack. Point
+   --font-inter at the Figma typography token so Figma drives the
+   primary family while keeping the system-font fallbacks. */
+:root {
+  --font-inter: var(--font-family-body, "Inter");
+}
 
 /* ─── Tailwind plugins ─────────────────────────────────────── */
 @plugin "@tailwindcss/typography";

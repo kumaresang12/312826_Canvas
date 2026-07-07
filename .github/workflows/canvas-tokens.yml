@@ -1,0 +1,95 @@
+# =============================================================================
+# RIAI Framework — Design Tokens (Figma → CSS)
+# =============================================================================
+# The Tokens Studio Figma plugin pushes design-token changes as commits/PRs into
+#   riai-framework/tokens/**   (the token SOURCE OF RECORD, outside the ui package)
+# This workflow runs the TRANSFORM step (`pnpm build:tokens`, Style Dictionary +
+# @tokens-studio/sd-transforms) which regenerates
+#   riai-framework/packages/ui/src/styles/generated/*.css
+# and keeps the two in sync automatically.
+#
+# Behaviour:
+#   - push (any branch, incl. the branch Tokens Studio pushes to):
+#       regenerate and, if the output changed, commit the CSS straight back to
+#       the branch — so a designer's token PR arrives already up to date.
+#   - pull_request:
+#       regenerate and FAIL if the committed CSS is stale, printing the diff.
+#       (Safety net for PRs from forks where we can't push a commit back.)
+# =============================================================================
+
+name: RIAI Design Tokens
+
+on:
+  push:
+    paths:
+      - "riai-framework/tokens/**"
+      - "riai-framework/packages/ui/style-dictionary.config.mjs"
+  pull_request:
+    paths:
+      - "riai-framework/tokens/**"
+      - "riai-framework/packages/ui/style-dictionary.config.mjs"
+
+permissions:
+  contents: write # needed to push the regenerated CSS back to the branch
+
+env:
+  NODE_VERSION: "20"
+  WORKING_DIR: "riai-framework"
+
+jobs:
+  build-tokens:
+    name: Build & sync tokens
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # use the PR head ref so we can commit back to the source branch
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: ${{ env.WORKING_DIR }}/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: ${{ env.WORKING_DIR }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Regenerate CSS from tokens
+        working-directory: ${{ env.WORKING_DIR }}
+        run: pnpm --filter @riai/canvas-ui build:tokens
+
+      - name: Detect drift
+        id: drift
+        run: |
+          if git diff --quiet -- riai-framework/packages/ui/src/styles/generated; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Generated CSS already in sync with token source."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Generated CSS is out of date:"
+            git --no-pager diff --stat -- riai-framework/packages/ui/src/styles/generated
+          fi
+
+      # On a branch push: commit the freshly-built CSS back automatically.
+      - name: Commit regenerated CSS
+        if: steps.drift.outputs.changed == 'true' && github.event_name == 'push'
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add riai-framework/packages/ui/src/styles/generated
+          git commit -m "chore(tokens): regenerate CSS from Figma token source [skip ci]"
+          git push
+
+      # On a PR (e.g. from a fork) we can't push back — fail loudly instead.
+      - name: Fail if PR left tokens stale
+        if: steps.drift.outputs.changed == 'true' && github.event_name == 'pull_request'
+        run: |
+          echo "::error::Generated token CSS is out of date. Run 'pnpm --filter @riai/canvas-ui build:tokens' and commit the result."
+          git --no-pager diff -- riai-framework/packages/ui/src/styles/generated
+          exit 1

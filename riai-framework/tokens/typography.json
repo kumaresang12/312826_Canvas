@@ -1,0 +1,138 @@
+{
+  "font-family": {
+    "display": {
+      "$type": "fontFamily",
+      "$value": "Inter"
+    },
+    "body": {
+      "$type": "fontFamily",
+      "$value": "Inter"
+    }
+  },
+  "font-weight": {
+    "regular": {
+      "$type": "fontWeight",
+      "$value": "Regular"
+    },
+    "regular-italic": {
+      "$type": "fontWeight",
+      "$value": "Regular italic"
+    },
+    "medium": {
+      "$type": "fontWeight",
+      "$value": "Medium"
+    },
+    "medium-italic": {
+      "$type": "fontWeight",
+      "$value": "Medium italic"
+    },
+    "semibold": {
+      "$type": "fontWeight",
+      "$value": "Semibold"
+    },
+    "semibold-italic": {
+      "$type": "fontWeight",
+      "$value": "Semibold italic"
+    },
+    "bold": {
+      "$type": "fontWeight",
+      "$value": "Bold"
+    },
+    "bold-italic": {
+      "$type": "fontWeight",
+      "$value": "Bold italic"
+    }
+  },
+  "text": {
+    "xs": {
+      "$type": "dimension",
+      "$value": "12px"
+    },
+    "sm": {
+      "$type": "dimension",
+      "$value": "14px"
+    },
+    "md": {
+      "$type": "dimension",
+      "$value": "16px"
+    },
+    "lg": {
+      "$type": "dimension",
+      "$value": "18px"
+    },
+    "xl": {
+      "$type": "dimension",
+      "$value": "20px"
+    },
+    "display-xs": {
+      "$type": "dimension",
+      "$value": "24px"
+    },
+    "display-sm": {
+      "$type": "dimension",
+      "$value": "30px"
+    },
+    "display-md": {
+      "$type": "dimension",
+      "$value": "36px"
+    },
+    "display-lg": {
+      "$type": "dimension",
+      "$value": "48px"
+    },
+    "display-xl": {
+      "$type": "dimension",
+      "$value": "60px"
+    },
+    "display-2xl": {
+      "$type": "dimension",
+      "$value": "78px"
+    }
+  },
+  "line-height": {
+    "xs": {
+      "$type": "dimension",
+      "$value": "18px"
+    },
+    "sm": {
+      "$type": "dimension",
+      "$value": "20px"
+    },
+    "md": {
+      "$type": "dimension",
+      "$value": "24px"
+    },
+    "lg": {
+      "$type": "dimension",
+      "$value": "28px"
+    },
+    "xl": {
+      "$type": "dimension",
+      "$value": "30px"
+    },
+    "display-xs": {
+      "$type": "dimension",
+      "$value": "32px"
+    },
+    "display-sm": {
+      "$type": "dimension",
+      "$value": "38px"
+    },
+    "display-md": {
+      "$type": "dimension",
+      "$value": "44px"
+    },
+    "display-lg": {
+      "$type": "dimension",
+      "$value": "60px"
+    },
+    "display-xl": {
+      "$type": "dimension",
+      "$value": "72px"
+    },
+    "display-2xl": {
+      "$type": "dimension",
+      "$value": "98px"
+    }
+  }
+}

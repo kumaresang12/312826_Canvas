@@ -1,0 +1,16 @@
+{
+  "container": {
+    "padding-mobile": {
+      "$type": "dimension",
+      "$value": "16px"
+    },
+    "padding-desktop": {
+      "$type": "dimension",
+      "$value": "32px"
+    },
+    "max-width-desktop": {
+      "$type": "dimension",
+      "$value": "1280px"
+    }
+  }
+}

@@ -3,12 +3,19 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
 import "../styles/globals.css";
-import { getTheme } from "./registry";
-import type { ThemeContextValue, ThemeId, ThemeMode } from "./types";
+import { themes } from "./registry";
+import type {
+  GeneratedTheme,
+  ThemeConfig,
+  ThemeContextValue,
+  ThemeId,
+  ThemeMode,
+} from "./types";
 
 export type {
   ThemeConfig,
@@ -16,8 +23,11 @@ export type {
   ThemeId,
   ThemeMode,
   TenantId,
+  GeneratedTheme,
 } from "./types";
 export { getTheme, themes } from "./registry";
+export { generateTheme } from "./generateTheme";
+export type { GenerateThemeOptions } from "./generateTheme";
 
 /**
  * ThemeProvider — Simplified for Untitled UI Foundation
@@ -45,6 +55,13 @@ interface ThemeProviderProps {
   initialMode?: ThemeMode;
   /** @deprecated Use `initialMode` instead */
   defaultMode?: ThemeMode;
+  /**
+   * External client/brand themes compiled with `generateTheme()`. Their CSS is
+   * injected at runtime so `initialTheme`/`setTheme` can activate them — WITHOUT
+   * the theme being bundled into @riai/canvas-ui. Built-in themes (reinvention,
+   * accenture) need nothing here. See spec/design-tokens-figma-pipeline.md.
+   */
+  customThemes?: GeneratedTheme[];
 }
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({
@@ -52,8 +69,18 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   initialTheme = "reinvention",
   initialMode,
   defaultMode,
+  customThemes,
 }) => {
   const startMode: ThemeMode = initialMode ?? defaultMode ?? "light";
+
+  // Built-in themes + any runtime client themes, for metadata lookup.
+  const registry = useMemo<Record<string, ThemeConfig>>(() => {
+    const map: Record<string, ThemeConfig> = { ...themes };
+    for (const t of customThemes ?? []) {
+      map[String(t.id)] = { id: t.id, name: t.name, defaultMode: t.defaultMode };
+    }
+    return map;
+  }, [customThemes]);
 
   const [themeId, setThemeId] = useState<ThemeId>(() => {
     if (typeof window !== "undefined") {
@@ -71,6 +98,25 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     }
     return startMode;
   });
+
+  // Inject client-theme CSS as managed <style> tags so [data-theme="<id>"]
+  // rules exist in the DOM. Only removes the tags this effect created.
+  useEffect(() => {
+    if (typeof document === "undefined" || !customThemes?.length) return;
+    const created: HTMLStyleElement[] = [];
+    for (const t of customThemes) {
+      const selector = `style[data-riai-theme="${String(t.id)}"]`;
+      let el = document.head.querySelector<HTMLStyleElement>(selector);
+      if (!el) {
+        el = document.createElement("style");
+        el.setAttribute("data-riai-theme", String(t.id));
+        document.head.appendChild(el);
+        created.push(el);
+      }
+      if (el.textContent !== t.css) el.textContent = t.css;
+    }
+    return () => created.forEach((el) => el.remove());
+  }, [customThemes]);
 
   // Apply theme and mode to <html> element
   useEffect(() => {
@@ -107,7 +153,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   }, []);
 
   const contextValue: ThemeContextValue = {
-    theme: getTheme(themeId),
+    theme: registry[themeId] ?? registry["reinvention"],
     mode,
     setTheme: handleSetTheme,
     setMode: handleSetMode,
