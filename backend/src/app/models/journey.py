@@ -137,6 +137,16 @@ class JourneyTemplateRequest(BaseModel):
     buyer_persona: list[JourneyTemplateBuyerPersonaItem] = Field(default_factory=list)
     industry: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
+    ticket_type: list[str] = Field(default_factory=list)
+    tower: list[str] = Field(default_factory=list)
+    sub_type: list[str] = Field(default_factory=list)
+    tech_cluster: list[str] = Field(default_factory=list)
+    compliance: list[str] = Field(default_factory=list)
+    environment: list[str] = Field(default_factory=list)
+    support_tier: list[str] = Field(default_factory=list)
+    criticality: list[str] = Field(default_factory=list)
+    geography: list[str] = Field(default_factory=list)
+    autonomy_gate: list[str] = Field(default_factory=list)
     template_type: TemplateType
     visibility: TemplateVisibility
     approver_id: Optional[str] = None

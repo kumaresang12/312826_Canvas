@@ -1105,6 +1105,16 @@ class JourneyTemplate(SQLModel, table=True):
     buyer_persona: list[dict[str, Any]] = Field(sa_column=Column(JSONB), default_factory=list)
     industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     tags: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    ticket_type: list[str] = Field(sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")), default_factory=list)
+    tower: list[str] = Field(sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")), default_factory=list)
+    sub_type: list[str] = Field(sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")), default_factory=list)
+    tech_cluster: list[str] = Field(sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")), default_factory=list)
+    compliance: list[str] = Field(sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")), default_factory=list)
+    environment: list[str] = Field(sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")), default_factory=list)
+    support_tier: list[str] = Field(sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")), default_factory=list)
+    criticality: list[str] = Field(sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")), default_factory=list)
+    geography: list[str] = Field(sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")), default_factory=list)
+    autonomy_gate: list[str] = Field(sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")), default_factory=list)
     template_type: str = Field(
         default="journey",
         sa_column=Column(String(20), nullable=True, server_default=text("'journey'")),

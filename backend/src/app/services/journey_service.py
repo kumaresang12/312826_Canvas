@@ -1647,6 +1647,16 @@ def create_journey_template_for_user(
     buyer_persona: list[dict[str, Any]],
     industry: list[str],
     tags: list[str],
+    ticket_type: list[str] | None = None,
+    tower: list[str] | None = None,
+    sub_type: list[str] | None = None,
+    tech_cluster: list[str] | None = None,
+    compliance: list[str] | None = None,
+    environment: list[str] | None = None,
+    support_tier: list[str] | None = None,
+    criticality: list[str] | None = None,
+    geography: list[str] | None = None,
+    autonomy_gate: list[str] | None = None,
     template_type: str = "journey",
     visibility: str = "private",
     status: str = "published",
@@ -1768,6 +1778,16 @@ def create_journey_template_for_user(
                 buyer_persona=buyer_persona,
                 industry=industry,
                 tags=tags,
+                ticket_type=ticket_type or [],
+                tower=tower or [],
+                sub_type=sub_type or [],
+                tech_cluster=tech_cluster or [],
+                compliance=compliance or [],
+                environment=environment or [],
+                support_tier=support_tier or [],
+                criticality=criticality or [],
+                geography=geography or [],
+                autonomy_gate=autonomy_gate or [],
                 template_type=template_type,
                 visibility=visibility,
                 status=status,
@@ -3424,7 +3444,10 @@ def approve_template(
             )
 
         # --- EM sync (non-fatal) — publish template to Enterprise Memory ---
-        if new_status == "published" and new_journey_id and approved_jv_id:
+        # Only publish to EM when transitioning from pending_approval → published.
+        # Other transitions that land on "published" (e.g. disabled → published re-enable)
+        # should not trigger a new EM publish.
+        if new_status == "published" and prev_status == "pending_approval" and new_journey_id and approved_jv_id:
             try:
                 if settings.em_api_url and settings.em_api_key:
                     # Build request payload per EM API schema
