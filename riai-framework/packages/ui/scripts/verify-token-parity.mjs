@@ -14,11 +14,23 @@
  * A file is safe to retire only when it has zero MISSING and every MISMATCH is a
  * consciously-accepted change (see spec/design-tokens-figma-pipeline.md §7).
  *
- * Usage: node scripts/verify-token-parity.mjs [--theme reinvention] [--mode light]
- * Exposed as checkParity() for the co-located vitest test.
+ * ── Two jobs ──────────────────────────────────────────────────────────────────
+ *   1. PARITY (checkParity)   — analysis: is a hand-authored file redundant yet?
+ *      Temporary; removed when the strangler migration (Phase B) finishes.
+ *   2. COVERAGE RATCHET (providedTokens + token-coverage.baseline.json) — a HARD
+ *      gate: the set of custom properties the imported cascade defines may never
+ *      shrink without a conscious baseline update. Catches "someone deleted a
+ *      token file and silently dropped tokens components rely on." Ongoing.
+ *
+ * Usage:
+ *   node scripts/verify-token-parity.mjs                 # parity report
+ *   node scripts/verify-token-parity.mjs --check-coverage # ratchet gate (exit 1 if shrunk)
+ *   node scripts/verify-token-parity.mjs --write-baseline # regenerate the baseline
+ *
+ * Docs: riai-framework/docs/design-tokens.md · spec/design-tokens-figma-pipeline.md
  */
 
-import { readFileSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -182,6 +194,44 @@ export function checkParity({ theme = 'reinvention', mode = 'light' } = {}) {
   return report;
 }
 
+// ─── coverage ratchet ─────────────────────────────────────────────────────────
+// A hard gate independent of the (temporary) parity analysis above: the set of
+// custom properties the app's imported cascade defines must never shrink without
+// a conscious baseline update. This is what actually prevents "deleted a token
+// file → components silently lose tokens".
+
+const GLOBALS = join(STYLES, 'globals.css');
+const BASELINE = join(STYLES, 'token-coverage.baseline.json');
+
+/** Local CSS files @imported by globals.css (skips bare specifiers like "tailwindcss"). */
+function importedCssFiles() {
+  const css = readFileSync(GLOBALS, 'utf-8');
+  const files = [];
+  for (const m of css.matchAll(/@import\s+["']([^"']+)["']/g)) {
+    if (m[1].startsWith('.')) files.push(join(dirname(GLOBALS), m[1]));
+  }
+  return files.filter(existsSync);
+}
+
+/** Every custom-property name declared anywhere across the imported cascade. */
+export function providedTokens() {
+  const names = new Set();
+  for (const file of importedCssFiles()) {
+    for (const { name } of parseDecls(file)) names.add(name);
+  }
+  return [...names].sort();
+}
+
+export function readBaseline() {
+  return existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf-8')) : [];
+}
+
+/** Tokens the baseline expects but the cascade no longer provides (i.e. regressions). */
+export function coverageRegressions() {
+  const current = new Set(providedTokens());
+  return readBaseline().filter((t) => !current.has(t));
+}
+
 // ─── CLI ──────────────────────────────────────────────────────────────────────
 
 function isMain() {
@@ -190,6 +240,29 @@ function isMain() {
 
 if (isMain()) {
   const args = process.argv.slice(2);
+
+  if (args.includes('--write-baseline')) {
+    const tokens = providedTokens();
+    writeFileSync(BASELINE, JSON.stringify(tokens, null, 2) + '\n');
+    console.log(`✓  Wrote ${tokens.length} tokens to ${BASELINE.replace(STYLES, 'src/styles')}`);
+    process.exit(0);
+  }
+
+  if (args.includes('--check-coverage')) {
+    const dropped = coverageRegressions();
+    if (dropped.length) {
+      console.error(`::error::Token coverage regression — ${dropped.length} token(s) no longer provided by any imported CSS:`);
+      dropped.forEach((t) => console.error(`  - ${t}`));
+      console.error(
+        '\nA token file was likely deleted/trimmed. If intentional (e.g. a component migrated),\n' +
+          'run `pnpm --filter @riai/canvas-ui exec node scripts/verify-token-parity.mjs --write-baseline` and commit the baseline.',
+      );
+      process.exit(1);
+    }
+    console.log(`✓  Coverage OK — all ${readBaseline().length} baseline tokens still provided.`);
+    process.exit(0);
+  }
+
   const theme = args[args.indexOf('--theme') + 1] || 'reinvention';
   const mode = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : 'light';
   const report = checkParity({ theme, mode });

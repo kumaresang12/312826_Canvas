@@ -28,6 +28,9 @@
   },
   "scripts": {
     "build:tokens": "node style-dictionary.config.mjs",
+    "tokens:parity": "node scripts/verify-token-parity.mjs",
+    "tokens:check": "node scripts/verify-token-parity.mjs --check-coverage",
+    "tokens:baseline": "node scripts/verify-token-parity.mjs --write-baseline",
     "prebuild": "pnpm build:tokens",
     "build": "tsup",
     "predev": "pnpm build:tokens",
