@@ -91,17 +91,22 @@ brand automatically. Nothing client-specific ever ships to anyone else.
 
 ---
 
-## Build it locally
+## When does the CSS get rebuilt?
 
-```bash
-pnpm --filter @riai/canvas-ui build:tokens
-# or, from packages/ui:
-pnpm build:tokens
-```
+**Tokens are an independent source of truth — editing them does NOT touch the `ui`
+package.** There is intentionally no automation that regenerates CSS on token PRs
+(that would churn the `ui` package and muddy its versioning). Instead, the CSS is
+regenerated as part of normal `ui` development:
 
-Regenerates every file in `packages/ui/src/styles/generated/`. CI
-(`.github/workflows/canvas-tokens.yml`) runs the same command automatically on any
-change here and commits the result back.
+- `pnpm --filter @riai/canvas-ui dev` (Storybook) → `predev` runs `build:tokens`
+- `pnpm --filter @riai/canvas-ui build` → `prebuild` runs `build:tokens` (so every
+  **published** `@riai/canvas-ui` version is regenerated from the latest tokens)
+- or manually: `pnpm --filter @riai/canvas-ui build:tokens`
+
+A UI dev commits the refreshed `packages/ui/src/styles/generated/*.css` as part of
+their PR. **Consequence:** between a token PR merging and the next `ui` build, the
+*committed* generated CSS lags the token source — that's expected. To adopt token
+changes immediately, run `build:tokens` and commit the result.
 
 ---
 
@@ -114,13 +119,14 @@ just click **Push to GitHub** in the plugin and a PR lands here.
 2. Fill in:
    - **Personal Access Token** — a GitHub PAT with `repo` scope (fine-grained: Contents = Read/Write on `312826_Canvas`).
    - **Repository**: `<org>/312826_Canvas`
-   - **Branch**: a working branch, e.g. `tokens/figma-sync` (the workflow opens/updates a PR from it).
+   - **Branch**: a working branch, e.g. `tokens/figma-sync`, that a PR is opened from.
    - **File path**: `riai-framework/tokens`
    - **File format**: **Multi-file** (one file per token set — matches this folder).
 3. Set **Token storage** to **DTCG** (`$value`/`$type`) so the output matches what
    the build expects.
 4. **Push** once to confirm the plugin overwrites these seed files with identical-shaped
-   ones. Open the PR — CI regenerates `generated/*.css` and commits it onto the branch.
+   ones. Open the PR — it only changes `tokens/**` (the CSS is rebuilt later, during
+   `ui` development — see above).
 5. Review + merge like any PR.
 
 > These files were **seeded** from the team's existing Figma variables so the app
