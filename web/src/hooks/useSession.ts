@@ -3403,11 +3403,15 @@ export const useSession = (
     }
     if (!welcomeMessage) return;
 
+    // Don't re-add if the welcome message is already the last message in the chat.
+    const lastMsg = session?.messages?.at(-1);
+    if (lastMsg?.role === "assistant" && lastMsg?.content?.trim() === welcomeMessage.trim()) return;
+
     try { sessionStorage.setItem(`welcome_msg_${chatId}`, welcomeMessage); } catch {}
     _welcomeShownThisLoad.add(chatId);
     addAssistantMessageOnly(welcomeMessage);
     return () => { _welcomeShownThisLoad.delete(chatId); };
-  }, [status, session?.sessionId, locationState?.welcomeMessage, session?.chatType, addAssistantMessageOnly]);
+  }, [status, session?.sessionId, locationState?.welcomeMessage, session?.chatType, session?.messages, addAssistantMessageOnly]);
 
   // Handler for metadata form submission
   const handleMetadataSubmit = useCallback((messageId: string) => {

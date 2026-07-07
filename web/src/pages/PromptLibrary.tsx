@@ -1346,7 +1346,6 @@ const PromptLibrary: React.FC = () => {
       }
 
       const response = await createChatSession();
-      console.log("response-------------------------------------", response);
       const navState = {
         sessionId: response.chat_id,
         initialMessage: prompt.prompt,
@@ -1755,6 +1754,11 @@ const PromptLibrary: React.FC = () => {
                       visibility={prompt.visibility}
                       status={prompt.status}
                       menuActions={getMyTemplateMenuActions(prompt)}
+                      onViewComments={
+                        prompt.approverComments
+                          ? () => setCommentsDialogTemplate(prompt)
+                          : undefined
+                      }
                       onClick={() => handlePromptClick(prompt)}
                       disabled={!isReady}
                       disabledReason={

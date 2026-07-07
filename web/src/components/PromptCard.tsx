@@ -4,9 +4,9 @@ import { LuLock } from "react-icons/lu";
 import { FiMoreVertical } from "react-icons/fi";
 import { FaRegUser } from "react-icons/fa6";
 
-
 import Stars from "/images/stars.svg";
 import Journey from "/images/journey.svg";
+import { CgLoadbarDoc } from "react-icons/cg";
 
 type PromptCardMenuItem = {
   label: string;
@@ -27,6 +27,7 @@ interface PromptCardProps {
     | "Rejected"
     | "Disabled";
   menuActions?: PromptCardMenuItem[];
+  onViewComments?: () => void;
   onClick: () => void;
   disabled?: boolean;
   disabledReason?: string;
@@ -50,6 +51,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
   visibility,
   status,
   menuActions = [],
+  onViewComments,
   onClick,
   disabled = false,
   disabledReason,
@@ -302,7 +304,11 @@ const PromptCard: React.FC<PromptCardProps> = ({
         onClick={disabled ? undefined : onClick}
         onKeyDown={disabled ? undefined : handleCardKeyDown}
         aria-disabled={disabled}
-        style={disabled ? { cursor: "not-allowed", opacity: 0.5, pointerEvents: "none" } : undefined}
+        style={
+          disabled
+            ? { cursor: "not-allowed", opacity: 0.5, pointerEvents: "none" }
+            : undefined
+        }
       >
         {hasTemplateMeta ? (
           <div className="prompt-card-template-meta">
@@ -315,44 +321,62 @@ const PromptCard: React.FC<PromptCardProps> = ({
                 height={24}
               />
             </span>
-            <span className="prompt-card-template-actions">
+            <div className="prompt-card-template-actions">
               {status && (
                 <span className={`prompt-card-status is-${statusClass}`}>
                   <span className="prompt-card-status-dot" aria-hidden="true" />
                   {status}
                 </span>
               )}
-              {hasTemplateMenuAction && (
-                <span className="prompt-card-menu" ref={templateMenuRef}>
+              <div className="flex items-center ml-1 border-l border-[var(--color-border-default)]">
+                {["Rejected", "Pending Removal", "Disabled"].includes(
+                  status ?? "",
+                ) && (
                   <button
                     type="button"
-                    className="prompt-card-menu-btn"
-                    aria-label="Template actions"
-                    aria-expanded={isTemplateMenuOpen}
-                    onClick={handleTemplateMenuClick}
+                    role="menuitem"
+                    className="flex w-full items-center gap-2 rounded-md px-1 text-left text-sm text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+                    disabled={!onViewComments}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onViewComments?.();
+                    }}
                   >
-                    <FiMoreVertical aria-hidden="true" />
+                    <CgLoadbarDoc />
                   </button>
-                  {isTemplateMenuOpen && (
-                    <span className="prompt-card-menu-popover">
-                      {menuActions.map((action) => (
-                        <button
-                          key={action.label}
-                          type="button"
-                          className={`prompt-card-menu-item${action.disabled ? ' prompt-card-menu-item--disabled' : ''}`}
-                          disabled={action.disabled}
-                          onClick={(event) =>
-                            handleTemplateMenuAction(event, action)
-                          }
-                        >
-                          {action.label}
-                        </button>
-                      ))}
-                    </span>
-                  )}
-                </span>
-              )}
-            </span>
+                )}
+                {hasTemplateMenuAction && (
+                  <span className="prompt-card-menu" ref={templateMenuRef}>
+                    <button
+                      type="button"
+                      className="prompt-card-menu-btn"
+                      aria-label="Template actions"
+                      aria-expanded={isTemplateMenuOpen}
+                      onClick={handleTemplateMenuClick}
+                    >
+                      <FiMoreVertical aria-hidden="true" />
+                    </button>
+                    {isTemplateMenuOpen && (
+                      <span className="prompt-card-menu-popover">
+                        {menuActions.map((action) => (
+                          <button
+                            key={action.label}
+                            type="button"
+                            className={`prompt-card-menu-item${action.disabled ? " prompt-card-menu-item--disabled" : ""}`}
+                            disabled={action.disabled}
+                            onClick={(event) =>
+                              handleTemplateMenuAction(event, action)
+                            }
+                          >
+                            {action.label}
+                          </button>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
         ) : (
           <img
@@ -404,7 +428,10 @@ const PromptCard: React.FC<PromptCardProps> = ({
                   {visibility}
                 </span>
               </span>
-              <span className="prompt-card-visibility-divider" aria-hidden="true" />
+              <span
+                className="prompt-card-visibility-divider"
+                aria-hidden="true"
+              />
             </>
           )}
           <div
