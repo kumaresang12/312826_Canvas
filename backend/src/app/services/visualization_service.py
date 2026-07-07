@@ -718,6 +718,41 @@ class VisualizationService:
             for viz in rows
         ]
 
+    def get_visualizations_for_step(self, *, step_id: UUID) -> list[dict]:
+        """Return the latest visualization per type for a step, regardless of journey_id.
+
+        Used as a fallback when ``get_visualizations_for_step_and_journey`` returns
+        empty — covers rows written under a different ``journey_id`` (e.g. the user
+        opened a new chat session for the same workflow, receiving a new journey UUID,
+        while the visualization was originally persisted under the previous journey).
+
+        Authorization must be enforced by the caller before invoking this method.
+        ``mcp-ui`` rows are excluded (journey-scoped, served by a separate endpoint).
+        """
+        statement = (
+            select(Visualization)
+            .where(
+                Visualization.step_id == step_id,
+                Visualization.visualization_type != "mcp-ui",
+            )
+            .distinct(Visualization.visualization_type)
+            .order_by(
+                Visualization.visualization_type,
+                desc(Visualization.version),
+                desc(Visualization.created_at),
+                desc(Visualization.visualization_id),
+            )
+        )
+        rows = self.db.exec(statement).all()
+        return [
+            {
+                "visualization": viz,
+                "step_id": viz.step_id,
+                "journey_id": viz.journey_id,
+            }
+            for viz in rows
+        ]
+
     def save_reverse_engineering_visualization(
         self,
         *,

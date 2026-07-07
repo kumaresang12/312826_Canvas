@@ -541,6 +541,12 @@ async def api_get_visualization(
             journey_id=journey_uuid,
         )
         if not results:
+            # Cross-journey fallback: the viz row may have been written under a
+            # different journey_id (e.g. user opened a new chat session for the same
+            # workflow). Auth is already enforced — safe to widen the search to all
+            # rows for the step.
+            results = service.get_visualizations_for_step(step_id=step_uuid)
+        if not results:
             # Fallback: try fetching the step output from IH and persist it locally.
             # journey_id is already known — pass it through to skip the DB lookup inside the fallback.
             backfilled = await _try_ih_visualization_fallback(
