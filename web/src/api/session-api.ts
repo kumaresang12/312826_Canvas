@@ -5288,6 +5288,7 @@ export interface JourneyTemplateDetailsResponse {
   flow_json?: Record<string, unknown>;
   execution_payload?: Record<string, unknown>;
   chat_session_type?: string | null;
+  created_at?: string | null;
 }
 
 export async function getJourneyTemplateDetails(

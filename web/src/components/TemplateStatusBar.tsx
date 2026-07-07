@@ -1,4 +1,5 @@
 import React from "react";
+import { CgLoadbarDoc } from "react-icons/cg";
 import { LuCalendar } from "react-icons/lu";
 
 export type TemplateStatusBarStatus =
@@ -31,9 +32,11 @@ export interface TemplateContext {
 interface TemplateStatusBarProps {
   context: TemplateContext;
   onDiscard?: () => void;
-  onWithdrawRemoval?: () => void;
+  openWithdrawDialog?: () => void;
   onViewDetails?: () => void;
   onEditTemplateClick?: () => void;
+  commentsDisabled?: boolean;
+  onViewComments?: () => void;
 }
 
 const STATUS_CHIP_STYLES: Record<TemplateStatusBarStatus, string> = {
@@ -60,9 +63,11 @@ const formatDate = (iso?: string): string => {
 const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   context,
   onDiscard,
-  onWithdrawRemoval,
+  openWithdrawDialog,
   onViewDetails,
   onEditTemplateClick,
+  commentsDisabled,
+  onViewComments,
 }) => {
   const { templateName, templateStatus, creatorName, createdAt } = context;
   const chipStyle =
@@ -73,7 +78,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
     templateStatus === "Pending Approval"
       ? { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"
-        ? { label: "Withdraw Removal", handler: onWithdrawRemoval }
+        ? { label: "Withdraw Removal", handler: openWithdrawDialog }
         : templateStatus === "Rejected"
           ? { label: "Edit Template", handler: onEditTemplateClick }
           : null;
@@ -109,9 +114,29 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
               <span className="mx-1">·</span>
             </>
           )}
-          <span className="cursor-pointer underline" onClick={onViewDetails}>
-            View Details »
-          </span>
+          {["Rejected", "Pending Removal", "Disabled"].includes(
+            templateStatus ?? "",
+          ) && (
+            <button
+              type="button"
+              role="menuitem"
+              className="flex items-center rounded-md text-left text-sm text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+              disabled={commentsDisabled}
+              onClick={onViewComments}
+            >
+              <CgLoadbarDoc />
+            </button>
+          )}
+          {["Pending Removal", "Disabled"].includes(templateStatus ?? "") && (
+            <span className="mx-1">·</span>
+          )}
+          {templateStatus === "Rejected" ? (
+            ""
+          ) : (
+            <span className="cursor-pointer underline" onClick={onViewDetails}>
+              View Details »
+            </span>
+          )}
         </div>
       </div>
 

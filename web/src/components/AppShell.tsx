@@ -9,8 +9,11 @@ import { Toast } from "@reinvention-ai/canvas-core";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
+  cancelTemplateReview,
   discardTemplate,
   fetchJourneyTemplates,
+  getJourneyTemplateDetails,
+  JourneyTemplateDetailsResponse,
   useCreateChatSession,
   useDeleteChatSession,
   useGetJourneyDetails,
@@ -367,6 +370,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const resizeStartX = useRef(0);
   const resizeStartPercent = useRef(0);
+  const [withdrawDialogTemplate, setWithdrawDialogTemplate] =
+    useState<boolean>(false);
+  const [isWithdrawing, setIsWithdrawing] = useState<boolean>(false);
+  const [commentsState, setCommentsState] =
+    useState<JourneyTemplateDetailsResponse | null>(null);
+  const [commentsDialogTemplate, setCommentsDialogTemplate] =
+    useState<boolean>(false);
 
   useEffect(() => {
     const el = mainContentRef.current;
@@ -500,9 +510,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return stored ? (JSON.parse(stored) as TemplateContext) : null;
     });
 
-  const [enableActionsOnEditTemplate, setEnableActionsOnEditTemplate] =
-    useState<boolean>(false);
-
   // Keep template context in sync whenever the active chat changes —
   // either by URL navigation or by tab switch (currentChatIDState changes
   // without the URL changing).
@@ -544,7 +551,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
       setActiveTemplateContext(null);
       if (sourceChatId) {
-        navigate(`${ROUTE_PATHS.PLAYGROUND}/${sourceChatId}`);
+        navigate(`${ROUTE_PATHS.PLAYGROUND}/${sourceChatId}`, {
+          state: {
+            sessionId: sourceChatId,
+            chatInitiator: "template-discard", // keep this to initial old journey chat
+          },
+        });
       } else {
         navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
       }
@@ -552,6 +564,35 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       console.error("Failed to discard template:", err);
     }
   }, [activeTemplateContext, currentChatIDState, location.pathname, navigate]);
+
+  const handlePendingRemoval = () => {
+    if (!withdrawDialogTemplate) {
+      return;
+    }
+    setIsWithdrawing(true);
+    cancelTemplateReview(activeTemplateContext?.templateId ?? "")
+      .then(() => {
+        setActiveTemplateContext((prev) =>
+          prev
+            ? {
+                ...prev,
+                templateStatus: "Published",
+              }
+            : prev,
+        );
+        setWithdrawDialogTemplate(false);
+        ``;
+        setIsWithdrawing(false);
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to withdraw removal request:", err);
+        setIsWithdrawing(false);
+      });
+  };
+
+  const closeWithdrawDialog = useCallback(() => {
+    setWithdrawDialogTemplate(false);
+  }, []);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -770,6 +811,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         : initialAskMode === false
           ? "Agent"
           : undefined;
+
   const effectiveRightPanelProjectId = useMemo(() => {
     if (session?.projectId) {
       return session.projectId;
@@ -789,6 +831,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     session?.projectId,
     session?.sessionId,
   ]);
+
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
 
@@ -1107,6 +1150,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     isLoading,
     session?.sessionId,
   ]);
+
+  const mappedStatus = (rawStatus: string) => {
+    return rawStatus === "pending_approval"
+      ? "Pending Approval"
+      : rawStatus === "pending_removal"
+        ? "Pending Removal"
+        : rawStatus === "rejected"
+          ? "Rejected"
+          : rawStatus === "disabled"
+            ? "Disabled"
+            : "Published";
+  };
   // When a session loads and the backend says it belongs to a template,
   // auto-resolve template context from my templates list so that
   // template preview mode works without needing navigation state.
@@ -1129,21 +1184,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           .trim()
           .toLowerCase()
           .replace(/\s+/g, "_");
-        const mappedStatus =
-          rawStatus === "pending_approval"
-            ? "Pending Approval"
-            : rawStatus === "pending_removal"
-              ? "Pending Removal"
-              : rawStatus === "rejected"
-                ? "Rejected"
-                : rawStatus === "disabled"
-                  ? "Disabled"
-                  : "Published";
         setActiveTemplateContext({
           chatSessionType: session?.chatType ?? null,
           templateId: full.template_id,
           templateName: full.template_name ?? full.title ?? "",
-          templateStatus: mappedStatus,
+          templateStatus: mappedStatus(rawStatus),
           creatorName: full.creator_name,
           createdAt: full.created_at,
           templateDescription: full.template_description,
@@ -1160,6 +1205,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       cancelled = true;
     };
   }, [status, session?.templateId, activeTemplateContext?.templateId]);
+
+  useEffect(() => {
+    const fetchDetails = async () => {
+      const resp = await getJourneyTemplateDetails(
+        activeTemplateContext?.templateId ?? "",
+      );
+      setCommentsState(resp);
+    };
+    if (activeTemplateContext?.templateId) {
+      fetchDetails();
+    }
+  }, [activeTemplateContext]);
 
   // Auto-delete a just-created session if its first stream call fails (worker sets error).
   useEffect(() => {
@@ -1738,7 +1795,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   }
                   onActiveTabChange={handleActiveTabChange}
                   isTemplatePreview={
-                    activeTemplateContext?.chatSessionType === "template-noedit"
+                    activeTemplateContext?.chatSessionType ===
+                      "template-noedit" &&
+                    activeTemplateContext?.templateStatus !== "Published"
                   }
                   templateName={activeTemplateContext?.templateName}
                   templateStatus={activeTemplateContext?.templateStatus ?? ""}
@@ -1750,7 +1809,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                 {activeTemplateContext?.templateId &&
                   activeTemplateContext?.chatSessionType ===
                     "template-noedit" &&
-                  isJourneyTabActive && (
+                  isJourneyTabActive &&
+                  activeTemplateContext?.templateStatus !== "Published" && (
                     <TemplateStatusBar
                       context={activeTemplateContext}
                       onDiscard={
@@ -1782,6 +1842,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                             chatType: "template",
                           });
                       }}
+                      openWithdrawDialog={
+                        activeTemplateContext.templateStatus ===
+                        "Pending Removal"
+                          ? () => setWithdrawDialogTemplate(true)
+                          : undefined
+                      }
+                      commentsDisabled={false}
+                      onViewComments={() => setCommentsDialogTemplate(true)}
                     />
                   )}
               </div>
@@ -1824,6 +1892,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         initialModel: initialModel,
                         isReadOnly,
                         initialBoundaryMessageId: session?.boundaryMessageId,
+                        isTemplateNoEdit:
+                          (activeTemplateContext?.chatSessionType ===
+                            "template-noedit" &&
+                            activeTemplateContext?.templateStatus !==
+                              "Published") ??
+                          true,
                       }}
                     />
                   </div>
@@ -1851,6 +1925,153 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           onSettings={handleSettings}
           onAboutReinvention={handleAboutReinvention}
         />
+      )}
+      {withdrawDialogTemplate && (
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
+          <div
+            className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+            onClick={isWithdrawing ? undefined : closeWithdrawDialog}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="relative z-[1201] w-full max-w-[25.5rem] rounded-[0.75rem] bg-bg-white px-5 pb-5 pt-4 shadow-[0_16px_40px_rgba(15,23,42,0.16)] sm:px-6 sm:pb-6 sm:pt-5"
+          >
+            <button
+              type="button"
+              aria-label="Close withdraw confirmation"
+              className="absolute right-3 top-3 flex size-[1.75rem] items-center justify-center rounded-full border border-border-default bg-bg-white text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60 sm:right-4 sm:top-4 sm:size-[2rem]"
+              onClick={closeWithdrawDialog}
+              disabled={isWithdrawing}
+            >
+              <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">
+                ×
+              </span>
+            </button>
+
+            <div className="flex flex-col items-center text-center">
+              <div className="mt-6 flex size-[2.25rem] items-center justify-center rounded-full text-text-primary sm:mt-7 sm:size-[2.5rem]">
+                <svg
+                  viewBox="0 0 32 32"
+                  width="32"
+                  height="32"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="16"
+                    cy="16"
+                    r="14"
+                    stroke="#FF6B6B"
+                    strokeWidth="2"
+                  />
+                  <path
+                    d="M16 10v8M16 22h0.01"
+                    stroke="#FF6B6B"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+
+              <h2 className="text-[0.9375rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1rem]">
+                Withdraw Request!
+              </h2>
+
+              <p className="mt-2 max-w-[23rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[23rem] sm:text-[0.75rem]">
+                Withdrawing the request will remove it from the approval queue.
+              </p>
+
+              <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
+                <button
+                  type="button"
+                  className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] border border-text-primary bg-bg-white px-4 text-[0.75rem] font-semibold text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
+                  onClick={closeWithdrawDialog}
+                  disabled={isWithdrawing}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex h-[2rem] flex-1 items-center justify-center whitespace-nowrap rounded-[0.5rem] bg-accent-teal px-4 text-[0.75rem] font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
+                  onClick={handlePendingRemoval}
+                  disabled={isWithdrawing}
+                >
+                  {isWithdrawing ? "Withdrawing..." : "Withdraw Request"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {commentsDialogTemplate && (
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
+          <div
+            className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+            onClick={() => setCommentsDialogTemplate(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="relative z-[1201] w-full max-w-[36rem] rounded-[0.75rem] bg-bg-white px-6 pb-6 pt-5 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
+          >
+            <div className="flex items-center justify-between border-b border-border-default pb-4">
+              <h2 className="text-[1.125rem] font-semibold leading-[1.3] text-text-primary">
+                View Comments
+              </h2>
+              <button
+                type="button"
+                aria-label="Close comments dialog"
+                className="flex size-[1.75rem] items-center justify-center text-text-secondary transition-colors hover:text-text-primary"
+                onClick={() => setCommentsDialogTemplate(false)}
+              >
+                <span className="text-[1.25rem] leading-none">x</span>
+              </button>
+            </div>
+
+            <div className="mt-5">
+              <div className="flex gap-3">
+                <div className="flex size-[2.25rem] shrink-0 items-center justify-center rounded-full bg-[#C75EFF] text-[0.875rem] font-semibold text-white">
+                  {(commentsState?.approver_name?.[0] || "A").toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[0.9375rem] text-text-primary">
+                    {commentsState?.approver_name || "Admin"}
+                  </p>
+                  <p className="mt-2 text-[0.875rem] leading-[1.5] text-text-primary break-words">
+                    <span className="font-semibold">Reason:</span>{" "}
+                    {commentsState?.approver_comments}
+                  </p>
+                  <p className="mt-1 text-[0.875rem] text-text-primary">
+                    <span className="font-semibold">Request Type:</span>{" "}
+                    Approval Template
+                  </p>
+                  <div className="mt-3 flex items-center gap-2 text-[0.8125rem] text-text-secondary">
+                    <span>{mappedStatus(commentsState?.template_status|| "rejected")}</span>
+                    <span>•</span>
+                    <span>{commentsState?.visibility || "Public"}</span>
+                    <span>•</span>
+                    <span>
+                      {commentsState?.created_at
+                        ? new Date(commentsState.created_at).toLocaleDateString(
+                            "en-US",
+                            {
+                              month: "short",
+                              day: "2-digit",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            },
+                          )
+                        : ""}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

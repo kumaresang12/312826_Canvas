@@ -86,7 +86,8 @@ import JourneyElapsedTimer from "./JourneyElapsedTimer";
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import "@xyflow/react/dist/style.css";
 import { DiffEditor } from "@monaco-editor/react";
-import { CgComment, CgNotes } from "react-icons/cg";
+import { CgLoadbarDoc } from "react-icons/cg";
+import { HiOutlineDocumentText } from "react-icons/hi";
 
 // Sub-Activity Input UI (matches NewActivityDraftCard design)
 const SubActivityInput: React.FC<{
@@ -3353,7 +3354,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
               onClose();
             }}
           >
-            <CgNotes />
+            <HiOutlineDocumentText />
             <span>Resubmit for Approval</span>
           </button>
           <button
@@ -3362,7 +3363,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)]"
             disabled={true}
           >
-            <CgComment />
+            <CgLoadbarDoc />
             <span>View Comments</span>
           </button>
         </>
@@ -3377,7 +3378,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
             onClose();
           }}
         >
-          <CgNotes />
+          <HiOutlineDocumentText />
           <span>Publish Template</span>
         </button>
       )}
@@ -7794,7 +7795,6 @@ const HierarchicalJourneyFlowView: React.FC<
               scrollbarWidth: "thin",
             }}
           >
-            {/* here */}
             <div className="flex flex-col gap-0.5">
               <h1 className="text-lg font-semibold text-[var(--color-text-default)]">
                 {journeyTitle || "Your Journey Plan"}
@@ -8658,190 +8658,6 @@ const HierarchicalJourneyFlowView: React.FC<
             </div>
           )}
         </div>
-
-        {/* Deliverables tab - FullScreenMarkdownPreview */}
-        {activeTab === "Deliverables" && journeyRunStarted && (
-          <div className="flex-1 overflow-hidden relative">
-            <FullScreenMarkdownPreview
-              chatSessionId={chatSessionId}
-              projectId={projectId}
-              onOpenPublishedCode={onOpenPublishedCode}
-              onClose={() => {
-                if (!isCollabChat) {
-                  setActiveTab("Journey");
-                }
-              }}
-            />
-          </div>
-        )}
-
-        {/* Bottom Toolbar - Zoom Controls */}
-        {activeTab === "Journey" && (
-          <>
-            {!isTemplatePreview && (
-              <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />
-            )}
-            <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
-              {/* Zoom and Pan Controls Group */}
-              <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
-                <AppTooltip content="Zoom Out">
-                  <button
-                    onClick={handleZoomOut}
-                    disabled={zoomLevel <= MIN_ZOOM}
-                    className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <img
-                      src={img("journey-zoom-out.svg")}
-                      alt="Zoom Out"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <AppTooltip content="Zoom In">
-                  <button
-                    onClick={handleZoomIn}
-                    disabled={zoomLevel >= MAX_ZOOM}
-                    className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <img
-                      src={img("journey-zoom-in.svg")}
-                      alt="Zoom In"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <AppTooltip content="Fit to View">
-                  <button
-                    onClick={handleFitView}
-                    className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                  >
-                    <img
-                      src={img("journey-maximise.svg")}
-                      alt="Fit to View"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <AppTooltip content="Pan">
-                  <button
-                    aria-pressed={isPanModeActive}
-                    onClick={() => setIsPanModeActive((prev) => !prev)}
-                    className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                    style={
-                      isPanModeActive
-                        ? { backgroundColor: "var(--color-bg-subtle)" }
-                        : undefined
-                    }
-                  >
-                    <img
-                      src={img("journey-hand-move.svg")}
-                      alt="Pan"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <div className="w-px h-6 bg-[var(--color-border-default)]" />
-
-                <AppTooltip content="View Options">
-                  <button
-                    ref={viewOptionsButtonRef}
-                    onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
-                    className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                  >
-                    <img
-                      src={img("journey-sliders.svg")}
-                      alt="View Options"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <div className="w-px h-6 bg-[var(--color-border-default)]" />
-
-                <AppTooltip content="Refresh">
-                  <button className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors">
-                    <img
-                      src={img("journey-info-corner.svg")}
-                      alt="Refresh"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-              </div>
-
-              {/* View Options Dropdown */}
-              <ViewOptionsDropdown
-                isOpen={isViewOptionsOpen}
-                onClose={() => setIsViewOptionsOpen(false)}
-                triggerRef={viewOptionsButtonRef}
-                workflowView={workflowView}
-                dependencyView={dependencyView}
-                onWorkflowViewChange={setWorkflowView}
-                onDependencyViewChange={setDependencyView}
-                onSectionClick={() => setIsJourneyModeView(false)}
-                onFlowClick={() => {
-                  if (isCollabChat) return;
-                  setActiveTab("Journey");
-                  setIsJourneyModeView(true);
-                }}
-              />
-            </div>
-          </>
-        )}
-
-        {/* Fallback modal: shown only when BFF MCP UI generation failed and no chat UI is available */}
-        {pendingHitl && !pendingHitl.mcpContent && (
-          <HitlActionModal
-            request={pendingHitl}
-            onDecision={handleHitlDecision}
-          />
-        )}
-
-        <PublishTemplateDialog
-          isOpen={isPublishTemplateDialogOpen}
-          step={publishTemplateStep}
-          form={publishTemplateForm}
-          adminUsers={adminUsers}
-          isLoadingAdminUsers={isLoadingAdminUsers}
-          isPublishing={isPublishingTemplate}
-          isJourneyApproved={isJourneyApproved}
-          existingTemplateNames={existingTemplateNames}
-          sourceType={journeyTiming?.source_type}
-          readOnly={isTemplateDetailsReadOnly}
-          readOnlyData={readOnlyTemplateContext ?? undefined}
-          duplicateTemplateError={duplicateTemplateError}
-          onClose={() => {
-            setIsPublishTemplateDialogOpen(false);
-            setIsTemplateDetailsReadOnly(false);
-            setReadOnlyTemplateContext(null);
-            setDuplicateTemplateError(null);
-          }}
-          onChange={handlePublishTemplateFormChange}
-          onBack={handlePublishTemplateBackStep}
-          onNext={handlePublishTemplateNextStep}
-          onPublish={handlePublishTemplate}
-        />
-
-        <PublishTemplateSuccessDialog
-          isOpen={isPublishTemplateSuccessDialogOpen}
-          templateName={publishedTemplateName}
-          onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
-        />
-
-        {/* Journey Elapsed Timer – hidden in template preview */}
-        {journeyId && !isTemplatePreview && (
-          <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
-            <JourneyElapsedTimer
-              journeyId={journeyId}
-              journeyTiming={journeyTiming}
-              isExecutionCompleted={isAllStepsCompleted}
-            />
-          </div>
-        )}
       </StepMenuContext.Provider>
     </TemplatePreviewContext.Provider>
   );
