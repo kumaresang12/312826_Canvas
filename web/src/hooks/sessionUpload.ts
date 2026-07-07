@@ -81,7 +81,7 @@ export interface SessionUploadActions {
       confidentialConfirmed?: boolean;
     },
   ) => Promise<void>;
-  failUploadStream: () => void;
+  failUploadStream: (overrideContent?: string) => void;
   /** Silently remove the empty streaming bubble after a 409 (no "File upload failed." text). */
   discardUploadStreamingBubble: () => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
@@ -284,18 +284,37 @@ export function createSessionUploadActions(
           let displayMsg = blockedList ? `${errMsg}\n\nBlocked files: ${blockedList}` : errMsg;
           if (detail.category) displayMsg += `\n\n**Blocked Category:** ${detail.category}`;
           if (detail.reason) displayMsg += `\n\n**Reason:** ${detail.reason}`;
+          // Set the rejection message directly, then clear the ref so
+          // failUploadStream won't overwrite it with "File upload failed.".
+          // failUploadStream still runs to clean up fileUploads / stream state.
+          const msgId = streamingMessageIdRef.current;
+          streamingMessageIdRef.current = null;
           setSession((prev) => {
             if (!prev) return prev;
             const updated = [...prev.messages];
-            const msgId = streamingMessageIdRef.current;
             if (msgId) {
               const idx = updated.findIndex((m) => m.id === msgId);
               if (idx !== -1) {
                 updated[idx] = { ...updated[idx], isStreaming: false, isFinal: true, content: displayMsg };
               }
             }
+            // Also clear the uploading spinner on the user message.
+            const lastUserIdx = [...updated].reverse().findIndex(
+              (m) => m.role === "user" && m.fileUploads?.some((f) => f.uploading),
+            );
+            if (lastUserIdx !== -1) {
+              const realIdx = updated.length - 1 - lastUserIdx;
+              updated[realIdx] = {
+                ...updated[realIdx],
+                fileUploads: updated[realIdx].fileUploads?.map((f) =>
+                  f.uploading ? { ...f, uploading: false } : f,
+                ),
+              };
+            }
             return { ...prev, messages: updated };
           });
+          // failUploadStream will skip the assistant message (ref is null)
+          // but still decrements activeStreams and clears isUploadStreaming.
           failUploadStream();
           return;
         } catch {
@@ -398,7 +417,7 @@ export function createSessionUploadActions(
     });
   }
 
-  function failUploadStream(): void {
+  function failUploadStream(overrideContent?: string): void {
     setActiveStreams((prev) => Math.max(0, prev - 1));
     const messageId = streamingMessageIdRef.current;
     streamingMessageIdRef.current = null;
@@ -428,9 +447,9 @@ export function createSessionUploadActions(
             ...updated[idx],
             isStreaming: false,
             isFinal: true,
-            content: updated[idx].content?.trim()
+            content: overrideContent ?? (updated[idx].content?.trim()
               ? updated[idx].content
-              : "File upload failed.",
+              : "File upload failed."),
           };
         }
       }

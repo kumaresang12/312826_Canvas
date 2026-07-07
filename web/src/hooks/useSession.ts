@@ -212,7 +212,7 @@ interface UseSessionReturn {
   processSSEMessage: (event: SSEMessage) => void;
   clearUploadStreaming: () => void;
   discardUploadStreamingBubble: () => void;
-  failUploadStream: () => void;
+  failUploadStream: (overrideContent?: string) => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
   /** Add a user message to chat without calling stream (e.g. for Generate PPT Yes flow) */
   addUserMessageOnly: (content: string) => void;

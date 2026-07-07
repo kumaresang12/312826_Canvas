@@ -733,7 +733,7 @@ interface ChatPanelProps {
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import("../hooks/useSSE").SSEMessage) => void;
   clearUploadStreaming?: () => void;
-  onFailUploadStream?: () => void;
+  onFailUploadStream?: (displayMsg?: string) => void;
   onDiscardUploadStream?: () => void;
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
@@ -2002,6 +2002,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             // fall through
           }
         }
+        if (res.status === 400) {
+          try {
+            const body = await res.clone().json() as { detail?: { message?: string; blocked_files?: string[]; category?: string; reason?: string } };
+            const detail = body.detail ?? {};
+            const blockedList = (detail.blocked_files ?? []).join(", ");
+            const errMsg = detail.message ?? "One or more documents were blocked by policy.";
+            let displayMsg = blockedList ? `${errMsg}\n\nBlocked files: ${blockedList}` : errMsg;
+            if (detail.category) displayMsg += `\n\n**Blocked Category:** ${detail.category}`;
+            if (detail.reason) displayMsg += `\n\n**Reason:** ${detail.reason}`;
+            throw Object.assign(new Error(`Hard block: ${res.status}`), { displayMsg });
+          } catch (e) {
+            if ((e as { displayMsg?: string }).displayMsg) throw e;
+          }
+        }
         throw new Error(`Upload failed: ${res.status}`);
       }
       if (!res.body) return;
@@ -2174,7 +2188,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         );
       } catch (error) {
         console.error("File upload retry failed", error);
-        onFailUploadStream?.();
+        onFailUploadStream?.((error as { displayMsg?: string }).displayMsg);
       } finally {
         clearUploadStreaming?.();
       }
@@ -2387,7 +2401,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       await uploadFiles(filesToUpload);
     } catch (error) {
       console.error("File upload failed", error);
-      onFailUploadStream?.();
+      onFailUploadStream?.((error as { displayMsg?: string }).displayMsg);
     } finally {
       clearUploadStreaming?.();
     }
@@ -2481,7 +2495,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           await uploadFiles(filesToUpload, content || undefined);
         } catch (error) {
           console.error("File upload failed", error);
-          onFailUploadStream?.();
+          onFailUploadStream?.((error as { displayMsg?: string }).displayMsg);
           return;
         }
         // Only stream text separately when no message was sent with the upload.
@@ -2511,7 +2525,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             await uploadFiles(filesToUpload, content);
           } catch (error) {
             console.error("File upload failed", error);
-            onFailUploadStream?.();
+            onFailUploadStream?.((error as { displayMsg?: string }).displayMsg);
           } finally {
             clearUploadStreaming?.();
           }
@@ -3885,9 +3899,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                             const conf = guardrailsConfirmation;
                             setGuardrailsConfirmation(null);
                             if (!chatSessionId) return;
+                            const proceedLabel =
+                              conf.confirmationType === "batch_confidential"
+                                ? "Selected: Proceed — confidential document acknowledged"
+                                : "Selected: Yes, proceed";
+                            setContextSelectionHistory((prev) => [
+                              ...prev,
+                              { id: `upload-confirm-${Date.now()}`, label: proceedLabel, timestamp: Date.now() },
+                            ]);
+                            // Discard the empty streaming bubble from the first attempt.
+                            // Do NOT call onStartUploadStream here — if the re-upload returns
+                            // another 409 (context switch), no orphaned empty bubble is left
+                            // behind to push the next confirmation card off-screen.
+                            // The stream_start SSE event creates the assistant bubble on demand
+                            // when the re-upload succeeds with a 200.
                             onDiscardUploadStream?.();
-                            onAddFileUploadMessages?.(conf.files, conf.originalMessage || undefined);
-                            onStartUploadStream?.();
                             try {
                               const confirmFlags =
                                 conf.confirmationType === "batch_confidential"
@@ -3896,7 +3922,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                               await uploadFiles(conf.files, conf.originalMessage || undefined, confirmFlags);
                             } catch (err) {
                               console.error("Confirmed upload failed", err);
-                              onFailUploadStream?.();
+                              onFailUploadStream?.((err as { displayMsg?: string }).displayMsg);
                             } finally {
                               clearUploadStreaming?.();
                             }
@@ -3910,7 +3936,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                           {guardrailsConfirmation.canProceedPartially ? "Proceed with allowed files" : "Yes, proceed"}
                         </button>
                         <button
-                          onClick={() => setGuardrailsConfirmation(null)}
+                          onClick={() => {
+                            setContextSelectionHistory((prev) => [
+                              ...prev,
+                              { id: `upload-cancel-${Date.now()}`, label: "Selected: No, document not uploaded", timestamp: Date.now() },
+                            ]);
+                            setGuardrailsConfirmation(null);
+                          }}
                           style={{
                             width: "100%", padding: "10px 16px", borderRadius: 8,
                             background: "transparent", color: "var(--color-text-primary, #111)",
