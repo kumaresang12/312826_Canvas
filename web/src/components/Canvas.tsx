@@ -33,6 +33,7 @@ import {
   chatTabIdForSession,
   CANVAS_ACTIVE_CHAT_TAB_KEY,
   CANVAS_PROJECT_CONFIG_KEY,
+  clearCanvasTabPersistence,
   getBootstrapChatIdFromPersistence,
   readPersistedProjectConfig,
   restorePlaygroundTabsFromStorage,
@@ -47,6 +48,7 @@ import {
   useStrategyFlowStore,
   useTabContentStore,
 } from "../stores";
+import { ROUTE_PATHS } from "../router/paths";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import type { TabMetadataStore } from "../stores/useTabMetadataStore";
@@ -927,6 +929,9 @@ const Canvas: React.FC<CanvasProps> = ({
     activeDocTabIdRef.current = activeDocTabId;
   }, [activeDocTabId]);
 
+  const onSelectChatTabRef = useRef(onSelectChatTab);
+  onSelectChatTabRef.current = onSelectChatTab;
+
   // Sync tab bar + active key to sessionStorage (single write path).
   useEffect(() => {
     if (!persistReady) return;
@@ -938,6 +943,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
     if (entries.length === 0) {
       if (pendingChatBindingTabRef.current) return;
+      clearCanvasTabPersistence();
       return;
     }
     useCanvasSessionStore.getState().setPersistedTabs(entries);
@@ -2582,10 +2588,24 @@ const Canvas: React.FC<CanvasProps> = ({
           }
 
           const filtered = tabs.filter((_, i) => i !== removeIndex);
+          const willCloseLastTab = filtered.length === 0;
+          const nextTab =
+            isActiveTab && !willCloseLastTab ? filtered[0] : undefined;
+
+          if (nextTab) {
+            setActiveDocTabId(nextTab.id);
+            if (nextTab.chatSessionId) {
+              onSelectChatTabRef.current?.(nextTab.chatSessionId);
+            }
+          }
+
+          if (willCloseLastTab) {
+            clearCanvasTabPersistence();
+            clearPlaygroundShellIntentGlobals();
+          }
+
           setDocTabs(filtered);
 
-          // Tear down the deleted session (removes from AppShell knownChatIds, stops
-          // its worker, clears ask-mode items).
           if (closingTab.chatSessionId && !hasSiblingTabForChat) {
             removeTabMetadata(closingTab.chatSessionId);
             onCloseChatTab?.(closingTab.chatSessionId);
@@ -2598,16 +2618,8 @@ const Canvas: React.FC<CanvasProps> = ({
             });
           }
 
-          // Deleting the last tab → go home. Otherwise focus the first remaining tab
-          // when the active chat was deleted (matches X-button close behavior).
-          if (filtered.length === 0) {
-            navigate("/home");
-          } else if (isActiveTab) {
-            const nextTab = filtered[0];
-            setActiveDocTabId(nextTab.id);
-            if (nextTab.chatSessionId) {
-              onSelectChatTab?.(nextTab.chatSessionId);
-            }
+          if (willCloseLastTab) {
+            navigate(ROUTE_PATHS.HOME);
           }
         } finally {
           processingDeletionRef.current = false;
@@ -3058,39 +3070,59 @@ const Canvas: React.FC<CanvasProps> = ({
 
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
-    const closingTab = docTabs.find((tab) => tab.id === tabId);
+    const tabs = docTabsRef.current;
+    const activeId = activeDocTabIdRef.current;
+    const closingTab = tabs.find((tab) => tab.id === tabId);
+    if (!closingTab) return;
+
+    const filtered = tabs.filter((tab) => tab.id !== tabId);
+    const isClosingActiveTab = activeId === tabId;
+    const willCloseLastTab = filtered.length === 0;
+    const nextTab =
+      isClosingActiveTab && !willCloseLastTab ? filtered[0] : undefined;
 
     // Clear agent creation session flag when its tab is closed
-    if (closingTab?.isAgentCreation) {
+    if (closingTab.isAgentCreation) {
       sessionStorage.removeItem("agentCreationActive");
     }
-    // Tab order/persistence is maintained by the docTabs sync effect — no manual removePersistedTab needed here.
 
     const hasSiblingTabForChat =
-      closingTab?.chatSessionId != null
-        ? docTabs.some(
+      closingTab.chatSessionId != null
+        ? tabs.some(
             (tab) =>
               tab.id !== tabId &&
               tab.chatSessionId === closingTab.chatSessionId,
           )
         : false;
     const mcpTabId =
-      closingTab?.isMcpCanvas === true && closingTab.id.startsWith("mcp-doc-")
+      closingTab.isMcpCanvas === true && closingTab.id.startsWith("mcp-doc-")
         ? closingTab.id.replace(/^mcp-doc-/, "")
         : null;
 
-    if (closingTab?.chatSessionId && mcpTabId) {
+    if (closingTab.chatSessionId && mcpTabId) {
       closeCanvasMcpTab(closingTab.chatSessionId, mcpTabId);
     }
 
-    const isClosingActiveTab = activeDocTabId === tabId;
-    if (isClosingActiveTab && closingTab?.chatSessionId) {
+    if (isClosingActiveTab && closingTab.chatSessionId) {
       closingActiveChatSessionIdRef.current = closingTab.chatSessionId;
     }
-    if (closingTab?.chatSessionId && !hasSiblingTabForChat) {
-      const persistedActiveKey = closingTab
-        ? toPersistedActiveTabKey(closingTab)
-        : null;
+
+    // Select the next tab before tearing down the closed chat worker so
+    // JourneyPage never sees sessionId undefined on /playground.
+    if (nextTab) {
+      setActiveDocTabId(nextTab.id);
+      if (nextTab.chatSessionId) {
+        onSelectChatTabRef.current?.(nextTab.chatSessionId);
+      }
+    }
+
+    if (willCloseLastTab) {
+      clearCanvasTabPersistence();
+      clearPlaygroundShellIntentGlobals();
+    }
+
+    if (closingTab.chatSessionId && !hasSiblingTabForChat) {
+      const persistedActiveKey = toPersistedActiveTabKey(closingTab);
       if (persistedActiveKey) {
         try {
           if (
@@ -3114,25 +3146,11 @@ const Canvas: React.FC<CanvasProps> = ({
       });
     }
 
-    setDocTabs((prev) => {
-      const filtered = prev.filter((tab) => tab.id !== tabId);
+    setDocTabs(filtered);
 
-      // If closing the last tab, navigate to home
-      if (filtered.length === 0) {
-        navigate("/home");
-        return filtered;
-      }
-
-      if (activeDocTabId === tabId) {
-        const nextTab = filtered[0];
-        setActiveDocTabId(nextTab.id);
-        if (nextTab.chatSessionId) {
-          onSelectChatTab?.(nextTab.chatSessionId);
-        }
-      }
-
-      return filtered;
-    });
+    if (willCloseLastTab) {
+      navigate(ROUTE_PATHS.HOME);
+    }
   };
 
   const handleSelectDocTab = (tabId: string) => {
