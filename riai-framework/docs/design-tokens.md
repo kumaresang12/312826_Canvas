@@ -7,17 +7,18 @@ migration roadmap (retiring the old hand-authored token CSS), see
 ## Pipeline
 
 ```
-Figma ──(Tokens Studio → GitHub PR)──▶ riai-framework/tokens/**        SOURCE (designer-owned)
-                                             │  pnpm build:tokens  (Style Dictionary + sd-transforms)
-                                             ▼
-                              packages/ui/src/styles/generated/*.css    GENERATED (committed)
-                                             │  @import (globals.css)
-                                             ▼
-                              @riai/canvas-ui  ──ThemeProvider──▶ apps
+Figma ──(pnpm figma:sync — PAT-based script)──▶ riai-framework/tokens/**   SOURCE (designer-owned)
+                                                       │  pnpm build:tokens  (Style Dictionary v5 + sd-transforms v2)
+                                                       ▼
+                                        packages/ui/src/styles/generated/*.css    GENERATED (committed)
+                                                       │  @import (globals.css)
+                                                       ▼
+                                        @riai/canvas-ui  ──ThemeProvider──▶ apps
 ```
 
 - **Source of truth:** `riai-framework/tokens/` (outside any package). See its
-  [README](../tokens/README.md) for the folder contract + Tokens Studio setup.
+  [README](../tokens/README.md) for the folder layout and sync setup.
+- **Tokens Studio is no longer used.** Sync is handled by `scripts/figma-sync.mjs` calling the Figma REST API directly. Credentials go in `riai-framework/.env.figma` (gitignored).
 - **Transform:** `style-dictionary.config.mjs` → 8 files in `src/styles/generated/`.
 - **When it rebuilds:** only during `ui` work — `prebuild`/`predev` run `build:tokens`
   (and every published `ui` version regenerates). Token edits do **not** auto-touch
