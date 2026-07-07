@@ -155,9 +155,35 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         className={cx(
           "canvas-sidebar__footer",
           "mt-auto flex items-center gap-1 px-4 pb-4 pt-5",
-          collapsed && "flex-col items-stretch",
+          collapsed ? "flex-col items-stretch" : "flex-row-reverse",
         )}
       >
+        {/* Collapse toggle */}
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-pressed={collapsed}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className={cx(
+            "canvas-sidebar__collapse-toggle",
+            "flex-shrink-0 w-6 h-6 flex items-center justify-center",
+            "border-none bg-transparent rounded-full cursor-pointer",
+            "text-[var(--color-fg-tertiary)]",
+            "hover:text-[var(--color-text-primary)]",
+            "transition-colors duration-150",
+          )}
+        >
+          <DoubleChevronLeftIcon
+            size={18}
+            className={cx(
+              "canvas-sidebar__collapse-icon",
+              "transition-transform duration-150",
+              collapsed && "rotate-180",
+            )}
+          />
+        </button>
+
         {hasUser && (
           <div ref={userRef} className="relative flex-1 min-w-0">
             {/* User dropdown menu */}
@@ -258,32 +284,6 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
             </button>
           </div>
         )}
-
-        {/* Collapse toggle */}
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-pressed={collapsed}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className={cx(
-            "canvas-sidebar__collapse-toggle",
-            "flex-shrink-0 w-6 h-6 flex items-center justify-center",
-            "border-none bg-transparent rounded-full cursor-pointer",
-            "text-[var(--color-fg-tertiary)]",
-            "hover:text-[var(--color-text-primary)]",
-            "transition-colors duration-150",
-          )}
-        >
-          <DoubleChevronLeftIcon
-            size={18}
-            className={cx(
-              "canvas-sidebar__collapse-icon",
-              "transition-transform duration-150",
-              collapsed && "rotate-180",
-            )}
-          />
-        </button>
       </div>
     </aside>
   );

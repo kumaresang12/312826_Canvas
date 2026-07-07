@@ -11,8 +11,7 @@ import {
   Users01,
   Heart,
   MessageSquare01,
-  FolderCheck,
-  FolderPlus,
+  FolderCheck,  
   DotsHorizontal,
   Plus,
 } from "@untitledui/icons";
