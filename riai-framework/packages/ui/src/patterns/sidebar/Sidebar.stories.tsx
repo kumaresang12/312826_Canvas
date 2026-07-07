@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 import { Sidebar } from "./Sidebar";
 import { SidebarSection } from "./SidebarSection";
@@ -11,7 +11,7 @@ import {
   Users01,
   Heart,
   MessageSquare01,
-  FolderCheck,  
+  FolderCheck,
   DotsHorizontal,
   Plus,
 } from "@untitledui/icons";
