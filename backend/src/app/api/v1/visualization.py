@@ -560,6 +560,12 @@ async def api_can_edit_visualization(
     all_members = raw_collabs + uninvited
     collaborators = [CollaboratorInfo(**c) for c in all_members] if all_members else None
 
+    # --- resolve current user's collab_id (if any) --------------------------
+    current_user_collab_id = next(
+        (c["collab_id"] for c in raw_collabs if c["user_id"] == user_id),
+        None,
+    )
+
     # --- determine can_edit ---------------------------------------------------
     # 1. journey owner -> always allowed
     if can_manage:
@@ -586,6 +592,7 @@ async def api_can_edit_visualization(
         can_edit=can_edit,
         edit_mode=edit_mode,
         can_manage=can_manage,
+        collab_id=current_user_collab_id,
         reason=reason,
         collaborators=collaborators,
     )
